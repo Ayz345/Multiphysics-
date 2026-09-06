@@ -1,0 +1,308 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Hip implant, fifteen years",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How much fatigue does the stem take?",
+      "quantity": "fatigue_usage",
+      "where": [
+        "Stem"
+      ],
+      "against": "fatigue_spent"
+    },
+    {
+      "id": "g2",
+      "ask": "How much metal is released?",
+      "quantity": "wall_loss",
+      "where": [
+        "Stem"
+      ],
+      "against": "wall_thinned"
+    },
+    {
+      "id": "g3",
+      "ask": "Is it still in service at fifteen years?",
+      "quantity": "survival",
+      "where": [
+        "Stem"
+      ],
+      "against": "survival_target"
+    }
+  ],
+  "have": [],
+  "loads": [
+    {
+      "load": "applied_stress",
+      "where": [
+        "Stem"
+      ],
+      "value": 5500000.000000001,
+      "note": ""
+    }
+  ],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "a body has a temperature, even a boring one",
+      "pinned": false
+    },
+    {
+      "capability": "thermal_stress",
+      "method": "free_expansion",
+      "where": [
+        "Stem"
+      ],
+      "params": {
+        "section_area": 0.00039999999999999996,
+        "wall_thickness": 0.002
+      },
+      "why": "gait load has to become a stress",
+      "pinned": false
+    },
+    {
+      "capability": "fatigue",
+      "method": "miner",
+      "where": [
+        "Stem"
+      ],
+      "params": {
+        "cycles_per_second": 0.04752851711026616,
+        "amplitude_fraction": 0.45,
+        "sigma_f": 1400000000.0,
+        "b": -0.09,
+        "ultimate_strength": 950000000.0
+      },
+      "why": "a stem is a fatigue design",
+      "pinned": false
+    },
+    {
+      "capability": "corrosion",
+      "method": "electrochemical",
+      "where": [
+        "Stem"
+      ],
+      "params": {
+        "oxidant": "Chloride",
+        "oxidant_body": "Bone",
+        "i0": 4e-06,
+        "overpotential": 0.25,
+        "tafel_slope": 0.12,
+        "Q": 30000.0,
+        "n": 1.0,
+        "n_metal": 4.0,
+        "molar_mass": 0.0479,
+        "D": 1.3e-09,
+        "boundary_layer": 0.0002,
+        "area": 0.00072
+      },
+      "why": "fretting in chloride is what releases the ions",
+      "pinned": false
+    },
+    {
+      "capability": "reliability",
+      "method": "degradation_linked",
+      "where": [
+        "Stem"
+      ],
+      "params": {
+        "failure_rate": 1e-10,
+        "a_fatigue": 300.0,
+        "b_corrosion": 200.0,
+        "corrosion_allowance": 5e-05
+      },
+      "why": "the two damages together are the question",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 473400000.0,
+    "dt": 2630000.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 40.0,
+        "half_y": 40.0,
+        "half_z": 40.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Bone",
+          "shape": "box",
+          "params": {
+            "half_x": 4.0,
+            "half_y": 4.0,
+            "half_z": 12.0
+          },
+          "unit": "cm",
+          "material": "G4_BONE_CORTICAL_ICRP",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.9 0.85 0.7 0.4",
+          "sensitive": false
+        },
+        {
+          "name": "Stem",
+          "shape": "box",
+          "params": {
+            "half_x": 1.0,
+            "half_y": 1.0,
+            "half_z": 9.0
+          },
+          "unit": "cm",
+          "material": "G4_Ti",
+          "mother": "Bone",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.65 0.65 0.7 0.9",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Bone": {
+        "name": "Bone",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              0.6238738738738738
+            ],
+            [
+              "Chloride",
+              0.0011261261261261261
+            ],
+            [
+              "Calcium carbonate",
+              0.37499999999999994
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 310.15,
+        "fixed_temperature": true,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Stem": {
+        "name": "Stem",
+        "mixture": {
+          "components": [
+            [
+              "Titanium",
+              1.0
+            ]
+          ],
+          "density": 4.51,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 310.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

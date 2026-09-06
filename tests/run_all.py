@@ -1,0 +1,85 @@
+"""
+Run every check in this folder and say plainly whether it passed.
+
+    python tests/run_all.py
+
+These are not unit tests. Each one is a scenario the app is supposed to get
+right, and most of them exist because they caught something: the equivalence
+check caught a defect model reimplemented from memory and off by nine times,
+the cadence check caught a feedback loop that had been silently frozen by a
+snapshot overwriting a live input, and the resolution check is what says
+whether a change to the coupling made anything better.
+
+They print numbers rather than asserting where the number is the point - a
+regression here is usually a value drifting, not an exception.
+"""
+
+import io
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+CHECKS = [
+    ("native_engines", "native solver formats, units and failure contracts", None),
+    ("numerical_accuracy", "analytical solutions, pulse energy and engine exchange", None),
+    ("domain_accuracy", "live state, reactivity and deposited energy", None),
+    ("transport_contract", "transport contracts, generation and invalid-result rejection", None),
+    ("uncertainty_accuracy", "ensemble coverage and quantitative statistics", None),
+    ("equiv", "domains reproduce the old monolith exactly",
+     "EQUIVALENT"),
+    ("cadence", "engines step at macro boundaries, domains every substep", None),
+    ("resolution", "the surrogate buys resolution at the same engine cost", None),
+    ("engine_feedback", "a foreign program in a closed loop", None),
+    ("engine_chain", "one engine feeding another, neither aware", None),
+    ("excursion", "point kinetics follows a reactivity insertion", None),
+    ("prompt", "a rod ramp resolved while transport runs rarely", None),
+    ("coupling_fixes", "couplings that used to be silently missing", None),
+    ("wrapped_blocks", "existing blocks reachable from a study", None),
+    ("study_types", "a study is a tree of runs, not one run", None),
+    ("new_domains", "every domain added in the build-out moves", "ALL MOVED"),
+    ("gui_path", "what a person can set, not just a script",
+     "ALL SETTABLE"),
+    ("study_files", "every study file opens, keeps everything, and runs",
+     "ALL OPEN AND RUN"),
+    ("autofill", "a language model proposes; nothing invented gets through",
+     "NOTHING INVENTED SURVIVES"),
+]
+
+
+def main():
+    env = dict(os.environ)
+    env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
+    failures = []
+    for name, what, expect in CHECKS:
+        path = os.path.join(HERE, "test_%s.py" % name)
+        if not os.path.exists(path):
+            failures.append((name, "test file is missing"))
+            continue
+        print("=" * 72)
+        print("%s - %s" % (name, what))
+        print("=" * 72)
+        done = subprocess.run([sys.executable, path], cwd=ROOT, env=env,
+                              capture_output=True, text=True)
+        print(done.stdout.rstrip())
+        if done.stderr:
+            print(done.stderr.rstrip())
+        if done.returncode != 0:
+            failures.append((name, "it raised"))
+        elif expect and expect not in done.stdout:
+            failures.append((name, "expected %r in the output" % expect))
+        print()
+
+    print("=" * 72)
+    if failures:
+        for name, why in failures:
+            print("FAILED  %-20s %s" % (name, why))
+        return 1
+    print("all %d checks passed" % len(CHECKS))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

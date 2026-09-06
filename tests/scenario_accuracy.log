@@ -1,0 +1,25 @@
+ 1  molten salt reactor on load-follow          5 ok             7.2 s
+ 2  fusion divertor and breeding blanket        9 ok             2.1 s
+ 3  geological repository, 100 000 years        7 ok            57.3 s
+ 4  proton therapy, two fractionations          6 ok            64.1 s
+ 5  spent fuel dry cask, 100 years              7 ok             5.4 s
+ 6  pack thermal runaway and propagation        7 ok           140.7 s
+ 7  solid-state plating and fracture            7 ok            39.0 s
+ 8  PEM electrolyser over ten years             5 ok             1.4 s
+ 9  offshore wind farm wakes and fatigue        6 ok             1.6 s
+10  gas turbine hot section                     6 ok             1.2 s
+11  cardiac conduction with a blocker           5 ok            32.9 s
+12  hip implant, fifteen years                  8 ok             2.8 s
+13  fed-batch bioreactor                        7 ok            12.0 s
+14  laser powder bed fusion to fatigue life     7 ok            43.5 s
+15  chip wear-out against soft errors           5 ok             1.2 s
+16  cosmic ray on a quantum processor           3 ok  1 BAD      0.6 s
+17  pressure vessel and thermal shock           9 ok             4.1 s
+18  reentry heat shield                         6 ok             2.9 s
+19  satellite mission life                     10 ok            39.8 s
+20  electric vehicle, crash to fire             5 ok           211.9 s
+21  one system, eight kinds of question        12 ok            13.2 s
+
+==========================================================================
+21 scenarios, 142 checks, 685 s
+   16 cosmic ray on a quantum processor          1 BAD

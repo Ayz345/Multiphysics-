@@ -1,0 +1,418 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Geological repository, 100 000 years",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How hot does the canister get, and when?",
+      "quantity": "temperature",
+      "where": [
+        "Canister"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "How much copper is eaten in a hundred thousand years?",
+      "quantity": "wall_loss",
+      "where": [
+        "Canister"
+      ]
+    },
+    {
+      "id": "g3",
+      "ask": "What dose would somebody at the surface see?",
+      "quantity": "ambient_dose",
+      "where": [
+        "Waste"
+      ],
+      "against": "dose_worker"
+    },
+    {
+      "id": "g4",
+      "ask": "And what would a release put in the air downwind?",
+      "quantity": "air_concentration",
+      "where": [
+        "Waste"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "decay heat has to go somewhere",
+      "pinned": false
+    },
+    {
+      "capability": "decay_heat",
+      "method": "standard_curve",
+      "where": [
+        "Waste"
+      ],
+      "params": {
+        "rated_power": 50000000.0,
+        "irradiation_time": 140000000.0,
+        "cooling_time": 1600000000.0
+      },
+      "why": "the inventory is what makes this a problem at all",
+      "pinned": false
+    },
+    {
+      "capability": "corrosion",
+      "method": "parabolic",
+      "where": [
+        "Canister"
+      ],
+      "params": {
+        "kp0": 2e-09,
+        "Q": 45000.0,
+        "k_linear": 1e-13,
+        "Q_linear": 45000.0,
+        "pilling_bedworth": 1.7
+      },
+      "why": "anoxic groundwater on copper",
+      "pinned": false
+    },
+    {
+      "capability": "depletion",
+      "method": "bateman",
+      "where": [
+        "Waste"
+      ],
+      "params": {
+        "nuclides": "Cs137 = 30.08 y\nSr90 = 28.79 y\nAm241 = 432.6 y\nNp237 = 2.144e6 y\nStable = stable",
+        "initial": "Cs137 = 3.56e25\nSr90 = 2.36e25\nAm241 = 7.87e24",
+        "chain": "Cs137 -> Stable : 1.0\nSr90 -> Stable : 1.0\nAm241 -> Np237 : 1.0\nNp237 -> Stable : 1.0"
+      },
+      "why": "the inventory decays while all this happens",
+      "pinned": false
+    },
+    {
+      "capability": "shielding_dose",
+      "method": "line_of_sight",
+      "where": [
+        "Waste"
+      ],
+      "params": {
+        "gamma_constant": 1.4e-13,
+        "distance": 500.0,
+        "mu": 0.11,
+        "through": "Rock",
+        "buildup": 4.0
+      },
+      "why": "an activity is not a dose to anybody",
+      "pinned": false
+    },
+    {
+      "capability": "dispersion",
+      "method": "gaussian_plume",
+      "where": [
+        "Waste"
+      ],
+      "params": {
+        "release_fraction_per_second": 1e-14,
+        "wind_speed": 3.0,
+        "distance": 1000.0,
+        "release_height": 1.0,
+        "stability": "F"
+      },
+      "why": "what a release would do at the fence",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 3156000000000.0,
+    "dt": 3156000000.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 400.0,
+        "half_y": 400.0,
+        "half_z": 400.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Waste",
+          "shape": "sphere",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 20.0
+          },
+          "unit": "cm",
+          "material": "G4_URANIUM_OXIDE",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.7 0.2 0.8",
+          "sensitive": false
+        },
+        {
+          "name": "Canister",
+          "shape": "sphere",
+          "params": {
+            "rmin": 20.0,
+            "rmax": 25.0
+          },
+          "unit": "cm",
+          "material": "G4_Cu",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.75 0.45 0.2 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Buffer",
+          "shape": "sphere",
+          "params": {
+            "rmin": 25.0,
+            "rmax": 60.0
+          },
+          "unit": "cm",
+          "material": "G4_CLAY",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.6 0.5 0.35 0.4",
+          "sensitive": false
+        },
+        {
+          "name": "Rock",
+          "shape": "sphere",
+          "params": {
+            "rmin": 60.0,
+            "rmax": 200.0
+          },
+          "unit": "cm",
+          "material": "G4_CONCRETE",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.45 0.45 0.5 0.25",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Waste": {
+        "name": "Waste",
+        "mixture": {
+          "components": [
+            [
+              "Uranium dioxide (4.95% enriched)",
+              1.0
+            ]
+          ],
+          "density": 10.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 285.0,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Canister": {
+        "name": "Canister",
+        "mixture": {
+          "components": [
+            [
+              "Copper",
+              1.0
+            ]
+          ],
+          "density": 8.96,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 285.0,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Buffer": {
+        "name": "Buffer",
+        "mixture": {
+          "components": [
+            [
+              "Silica",
+              0.55
+            ],
+            [
+              "Alumina",
+              0.2
+            ],
+            [
+              "Water",
+              0.25
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 285.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Rock": {
+        "name": "Rock",
+        "mixture": {
+          "components": [
+            [
+              "Silica",
+              0.5511027367199005
+            ],
+            [
+              "Calcium oxide",
+              0.19682404390594943
+            ],
+            [
+              "Alumina",
+              0.02706255801265662
+            ],
+            [
+              "Iron oxide",
+              0.013823669941966378
+            ],
+            [
+              "Water",
+              0.18380186361555248
+            ],
+            [
+              "Magnesium oxide",
+              0.02738512780397461
+            ]
+          ],
+          "density": 2.3,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 285.0,
+        "fixed_temperature": true,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

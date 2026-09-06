@@ -1,0 +1,1034 @@
+"""
+g4study.py - what the user asked for, and the rule that turns it into a model.
+
+A study is the contract between the interview and whatever eventually runs it.
+It records *intent* - a method by name, never a graph of blocks - so a study
+written today still opens when a better method exists behind that name.
+
+The resolver
+------------
+There is one rule, and every question the interview asks comes out of it:
+
+    A quantity that is needed and has no owner is a question. Answering it may
+    need further quantities. Repeat until nothing is unowned.
+
+Seeded with the user's goals, that walks outwards through the catalog: ask for a
+temperature and you get two questions; ask whether the window survives ten years
+and the same rule reaches damage, then the non-ionising dose that drives it, then
+whatever provides that. Where exactly one method applies it is adopted silently
+and reported; where several apply the user is asked; where none applies the user
+is asked to supply the number instead.
+
+Nothing here runs a model. `resolve()` decides what *would* run and why, which is
+what the contract page reads. Compiling a run plan into g4system is the next
+layer down and does not exist yet - the contract page says so rather than
+pretending.
+
+Design rules for the file format, in order of how much trouble they save:
+
+    intent, never implementation      a method id, not a block graph
+    names, never indices              regions survive being renamed
+    every entry carries `why`         the contract page is written from it
+    holes are legal                   a half-answered study still saves
+    unknown keys are preserved        a newer catalog's file still opens
+    one study is many runs            `study` and `vary` sit beside the model
+"""
+
+import json
+import os
+from collections import deque
+
+import g4catalog
+
+MODULE_VERSION = 2
+
+FORMAT = "g4study"
+
+# Properties that come from the mixture a body is made of. Nothing needs to
+# provide these: describing matter as molecules is what supplies them, which is
+# the whole point of the Molecules page.
+FROM_MIXTURE = {"conductivity", "heat_capacity", "density", "emissivity",
+                "resistivity", "yield_strength", "phase"}
+
+TIER_ORDER = {"screening": 0, "working": 1, "reference": 2}
+COST_ORDER = {"free": 0, "seconds": 1, "minutes": 2, "hours": 3}
+
+GLOBAL = "*"
+
+
+# ===========================================================================
+# The pieces a study is made of
+# ===========================================================================
+
+class Goal:
+    """One thing the user wants to know."""
+
+    def __init__(self, ask="", quantity="", where=None, at=None, against="",
+                 id=None):
+        self.id = id or ""
+        self.ask = ask                      # in the user's own words
+        self.quantity = quantity
+        self.where = list(where or [])      # region names; empty means anywhere
+        self.at = at                        # seconds, or None for "throughout"
+        self.against = against              # criterion id, making it pass/fail
+
+    def describe(self):
+        spec = g4catalog.quantity(self.quantity)
+        unit = f" [{spec.unit}]" if spec and spec.unit else ""
+        where = ", ".join(self.where) if self.where else "anywhere"
+        text = f"{self.quantity}{unit} in {where}"
+        if self.against:
+            crit = g4catalog.criterion(self.against)
+            if crit:
+                text += f" - {crit.describe()}"
+        return text
+
+    def to_dict(self):
+        out = {"id": self.id, "ask": self.ask, "quantity": self.quantity,
+               "where": list(self.where)}
+        if self.at is not None:
+            out["at"] = self.at
+        if self.against:
+            out["against"] = self.against
+        return out
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(ask=data.get("ask", ""), quantity=data.get("quantity", ""),
+                   where=data.get("where", []), at=data.get("at"),
+                   against=data.get("against", ""), id=data.get("id", ""))
+
+
+class Have:
+    """Something the user already has, which changes the model rather than
+    decorating it: a measured property is not computed, and measurements plus a
+    free parameter make calibration possible where it was not before."""
+
+    KINDS = [("measurement", "Measurements of something the model predicts"),
+             ("property", "A material property from a datasheet"),
+             ("history", "An operating log to drive the model with"),
+             ("baseline", "A previous run to compare against"),
+             ("benchmark", "A published case this should reproduce")]
+
+    def __init__(self, kind="measurement", quantity="", where="", path="",
+                 note=""):
+        self.kind = kind
+        self.quantity = quantity
+        self.where = where
+        self.path = path
+        self.note = note
+
+    def describe(self):
+        label = dict(self.KINDS).get(self.kind, self.kind)
+        bits = [label]
+        if self.quantity:
+            bits.append(self.quantity)
+        if self.where:
+            bits.append(f"in {self.where}")
+        if self.path:
+            bits.append(os.path.basename(self.path))
+        return " - ".join(bits)
+
+    def to_dict(self):
+        return {"kind": self.kind, "quantity": self.quantity,
+                "where": self.where, "path": self.path, "note": self.note}
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(**{k: data.get(k, "") for k in
+                      ("kind", "quantity", "where", "path", "note")})
+
+
+class Applied:
+    """
+    One external effect, switched on with a value.
+
+    Not physics the model works out - a condition it works under. Because it
+    owns its quantity outright, saying "it is at one atmosphere" stops the app
+    asking where the pressure comes from, which is the whole point of asking
+    for it up front.
+    """
+
+    def __init__(self, load="", where=None, value=None, note=""):
+        self.load = load                    # catalog Load id
+        self.where = list(where or [])      # bodies; empty means all of them
+        self.value = value
+        self.note = note
+
+    @property
+    def id(self):
+        return f"load:{self.load}"
+
+    def spec(self):
+        return g4catalog.load(self.load)
+
+    def quantity(self):
+        entry = self.spec()
+        return entry.quantity if entry else ""
+
+    def amount(self):
+        entry = self.spec()
+        if self.value is not None:
+            return float(self.value)
+        return float(entry.default) if entry else 0.0
+
+    def describe(self):
+        entry = self.spec()
+        if entry is None:
+            return self.load
+        where = ", ".join(self.where) if self.where else "every body"
+        return f"{entry.label}: {self.amount():g} {entry.unit} in {where}".strip()
+
+    def to_dict(self):
+        return {"load": self.load, "where": list(self.where),
+                "value": self.value, "note": self.note}
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(load=data.get("load", ""), where=data.get("where", []),
+                   value=data.get("value"), note=data.get("note", ""))
+
+
+class Domain:
+    """One capability, computed one way, in some set of bodies."""
+
+    def __init__(self, capability="", method="", where=None, params=None,
+                 why="", pinned=False):
+        self.capability = capability
+        self.method = method
+        self.where = list(where or [])
+        self.params = dict(params or {})
+        self.why = why                      # which goal or need put it here
+        self.pinned = pinned                # the user chose it; do not re-derive
+
+    @property
+    def id(self):
+        return f"domain:{self.capability}"
+
+    def cap(self):
+        return g4catalog.capability(self.capability)
+
+    def spec(self):
+        cap = self.cap()
+        return cap.method(self.method) if cap else None
+
+    def implemented(self):
+        """Whether this can be built, not whether it says it can."""
+        method = self.spec()
+        return bool(method and method.ready())
+
+    def label(self):
+        cap, method = self.cap(), self.spec()
+        return f"{cap.label if cap else self.capability} - " \
+               f"{method.label if method else self.method}"
+
+    def to_dict(self):
+        return {"capability": self.capability, "method": self.method,
+                "where": list(self.where), "params": dict(self.params),
+                "why": self.why, "pinned": self.pinned}
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(capability=data.get("capability", ""),
+                   method=data.get("method", ""), where=data.get("where", []),
+                   params=data.get("params", {}), why=data.get("why", ""),
+                   pinned=data.get("pinned", False))
+
+
+class EngineUse:
+    """An external code, and the one way this study uses it.
+
+    The same code appears twice if a study wants it twice - once tabulated
+    before the clock starts and once live - because those are different
+    questions, not different codes."""
+
+    def __init__(self, engine="", usage="per_step", produces=None, params=None,
+                 why=""):
+        self.engine = engine
+        self.usage = usage
+        self.produces = list(produces or [])
+        self.params = dict(params or {})
+        self.why = why
+
+    @property
+    def id(self):
+        return f"engine:{self.engine}:{self.usage}"
+
+    def spec(self):
+        return g4catalog.engine(self.engine)
+
+    def label(self):
+        eng = self.spec()
+        mode = dict((m, l) for m, l, _h in g4catalog.USAGE_MODES).get(self.usage,
+                                                                     self.usage)
+        return f"{eng.label if eng else self.engine} - {mode.lower()}"
+
+    def to_dict(self):
+        return {"engine": self.engine, "usage": self.usage,
+                "produces": list(self.produces), "params": dict(self.params),
+                "why": self.why}
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(engine=data.get("engine", ""),
+                   usage=data.get("usage", "per_step"),
+                   produces=data.get("produces", []),
+                   params=data.get("params", {}), why=data.get("why", ""))
+
+
+class Coupling:
+    """One derived connection: who tells whom what, and how often.
+
+    Never drawn by hand. It exists because two catalog entries named the same
+    quantity and the resolver matched them in the same body."""
+
+    CADENCE = {"substep": "every substep", "macro": "held across a macro step",
+               "constant": "fixed before the clock starts",
+               "material": "from the material"}
+
+    def __init__(self, quantity="", source="", target="", where="",
+                 cadence="substep"):
+        self.quantity = quantity
+        self.source = source
+        self.target = target
+        self.where = where
+        self.cadence = cadence
+
+    def describe(self):
+        where = "" if self.where == GLOBAL else f" in {self.where}"
+        return (f"{self.quantity}{where}: {_short(self.source)} "
+                f"-> {_short(self.target)}")
+
+    def to_dict(self):
+        return {"quantity": self.quantity, "from": self.source,
+                "to": self.target, "where": self.where,
+                "cadence": self.cadence, "derived": True}
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(quantity=data.get("quantity", ""), source=data.get("from", ""),
+                   target=data.get("to", ""), where=data.get("where", ""),
+                   cadence=data.get("cadence", "substep"))
+
+
+class Open:
+    """A hole, or a choice. Legal, saved, and shown on the contract page.
+
+    `blocking` separates a question that stops the study from one that merely
+    defaults: a source quantity nobody provides is zero, which is often exactly
+    right, while a state quantity nobody solves is a real gap.
+
+    `kind` separates the two shapes a question comes in. A *state* question
+    wants a number. A *choice* question is what a driver really is - "what is
+    heating this?" - and it carries the candidates the catalog found, so the
+    interview can list them instead of inventing an answer."""
+
+    def __init__(self, question="", quantity="", where="", blocking=True,
+                 why="", answer=None, kind="state", options=None,
+                 provisional=""):
+        self.question = question
+        self.quantity = quantity
+        self.where = where
+        self.blocking = blocking
+        self.why = why
+        self.answer = answer                # None until the user states one
+        self.kind = kind                    # "state" or "choice"
+        self.options = list(options or [])  # [(capability id, method id, label)]
+        self.provisional = provisional      # capability adopted pending an answer
+
+    def answered(self):
+        return self.answer is not None
+
+    def to_dict(self):
+        return {"question": self.question, "quantity": self.quantity,
+                "where": self.where, "blocking": self.blocking,
+                "why": self.why, "answer": self.answer, "kind": self.kind,
+                "options": [list(o) for o in self.options],
+                "provisional": self.provisional}
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(question=data.get("question", ""),
+                   quantity=data.get("quantity", ""), where=data.get("where", ""),
+                   blocking=data.get("blocking", True), why=data.get("why", ""),
+                   answer=data.get("answer"), kind=data.get("kind", "state"),
+                   options=[tuple(o) for o in data.get("options", [])],
+                   provisional=data.get("provisional", ""))
+
+
+class Vary:
+    """One thing that is not a single number: a range to sweep, a distribution
+    to sample, or a parameter a fit is allowed to move."""
+
+    KINDS = [("range", "Sweep a range"), ("list", "Try these values"),
+             ("normal", "Normal distribution"),
+             ("uniform", "Uniform between bounds"),
+             ("free", "Let a fit move it")]
+
+    def __init__(self, target="", kind="range", low=0.0, high=1.0, steps=5,
+                 values=None, mean=0.0, sd=0.0, source=""):
+        self.target = target                # dotted path into the study
+        self.kind = kind
+        self.low = low
+        self.high = high
+        self.steps = steps
+        self.values = list(values or [])
+        self.mean = mean
+        self.sd = sd
+        self.source = source                # where the range came from
+
+    def describe(self):
+        if self.kind == "range":
+            return f"{self.target}: {self.low:g} to {self.high:g}, {self.steps} steps"
+        if self.kind == "list":
+            return f"{self.target}: {', '.join(str(v) for v in self.values)}"
+        if self.kind == "normal":
+            return f"{self.target}: normal, mean {self.mean:g}, sd {self.sd:g}"
+        if self.kind == "uniform":
+            return f"{self.target}: uniform {self.low:g} to {self.high:g}"
+        return f"{self.target}: free parameter"
+
+    def run_count(self):
+        if self.kind == "range":
+            return max(int(self.steps), 1)
+        if self.kind == "list":
+            return max(len(self.values), 1)
+        return 1
+
+    def to_dict(self):
+        return {"target": self.target, "kind": self.kind, "low": self.low,
+                "high": self.high, "steps": self.steps,
+                "values": list(self.values), "mean": self.mean, "sd": self.sd,
+                "source": self.source}
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(**{k: data.get(k, getattr(cls(), k)) for k in
+                      ("target", "kind", "low", "high", "steps", "values",
+                       "mean", "sd", "source")})
+
+
+def _short(provider_id):
+    """Provider ids are prefixed so the contract page can tell them apart."""
+    if provider_id.startswith("domain:"):
+        cap = g4catalog.capability(provider_id.split(":", 1)[1])
+        return cap.label if cap else provider_id
+    if provider_id.startswith("engine:"):
+        parts = provider_id.split(":")
+        eng = g4catalog.engine(parts[1]) if len(parts) > 1 else None
+        return f"{eng.label.split(' - ')[0] if eng else parts[1]} ({parts[-1]})"
+    if provider_id == "system":
+        return "the material"
+    if provider_id.startswith("stated:"):
+        return "a value you stated"
+    if provider_id.startswith("load:"):
+        entry = g4catalog.load(provider_id.split(":", 1)[1])
+        return entry.label if entry else provider_id
+    return provider_id
+
+
+# ===========================================================================
+# The study
+# ===========================================================================
+
+class Study:
+    """Everything the user asked for, and what the resolver made of it."""
+
+    def __init__(self, title="Untitled study"):
+        self.title = title
+
+        # -- Act I: the question ---------------------------------------------
+        self.study_type = "transient"
+        self.rigor = "design"
+        self.samples = 100                  # for the study types that sample
+        self.goals = []
+        self.have = []
+        self.loads = []                     # external effects, as Applied
+
+        # -- Act II: the model (derived, then corrected) ----------------------
+        self.domains = []
+        self.engine_uses = []
+        self.couplings = []
+        self.vary = []
+        self.open = []
+
+        # -- Act III: the clock ----------------------------------------------
+        self.schedule = {"integrator": "ros2", "t_start": 0.0, "t_end": 3600.0,
+                         "dt": 60.0, "output_every": 60.0, "phases": []}
+
+        self.outputs = []
+        self.notes = []                     # resolver commentary, not saved as truth
+        self.unknown = {}                   # keys from a newer catalog, preserved
+        self.path = None
+        # The system this study is about, as a `g4regions.SystemSpec` dict.
+        #
+        # A study on its own is a question with nothing to ask it of: the
+        # goals name bodies, the loads name bodies, and the bodies live in the
+        # model. Carrying it here makes a study file one thing you can open
+        # rather than two you have to open in the right order.
+        self.model = None
+
+    # -- convenience ---------------------------------------------------------
+    def type_spec(self):
+        return g4catalog.study_type(self.study_type)
+
+    def needs_vary(self):
+        spec = self.type_spec()
+        return bool(spec and "vary" in spec.needs)
+
+    def needs_clock(self):
+        spec = self.type_spec()
+        return bool(spec and spec.clock)
+
+    def next_goal_id(self):
+        n = 1
+        used = {g.id for g in self.goals}
+        while f"g{n}" in used:
+            n += 1
+        return f"g{n}"
+
+    def domain(self, capability):
+        for d in self.domains:
+            if d.capability == capability:
+                return d
+        return None
+
+    # ==================================================================
+    # The resolver: the one rule, run to closure
+    # ==================================================================
+    def resolve(self, view):
+        """
+        Work out what would have to run to answer the goals.
+
+        Keeps anything the user pinned, rebuilds everything else. Returns the
+        list of open questions, which is also left on `self.open`.
+        """
+        pinned = [d for d in self.domains if d.pinned]
+        self.domains = list(pinned)
+        self.engine_uses = []
+        self.couplings = []
+        self.notes = []
+        answered = {(o.quantity, o.where): o.answer
+                    for o in self.open if o.answered()}
+        self.open = []
+
+        owner = {}
+        for applied in self.loads:
+            quantity = applied.quantity()
+            if not quantity:
+                continue
+            spec = g4catalog.quantity(quantity)
+            if spec is not None and spec.scope == "global":
+                places = [GLOBAL]
+            else:
+                places = applied.where or [r.name for r in view.filled()]
+            if not places:
+                places = [GLOBAL]
+            for where in places:
+                owner[(quantity, self._scope_of(quantity, where))] = applied.id
+        for domain in pinned:
+            self._claim(owner, domain)
+
+        seen = set()
+        queue = deque()
+
+        def push(quantity, where, why):
+            key = (quantity, where)
+            if key in seen:
+                return
+            seen.add(key)
+            queue.append((quantity, where, why))
+
+        for goal in self.goals:
+            if not goal.quantity:
+                continue
+            for where in self._goal_regions(goal, view):
+                push(goal.quantity, where, f"goal {goal.id or '?'}")
+            crit = g4catalog.criterion(goal.against)
+            if crit and crit.quantity != goal.quantity:
+                for where in self._goal_regions(goal, view):
+                    push(crit.quantity, where, f"criterion for goal {goal.id}")
+
+        guard = 0
+        while queue and guard < 500:
+            guard += 1
+            quantity, where, why = queue.popleft()
+            if (quantity, where) in owner:
+                continue
+
+            if quantity in FROM_MIXTURE:
+                owner[(quantity, where)] = "system"
+                continue
+
+            candidates = self._candidates(quantity, where, view)
+            prior = answered.get((quantity, where))
+
+            if prior is not None:
+                chosen = self._honour_answer(prior, candidates, quantity, where,
+                                             why, owner)
+                if chosen is None:
+                    continue
+                cap, method = chosen
+            elif not candidates:
+                self._record_gap(quantity, where, why)
+                continue
+            elif self._is_driver(quantity):
+                # A source nobody asked for is not an assumption to make
+                # quietly. Offer the candidates, default to the simplest one
+                # that needs nothing itself, and say so.
+                chosen = self._driver_default(candidates)
+                self._record_choice(quantity, where, why, candidates, chosen)
+                if chosen is None:
+                    continue
+                cap, method = chosen
+            else:
+                cap, method = self._recommend(candidates)
+
+            domain = self._adopt(cap, method, where, why)
+            self._claim(owner, domain)
+
+            for extra in list(cap.requires) + list(method.requires):
+                push(extra, self._scope_of(extra, where), f"{cap.label} needs it")
+
+        if guard >= 500:
+            self.notes.append(
+                "Resolution stopped early - the catalog has a requirement cycle.")
+
+        self._derive_couplings(owner, view)
+        return self.open
+
+    # -- resolution helpers --------------------------------------------------
+    def _scope_of(self, quantity, where):
+        spec = g4catalog.quantity(quantity)
+        return GLOBAL if (spec and spec.scope == "global") else where
+
+    def _goal_regions(self, goal, view):
+        spec = g4catalog.quantity(goal.quantity)
+        if spec and spec.scope == "global":
+            return [GLOBAL]
+        if goal.where:
+            return list(goal.where)
+        filled = [r.name for r in view.filled()]
+        return filled or view.names()
+
+    def _candidates(self, quantity, where, view):
+        out = []
+        region = view.region(where) if where != GLOBAL else None
+        for cap, method in g4catalog.providers_of(quantity):
+            if region is not None:
+                if not g4catalog.applies(cap.applies_when, region, view):
+                    continue
+                if method.applies_when and not g4catalog.applies(
+                        method.applies_when, region, view):
+                    continue
+            out.append((cap, method))
+        return out
+
+    def _recommend(self, candidates):
+        """
+        Pick what to adopt.
+
+        Something that actually exists beats something that does not, even when
+        the user asked for a higher tier - and the contract page then says the
+        recommendation is below the rigor requested, rather than silently
+        promising a method nobody has written.
+        """
+        wanted = TIER_ORDER.get(g4catalog.RIGOR_TIER.get(self.rigor, "working"), 1)
+
+        def rank(pair):
+            _cap, method = pair
+            return (0 if method.ready() else 1,
+                    abs(TIER_ORDER.get(method.tier, 1) - wanted),
+                    COST_ORDER.get(method.cost, 1))
+
+        return sorted(candidates, key=rank)[0]
+
+    def _is_driver(self, quantity):
+        """A source quantity the user did not ask about is a driver: something
+        acting on the system from outside. Those get offered, not assumed."""
+        spec = g4catalog.quantity(quantity)
+        if not spec or spec.kind != "source":
+            return False
+        return quantity not in {g.quantity for g in self.goals}
+
+    def _driver_default(self, candidates):
+        """The simplest candidate that needs nothing itself, or nothing.
+
+        A driver that would drag in three more unknowns is not a sensible
+        default, however good a model it is - it is a decision the user should
+        make deliberately."""
+        simple = [(cap, m) for cap, m in candidates
+                  if not cap.requires and not m.requires]
+        if not simple:
+            return None
+        simple.sort(key=lambda pair: (0 if pair[1].ready() else 1,
+                                      COST_ORDER.get(pair[1].cost, 1),
+                                      TIER_ORDER.get(pair[1].tier, 1)))
+        return simple[0]
+
+    def _record_choice(self, quantity, where, why, candidates, chosen):
+        spec = g4catalog.quantity(quantity)
+        unit = f" in {spec.unit}" if spec and spec.unit else ""
+        # Named here rather than in the note below, where it was used and never
+        # defined. The branch only runs when nothing at all can produce the
+        # quantity, which stayed unreachable until enough physics existed for a
+        # goal to ask for something the bodies present cannot have - boiling in
+        # a solid, say.
+        place = "" if where in (None, "", "*") else f" in {where}"
+        options = [(cap.id, method.id, f"{cap.label} - {method.label}")
+                   for cap, method in candidates]
+        picked = f"{chosen[0].id}/{chosen[1].id}" if chosen else ""
+        self.open.append(Open(
+            question=spec.ask(where) if spec else f"What produces {quantity}?",
+            quantity=quantity, where=where, blocking=False, why=why,
+            kind="choice", options=options, provisional=picked,
+            answer=None))
+        if chosen is None:
+            self.notes.append(
+                f"{quantity}{place} is zero - nothing simple produces it"
+                f"{unit and ', and no value was stated'}.")
+
+    def _honour_answer(self, answer, candidates, quantity, where, why, owner):
+        """Re-apply what the user already decided about this quantity."""
+        record = Open(question=self._state_question(quantity, where),
+                      quantity=quantity, where=where, blocking=False, why=why,
+                      answer=answer)
+        if isinstance(answer, str) and answer:
+            if answer == "none":
+                record.kind = "choice"
+                spec = g4catalog.quantity(quantity)
+                record.question = (spec.ask(where) if spec
+                                   else f"What produces {quantity}?")
+                self.open.append(record)
+                return None
+            for cap, method in candidates:
+                if answer in (cap.id, f"{cap.id}/{method.id}"):
+                    record.kind = "choice"
+                    spec = g4catalog.quantity(quantity)
+                    record.question = (spec.ask(where) if spec
+                                       else f"What produces {quantity}?")
+                    record.options = [(c.id, m.id, f"{c.label} - {m.label}")
+                                      for c, m in candidates]
+                    record.provisional = f"{cap.id}/{method.id}"
+                    self.open.append(record)
+                    return (cap, method)
+        owner[(quantity, where)] = f"stated:{quantity}"
+        self.open.append(record)
+        return None
+
+    def _adopt(self, cap, method, where, why):
+        existing = self.domain(cap.id)
+        if existing is not None:
+            if where != GLOBAL and where not in existing.where:
+                existing.where.append(where)
+            return existing
+
+        params = {p.name: p.default for p in method.params}
+        domain = Domain(capability=cap.id, method=method.id,
+                        where=[] if where == GLOBAL else [where],
+                        params=params, why=why)
+        self.domains.append(domain)
+        if method.engine:
+            self._adopt_engine(method, cap, why)
+        return domain
+
+    def _adopt_engine(self, method, cap, why):
+        for use in self.engine_uses:
+            if use.engine == method.engine and use.usage == method.usage:
+                for q in cap.provides:
+                    if q not in use.produces:
+                        use.produces.append(q)
+                return use
+        use = EngineUse(engine=method.engine, usage=method.usage,
+                        produces=list(cap.provides),
+                        why=f"{cap.label} - {why}")
+        self.engine_uses.append(use)
+        return use
+
+    def _claim(self, owner, domain):
+        cap = domain.cap()
+        method = domain.spec()
+        if cap is None:
+            return
+        # A method must not claim outputs supplied only by a different method
+        # of the same capability (e.g. Cantera temperature vs ordinary kinetics).
+        provided = list(method.provides if method and method.provides else cap.provides)
+        places = domain.where or [GLOBAL]
+        for quantity in provided:
+            for where in places:
+                owner.setdefault((quantity, self._scope_of(quantity, where)),
+                                 domain.id)
+
+    def _record_gap(self, quantity, where, why):
+        spec = g4catalog.quantity(quantity)
+        soft = bool(spec and spec.kind == "source")
+        self.open.append(Open(
+            question=self._state_question(quantity, where),
+            quantity=quantity, where=where, blocking=not soft, why=why))
+
+    def _state_question(self, quantity, where):
+        """
+        Asked the way somebody would say it, with the model's own name for the
+        thing in brackets - so the question is readable and the answer is still
+        traceable to a quantity.
+        """
+        spec = g4catalog.quantity(quantity)
+        if spec is None:
+            return f"What produces {quantity}?"
+        unit = f" in {spec.unit}" if spec.unit else ""
+        tail = (" Nothing here works it out, so state a value"
+                if spec.kind != "source" else
+                " Nothing here produces it - state a value, or leave it at zero")
+        return f"{spec.ask(where)}{tail}{unit}."
+
+    def _derive_couplings(self, owner, view):
+        seen = set()
+        for domain in self.domains:
+            cap, method = domain.cap(), domain.spec()
+            if cap is None:
+                continue
+            needs = list(cap.requires) + list(method.requires if method else [])
+            for quantity in needs:
+                for where in (domain.where or [GLOBAL]):
+                    scope = self._scope_of(quantity, where)
+                    source = owner.get((quantity, scope))
+                    if not source or source == domain.id:
+                        continue
+                    key = (quantity, source, domain.id, scope)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    self.couplings.append(Coupling(
+                        quantity=quantity, source=source, target=domain.id,
+                        where=scope, cadence=self._cadence(source)))
+
+    def _cadence(self, source):
+        if source == "system":
+            return "material"
+        if source.startswith(("stated:", "load:")):
+            return "constant"
+        if source.startswith("engine:"):
+            usage = source.split(":")[-1]
+            return {"precompute": "constant", "per_step": "macro",
+                    "on_trigger": "macro", "post": "constant"}.get(usage, "macro")
+        return "substep"
+
+    # ==================================================================
+    # What the contract page reads
+    # ==================================================================
+    def will_run(self):
+        """Everything that would run, with the reason it is there."""
+        rows = []
+        for domain in self.domains:
+            method = domain.spec()
+            where = ", ".join(domain.where) if domain.where else "whole model"
+            rows.append({
+                "what": domain.label(),
+                "where": where,
+                "why": domain.why,
+                "cost": method.cost if method else "?",
+                "ready": bool(method and method.ready()),
+            })
+        for use in self.engine_uses:
+            rows.append({
+                "what": use.label(),
+                "where": ", ".join(use.produces),
+                "why": use.why,
+                "cost": (use.spec().cost if use.spec() else "?"),
+                "ready": False,
+                "status": "external solver: check configuration" if use.params else "configure external solver",
+            })
+        return rows
+
+    def conditions(self):
+        """The external effects in force, for the contract page."""
+        return [applied.describe() for applied in self.loads]
+
+    def wont_tell(self):
+        """Assembled from the limits of every chosen method, verbatim."""
+        out = []
+        for domain in self.domains:
+            method = domain.spec()
+            if method and method.limits:
+                out.append((domain.label(), method.limits))
+        spec = self.type_spec()
+        if spec and spec.note:
+            out.append((spec.label, spec.note))
+        return out
+
+    def missing(self):
+        """What stands between this study and a number worth quoting."""
+        out = []
+        for hole in self.open:
+            if hole.answered():
+                continue
+            out.append({
+                "text": hole.question,
+                "detail": f"needed because: {hole.why}" if hole.why else "",
+                "blocking": hole.blocking,
+            })
+
+        wanted = g4catalog.RIGOR_TIER.get(self.rigor, "working")
+        for domain in self.domains:
+            method = domain.spec()
+            if method is None:
+                continue
+            if not method.ready():
+                out.append({
+                    "text": f"{domain.label()} has no backend yet",
+                    "detail": "The catalog describes it; nothing computes it.",
+                    "blocking": True})
+            elif TIER_ORDER.get(method.tier, 1) < TIER_ORDER.get(wanted, 1):
+                out.append({
+                    "text": f"{domain.label()} is below the rigor you asked for",
+                    "detail": f"You asked for {self.rigor}; this is a "
+                              f"{method.tier} method. It was chosen because "
+                              f"the higher-fidelity option is not built.",
+                    "blocking": False})
+
+        for use in self.engine_uses:
+            eng = use.spec()
+            out.append({
+                "text": f"{eng.label if eng else use.engine} is not wired in yet",
+                "detail": "Needs: " + ", ".join(eng.needs) if eng else "",
+                "blocking": True})
+
+        spec = self.type_spec()
+        if spec and not spec.implemented:
+            out.append({
+                "text": f"The '{spec.label}' study type is not built yet",
+                "detail": f"It would produce: {spec.produces}",
+                "blocking": True})
+
+        if self.needs_vary() and not self.vary:
+            out.append({
+                "text": "This study type needs something to vary",
+                "detail": "A sweep needs a range; a fit needs a free parameter.",
+                "blocking": True})
+
+        return out
+
+    def run_count(self):
+        """How many model runs this study implies. One is the exception."""
+        spec = self.type_spec()
+        if spec is None:
+            return 1
+        if spec.runs == "many":
+            if spec.id in ("uncertainty", "bound"):
+                return max(int(self.samples), 1)
+            total = 1
+            for entry in self.vary:
+                total *= entry.run_count()
+            return total if self.vary else 1
+        if spec.runs == "iterative":
+            return max(int(self.samples) // 10, 5)
+        return 1
+
+    def cost_note(self):
+        """A sentence about what this will cost, in the units that matter."""
+        runs = self.run_count()
+        worst = "free"
+        for domain in self.domains:
+            method = domain.spec()
+            if method and COST_ORDER.get(method.cost, 0) > COST_ORDER[worst]:
+                worst = method.cost
+        for use in self.engine_uses:
+            worst = "minutes" if COST_ORDER[worst] < 2 else worst
+        if runs == 1:
+            return f"One run. Slowest piece: {worst}."
+        return (f"{runs} runs, each with a {worst} piece in it. "
+                f"That multiplies - check it before starting.")
+
+    def diagnostics(self):
+        blocking = [m for m in self.missing() if m["blocking"]]
+        return {
+            "runs": self.run_count(),
+            "domains": len(self.domains),
+            "engines": len(self.engine_uses),
+            "couplings": len(self.couplings),
+            "blocking": len(blocking),
+            "ready": not blocking,
+        }
+
+    # ==================================================================
+    # Persistence
+    # ==================================================================
+    def to_dict(self):
+        data = dict(self.unknown)
+        data.update({
+            "format": FORMAT,
+            "version": MODULE_VERSION,
+            "title": self.title,
+            "study": {"type": self.study_type, "rigor": self.rigor,
+                      "samples": self.samples},
+            "goals": [g.to_dict() for g in self.goals],
+            "have": [h.to_dict() for h in self.have],
+            "loads": [l.to_dict() for l in self.loads],
+            "domains": [d.to_dict() for d in self.domains],
+            "engines": [e.to_dict() for e in self.engine_uses],
+            "couplings": [c.to_dict() for c in self.couplings],
+            "vary": [v.to_dict() for v in self.vary],
+            "open": [o.to_dict() for o in self.open],
+            "schedule": dict(self.schedule),
+            "outputs": list(self.outputs),
+        })
+        if self.model:
+            data["model"] = self.model
+        return data
+
+    @classmethod
+    def from_dict(cls, data):
+        study = cls(title=data.get("title", "Untitled study"))
+        block = data.get("study", {})
+        study.study_type = block.get("type", "transient")
+        study.rigor = block.get("rigor", "design")
+        study.samples = block.get("samples", 100)
+        study.goals = [Goal.from_dict(d) for d in data.get("goals", [])]
+        study.have = [Have.from_dict(d) for d in data.get("have", [])]
+        study.loads = [Applied.from_dict(d) for d in data.get("loads", [])]
+        study.domains = [Domain.from_dict(d) for d in data.get("domains", [])]
+        study.engine_uses = [EngineUse.from_dict(d) for d in data.get("engines", [])]
+        study.couplings = [Coupling.from_dict(d) for d in data.get("couplings", [])]
+        study.vary = [Vary.from_dict(d) for d in data.get("vary", [])]
+        study.open = [Open.from_dict(d) for d in data.get("open", [])]
+        study.schedule.update(data.get("schedule", {}))
+        study.outputs = list(data.get("outputs", []))
+        study.model = data.get("model") or None
+        # Anything this version does not recognise is carried through untouched,
+        # so a file written by a newer catalog degrades instead of breaking.
+        known = {"format", "version", "title", "study", "goals", "have", "loads",
+                 "domains", "engines", "couplings", "vary", "open", "schedule",
+                 "outputs", "model"}
+        study.unknown = {k: v for k, v in data.items() if k not in known}
+        return study
+
+    def save(self, path, spec=None):
+        """Write the study, and the system it is about if one is given."""
+        if spec is not None:
+            self.model = spec.to_dict()
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(self.to_dict(), fh, indent=2)
+        self.path = path
+        return path
+
+    def spec(self):
+        """The system this study carries, or None if it carries none.
+
+        A file written before studies carried their model still opens; it just
+        has nothing to hand back, and whatever geometry is already loaded is
+        used instead.
+        """
+        if not self.model:
+            return None
+        import g4regions
+        return g4regions.SystemSpec.from_dict(self.model)
+
+    @classmethod
+    def load(cls, path):
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        if data.get("format") != FORMAT:
+            raise ValueError(f"{os.path.basename(path)} is not a study file")
+        study = cls.from_dict(data)
+        study.path = path
+        return study

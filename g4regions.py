@@ -1,0 +1,946 @@
+"""
+g4regions.py - the spatial system: geometry volumes as regions of matter that
+evolve together.
+
+The Geant4 pages already describe a geometry. This module reads that same
+geometry and treats every volume as a region holding real matter: a mixture of
+molecules, a temperature, an accumulated radiation damage state. Then it evolves
+all of them at once, with the couplings that physically exist between touching
+bodies worked out from the geometry rather than wired by hand.
+
+    spec = SystemSpec.from_config(config)      # the Geant4 project geometry
+    spec.regions["Target"].mixture = water
+    model = spec.build()                       # a g4system.System
+    result = model.run(t_end=3600, dt=10)
+
+What happens simultaneously, inside one time integration:
+
+    transport     Geant4 deposits energy region by region  (macro steps)
+    chemistry     mass-action kinetics on the molecules in each region
+    radiolysis    dose breaks molecules into radicals at their G values
+    heat          conduction between touching regions, plus deposited power
+    diffusion     species crossing the interfaces between regions
+    solid state   displacement damage and defect kinetics where matter is solid
+
+Every one of those reads the state the others are in at that instant, because
+they share one state vector and one integrator. The chemistry sees the
+temperature the heat equation has just reached; the damage model sees the dose
+Geant4 measured; the next Geant4 step sees whatever the material became.
+
+
+What this is not
+----------------
+Each region is one well-mixed box. There is no gradient inside a region and no
+transport within it - splitting a body into layers is how you resolve a
+gradient, and the layered-shape tool on the Geometry page exists for exactly
+that. Interface areas and conduction lengths are derived from the shapes, which
+is exact for concentric shells and nested bodies and approximate for anything
+else. Diffusion is between region centres, not through a resolved profile.
+
+No GUI dependencies. Nothing is written on import.
+"""
+
+import json
+import math
+
+import g4mesh
+import g4molecule
+import g4motion
+import g4physics
+import g4system
+from g4system import Block, Port, SystemError
+
+MODULE_VERSION = 3
+
+UNIT_M = {"mm": 1e-3, "cm": 1e-2, "m": 1.0}
+
+AVOGADRO = 6.02214076e23
+EV_JOULE = 1.602176634e-19
+G_TO_MOL_PER_J = 1.0 / (100.0 * EV_JOULE * AVOGADRO)
+BOLTZMANN_EV = 8.617333262e-5
+MEV_JOULE = 1.602176634e-13
+
+
+# ===========================================================================
+# Geometry
+# ===========================================================================
+
+def _scale(volume):
+    return UNIT_M.get(volume.get("unit", "cm"), 1e-2)
+
+
+def shape_volume(volume):
+    """Volume in cubic metres, hollow shells included."""
+    shape, p, s = volume["shape"], volume["params"], _scale(volume)
+    if shape == "mesh":
+        # A mesh is held in millimetres, whatever the volume's own length unit
+        # says - the export unit was applied when it was read.
+        return g4mesh.cached_for_volume(volume).volume_mm3() * 1e-9
+    if shape == "box":
+        return 8.0 * p["half_x"] * p["half_y"] * p["half_z"] * s ** 3
+    if shape == "sphere":
+        rmax, rmin = p["rmax"] * s, p.get("rmin", 0.0) * s
+        return 4.0 / 3.0 * math.pi * (rmax ** 3 - rmin ** 3)
+    if shape == "tube":
+        rmax, rmin = p["rmax"] * s, p.get("rmin", 0.0) * s
+        return math.pi * (rmax ** 2 - rmin ** 2) * 2.0 * p["half_z"] * s
+    raise SystemError(f"cannot compute the volume of a {shape!r}")
+
+
+def outer_area(volume):
+    """Outer surface area in square metres."""
+    shape, p, s = volume["shape"], volume["params"], _scale(volume)
+    if shape == "mesh":
+        return g4mesh.cached_for_volume(volume).area_mm2() * 1e-6
+    if shape == "box":
+        hx, hy, hz = p["half_x"] * s, p["half_y"] * s, p["half_z"] * s
+        return 8.0 * (hx * hy + hy * hz + hx * hz)
+    if shape == "sphere":
+        return 4.0 * math.pi * (p["rmax"] * s) ** 2
+    if shape == "tube":
+        rmax, rmin = p["rmax"] * s, p.get("rmin", 0.0) * s
+        hz = p["half_z"] * s
+        return (2.0 * math.pi * rmax * 2.0 * hz +
+                2.0 * math.pi * (rmax ** 2 - rmin ** 2))
+    raise SystemError(f"cannot compute the area of a {shape!r}")
+
+
+def inner_area(volume):
+    """Area of the inner face of a shell; zero for a solid body."""
+    shape, p, s = volume["shape"], volume["params"], _scale(volume)
+    rmin = p.get("rmin", 0.0) * s
+    if rmin <= 0:
+        return 0.0
+    if shape == "sphere":
+        return 4.0 * math.pi * rmin ** 2
+    if shape == "tube":
+        return 2.0 * math.pi * rmin * 2.0 * p["half_z"] * s
+    return 0.0
+
+
+def absolute_centre(volume, by_name):
+    """Centre in metres, following the mother chain up to the World."""
+    x = y = z = 0.0
+    current = volume
+    seen = set()
+    while current is not None:
+        s = UNIT_M.get(current.get("pos_unit", "cm"), 1e-2)
+        pos = current.get("pos", {})
+        x += pos.get("x", 0.0) * s
+        y += pos.get("y", 0.0) * s
+        z += pos.get("z", 0.0) * s
+        mother = current.get("mother", "World")
+        if mother in seen or mother not in by_name:
+            break
+        seen.add(mother)
+        current = by_name[mother]
+    return x, y, z
+
+
+def _radii(volume):
+    s = _scale(volume)
+    p = volume["params"]
+    return p.get("rmin", 0.0) * s, p["rmax"] * s
+
+
+def _box_extent(volume, by_name):
+    cx, cy, cz = absolute_centre(volume, by_name)
+    s = _scale(volume)
+    p = volume["params"]
+    hx, hy, hz = p["half_x"] * s, p["half_y"] * s, p["half_z"] * s
+    return ((cx - hx, cx + hx), (cy - hy, cy + hy), (cz - hz, cz + hz))
+
+
+def find_interfaces(volumes, tolerance=1e-9):
+    """
+    Work out which regions touch, and across how much area.
+
+    Three cases are recognised, which between them cover everything the geometry
+    pages can build:
+
+      containment   a body inside another shares its whole outer surface with it
+      shells        concentric spheres or tubes whose radii meet, which is how
+                    the layered-shape tool builds a stack
+      boxes         two boxes meeting face to face, sharing their overlap
+
+    Returns [(name_a, name_b, area_m2, distance_m)]. The distance is between the
+    two bodies' characteristic mid-planes: a slab-equivalent thickness of V/A for
+    each, halved and added, which is the length a conduction calculation wants.
+    """
+    by_name = {v["name"]: v for v in volumes}
+    interfaces = []
+
+    def thickness(volume):
+        area = outer_area(volume)
+        return shape_volume(volume) / area if area > 0 else 1e-6
+
+    for i, a in enumerate(volumes):
+        for b in volumes[i + 1:]:
+            area = 0.0
+            if b.get("mother") == a["name"]:
+                area = outer_area(b)
+            elif a.get("mother") == b["name"]:
+                area = outer_area(a)
+            elif a.get("mother") == b.get("mother"):
+                area = _sibling_contact(a, b, by_name, tolerance)
+            if area > tolerance:
+                distance = 0.5 * (thickness(a) + thickness(b))
+                interfaces.append((a["name"], b["name"], area, max(distance, 1e-9)))
+    return interfaces
+
+
+def _sibling_contact(a, b, by_name, tolerance):
+    """
+    Contact area between two volumes sharing a mother.
+
+    Meshes are deliberately excluded. Deciding how much surface two arbitrary
+    CAD bodies share needs a mesh intersection, and a guess from bounding boxes
+    would be wrong in exactly the cases that matter. Put a mesh inside a mother
+    to couple it, or accept that it exchanges nothing with its siblings.
+    """
+    shape_a, shape_b = a["shape"], b["shape"]
+    if shape_a == "mesh" or shape_b == "mesh":
+        return 0.0
+
+    if shape_a == shape_b == "sphere":
+        ca, cb = absolute_centre(a, by_name), absolute_centre(b, by_name)
+        if _distance(ca, cb) > tolerance:
+            return 0.0
+        amin, amax = _radii(a)
+        bmin, bmax = _radii(b)
+        # They meet where one's outer radius is the other's inner radius.
+        if abs(amax - bmin) < 1e-9:
+            return 4.0 * math.pi * amax ** 2
+        if abs(bmax - amin) < 1e-9:
+            return 4.0 * math.pi * bmax ** 2
+        return 0.0
+
+    if shape_a == shape_b == "tube":
+        ca, cb = absolute_centre(a, by_name), absolute_centre(b, by_name)
+        if _distance(ca, cb) > tolerance:
+            return 0.0
+        amin, amax = _radii(a)
+        bmin, bmax = _radii(b)
+        half_z = min(a["params"]["half_z"] * _scale(a),
+                     b["params"]["half_z"] * _scale(b))
+        if abs(amax - bmin) < 1e-9:
+            return 2.0 * math.pi * amax * 2.0 * half_z
+        if abs(bmax - amin) < 1e-9:
+            return 2.0 * math.pi * bmax * 2.0 * half_z
+        return 0.0
+
+    if shape_a == shape_b == "box":
+        ea, eb = _box_extent(a, by_name), _box_extent(b, by_name)
+        for axis in range(3):
+            touching = (abs(ea[axis][1] - eb[axis][0]) < 1e-9 or
+                        abs(eb[axis][1] - ea[axis][0]) < 1e-9)
+            if not touching:
+                continue
+            overlap = 1.0
+            for other in range(3):
+                if other == axis:
+                    continue
+                span = (min(ea[other][1], eb[other][1]) -
+                        max(ea[other][0], eb[other][0]))
+                if span <= 0:
+                    overlap = 0.0
+                    break
+                overlap *= span
+            if overlap > 0:
+                return overlap
+    return 0.0
+
+
+def _distance(a, b):
+    return math.dist(a, b)
+
+
+# ===========================================================================
+# Regions
+# ===========================================================================
+
+class Region:
+    """
+    One volume, with matter in it.
+
+    `mixture` is what it is made of. `fixed_temperature` marks a region that is
+    held at its starting temperature rather than solved for - a coolant channel,
+    an ambient boundary, the World. Chemistry and damage can be switched off per
+    region, because running a full reaction network inside a lead shield is a
+    waste of every timestep it costs.
+    """
+
+    def __init__(self, name, volume, mixture=None, temperature=293.15):
+        self.name = name
+        self.volume = volume            # the geometry dict from the config
+        self.mixture = mixture
+        self.temperature = float(temperature)
+        self.fixed_temperature = False
+        self.chemistry = True
+        self.damage = False
+        # Solid-state parameters, used when damage is on.
+        self.displacement_energy = 40.0     # eV
+        self.cascade_efficiency = 0.3
+        self.defect_kinetics = False
+        self.sink_strength = 1e14           # 1/m2
+        # Where this body goes while the run happens. Kept on the region rather
+        # than in the geometry because a moving rod is a system-model idea: the
+        # Geant4 pages describe where a body starts, and this describes what
+        # happens to it afterwards.
+        self.motions = []
+        self.notes = ""
+
+    # -- derived from the geometry and the mixture --------------------------
+    def volume_m3(self):
+        return shape_volume(self.volume)
+
+    def volume_litres(self):
+        return self.volume_m3() * 1000.0
+
+    def density(self):
+        return self.mixture.effective_density() if self.mixture else 1.0
+
+    def mass_kg(self):
+        return self.density() * 1000.0 * self.volume_m3()
+
+    def heat_capacity(self, temperature=None):
+        """J/K for the whole region, at a temperature if one is given."""
+        cp = self.mixture.heat_capacity(temperature) if self.mixture else 900.0
+        return max(self.mass_kg() * cp, 1e-12)
+
+    def conductivity(self, temperature=None):
+        return (self.mixture.thermal_conductivity(temperature)
+                if self.mixture else 1.0)
+
+    def material_property(self, name, temperature=None):
+        """One property of what fills this body, with its provenance."""
+        if not self.mixture:
+            return None
+        return self.mixture.property(name, temperature)
+
+    def mean_molar_mass(self):
+        return self.mixture.mean_molar_mass() if self.mixture else 55.85
+
+    def describe(self):
+        bits = [f"{self.volume['shape']}",
+                f"{self.volume_m3() * 1e6:.4g} cm3",
+                f"{self.mass_kg() * 1000:.4g} g"]
+        if self.mixture:
+            bits.append(self.mixture.describe())
+        return "   ".join(bits)
+
+    def to_dict(self):
+        return {
+            "name": self.name,
+            "mixture": self.mixture.to_dict() if self.mixture else None,
+            "temperature": self.temperature,
+            "fixed_temperature": self.fixed_temperature,
+            "chemistry": self.chemistry,
+            "damage": self.damage,
+            "displacement_energy": self.displacement_energy,
+            "cascade_efficiency": self.cascade_efficiency,
+            "defect_kinetics": self.defect_kinetics,
+            "sink_strength": self.sink_strength,
+            "motions": [m.to_dict() for m in self.motions],
+            "notes": self.notes,
+        }
+
+    def load_dict(self, data, library=None):
+        mixture = data.get("mixture")
+        self.mixture = (g4molecule.Mixture.from_dict(mixture, library)
+                        if mixture else None)
+        self.temperature = data.get("temperature", 293.15)
+        self.fixed_temperature = data.get("fixed_temperature", False)
+        self.chemistry = data.get("chemistry", True)
+        self.damage = data.get("damage", False)
+        self.displacement_energy = data.get("displacement_energy", 40.0)
+        self.cascade_efficiency = data.get("cascade_efficiency", 0.3)
+        self.defect_kinetics = data.get("defect_kinetics", False)
+        self.sink_strength = data.get("sink_strength", 1e14)
+        self.motions = [g4motion.Motion.from_dict(d)
+                        for d in data.get("motions", [])]
+        self.notes = data.get("notes", "")
+        return self
+
+    def __repr__(self):
+        return f"<Region {self.name}: {self.describe()}>"
+
+
+# ===========================================================================
+# The evolving system, as one block
+# ===========================================================================
+
+class RegionField(Block):
+    """
+    Every region's state, integrated as one coupled system.
+
+    The state vector runs region by region:
+
+        [T, moles of each species..., (dpa, Cv, Ci if damage is on)]
+
+    Species are global - the union of everything in every mixture, everything
+    named in the reactions, and every radiolysis product. A region that has none
+    of a species simply carries zero, which costs a little arithmetic and buys a
+    great deal of simplicity: diffusion between regions is then a subtraction on
+    matching indices rather than a mapping problem.
+
+    Amounts are moles rather than concentrations, so that matter crossing an
+    interface between regions of different sizes is conserved exactly. Rate laws
+    still see concentrations - moles divided by the region's volume - because
+    that is the unit every rate constant in the literature is quoted in.
+    """
+
+    TYPE = "region_field"
+    LABEL = "Region field"
+    CATEGORY = "System"
+    DESCRIPTION = "All regions, evolving together."
+    FEEDTHROUGH = "none"
+
+    def __init__(self, name, spec):
+        super().__init__(name)
+        self.spec = spec
+        self._prepared = False
+
+    # -- preparation ---------------------------------------------------------
+    def configure(self):
+        spec = self.spec
+        regions = [r for r in spec.region_list() if r.mixture]
+        if not regions:
+            raise SystemError(
+                "no region has a mixture yet. Give at least one volume some "
+                "matter on the Regions page.")
+        self.regions = regions
+        self.index = {r.name: i for i, r in enumerate(regions)}
+
+        self.reactions = g4physics.parse_reactions(spec.reactions)
+        self.species = spec.species_list()
+        self.n_species = len(self.species)
+        self.species_index = {s: i for i, s in enumerate(self.species)}
+
+        for reaction in self.reactions:
+            for _, name in list(reaction.reactants) + list(reaction.products):
+                if name not in self.species_index:
+                    raise SystemError(
+                        f"the reaction set uses {name!r}, which is not in any "
+                        "region's mixture and is not a listed product. Add it to "
+                        "a mixture, or list it under transient species.")
+
+        # Stoichiometry, precomputed once: the integrator walks this on every
+        # substep and a stiff run makes a great many substeps.
+        self._stoich = []
+        for reaction in self.reactions:
+            delta = {}
+            for count, name in reaction.reactants:
+                i = self.species_index[name]
+                delta[i] = delta.get(i, 0.0) - count
+            for count, name in reaction.products:
+                i = self.species_index[name]
+                delta[i] = delta.get(i, 0.0) + count
+            orders = [(self.species_index[n], c) for c, n in reaction.reactants]
+            self._stoich.append((orders, [(i, d) for i, d in delta.items() if d]))
+
+        self._g = [(self.species_index[n], g * G_TO_MOL_PER_J)
+                   for n, g in spec.g_values.items() if n in self.species_index]
+        self._diffusivity = [spec.diffusivity.get(s, 0.0) for s in self.species]
+
+        self.interfaces = [
+            (self.index[a], self.index[b], area, distance)
+            for a, b, area, distance in spec.interfaces()
+            if a in self.index and b in self.index]
+
+        # State layout.
+        self._slots = []
+        offset = 0
+        for region in regions:
+            entry = {"T": offset, "moles": offset + 1}
+            offset += 1 + self.n_species
+            if region.damage:
+                entry["dpa"] = offset
+                offset += 1
+                if region.defect_kinetics:
+                    entry["Cv"] = offset
+                    entry["Ci"] = offset + 1
+                    offset += 2
+            self._slots.append(entry)
+        self._n_state = offset
+        self._prepared = True
+
+    # -- declaration ---------------------------------------------------------
+    def input_specs(self):
+        ports = []
+        for region in getattr(self, "regions", []) or self._safe_regions():
+            ports.append(Port(f"dose_{region.name}", "dose_rate", "Gy/s",
+                              default=0.0))
+            ports.append(Port(f"niel_{region.name}", "dose_rate", "Gy/s",
+                              default=0.0))
+        return ports
+
+    def _safe_regions(self):
+        return [r for r in self.spec.region_list() if r.mixture]
+
+    def output_specs(self):
+        ports = []
+        for region in self._safe_regions():
+            ports.append(Port(f"{region.name}.T", "temperature", "K"))
+            for species in self.spec.species_list():
+                ports.append(Port(f"{region.name}.{species}", "concentration",
+                                  "mol/L"))
+            if region.damage:
+                ports.append(Port(f"{region.name}.dpa", "dpa", "dpa"))
+                if region.defect_kinetics:
+                    ports.append(Port(f"{region.name}.Cv", "fraction", "at.frac"))
+        return ports
+
+    def state_names(self):
+        if not getattr(self, "_prepared", False):
+            try:
+                self.configure()
+            except SystemError:
+                return []
+        names = []
+        for region in self.regions:
+            names.append(f"{region.name}:T")
+            names += [f"{region.name}:n_{s}" for s in self.species]
+            if region.damage:
+                names.append(f"{region.name}:dpa")
+                if region.defect_kinetics:
+                    names += [f"{region.name}:Cv", f"{region.name}:Ci"]
+        return names
+
+    def initial_state(self):
+        y = [0.0] * self._n_state
+        for i, region in enumerate(self.regions):
+            slot = self._slots[i]
+            y[slot["T"]] = region.temperature
+            moles = region.mixture.initial_moles(region.volume_litres())
+            for name, amount in moles.items():
+                if name in self.species_index:
+                    y[slot["moles"] + self.species_index[name]] = amount
+        return y
+
+    # -- physics -------------------------------------------------------------
+    def derivatives(self, t, y, u):
+        dy = [0.0] * self._n_state
+        spec = self.spec
+        n_species = self.n_species
+
+        temperatures = [y[s["T"]] for s in self._slots]
+        volumes_l = [r.volume_litres() for r in self.regions]
+
+        for i, region in enumerate(self.regions):
+            slot = self._slots[i]
+            base = slot["moles"]
+            volume_l = volumes_l[i]
+            temperature = max(temperatures[i], 1.0)
+            mass_kg = region.mass_kg()
+            dose_rate = max(u.get(f"dose_{region.name}", 0.0), 0.0)
+            niel_rate = max(u.get(f"niel_{region.name}", 0.0), 0.0)
+
+            # ---- chemistry, on concentrations ----
+            if region.chemistry and self.reactions:
+                conc = [max(y[base + k], 0.0) / volume_l for k in range(n_species)]
+                for reaction, (orders, delta) in zip(self.reactions, self._stoich):
+                    rate = reaction.rate_constant(temperature)
+                    if rate == 0.0:
+                        continue
+                    for idx, order in orders:
+                        c = conc[idx]
+                        if order == 1.0:
+                            rate *= c
+                        elif order == 2.0:
+                            rate *= c * c
+                        else:
+                            rate = rate * (c ** order) if c > 0 else 0.0
+                        if rate == 0.0:
+                            break
+                    if rate == 0.0:
+                        continue
+                    # mol/L/s -> mol/s for this region
+                    flow = rate * volume_l
+                    for idx, d in delta:
+                        dy[base + idx] += d * flow
+
+            # ---- radiolysis: dose breaks molecules ----
+            if dose_rate and self._g and region.chemistry:
+                # G [mol/J] * dose [J/kg/s] * mass [kg] = mol/s
+                factor = dose_rate * mass_kg
+                for idx, g_mol in self._g:
+                    dy[base + idx] += g_mol * factor
+
+            # ---- heat ----
+            # Effectively all of the deposited energy ends up as heat. The part
+            # that goes into breaking bonds is accounted separately above and is
+            # a small fraction of a percent of the total, so counting the full
+            # deposition here is not double counting to any accuracy that
+            # matters.
+            if not region.fixed_temperature:
+                power = dose_rate * mass_kg                # Gy/s * kg = W
+                dy[slot["T"]] += power / region.heat_capacity()
+
+            # ---- displacement damage ----
+            if region.damage:
+                atoms_per_kg = 1000.0 * AVOGADRO / region.mean_molar_mass()
+                ev_per_atom = niel_rate / (atoms_per_kg * EV_JOULE)
+                dpa_rate = 0.8 * ev_per_atom / (2.0 * region.displacement_energy)
+                dy[slot["dpa"]] += dpa_rate
+                if region.defect_kinetics:
+                    dy_cv, dy_ci = self._defects(region, y, slot, temperature,
+                                                 dpa_rate)
+                    dy[slot["Cv"]] += dy_cv
+                    dy[slot["Ci"]] += dy_ci
+
+        # ---- conduction and diffusion across interfaces ----
+        for i, j, area, distance in self.interfaces:
+            a, b = self.regions[i], self.regions[j]
+            slot_a, slot_b = self._slots[i], self._slots[j]
+
+            if spec.conduction:
+                # Series resistance of the two halves, which is what makes an
+                # insulating layer beside a conductor behave like an insulator.
+                ka, kb = a.conductivity(), b.conductivity()
+                if ka > 0 and kb > 0:
+                    conductance = area / (0.5 * distance / ka + 0.5 * distance / kb)
+                    flow = conductance * (temperatures[i] - temperatures[j])
+                    if not a.fixed_temperature:
+                        dy[slot_a["T"]] -= flow / a.heat_capacity()
+                    if not b.fixed_temperature:
+                        dy[slot_b["T"]] += flow / b.heat_capacity()
+
+            if spec.diffusion:
+                for k in range(n_species):
+                    d = self._diffusivity[k]
+                    if d <= 0:
+                        continue
+                    # mol/L -> mol/m3 is a factor of 1000.
+                    ca = max(y[slot_a["moles"] + k], 0.0) / volumes_l[i] * 1000.0
+                    cb = max(y[slot_b["moles"] + k], 0.0) / volumes_l[j] * 1000.0
+                    flow = d * area / distance * (ca - cb)      # mol/s
+                    dy[slot_a["moles"] + k] -= flow
+                    dy[slot_b["moles"] + k] += flow
+
+        # Nothing may go negative through solver error alone.
+        for i in range(len(self.regions)):
+            base = self._slots[i]["moles"]
+            for k in range(n_species):
+                if y[base + k] <= 0.0 and dy[base + k] < 0.0:
+                    dy[base + k] = 0.0
+        return dy
+
+    def _defects(self, region, y, slot, temperature, dpa_rate):
+        """Vacancy and interstitial rate theory - see g4physics.DefectKinetics."""
+        cv = max(y[slot["Cv"]], 0.0)
+        ci = max(y[slot["Ci"]], 0.0)
+        kt = BOLTZMANN_EV * temperature
+        dv = 1e-5 * math.exp(-1.3 / kt)
+        di = 1e-7 * math.exp(-0.3 / kt)
+        k_iv = 4.0 * math.pi * 5e-10 * (dv + di) / 1.18e-29
+        production = dpa_rate * region.cascade_efficiency
+        recombination = k_iv * cv * ci
+        sink_v = region.sink_strength * dv * cv
+        sink_i = region.sink_strength * 1.05 * di * ci
+        return (production - recombination - sink_v,
+                production - recombination - sink_i)
+
+    # -- reporting -----------------------------------------------------------
+    def outputs(self, t, y, u):
+        out = {}
+        for i, region in enumerate(self.regions):
+            slot = self._slots[i]
+            volume_l = region.volume_litres()
+            out[f"{region.name}.T"] = y[slot["T"]]
+            base = slot["moles"]
+            for k, species in enumerate(self.species):
+                out[f"{region.name}.{species}"] = max(y[base + k], 0.0) / volume_l
+            if region.damage:
+                out[f"{region.name}.dpa"] = y[slot["dpa"]]
+                if region.defect_kinetics:
+                    out[f"{region.name}.Cv"] = max(y[slot["Cv"]], 0.0)
+        return out
+
+
+# ===========================================================================
+# The specification a workspace edits
+# ===========================================================================
+
+DEFAULT_REACTIONS = """\
+# Reactions between the molecules in your regions, one elementary step per line.
+# Species must appear in some region's mixture, or be listed as transient below.
+#
+#   OH + OH -> H2O2          ; k=5.5e9
+#   H2O2 -> 2 OH             ; A=1e14 Ea=200
+"""
+
+
+class SystemSpec:
+    """
+    Everything the spatial model needs, on top of the Geant4 geometry.
+
+    Held separately from the geometry so that editing shapes on the Geometry
+    page does not throw away the matter assigned to them: regions are matched by
+    name, and a volume that appears later simply arrives without a mixture.
+    """
+
+    def __init__(self, config=None):
+        self.config = config or {}
+        self.regions = {}
+        self.reactions = DEFAULT_REACTIONS
+        self.g_values = {}            # species -> molecules per 100 eV
+        self.diffusivity = {}         # species -> m2/s
+        self.transients = []          # species that exist only in reactions
+        self.conduction = True
+        self.diffusion = True
+        self.molecules = {}           # custom molecules, by name
+        self.beam = {
+            "mode": "off",            # off | constant | geant4
+            "dose_rate": 0.0,         # Gy/s, applied to every region
+            "region_doses": {},       # region -> Gy/s, for the constant mode
+            "niel_fraction": 0.0,
+            "events_per_step": 1000,
+            "rate": 1e9,
+            "energy_MeV": 6.0,
+            "particle": "",
+            "geant4_dir": "",
+            "workdir": "",
+        }
+        self.solver = {"integrator": "ros2", "t_start": 0.0, "t_end": 3600.0,
+                       "dt": 60.0, "rtol": 1e-6, "atol": 1e-15}
+        if config:
+            self.sync_regions()
+
+    # -- regions -------------------------------------------------------------
+    def volumes(self):
+        return list(self.config.get("volumes", []))
+
+    def sync_regions(self):
+        """
+        Match regions to the geometry as it stands now.
+
+        Volumes that have appeared get an empty region; volumes that have gone
+        take their region with them. Everything else keeps what it had, which is
+        the point of keying on the name.
+        """
+        names = set()
+        for volume in self.volumes():
+            name = volume["name"]
+            names.add(name)
+            if name in self.regions:
+                self.regions[name].volume = volume
+            else:
+                self.regions[name] = Region(name, volume)
+        for name in list(self.regions):
+            if name not in names:
+                del self.regions[name]
+        return self.regions
+
+    def region_list(self):
+        order = [v["name"] for v in self.volumes()]
+        return [self.regions[n] for n in order if n in self.regions]
+
+    def active_regions(self):
+        return [r for r in self.region_list() if r.mixture]
+
+    def interfaces(self):
+        volumes = [r.volume for r in self.active_regions()]
+        return find_interfaces(volumes)
+
+    # -- motion --------------------------------------------------------------
+    def motions(self):
+        """{body name: [Motion]} for every body that moves."""
+        return {r.name: list(r.motions) for r in self.region_list() if r.motions}
+
+    def moves(self):
+        return bool(self.motions())
+
+    def config_at(self, time=0.0, result=None):
+        """
+        The geometry as it stands at one moment.
+
+        Everything that reads geometry - the preview, and eventually the Geant4
+        regeneration - goes through here rather than through `config`, so that a
+        body which moves is in the right place for all of them or for none.
+        """
+        laws = self.motions()
+        if not laws:
+            return self.config
+        env = g4motion.signal_values(self, result=result, time=time)
+        return g4motion.moved_config(self.config, laws, env)
+
+    def motion_problems(self):
+        """Readable complaints about every motion, for the contract page."""
+        allowed = set(g4motion.available_signals(self))
+        out = []
+        for region in self.region_list():
+            for motion in region.motions:
+                for problem in motion.problems(region.volume, allowed):
+                    out.append(f"{region.name}: {problem}")
+        return out
+
+    # -- species -------------------------------------------------------------
+    def species_list(self):
+        """
+        Every species the model carries, in a stable order.
+
+        Molecules that regions are made of come first, then anything that only
+        ever exists as a reaction intermediate.
+        """
+        names = []
+        for region in self.active_regions():
+            for molecule in region.mixture.molecules():
+                if molecule.name not in names:
+                    names.append(molecule.name)
+        for extra in self.transients:
+            if extra and extra not in names:
+                names.append(extra)
+        for extra in self.g_values:
+            if extra not in names:
+                names.append(extra)
+        return names
+
+    # -- building ------------------------------------------------------------
+    def build(self, runtime_config=None):
+        """
+        Assemble a runnable g4system.System: the region field, plus whatever is
+        driving it.
+        """
+        model = g4system.System(self.config.get("project_name", "System"))
+        model.solver.update(self.solver)
+
+        field = RegionField("regions", self)
+        model.add(field)
+        field.configure()
+
+        mode = self.beam.get("mode", "off")
+        if mode == "constant":
+            self._add_constant_beam(model, field)
+        elif mode == "geant4":
+            self._add_geant4(model, field, runtime_config)
+        return model
+
+    def _add_constant_beam(self, model, field):
+        """A dose rate you state, rather than one that is transported."""
+        import g4blocks
+        niel = float(self.beam.get("niel_fraction", 0.0))
+        for region in field.regions:
+            rate = float(self.beam["region_doses"].get(
+                region.name, self.beam.get("dose_rate", 0.0)))
+            if rate <= 0:
+                continue
+            source = g4blocks.Constant(f"dose_{region.name}", {"value": rate})
+            model.add(source)
+            model.connect(source.name, "out", "regions", f"dose_{region.name}")
+            if niel > 0:
+                model.connect(source.name, "out", "regions",
+                              f"niel_{region.name}", scale=niel)
+
+    def _add_geant4(self, model, field, runtime_config):
+        import g4field
+        block = g4field.Geant4Field("geant4", {
+            "events_per_step": self.beam.get("events_per_step", 1000),
+            "rate": self.beam.get("rate", 1e9),
+            "energy_MeV": self.beam.get("energy_MeV", 6.0),
+            "particle": self.beam.get("particle", ""),
+            "niel_fraction": self.beam.get("niel_fraction", 0.0),
+            "geant4_dir": self.beam.get("geant4_dir", ""),
+            "workdir": self.beam.get("workdir", ""),
+        })
+        block.spec = self
+        block.runtime_config = runtime_config or self.config
+        model.add(block)
+        for region in field.regions:
+            model.connect("geant4", f"dose_{region.name}", "regions",
+                          f"dose_{region.name}")
+            model.connect("geant4", f"niel_{region.name}", "regions",
+                          f"niel_{region.name}")
+
+    # -- persistence ---------------------------------------------------------
+    def to_dict(self):
+        return {
+            "format": "g4system-spatial",
+            "version": MODULE_VERSION,
+            "geometry": self.config,
+            "regions": {n: r.to_dict() for n, r in self.regions.items()},
+            "reactions": self.reactions,
+            "g_values": dict(self.g_values),
+            "diffusivity": dict(self.diffusivity),
+            "transients": list(self.transients),
+            "conduction": self.conduction,
+            "diffusion": self.diffusion,
+            "beam": dict(self.beam),
+            "solver": dict(self.solver),
+            "molecules": {n: m.to_dict() for n, m in self.molecules.items()},
+        }
+
+    def save(self, path):
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(self.to_dict(), fh, indent=2)
+        return path
+
+    @classmethod
+    def from_dict(cls, data):
+        if data.get("format") != "g4system-spatial":
+            raise SystemError("that file is not a spatial system model.")
+        spec = cls(data.get("geometry", {}))
+        spec.molecules = {}
+        library = dict(g4molecule.MOLECULES)
+        for name, entry in (data.get("molecules") or {}).items():
+            molecule = g4molecule.Molecule.from_dict(entry)
+            spec.molecules[name] = molecule
+            library[name] = molecule
+        spec.sync_regions()
+        for name, entry in (data.get("regions") or {}).items():
+            if name in spec.regions:
+                spec.regions[name].load_dict(entry, library)
+        spec.reactions = data.get("reactions", DEFAULT_REACTIONS)
+        spec.g_values = dict(data.get("g_values", {}))
+        spec.diffusivity = dict(data.get("diffusivity", {}))
+        spec.transients = list(data.get("transients", []))
+        spec.conduction = data.get("conduction", True)
+        spec.diffusion = data.get("diffusion", True)
+        spec.beam.update(data.get("beam", {}))
+        spec.solver.update(data.get("solver", {}))
+        return spec
+
+    @classmethod
+    def load(cls, path):
+        with open(path, encoding="utf-8") as fh:
+            return cls.from_dict(json.load(fh))
+
+    @classmethod
+    def from_config(cls, config):
+        return cls(config)
+
+    # -- checking ------------------------------------------------------------
+    def problems(self):
+        """Human-readable reasons this model cannot run yet."""
+        issues = []
+        active = self.active_regions()
+        if not active:
+            issues.append("No region has any matter in it. Give at least one "
+                          "volume a mixture on the Regions page.")
+        for region in active:
+            if region.volume_m3() <= 0:
+                issues.append(f"{region.name} has zero volume.")
+            if region.mixture and not region.mixture.components:
+                issues.append(f"{region.name} has an empty mixture.")
+        try:
+            reactions = g4physics.parse_reactions(self.reactions)
+        except SystemError as e:
+            issues.append(f"Reactions: {e}")
+            reactions = []
+        known = set(self.species_list())
+        for reaction in reactions:
+            for _, name in list(reaction.reactants) + list(reaction.products):
+                if name not in known:
+                    issues.append(
+                        f"The reaction set uses {name!r}, which is in no "
+                        "mixture. Add it to a region, or list it as a transient "
+                        "species.")
+                    break
+        return issues
+
+    def describe(self):
+        active = self.active_regions()
+        interfaces = self.interfaces()
+        return (f"{len(active)} region(s) with matter, "
+                f"{len(interfaces)} interface(s), "
+                f"{len(self.species_list())} species")

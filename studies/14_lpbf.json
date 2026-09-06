@@ -1,0 +1,330 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Laser powder bed fusion, 90 W",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "Does the track melt?",
+      "quantity": "melt_fraction",
+      "where": [
+        "Track"
+      ],
+      "against": "melt_started"
+    },
+    {
+      "id": "g2",
+      "ask": "What phase does it solidify into?",
+      "quantity": "phase_fraction",
+      "where": [
+        "Track"
+      ]
+    },
+    {
+      "id": "g3",
+      "ask": "How coarse are the grains?",
+      "quantity": "grain_size",
+      "where": [
+        "Track"
+      ]
+    },
+    {
+      "id": "g4",
+      "ask": "What residual stress is left?",
+      "quantity": "stress_vm",
+      "where": [
+        "Track"
+      ]
+    },
+    {
+      "id": "g5",
+      "ask": "And how long does the part then last?",
+      "quantity": "fatigue_usage",
+      "where": [
+        "Track"
+      ],
+      "against": "fatigue_spent"
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "everything starts with the thermal history",
+      "pinned": false
+    },
+    {
+      "capability": "heat_load",
+      "method": "profile",
+      "where": [
+        "Track"
+      ],
+      "params": {
+        "shape": "train",
+        "value": 90.0,
+        "width": 0.0001,
+        "period": 0.002,
+        "start": 0.0,
+        "stop": 0.08
+      },
+      "why": "a laser is a pulse train, not a heater",
+      "pinned": false
+    },
+    {
+      "capability": "phase_change",
+      "method": "enthalpy",
+      "where": [
+        "Track"
+      ],
+      "params": {
+        "melting_point": 1933.0,
+        "mushy_width": 40.0,
+        "latent_heat": 295000.0
+      },
+      "why": "latent heat is worth 400 K of sensible heat and cannot be left out",
+      "pinned": false
+    },
+    {
+      "capability": "phase_transformation",
+      "method": "jmak",
+      "where": [
+        "Track"
+      ],
+      "params": {
+        "k0": 8000.0,
+        "Q": 140000.0,
+        "n": 1.6,
+        "stop_temperature": 1268.0
+      },
+      "why": "what it becomes on the way down decides its strength",
+      "pinned": false
+    },
+    {
+      "capability": "grain_growth",
+      "method": "power_law",
+      "where": [
+        "Track"
+      ],
+      "params": {
+        "d0": 2e-06,
+        "k0": 0.0004,
+        "Q": 250000.0,
+        "n": 2.0,
+        "d_limit": 0.0003
+      },
+      "why": "every re-heat from the layer above coarsens what is below",
+      "pinned": false
+    },
+    {
+      "capability": "thermal_stress",
+      "method": "constrained_1d",
+      "where": [
+        "Track"
+      ],
+      "params": {
+        "stress_free_temperature": 1933.0,
+        "constraint": 0.35
+      },
+      "why": "a track cooling onto a plate that will not move is the whole residual stress problem",
+      "pinned": false
+    },
+    {
+      "capability": "fatigue",
+      "method": "miner",
+      "where": [
+        "Track"
+      ],
+      "params": {
+        "cycles_per_second": 200.0,
+        "amplitude_fraction": 0.3,
+        "sigma_f": 1600000000.0,
+        "b": -0.1,
+        "ultimate_strength": 950000000.0
+      },
+      "why": "the answer anybody actually wants",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 0.12,
+    "dt": 2.5e-05,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 5.0,
+        "half_y": 5.0,
+        "half_z": 5.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Plate",
+          "shape": "box",
+          "params": {
+            "half_x": 0.5,
+            "half_y": 0.5,
+            "half_z": 0.05
+          },
+          "unit": "cm",
+          "material": "G4_Ti",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -0.053
+          },
+          "pos_unit": "cm",
+          "color": "0.6 0.6 0.65 0.5",
+          "sensitive": false
+        },
+        {
+          "name": "Track",
+          "shape": "box",
+          "params": {
+            "half_x": 0.0075,
+            "half_y": 0.005,
+            "half_z": 0.003
+          },
+          "unit": "cm",
+          "material": "G4_Ti",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.75 0.7 0.6 0.9",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Plate": {
+        "name": "Plate",
+        "mixture": {
+          "components": [
+            [
+              "Titanium",
+              1.0
+            ]
+          ],
+          "density": 4.51,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 353.15,
+        "fixed_temperature": true,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Track": {
+        "name": "Track",
+        "mixture": {
+          "components": [
+            [
+              "Titanium",
+              1.0
+            ]
+          ],
+          "density": 4.51,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 353.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

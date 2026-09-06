@@ -1,0 +1,256 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Fed-batch bioreactor",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How much biomass, and when?",
+      "quantity": "moles",
+      "where": [
+        "Broth"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "How hot does the broth get?",
+      "quantity": "temperature",
+      "where": [
+        "Broth"
+      ],
+      "against": "melt_generic"
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [
+    {
+      "capability": "population_dynamics",
+      "method": "monod",
+      "where": [
+        "Broth"
+      ],
+      "params": {
+        "biomass": "Calcium",
+        "substrate": "Ethanol",
+        "mu_max": 0.00014,
+        "Ks": 0.02,
+        "yield_coefficient": 0.45,
+        "death_rate": 2e-06,
+        "heat_per_mol": 2800000.0,
+        "Ea": 0.0
+      },
+      "why": "the growth is the process",
+      "pinned": false
+    },
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "metabolic heat has to go somewhere",
+      "pinned": false
+    },
+    {
+      "capability": "convection",
+      "method": "correlation",
+      "where": [
+        "Broth"
+      ],
+      "params": {
+        "T_in": 305.15,
+        "cp": 4182.0,
+        "h": 2000.0,
+        "area": 1.13
+      },
+      "why": "the jacket is what takes it away",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 129600.0,
+    "dt": 120.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-06
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 100.0,
+        "half_y": 100.0,
+        "half_z": 100.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Jacket",
+          "shape": "tube",
+          "params": {
+            "rmin": 30.0,
+            "rmax": 34.0,
+            "half_z": 60.0
+          },
+          "unit": "cm",
+          "material": "G4_WATER",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.2 0.5 0.9 0.3",
+          "sensitive": false
+        },
+        {
+          "name": "Broth",
+          "shape": "tube",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 30.0,
+            "half_z": 60.0
+          },
+          "unit": "cm",
+          "material": "G4_WATER",
+          "mother": "Jacket",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.75 0.5 0.6",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Jacket": {
+        "name": "Jacket",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              1.0
+            ]
+          ],
+          "density": 0.998,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 305.15,
+        "fixed_temperature": true,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Broth": {
+        "name": "Broth",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              0.9974320368380905
+            ],
+            [
+              "Ethanol",
+              0.0024960761682634894
+            ],
+            [
+              "Calcium",
+              7.18869936459885e-05
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 305.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

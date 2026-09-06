@@ -1,0 +1,11 @@
+{
+  "case": "calculix.inp",
+  "executable": "../../tools/solvers/calculix/ccx_static.exe",
+  "fixed_geometry": true,
+  "where": ["Body"],
+  "outputs": {
+    "stress_vm": {"Body": {"set": "BODY", "reduction": "max", "scale": 1}},
+    "strain": {"Body": {"set": "BODY", "reduction": "max", "scale": 1}},
+    "displacement": {"Body": {"set": "ALL", "reduction": "max", "scale": 1}}
+  }
+}

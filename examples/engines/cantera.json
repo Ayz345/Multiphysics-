@@ -1,0 +1,4 @@
+{
+  "mechanism": "cantera.yaml",
+  "where": ["Gas"]
+}

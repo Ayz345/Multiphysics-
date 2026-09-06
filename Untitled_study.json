@@ -1,0 +1,130 @@
+{
+  "format": "g4study",
+  "version": 1,
+  "title": "Untitled study",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "",
+      "quantity": "power_density",
+      "where": [
+        "Core_L1"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "",
+      "quantity": "temperature",
+      "where": [
+        "Core_L1",
+        "Core_L2"
+      ]
+    }
+  ],
+  "have": [],
+  "domains": [
+    {
+      "capability": "neutronics",
+      "method": "few_group",
+      "where": [
+        "Core_L1"
+      ],
+      "params": {},
+      "why": "goal g1",
+      "pinned": false
+    },
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [
+        "Core_L1",
+        "Core_L2"
+      ],
+      "params": {},
+      "why": "goal g2",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [
+    {
+      "quantity": "temperature",
+      "from": "domain:heat",
+      "to": "domain:neutronics",
+      "where": "Core_L1",
+      "cadence": "substep",
+      "derived": true
+    },
+    {
+      "quantity": "conductivity",
+      "from": "system",
+      "to": "domain:heat",
+      "where": "Core_L1",
+      "cadence": "material",
+      "derived": true
+    },
+    {
+      "quantity": "conductivity",
+      "from": "system",
+      "to": "domain:heat",
+      "where": "Core_L2",
+      "cadence": "material",
+      "derived": true
+    },
+    {
+      "quantity": "heat_capacity",
+      "from": "system",
+      "to": "domain:heat",
+      "where": "Core_L1",
+      "cadence": "material",
+      "derived": true
+    },
+    {
+      "quantity": "heat_capacity",
+      "from": "system",
+      "to": "domain:heat",
+      "where": "Core_L2",
+      "cadence": "material",
+      "derived": true
+    }
+  ],
+  "vary": [],
+  "open": [
+    {
+      "question": "What produces heat_source?",
+      "quantity": "heat_source",
+      "where": "Core_L1",
+      "blocking": false,
+      "why": "Temperature needs it",
+      "answer": "none",
+      "kind": "choice",
+      "options": [],
+      "provisional": ""
+    },
+    {
+      "question": "What produces heat_source?",
+      "quantity": "heat_source",
+      "where": "Core_L2",
+      "blocking": false,
+      "why": "Temperature needs it",
+      "answer": "none",
+      "kind": "choice",
+      "options": [],
+      "provisional": ""
+    }
+  ],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 3600.0,
+    "dt": 60.0,
+    "output_every": 60.0,
+    "phases": []
+  },
+  "outputs": []
+}

@@ -1,0 +1,1273 @@
+"""
+g4studytypes.py - one study, many runs.
+
+The catalog has always described fourteen kinds of question and the run plan has
+always executed one of them. "How hot does it get" and "what thickness keeps it
+under 900 K" use the same model - the second is a root find over the first - and
+"how sure are you" is a distribution over many of the first. None of that is new
+physics, and all of it was invisible to a layer that only knew how to run
+forwards once.
+
+So a study is executed as a *tree of runs*. Every executor here does the same
+three things in a different order: decide what to vary, run the model with those
+values, and say what the collection of answers means.
+
+    trial = the study with some values replaced
+    run   = one compiled trial, integrated
+    study = whatever this file makes of a set of runs
+
+What is deliberately simple
+---------------------------
+The algorithms are the plain ones: a Cartesian grid for a map, one-at-a-time
+perturbation for sensitivity, coordinate descent for a fit or an optimisation,
+a secant for a design point. None of them is clever, all of them are legible,
+and each says in its own summary what it will not do - a coordinate descent
+finds a local optimum and will not tell you it is local, so this says so
+instead. Better search belongs behind the same interface later; a study file
+that asked for `optimise` does not change when it arrives.
+
+Cost is the thing to watch. A map over three ranges of five is 125 runs, and a
+run with a per-step engine in it is not cheap. `Study.run_count()` says how many
+before anything starts, and every executor reports progress through `log` so a
+long one can be watched and stopped.
+"""
+
+import copy
+import json
+import math
+import os
+import random
+import statistics
+
+import g4catalog
+import g4compile
+import g4study
+
+MODULE_VERSION = 2
+
+
+# ===========================================================================
+# What a study produces
+# ===========================================================================
+
+class Run:
+    """One trial: what was changed, and what came out."""
+
+    def __init__(self, label, assignments, result=None, error=""):
+        self.label = label
+        self.assignments = dict(assignments)
+        self.result = result
+        self.error = error or ("run was cancelled before completion"
+                               if getattr(result, "cancelled", False) else "")
+
+    def ok(self):
+        return self.result is not None and not self.error
+
+
+class StudyResult:
+    """Every run a study made, and what the set of them says."""
+
+    def __init__(self, study_type, runs=None, summary=None, answer=None):
+        self.study_type = study_type
+        self.runs = list(runs or [])
+        self.summary = list(summary or [])
+        self.answer = answer            # the headline, when there is one
+
+    def best(self):
+        """The run a reader would look at first."""
+        for run in self.runs:
+            if run.ok():
+                return run
+        return None
+
+    def failures(self):
+        return [r for r in self.runs if not r.ok()]
+
+    def describe(self):
+        lines = list(self.summary)
+        bad = self.failures()
+        if bad:
+            lines.append(f"{len(bad)} of {len(self.runs)} runs failed; "
+                         f"first: {bad[0].error}")
+        return lines
+
+
+# ===========================================================================
+# Changing a study, and reading an answer out of a run
+# ===========================================================================
+
+def apply_assignment(study, target, value):
+    """
+    Set one dotted path on a study. Returns True if anything was set.
+
+    The paths are the ones the Vary dialog offers, and nothing else is
+    accepted: a typo should fail loudly here rather than run a hundred
+    identical trials and report a suspiciously flat sensitivity.
+    """
+    parts = str(target).split(".")
+    if parts[0] == "schedule" and len(parts) == 2:
+        study.schedule[parts[1]] = value
+        return True
+    if parts[0] == "study" and len(parts) == 2:
+        setattr(study, parts[1], value)
+        return True
+    if parts[0] == "domains" and len(parts) == 4 and parts[2] == "params":
+        for domain in study.domains:
+            if domain.capability == parts[1]:
+                domain.params[parts[3]] = value
+                return True
+        return False
+    if parts[0] == "loads" and len(parts) == 2:
+        for applied in study.loads:
+            if applied.load == parts[1]:
+                applied.value = value
+                return True
+        return False
+    if parts[0] == "open" and len(parts) == 3:
+        for hole in study.open:
+            if hole.quantity == parts[1] and hole.where == parts[2]:
+                hole.answer = value
+                return True
+        return False
+    return False
+
+
+def _copy(study):
+    return g4study.Study.from_dict(copy.deepcopy(study.to_dict()))
+
+
+def series_for(result, quantity, region):
+    """Which recorded signal answers this quantity for this body."""
+    short = {"temperature": "T", "dpa": "dpa", "neutron_power": "n"}
+    for name in (f"model:{region}:{short.get(quantity, quantity)}",
+                 f"model.{quantity}@{region}"):
+        if name in result.data:
+            return name
+    for name in result.data:
+        if name.endswith(f"{quantity}@{region}"):
+            return name
+    return None
+
+
+def worst_of(values, goal):
+    """
+    One number out of several bodies, chosen the way the goal is worded.
+
+    A goal may name five turbines and still have to come back as one figure,
+    and which of the five that is cannot be left to the order they were typed
+    in. It used to be: this returned `values[0]`, so a farm whose second
+    machine was the one taking the fatigue reported its first machine instead -
+    eighty-seven per cent low, and right often enough to be trusted.
+
+    The limit the goal is measured against says which end matters. A criterion
+    written as a maximum is broken by the largest value, one written as a
+    minimum by the smallest. With no limit stated there is no notion of worse,
+    so the largest excursion is taken - which is the same number for a single
+    body, and for the positive quantities most goals name is simply the
+    largest.
+    """
+    if not values:
+        return None
+    if len(values) == 1:
+        return values[0][0]
+    crit = g4catalog.criterion(goal.against) if goal.against else None
+    if crit is not None and crit.compare != "max":
+        return min(values)[0]
+    if crit is not None:
+        return max(values)[0]
+    return max(values, key=lambda pair: abs(pair[0]))[0]
+
+
+def goal_parts(result, goal, regions=None, how="final"):
+    """Every body's number for a goal, as (value, body) pairs."""
+    where = goal.where or list(regions or [])
+    parts = []
+    for region in where:
+        name = series_for(result, goal.quantity, region)
+        if name is None:
+            return []
+        try:
+            history = result.series(name)
+            if (len(history) != len(result.t) or not history or
+                    not all(math.isfinite(value) for value in history)):
+                return []
+            if how == "max":
+                parts.append((result.maximum(name), region))
+            elif how == "min":
+                parts.append((result.minimum(name), region))
+            else:
+                parts.append((result.final(name), region))
+        except Exception:
+            return []
+    return parts
+
+
+def goal_body(result, goal, regions=None, how="final"):
+    """Which body the goal's answer came from, or None."""
+    parts = goal_parts(result, goal, regions, how)
+    if not parts:
+        return None
+    if how == "max":
+        return max(parts)[1]
+    if how == "min":
+        return min(parts)[1]
+    chosen = worst_of(parts, goal)
+    for value, region in parts:
+        if value == chosen:
+            return region
+    return parts[0][1]
+
+
+def goal_value(result, goal, regions=None, how="final"):
+    """One number for a goal out of one run, or None if it was not recorded."""
+    parts = goal_parts(result, goal, regions, how)
+    if not parts:
+        return None
+    if how == "max":
+        return max(parts)[0]
+    if how == "min":
+        return min(parts)[0]
+    return worst_of(parts, goal)
+
+
+def crossing(result, goal, criterion, regions=None):
+    """
+    When a goal first breaks its limit, and where. None if it never does.
+
+    Two things this has to get right and used not to. It is the *earliest*
+    crossing among the bodies the goal names, not the first body in the list
+    that crosses at all - a lifetime is decided by whichever part goes first,
+    and the order they were typed in has nothing to do with it. And the time is
+    interpolated between the two samples that straddle the limit rather than
+    reported as the sample after it: the recording cadence is a choice about
+    file size, and it was quietly setting the precision of every lifetime the
+    app quoted.
+    """
+    first = None
+    where = goal.where or list(regions or [])
+    if not where or not goal_parts(result, goal, where):
+        raise ValueError("limit assessment needs complete finite histories for every body")
+    for region in where:
+        name = series_for(result, goal.quantity, region)
+        if name is None:
+            continue
+        series = result.series(name)
+        for index, value in enumerate(series):
+            broken = (value > criterion.value if criterion.compare == "max"
+                      else value < criterion.value)
+            if not broken:
+                continue
+            when = result.t[index]
+            if index > 0:
+                before = series[index - 1]
+                if before != value:
+                    part = (criterion.value - before) / (value - before)
+                    if 0.0 <= part <= 1.0:
+                        when = (result.t[index - 1]
+                                + part * (result.t[index] - result.t[index - 1]))
+            if first is None or when < first[0]:
+                first = (when, region)
+            break
+    return first
+
+
+# ===========================================================================
+# Turning a `vary` entry into values
+# ===========================================================================
+
+def grid_for(entry):
+    """The values a sweep should visit for one varied thing."""
+    if entry.kind == "list":
+        return [float(v) for v in entry.values] or [entry.low]
+    steps = max(int(entry.steps), 1)
+    if steps == 1:
+        return [0.5 * (entry.low + entry.high)]
+    span = entry.high - entry.low
+    return [entry.low + span * i / (steps - 1) for i in range(steps)]
+
+
+def sample_for(entry, rng):
+    """One draw, for the study types that sample rather than sweep."""
+    if entry.kind == "normal":
+        return rng.gauss(entry.mean, entry.sd)
+    if entry.kind == "uniform":
+        return rng.uniform(entry.low, entry.high)
+    if entry.kind == "list" and entry.values:
+        return float(rng.choice(entry.values))
+    return rng.uniform(entry.low, entry.high)
+
+
+def sample_at(entry, position):
+    """
+    The draw that sits at `position` through this entry's distribution, where
+    position runs 0 to 1. The same thing `sample_for` does, asked for a place
+    rather than a coin - which is what lets a set of draws be spread on purpose
+    rather than left to land where they fall.
+    """
+    position = min(max(position, 1e-9), 1.0 - 1e-9)
+    if entry.kind == "normal":
+        if entry.sd <= 0:
+            return entry.mean
+        # The normal quantile, by Acklam's rational approximation. Good to
+        # about one part in a billion across the range, which is far tighter
+        # than anything a sampled study will notice.
+        a = (-3.969683028665376e+01, 2.209460984245205e+02,
+             -2.759285104469687e+02, 1.383577518672690e+02,
+             -3.066479806614716e+01, 2.506628277459239e+00)
+        b = (-5.447609879822406e+01, 1.615858368580409e+02,
+             -1.556989798598866e+02, 6.680131188771972e+01,
+             -1.328068155288572e+01)
+        c = (-7.784894002430293e-03, -3.223964580411365e-01,
+             -2.400758277161838e+00, -2.549732539343734e+00,
+             4.374664141464968e+00, 2.938163982698783e+00)
+        d = (7.784695709041462e-03, 3.224671290700398e-01,
+             2.445134137142996e+00, 3.754408661907416e+00)
+        low, high = 0.02425, 1.0 - 0.02425
+        if position < low:
+            q = math.sqrt(-2 * math.log(position))
+            z = ((((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q
+                  + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1))
+        elif position > high:
+            q = math.sqrt(-2 * math.log(1 - position))
+            z = -((((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q
+                   + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1))
+        else:
+            q = position - 0.5
+            r = q * q
+            z = ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r
+                  + a[5]) * q
+                 / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r
+                    + 1))
+        return entry.mean + entry.sd * z
+    if entry.kind == "list" and entry.values:
+        index = min(int(position * len(entry.values)), len(entry.values) - 1)
+        return float(entry.values[index])
+    low, high = entry.low, entry.high
+    return low + (high - low) * position
+
+
+def latin_hypercube(entries, count, rng):
+    """
+    `count` draws that between them cover every part of every range.
+
+    Independent random draws leave gaps and clumps: with thirty of them a
+    quarter of a range routinely gets nothing, and the answer moves depending
+    on which quarter that was. A Latin hypercube cuts each range into `count`
+    equal slices and spends exactly one draw in each, shuffling the slices
+    between inputs so no accidental pairing is built in. The mean of the answer
+    settles several times faster for it, which matters here because the summary
+    tells the user that under a hundred samples the interval ends are not worth
+    quoting.
+    """
+    draws = []
+    columns = {}
+    for entry in entries:
+        order = list(range(count))
+        rng.shuffle(order)
+        columns[entry.target] = order
+    for index in range(count):
+        draw = {}
+        for entry in entries:
+            slot = columns[entry.target][index]
+            draw[entry.target] = sample_at(entry, (slot + rng.random()) / count)
+        draws.append(draw)
+    return draws
+
+
+def bounds_for(entry):
+    if entry.kind == "list" and entry.values:
+        return min(entry.values), max(entry.values)
+    if entry.kind == "normal":
+        return entry.mean - 2 * entry.sd, entry.mean + 2 * entry.sd
+    return entry.low, entry.high
+
+
+def _stats(values):
+    """Descriptive sample statistics, with interpolated empirical quantiles."""
+    n = len(values)
+    if not n:
+        return None
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError("sample statistics require finite values")
+    mean = statistics.mean(values)
+    if n < 2:
+        return mean, 0.0, mean, mean
+    sd = statistics.stdev(values)
+    ordered = sorted(values)
+
+    def quantile(p):
+        position = p * (n - 1)
+        left = int(position)
+        weight = position - left
+        return ((1.0 - weight) * ordered[left]
+                + weight * ordered[min(left + 1, n - 1)])
+
+    low, high = quantile(0.05), quantile(0.95)
+    if not all(math.isfinite(v) for v in (mean, sd, low, high)):
+        raise ValueError("sample statistics exceed finite numeric range")
+    return mean, sd, low, high
+
+
+# ===========================================================================
+# The runner
+# ===========================================================================
+
+def _run_job(payload):
+    """
+    One trial, in whatever process it lands in.
+
+    At module level because that is the only kind of function that can be sent
+    to another process. It takes a study that has already been copied, so
+    nothing here is shared with the caller and nothing needs locking.
+    """
+    study, spec, runtime, label, assignments = payload
+    try:
+        for target, value in assignments.items():
+            if not apply_assignment(study, target, value):
+                return label, assignments, f"nothing to set at {target!r}", None
+        plan = g4compile.compile_study(study, spec, runtime)
+        if not plan.ready():
+            return label, assignments, "; ".join(plan.problems), None
+        return label, assignments, "", plan.run(log=None, cancel=None)
+    except Exception as e:
+        return label, assignments, f"{type(e).__name__}: {e}", None
+
+
+class Runner:
+    """Compiles and runs trials, and keeps the bookkeeping out of the executors."""
+
+    def __init__(self, study, spec, runtime=None, log=None, cancel=None):
+        self.study = study
+        self.spec = spec
+        self.runtime = runtime
+        self._log = log
+        self._cancel = cancel
+        self.runs = []
+
+    def say(self, message):
+        if self._log:
+            self._log(message)
+
+    def stopped(self):
+        return bool(self._cancel and self._cancel())
+
+    def trial(self, label, assignments=None, mutate=None):
+        """One run: copy the study, change it, compile it, integrate it."""
+        assignments = dict(assignments or {})
+        trial = _copy(self.study)
+        for target, value in assignments.items():
+            if not apply_assignment(trial, target, value):
+                run = Run(label, assignments,
+                          error=f"nothing to set at {target!r}")
+                self.runs.append(run)
+                return run
+        if mutate:
+            mutate(trial)
+        try:
+            plan = g4compile.compile_study(trial, self.spec, self.runtime)
+            if not plan.ready():
+                run = Run(label, assignments, error="; ".join(plan.problems))
+                self.runs.append(run)
+                return run
+            result = plan.run(log=None, cancel=self._cancel)
+        except Exception as e:
+            run = Run(label, assignments, error=f"{type(e).__name__}: {e}")
+            self.runs.append(run)
+            return run
+        run = Run(label, assignments, result=result)
+        self.runs.append(run)
+        return run
+
+    def workers(self, jobs):
+        """
+        How many trials to have in flight at once.
+
+        A map, an uncertainty sample and a set of corners are all the same
+        model run against different numbers, with nothing passing between them
+        - so they are the one thing in this app that parallelises without an
+        argument. What stops it being free is that every worker is a fresh
+        interpreter which has to import and rebuild the catalog, so a handful
+        of quick runs is faster left alone.
+
+        `workers` in the schedule decides it: 1 to keep everything in this
+        process, a number to fix it, 0 or absent to use the machine.
+        """
+        if jobs < 4:
+            return 1
+        asked = self.study.schedule.get("workers")
+        if asked:               # 0, None and absent all mean "use the machine"
+            return max(1, min(int(asked), jobs))
+        available = os.cpu_count() or 1
+        return max(1, min(available - 1, jobs, 16))
+
+    def trials(self, jobs):
+        """
+        Several independent trials, in order, run together where that is
+        allowed.
+
+        The runs come back in the order they were asked for however they were
+        computed, so a study's answer does not depend on how many cores it
+        found. Anything at all going wrong with the pool falls back to running
+        them here, because a study that is slow is better than one that does
+        not finish.
+        """
+        jobs = [(label, dict(assignments or {})) for label, assignments in jobs]
+        if not jobs:
+            return []
+        workers = self.workers(len(jobs))
+        if workers <= 1:
+            return [self.trial(label, assignments) for label, assignments in jobs]
+
+        payloads = [(_copy(self.study), self.spec, self.runtime, label, assignments)
+                    for label, assignments in jobs]
+        done = [None] * len(payloads)
+        try:
+            import concurrent.futures
+            import multiprocessing
+            context = multiprocessing.get_context("spawn")
+            self.say(f"running {len(jobs)} of them, {workers} at a time")
+            with concurrent.futures.ProcessPoolExecutor(
+                    max_workers=workers, mp_context=context) as pool:
+                pending = {pool.submit(_run_job, p): i
+                           for i, p in enumerate(payloads)}
+                finished = 0
+                for future in concurrent.futures.as_completed(pending):
+                    index = pending[future]
+                    label, assignments, error, result = future.result()
+                    done[index] = Run(label, assignments, result=result,
+                                      error=error)
+                    finished += 1
+                    if finished % max(len(jobs) // 10, 1) == 0:
+                        self.say(f"  {finished} of {len(jobs)}")
+        except Exception as e:
+            self.say(f"could not run them side by side ({e}); "
+                     f"doing them one at a time instead")
+            return [self.trial(label, assignments) for label, assignments in jobs]
+
+        if any(run is None for run in done):
+            return [self.trial(label, assignments) for label, assignments in jobs]
+        self.runs.extend(done)
+        return done
+
+    def regions(self):
+        try:
+            return [r.name for r in self.spec.region_list() if r.mixture]
+        except Exception:
+            return []
+
+
+# ===========================================================================
+# The executors
+# ===========================================================================
+
+def _transient(runner):
+    run = runner.trial("the run")
+    summary = ["One run over the clock you set."]
+    if run.ok():
+        summary.append(f"{len(run.result.t)} samples, "
+                       f"{run.result.steps} solver steps.")
+    return StudyResult("transient", runner.runs, summary)
+
+
+def _map(runner):
+    entries = runner.study.vary
+    if not entries:
+        return StudyResult("map", [], ["Nothing to vary, so there is no map."])
+    grids = [grid_for(e) for e in entries]
+    total = 1
+    for g in grids:
+        total *= len(g)
+    runner.say(f"mapping {total} combinations")
+
+    jobs = []
+
+    def walk(index, chosen):
+        if index == len(entries):
+            label = ", ".join(f"{e.target.split('.')[-1]}={v:g}"
+                              for e, v in zip(entries, chosen))
+            jobs.append((label, dict(zip((e.target for e in entries), chosen))))
+            return
+        for value in grids[index]:
+            walk(index + 1, chosen + [value])
+
+    walk(0, [])
+    runner.trials(jobs)
+    summary = [f"{len(runner.runs)} runs over "
+               f"{', '.join(e.target.split('.')[-1] for e in entries)}."]
+    goal = runner.study.goals[0] if runner.study.goals else None
+    if goal:
+        values = [(r, goal_value(r.result, goal, runner.regions()))
+                  for r in runner.runs if r.ok()]
+        values = [(r, v) for r, v in values if v is not None]
+        if values:
+            lo = min(values, key=lambda p: p[1])
+            hi = max(values, key=lambda p: p[1])
+            summary.append(f"{goal.quantity} ranged {lo[1]:.6g} ({lo[0].label}) "
+                           f"to {hi[1]:.6g} ({hi[0].label}).")
+    return StudyResult("map", runner.runs, summary)
+
+
+def _sensitivity(runner):
+    entries = runner.study.vary
+    if not entries:
+        return StudyResult("sensitivity", [], ["Nothing to vary, so nothing "
+                                               "can be ranked."])
+    goal = runner.study.goals[0] if runner.study.goals else None
+    base = runner.trial("baseline")
+    if not base.ok() or goal is None:
+        return StudyResult("sensitivity", runner.runs,
+                           ["The baseline run did not produce an answer."])
+    reference = goal_value(base.result, goal, runner.regions())
+    # Both ends, not just the top. Moving one way only measures half of a
+    # response and reports it as though it were symmetric - which it is for a
+    # straight line and for almost nothing else. A quantity that saturates
+    # upward and falls away sharply downward looked unimportant when only its
+    # flat side was tried.
+    ranked = []
+    for entry in entries:
+        low, high = bounds_for(entry)
+        if runner.stopped():
+            break
+        name = entry.target.split(".")[-1]
+        moves = []
+        for label, value in (("low", low), ("high", high)):
+            run = runner.trial(f"{name}={value:g}", {entry.target: value})
+            if not run.ok():
+                continue
+            moved = goal_value(run.result, goal, runner.regions())
+            if moved is None or reference is None:
+                continue
+            moves.append((label, moved - reference))
+        if not moves:
+            continue
+        span = max(abs(change) for _label, change in moves)
+        ranked.append((span, entry.target, dict(moves)))
+    ranked.sort(key=lambda row: row[0], reverse=True)
+    summary = [f"Baseline {goal.quantity} = {reference:.6g}. "
+               f"Taking each input to each end of its range:"]
+    for span, target, moves in ranked:
+        down = moves.get("low")
+        up = moves.get("high")
+        summary.append(
+            f"   {target}: {'' if down is None else f'{down:+.6g} at the bottom'}"
+            f"{', ' if down is not None and up is not None else ''}"
+            f"{'' if up is None else f'{up:+.6g} at the top'}")
+        if down is not None and up is not None and down * up > 0:
+            summary.append("      both ends move it the same way, so the "
+                           "middle of the range is not the middle of the "
+                           "answer")
+    if ranked:
+        summary.append(f"Most influential: {ranked[0][1]}.")
+    summary.append("One at a time, so it says nothing about two moving "
+                   "together.")
+    return StudyResult("sensitivity", runner.runs, summary,
+                       ranked[0][1] if ranked else None)
+
+
+def _uncertainty_problem(entry):
+    """Reject malformed distributions before spending runs on invalid draws."""
+    try:
+        if not entry.target:
+            return "an uncertain input has no target"
+        if entry.kind == "normal":
+            if not all(math.isfinite(v) for v in (entry.mean, entry.sd)):
+                return f"{entry.target}: normal mean and standard deviation must be finite"
+            if entry.sd < 0:
+                return f"{entry.target}: standard deviation cannot be negative"
+        elif entry.kind == "list":
+            if not entry.values or not all(math.isfinite(float(v)) for v in entry.values):
+                return f"{entry.target}: list samples need nonempty finite values"
+        elif entry.kind in ("range", "uniform", "free"):
+            if not all(math.isfinite(v) for v in (entry.low, entry.high)):
+                return f"{entry.target}: bounds must be finite"
+            if entry.low > entry.high:
+                return f"{entry.target}: lower bound exceeds upper bound"
+        else:
+            return f"{entry.target}: unsupported uncertainty distribution {entry.kind!r}"
+    except (TypeError, ValueError, OverflowError):
+        return f"{entry.target}: distribution values must be finite numbers"
+    return ""
+
+
+def _uncertainty_value(run, goal, regions, schedule):
+    """Require a complete, finite history for every body named by the goal.
+
+    The general result reader allows partial coverage for browsing plots. An
+    ensemble estimate cannot: failures or missing bodies may be exactly the
+    cases that would have populated its upper tail.
+    """
+    if not run.ok():
+        return None, run.error or "trial failed"
+    result = run.result
+    if getattr(result, "cancelled", False):
+        return None, "trial was cancelled"
+    try:
+        times = result.t
+        start = float(run.assignments.get("schedule.t_start",
+                                         schedule.get("t_start", 0.0)))
+        end = float(run.assignments.get("schedule.t_end",
+                                       schedule.get("t_end", 3600.0)))
+        if (not times or not all(math.isfinite(t) for t in times)
+                or any(a >= b for a, b in zip(times, times[1:]))
+                or not math.isclose(times[0], start, rel_tol=1e-12, abs_tol=1e-12)
+                or not math.isclose(times[-1], end, rel_tol=1e-12, abs_tol=1e-12)):
+            return None, "trial did not record the complete requested time interval"
+        where = goal.where or list(regions or [])
+        if not where:
+            return None, "goal has no resolved bodies"
+        values = []
+        for region in where:
+            name = series_for(result, goal.quantity, region)
+            if name is None:
+                return None, f"missing {goal.quantity} for {region}"
+            history = result.series(name)
+            if len(history) != len(times) or not history:
+                return None, f"incomplete {goal.quantity} history for {region}"
+            if not all(math.isfinite(v) for v in history):
+                return None, f"nonfinite {goal.quantity} history for {region}"
+            values.append((history[-1], region))
+        return worst_of(values, goal), ""
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
+        return None, f"unusable goal result: {exc}"
+
+
+def _uncertainty(runner):
+    entries = runner.study.vary
+    if not entries:
+        return StudyResult("uncertainty", [], ["Nothing was declared uncertain."])
+    problems = [p for e in entries if (p := _uncertainty_problem(e))]
+    targets = [e.target for e in entries]
+    if len(set(targets)) != len(targets):
+        problems.append("Each uncertain input target must appear once.")
+    try:
+        samples = int(runner.study.samples)
+        seed = int(runner.study.schedule.get("uncertainty_seed", 20260901))
+        if seed != float(runner.study.schedule.get("uncertainty_seed", 20260901)):
+            problems.append("uncertainty_seed must be an integer.")
+        if samples != float(runner.study.samples) or samples < 2:
+            problems.append("Uncertainty needs an integer sample count of at least two.")
+    except (TypeError, ValueError, OverflowError):
+        samples, seed = 0, 20260901
+        problems.append("Sample count and uncertainty_seed must be finite integers.")
+    if problems:
+        return StudyResult("uncertainty", [], problems,
+                           {"status": "invalid", "problems": problems})
+    rng = random.Random(seed)
+    runner.say(f"sampling {samples} times")
+    draws = latin_hypercube(entries, samples, rng)
+    runner.trials([(f"sample {i + 1}", draw)
+                   for i, draw in enumerate(draws)])
+    summary = [f"Latin hypercube: {samples} requested trials; seed {seed}."]
+    reports = []
+    regions = runner.regions()
+    for goal in runner.study.goals:
+        values, invalid = [], []
+        for run in runner.runs:
+            value, problem = _uncertainty_value(
+                run, goal, regions, runner.study.schedule)
+            if problem:
+                invalid.append({"trial": run.label, "reason": problem})
+            else:
+                values.append(value)
+        count = len(values)
+        report = {"goal": goal.id, "quantity": goal.quantity,
+                  "requested": samples, "valid": count,
+                  "invalid": invalid, "not_returned": max(samples - len(runner.runs), 0),
+                  "status": "incomplete", "statistics": None}
+        reports.append(report)
+        label = goal.ask or goal.quantity
+        if count != samples or invalid or len(runner.runs) != samples:
+            summary.append(f"{label}: {count}/{samples} complete finite trials. "
+                           "Ensemble mean, spread and interval withheld: missing or "
+                           "failed trials can bias the distribution.")
+            if invalid:
+                summary.append(f"   first unusable trial: {invalid[0]['trial']}: "
+                               f"{invalid[0]['reason']}.")
+            continue
+        try:
+            stats = _stats(values)
+        except (ValueError, OverflowError) as exc:
+            report["status"] = "invalid"
+            report["reason"] = str(exc)
+            summary.append(f"{label}: statistics withheld: {exc}.")
+            continue
+        mean, sd, low, high = stats
+        report["status"] = "complete"
+        report["statistics"] = {"mean": mean, "sample_sd": sd,
+                                "empirical_q05": low, "empirical_q95": high}
+        summary.append(f"{label}: mean {mean:.6g}, sample standard deviation "
+                       f"{sd:.4g}; empirical 5th-95th percentiles "
+                       f"{low:.6g} to {high:.6g} ({count}/{samples} trials).")
+        if count < 100:
+            summary.append(f"   {count} samples provides little information about "
+                           "the tails. Check larger sample counts and independent "
+                           "seeds before using the percentile estimates.")
+    summary.append("These describe the sampled model outputs, not confidence "
+                   "intervals or a verified error bound. A single Latin hypercube "
+                   "does not establish the sampling error of these estimates.")
+    summary.append("Inputs are sampled independently; correlations are not "
+                   "modelled. Only declared input variation is covered; model "
+                   "discrepancy, numerical error and external solver statistical "
+                   "uncertainty need separate assessment.")
+    answer = {"status": ("complete" if reports and all(r["status"] == "complete"
+                                                      for r in reports)
+                         else "incomplete"),
+              "requested": samples, "seed": seed, "goals": reports}
+    return StudyResult("uncertainty", runner.runs, summary, answer)
+
+
+def _bound(runner):
+    entries = runner.study.vary
+    if not entries:
+        return StudyResult("bound", [], ["Nothing to vary, so nothing to bound."])
+    corners = [[]]
+    for entry in entries:
+        low, high = bounds_for(entry)
+        corners = [c + [v] for c in corners for v in (low, high)]
+    runner.trials([
+        (", ".join(f"{e.target.split('.')[-1]}={v:g}"
+                   for e, v in zip(entries, chosen)),
+         dict(zip((e.target for e in entries), chosen)))
+        for chosen in corners])
+    summary = [f"{len(corners)} corners of the input ranges."]
+    for goal in runner.study.goals:
+        values = [(goal_value(r.result, goal, runner.regions()), r.label)
+                  for r in runner.runs if r.ok()]
+        values = [(v, l) for v, l in values if v is not None]
+        if values:
+            worst = max(values)
+            summary.append(f"{goal.quantity}: worst {worst[0]:.6g} at "
+                           f"{worst[1]}.")
+    summary.append("Corners only. A worst case inside the box would be missed.")
+    return StudyResult("bound", runner.runs, summary)
+
+
+def _event(runner):
+    run = runner.trial("the run")
+    summary = []
+    if not run.ok():
+        return StudyResult("event", runner.runs, ["The run did not finish."])
+    for goal in runner.study.goals:
+        crit = g4catalog.criterion(goal.against)
+        if crit is None:
+            summary.append(f"{goal.quantity}: no limit was set, so there is "
+                           f"nothing to cross.")
+            continue
+        try:
+            found = crossing(run.result, goal, crit, runner.regions())
+        except ValueError as error:
+            summary.append(f"{crit.label}: no limit verdict: {error}.")
+            continue
+        if found is None:
+            summary.append(f"{crit.label}: no crossing in the recorded samples "
+                           f"through {run.result.t[-1]:g} s. Refine the recording "
+                           "and integration steps to check short excursions.")
+        else:
+            summary.append(f"{crit.label}: crossed at t = {found[0]:g} s "
+                           f"in {found[1]}.")
+    return StudyResult("event", runner.runs, summary)
+
+
+def _lifetime(runner):
+    result = _event(runner)
+    result.study_type = "lifetime"
+    run = result.best()
+    if run and run.ok():
+        result.summary.insert(0, f"Followed for {run.result.t[-1]:g} s.")
+    result.summary.append("A limit not reached inside the run is not a "
+                          "lifetime - extend the clock before quoting one.")
+    return result
+
+
+def _steady_state(runner):
+    run = runner.trial("to equilibrium")
+    summary = []
+    if run.ok():
+        for goal in runner.study.goals:
+            for region in goal.where or runner.regions():
+                name = series_for(run.result, goal.quantity, region)
+                if name is None:
+                    continue
+                series = run.result.series(name)
+                if len(series) < 3:
+                    continue
+                last, previous = series[-1], series[-2]
+                drift = abs(last - previous)
+                scale = max(abs(last), 1e-30)
+                settled = drift / scale < 1e-4
+                summary.append(
+                    f"{goal.quantity} in {region}: {last:.6g}, "
+                    f"{'settled' if settled else 'still moving'} "
+                    f"({drift:.3g} over the last sample).")
+        summary.append("Run forward until it stops changing, rather than "
+                       "solved for directly - so a slow drift can look "
+                       "settled. Lengthen the clock if it matters.")
+    return StudyResult("steady_state", runner.runs, summary)
+
+
+def _design_point(runner):
+    entries = runner.study.vary
+    goal = runner.study.goals[0] if runner.study.goals else None
+    crit = g4catalog.criterion(goal.against) if goal else None
+    if not entries or goal is None or crit is None:
+        return StudyResult("design_point", [], [
+            "This needs one thing to vary and a goal with a limit on it."])
+    entry = entries[0]
+    low, high = bounds_for(entry)
+    target = crit.value
+    points = []
+    for value in (low, high):
+        run = runner.trial(f"{entry.target.split('.')[-1]}={value:g}",
+                           {entry.target: value})
+        if run.ok():
+            got = goal_value(run.result, goal, runner.regions(), how="max")
+            if got is not None:
+                points.append((value, got))
+    summary = []
+    answer = None
+    for _ in range(12):
+        if len(points) < 2 or runner.stopped():
+            break
+        (x0, y0), (x1, y1) = points[-2], points[-1]
+        if abs(y1 - y0) < 1e-12:
+            break
+        nxt = x1 + (target - y1) * (x1 - x0) / (y1 - y0)
+        nxt = max(min(nxt, max(low, high)), min(low, high))
+        if any(abs(nxt - x) < 1e-9 for x, _ in points):
+            break
+        run = runner.trial(f"{entry.target.split('.')[-1]}={nxt:g}",
+                           {entry.target: nxt})
+        if not run.ok():
+            break
+        got = goal_value(run.result, goal, runner.regions(), how="max")
+        if got is None:
+            break
+        points.append((nxt, got))
+        if abs(got - target) <= abs(target) * 1e-4:
+            answer = nxt
+            break
+    if answer is not None:
+        summary.append(f"{entry.target} = {answer:.6g} puts {goal.quantity} "
+                       f"at the limit of {target:g}.")
+    else:
+        summary.append("No value inside the range put it exactly at the limit; "
+                       "the runs below bracket it.")
+    summary.append("A secant search, so it wants a response that moves "
+                   "monotonically with the thing being varied.")
+    return StudyResult("design_point", runner.runs, summary, answer)
+
+
+def _compare(runner):
+    entries = runner.study.vary
+    if not entries:
+        return StudyResult("compare", [], ["Nothing varies, so there is "
+                                           "nothing to compare."])
+    for entry in entries:
+        low, high = bounds_for(entry)
+        name = entry.target.split(".")[-1]
+        runner.trial(f"A: {name}={low:g}", {entry.target: low})
+        runner.trial(f"B: {name}={high:g}", {entry.target: high})
+    summary = []
+    for goal in runner.study.goals:
+        pairs = [(r.label, goal_value(r.result, goal, runner.regions()))
+                 for r in runner.runs if r.ok()]
+        pairs = [(l, v) for l, v in pairs if v is not None]
+        for index in range(0, len(pairs) - 1, 2):
+            (la, va), (lb, vb) = pairs[index], pairs[index + 1]
+            change = vb - va
+            relative = change / va * 100.0 if va else float("nan")
+            summary.append(f"{goal.quantity}: {la} -> {va:.6g}, "
+                           f"{lb} -> {vb:.6g}  ({change:+.4g}, "
+                           f"{relative:+.2f}%)")
+    summary.append("A difference is not a significant difference: with a Monte "
+                   "Carlo engine in the model, check it against the noise.")
+    return StudyResult("compare", runner.runs, summary)
+
+
+def _screen(runner):
+    goal = runner.study.goals[0] if runner.study.goals else None
+    base = runner.trial("everything on")
+    if not base.ok() or goal is None:
+        return StudyResult("screen", runner.runs,
+                           ["The baseline run did not produce an answer."])
+    reference = goal_value(base.result, goal, runner.regions())
+    ranked = []
+    for domain in list(runner.study.domains):
+        if runner.stopped():
+            break
+        label = domain.capability
+
+        def drop(trial, capability=domain.capability):
+            trial.domains = [d for d in trial.domains
+                             if d.capability != capability]
+
+        run = runner.trial(f"without {label}", mutate=drop)
+        if not run.ok():
+            ranked.append((float("inf"), label, "the model will not run "
+                                                "without it"))
+            continue
+        without = goal_value(run.result, goal, runner.regions())
+        if without is None or reference is None:
+            continue
+        change = without - reference
+        share = abs(change) / max(abs(reference), 1e-30) * 100.0
+        ranked.append((abs(change), label,
+                       f"{change:+.6g} ({share:.2f}%)"))
+    ranked.sort(reverse=True)
+    summary = [f"Baseline {goal.quantity} = {reference:.6g}. "
+               f"Leaving each phenomenon out:"]
+    for _size, label, text in ranked:
+        summary.append(f"   {label}: {text}")
+    keep = [l for size, l, _t in ranked if size > abs(reference) * 0.01]
+    summary.append("Worth keeping (moves it by more than 1%): "
+                   + (", ".join(keep) if keep else "none of them"))
+    return StudyResult("screen", runner.runs, summary)
+
+
+def _calibrate(runner):
+    entries = [e for e in runner.study.vary]
+    data = [h for h in runner.study.have if h.kind == "measurement" and h.path]
+    if not entries or not data:
+        return StudyResult("calibrate", [], [
+            "This needs parameters free to move and a measurement file to "
+            "match. Add both on the earlier steps."])
+    measured = _read_measurements(data[0].path)
+    if not measured:
+        return StudyResult("calibrate", [], [
+            f"Could not read measurements from {os.path.basename(data[0].path)}."])
+
+    def residual(assignments):
+        run = runner.trial("fit " + ", ".join(f"{k.split('.')[-1]}={v:.4g}"
+                                              for k, v in assignments.items()),
+                           assignments)
+        if not run.ok():
+            return float("inf")
+        total = 0.0
+        for time, value in measured:
+            name = series_for(run.result, data[0].quantity, data[0].where)
+            if name is None:
+                return float("inf")
+            try:
+                total += (run.result.at(name, time) - value) ** 2
+            except Exception:
+                return float("inf")
+        return total
+
+    current = {}
+    for entry in entries:
+        low, high = bounds_for(entry)
+        current[entry.target] = 0.5 * (low + high)
+    best = residual(current)
+    for _sweep in range(3):
+        for entry in entries:
+            if runner.stopped():
+                break
+            low, high = bounds_for(entry)
+            step = (high - low) / 4.0
+            for direction in (1, -1):
+                trial = dict(current)
+                trial[entry.target] = min(max(current[entry.target]
+                                              + direction * step, low), high)
+                value = residual(trial)
+                if value < best:
+                    best, current = value, trial
+    summary = [f"Best fit residual {best:.6g}:"]
+    for target, value in current.items():
+        summary.append(f"   {target} = {value:.6g}")
+    summary.append("Coordinate descent from the middle of each range - a local "
+                   "fit, and it does not report a confidence interval.")
+    return StudyResult("calibrate", runner.runs, summary, current)
+
+
+def _read_measurements(path):
+    """(time, value) pairs from a two-column CSV, header optional."""
+    out = []
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                bits = line.replace(",", " ").split()
+                if len(bits) < 2:
+                    continue
+                try:
+                    out.append((float(bits[0]), float(bits[1])))
+                except ValueError:
+                    continue
+    except OSError:
+        return []
+    return out
+
+
+def _optimise(runner):
+    entries = runner.study.vary
+    goal = runner.study.goals[0] if runner.study.goals else None
+    if not entries or goal is None:
+        return StudyResult("optimise", [], [
+            "This needs something to vary and a goal to minimise."])
+    crit = g4catalog.criterion(goal.against)
+
+    # A design that breaks the constraint is not an answer, but it is not
+    # featureless either: one that misses by a little is nearer an answer than
+    # one that misses by a lot. Ranking infeasible points behind every feasible
+    # one, and among themselves by how badly they miss, is what lets a search
+    # that starts outside the allowed region walk into it. Returning a flat
+    # infinity - which is what this did - leaves it with nowhere to go, and it
+    # reports that nothing satisfies the constraint while standing next to
+    # points that do.
+    #
+    # The rank is a pair rather than a big number on purpose. Adding a penalty
+    # to a sentinel like 1e300 does nothing at all: the violation lands below
+    # the last bit of that exponent, every infeasible design scores exactly the
+    # same, and the search is back to the flat landscape this is here to avoid.
+    #
+    #     (0, value)   a design that meets the constraint, best value first
+    #     (1, missed)  one that does not, least missed first
+    #     (2, 0)       a run that produced no answer to judge
+    FEASIBLE, MISSED, NO_ANSWER = 0, 1, 2
+
+    def score(assignments):
+        run = runner.trial("try " + ", ".join(f"{k.split('.')[-1]}={v:.4g}"
+                                              for k, v in assignments.items()),
+                           assignments)
+        if not run.ok():
+            return (NO_ANSWER, 0.0), None
+        value = goal_value(run.result, goal, runner.regions(), how="max")
+        if value is None:
+            return (NO_ANSWER, 0.0), None
+        if crit is not None:
+            over = (value - crit.value if crit.compare == "max"
+                    else crit.value - value)
+            if over > 0:
+                return (MISSED, over), value
+        return (FEASIBLE, value), value
+
+    # A compass search: try a step each way in every direction, and when a
+    # whole round of that finds nothing, halve the step and look closer. The
+    # halving is the part that was missing. With a step fixed at a quarter of
+    # the range the search could only ever land on five points per direction,
+    # so "the best design" came back rounded to a quarter of whatever range had
+    # been typed in, and three sweeps could not improve on it however long they
+    # ran.
+    spans = {e.target: bounds_for(e) for e in entries}
+    steps = {t: (high - low) / 4.0 for t, (low, high) in spans.items()}
+    finest = {t: (high - low) / 512.0 for t, (low, high) in spans.items()}
+    current = {t: 0.5 * (low + high) for t, (low, high) in spans.items()}
+    best, best_value = score(current)
+    budget = max(int(getattr(runner.study, "samples", 0) or 60), 20)
+
+    while budget > 0 and not runner.stopped():
+        improved = False
+        for entry in entries:
+            if runner.stopped() or budget <= 0:
+                break
+            low, high = spans[entry.target]
+            for direction in (1, -1):
+                moved = min(max(current[entry.target]
+                                + direction * steps[entry.target], low), high)
+                if moved == current[entry.target]:
+                    continue            # already against that end of the range
+                trial = dict(current)
+                trial[entry.target] = moved
+                rank, value = score(trial)
+                budget -= 1
+                if rank < best:
+                    best, best_value, current, improved = (rank, value,
+                                                           trial, True)
+                    break               # keep going the way that worked
+        if improved:
+            continue
+        # Nothing at this scale helped, so the answer is somewhere between the
+        # steps rather than a step away.
+        if all(steps[t] <= finest[t] for t in steps):
+            break
+        for target in steps:
+            steps[target] = max(steps[target] * 0.5, finest[target])
+
+    if best[0] == FEASIBLE:
+        summary = [f"Best {goal.quantity} found: {best_value:.6g}"]
+    elif best[0] == MISSED:
+        summary = [f"Nothing inside the ranges satisfied the constraint. The "
+                   f"closest reached {best_value:.6g}, missing it by "
+                   f"{best[1]:.4g}, at:"]
+    else:
+        summary = ["No run inside the ranges produced an answer at all."]
+    for target, value in current.items():
+        summary.append(f"   {target} = {value:.6g}")
+    resolved = max((steps[t] / (spans[t][1] - spans[t][0])
+                    for t in steps if spans[t][1] > spans[t][0]), default=0.0)
+    summary.append(f"Compass search, refined to about {resolved * 100:.2g}% of "
+                   f"each range in {len(runner.runs)} runs. It is a local "
+                   f"optimum and does not know it - widen the ranges or start "
+                   f"elsewhere to check.")
+    return StudyResult("optimise", runner.runs, summary, current)
+
+
+def _regression(runner):
+    run = runner.trial("the run")
+    baseline = next((h for h in runner.study.have if h.kind == "baseline"), None)
+    if not run.ok():
+        return StudyResult("regression", runner.runs, ["The run did not finish."])
+    if baseline is None or not baseline.path:
+        path = os.path.join(os.getcwd(), "baseline.json")
+        _write_baseline(path, run.result)
+        return StudyResult("regression", runner.runs, [
+            f"No baseline was given, so one was written to "
+            f"{os.path.basename(path)}. Point at it next time to compare."])
+    stored = _read_baseline(baseline.path)
+    summary = []
+    for name, value in sorted(stored.items()):
+        if name not in run.result.data:
+            summary.append(f"   {name}: gone")
+            continue
+        now = run.result.final(name)
+        if abs(now - value) > abs(value) * 1e-9 + 1e-12:
+            summary.append(f"   {name}: {value:.8g} -> {now:.8g} "
+                           f"({now - value:+.4g})")
+    summary.insert(0, "Nothing moved." if len(summary) == 0
+                   else f"{len(summary)} signals differ from the baseline:")
+    return StudyResult("regression", runner.runs, summary)
+
+
+def _write_baseline(path, result):
+    data = {name: result.final(name) for name in result.data}
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump({"format": "g4baseline/1", "final": data}, handle, indent=2)
+
+
+def _read_baseline(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle).get("final", {})
+    except Exception:
+        return {}
+
+
+EXECUTORS = {
+    "transient": _transient,
+    "map": _map,
+    "sensitivity": _sensitivity,
+    "uncertainty": _uncertainty,
+    "bound": _bound,
+    "event": _event,
+    "lifetime": _lifetime,
+    "steady_state": _steady_state,
+    "design_point": _design_point,
+    "compare": _compare,
+    "screen": _screen,
+    "calibrate": _calibrate,
+    "optimise": _optimise,
+    "regression": _regression,
+}
+
+
+def run_study(study, spec, runtime=None, log=None, cancel=None):
+    """Execute a study of whatever kind it is. Always returns a StudyResult."""
+    executor = EXECUTORS.get(study.study_type)
+    if executor is None:
+        return StudyResult(study.study_type, [], [
+            f"No executor for a '{study.study_type}' study."])
+    runner = Runner(study, spec, runtime, log, cancel)
+    return executor(runner)
+
+
+def implemented():
+    return sorted(EXECUTORS)

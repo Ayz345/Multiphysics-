@@ -1,0 +1,15 @@
+{
+  "runtime": "docker",
+  "image": "opencfd/openfoam-default:2512",
+  "foam_bashrc": "/usr/lib/openfoam/openfoam2512/etc/bashrc",
+  "case": "cavity",
+  "fixed_geometry": true,
+  "where": ["Body"],
+  "end_time": 0.05,
+  "commands": [["blockMesh"], ["icoFoam"]],
+  "templates": ["0/U"],
+  "needs": ["control_signal"],
+  "outputs": {
+    "pressure": {"Body": {"file": "postProcessing/meanPressure/0/volFieldValue.dat", "column": 1, "scale": 1000}}
+  }
+}

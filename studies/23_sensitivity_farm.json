@@ -1,0 +1,499 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Wind farm: what moves the answer",
+  "study": {
+    "type": "sensitivity",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How much fatigue does each blade root take?",
+      "quantity": "fatigue_usage",
+      "where": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5"
+      ],
+      "against": "fatigue_spent"
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [
+    {
+      "capability": "wake_field",
+      "method": "jensen",
+      "where": [],
+      "params": {
+        "wind_speed": 9.0,
+        "rotor_diameter": 120.0,
+        "Ct": 0.75,
+        "Cp": 0.45,
+        "wake_decay": 0.04,
+        "air_density": 1.225,
+        "rated_power": 6000000.0,
+        "wind_axis": "x",
+        "turbulence_intensity": 0.08
+      },
+      "why": "one machine standing in another's wake is the whole question",
+      "pinned": false
+    },
+    {
+      "capability": "thermal_stress",
+      "method": "free_expansion",
+      "where": [],
+      "params": {
+        "section_area": 0.004
+      },
+      "why": "the thrust has to become a stress before it can fatigue anything",
+      "pinned": false
+    },
+    {
+      "capability": "fatigue",
+      "method": "miner",
+      "where": [],
+      "params": {
+        "cycles_per_second": 0.6,
+        "amplitude_from": "turbulence",
+        "gust_factor": 3.0,
+        "sigma_f": 300000000.0,
+        "b": -0.1
+      },
+      "why": "a blade is a fatigue design, not a strength design",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [
+    {
+      "target": "domains.wake_field.params.wind_speed",
+      "kind": "range",
+      "low": 7.0,
+      "high": 12.0,
+      "steps": 5,
+      "values": [],
+      "mean": 0.0,
+      "sd": 0.0,
+      "source": ""
+    },
+    {
+      "target": "domains.fatigue.params.gust_factor",
+      "kind": "range",
+      "low": 2.0,
+      "high": 4.0,
+      "steps": 5,
+      "values": [],
+      "mean": 0.0,
+      "sd": 0.0,
+      "source": ""
+    }
+  ],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 631200000.0,
+    "dt": 7890000.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 302000.0,
+        "half_y": 302000.0,
+        "half_z": 302000.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "T1",
+          "shape": "box",
+          "params": {
+            "half_x": 200.0,
+            "half_y": 200.0,
+            "half_z": 200.0
+          },
+          "unit": "cm",
+          "material": "G4_Fe",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.7 0.75 0.8 0.6",
+          "sensitive": false
+        },
+        {
+          "name": "T2",
+          "shape": "box",
+          "params": {
+            "half_x": 200.0,
+            "half_y": 200.0,
+            "half_z": 200.0
+          },
+          "unit": "cm",
+          "material": "G4_Fe",
+          "mother": "World",
+          "pos": {
+            "x": 60000.0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.7 0.75 0.8 0.6",
+          "sensitive": false
+        },
+        {
+          "name": "T3",
+          "shape": "box",
+          "params": {
+            "half_x": 200.0,
+            "half_y": 200.0,
+            "half_z": 200.0
+          },
+          "unit": "cm",
+          "material": "G4_Fe",
+          "mother": "World",
+          "pos": {
+            "x": 120000.0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.7 0.75 0.8 0.6",
+          "sensitive": false
+        },
+        {
+          "name": "T4",
+          "shape": "box",
+          "params": {
+            "half_x": 200.0,
+            "half_y": 200.0,
+            "half_z": 200.0
+          },
+          "unit": "cm",
+          "material": "G4_Fe",
+          "mother": "World",
+          "pos": {
+            "x": 180000.0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.7 0.75 0.8 0.6",
+          "sensitive": false
+        },
+        {
+          "name": "T5",
+          "shape": "box",
+          "params": {
+            "half_x": 200.0,
+            "half_y": 200.0,
+            "half_z": 200.0
+          },
+          "unit": "cm",
+          "material": "G4_Fe",
+          "mother": "World",
+          "pos": {
+            "x": 240000.0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.7 0.75 0.8 0.6",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "T1": {
+        "name": "T1",
+        "mixture": {
+          "components": [
+            [
+              "Iron",
+              0.6490093431911672
+            ],
+            [
+              "Chromium",
+              0.1823059629139172
+            ],
+            [
+              "Nickel",
+              0.11400314314670701
+            ],
+            [
+              "Molybdenum",
+              0.014528370854415655
+            ],
+            [
+              "Manganese",
+              0.020299205409460588
+            ],
+            [
+              "Silicon",
+              0.019853974484332307
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 283.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "T2": {
+        "name": "T2",
+        "mixture": {
+          "components": [
+            [
+              "Iron",
+              0.6490093431911672
+            ],
+            [
+              "Chromium",
+              0.1823059629139172
+            ],
+            [
+              "Nickel",
+              0.11400314314670701
+            ],
+            [
+              "Molybdenum",
+              0.014528370854415655
+            ],
+            [
+              "Manganese",
+              0.020299205409460588
+            ],
+            [
+              "Silicon",
+              0.019853974484332307
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 283.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "T3": {
+        "name": "T3",
+        "mixture": {
+          "components": [
+            [
+              "Iron",
+              0.6490093431911672
+            ],
+            [
+              "Chromium",
+              0.1823059629139172
+            ],
+            [
+              "Nickel",
+              0.11400314314670701
+            ],
+            [
+              "Molybdenum",
+              0.014528370854415655
+            ],
+            [
+              "Manganese",
+              0.020299205409460588
+            ],
+            [
+              "Silicon",
+              0.019853974484332307
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 283.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "T4": {
+        "name": "T4",
+        "mixture": {
+          "components": [
+            [
+              "Iron",
+              0.6490093431911672
+            ],
+            [
+              "Chromium",
+              0.1823059629139172
+            ],
+            [
+              "Nickel",
+              0.11400314314670701
+            ],
+            [
+              "Molybdenum",
+              0.014528370854415655
+            ],
+            [
+              "Manganese",
+              0.020299205409460588
+            ],
+            [
+              "Silicon",
+              0.019853974484332307
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 283.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "T5": {
+        "name": "T5",
+        "mixture": {
+          "components": [
+            [
+              "Iron",
+              0.6490093431911672
+            ],
+            [
+              "Chromium",
+              0.1823059629139172
+            ],
+            [
+              "Nickel",
+              0.11400314314670701
+            ],
+            [
+              "Molybdenum",
+              0.014528370854415655
+            ],
+            [
+              "Manganese",
+              0.020299205409460588
+            ],
+            [
+              "Silicon",
+              0.019853974484332307
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 283.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

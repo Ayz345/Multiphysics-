@@ -1,0 +1,1832 @@
+"""
+g4autofill.py - a local model answering the interview, checked line by line.
+
+The interview asks perhaps thirty small questions about *the question*: what
+kind of answer you want, how defensible it has to be, what you are trying to
+find out, what the thing is under while it happens, over how long, and by which
+method. A user usually has all of that in one paragraph they could say out loud.
+This module reads that paragraph and answers those questions with it.
+
+It does not design the system. The bodies, their shapes and what fills them are
+described on the Molecules and Geometry steps, by the person who knows them, and
+nothing here touches them - not the geometry, not the mixtures, not the
+molecule library. They are read, so that a goal can point at a body by name and
+the resolver has something to resolve against, and that is all. If there are no
+bodies yet, that is a reason to go and draw them, not a hole for a model to fill
+with a plausible-looking cylinder.
+
+It does not, at any point, trust what the model says.
+
+That is the rest of the design. A language model is used for exactly one thing
+here - mapping prose onto the vocabulary the catalog already defines - and
+everything it produces is checked against that vocabulary before it is allowed
+near a Study. A quantity that is not in `g4catalog.QUANTITIES` is snapped to the
+nearest one that is, or dropped and reported. A criterion id that was invented
+is removed and the goal survives without it. A body name nothing is called
+becomes "anywhere". Nothing invented reaches the study, and everything corrected
+is listed for the user to read.
+
+
+Why it is asked in stages
+-------------------------
+Focused stages, not one oversized prompt:
+
+    question    what to find out     study type, rigor, goals
+    conditions  what acts on it      external loads, and the clock
+    methods     how                  resolver questions, in small batches
+    parameters  stated constants     checked values for selected methods
+    audit       what is still weak   defaults, timing gaps, and scope risks
+
+A 7B model asked for all of that at once returns a plausible-looking object with
+one field from each act and nothing else. Asked for one act at a time, against a
+short list of legal values, it does well. The third pass is the one that makes
+this worth building: the first two fill in the form, and then the study is
+actually resolved - locally, by the resolver, with no model involved - and the
+questions *that* raises are put back to the model with the candidate methods the
+catalog found. So what comes out is not a half-filled form but a study that has
+been through the same rule the interview would have walked the user through.
+
+Nothing here draws anything. `Draft` is the whole output, `apply` is the only
+thing that mutates anything and it mutates only the Study, so this is testable
+without a display.
+"""
+
+import copy
+import difflib
+import math
+import re
+
+import g4catalog
+import g4llm
+import g4study
+
+MODULE_VERSION = 3
+
+# Seconds per unit, for the durations a model will write as "10 years".
+DURATIONS = {
+    "s": 1.0, "sec": 1.0, "secs": 1.0, "second": 1.0, "seconds": 1.0,
+    "min": 60.0, "mins": 60.0, "minute": 60.0, "minutes": 60.0,
+    "h": 3600.0, "hr": 3600.0, "hrs": 3600.0, "hour": 3600.0, "hours": 3600.0,
+    "d": 86400.0, "day": 86400.0, "days": 86400.0,
+    "w": 604800.0, "week": 604800.0, "weeks": 604800.0,
+    "mo": 2629800.0, "month": 2629800.0, "months": 2629800.0,
+    "y": 31557600.0, "yr": 31557600.0, "yrs": 31557600.0,
+    "year": 31557600.0, "years": 31557600.0,
+}
+
+NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17,
+    "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30,
+    "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+    "eighty": 80, "ninety": 90, "hundred": 100,
+}
+
+# Alternate units which are common in spoken engineering descriptions. These
+# are deliberately limited to the loads in g4catalog. A narrow conversion that
+# refuses an unfamiliar spelling is safer than a general unit parser silently
+# attaching a number to the wrong physical quantity.
+LOAD_UNITS = {
+    "ambient_pressure": (("pa", 1.0), ("kpa", 1e3), ("mpa", 1e6),
+                         ("bar", 1e5), ("atm", 101325.0)),
+    "heat_load": (("w", 1.0), ("kw", 1e3), ("mw", 1e6), ("gw", 1e9)),
+    "dose_rate": (("gy/s", 1.0), ("gy/h", 1.0 / 3600.0),
+                  ("gy/hr", 1.0 / 3600.0)),
+    "niel_rate": (("gy/s", 1.0), ("gy/h", 1.0 / 3600.0),
+                  ("gy/hr", 1.0 / 3600.0)),
+    "applied_stress": (("pa", 1.0), ("kpa", 1e3), ("mpa", 1e6),
+                       ("gpa", 1e9)),
+    "applied_force": (("n", 1.0), ("kn", 1e3), ("mn", 1e6)),
+    "strain_rate": (("1/s", 1.0), ("s^-1", 1.0), ("/s", 1.0)),
+    "neutron_flux": (("n/cm2/s", 1.0), ("n/cm^2/s", 1.0),
+                     ("neutrons/cm2/s", 1.0),
+                     ("neutrons/cm^2/s", 1.0)),
+    "current": (("a", 1.0), ("ma", 1e-3), ("ka", 1e3)),
+}
+
+PARAM_UNIT_GROUPS = {
+    "W": (("w", 1.0), ("kw", 1e3), ("mw", 1e6), ("gw", 1e9)),
+    "s": (("s", 1.0), ("sec", 1.0), ("second", 1.0),
+          ("seconds", 1.0), ("ms", 1e-3), ("millisecond", 1e-3),
+          ("milliseconds", 1e-3), ("us", 1e-6), ("µs", 1e-6),
+          ("microsecond", 1e-6), ("microseconds", 1e-6),
+          ("min", 60.0), ("minute", 60.0), ("minutes", 60.0),
+          ("h", 3600.0), ("hour", 3600.0), ("hours", 3600.0)),
+    "Pa": (("pa", 1.0), ("kpa", 1e3), ("mpa", 1e6),
+           ("gpa", 1e9), ("bar", 1e5)),
+    "m": (("m", 1.0), ("cm", 1e-2), ("mm", 1e-3), ("um", 1e-6),
+          ("µm", 1e-6)),
+    "A": (("a", 1.0), ("ma", 1e-3), ("ka", 1e3)),
+    "eV": (("ev", 1.0), ("kev", 1e3), ("mev", 1e6), ("gev", 1e9)),
+}
+
+PARAM_TARGETS = {
+    "W": ("W", 1.0), "s": ("s", 1.0), "Pa": ("Pa", 1.0),
+    "MPa": ("Pa", 1e6), "GPa": ("Pa", 1e9),
+    "m": ("m", 1.0), "cm": ("m", 1e-2),
+    "A": ("A", 1.0), "eV": ("eV", 1.0), "MeV": ("eV", 1e6),
+}
+
+
+class AutofillError(Exception):
+    """Something that stops a draft being made, phrased for a dialog."""
+
+
+# ===========================================================================
+# Small validators
+#
+# Every one of these takes what the model said and returns something the app
+# already knows about, or nothing. None of them raise: a field that cannot be
+# rescued is dropped and noted, because half an interview is worth having and
+# an interview containing an invented quantity is not.
+# ===========================================================================
+
+def _text(value, limit=400):
+    if value is None:
+        return ""
+    return str(value).strip()[:limit]
+
+
+def _number(value, default=None):
+    """A number, out of a number, a numeric string, or '3.2 cm'."""
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, (int, float)):
+        return float(value) if math.isfinite(value) else default
+    if not isinstance(value, str):
+        return default
+    match = re.search(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", value.replace(",", ""))
+    if not match:
+        return default
+    try:
+        return float(match.group(0))
+    except ValueError:
+        return default
+
+
+def duration_seconds(value, default=None):
+    """
+    Seconds, from anything a person or a model would write.
+
+    `31536000`, `"1 year"`, `"18 months"`, `"30 d"` all mean what they look
+    like. A bare number is already seconds - that is what the schema asks for -
+    so a unit is only consulted when one is actually written.
+    """
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value) if math.isfinite(value) else default
+    if not isinstance(value, str):
+        return default
+    amount = _number(value)
+    if amount is None:
+        return default
+    for token in re.findall(r"[a-z]+", value.lower()):
+        if token in DURATIONS:
+            return amount * DURATIONS[token]
+    return amount
+
+
+def duration_in_request(note, description):
+    """A duration quoted from the request, including simple number words."""
+    if not note or _squash(note) not in _squash(description):
+        return None
+    lowered = note.lower().replace("-", " ")
+    number_words = "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
+    match = re.search(
+        r"([-+]?\d*\.?\d+(?:e[-+]?\d+)?|(?:" + number_words
+        + r")(?:\s+(?:" + number_words + r"))?)\s*"
+        r"(seconds?|secs?|s|minutes?|mins?|hours?|hrs?|h|days?|d|weeks?|w|"
+        r"months?|mo|years?|yrs?|y)\b", lowered)
+    if not match:
+        return None
+    raw = match.group(1).strip()
+    amount = _number(raw)
+    if amount is None:
+        words = raw.split()
+        values = [NUMBER_WORDS.get(word) for word in words]
+        if any(value is None for value in values):
+            return None
+        if "hundred" in words:
+            before = words.index("hundred")
+            amount = float((values[before - 1] if before else 1) * 100)
+            amount += sum(value for index, value in enumerate(values)
+                          if index > before)
+        else:
+            amount = float(sum(values))
+    unit = match.group(2)
+    return amount * DURATIONS.get(unit, DURATIONS.get(unit.rstrip("s"), 1.0))
+
+
+def _squash(text):
+    return re.sub(r"[^a-z0-9]", "", str(text or "").lower())
+
+
+def _close(a, b):
+    if a == b:
+        return True
+    scale = max(abs(a), abs(b))
+    return scale > 0 and abs(a - b) / scale < 1e-6
+
+
+def stated_in_request(entry, note, description):
+    """
+    The number the request itself states for this load, if it states one.
+
+    A load's `note` is the words the model says it read the number out of, and
+    those words can be checked: they are either in the request or they are not.
+    When they are, and the request writes the number in the very unit the
+    catalog asks for, there is nothing left to interpret - so a value that
+    disagrees is the model having misread its own quote, and the quote wins.
+
+    Deliberately narrow. "155 bar" against a load measured in Pa is a
+    conversion, and a conversion is exactly the case where the model may be
+    right and this check would be wrong, so the unit must match exactly or
+    nothing happens at all.
+    """
+    if not note or not entry or not entry.unit:
+        return None
+    if _squash(note) not in _squash(description):
+        return None                     # not really a quote; nothing to check
+    unit = _squash(entry.unit)
+    if not unit:
+        return None
+    for match in re.finditer(
+            r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*([A-Za-z0-9/^.\-]*)", note):
+        if _squash(match.group(2)) == unit:
+            try:
+                return float(match.group(1))
+            except ValueError:
+                continue
+    return None
+
+
+def stated_load_value(load_id, note, description):
+    """A load value quoted by the user, converted to the catalog unit."""
+    if not note or _squash(note) not in _squash(description):
+        return None
+    aliases = LOAD_UNITS.get(load_id, ())
+    # Longer aliases first prevents `A` from matching the tail of `mA` and Pa.
+    for unit, factor in sorted(aliases, key=lambda pair: -len(pair[0])):
+        # The caret is optional, so `n/cm^2/s` and `n/cm2/s` are one alias.
+        # It has to stay escaped: a bare `^` is a start-of-string anchor and
+        # would make every alias containing one impossible to match.
+        escaped = re.escape(unit).replace(r"\^", r"\^?")
+        match = re.search(
+            r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*" + escaped
+            + r"(?![A-Za-z0-9/^])", note, re.IGNORECASE)
+        if match:
+            try:
+                return float(match.group(1)) * factor
+            except ValueError:
+                pass
+    return None
+
+
+def load_has_evidence(load_id, note, description):
+    """Whether the request actually states or plainly names this condition."""
+    if stated_load_value(load_id, note, description) is not None:
+        return True
+    if not note or _squash(note) not in _squash(description):
+        return False
+    lowered = note.lower()
+    if load_id == "ambient_pressure":
+        return any(word in lowered for word in
+                   ("ambient", "atmosphere", "atmospheric", "vacuum"))
+    return False
+
+
+def stated_param_value(param, quote, description):
+    """A numeric method setting converted from its exact source quote."""
+    if (not quote or _squash(quote) not in _squash(description)
+            or param.kind not in ("float", "int")):
+        return None
+    if param.unit == "K":
+        match = re.search(
+            r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(?:°\s*)?([CK])\b",
+            quote, re.IGNORECASE)
+        if match:
+            value = float(match.group(1))
+            return value + 273.15 if match.group(2).lower() == "c" else value
+    target = PARAM_TARGETS.get(param.unit)
+    if target:
+        group, target_scale = target
+        for unit, source_scale in sorted(PARAM_UNIT_GROUPS[group],
+                                         key=lambda pair: -len(pair[0])):
+            match = re.search(
+                r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*"
+                + re.escape(unit) + r"(?![A-Za-z0-9/^])",
+                quote, re.IGNORECASE)
+            if match:
+                return float(match.group(1)) * source_scale / target_scale
+    if not param.unit:
+        return _number(quote)
+    return None
+
+
+def _snap(value, allowed, cutoff=0.72):
+    """
+    The nearest legal id, or "".
+
+    Exact first, then case-insensitive, then a punctuation-blind compare, then
+    difflib. The order matters: `temperature` should never be rescued into
+    `temperature_rise` by a fuzzy match when it is legal as it stands.
+    """
+    if not value:
+        return ""
+    text = str(value).strip()
+    if text in allowed:
+        return text
+    lowered = {a.lower(): a for a in allowed}
+    if text.lower() in lowered:
+        return lowered[text.lower()]
+
+    # A name quoted back with the gloss it was shown with still attached:
+    # `Wall (tube)`, `dose_rate [Gy/s]`, `temperature - how hot it is`. The
+    # gloss is this module's own formatting coming home, so stripping it is
+    # reading the answer that was given rather than guessing at a different one.
+    trimmed = re.split(r"\s*[(\[]|\s+-\s+", text, 1)[0].strip().strip('"\'')
+    if trimmed and trimmed.lower() in lowered:
+        return lowered[trimmed.lower()]
+
+    squashed = re.sub(r"[^a-z0-9]", "", trimmed.lower() or text.lower())
+    for a in allowed:
+        if re.sub(r"[^a-z0-9]", "", a.lower()) == squashed:
+            return a
+    match = difflib.get_close_matches(text.lower(), list(lowered), n=1,
+                                      cutoff=cutoff)
+    return lowered[match[0]] if match else ""
+
+
+# ===========================================================================
+# The vocabulary the model is allowed to answer with
+#
+# Written out as text rather than handed over as a schema, because a small model
+# follows a short list far better than it follows an enum with a hundred
+# members - and because the help text is what makes `dbtt_shift` mean something
+# to it. Everything here is generated from the catalog: adding a capability
+# entry changes these lists with no edit here.
+# ===========================================================================
+
+def quantity_list():
+    """
+    Every quantity a goal may name, and what would have to run to get it.
+
+    The provenance is the point of the second half. `power_output` reads like
+    the obvious choice for "the power" in a reactor, and it is provided by
+    exactly one thing: the wind-farm wake model, which applies to any body at
+    all. Ask for it about a fuel pin and a Jensen wake lands in the study,
+    resolved, compiled and wrong. Naming the owner beside the quantity is the
+    only warning available at the moment of choosing, and it costs a clause.
+    """
+    lines = []
+    for name, quantity in sorted(g4catalog.QUANTITIES.items()):
+        if quantity.kind not in ("state", "derived", "source"):
+            continue
+        unit = f" [{quantity.unit}]" if quantity.unit else ""
+        owners = [cap.label for cap in g4catalog.CAPABILITIES
+                  if name in cap.provides]
+        from_what = ""
+        if owners:
+            shown = ", ".join(owners[:2])
+            if len(owners) > 2:
+                shown += f", +{len(owners) - 2} more"
+            from_what = f"  (computed by: {shown})"
+        lines.append(f"  {name}{unit} - {quantity.help}{from_what}")
+    return "\n".join(lines)
+
+
+def criterion_list():
+    return "\n".join(f"  {entry.id} - {entry.label} (on {entry.quantity})"
+                     for entry in g4catalog.CRITERIA)
+
+
+def study_type_list():
+    return "\n".join(f"  {s.id} - {s.label}: {s.says}"
+                     for s in g4catalog.STUDY_TYPES)
+
+
+def rigor_list():
+    return "\n".join(f"  {key} - {label}"
+                     for key, label in g4catalog.RIGOR_LEVELS)
+
+
+def load_list():
+    return "\n".join(f"  {entry.id} - {entry.label} in {entry.unit or '-'}: "
+                     f"{entry.question}" for entry in g4catalog.LOADS)
+
+
+def body_list(spec):
+    """
+    The bodies the user has built, as the model needs to see them.
+
+    Read-only, and the only thing this module ever asks of the geometry: a goal
+    has to be able to name a body, and the model can only name one it has been
+    shown. What each is made of is included because it is what makes the name
+    mean something - "Wall" is a label, "Wall, solid, metal, 316 stainless" is a
+    thing a question can be about.
+
+    The name is quoted and comes first, and `body_names` repeats the bare list
+    underneath, because a 7B given `Wall (tube) - Iron 70%` will happily answer
+    `"Wall (tube)"`. That is not the model being stupid; it is a description
+    formatted so that the name and its gloss are hard to tell apart. Two
+    formats that cannot be confused costs nothing and removes the whole class.
+    """
+    lines = []
+    view = g4catalog.SystemView(spec)
+    by_name = {item.name: item for item in view.regions}
+    for region in spec.region_list():
+        volume = region.volume or {}
+        fill = region.mixture.describe() if region.mixture else "nothing in it yet"
+        facts = [volume.get("shape", "body"), fill,
+                 f"starts at {region.temperature:g} K"]
+        mother = volume.get("mother")
+        if mother and mother != "World":
+            facts.append(f"inside {mother}")
+        item = by_name.get(region.name)
+        if item is not None:
+            summary = item.summary()
+            if summary and summary != "empty":
+                facts.append(summary)
+            if item.touches:
+                facts.append("touches " + ", ".join(item.touches[:6]))
+        flags = []
+        if getattr(region, "fixed_temperature", False):
+            flags.append("fixed temperature")
+        if not getattr(region, "chemistry", True):
+            flags.append("chemistry off")
+        if getattr(region, "damage", False):
+            flags.append("damage on")
+        if flags:
+            facts.append(", ".join(flags))
+        notes = _text(getattr(region, "notes", ""), 100)
+        if notes:
+            facts.append("role: " + notes)
+        lines.append(f'  "{region.name}" - ' + "; ".join(facts))
+    return "\n".join(lines) or "  (none - the model has no bodies yet)"
+
+
+def body_names(spec):
+    try:
+        return [region.name for region in spec.region_list()]
+    except Exception:
+        return []
+
+
+def applicable_bodies(quantity, spec):
+    """Bodies where at least one catalog capability can provide a quantity."""
+    view = g4catalog.SystemView(spec)
+    providers = [cap for cap in g4catalog.CAPABILITIES
+                 if quantity in cap.provides]
+    if not providers:
+        return None
+    names = set()
+    for cap in providers:
+        names.update(region.name for region in view.applicable(cap))
+    return names
+
+
+def provider_capabilities(quantity):
+    return {cap.id for cap in g4catalog.CAPABILITIES
+            if quantity in cap.provides}
+
+
+def inferred_rigor(description):
+    """Strong phrases whose meaning is less ambiguous than a model choice."""
+    text = description.lower()
+    if any(phrase in text for phrase in
+           ("licensing", "regulatory", "safety case", "somebody audits",
+            "auditable", "certification", "safety work", "safety analysis")):
+        return "safety"
+    if any(phrase in text for phrase in
+           ("rough estimate", "rough numbers", "back of the envelope",
+            "screening", "order of magnitude", "is it even close")):
+        return "sizing"
+    if any(phrase in text for phrase in
+           ("design quality", "design numbers", "numbers i will act on")):
+        return "design"
+    return ""
+
+
+def applicable_load_bodies(load_id, spec):
+    view = g4catalog.SystemView(spec)
+    return {region.name for region in view.regions
+            if any(load.id == load_id
+                   for load in g4catalog.loads_for(region, view))}
+
+
+def body_relevance(text, region):
+    """Simple evidence-to-body score; used only to correct a clear mismatch."""
+    words = set(re.findall(r"[a-z0-9]+", text.lower()))
+    name_words = set(re.findall(r"[a-z0-9]+", region.name.lower()))
+    note_words = set(re.findall(
+        r"[a-z0-9]+", _text(getattr(region, "notes", ""), 200).lower()))
+    useful = {word for word in name_words | note_words if len(word) > 2}
+    return len(words & useful)
+
+
+def measurement_phrases(text):
+    """Short numeric phrases worth accounting for in the final proposal."""
+    pattern = re.compile(
+        r"(?<![A-Za-z0-9])[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?\s*"
+        r"(?:°\s*)?[A-Za-z][A-Za-z0-9/^.°-]*",
+        re.IGNORECASE)
+    return [match.group(0).strip(" ,.;:") for match in pattern.finditer(text)]
+
+
+# ===========================================================================
+# What comes out
+# ===========================================================================
+
+class Draft:
+    """
+    Everything a description turned into, and everything that went wrong.
+
+    Held apart from the Study on purpose: the user sees this, decides, and only
+    then is anything changed. `repairs` is not decoration - it is where a model
+    that half-understood the description becomes visible.
+    """
+
+    def __init__(self):
+        self.title = ""
+        self.summary = ""               # the model's reading of the request
+        self.study_type = ""
+        self.rigor = ""
+        self.goals = []                 # [g4study.Goal]
+        self.goal_notes = {}            # goal id -> exact source quote
+        self.loads = []                 # [g4study.Applied]
+        self.clock = {}
+        self.clock_note = ""             # words the run length came from
+        self.samples = None
+        self.answers = []               # [(Open, answer, why)]
+        self.method_params = {}         # "cap/method" -> checked values
+        self.parameter_notes = {}       # "cap/method" -> source quotes
+        self.warnings = []              # must be read before applying
+        self.notes = []                 # things the user should know
+        self.repairs = []               # what was corrected or dropped
+
+    def is_empty(self):
+        return not (self.goals or self.study_type or self.loads)
+
+    def describe(self):
+        """The review text, as (heading, [lines]) sections."""
+        out = []
+        head = []
+        if self.title:
+            head.append(f"Title: {self.title}")
+        if self.summary:
+            head.append(self.summary)
+        if head:
+            out.append(("What it understood", head))
+
+        question = []
+        if self.study_type:
+            spec = g4catalog.study_type(self.study_type)
+            question.append(
+                f"Kind of study: {spec.label if spec else self.study_type}"
+                f" - {spec.says if spec else ''}")
+        if self.rigor:
+            question.append("Rigor: " + dict(g4catalog.RIGOR_LEVELS).get(
+                self.rigor, self.rigor))
+        for goal in self.goals:
+            source = self.goal_notes.get(goal.id, "")
+            question.append(f"Goal: {goal.ask or goal.quantity} "
+                            f"({goal.describe()})"
+                            + (f'   <- "{source}"' if source else ""))
+        if question:
+            out.append(("The question", question))
+
+        # The note is the words the number was read out of, and it is shown
+        # beside the number rather than tucked away: a model that turns
+        # "1e14 n/cm2/s" into 1e8 produces a perfectly legal load, and the only
+        # way anyone catches that is by seeing the two side by side.
+        conditions = [applied.describe()
+                      + (f'   <- "{applied.note}"' if applied.note else "")
+                      for applied in self.loads]
+        if self.clock:
+            conditions.append(
+                "Clock: %s to %s, reporting every %s%s"
+                % (_time_text(self.clock.get("t_start", 0.0)),
+                   _time_text(self.clock.get("t_end", 0.0)),
+                   _time_text(self.clock.get("output_every", 0.0)),
+                   (f'   <- "{self.clock_note}"' if self.clock_note else "")))
+        if self.samples:
+            conditions.append(f"Samples: {self.samples}")
+        if conditions:
+            out.append(("Conditions and the clock", conditions))
+
+        if self.answers:
+            methods = []
+            for hole, answer, why in self.answers:
+                line = f"{hole.question} -> {_answer_text(hole, answer)}"
+                if isinstance(answer, str) and answer in self.method_params:
+                    values = self.method_params[answer]
+                    line += "  {" + ", ".join(
+                        f"{name}={value}" for name, value in values.items()) + "}"
+                if why:
+                    line += f"  ({why})"
+                methods.append(line)
+            out.append(("Method choices", methods))
+        if self.method_params:
+            settings = []
+            for choice, values in self.method_params.items():
+                notes = self.parameter_notes.get(choice, {})
+                for name, value in values.items():
+                    source = notes.get(name, "")
+                    settings.append(
+                        f"{choice}.{name} = {value}"
+                        + (f'   <- "{source}"' if source else ""))
+            out.append(("Stated method settings", settings))
+        if self.warnings:
+            out.append(("Needs your attention", list(self.warnings)))
+        if self.notes:
+            out.append(("Worth knowing", list(self.notes)))
+        if self.repairs:
+            out.append(("Corrected or dropped", list(self.repairs)))
+        return out
+
+
+def _time_text(seconds):
+    seconds = float(seconds or 0.0)
+    for limit, unit, scale in ((31557600.0, "y", 31557600.0),
+                               (86400.0, "d", 86400.0),
+                               (3600.0, "h", 3600.0),
+                               (60.0, "min", 60.0)):
+        if abs(seconds) >= limit:
+            return f"{seconds / scale:.4g} {unit}"
+    return f"{seconds:.4g} s"
+
+
+def _answer_text(hole, answer):
+    if isinstance(answer, str):
+        if answer == "none":
+            return "nothing - left at zero"
+        cap_id, _, method_id = answer.partition("/")
+        cap = g4catalog.capability(cap_id)
+        method = cap.method(method_id) if cap else None
+        return method.label if method else answer
+    spec = g4catalog.quantity(hole.quantity)
+    unit = f" {spec.unit}" if spec and spec.unit else ""
+    return f"stated as {answer:g}{unit}"
+
+
+# ===========================================================================
+# The planner
+# ===========================================================================
+
+SYSTEM_PROMPT = (
+    "You set up simulations in a coupled multiphysics simulator. The user has "
+    "already built the geometry and said what it is made of. Your job is to "
+    "read a plain-English description of what they want to find out, and "
+    "translate it into the application's own vocabulary.\n\n"
+    "Rules you must not break:\n"
+    "1. Answer with one JSON object and nothing else. No prose before it, no "
+    "explanation after it, no markdown code fence.\n"
+    "2. Only ever use identifiers from the lists you are given. Never invent "
+    "one, never translate one, never abbreviate one. If nothing in a list "
+    "fits, leave the field out.\n"
+    "3. Never invent a body. The bodies you are shown are the only ones there "
+    "are.\n"
+    "4. Every number is in the unit the field states. Do not write units into "
+    "a number field.\n"
+    "5. Never invent an operating value, event, or component. Engineering "
+    "judgement may map stated intent onto a study type or quantity; it may not "
+    "supply missing watts, pressure, flux, timing, or a physics method. Leave "
+    "missing fields out so the interview can ask for them."
+)
+
+
+class Planner:
+    """
+    One description, turned into a Draft through several focused stages.
+
+    `spec` is read and never written: it is where the body names come from and
+    what the resolver resolves against. `log` is called with a line per pass so
+    a dialog can show progress; `cancel` is checked between passes so Stop means
+    within a few seconds rather than at the end.
+    """
+
+    def __init__(self, client, spec, log=None, cancel=None):
+        self.client = client
+        self.spec = spec
+        self.log = log or (lambda line: None)
+        self.cancel = cancel or (lambda: False)
+
+    # -- the whole thing -----------------------------------------------------
+    def run(self, description):
+        description = (description or "").strip()
+        if not description:
+            raise AutofillError("Describe what you want to find out first.")
+
+        draft = Draft()
+        names = body_names(self.spec)
+        if not names:
+            draft.notes.append(
+                "There are no bodies in the model, so nothing could be asked "
+                "about one in particular. Build the geometry, then run this "
+                "again to point the goals at it.")
+
+        self.log("Reading the question: what you want to know.")
+        self._stage_question(description, draft, names)
+
+        self.log("Reading the conditions: what acts on it, and over how long.")
+        self._stage_conditions(description, draft, names)
+
+        self.log("Resolving the study to see what it still has to ask.")
+        self._stage_methods(description, draft)
+
+        self.log("Reading any method settings stated in the description.")
+        self._stage_parameters(description, draft)
+
+        self.log("Checking the completed proposal.")
+        self._audit(draft, description)
+
+        self.log("Done.")
+        return draft
+
+    # -- pass 1: the question ------------------------------------------------
+    def _stage_question(self, description, draft, names):
+        names_line = ", ".join(names) or "(there are none - always use [])"
+        schema = {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string"},
+                "summary": {"type": "string"},
+                "study_type": {"type": "string",
+                               "enum": [s.id for s in g4catalog.STUDY_TYPES]},
+                "rigor": {"type": "string",
+                          "enum": [k for k, _ in g4catalog.RIGOR_LEVELS]},
+                "goals": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "ask": {"type": "string"},
+                        "evidence": {"type": "string"},
+                        "quantity": {"type": "string"},
+                        "where": {"type": "array", "items": {"type": "string"}},
+                        "against": {"type": "string"},
+                        "at_seconds": {"type": "number"},
+                    },
+                    "required": ["ask", "evidence", "quantity", "where"]},
+                    "maxItems": 8},
+            },
+            "required": ["title", "study_type", "rigor", "goals"],
+        }
+
+        prompt = f"""Work out what this request is actually asking to find out.
+
+THE REQUEST
+{description}
+
+THE BODIES THAT EXIST
+{body_list(self.spec)}
+
+THE ONLY LEGAL VALUES FOR `where` - copy one of these exactly, or use []
+{names_line}
+
+KINDS OF STUDY - pick exactly one id
+{study_type_list()}
+
+HOW DEFENSIBLE - pick exactly one id
+{rigor_list()}
+
+QUANTITIES - `quantity` must be one of these exact names
+{quantity_list()}
+
+LIMITS TO COMPARE AGAINST - `against` is one of these ids, or omitted
+{criterion_list()}
+
+THE SHAPE TO ANSWER IN
+This example is about a completely different system - a lamp filament, which
+has nothing to do with the request above. It is here to show the shape only.
+Every name and number in it is made up. Do not copy any of them.
+
+{{
+  "title": "Filament lifetime",
+  "summary": "Whether the filament stays intact while it is driven.",
+  "study_type": "transient",
+  "rigor": "sizing",
+  "goals": [
+    {{"ask": "does the filament stay below melting",
+      "evidence": "does the filament stay below melting",
+      "quantity": "temperature",
+      "where": ["Filament"],
+      "against": "melt_generic"}},
+    {{"ask": "how far does it sag", "evidence": "how far does it sag",
+      "quantity": "strain", "where": []}}
+  ]
+}}
+
+Rules for this pass:
+  - Answer about THE REQUEST, not about the example. "Filament" is not a body
+    in this model and `melt_generic` is probably not the right limit for it.
+  - One to eight goals. A complex system commonly needs four to eight. Keep
+    every distinct result the user explicitly asks for.
+  - Each goal is exactly one quantity. "How do power and fuel temperature
+    behave?" is two goals, one for power and one for temperature. Never fold
+    two requested results into one broad sentence.
+  - `evidence` is the shortest exact quote from THE REQUEST containing that
+    requested result. Do not paraphrase it. This lets the body and quantity be
+    checked against what the user actually said.
+  - `where` names bodies from THE BODIES THAT EXIST above. Leave it as [] to
+    mean "wherever it applies". Never put a name in it that is not on that
+    list.
+  - Set `against` only when a limit in the list is genuinely the one the
+    question is about, and only when its quantity matches the goal's quantity.
+    Omit it otherwise - a wrong limit is worse than none.
+  - A lifetime or event study needs a limit. Choose the quantity printed in
+    parentheses beside that limit: `wall_thinned` is on `wall_loss`, and
+    `fatigue_spent` is on `fatigue_usage`. Do not choose a related quantity
+    such as remaining thickness or cycles-to-failure and attach the limit to it.
+  - `at_seconds` only if the question is about one specific moment.
+  - Choose `study_type` from what the user wants out, not from the physics:
+    "how long until it fails" is lifetime, "what happens over the next week" is
+    transient, "which of these matters" is sensitivity.
+"""
+        data = self._ask(prompt, schema, "the question")
+
+        draft.title = _text(data.get("title"), 80) or "Untitled study"
+        draft.summary = _text(data.get("summary"), 300)
+
+        study_types = [s.id for s in g4catalog.STUDY_TYPES]
+        draft.study_type = _snap(data.get("study_type"), study_types) or "transient"
+        if draft.study_type != data.get("study_type"):
+            draft.repairs.append(
+                f"Read the kind of study {data.get('study_type')!r} as "
+                f"{draft.study_type!r}.")
+        rigors = [key for key, _ in g4catalog.RIGOR_LEVELS]
+        draft.rigor = _snap(data.get("rigor"), rigors) or "design"
+        explicit_rigor = inferred_rigor(description)
+        if explicit_rigor and draft.rigor != explicit_rigor:
+            draft.repairs.append(
+                f"The model chose rigor {draft.rigor!r}, but the request says "
+                f"{explicit_rigor!r}; using the explicit level.")
+            draft.rigor = explicit_rigor
+
+        spec = g4catalog.study_type(draft.study_type)
+        if spec and not spec.implemented:
+            draft.notes.append(
+                f"'{spec.label}' has no executor yet, so the study will be set "
+                f"up but cannot be run.")
+        if spec and "vary" in spec.needs:
+            draft.notes.append(
+                f"'{spec.label}' needs something to vary between runs. That is "
+                f"asked for on the review step, once the model is resolved.")
+
+        self._read_goals(data.get("goals"), draft, names, description)
+        if not draft.goals:
+            draft.repairs.append(
+                "No usable goal came back. Add one yourself on the goals step.")
+
+    def _read_goals(self, entries, draft, names, description=""):
+        legal = {name for name, q in g4catalog.QUANTITIES.items()
+                 if q.kind in ("state", "derived", "source")}
+        seen = set()
+        for entry in (entries or [])[:8]:
+            if not isinstance(entry, dict):
+                continue
+            quantity = _snap(entry.get("quantity"), legal)
+            if not quantity:
+                draft.repairs.append(
+                    f"Dropped the goal {_text(entry.get('ask'), 60)!r}: "
+                    f"{entry.get('quantity')!r} is not a quantity this app "
+                    f"knows.")
+                continue
+            if quantity != entry.get("quantity"):
+                draft.repairs.append(
+                    f"Read the quantity {entry.get('quantity')!r} as "
+                    f"{quantity!r}.")
+
+            where = []
+            for raw in entry.get("where") or []:
+                snapped = _snap(_text(raw, 40), names)
+                if snapped:
+                    where.append(snapped)
+                else:
+                    draft.repairs.append(
+                        f"Goal {quantity}: there is no body called {raw!r}, so "
+                        f"it asks about everywhere instead.")
+
+            evidence = _text(entry.get("evidence"), 160)
+            quoted = bool(evidence and
+                          _squash(evidence) in _squash(description))
+
+            applicable = applicable_bodies(quantity, self.spec)
+            invalid = [name for name in where
+                       if applicable is not None and name not in applicable]
+            if invalid:
+                candidates = sorted(applicable or ())
+                replacement = candidates if len(candidates) == 1 else []
+                draft.repairs.append(
+                    f"Goal {quantity}: {', '.join(invalid)} cannot provide that "
+                    + (f"quantity; using {replacement[0]}." if replacement else
+                       "quantity, so the goal is left as anywhere for review."))
+                where = replacement
+
+            # If the quote clearly names the role of exactly one applicable
+            # body, prefer it over a different body the model selected. This
+            # is what distinguishes Steam_Dome from Suppression_Pool for the
+            # phrase "steam void fraction" in a many-body reactor.
+            if quoted and applicable:
+                regions = [region for region in self.spec.region_list()
+                           if region.name in applicable]
+                scores = [(body_relevance(evidence, region), region.name)
+                          for region in regions]
+                best = max((score for score, _name in scores), default=0)
+                winners = [name for score, name in scores
+                           if score == best and score > 0]
+                chosen_score = max((body_relevance(evidence, region)
+                                    for region in regions
+                                    if region.name in where), default=0)
+                if len(winners) == 1 and best > chosen_score:
+                    old = ", ".join(where) if where else "anywhere"
+                    where = winners
+                    draft.repairs.append(
+                        f"Goal {quantity}: the source words point to "
+                        f"{winners[0]}, not {old}; using {winners[0]}.")
+
+            against = ""
+            wanted = _text(entry.get("against"), 60)
+            if wanted:
+                criterion = g4catalog.criterion(wanted)
+                allowed = [c.id for c in g4catalog.criteria_for(quantity)]
+                against = _snap(wanted, allowed)
+                if (not against and criterion is not None
+                        and provider_capabilities(quantity)
+                        & provider_capabilities(criterion.quantity)):
+                    old = quantity
+                    quantity = criterion.quantity
+                    against = criterion.id
+                    draft.repairs.append(
+                        f"Goal {old}: {criterion.id!r} measures "
+                        f"{criterion.quantity}, produced by the same physics; "
+                        f"using {criterion.quantity} so the requested limit "
+                        "can actually be tested.")
+                elif not against:
+                    draft.repairs.append(
+                        f"Goal {quantity}: dropped the limit {wanted!r} - it is "
+                        f"not a limit on {quantity}.")
+
+            goal = g4study.Goal(
+                ask=_text(entry.get("ask"), 160) or quantity,
+                quantity=quantity, where=where,
+                at=duration_seconds(entry.get("at_seconds"), None),
+                against=against)
+            key = (goal.quantity, tuple(sorted(set(goal.where))), goal.at,
+                   goal.against)
+            if key in seen:
+                draft.repairs.append(
+                    f"Dropped the duplicate goal {goal.ask!r} ({goal.quantity}).")
+                continue
+            seen.add(key)
+            goal.id = f"g{len(draft.goals) + 1}"
+            draft.goals.append(goal)
+            if quoted:
+                draft.goal_notes[goal.id] = evidence
+            else:
+                draft.warnings.append(
+                    f"Goal '{goal.ask}' has no exact source quote. Check that "
+                    "it was requested and points at the right body.")
+
+    # -- pass 2: conditions and the clock ------------------------------------
+    def _stage_conditions(self, description, draft, names):
+        names_line = ", ".join(names) or "(there are none - always use [])"
+        spec = g4catalog.study_type(draft.study_type)
+        schema = {
+            "type": "object",
+            "properties": {
+                "loads": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "load": {"type": "string",
+                                 "enum": [e.id for e in g4catalog.LOADS]},
+                        "where": {"type": "array", "items": {"type": "string"}},
+                        "value": {"type": "number"},
+                        "note": {"type": "string"},
+                    },
+                    "required": ["load", "value", "note"]}},
+                "t_end_seconds": {"type": "number"},
+                "t_end_note": {"type": "string"},
+                "samples": {"type": "integer"},
+            },
+            "required": ["loads", "t_end_seconds", "t_end_note"],
+        }
+
+        prompt = f"""Work out what is being done to this system from outside, and
+over how long.
+
+THE REQUEST
+{description}
+
+THE BODIES THAT EXIST
+{body_list(self.spec)}
+
+THE ONLY LEGAL VALUES FOR `where` - copy one of these exactly, or use []
+{names_line}
+
+EXTERNAL CONDITIONS - `load` must be one of these ids
+{load_list()}
+
+THE SHAPE TO ANSWER IN
+This example is about a completely different system - a lamp filament being
+driven for ten minutes. It is here to show the shape only. Every id and every
+number in it is made up. Do not copy any of them.
+
+{{
+  "loads": [
+    {{"load": "current", "where": ["Filament"], "value": 0.8,
+      "note": "driven at 0.8 A"}}
+  ],
+  "t_end_seconds": 600.0,
+  "t_end_note": "for ten minutes",
+  "samples": 100
+}}
+
+Rules for this pass:
+  - Answer about THE REQUEST, not about the example. If the request says
+    nothing about a current, there is no current.
+  - Go through THE REQUEST looking for a number with a unit, and put each one
+    that matches a condition in the list into `loads`. A neutron flux of
+    1e14 n/cm2/s is `neutron_flux` at 1e14. 155 bar is `ambient_pressure` at
+    15500000. 300 C is not a load at all - a temperature belongs to a body.
+  - `note` must quote the words in THE REQUEST that the number came from, so a
+    person can check it. If you cannot quote them, you invented the number and
+    should not include it at all.
+  - `value` is a plain number in the unit named in the list. 10 Gy/s is 10.
+    Never write the unit into the number, and never leave a stated number out
+    because it seemed obvious.
+  - Copy digits and exponents exactly as written. 1e14 is 1e14, not 1e8 and not
+    1e13. Check each number against the request once more before answering.
+  - Do not add a condition the request does not state. If the request states a
+    pressure, use that one. If it says nothing about pressure, omit pressure;
+    a plausible reactor default is still an invented input.
+  - `where` empty means every body. Only name a body from the list above.
+  - `t_end_seconds` is how long the question is about: "over forty years" is
+    1262304000. {'This study does not need a clock, so any sensible value will do.' if spec and not spec.clock else 'Get this right - it sets the whole run.'}
+  - `t_end_note` must quote the words in THE REQUEST that set that duration.
+    If no duration is stated, use an empty string and a conservative one-hour
+    default for `t_end_seconds`; do not invent a reactor lifetime.
+  - `samples` only matters for studies that sample; 100 is a normal number.
+"""
+        data = self._ask(prompt, schema, "the conditions")
+
+        load_ids = [e.id for e in g4catalog.LOADS]
+        seen_loads = set()
+        for entry in data.get("loads") or []:
+            if not isinstance(entry, dict):
+                continue
+            load_id = _snap(entry.get("load"), load_ids)
+            if not load_id:
+                draft.repairs.append(
+                    f"Dropped the external condition {entry.get('load')!r} - "
+                    f"there is no such thing in the catalog.")
+                continue
+            value = _number(entry.get("value"))
+            if value is None:
+                draft.repairs.append(
+                    f"Dropped {load_id}: {entry.get('value')!r} is not a number.")
+                continue
+            where = []
+            for raw in entry.get("where") or []:
+                snapped = _snap(_text(raw, 40), names)
+                if snapped:
+                    where.append(snapped)
+                else:
+                    draft.repairs.append(
+                        f"{load_id}: there is no body called {raw!r}, so it "
+                        f"applies to every body instead.")
+
+            applicable = applicable_load_bodies(load_id, self.spec)
+            invalid = [name for name in where if name not in applicable]
+            if invalid:
+                candidates = sorted(applicable)
+                replacement = candidates
+                draft.repairs.append(
+                    f"{load_id}: {', '.join(invalid)} cannot receive this "
+                    + ("condition; using " + ", ".join(replacement) + "."
+                       if replacement else "condition, so it was dropped."))
+                if not replacement:
+                    continue
+                where = replacement
+
+            # Where the request states the number in this load's own unit, it
+            # is the request that is right. Getting an exponent wrong while
+            # quoting the correct phrase is the one mistake a small model makes
+            # that looks completely plausible on the review page.
+            note = _text(entry.get("note"), 160)
+            spec = g4catalog.load(load_id)
+
+            stated = stated_load_value(load_id, note, description)
+            if stated is None and not load_has_evidence(load_id, note, description):
+                draft.repairs.append(
+                    f"Dropped {spec.label if spec else load_id}: {value:g} "
+                    f"{spec.unit if spec else ''} was not stated in your "
+                    f"description. Add it explicitly if it is real."
+                    .replace("  ", " "))
+                continue
+            if (load_id == "heat_load"
+                    and re.search(r"\brated\b.*\bpower\b|\bthermal power\b",
+                                  note, re.IGNORECASE)):
+                draft.repairs.append(
+                    f"Dropped Heating power: {value:g} W describes rated "
+                    "reactor power, not an external heat load. It is offered "
+                    "to the selected reactor method instead.")
+                continue
+            if stated is not None and not _close(stated, value):
+                draft.repairs.append(
+                    f"{load_id}: it wrote {value:g} but the words it quoted say "
+                    f"{stated:g} {spec.unit}. Using {stated:g}.")
+                value = stated
+
+            key = (load_id, tuple(sorted(set(where))))
+            if key in seen_loads:
+                draft.repairs.append(
+                    f"Dropped a duplicate {spec.label if spec else load_id}.")
+                continue
+            seen_loads.add(key)
+            draft.loads.append(g4study.Applied(
+                load=load_id, where=where, value=value, note=note))
+
+        draft.clock_note = _text(data.get("t_end_note"), 160)
+        stated_end = duration_in_request(draft.clock_note, description)
+        t_end = duration_seconds(data.get("t_end_seconds"), 3600.0)
+        if stated_end is not None and not _close(stated_end, t_end):
+            draft.repairs.append(
+                "The model wrote a run length of %s, but its quote says %s. "
+                "Using the quoted duration."
+                % (_time_text(t_end), _time_text(stated_end)))
+            t_end = stated_end
+        elif stated_end is None:
+            draft.warnings.append(
+                "No run length could be verified in your description; the "
+                "one-hour default is used. Set the clock deliberately before "
+                "running a reactor study.")
+            t_end = 3600.0
+        if not t_end or t_end <= 0:
+            t_end = 3600.0
+            draft.repairs.append("The run length made no sense, so it is 1 hour.")
+        # Asked for, but not taken on trust. "Divide forty years by two
+        # hundred" is arithmetic, and arithmetic is the thing a small model is
+        # worst at - it came back with ten points one way and fourteen thousand
+        # the other. The band is what actually matters and it is computable
+        # here, so the model's answer is kept only when it lands inside it.
+        every = t_end / 200.0
+        # The step has to resolve the reporting interval, not the other way
+        # round, or half the reported points are interpolations of nothing.
+        dt = min(every, t_end / 200.0)
+        draft.clock = {"t_start": 0.0, "t_end": t_end, "dt": dt,
+                       "output_every": every}
+        samples = _number(data.get("samples"))
+        if samples and 1 <= samples <= 100000:
+            draft.samples = int(samples)
+
+    # -- pass 3: the method choices the resolver raises ----------------------
+    def _stage_methods(self, description, draft):
+        """
+        Resolve a throwaway study, and answer what it asks.
+
+        Throwaway matters. The resolver's questions depend on the goals, so they
+        cannot be known before the first two passes have been read - and the
+        user has not agreed to anything yet, so nothing they can see may be
+        touched to find out. Resolving reads the geometry and writes only to the
+        study it is called on, which is why the real spec can be used directly.
+        """
+        try:
+            scratch = g4study.Study()
+            apply(draft, scratch, with_answers=False)
+            scratch.resolve(g4catalog.SystemView(self.spec))
+        except Exception as e:
+            draft.notes.append(
+                f"Could not work out the method choices in advance ({e}). The "
+                f"interview will ask them one at a time.")
+            return
+
+        holes = [hole for hole in scratch.open if not hole.answered()]
+        if not holes:
+            return
+        self.log(f"It raised {len(holes)} question"
+                 f"{'' if len(holes) == 1 else 's'}. Answering them.")
+
+        # Four at a time. A detailed reactor can raise dozens of questions;
+        # putting all of them in one 8k context silently truncates the tail and
+        # makes the first answer influence every later one.
+        for start in range(0, len(holes), 4):
+            batch = holes[start:start + 4]
+            if len(holes) > 4:
+                self.log("Answering method questions %d-%d of %d."
+                         % (start + 1, start + len(batch), len(holes)))
+            self._answer_method_batch(description, draft, batch)
+
+    def _answer_method_batch(self, description, draft, holes):
+        listing = []
+        for index, hole in enumerate(holes):
+            spec = g4catalog.quantity(hole.quantity)
+            unit = f" [{spec.unit}]" if spec and spec.unit else ""
+            listing.append(f"\nQUESTION {index}: {hole.question}")
+            listing.append(f"  it is about: {hole.quantity}{unit}"
+                           + (f" in {hole.where}" if hole.where
+                              and hole.where != g4study.GLOBAL else ""))
+            if hole.why:
+                listing.append(f"  asked because: {hole.why}")
+            if not hole.blocking:
+                listing.append("  it is allowed to be nothing, which means zero")
+            for cap_id, method_id, label in hole.options:
+                cap = g4catalog.capability(cap_id)
+                method = cap.method(method_id) if cap else None
+                extra = ""
+                if method is not None:
+                    extra = f" [{method.tier}, {method.cost}"
+                    extra += "" if method.ready() else ", not built yet"
+                    extra += "]"
+                listing.append(f"  choice \"{cap_id}/{method_id}\": {label}{extra}")
+                if method is not None and method.params:
+                    listing.append("    settings (include only values stated "
+                                   "in the request):")
+                    for param in method.params:
+                        unit = f" {param.unit}" if param.unit else ""
+                        choices = ("; choices: " + ", ".join(param.choices)
+                                   if param.choices else "")
+                        listing.append(
+                            f"      {param.name}: {param.label}{unit}; "
+                            f"default {param.default!r}{choices}; {param.help}")
+            listing.append('  choice "none": leave it out of the model')
+            listing.append("  or answer with a number instead, in the unit above")
+
+        schema = {
+            "type": "object",
+            "properties": {
+                "answers": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "question": {"type": "integer"},
+                        "choice": {"type": "string"},
+                        "value": {"type": "number"},
+                        "evidence": {"type": "string"},
+                        "params": {"type": "object"},
+                        "param_evidence": {"type": "object"},
+                        "why": {"type": "string"},
+                    },
+                    "required": ["question", "evidence"]}},
+            },
+            "required": ["answers"],
+        }
+
+        prompt = f"""The model has been set up and it raised these questions. Answer
+each one.
+
+THE ORIGINAL REQUEST
+{description}
+
+HOW DEFENSIBLE THE ANSWER HAS TO BE: {draft.rigor}
+{chr(10).join(listing)}
+
+THE SHAPE TO ANSWER IN
+The two answers below are made up, and `some_capability/some_method` is not a
+real choice. Copy the shape, never the content.
+
+{{
+  "answers": [
+    {{"question": 0, "choice": "some_capability/some_method",
+      "evidence": "exact words from the request",
+      "params": {{"setting_name": 1.0}},
+      "param_evidence": {{"setting_name": "exact words containing 1.0"}},
+      "why": "why those words support this method"}},
+    {{"question": 1, "choice": "none", "evidence": "",
+      "why": "the request does not say"}}
+  ]
+}}
+
+Rules for this pass:
+  - Give `choice` exactly as one of the choices listed under that question,
+    including the slash, or give `value` as a plain number. Never both.
+  - Prefer a method to a stated number: a number has no physics behind it.
+  - Prefer the cheapest method that fits the rigor. Do not choose one marked
+    "not built yet" unless it is the only choice.
+  - `evidence` is a short exact quote from THE ORIGINAL REQUEST that supports
+    this particular method or number. If there is no such quote, choose
+    "none". A plausible reactor assumption is still an assumption.
+  - `params` may contain settings listed under the chosen method, and no other
+    names. Include a setting only when its value is explicitly in the request.
+    For each one, `param_evidence` must contain the exact quote it came from.
+    Leave every other setting out; the review will identify catalog defaults.
+  - "none" is a real answer for anything the request does not mention, and a
+    better one than a made-up number.
+  - Answer every question, in order.
+"""
+        try:
+            data = self._ask(prompt, schema, "the method choices")
+        except AutofillError as e:
+            draft.notes.append(f"The method questions went unanswered ({e}). "
+                               f"The interview will ask them.")
+            return
+
+        seen = set()
+        for entry in data.get("answers") or []:
+            if not isinstance(entry, dict):
+                continue
+            index = _number(entry.get("question"))
+            if index is None or not 0 <= int(index) < len(holes):
+                continue
+            index = int(index)
+            if index in seen:
+                continue
+            hole = holes[index]
+            choice = _text(entry.get("choice"), 80)
+            evidence = _text(entry.get("evidence"), 160)
+            quoted = bool(evidence and
+                          _squash(evidence) in _squash(description))
+            answer = None
+            if choice:
+                legal = ["none"] + [f"{c}/{m}" for c, m, _ in hole.options]
+                snapped = _snap(choice, legal)
+                if snapped:
+                    if snapped == "none":
+                        answer = snapped
+                    elif (quoted and self._method_evidence(
+                            snapped, evidence, hole)):
+                        answer = snapped
+                    else:
+                        draft.warnings.append(
+                            f"Left '{hole.question}' unanswered: {snapped} was "
+                            "plausible, but the quoted request did not support "
+                            "that particular method.")
+                else:
+                    draft.repairs.append(
+                        f"{hole.question} - dropped the choice {choice!r}, "
+                        f"which is not one of the options.")
+            if answer is None:
+                value = _number(entry.get("value"))
+                if value is not None and quoted and re.search(r"\d", evidence):
+                    answer = value
+                elif value is not None:
+                    draft.warnings.append(
+                        f"Left '{hole.question}' unanswered: {value:g} was not "
+                        "backed by a numeric quote from your description.")
+            if answer is None:
+                continue
+            seen.add(index)
+            why = _text(entry.get("why"), 140)
+            if quoted:
+                why += ("; " if why else "") + f'from "{evidence}"'
+            draft.answers.append((hole, answer, why))
+            if isinstance(answer, str) and answer != "none":
+                self._read_method_params(entry, answer, description, draft)
+
+    def _read_method_params(self, entry, choice, description, draft):
+        cap_id, _, method_id = choice.partition("/")
+        cap = g4catalog.capability(cap_id)
+        method = cap.method(method_id) if cap else None
+        if method is None:
+            return
+        offered = {param.name: param for param in method.params}
+        evidence = entry.get("param_evidence") or {}
+        checked = {}
+        notes = {}
+        for raw_name, raw_value in (entry.get("params") or {}).items():
+            name = _snap(raw_name, list(offered), cutoff=0.85)
+            if not name:
+                draft.repairs.append(
+                    f"Dropped setting {raw_name!r} on {choice}: that method "
+                    "has no such setting.")
+                continue
+            quote = _text(evidence.get(raw_name, evidence.get(name, "")), 160)
+            quoted = bool(quote and _squash(quote) in _squash(description))
+            param = offered[name]
+            numeric = param.kind in ("float", "int")
+            if not quoted or (numeric and not re.search(r"\d", quote)):
+                draft.repairs.append(
+                    f"Dropped {choice}.{name}={raw_value!r}: no exact source "
+                    "quote supports it.")
+                continue
+            # A real quote containing a number is not enough. In a transient,
+            # "1.2 seconds" may be the scram time while the model assigns 1.2
+            # to a trip threshold. Require the quote to identify the setting.
+            cue_words = set(re.findall(
+                r"[a-z0-9]+", (name.replace("_", " ") + " " + param.label).lower()))
+            cue_words -= {"a", "an", "at", "by", "for", "in", "of", "on",
+                          "the", "to", "value", "setting", "when"}
+            quote_words = set(re.findall(r"[a-z0-9]+", quote.lower()))
+            if cue_words and not cue_words.intersection(quote_words):
+                draft.repairs.append(
+                    f"Dropped {choice}.{name}={raw_value!r}: its quote does "
+                    "not identify that setting.")
+                continue
+            stated = stated_param_value(param, quote, description)
+            if numeric and stated is not None:
+                if not _close(float(_number(raw_value, stated)), stated):
+                    draft.repairs.append(
+                        f"{choice}.{name}: the model wrote {raw_value!r}, but "
+                        f"its quote says {stated:g} {param.unit}. Using the "
+                        "quoted value.")
+                raw_value = stated
+            elif numeric and param.unit:
+                draft.warnings.append(
+                    f"Check {choice}.{name}={raw_value!r} {param.unit}: its "
+                    "source quote is real, but that unit conversion is not one "
+                    "the validator knows how to verify.")
+            elif not numeric and _squash(raw_value) not in _squash(quote):
+                draft.repairs.append(
+                    f"Dropped {choice}.{name}={raw_value!r}: the claimed value "
+                    "does not appear in its source quote.")
+                continue
+            try:
+                value = param.coerce(raw_value)
+            except (TypeError, ValueError) as e:
+                draft.repairs.append(
+                    f"Dropped {choice}.{name}={raw_value!r}: {e}.")
+                continue
+            checked[name] = value
+            notes[name] = quote
+        if checked:
+            draft.method_params.setdefault(choice, {}).update(checked)
+            draft.parameter_notes.setdefault(choice, {}).update(notes)
+
+    def _stage_parameters(self, description, draft):
+        """Extract explicit constants for selected and automatically adopted methods."""
+        try:
+            scratch = g4study.Study()
+            apply(draft, scratch, spec=self.spec, with_answers=True)
+            if not scratch.domains and not scratch.open:
+                scratch.resolve(g4catalog.SystemView(self.spec))
+        except Exception:
+            return
+
+        domains = []
+        seen = set()
+        for domain in scratch.domains:
+            method = domain.spec()
+            key = f"{domain.capability}/{domain.method}"
+            if method is not None and method.params and key not in seen:
+                seen.add(key)
+                domains.append((key, domain, method))
+        for start in range(0, len(domains), 4):
+            batch = domains[start:start + 4]
+            listing = []
+            for key, domain, method in batch:
+                listing.append(f'\nMETHOD "{key}" in '
+                               + (", ".join(domain.where) or "the whole model"))
+                for param in method.params:
+                    unit = f" {param.unit}" if param.unit else ""
+                    choices = ("; choices: " + ", ".join(param.choices)
+                               if param.choices else "")
+                    listing.append(
+                        f"  {param.name}: {param.label}{unit}; "
+                        f"default {param.default!r}{choices}; {param.help}")
+            schema = {
+                "type": "object",
+                "properties": {"methods": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "choice": {"type": "string"},
+                        "params": {"type": "object"},
+                        "param_evidence": {"type": "object"},
+                    },
+                    "required": ["choice", "params", "param_evidence"]}}},
+                "required": ["methods"],
+            }
+            prompt = f"""Extract only method settings explicitly stated in the
+original request.
+
+THE ORIGINAL REQUEST
+{description}
+
+SELECTED METHODS AND THEIR LEGAL SETTINGS
+{chr(10).join(listing)}
+
+Return one item per method. `choice` is the exact quoted method id. `params`
+contains only legal setting names whose values the request states explicitly.
+`param_evidence` maps every included setting to the shortest exact quote that
+contains its value. Use empty objects when no setting is stated. Convert values
+to the unit printed beside the setting. Never infer a reactor constant from its
+type, material, power class, or geometry.
+"""
+            try:
+                data = self._ask(prompt, schema, "the method settings")
+            except AutofillError as e:
+                draft.notes.append(
+                    f"Method settings could not be read ({e}); catalog defaults "
+                    "remain visible in the preflight.")
+                return
+            offered = {key for key, _domain, _method in batch}
+            for entry in data.get("methods") or []:
+                if not isinstance(entry, dict):
+                    continue
+                choice = _snap(entry.get("choice"), list(offered), cutoff=0.9)
+                if not choice:
+                    draft.repairs.append(
+                        f"Dropped settings for {entry.get('choice')!r}: it is "
+                        "not one of the selected methods.")
+                    continue
+                self._read_method_params(entry, choice, description, draft)
+
+    @staticmethod
+    def _method_evidence(choice, evidence, hole=None):
+        """Whether a quote contains a concrete cue for the chosen capability."""
+        cap_id, _, method_id = choice.partition("/")
+        cap = g4catalog.capability(cap_id)
+        method = cap.method(method_id) if cap else None
+        words = set(re.findall(r"[a-z0-9]+", evidence.lower()))
+        cues = set()
+        if cap:
+            cues.update(word.lower() for word in cap.keywords)
+            cues.update(re.findall(r"[a-z0-9]+", cap.label.lower()))
+        if method:
+            cues.update(re.findall(r"[a-z0-9]+", method.label.lower()))
+        cues = {cue for cue in cues if len(cue) > 2}
+        if not words & cues:
+            return False
+        where = getattr(hole, "where", "") if hole is not None else ""
+        if where and where != g4study.GLOBAL:
+            # A source assigned to a particular body needs the quote to name
+            # that body. This rejects "decay heat" as the heat source in a
+            # suppression pool merely because both words occur elsewhere in a
+            # station-blackout paragraph.
+            if _squash(where) not in _squash(evidence):
+                return False
+        return True
+
+    def _audit(self, draft, description):
+        """Deterministic preflight after every model answer has been checked."""
+        try:
+            scratch = g4study.Study()
+            apply(draft, scratch, spec=self.spec, with_answers=True)
+            if not scratch.domains and not scratch.open:
+                scratch.resolve(g4catalog.SystemView(self.spec))
+        except Exception as e:
+            draft.warnings.append(
+                f"The completed proposal could not be resolved ({e}). Fill "
+                "only the parts you have checked, then finish the interview.")
+            return
+
+        self._check_clock(draft, scratch)
+
+        blocking = [hole for hole in scratch.open
+                    if not hole.answered() and hole.blocking]
+        optional = [hole for hole in scratch.open
+                    if not hole.answered() and not hole.blocking]
+        if blocking:
+            names = "; ".join(hole.question for hole in blocking[:4])
+            more = (f"; and {len(blocking) - 4} more" if len(blocking) > 4
+                    else "")
+            draft.warnings.append(
+                f"The study still has {len(blocking)} required answer(s): "
+                f"{names}{more}. The interview will ask for them.")
+        if optional:
+            draft.notes.append(
+                f"{len(optional)} optional source(s) remain at zero because "
+                "the description did not say they exist.")
+
+        defaults = []
+        for domain in scratch.domains:
+            method = domain.spec()
+            if method is None or not method.params:
+                continue
+            key = f"{domain.capability}/{domain.method}"
+            supplied = set(draft.method_params.get(key, {}))
+            untouched = [param.label for param in method.params
+                         if param.name not in supplied]
+            if untouched:
+                defaults.append(
+                    f"{domain.label()} ({', '.join(untouched[:4])}"
+                    + (f", +{len(untouched) - 4} more" if len(untouched) > 4
+                       else "") + ")")
+        if defaults:
+            message = (
+                f"{len(defaults)} selected method(s) still use catalog "
+                "defaults: " + "; ".join(defaults[:6])
+                + (f"; and {len(defaults) - 6} more" if len(defaults) > 6
+                   else "")
+                + ". Check these constants for this reactor before running.")
+            if draft.rigor in ("design", "safety"):
+                draft.warnings.append(message)
+            else:
+                draft.notes.append(message)
+
+        body_count = len(body_names(self.spec))
+        if body_count > 8:
+            broad = [goal.quantity for goal in draft.goals
+                     if (not goal.where
+                         and (g4catalog.quantity(goal.quantity) is None
+                              or g4catalog.quantity(goal.quantity).scope
+                              != "global"))]
+            if broad:
+                draft.warnings.append(
+                    "This model has many bodies, but these goals are global: "
+                    + ", ".join(broad)
+                    + ". Point them at specific regions unless 'anywhere' is "
+                      "really the intended question.")
+            global_loads = [load.spec().label for load in draft.loads
+                            if not load.where and load.spec() is not None]
+            if global_loads:
+                draft.warnings.append(
+                    "These conditions currently apply to all %d bodies: %s. "
+                    "Restrict them to the irradiated or loaded regions if that "
+                    "is what the quoted number describes."
+                    % (body_count, ", ".join(global_loads)))
+
+        timed = list(re.finditer(
+            r"\b(after|before|then|followed by|starts?|stops?|scram|coasts? "
+            r"down|ramps?|withdrawal|insertion|trip(?:s|ped)?)\b",
+            description, re.IGNORECASE))
+        if timed:
+            cues = ", ".join(dict.fromkeys(match.group(0) for match in timed))
+            draft.warnings.append(
+                "The description contains a timed action or changing load "
+                f"({cues}). Autofill sets initial conditions and "
+                "method choices, but it cannot encode that event schedule yet. "
+                "Add the rod, flow, trip, or load profile explicitly before "
+                "running; otherwise the event you asked about is absent.")
+
+        for load in draft.loads:
+            if re.search(r"\b(at the start|initially|then|after|ramp|coast)",
+                         load.note, re.IGNORECASE):
+                draft.warnings.append(
+                    f"{load.spec().label if load.spec() else load.load} is "
+                    "stored as a constant, but its quoted wording is time "
+                    "dependent. Replace it with a profile or decay method.")
+
+        evidence = ([draft.clock_note]
+                    + list(draft.goal_notes.values())
+                    + [load.note for load in draft.loads])
+        for notes in draft.parameter_notes.values():
+            evidence.extend(notes.values())
+        uncovered = [phrase for phrase in measurement_phrases(description)
+                     if not any(_squash(phrase) in _squash(source)
+                                for source in evidence if source)]
+        if uncovered:
+            draft.warnings.append(
+                "These stated measurements or timings are not represented in "
+                "the proposal: " + ", ".join(dict.fromkeys(uncovered))
+                + ". Put them into the relevant method settings or event "
+                  "profiles before running.")
+
+        type_spec = g4catalog.study_type(draft.study_type)
+        if type_spec and "criteria" in type_spec.needs:
+            without = [goal.quantity for goal in draft.goals
+                       if not goal.against]
+            if without:
+                draft.warnings.append(
+                    f"'{type_spec.label}' needs a failure limit, but no limit "
+                    "is set for: " + ", ".join(without) + ".")
+
+        # Keep the review stable even when two checks discover the same issue.
+        draft.warnings = list(dict.fromkeys(draft.warnings))
+        draft.notes = list(dict.fromkeys(draft.notes))
+        draft.repairs = list(dict.fromkeys(draft.repairs))
+
+    def _check_clock(self, draft, scratch):
+        """
+        Say so when the clock and the model are describing different problems.
+
+        The macro step was chosen from how many points make a readable plot,
+        which is a rule about plots and carries no scale of its own. A two
+        hundredth of twenty seconds is a tenth of a second and resolves a
+        reactor; a two hundredth of forty years is seventy-three days and
+        resolves nothing at all. The same rule, and the second case reports a
+        flat line with no warning, because a transient that is never sampled
+        did not fail - it is simply absent.
+
+        Once the selected physics is known, the declared capability timescales
+        provide a deterministic check. A short run is safely tightened. A
+        forty-year fast-transient run would require about 1.3e10 steps, so it
+        is reported as a scale-separation problem instead of silently changed.
+        """
+        t_end = float(draft.clock.get("t_end", 0.0) or 0.0)
+        dt = float(draft.clock.get("dt", 0.0) or 0.0)
+        if t_end <= 0 or dt <= 0:
+            return
+
+        fastest, owners = None, []
+        for domain in scratch.domains:
+            scale = g4catalog.timescale(domain.capability)
+            if scale is None:
+                continue
+            if fastest is None or scale < fastest:
+                fastest = scale
+            owners.append(domain.cap().label if domain.cap()
+                          else domain.capability)
+        if fastest is None or dt <= fastest:
+            return
+
+        what = ", ".join(sorted(set(owners)))
+        steps = t_end / fastest
+        if steps <= 2e6:
+            draft.clock["dt"] = fastest
+            # output_every is not independently implemented by the current
+            # solver: it records at every macro step. Keep the proposal honest
+            # about the data that will actually be produced.
+            draft.clock["output_every"] = fastest
+            draft.repairs.append(
+                "The macro step and record interval were %s, too coarse for "
+                "%s; using %s for both (%s steps) so the fast behavior is "
+                "present in the result."
+                % (_time_text(dt), what, _time_text(fastest),
+                   f"{steps:.3g}"))
+            return
+
+        draft.warnings.append(
+            "The clock and the model disagree. %s changes on the scale of %s, "
+            "and the macro step is %s - so nothing faster than that is "
+            "recorded at all, and anything an engine feeds back is held frozen "
+            "across it. A run like this reports a flat line and calls it an "
+            "answer."
+            % (what, _time_text(fastest), _time_text(dt)))
+        if steps > 2e7:
+            draft.warnings.append(
+                "Shortening the macro step is not the way out: %s at %s is "
+                "%.1e steps. Either ask about a stretch of time short enough "
+                "to resolve - seconds to hours - or ask a question meant for "
+                "the long run, where the fast behaviour is not what you are "
+                "looking at."
+                % (_time_text(t_end), _time_text(fastest), steps))
+
+    # -- shared --------------------------------------------------------------
+    def _ask(self, prompt, schema, what):
+        if self.cancel():
+            raise g4llm.Cancelled("stopped.")
+        messages = [{"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": prompt}]
+        try:
+            data = self.client.chat_json(messages, schema=schema,
+                                         cancel=self.cancel, log=self.log)
+        except g4llm.Cancelled:
+            raise
+        except g4llm.LLMError as e:
+            raise AutofillError(f"Reading {what} failed: {e}") from None
+        if not isinstance(data, dict):
+            raise AutofillError(
+                f"Reading {what} failed: the model answered with a "
+                f"{type(data).__name__}, not an object.")
+        return data
+
+
+# ===========================================================================
+# Putting it into the study
+# ===========================================================================
+
+def apply(draft, study, spec=None, with_answers=True):
+    """
+    Write the draft into a Study.
+
+    The only function here that changes anything, and it changes exactly what
+    the draft says - so what the user read on the review panel is what happens.
+    It touches the study and nothing else: the geometry, the mixtures and the
+    molecule library are the user's, and this feature has no business in them.
+
+    `spec` is needed only to resolve, which is what answering the model's own
+    questions requires. Returns the lines describing what was done.
+    """
+    done = []
+    if draft.title:
+        study.title = draft.title
+        done.append(f"Named it {draft.title!r}.")
+    if draft.study_type:
+        study.study_type = draft.study_type
+    if draft.rigor:
+        study.rigor = draft.rigor
+    if draft.study_type or draft.rigor:
+        done.append("Set the kind of study and the rigor.")
+    if draft.samples:
+        study.samples = draft.samples
+    if draft.goals:
+        study.goals = [copy.deepcopy(goal) for goal in draft.goals]
+        for index, goal in enumerate(study.goals, start=1):
+            goal.id = f"g{index}"
+        done.append(f"Set {len(study.goals)} goal(s).")
+    if draft.loads:
+        study.loads = [copy.deepcopy(applied) for applied in draft.loads]
+        done.append(f"Set {len(study.loads)} external condition(s).")
+    if draft.clock:
+        study.schedule.update(draft.clock)
+        done.append("Set the clock.")
+
+    if (with_answers and spec is not None
+            and (draft.answers or draft.method_params)):
+        # The holes on the draft belong to a throwaway study, so they are
+        # matched onto this one by what they ask rather than by identity.
+        view = g4catalog.SystemView(spec)
+        study.resolve(view)
+        by_key = {(hole.quantity, hole.where): hole for hole in study.open}
+        matched = 0
+        for hole, answer, _why in draft.answers:
+            live = by_key.get((hole.quantity, hole.where))
+            if live is not None:
+                live.answer = answer
+                matched += 1
+        if matched:
+            study.resolve(view)
+            done.append(f"Answered {matched} of the model's own questions.")
+        set_params = 0
+        for choice, values in draft.method_params.items():
+            cap_id, _, method_id = choice.partition("/")
+            domain = study.domain(cap_id)
+            if domain is None or domain.method != method_id:
+                continue
+            domain.params.update(copy.deepcopy(values))
+            # resolve() deliberately rebuilds derived domains and keeps pinned
+            # ones. Accepted explicit constants are a user-approved method
+            # configuration, so pin that domain exactly as ParamEditor does.
+            domain.pinned = True
+            set_params += len(values)
+        if set_params:
+            done.append(f"Set {set_params} explicitly stated method setting(s).")
+    return done

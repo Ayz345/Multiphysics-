@@ -1,0 +1,449 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Battery pack runaway, 3 mm barrier",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "Does the abused cell run away?",
+      "quantity": "temperature",
+      "where": [
+        "CellB"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "Does it take its neighbours with it?",
+      "quantity": "temperature",
+      "where": [
+        "CellA",
+        "CellC"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "the whole event is a heat balance",
+      "pinned": false
+    },
+    {
+      "capability": "combustion",
+      "method": "global_rate",
+      "where": [
+        "CellA",
+        "CellB",
+        "CellC"
+      ],
+      "params": {
+        "fuel": "Ethanol",
+        "product": "Gas",
+        "A": 2500000000000.0,
+        "Ea": 125000.0,
+        "order_fuel": 1.0,
+        "heat_of_reaction": 180000.0,
+        "product_per_fuel": 2.0
+      },
+      "why": "electrolyte decomposition is the heat source",
+      "pinned": false
+    },
+    {
+      "capability": "radiative_exchange",
+      "method": "gray_ambient",
+      "where": [
+        "CellA",
+        "CellB",
+        "CellC"
+      ],
+      "params": {
+        "ambient_temperature": 298.15,
+        "mode": "convection",
+        "area": 0.0155,
+        "h": 8.0
+      },
+      "why": "the pack loses heat to the enclosure",
+      "pinned": false
+    },
+    {
+      "capability": "trips",
+      "method": "threshold",
+      "where": [
+        "CellB"
+      ],
+      "params": {
+        "watch": "temperature",
+        "limit": 420.0
+      },
+      "why": "something has to notice",
+      "pinned": false
+    },
+    {
+      "capability": "heat_load",
+      "method": "profile",
+      "where": [
+        "CellB"
+      ],
+      "params": {
+        "shape": "pulse",
+        "value": 500.0,
+        "start": 60.0,
+        "width": 120.0
+      },
+      "why": "an internal short is a pulse, not a steady load",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 1800.0,
+    "dt": 2.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 30.0,
+        "half_y": 30.0,
+        "half_z": 30.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "CellA",
+          "shape": "box",
+          "params": {
+            "half_x": 3.5,
+            "half_y": 5.0,
+            "half_z": 1.3
+          },
+          "unit": "cm",
+          "material": "G4_LITHIUM_OXIDE",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -2.9000000000000004
+          },
+          "pos_unit": "cm",
+          "color": "0.3 0.5 0.8 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "CellB",
+          "shape": "box",
+          "params": {
+            "half_x": 3.5,
+            "half_y": 5.0,
+            "half_z": 1.3
+          },
+          "unit": "cm",
+          "material": "G4_LITHIUM_OXIDE",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.3 0.5 0.8 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "CellC",
+          "shape": "box",
+          "params": {
+            "half_x": 3.5,
+            "half_y": 5.0,
+            "half_z": 1.3
+          },
+          "unit": "cm",
+          "material": "G4_LITHIUM_OXIDE",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 2.9000000000000004
+          },
+          "pos_unit": "cm",
+          "color": "0.3 0.5 0.8 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "BarrierAB",
+          "shape": "box",
+          "params": {
+            "half_x": 3.5,
+            "half_y": 5.0,
+            "half_z": 0.15000000000000002
+          },
+          "unit": "cm",
+          "material": "G4_TEFLON",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -1.4500000000000002
+          },
+          "pos_unit": "cm",
+          "color": "0.9 0.9 0.85 0.6",
+          "sensitive": false
+        },
+        {
+          "name": "BarrierBC",
+          "shape": "box",
+          "params": {
+            "half_x": 3.5,
+            "half_y": 5.0,
+            "half_z": 0.15000000000000002
+          },
+          "unit": "cm",
+          "material": "G4_TEFLON",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 1.4500000000000002
+          },
+          "pos_unit": "cm",
+          "color": "0.9 0.9 0.85 0.6",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "CellA": {
+        "name": "CellA",
+        "mixture": {
+          "components": [
+            [
+              "Ethanol",
+              0.18
+            ],
+            [
+              "Graphite",
+              0.3
+            ],
+            [
+              "Copper",
+              0.22
+            ],
+            [
+              "Alumina",
+              0.3
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 298.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "CellB": {
+        "name": "CellB",
+        "mixture": {
+          "components": [
+            [
+              "Ethanol",
+              0.18
+            ],
+            [
+              "Graphite",
+              0.3
+            ],
+            [
+              "Copper",
+              0.22
+            ],
+            [
+              "Alumina",
+              0.3
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 298.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "CellC": {
+        "name": "CellC",
+        "mixture": {
+          "components": [
+            [
+              "Ethanol",
+              0.18
+            ],
+            [
+              "Graphite",
+              0.3
+            ],
+            [
+              "Copper",
+              0.22
+            ],
+            [
+              "Alumina",
+              0.3
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 298.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "BarrierAB": {
+        "name": "BarrierAB",
+        "mixture": {
+          "components": [
+            [
+              "PTFE",
+              1.0
+            ]
+          ],
+          "density": 2.2,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 298.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "BarrierBC": {
+        "name": "BarrierBC",
+        "mixture": {
+          "components": [
+            [
+              "PTFE",
+              1.0
+            ]
+          ],
+          "density": 2.2,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 298.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [
+      "Gas"
+    ],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

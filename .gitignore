@@ -1,0 +1,44 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# --- Virtual environments ---
+.venv-engines/
+.venv/
+venv/
+
+# --- Build artifacts ---
+build/
+dist/
+*.spec
+geant4-app-builder.zip
+
+# --- Local machine config (may hold API keys) ---
+llm_config.json
+.claude/settings.local.json
+
+# --- Generated simulation output ---
+nuclide_output/
+sweep_output/
+hpge_response/
+nuclide_response/
+error_log.txt
+*.bak
+
+# --- Stray duplicate copy of data files ---
+Yeni*/
+
+# NOTE: response_matrix.json and nuclide_library.json ARE tracked on purpose.
+# They are expensive to regenerate (Geant4 sweeps), so they live in the repo as
+# a backup. If they start churning on every run, add them here instead.
+
+# --- Third-party solver binaries (100+ MB, download separately) ---
+# See tools/solvers/PROVENANCE.md for where these come from.
+tools/solvers/*.zip
+tools/solvers/calculix/
+
+# --- Engine scratch dirs from test runs ---
+tests/calculix_validation/
+tests/native_validation/

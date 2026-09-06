@@ -1,0 +1,483 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Satellite, eight-year mission",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How far has the electronics degraded by end of life?",
+      "quantity": "carrier_lifetime",
+      "where": [
+        "Avionics"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "How much lattice damage does the array take?",
+      "quantity": "dpa",
+      "where": [
+        "Array"
+      ]
+    },
+    {
+      "id": "g3",
+      "ask": "Does anything overheat?",
+      "quantity": "temperature",
+      "where": [
+        "Avionics"
+      ]
+    },
+    {
+      "id": "g4",
+      "ask": "How much battery capacity is left at end of life?",
+      "quantity": "capacity_fade",
+      "where": [
+        "Battery"
+      ],
+      "against": "battery_eol"
+    },
+    {
+      "id": "g5",
+      "ask": "Is the spacecraft still working?",
+      "quantity": "survival",
+      "where": [
+        "Avionics"
+      ],
+      "against": "survival_target"
+    }
+  ],
+  "have": [],
+  "loads": [
+    {
+      "load": "dose_rate",
+      "where": [
+        "Avionics"
+      ],
+      "value": 1.19e-06,
+      "note": ""
+    },
+    {
+      "load": "neutron_flux",
+      "where": [
+        "Avionics",
+        "Array"
+      ],
+      "value": 2000.0,
+      "note": ""
+    },
+    {
+      "load": "niel_rate",
+      "where": [
+        "Avionics",
+        "Array"
+      ],
+      "value": 6.5e-10,
+      "note": ""
+    },
+    {
+      "load": "heat_load",
+      "where": [
+        "Avionics"
+      ],
+      "value": 120.0,
+      "note": ""
+    },
+    {
+      "load": "heat_load",
+      "where": [
+        "Bus"
+      ],
+      "value": 40.0,
+      "note": ""
+    },
+    {
+      "load": "heat_load",
+      "where": [
+        "Battery"
+      ],
+      "value": 6.0,
+      "note": ""
+    }
+  ],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "everything has a temperature",
+      "pinned": false
+    },
+    {
+      "capability": "radiative_exchange",
+      "method": "gray_ambient",
+      "where": [
+        "Bus"
+      ],
+      "params": {
+        "ambient_temperature": 4.0,
+        "mode": "radiation",
+        "area": 2.16,
+        "emissivity": 0.85
+      },
+      "why": "in vacuum, radiation is the only way out",
+      "pinned": false
+    },
+    {
+      "capability": "lattice_damage",
+      "method": "niel_dpa",
+      "where": [
+        "Avionics",
+        "Array"
+      ],
+      "params": {},
+      "why": "displacement damage is what ages a solar cell",
+      "pinned": false
+    },
+    {
+      "capability": "defect_kinetics",
+      "method": "rate_theory",
+      "where": [
+        "Avionics"
+      ],
+      "params": {},
+      "why": "what the displacements leave behind",
+      "pinned": false
+    },
+    {
+      "capability": "semiconductor_damage",
+      "method": "lifetime_damage",
+      "where": [
+        "Avionics"
+      ],
+      "params": {},
+      "why": "the goal",
+      "pinned": false
+    },
+    {
+      "capability": "battery_ageing",
+      "method": "empirical_fade",
+      "where": [
+        "Battery"
+      ],
+      "params": {
+        "capacity_Ah": 50.0,
+        "initial_soc": 0.7,
+        "calendar_B0": 0.018,
+        "Ea": 48000.0,
+        "soc_exponent": 0.9,
+        "cycle_fade_per_cycle": 2e-05,
+        "cycles_per_second": 5.208333333333333e-05
+      },
+      "why": "a satellite's life is usually its battery's life",
+      "pinned": false
+    },
+    {
+      "capability": "reliability",
+      "method": "constant_rate",
+      "where": [
+        "Avionics"
+      ],
+      "params": {
+        "failure_rate": 3e-09,
+        "activation_energy": 0.6,
+        "reference_temperature": 323.15
+      },
+      "why": "the mission is over when the box is",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 252480000.0,
+    "dt": 86400.0,
+    "output_every": 60.0,
+    "phases": []
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 200.0,
+        "half_y": 200.0,
+        "half_z": 200.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Bus",
+          "shape": "box",
+          "params": {
+            "half_x": 30.0,
+            "half_y": 30.0,
+            "half_z": 30.0
+          },
+          "unit": "cm",
+          "material": "G4_Al",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.7 0.7 0.7 0.4",
+          "sensitive": false
+        },
+        {
+          "name": "Avionics",
+          "shape": "box",
+          "params": {
+            "half_x": 6.0,
+            "half_y": 6.0,
+            "half_z": 6.0
+          },
+          "unit": "cm",
+          "material": "G4_Si",
+          "mother": "Bus",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.2 0.4 0.9 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Array",
+          "shape": "box",
+          "params": {
+            "half_x": 40.0,
+            "half_y": 0.2,
+            "half_z": 20.0
+          },
+          "unit": "cm",
+          "material": "G4_Si",
+          "mother": "Bus",
+          "pos": {
+            "x": 0,
+            "y": 20.0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.1 0.1 0.4 0.8",
+          "sensitive": false
+        },
+        {
+          "name": "Battery",
+          "shape": "box",
+          "params": {
+            "half_x": 8.0,
+            "half_y": 8.0,
+            "half_z": 8.0
+          },
+          "unit": "cm",
+          "material": "G4_LITHIUM_OXIDE",
+          "mother": "Bus",
+          "pos": {
+            "x": 0,
+            "y": -18.0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.3 0.5 0.8 0.8",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Bus": {
+        "name": "Bus",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.9808709888931584
+            ],
+            [
+              "Magnesium",
+              0.01112263563314072
+            ],
+            [
+              "Silicon",
+              0.005775374592775186
+            ],
+            [
+              "Copper",
+              0.0011911683589490426
+            ],
+            [
+              "Chromium",
+              0.0010398325219766334
+            ]
+          ],
+          "density": 2.7,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 290.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Avionics": {
+        "name": "Avionics",
+        "mixture": {
+          "components": [
+            [
+              "Silicon",
+              1.0
+            ]
+          ],
+          "density": 2.33,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 300.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": true,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": true,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Array": {
+        "name": "Array",
+        "mixture": {
+          "components": [
+            [
+              "Silicon",
+              1.0
+            ]
+          ],
+          "density": 2.33,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 280.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": true,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Battery": {
+        "name": "Battery",
+        "mixture": {
+          "components": [
+            [
+              "Ethanol",
+              0.16
+            ],
+            [
+              "Graphite",
+              0.3
+            ],
+            [
+              "Copper",
+              0.24
+            ],
+            [
+              "Alumina",
+              0.3
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 285.0,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

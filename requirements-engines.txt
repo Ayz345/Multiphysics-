@@ -1,0 +1,2 @@
+# Optional local chemistry runtime. OpenMC and native mesh solvers need separate installations.
+cantera==3.2.0

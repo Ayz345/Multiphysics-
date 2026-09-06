@@ -1,0 +1,259 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Cosmic ray on a quantum processor",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How many quasiparticles does one hit make?",
+      "quantity": "moles",
+      "where": [
+        "Substrate"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "How long do they last?",
+      "quantity": "moles",
+      "where": [
+        "Substrate"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [
+    {
+      "capability": "chemistry",
+      "method": "kinetics",
+      "where": [
+        "Substrate"
+      ],
+      "params": {},
+      "why": "quasiparticle recombination",
+      "pinned": false
+    },
+    {
+      "capability": "radiolysis",
+      "method": "g_values",
+      "where": [
+        "Substrate"
+      ],
+      "params": {},
+      "why": "pair breaking by the deposited energy",
+      "pinned": false
+    },
+    {
+      "capability": "dose_schedule",
+      "method": "profile",
+      "where": [
+        "Substrate"
+      ],
+      "params": {
+        "shape": "pulse",
+        "value": 1.0318870549592096e-06,
+        "start": 0.001,
+        "width": 2e-05
+      },
+      "why": "a cosmic ray is an event, not a field",
+      "pinned": false
+    },
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "the stage has to take the energy away",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 0.05,
+    "dt": 0.0002,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-06,
+    "atol_by_state": {
+      "model:Stage:QP": 1e-24,
+      "model:Stage:CP": 1e-24,
+      "model:Substrate:QP": 1e-24,
+      "model:Substrate:CP": 1e-24
+    }
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 30.0,
+        "half_y": 30.0,
+        "half_z": 30.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Stage",
+          "shape": "box",
+          "params": {
+            "half_x": 6.0,
+            "half_y": 6.0,
+            "half_z": 6.0
+          },
+          "unit": "cm",
+          "material": "G4_Cu",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.5 0.2 0.3",
+          "sensitive": false
+        },
+        {
+          "name": "Substrate",
+          "shape": "box",
+          "params": {
+            "half_x": 2.5,
+            "half_y": 0.02,
+            "half_z": 2.5
+          },
+          "unit": "cm",
+          "material": "G4_Si",
+          "mother": "Stage",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.3 0.3 0.5 0.8",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Stage": {
+        "name": "Stage",
+        "mixture": {
+          "components": [
+            [
+              "Copper",
+              1.0
+            ]
+          ],
+          "density": 8.96,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 0.01,
+        "fixed_temperature": true,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Substrate": {
+        "name": "Substrate",
+        "mixture": {
+          "components": [
+            [
+              "Silicon",
+              1.0
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 0.01,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "2 QP -> CP    ; k=330000000000000.0",
+    "g_values": {
+      "QP": 316666.6666666666
+    },
+    "diffusivity": {},
+    "transients": [
+      "QP",
+      "CP"
+    ],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

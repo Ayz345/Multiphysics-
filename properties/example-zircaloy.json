@@ -1,0 +1,9 @@
+{
+  "format": "g4props/1",
+  "source": "example file - delete or replace with your own data",
+  "substances": {
+    "Zircaloy-4": {
+      "emissivity": 0.8
+    }
+  }
+}

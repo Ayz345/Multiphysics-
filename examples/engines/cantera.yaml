@@ -1,0 +1,14 @@
+description: Analytical isothermal dissociation test, not a calibrated mechanism.
+units: {length: m, time: s, quantity: kmol, activation-energy: J/kmol}
+phases:
+- name: gas
+  thermo: ideal-gas
+  elements: [H]
+  species:
+  - h2o2.yaml/species: [H2, H]
+  kinetics: gas
+  reactions: all
+  state: {T: 1000, P: 101325}
+reactions:
+- equation: H2 => 2 H
+  rate-constant: {A: 2.0, b: 0, Ea: 0}

@@ -1,0 +1,485 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Molten salt reactor on load-follow",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How far does the power swing?",
+      "quantity": "neutron_power",
+      "where": [
+        "Core"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "How hot does the fuel salt get?",
+      "quantity": "temperature",
+      "where": [
+        "Core"
+      ]
+    },
+    {
+      "id": "g3",
+      "ask": "How much creep life does one day cost?",
+      "quantity": "creep_life_fraction",
+      "where": [
+        "Vessel"
+      ],
+      "against": "creep_spent"
+    },
+    {
+      "id": "g4",
+      "ask": "How much wall does one day cost?",
+      "quantity": "wall_loss",
+      "where": [
+        "Vessel"
+      ],
+      "against": "wall_thinned"
+    }
+  ],
+  "have": [],
+  "loads": [
+    {
+      "load": "applied_stress",
+      "where": [
+        "Vessel"
+      ],
+      "value": 55000000.0,
+      "note": ""
+    }
+  ],
+  "domains": [
+    {
+      "capability": "neutronics",
+      "method": "point_kinetics",
+      "where": [
+        "Core"
+      ],
+      "params": {
+        "rated_power": 250000000.0,
+        "alpha_fuel": -4e-05,
+        "reference_temperature": 900.0,
+        "alpha_rod": -5e-06,
+        "rod_body": "Rod",
+        "rod_reference": 0.0,
+        "generation_time": 0.0004
+      },
+      "why": "the power is the thing being manoeuvred",
+      "pinned": false
+    },
+    {
+      "capability": "motion",
+      "method": "scheduled",
+      "where": [
+        "Rod"
+      ],
+      "params": {},
+      "why": "the rod is part of the model",
+      "pinned": false
+    },
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "everything has a temperature",
+      "pinned": false
+    },
+    {
+      "capability": "flow_schedule",
+      "method": "profile",
+      "where": [
+        "Core"
+      ],
+      "params": {
+        "shape": "table",
+        "points": [
+          [
+            0.0,
+            1200.0
+          ],
+          [
+            21600.0,
+            1200.0
+          ],
+          [
+            32400.0,
+            720.0
+          ],
+          [
+            61200.0,
+            720.0
+          ],
+          [
+            72000.0,
+            1200.0
+          ],
+          [
+            86400.0,
+            1200.0
+          ]
+        ]
+      },
+      "why": "the load is what is being followed",
+      "pinned": false
+    },
+    {
+      "capability": "convection",
+      "method": "correlation",
+      "where": [
+        "Core"
+      ],
+      "params": {
+        "T_in": 830.0,
+        "cp": 2390.0,
+        "h": 8000.0,
+        "area": 450.0
+      },
+      "why": "the salt carries the heat to the exchanger",
+      "pinned": false
+    },
+    {
+      "capability": "thermal_stress",
+      "method": "constrained_1d",
+      "where": [
+        "Vessel"
+      ],
+      "params": {
+        "stress_free_temperature": 880.0,
+        "constraint": 0.18
+      },
+      "why": "the vessel is held by its own hoop",
+      "pinned": false
+    },
+    {
+      "capability": "creep",
+      "method": "larson_miller",
+      "where": [
+        "Vessel"
+      ],
+      "params": {
+        "lmp_a": 29100.0,
+        "lmp_b": 4000.0,
+        "C": 20.0
+      },
+      "why": "the question is the vessel's life",
+      "pinned": false
+    },
+    {
+      "capability": "corrosion",
+      "method": "parabolic",
+      "where": [
+        "Vessel"
+      ],
+      "params": {
+        "kp0": 3e-05,
+        "Q": 150000.0,
+        "pilling_bedworth": 1.0
+      },
+      "why": "the fuel salt is also the corrodant",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 86400.0,
+    "dt": 300.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 200.0,
+        "half_y": 200.0,
+        "half_z": 200.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Core",
+          "shape": "tube",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 60.0,
+            "half_z": 120.0
+          },
+          "unit": "cm",
+          "material": "G4_WATER",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.9 0.5 0.1 0.6",
+          "sensitive": false
+        },
+        {
+          "name": "Vessel",
+          "shape": "tube",
+          "params": {
+            "rmin": 60.0,
+            "rmax": 63.0,
+            "half_z": 120.0
+          },
+          "unit": "cm",
+          "material": "G4_STAINLESS-STEEL",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.6 0.6 0.65 0.6",
+          "sensitive": false
+        },
+        {
+          "name": "Jacket",
+          "shape": "tube",
+          "params": {
+            "rmin": 63.0,
+            "rmax": 80.0,
+            "half_z": 120.0
+          },
+          "unit": "cm",
+          "material": "G4_WATER",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.2 0.5 0.9 0.3",
+          "sensitive": false
+        },
+        {
+          "name": "Rod",
+          "shape": "tube",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 4.0,
+            "half_z": 100.0
+          },
+          "unit": "cm",
+          "material": "G4_B",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.2 0.2 0.2 0.9",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Core": {
+        "name": "Core",
+        "mixture": {
+          "components": [
+            [
+              "Lithium fluoride (Li-7)",
+              0.66
+            ],
+            [
+              "Beryllium fluoride",
+              0.31
+            ],
+            [
+              "Uranium dioxide (4.95% enriched)",
+              0.03
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 900.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Vessel": {
+        "name": "Vessel",
+        "mixture": {
+          "components": [
+            [
+              "Nickel",
+              0.5297287469762073
+            ],
+            [
+              "Chromium",
+              0.21436192391403702
+            ],
+            [
+              "Iron",
+              0.1943351739758391
+            ],
+            [
+              "Niobium",
+              0.0322025597116014
+            ],
+            [
+              "Molybdenum",
+              0.018341728305588327
+            ],
+            [
+              "Titanium",
+              0.011029867116726766
+            ]
+          ],
+          "density": 8.19,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 880.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Jacket": {
+        "name": "Jacket",
+        "mixture": {
+          "components": [
+            [
+              "Sodium",
+              1.0
+            ]
+          ],
+          "density": 0.927,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 800.0,
+        "fixed_temperature": true,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Rod": {
+        "name": "Rod",
+        "mixture": {
+          "components": [
+            [
+              "Boron carbide (90% B-10)",
+              1.0
+            ]
+          ],
+          "density": 2.52,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 800.0,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [
+          {
+            "target": "pos.z",
+            "expression": "20",
+            "minimum": 0.0,
+            "maximum": 40.0
+          }
+        ],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

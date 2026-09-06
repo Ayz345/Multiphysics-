@@ -1,0 +1,1404 @@
+========================================================================
+numerical_accuracy - analytical solutions, pulse energy and engine exchange
+========================================================================
+
+..............
+----------------------------------------------------------------------
+Ran 14 tests in 0.127s
+
+OK
+
+========================================================================
+domain_accuracy - live state, reactivity and deposited energy
+========================================================================
+
+..............
+----------------------------------------------------------------------
+Ran 14 tests in 0.004s
+
+OK
+
+========================================================================
+transport_contract - transport contracts, generation and invalid-result rejection
+========================================================================
+
+............
+----------------------------------------------------------------------
+Ran 12 tests in 0.011s
+
+OK
+
+========================================================================
+uncertainty_accuracy - ensemble coverage and quantitative statistics
+========================================================================
+
+................
+----------------------------------------------------------------------
+Ran 16 tests in 0.002s
+
+OK
+
+========================================================================
+equiv - domains reproduce the old monolith exactly
+========================================================================
+                                        monolith         domains   rel diff
+Core T                             4.5405993e+02   4.5405993e+02   0.00e+00
+Clad T                             8.7806727e+02   8.7806727e+02   0.00e+00
+Clad dpa                           1.7363779e-05   1.7363779e-05   0.00e+00
+Clad Cv                            2.5106662e-10   2.5106662e-10   0.00e+00
+Clad Ci                            4.3527155e-14   4.3527155e-14   0.00e+00
+n Water@Core                       8.4768081e+01   8.4768081e+01   0.00e+00
+n Water@Clad                       1.0930887e-01   1.0930887e-01   0.00e+00
+n Hydrogen peroxide@Core           1.7634858e+00   1.7634858e+00   0.00e+00
+n Hydrogen peroxide@Clad           4.5024832e-03   4.5024832e-03   0.00e+00
+n Iron@Core                        0.0000000e+00   0.0000000e+00   0.00e+00
+n Iron@Clad                        2.7684775e+02   2.7684775e+02   0.00e+00
+
+worst relative difference: 0.000e+00 -> EQUIVALENT
+
+========================================================================
+cadence - engines step at macro boundaries, domains every substep
+========================================================================
+run: t_end = 300 s, macro dt = 30 s
+  macro steps the clock takes         : 10
+  times the ENGINE was invoked        : 10
+  times the DOMAINS were evaluated    : 103
+  ratio, domain evals per engine call : 10.3
+
+what the engine saw, per invocation (t0, t1, temperature it was given):
+   t0=    0.0  t1=   30.0   T= 293.150
+   t0=   30.0  t1=   60.0   T= 310.499
+   t0=   60.0  t1=   90.0   T= 327.601
+   t0=   90.0  t1=  120.0   T= 344.432
+   t0=  120.0  t1=  150.0   T= 360.981
+   t0=  150.0  t1=  180.0   T= 377.236
+   t0=  180.0  t1=  210.0   T= 393.243
+   t0=  210.0  t1=  240.0   T= 409.022
+   t0=  240.0  t1=  270.0   T= 424.575
+   t0=  270.0  t1=  300.0   T= 439.907
+
+the engine's output as the model saw it (held flat between calls):
+   t=    0.0   heat_source= 2413.700   T= 293.150
+   t=   30.0   heat_source= 2379.002   T= 310.499
+   t=   60.0   heat_source= 2344.798   T= 327.601
+   t=   90.0   heat_source= 2311.136   T= 344.432
+   t=  120.0   heat_source= 2278.038   T= 360.981
+   t=  150.0   heat_source= 2245.528   T= 377.236
+   t=  180.0   heat_source= 2213.514   T= 393.243
+   t=  210.0   heat_source= 2181.957   T= 409.022
+   t=  240.0   heat_source= 2150.849   T= 424.575
+   t=  270.0   heat_source= 2120.185   T= 439.907
+   t=  300.0   heat_source= 2120.185   T= 455.021
+
+========================================================================
+resolution - the surrogate buys resolution at the same engine cost
+========================================================================
+reference: engine called every second
+   600 engine calls -> final T = 534.3661 K
+
+dt       coupling          calls      final T        error
+60       held flat            10     542.0172       7.6511
+60       surrogate            10     535.1028       0.7368
+30       held flat            20     538.0682       3.7021
+30       surrogate            20     534.4419       0.0759
+10       held flat            60     535.5027       1.1366
+10       surrogate            60     534.2619       0.1041
+
+error cut, at identical engine cost:
+   dt=   60 s        10 calls both ways   7.6511 K -> 0.7368 K   (10x better)
+   dt=   30 s        20 calls both ways   3.7021 K -> 0.0759 K   (49x better)
+   dt=   10 s        60 calls both ways   1.1366 K -> 0.1041 K   (11x better)
+
+src: 1 response slopes from 20 calls, evaluated continuously between them.
+
+========================================================================
+engine_feedback - a foreign program in a closed loop
+========================================================================
+== what the resolver decided ==
+   Temperature - Finite difference through a layered stack    <- goal g1
+   Displacement damage - NRT displacements from the non-ionising dose <- goal g2
+   Radiation reaching each body - A dose rate I state, per body <- Temperature needs it
+== questions it raised ==
+   [choice] What is heating it in Core?
+   [choice] What is knocking atoms off their lattice sites in Clad?
+
+== the plan ==
+   2 domains sharing 21 state variables
+   engine:openmc:per_step: Another program (per_step)
+   temperature@Clad held at 293.15
+   problems: none
+   notes: ['heat_source in Core has nothing feeding it, so it is zero.', 'heat_source in Clad has nothing feeding it, so it is zero.']
+
+== it ran ==
+   model.temperature@Core 21.3909
+   model:Clad:dpa         2.27202e-05
+   engine invocations logged: 10
+
+   the loop closed - the engine saw the model's temperature:
+      t=     0s   T= 293.150 K   -> dose_rate= 400.0000 Gy/s
+      t=   180s   T=  34.988 K   -> dose_rate= 441.3059 Gy/s
+      t=   420s   T=  24.566 K   -> dose_rate= 442.9735 Gy/s
+      t=   600s   T=  21.391 K   -> dose_rate= 443.3371 Gy/s
+
+========================================================================
+engine_chain - one engine feeding another, neither aware
+========================================================================
+== plan ==
+   1 domains sharing 1 state variables
+   engine:openmc:precompute: A table worked out earlier (precompute)
+   engine:openmc:per_step: Another program (per_step)
+   engine:fem:per_step: Another program (per_step)
+   problems: none
+   notes: ['dose_rate in Core has nothing feeding it, so it is zero.']
+
+== connections the compiler made ==
+   engine_fem_per_step.heat_source@Core -> model.heat_source@Core
+   engine_openmc_precompute.k_eff     -> engine_openmc_per_step.k_eff
+   engine_openmc_per_step.neutron_flux@Core -> engine_fem_per_step.neutron_flux@Core
+
+== it ran ==
+          t                        k_eff           neutron_flux@Core            heat_source@Core                model:Core:T
+          0                         1.02                    1.02e+13                       326.4                      293.15
+        150                         1.02                    1.02e+13                       326.4                      304.88
+        300                         1.02                    1.02e+13                       326.4                      316.61
+
+========================================================================
+excursion - point kinetics follows a reactivity insertion
+========================================================================
+rod worth +200 pcm inserted over 2 s, Doppler -2.5 pcm/K, rated 50 kW
+transport supplies coefficients only; kinetics is in the state vector
+
+macro step 2 s   -> transport called 10 times, solver recorded 11 samples
+      t (s) power (x rated)        T (K)    rho (pcm)
+      0.000         1.0000       293.15        200.0
+      2.000         1.4064       328.99        110.4
+      4.000         1.2384       361.69         28.6
+      6.000         1.0704       390.17        -42.5
+      8.000         0.9234       414.74       -104.0
+     10.000         0.7995       435.97       -157.0
+     12.000         0.6966       454.40       -203.1
+     14.000         0.6113       470.52       -243.4
+     16.000         0.5404       484.71       -278.9
+     18.000         0.4812       497.30       -310.4
+     20.000         0.4314       508.56       -338.5
+   peak power 1.4064 x rated, final 0.4314
+
+macro step 1 s   -> transport called 20 times, solver recorded 21 samples
+      t (s) power (x rated)        T (K)    rho (pcm)
+      0.000         1.0000       293.15        100.0
+      2.000         1.3740       324.78        120.9
+      4.000         1.2311       357.06         40.2
+      6.000         1.0723       385.48        -30.8
+      8.000         0.9291       410.15        -92.5
+     10.000         0.8066       431.54       -146.0
+     12.000         0.7039       450.15       -192.5
+     14.000         0.6184       466.45       -233.2
+     16.000         0.5470       480.81       -269.1
+     18.000         0.4871       493.56       -301.0
+     20.000         0.4367       504.95       -329.5
+   peak power 1.3740 x rated, final 0.4367
+
+========================================================================
+prompt - a rod ramp resolved while transport runs rarely
+========================================================================
+rod: 40 cm out over 2 s, worth 5 pcm/cm = +200 pcm total
+Doppler -2.5 pcm/K, rated 50 kW, generation time 2e-5 s
+
+solver step 0.05 s, transport asked every 40th step
+   transport calls: 10, at t = [0.05, 2.05, 4.05, 6.05, 8.05] ...
+   model samples  : 401
+
+      t (s)  rho (pcm) power (x rated)      T (K)
+       0.00        0.0         1.0000     293.15
+       0.25       17.2         1.0280     296.28
+       0.50       34.1         1.0600     299.50
+       1.00       67.2         1.1349     306.27
+       1.50       99.0         1.2254     313.55
+       2.00      129.3         1.3336     321.44
+       3.00       88.7         1.2895     337.68
+       5.00       13.3         1.1466     367.81
+      10.00     -136.5         0.8121     427.73
+      20.00     -321.7         0.4413     501.82
+
+   peak power 1.3336 x rated at t = 2.00 s
+   the rod ramp is resolved in 41 samples, not 2
+
+========================================================================
+coupling_fixes - couplings that used to be silently missing
+========================================================================
+1. a rod driven by feedback contributes reactivity
+   core reached 462.3 K, rod followed to -6.16 cm
+   reactivity ranged -253.8 to 0.0 pcm
+   -> the rod is in the loop
+
+2. a surrogate separates two inputs that move together
+   fitted d/dT_A = -0.5000 (true -0.5), d/dT_B = 0.2000 (true +0.2)
+   -> both recovered
+
+3. the contact map follows a body that moves
+   at t=0  : 1 contact(s)
+   at t=20 : 0 contact(s) after the shell slid 60 cm away
+   -> the map is re-measured
+
+========================================================================
+wrapped_blocks - existing blocks reachable from a study
+========================================================================
+how many methods a study can actually ask for:
+   57 of 71
+
+1. a trip watching the temperature (threshold block)
+   temperature reached 724.4 K
+   trip fired at t = 60.0 s, T = 336.3 K
+   -> it fired at the level
+
+2. radiative loss to a cold ambient (thermal_link block)
+   without the loss: 724.4 K
+   with it         : 691.2 K
+   -> heat is leaving
+
+3. a PID holding a setpoint (pid block)
+   temperature 293.1 -> 724.4 K, controller output 26.850 -> -6068.108
+   -> the controller responds to the error
+
+========================================================================
+study_types - a study is a tree of runs, not one run
+========================================================================
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: never crossed in 600 s.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+
+========================================================================
+new_domains - every domain added in the build-out moves
+========================================================================
+smoke test of the domains added in the build-out
+
+   ok   thermal stress rises with temperature      model.stress_vm@Part spans 6.546e+08, ends 2.76966e+09
+   ok   creep strain accumulates                   model:Part:eps_cr spans 0.03967, ends 0.0396748
+   ok   creep life is consumed                     model:Part:life spans 2.562e+06, ends 2.56198e+06
+   ok   fatigue usage accumulates                  model:Part:usage spans 0.01838, ends 0.0183761
+   ok   a crack grows                              model:Part:a spans 9.079e-06, ends 0.00100908
+   ok   stress intensity is reported               model.stress_intensity@Part spans 4.265e+04, ends 9.45903e+06
+   ok   an oxide grows                             model:Part:x spans 4.447e-07, ends 4.4467e-07
+   ok   wall is lost under it                      model:Part:loss spans 2.779e-07, ends 2.77918e-07
+   ok   a phase transforms                         model:Part:X spans 1, ends 1
+   ok   grains coarsen                             model:Part:d spans 6.673e-05, ends 8.67263e-05
+   ok   it melts                                   model.melt_fraction@Part spans 1, ends 1
+   ok   gas is made                                model:Part:generated spans 0.0036, ends 0.0036
+   ok   some of it gets out                        model:Part:released spans 1.642e-08, ends 1.64217e-08
+   ok   it raises a pressure                       model.gas_pressure@Part spans 11.99, ends 11.99
+   ok   buoyancy drives a flow                     model.mass_flow@Part spans 8.592, ends 14.9697
+   ok   a CHF margin is reported                   model.chf_ratio@Part spans 0, ends 37.7643
+   ok   a current heats it                         model.temperature@Part spans 0.01836, ends 305.018
+   ok   resistance follows temperature             model.resistance@Part spans 1.371e-12, ends 1.95528e-08
+   ok   a cell fades                               model:Part:fade spans 0.12, ends 0.120004
+   ok   survival falls as damage accumulates       model:Part:S spans 1, ends -4.06258e-13
+   ok   decay heat falls with time                 model.decay_heat@Part spans 55.08, ends 13.76
+   ok   and it warms the body                      model.temperature@Part spans 460.2, ends 339.828
+   ok   a pulse arrives and stops                  model.heat_source@Part spans 5000, ends 0
+   ok   dose accumulates                           model:Part:D spans 64, ends 64
+   ok   survival falls                             model.survival_fraction@Part spans 1, ends 9.87896e-11
+   ok   tumour control rises                       model.tcp@Part spans 0.999, ends 0.999013
+   ok   a stated head drives a flow                model.mass_flow@Part spans 0, ends 128.97
+   ok   and a velocity with it                     model.velocity@Part spans 0, ends 6.46144
+   ok   a species works through a wall             model.concentration@Part spans 3.162e-09, ends 3.16166e-09
+   ok   and comes out the far side                 model.permeation_flux@Part spans 6.418e-24, ends 6.41823e-24
+   ok   an inventory makes heat                    model.decay_heat@Part spans 43.97, ends 16.1289
+   ok   and a dose to somebody standing there      model.ambient_dose@Part spans 10.67, ends 3.9149
+   ok   both fall as it decays                     model.activity@Part spans 1.22e+14, ends 4.47417e+13
+   ok   a flux ramps up and holds                  model.neutron_flux@Part spans 5e+13, ends 5e+13
+   ok   a current cycles                           model.current@Part spans 12, ends 12
+   ok   the fluence it delivers ages a semiconductor model.carrier_lifetime@Part spans 0.0001, ends 2.22222e-11
+   ok   and the current charges a cell             model:Part:soc spans 0.15, ends 0.64999
+   ok   a rate-limited drive travels toward its demand model:Part:pos spans 40, ends 40
+   ok   and arrives without overshooting the demand 0 -> 40.00 of a 40 demand, in 300 s at 0.5 /s
+   ok   creep strain accumulates under Norton      model:Part:eps_cr spans 0.0004271, ends 0.000427128
+   ok   and relaxes the stress that drove it       model.stress_relaxation@Part spans 8.244e+07, ends 8.24357e+07
+   ok   so the stress comes down rather than only up peaks 1.26e+08 Pa, ends 7.2e+07 Pa
+   ok   every capability is in a field the interview can label 12 fields
+   ok   every quantity a capability names is in the vocabulary 108 quantities
+   ok   every quantity a domain names is in the vocabulary too all of them
+   ok   every criterion measures something that exists 16 criteria
+   ok   no backend produces a quantity its capability hides checked 55 domains
+   ok   nothing registered a backend the catalog does not offer none
+
+   57 of 71 catalog methods can be built
+   55 domains registered
+
+ALL MOVED
+
+========================================================================
+gui_path - what a person can set, not just a script
+========================================================================
+what a person can set, driven through the real widgets
+
+   ok   every buildable method's settings render and coerce            checked every one
+   ok   the only methods with no settings are the ones that need none  chemistry.kinetics, heat.lumped, motion.feedback, motion.scheduled, radiolysis.g_values, species_transport.interface
+   ok   a value already on the study is what the field shows           lmp_a came back as 29100.0
+   ok   a value typed into the field reaches the study                 lmp_b came back as 4321.0
+   ok   and a constant the catalog never declared is kept              hand_written came back as 7.0
+   ok   a field that will not parse refuses the whole set              LMP intercept: could not convert string to float: 'not a num
+   ok   a reaction set survives being opened                           
+   ok   a reaction naming a species nothing carries is refused here, not at the run No body contains Nonsense, and it is not listed as a transie
+   ok   a goal on creep life resolves to something that can compute it creep.larson_miller, heat.stack_1d, radiation_field.stated, thermal_stress.constrained_1d
+   ok   and it compiles                                                
+   ok   and runs, spending creep life                                  life fraction 1.416e-06
+   ok   under a stress the constants it was given produced             3.66e+09 Pa
+   ok   the solver settings have fields at all                         ['atol', 'jacobian_age', 'max_step', 'rtol', 'workers']
+   ok   and start empty, because the study does not carry them         
+   ok   a worker count reaches the study as a whole number             3
+   ok   a tolerance typed into the field reaches the study             1e-08
+   ok   absolute tolerance and maximum internal step reach the study   
+   ok   a Jacobian age reaches it as a whole number                    40
+   ok   zero survives, and is not read as blank                        
+   ok   both survive a save and an open                                rtol=1e-08 age=0
+   ok   clearing a field takes the setting off the study rather than freezing the last value 
+   ok   and text that will not parse sets nothing                      
+   ok   what the field set is what the solver is given                 rtol and age both arrived
+   ok   and the page says what the setting costs                       
+
+   311 settings declared across the catalog
+
+ALL SETTABLE
+
+========================================================================
+study_files - every study file opens, keeps everything, and runs
+========================================================================
+every study file, opened the way the app opens them
+
+   157 checks, 26 files opened, compiled and ran
+
+ALL OPEN AND RUN
+
+========================================================================
+all 17 checks passed

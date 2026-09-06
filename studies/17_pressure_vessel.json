@@ -1,0 +1,323 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Pressure vessel, forty years",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How big is the flaw at end of life?",
+      "quantity": "crack_length",
+      "where": [
+        "Vessel"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "How close is it to running?",
+      "quantity": "toughness_margin",
+      "where": [
+        "Vessel"
+      ],
+      "against": "crack_unstable"
+    },
+    {
+      "id": "g3",
+      "ask": "How far has the steel embrittled?",
+      "quantity": "dpa",
+      "where": [
+        "Vessel"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [
+    {
+      "load": "applied_stress",
+      "where": [
+        "Vessel"
+      ],
+      "value": 120000000.0,
+      "note": ""
+    },
+    {
+      "load": "niel_rate",
+      "where": [
+        "Vessel"
+      ],
+      "value": 0.011,
+      "note": ""
+    },
+    {
+      "load": "neutron_flux",
+      "where": [
+        "Vessel"
+      ],
+      "value": 63371356147.021545,
+      "note": ""
+    }
+  ],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "everything is at the operating temperature",
+      "pinned": false
+    },
+    {
+      "capability": "thermal_stress",
+      "method": "constrained_1d",
+      "where": [
+        "Vessel"
+      ],
+      "params": {
+        "stress_free_temperature": 1750.0,
+        "constraint": 0.2,
+        "biaxial": true
+      },
+      "why": "a weld is a body that cooled while its neighbour did not",
+      "pinned": false
+    },
+    {
+      "capability": "crack_growth",
+      "method": "paris",
+      "where": [
+        "Vessel"
+      ],
+      "params": {
+        "a0": 0.003,
+        "Y": 1.12,
+        "C": 2e-12,
+        "m": 3.0,
+        "dK_threshold": 5000000.0,
+        "cycles_per_second": 7.921419518377693e-06,
+        "stress_range": 90000000.0,
+        "fracture_toughness": 220000000.0,
+        "toughness_per_dpa": 7.0,
+        "toughness_floor": 0.2,
+        "max_length": 0.15
+      },
+      "why": "a damage tolerance case is a crack growth calculation",
+      "pinned": false
+    },
+    {
+      "capability": "lattice_damage",
+      "method": "niel_dpa",
+      "where": [
+        "Vessel"
+      ],
+      "params": {
+        "initial_dpa": 0.0
+      },
+      "why": "the belt line gets a fluence, and steel remembers it",
+      "pinned": false
+    },
+    {
+      "capability": "defect_kinetics",
+      "method": "rate_theory",
+      "where": [
+        "Vessel"
+      ],
+      "params": {},
+      "why": "the defects are what harden it",
+      "pinned": false
+    },
+    {
+      "capability": "embrittlement",
+      "method": "hardening",
+      "where": [
+        "Vessel"
+      ],
+      "params": {
+        "rate": 0.4,
+        "incubation": 0.02,
+        "yield0": 450.0
+      },
+      "why": "hardening is the mechanism behind the transition shift",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 1262400000.0,
+    "dt": 2630000.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 800.0,
+        "half_y": 800.0,
+        "half_z": 800.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Vessel",
+          "shape": "tube",
+          "params": {
+            "rmin": 200.0,
+            "rmax": 220.0,
+            "half_z": 500.0
+          },
+          "unit": "cm",
+          "material": "G4_STAINLESS-STEEL",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.6 0.6 0.65 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Coolant",
+          "shape": "tube",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 200.0,
+            "half_z": 500.0
+          },
+          "unit": "cm",
+          "material": "G4_WATER",
+          "mother": "Vessel",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.2 0.5 0.9 0.3",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Vessel": {
+        "name": "Vessel",
+        "mixture": {
+          "components": [
+            [
+              "Iron",
+              0.9918689977529633
+            ],
+            [
+              "Manganese",
+              0.008131002247036577
+            ]
+          ],
+          "density": 7.85,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 563.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": true,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": true,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Coolant": {
+        "name": "Coolant",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              1.0
+            ]
+          ],
+          "density": 0.998,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 563.15,
+        "fixed_temperature": true,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

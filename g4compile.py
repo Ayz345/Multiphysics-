@@ -1,0 +1,600 @@
+"""
+g4compile.py - turning a study into something that runs.
+
+The study says what the user wants in terms of intent: these phenomena, by
+these methods, in these bodies, with these codes used these ways. This module
+turns that into a g4system graph and hands it back, and it is the only place
+that knows how the two are related.
+
+Three things get built, in this order:
+
+    the coupled model   every domain the study chose, sharing one state vector
+    the engines         every external code, each with its usage mode
+    the wiring          one connection per coupling the resolver derived
+
+Nothing here decides anything. The resolver already worked out who owns each
+quantity and who needs it; this walks that list and calls `connect`. If a
+coupling cannot be made the run does not quietly proceed with a zero - it is
+reported, by name, before anything starts.
+
+Why the wiring is uniform
+-------------------------
+A connection is a connection. An engine feeding a domain, an engine feeding
+another engine, a stated constant feeding either - all three are the same call
+with different endpoints, because all three were described the same way: a
+quantity, an owner, a consumer, a body. That is what makes adding a code a
+matter of writing an adapter rather than a matter of editing this file.
+"""
+
+import copy
+import math
+
+import g4blocks
+import g4catalog
+import g4domain
+import g4engine
+import g4motion
+import g4molecule
+import g4study
+import g4system
+from g4system import SystemError
+
+MODULE_VERSION = 3
+
+
+# ===========================================================================
+# The plan
+# ===========================================================================
+
+class RunPlan:
+    """A study, resolved into something with a `run` method."""
+
+    def __init__(self, study, spec):
+        self.study = study
+        self.spec = spec
+        self.model = None           # g4system.System
+        self.coupled = None         # g4domain.CoupledModel
+        self.engines = {}           # provider id -> EngineBlock
+        self.constants = {}         # port -> value
+        self.stated = set()         # domain ids that are a number, not physics
+        self.problems = []          # things that stop it running
+        self.notes = []             # things worth saying first
+        self.result = None
+
+    def ready(self):
+        return not self.problems and self.model is not None
+
+    def describe(self):
+        lines = []
+        if self.coupled is not None:
+            lines.append(f"{len(self.coupled.domains)} domains sharing "
+                         f"{len(self.coupled.state_names())} state variables")
+        for name, block in self.engines.items():
+            lines.append(f"{name}: {block.adapter.describe()} ({block.usage})")
+            if block.surrogate is not None and block.surrogate.samples:
+                lines.append("   " + block.surrogate.report())
+        for port, value in sorted(self.constants.items()):
+            lines.append(f"{port} held at {value:g}")
+        return lines
+
+    def run(self, log=None, cancel=None):
+        if not self.ready():
+            raise SystemError("this study cannot run yet: "
+                              + "; ".join(self.problems))
+        self.result = self.model.run(log=log, cancel=cancel)
+        return self.result
+
+
+# ===========================================================================
+# Building it
+# ===========================================================================
+
+def compile_study(study, spec, runtime_config=None):
+    """
+    Assemble a study into a RunPlan. Never raises for a user's mistake - the
+    complaint goes in `problems` so the whole list can be shown at once rather
+    than one error per attempt.
+    """
+    plan = RunPlan(study, spec)
+    try:
+        _build(plan, runtime_config)
+    except SystemError as e:
+        plan.problems.append(str(e))
+    except Exception as e:                      # a bug here, not a user error
+        plan.problems.append(f"{type(e).__name__}: {e}")
+    return plan
+
+
+def _build(plan, runtime_config):
+    study, spec = plan.study, plan.spec
+
+    model = g4system.System(study.title or "Study")
+    model.solver.update(_solver_from(study))
+    plan.model = model
+
+    # -- the domains -------------------------------------------------------
+    domains, missing = _domains_for(study)
+    plan.problems.extend(missing)
+    if not domains and study.engine_uses:
+        domains = [g4domain.SpeciesInventory()]
+    if not domains:
+        plan.problems.append(
+            "nothing in this study can be computed yet - every method it chose "
+            "is still only described in the catalog.")
+        return
+
+    coupled = g4domain.CoupledModel("model", spec, domains)
+    model.add(coupled)
+    coupled.configure()
+    plan.coupled = coupled
+
+    # -- the engines -------------------------------------------------------
+    for use in study.engine_uses:
+        block, problem = _engine_block(use, spec, coupled, runtime_config,
+                                      solver=model.solver)
+        if problem:
+            plan.problems.append(problem)
+            continue
+        model.add(block)
+        plan.engines[use.id] = block
+        if block.surrogate is not None:
+            coupled.surrogates.append(block.surrogate)
+        # Coefficients an engine reports go into the model, where a domain can
+        # integrate them between calls at the solver's own resolution.
+        block.coefficient_sink = coupled
+        block.drift_threshold = float(use.params.get("refresh_on_drift", 0.0))
+
+    # -- conditions imposed from outside ------------------------------------
+    _applied_sources(plan)
+
+    # -- values the user stated rather than computed ------------------------
+    _stated_sources(plan)
+    for hole in study.open:
+        if not hole.answered() or isinstance(hole.answer, str):
+            continue
+        port = g4domain.port_name(hole.quantity, hole.where)
+        if port not in coupled.input_names():
+            continue
+        source = f"stated_{_ident(hole.quantity)}_{_ident(hole.where)}"
+        model.add(g4blocks.Constant(source, {"value": float(hole.answer)}))
+        model.connect(source, "out", "model", port)
+        plan.constants[port] = float(hole.answer)
+
+    # -- the wiring, one call per derived coupling -------------------------
+    _wire(plan)
+    _wire_engine_inputs(plan)
+    _mark_deposited_heat(plan)
+
+    # -- anything left unfed is worth saying out loud ----------------------
+    for port in coupled.input_names():
+        if model.connection_into("model", port) is None:
+            quantity, region = g4engine.split_port(port)
+            plan.notes.append(
+                f"{quantity} in {region} has nothing feeding it, so it is zero.")
+
+    problems = model.errors() if hasattr(model, "errors") else []
+    plan.problems.extend(problems)
+    plan.notes.extend(spec.motion_problems())
+
+
+def _applied_sources(plan):
+    """
+    The external effects, as blocks holding their value.
+
+    An effect nothing reads is reported rather than dropped: setting an ambient
+    pressure on a model with no mechanics is a perfectly reasonable thing to
+    have done, and being told it went nowhere is better than wondering later
+    whether it did anything.
+    """
+    model, coupled = plan.model, plan.coupled
+    inputs = set(coupled.input_names())
+    for applied in plan.study.loads:
+        quantity = applied.quantity()
+        if not quantity:
+            continue
+        where = applied.where or [r.name for r in coupled.regions]
+        value = applied.amount()
+        landed = False
+        for region in where:
+            port = g4domain.port_name(quantity, region)
+            if port not in inputs:
+                continue
+            name = f"load_{_ident(applied.load)}_{_ident(region)}"
+            if name not in model.blocks:
+                model.add(g4blocks.Constant(name, {"value": value}))
+            if model.connection_into("model", port) is None:
+                model.connect(name, "out", "model", port)
+                plan.constants[port] = value
+                landed = True
+        if not landed:
+            plan.notes.append(
+                f"{applied.describe()} - nothing in this model reads "
+                f"{quantity}, so it has no effect on the answer.")
+
+
+def _stated_sources(plan):
+    """
+    A number the user gave, as a block feeding the boundary.
+
+    Values come from the domain's params: either one `value` for every body it
+    covers, or `per_region` naming them one at a time.
+    """
+    study, model, coupled = plan.study, plan.model, plan.coupled
+    inputs = set(coupled.input_names())
+    for entry in study.domains:
+        if not _is_stated(entry):
+            continue
+        plan.stated.add(entry.id)
+        cap = g4catalog.capability(entry.capability)
+        quantities = list(cap.provides) if cap else []
+        per_region = entry.params.get("per_region", {})
+        default = float(entry.params.get("value", 0.0) or 0.0)
+        where = entry.where or [r.name for r in coupled.regions]
+        for quantity in quantities:
+            for region in where:
+                port = g4domain.port_name(quantity, region)
+                if port not in inputs:
+                    continue
+                value = float(per_region.get(region, default))
+                if value == 0.0:
+                    continue
+                name = f"stated_{_ident(quantity)}_{_ident(region)}"
+                if name not in model.blocks:
+                    model.add(g4blocks.Constant(name, {"value": value}))
+                if model.connection_into("model", port) is None:
+                    model.connect(name, "out", "model", port)
+                    plan.constants[port] = value
+
+
+def _solver_from(study):
+    """
+    The solver settings a study asks for.
+
+    Tolerances are passed through where the study set them. They were not, and
+    that was a real hole rather than a missing convenience: how tightly the
+    integrator works is a property of the question, not of the app, and a
+    twenty-year ageing run and a millisecond excursion want different answers.
+    Anything the study leaves out keeps the System's own default.
+    """
+    schedule = dict(study.schedule)
+    solver = {"integrator": schedule.get("integrator", "ros2"),
+              "t_start": schedule.get("t_start", 0.0),
+              "t_end": schedule.get("t_end", 3600.0),
+              "dt": schedule.get("dt", 60.0)}
+    for name in ("rtol", "atol", "atol_by_state", "max_step", "min_step",
+                 "jacobian_age", "max_substeps", "substeps"):
+        if schedule.get(name) is not None:
+            solver[name] = schedule[name]
+    return solver
+
+
+# Methods that are not physics but a number the user supplies. They become a
+# source feeding the model's boundary rather than a domain inside it - "a dose
+# rate I state" owns no state and integrates nothing.
+STATED_BACKENDS = ("constant", "source_dose")
+
+
+def _is_stated(entry):
+    cap = g4catalog.capability(entry.capability)
+    method = cap.method(entry.method) if cap else None
+    return bool(method and method.backend in STATED_BACKENDS)
+
+
+def _domains_for(study):
+    """Turn the study's chosen methods into domain objects."""
+    domains, missing = [], []
+    for entry in study.domains:
+        if _is_stated(entry):
+            continue                    # handled as a source, see _stated_sources
+        cls = g4domain.domain_for(entry.capability, entry.method)
+        if cls is None:
+            cap = g4catalog.capability(entry.capability)
+            method = cap.method(entry.method) if cap else None
+            if method and method.engine and any(use.engine == method.engine and use.usage == method.usage
+                                               for use in study.engine_uses):
+                continue  # the specialist engine supplies this method's results
+            label = f"{cap.label if cap else entry.capability}"
+            if method is not None and not method.ready():
+                missing.append(f"{label} by '{method.label}' has no backend yet")
+            else:
+                missing.append(f"nothing implements {label}.{entry.method}")
+            continue
+        domains.append(cls(where=entry.where, params=entry.params))
+    return domains, missing
+
+
+def _engine_block(use, spec, coupled, runtime_config, solver=None):
+    """One engine, with whatever adapter the study pointed it at."""
+    adapter, problem = _adapter_for(use, spec, runtime_config)
+    if adapter is None:
+        return None, problem
+
+    regions = [r.name for r in coupled.regions]
+    if hasattr(adapter, "options"):
+        selected = adapter.options().get("where")
+        if selected:
+            if not isinstance(selected, list) or set(selected) - set(regions):
+                return None, "engine where must list existing region names"
+            regions = [name for name in regions if name in selected]
+        unsupported = [q for q in use.produces if q not in adapter.produces()
+                       and not (adapter.ID == "cantera" and q.startswith("mole_rate."))]
+        if unsupported:
+            return None, f"{adapter.ID} does not supply {unsupported}; Cantera inventory evolution uses chemistry.cantera"
+    wants = []
+    for quantity in use.produces:
+        scope = g4catalog.quantity(quantity)
+        if scope is not None and scope.scope == "global":
+            wants.append((quantity, None))
+        else:
+            wants.extend((quantity, name) for name in regions)
+
+    block = g4engine.EngineBlock(_ident(use.id), adapter, use.usage,
+                                 regions=regions, wants=wants,
+                                 every=int(use.params.get("every", 1)))
+    # Engines are handed the geometry as it stands at that moment, so a body
+    # that moves is in the right place for the transport too.
+    # The stand-in that lets this engine act between its own calls.
+    block.surrogate = g4engine.Surrogate(
+        block.name, produces=use.produces,
+        needs=adapter.needs(), regions=regions,
+        damping=float(use.params.get("damping", 1.0)))
+    block.geometry_at = coupled.geometry_at
+    block.snapshot_at = lambda t, u: [r for r in _live_snapshots(coupled, t, u, solver) if r.name in regions]
+    return block, None
+
+
+def _live_snapshots(coupled, t, u, solver=None):
+    """Describe current inventory and geometry without mutating the study."""
+    solver = solver or {}
+    atol = float(solver.get("atol", 1e-9))
+    tolerances = solver.get("atol_by_state", {}) or {}
+    volumes = {v["name"]: v for v in coupled.geometry_at(t).get("volumes", [])}
+    molecules = dict(getattr(coupled.spec, "molecules", {}))
+    for body in coupled.regions:
+        molecules.update({m.name: m for m in body.mixture.molecules()})
+    snapshots = []
+    state = coupled.last_state
+    for region in coupled.regions:
+        live = copy.copy(region)
+        live.volume = volumes.get(region.name, region.volume)
+        volume = live.volume_m3()
+        if not math.isfinite(volume) or volume <= 0:
+            raise SystemError(f"{region.name}: engine snapshot has invalid volume {volume}")
+        mixture = region.mixture
+        base = coupled.find("moles", region.name)
+        mass = region.mass_kg()
+        if base is not None and state is not None:
+            components = []
+            mass = 0.0
+            for index, name in enumerate(coupled.species):
+                amount = float(state[base + index])
+                key = f"{coupled.name}:{coupled._names[base + index]}"
+                tolerance = float(tolerances.get(key, atol))
+                if not math.isfinite(amount) or amount < -tolerance:
+                    raise SystemError(f"{region.name}: invalid inventory of {name}: {amount} mol")
+                if amount <= 0:
+                    continue        # only negative roundoff within absolute tolerance
+                molecule = molecules.get(name)
+                if molecule is None:
+                    try:
+                        molecule = g4molecule.lookup(name)
+                    except (ValueError, KeyError) as exc:
+                        raise SystemError(
+                            f"{region.name}: cannot describe evolved species {name!r} "
+                            "to an engine; define its molecular formula") from exc
+                    if molecule.name != name:
+                        molecule = copy.copy(molecule)
+                        molecule.name = name
+                components.append((molecule, amount))
+                mass += amount * molecule.molar_mass / 1000.0
+            if components:
+                mixture = g4molecule.Mixture(components, density=mass / volume / 1000.0)
+            else:
+                snapshot = g4engine.RegionSnapshot(
+                    region.name, volume_m3=volume, mass_kg=0.0, density=0.0,
+                    temperature=_live_temperature(coupled, u, region)
+                    if _live_temperature(coupled, u, region) is not None else region.temperature)
+                snapshots.append(snapshot)
+                continue
+        else:
+            mixture = copy.copy(mixture)
+            mixture.density = mass / volume / 1000.0
+        live.mixture = mixture
+        snapshot = g4engine.RegionSnapshot.from_region(
+            live, temperature=_live_temperature(coupled, u, region))
+        # This protocol retains its documented g/cm3 density convention.
+        snapshot.mass_kg = mass
+        snapshot.density = mass / volume / 1000.0
+        snapshots.append(snapshot)
+    return snapshots
+
+
+def _live_temperature(coupled, u, region):
+    """
+    The temperature to describe a body with when calling an engine.
+
+    Whatever the model has reached, if the model solves for it; the body's own
+    starting value if nothing does. Reading it off the input dictionary alone
+    returns None the moment the engine has no temperature port, and None turns
+    into the starting value further down - which is how a frozen snapshot ends
+    up looking like a live one.
+    """
+    port = g4domain.port_name("temperature", region.name)
+    if port in u:
+        return u[port]
+    slot = coupled.find("temperature", region.name)
+    if slot is not None and coupled.last_state is not None:
+        return coupled.last_state[slot]
+    return None
+
+
+def _adapter_for(use, spec, runtime_config):
+    """
+    Which adapter satisfies this engine.
+
+    Native bridges are selected by engine id. Explicit table, command and
+    analytic overrides remain available for existing studies.
+    """
+    params = dict(use.params)
+    if use.engine == "geant4":
+        adapter = g4engine.Geant4Adapter(_ident(use.id), params)
+        adapter.spec = spec
+        adapter.runtime_config = runtime_config or spec.config
+        return adapter, None
+    if params.get("path"):
+        return g4engine.TableAdapter(_ident(use.id), params,
+                                     produces=use.produces), None
+    if params.get("command"):
+        return g4engine.CommandAdapter(_ident(use.id), params,
+                                       produces=use.produces,
+                                       needs=params.get("needs", [])), None
+    if params.get("formulas"):
+        return g4engine.AnalyticAdapter(_ident(use.id), params,
+                                        produces=use.produces,
+                                        needs=params.get("needs", []),
+                                        formulas=params["formulas"]), None
+    if use.engine in ("cantera", "openmc", "fem", "cfd", "calculix", "openfoam"):
+        return g4engine.make_adapter(use.engine, _ident(use.id), params), None
+    entry = g4catalog.engine(use.engine)
+    label = entry.label if entry else use.engine
+    return None, (f"{label} has no adapter behind it. Give it a command to run "
+                  f"or a table to read, and it can take part.")
+
+
+def _wire(plan):
+    """One connection per coupling the resolver derived."""
+    model, coupled = plan.model, plan.coupled
+    inputs = set(coupled.input_names())
+
+    for coupling in plan.study.couplings:
+        if coupling.source in ("system",) or coupling.source.startswith("stated:"):
+            continue                    # a property, or already a constant
+        if coupling.source.startswith("load:"):
+            continue                    # handled by _applied_sources
+        if coupling.source in plan.stated:
+            # A number the user gave. _stated_sources has already connected it
+            # if there was one to connect; a value of zero is an answer, not a
+            # failure, and the note below says so.
+            continue
+        target_port = g4domain.port_name(coupling.quantity, coupling.where)
+        if coupling.target.startswith("domain:"):
+            if target_port not in inputs:
+                continue                # provided inside the coupled model
+            destination = ("model", target_port)
+        elif coupling.target in plan.engines:
+            destination = (plan.engines[coupling.target].name, target_port)
+        else:
+            continue
+
+        source = _source_of(plan, coupling)
+        if source is None:
+            plan.problems.append(
+                f"{coupling.quantity} in {coupling.where}: nothing here "
+                f"produces it, so {_short(coupling.target)} would read zero.")
+            continue
+        if model.connection_into(*destination) is not None:
+            continue                    # already fed; sources are summed upstream
+        try:
+            model.connect(source[0], source[1], destination[0], destination[1])
+        except SystemError as e:
+            plan.problems.append(str(e))
+
+
+def _wire_engine_inputs(plan):
+    """
+    Feed the engines what they said they need.
+
+    This is the half of the data flow the resolver cannot derive: it reasons
+    about what the *domains* require, and an engine's appetite is a property of
+    the adapter behind it. Without this an engine asks for a temperature every
+    step and is handed a zero, which looks exactly like a converged answer and
+    is not one.
+
+    The source may be the coupled model or another engine, and the code doing
+    the connecting cannot tell the difference - which is what makes one engine
+    feeding another an ordinary case rather than a special one.
+    """
+    model, coupled = plan.model, plan.coupled
+    outputs = {p.name for p in coupled.output_specs()}
+    for block in plan.engines.values():
+        for port in (p.name for p in block.input_specs()):
+            if model.connection_into(block.name, port) is not None:
+                continue
+            quantity, region = g4engine.split_port(port)
+            if port in outputs:
+                model.connect("model", port, block.name, port)
+                continue
+            other = _engine_producing(plan, port, exclude=block.name)
+            if other is not None:
+                model.connect(other, port, block.name, port)
+                continue
+            body = coupled.region(region)
+            if quantity == "temperature" and body is not None:
+                name = f"initial_temperature_{_ident(region)}"
+                if name not in model.blocks:
+                    model.add(g4blocks.Constant(name, {"value": body.temperature}))
+                model.connect(name, "out", block.name, port)
+                plan.constants[port] = body.temperature
+                continue
+            plan.problems.append(
+                f"{block.name} requires {quantity} in {region}, but no provider "
+                "is connected. Add a source or a simulation that produces it.")
+
+
+def _mark_deposited_heat(plan):
+    """A single engine may report the same deposition in both Gy/s and W."""
+    equivalent = {block.name for block in plan.engines.values()
+                  if block.adapter.p("heat_includes_dose", block.adapter.HEAT_INCLUDES_DOSE)}
+    for region in plan.coupled.regions:
+        heat = plan.model.connection_into("model", g4domain.port_name("heat_source", region.name))
+        dose = plan.model.connection_into("model", g4domain.port_name("dose_rate", region.name))
+        if heat is not None and dose is not None and heat.src == dose.src:
+            # Require an engine as source: two independent ordinary signals
+            # sharing a block need not describe the same physical deposition.
+            if (heat.src in equivalent and heat.scale == dose.scale == 1.0
+                    and heat.offset == dose.offset == 0.0):
+                plan.coupled.dose_in_heat_source.add(region.name)
+
+
+def _engine_producing(plan, port, exclude=None):
+    for name, block in plan.engines.items():
+        if block.name == exclude:
+            continue
+        if port in {p.name for p in block.output_specs()}:
+            return block.name
+    return None
+
+
+def _source_of(plan, coupling):
+    """Which block and port supply this quantity."""
+    port = g4domain.port_name(coupling.quantity, coupling.where)
+    if coupling.source.startswith("engine:"):
+        block = plan.engines.get(coupling.source)
+        if block is None:
+            return None
+        names = {p.name for p in block.output_specs()}
+        if port in names:
+            return (block.name, port)
+        if coupling.quantity in names:
+            return (block.name, coupling.quantity)
+        return None
+    if coupling.source.startswith("domain:"):
+        domain = next((d for d in plan.study.domains if d.id == coupling.source), None)
+        method = domain.spec() if domain else None
+        if method and method.engine:
+            use_id = f"engine:{method.engine}:{method.usage}"
+            block = plan.engines.get(use_id)
+            if block and port in {p.name for p in block.output_specs()}:
+                return block.name, port
+        names = {p.name for p in plan.coupled.output_specs()}
+        return ("model", port) if port in names else None
+    return None
+
+
+def _short(provider):
+    return g4study._short(provider)
+
+
+def _ident(name):
+    out = "".join(c if (c.isalnum() or c == "_") else "_" for c in str(name))
+    return out.strip("_") or "x"

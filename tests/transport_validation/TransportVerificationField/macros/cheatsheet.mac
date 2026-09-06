@@ -1,0 +1,51 @@
+# cheatsheet.mac - NOT meant to be run as-is.
+#
+# A reference of the Geant4 UI commands you'll actually reach for, so you
+# don't have to hunt through the manual. Copy lines you want into your own
+# macro, or paste them at the Idle> prompt in an interactive session.
+
+# ---------------- Running ----------------
+# /run/initialize            # required once before beamOn
+# /run/beamOn 100            # throw 100 events
+# /run/printProgress 10      # print a line every 10 events
+
+# ---------------- Changing the beam without recompiling ----------------
+# /gun/particle proton
+# /gun/energy 150 MeV
+# /gun/position 0 0 -20 cm
+# /gun/direction 0 0 1
+
+# ---------------- Verbosity (0 = quiet, higher = more detail) ----------
+# /run/verbose 1
+# /event/verbose 0
+# /tracking/verbose 1        # prints every step of every track: very noisy,
+#                            # but the fastest way to see what physics happens
+
+# ---------------- Physics cuts ----------------
+# /run/setCut 0.1 mm         # production threshold for secondaries
+# /process/list              # show all active physics processes
+# /process/inactivate msc    # switch a process off (e.g. multiple scattering)
+
+# ---------------- Visualization ----------------
+# /vis/viewer/set/style wireframe
+# /vis/viewer/set/style surface
+# /vis/viewer/zoomTo 2
+# /vis/viewer/set/viewpointThetaPhi 70 20
+# /vis/scene/endOfEventAction accumulate 100   # keep 100 events on screen
+# /vis/scene/endOfEventAction refresh          # one event at a time
+
+# ---------------- Scoring a mesh (energy deposit map) ------------------
+# /score/create/boxMesh myMesh
+# /score/mesh/boxSize 10 10 10 cm
+# /score/mesh/nBin 30 30 30
+# /score/quantity/energyDeposit eDep
+# /score/close
+# /run/beamOn 1000
+# /score/dumpQuantityToFile myMesh eDep edep.csv
+
+# ---------------- Notes on what macros CANNOT do -----------------------
+# Conditional logic ("stop as soon as a pi0 appears", "kill all neutrons",
+# "count how many gammas were made") is not expressible in the macro
+# language. That logic lives in C++ user actions. The project generator
+# writes a StackingAction for exactly this - configure it in the app's
+# "Run Control" tab and regenerate.

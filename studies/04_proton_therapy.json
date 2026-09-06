@@ -1,0 +1,277 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Proton therapy, 30 x 2 Gy",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How many tumour cells survive?",
+      "quantity": "survival_fraction",
+      "where": [
+        "Tumour"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "What is the chance of controlling it?",
+      "quantity": "tcp",
+      "where": [
+        "Tumour"
+      ],
+      "against": "tcp_target"
+    },
+    {
+      "id": "g3",
+      "ask": "What does the cord take?",
+      "quantity": "bed",
+      "where": [
+        "Cord"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [
+    {
+      "capability": "biological_response",
+      "method": "linear_quadratic",
+      "where": [
+        "Tumour"
+      ],
+      "params": {
+        "alpha": 0.35,
+        "beta": 0.035,
+        "repair_half_life": 1800.0,
+        "clonogens": 10000000.0
+      },
+      "why": "the goal is a biological endpoint, not a dose",
+      "pinned": false
+    },
+    {
+      "capability": "biological_response",
+      "method": "linear_quadratic",
+      "where": [
+        "Cord"
+      ],
+      "params": {
+        "alpha": 0.1,
+        "beta": 0.05,
+        "repair_half_life": 5400.0,
+        "clonogens": 10000000.0,
+        "ntcp_d50": 100.0,
+        "ntcp_gamma": 3.0
+      },
+      "why": "the constraint is on the normal tissue",
+      "pinned": false
+    },
+    {
+      "capability": "dose_schedule",
+      "method": "profile",
+      "where": [
+        "Tumour"
+      ],
+      "params": {
+        "shape": "train",
+        "value": 0.016666666666666666,
+        "width": 120.0,
+        "period": 86400.0,
+        "start": 0.0
+      },
+      "why": "a treatment is a schedule, not a steady field",
+      "pinned": false
+    },
+    {
+      "capability": "dose_schedule",
+      "method": "profile",
+      "where": [
+        "Cord"
+      ],
+      "params": {
+        "shape": "train",
+        "value": 0.005833333333333333,
+        "width": 120.0,
+        "period": 86400.0,
+        "start": 0.0
+      },
+      "why": "the beam does not stop at the target",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 2505780.0,
+    "dt": 30.0,
+    "output_every": 60.0,
+    "phases": []
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 40.0,
+        "half_y": 40.0,
+        "half_z": 40.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Tumour",
+          "shape": "box",
+          "params": {
+            "half_x": 3.0,
+            "half_y": 3.0,
+            "half_z": 3.0
+          },
+          "unit": "cm",
+          "material": "G4_WATER",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.3 0.3 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Cord",
+          "shape": "box",
+          "params": {
+            "half_x": 3.0,
+            "half_y": 0.8,
+            "half_z": 0.8
+          },
+          "unit": "cm",
+          "material": "G4_WATER",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 6.0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.9 0.9 0.5 0.7",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Tumour": {
+        "name": "Tumour",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              1.0
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 310.15,
+        "fixed_temperature": true,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Cord": {
+        "name": "Cord",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              1.0
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 310.15,
+        "fixed_temperature": true,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

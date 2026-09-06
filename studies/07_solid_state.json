@@ -1,0 +1,349 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Solid-state cell at 20 A/m2",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How fast does lithium plate onto the anode?",
+      "quantity": "wall_loss",
+      "where": [
+        "Anode"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "What stress does that put into the electrolyte?",
+      "quantity": "stress_vm",
+      "where": [
+        "Electrolyte"
+      ]
+    },
+    {
+      "id": "g3",
+      "ask": "Does the electrolyte crack?",
+      "quantity": "toughness_margin",
+      "where": [
+        "Electrolyte"
+      ],
+      "against": "crack_unstable"
+    }
+  ],
+  "have": [],
+  "loads": [
+    {
+      "load": "applied_stress",
+      "where": [
+        "Electrolyte"
+      ],
+      "value": 5000000.0,
+      "note": ""
+    },
+    {
+      "load": "current",
+      "where": [
+        "Anode"
+      ],
+      "value": 0.032,
+      "note": ""
+    }
+  ],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "plating is not isothermal",
+      "pinned": false
+    },
+    {
+      "capability": "corrosion",
+      "method": "electrochemical",
+      "where": [
+        "Anode"
+      ],
+      "params": {
+        "plating": true,
+        "oxidant": "Lithium",
+        "oxidant_body": "Electrolyte",
+        "i0": 0.01,
+        "overpotential": 0.08,
+        "tafel_slope": 0.1,
+        "Q": 35000.0,
+        "n": 1.0,
+        "n_metal": 1.0,
+        "molar_mass": 0.00694,
+        "D": 1e-13,
+        "boundary_layer": 2e-06,
+        "area": 0.0016
+      },
+      "why": "deposition is dissolution with the sign reversed",
+      "pinned": false
+    },
+    {
+      "capability": "thermal_stress",
+      "method": "constrained_1d",
+      "where": [
+        "Electrolyte"
+      ],
+      "params": {
+        "stress_free_temperature": 298.15,
+        "constraint": 1.0,
+        "biaxial": true,
+        "section_area": 0.0016
+      },
+      "why": "the deposit pushes into a ceramic that will not move",
+      "pinned": false
+    },
+    {
+      "capability": "crack_growth",
+      "method": "paris",
+      "where": [
+        "Electrolyte"
+      ],
+      "params": {
+        "a0": 2e-06,
+        "Y": 1.12,
+        "C": 1e-11,
+        "m": 8.0,
+        "dK_threshold": 100000.0,
+        "cycles_per_second": 0.0002777777777777778,
+        "fracture_toughness": 1000000.0,
+        "max_length": 5e-05
+      },
+      "why": "a ceramic fails from a flaw, not by yielding",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 720000.0,
+    "dt": 600.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 10.0,
+        "half_y": 10.0,
+        "half_z": 10.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Anode",
+          "shape": "box",
+          "params": {
+            "half_x": 2.0,
+            "half_y": 2.0,
+            "half_z": 0.002
+          },
+          "unit": "cm",
+          "material": "G4_Li",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -0.052
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.8 0.9 0.8",
+          "sensitive": false
+        },
+        {
+          "name": "Electrolyte",
+          "shape": "box",
+          "params": {
+            "half_x": 2.0,
+            "half_y": 2.0,
+            "half_z": 0.005
+          },
+          "unit": "cm",
+          "material": "G4_CERIC_SULFATE",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -0.045
+          },
+          "pos_unit": "cm",
+          "color": "0.6 0.7 0.8 0.5",
+          "sensitive": false
+        },
+        {
+          "name": "Cathode",
+          "shape": "box",
+          "params": {
+            "half_x": 2.0,
+            "half_y": 2.0,
+            "half_z": 0.005
+          },
+          "unit": "cm",
+          "material": "G4_LITHIUM_OXIDE",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -0.035
+          },
+          "pos_unit": "cm",
+          "color": "0.4 0.3 0.5 0.8",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Anode": {
+        "name": "Anode",
+        "mixture": {
+          "components": [
+            [
+              "Copper",
+              1.0
+            ]
+          ],
+          "density": 8.96,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 298.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Electrolyte": {
+        "name": "Electrolyte",
+        "mixture": {
+          "components": [
+            [
+              "Zirconia",
+              0.92
+            ],
+            [
+              "Lithium",
+              0.08
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 298.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Cathode": {
+        "name": "Cathode",
+        "mixture": {
+          "components": [
+            [
+              "Lithium",
+              0.1
+            ],
+            [
+              "Alumina",
+              0.9
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 298.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

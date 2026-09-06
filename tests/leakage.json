@@ -1,0 +1,9 @@
+{
+  "protocol": "g4exchange/1",
+  "note": "from a criticality run",
+  "values": {
+    "k_eff": {
+      "*": 1.02
+    }
+  }
+}

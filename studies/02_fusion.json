@@ -1,0 +1,409 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Fusion divertor and breeding blanket",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How hot does the armour front face get?",
+      "quantity": "temperature",
+      "where": [
+        "Armour"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "How much displacement damage in a month?",
+      "quantity": "dpa",
+      "where": [
+        "Armour"
+      ]
+    },
+    {
+      "id": "g3",
+      "ask": "Does the helium raise a pressure that matters?",
+      "quantity": "gas_pressure",
+      "where": [
+        "Armour"
+      ]
+    },
+    {
+      "id": "g4",
+      "ask": "How much tritium escapes the breeder?",
+      "quantity": "release_fraction",
+      "where": [
+        "Breeder"
+      ]
+    },
+    {
+      "id": "g5",
+      "ask": "Is the armour still inside its stress allowable?",
+      "quantity": "stress_vm",
+      "where": [
+        "Armour"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [
+    {
+      "load": "heat_load",
+      "where": [
+        "Armour"
+      ],
+      "value": 3600000.0,
+      "note": ""
+    },
+    {
+      "load": "niel_rate",
+      "where": [
+        "Armour"
+      ],
+      "value": 20.0,
+      "note": ""
+    },
+    {
+      "load": "niel_rate",
+      "where": [
+        "Breeder"
+      ],
+      "value": 3.0,
+      "note": ""
+    },
+    {
+      "load": "neutron_flux",
+      "where": [
+        "Armour"
+      ],
+      "value": 100000000000000.0,
+      "note": ""
+    }
+  ],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "the heat has to get out through the stack",
+      "pinned": false
+    },
+    {
+      "capability": "convection",
+      "method": "correlation",
+      "where": [
+        "Heatsink"
+      ],
+      "params": {
+        "T_in": 400.0,
+        "cp": 4182.0,
+        "h": 40000.0,
+        "area": 0.36
+      },
+      "why": "water cooling behind the copper",
+      "pinned": false
+    },
+    {
+      "capability": "lattice_damage",
+      "method": "niel_dpa",
+      "where": [
+        "Armour",
+        "Breeder"
+      ],
+      "params": {},
+      "why": "14 MeV neutrons displace atoms",
+      "pinned": false
+    },
+    {
+      "capability": "defect_kinetics",
+      "method": "rate_theory",
+      "where": [
+        "Armour"
+      ],
+      "params": {},
+      "why": "what the displacements leave behind",
+      "pinned": false
+    },
+    {
+      "capability": "embrittlement",
+      "method": "hardening",
+      "where": [
+        "Armour"
+      ],
+      "params": {},
+      "why": "swelling and hardening follow the defects",
+      "pinned": false
+    },
+    {
+      "capability": "gas_release",
+      "method": "booth",
+      "where": [
+        "Armour"
+      ],
+      "params": {
+        "appm_per_dpa": 12.0,
+        "D0": 1e-09,
+        "Q": 250000.0,
+        "grain_radius": 2e-06,
+        "free_volume": 1e-06
+      },
+      "why": "helium made in the metal has to go somewhere",
+      "pinned": false
+    },
+    {
+      "capability": "gas_release",
+      "method": "booth",
+      "where": [
+        "Breeder"
+      ],
+      "params": {
+        "production_rate": 4e-05,
+        "D0": 1e-07,
+        "Q": 110000.0,
+        "grain_radius": 1e-05,
+        "free_volume": 0.001
+      },
+      "why": "the tritium is the product, and it has to come out",
+      "pinned": false
+    },
+    {
+      "capability": "thermal_stress",
+      "method": "constrained_1d",
+      "where": [
+        "Armour"
+      ],
+      "params": {
+        "stress_free_temperature": 300.0,
+        "constraint": 0.55
+      },
+      "why": "the armour is brazed to a heatsink that will not move",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 2592000.0,
+    "dt": 3600.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 120.0,
+        "half_y": 120.0,
+        "half_z": 120.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Armour",
+          "shape": "box",
+          "params": {
+            "half_x": 30.0,
+            "half_y": 0.5,
+            "half_z": 30.0
+          },
+          "unit": "cm",
+          "material": "G4_W",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.5 0.5 0.55 0.9",
+          "sensitive": false
+        },
+        {
+          "name": "Heatsink",
+          "shape": "box",
+          "params": {
+            "half_x": 30.0,
+            "half_y": 1.0,
+            "half_z": 30.0
+          },
+          "unit": "cm",
+          "material": "G4_Cu",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 1.5,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.45 0.2 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Breeder",
+          "shape": "box",
+          "params": {
+            "half_x": 30.0,
+            "half_y": 20.0,
+            "half_z": 30.0
+          },
+          "unit": "cm",
+          "material": "G4_Li",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 22.5,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "color": "0.4 0.7 0.4 0.5",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Armour": {
+        "name": "Armour",
+        "mixture": {
+          "components": [
+            [
+              "Tungsten",
+              1.0
+            ]
+          ],
+          "density": 19.25,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 800.0,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": true,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": true,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Heatsink": {
+        "name": "Heatsink",
+        "mixture": {
+          "components": [
+            [
+              "Copper",
+              1.0
+            ]
+          ],
+          "density": 8.96,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 500.0,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Breeder": {
+        "name": "Breeder",
+        "mixture": {
+          "components": [
+            [
+              "Lithium fluoride (Li-7)",
+              0.6666666666666666
+            ],
+            [
+              "Beryllium fluoride",
+              0.3333333333333333
+            ]
+          ],
+          "density": 1.94,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 800.0,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": true,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

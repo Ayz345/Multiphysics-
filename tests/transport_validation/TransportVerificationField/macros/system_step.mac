@@ -1,0 +1,6 @@
+# Written by the system model, once per macro step.
+/run/initialize
+/gun/particle e-
+/gun/energy 1 MeV
+/run/printProgress 0
+/run/beamOn 1000

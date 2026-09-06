@@ -1,0 +1,2 @@
+# Python model/file API only. This does not install the C++ transport executable or nuclear data.
+https://github.com/openmc-dev/openmc/archive/refs/tags/v0.16.0.zip

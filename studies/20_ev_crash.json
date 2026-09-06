@@ -1,0 +1,408 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Electric vehicle, crash to fire",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "Does the crushed module run away?",
+      "quantity": "temperature",
+      "where": [
+        "ModuleA"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "Does it reach the next module?",
+      "quantity": "temperature",
+      "where": [
+        "ModuleB"
+      ]
+    },
+    {
+      "id": "g3",
+      "ask": "And how hot does the cabin get?",
+      "quantity": "temperature",
+      "where": [
+        "Cabin"
+      ],
+      "against": "melt_generic"
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "the whole event is a heat balance",
+      "pinned": false
+    },
+    {
+      "capability": "combustion",
+      "method": "global_rate",
+      "where": [
+        "ModuleA",
+        "ModuleB"
+      ],
+      "params": {
+        "fuel": "Ethanol",
+        "product": "Gas",
+        "A": 2500000000000.0,
+        "Ea": 125000.0,
+        "order_fuel": 1.0,
+        "heat_of_reaction": 180000.0,
+        "product_per_fuel": 2.0
+      },
+      "why": "electrolyte decomposition is what a runaway is",
+      "pinned": false
+    },
+    {
+      "capability": "radiative_exchange",
+      "method": "gray_ambient",
+      "where": [
+        "ModuleA",
+        "ModuleB"
+      ],
+      "params": {
+        "ambient_temperature": 293.15,
+        "mode": "convection",
+        "area": 0.3,
+        "h": 25.0
+      },
+      "why": "the pack loses heat to whatever is left of the car",
+      "pinned": false
+    },
+    {
+      "capability": "trips",
+      "method": "threshold",
+      "where": [
+        "ModuleA"
+      ],
+      "params": {
+        "watch": "temperature",
+        "limit": 353.15
+      },
+      "why": "the battery management system has to notice",
+      "pinned": false
+    },
+    {
+      "capability": "heat_load",
+      "method": "profile",
+      "where": [
+        "ModuleA"
+      ],
+      "params": {
+        "shape": "pulse",
+        "value": 11666.666666666666,
+        "start": 10.0,
+        "width": 60.0,
+        "baseline": 0.0
+      },
+      "why": "a crash is an impulse, and what follows is the question",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 3600.0,
+    "dt": 2.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 80.0,
+        "half_y": 80.0,
+        "half_z": 80.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "ModuleA",
+          "shape": "box",
+          "params": {
+            "half_x": 6.0,
+            "half_y": 10.0,
+            "half_z": 4.0
+          },
+          "unit": "cm",
+          "material": "G4_LITHIUM_OXIDE",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -8.3
+          },
+          "pos_unit": "cm",
+          "color": "0.3 0.5 0.8 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Firewall",
+          "shape": "box",
+          "params": {
+            "half_x": 6.0,
+            "half_y": 10.0,
+            "half_z": 0.15000000000000002
+          },
+          "unit": "cm",
+          "material": "G4_TEFLON",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -4.15
+          },
+          "pos_unit": "cm",
+          "color": "0.9 0.9 0.85 0.6",
+          "sensitive": false
+        },
+        {
+          "name": "ModuleB",
+          "shape": "box",
+          "params": {
+            "half_x": 6.0,
+            "half_y": 10.0,
+            "half_z": 4.0
+          },
+          "unit": "cm",
+          "material": "G4_LITHIUM_OXIDE",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.4 0.4 0.7 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Cabin",
+          "shape": "box",
+          "params": {
+            "half_x": 6.0,
+            "half_y": 10.0,
+            "half_z": 6.0
+          },
+          "unit": "cm",
+          "material": "G4_AIR",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 10.0
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.9 1.0 0.2",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "ModuleA": {
+        "name": "ModuleA",
+        "mixture": {
+          "components": [
+            [
+              "Ethanol",
+              0.18892185954500493
+            ],
+            [
+              "Graphite",
+              0.2967359050445104
+            ],
+            [
+              "Copper",
+              0.2176063303659743
+            ],
+            [
+              "Alumina",
+              0.2967359050445104
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 293.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Firewall": {
+        "name": "Firewall",
+        "mixture": {
+          "components": [
+            [
+              "PTFE",
+              1.0
+            ]
+          ],
+          "density": 2.2,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 293.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "ModuleB": {
+        "name": "ModuleB",
+        "mixture": {
+          "components": [
+            [
+              "Ethanol",
+              0.18892185954500493
+            ],
+            [
+              "Graphite",
+              0.2967359050445104
+            ],
+            [
+              "Copper",
+              0.2176063303659743
+            ],
+            [
+              "Alumina",
+              0.2967359050445104
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 293.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Cabin": {
+        "name": "Cabin",
+        "mixture": {
+          "components": [
+            [
+              "Nitrogen",
+              0.7805794806362772
+            ],
+            [
+              "Dissolved oxygen",
+              0.20999572524468058
+            ],
+            [
+              "Argon",
+              0.009424794119042205
+            ]
+          ],
+          "density": 0.001205,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 293.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [
+      "Gas"
+    ],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

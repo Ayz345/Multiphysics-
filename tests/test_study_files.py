@@ -1,0 +1,174 @@
+"""Every study file, opened the way the app opens them.
+
+Writing a file is not the same as being able to open it, and a study that
+opens is not the same as one that runs. These load each file from disk exactly
+as `Open study` does, check that everything the scenario set survived the round
+trip, compile it, and run enough of it to see a number move.
+
+What this is really guarding is the join between two formats. A study names
+bodies and a model holds them; if either half loses something in the writing -
+a mixture, a motion, a constant on a method - the file still opens and the
+answer is quietly different. So what is compared is the object that went in
+against the object that came out.
+"""
+
+import glob
+import os
+
+import g4compile
+import g4regions
+import g4study
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+STUDIES = os.path.join(ROOT, "studies")
+
+CHECKS = []
+
+
+def check(claim, ok, detail=""):
+    CHECKS.append((claim, bool(ok), detail))
+    return ok
+
+
+def plain(value):
+    """
+    A value with its container type forgotten.
+
+    JSON has lists and no tuples, so a schedule written as a list of `(t,
+    value)` pairs comes back as a list of two-element lists. The numbers are
+    identical and everything downstream unpacks either - so comparing the
+    container would be comparing the storage format rather than the study.
+    """
+    if isinstance(value, (list, tuple)):
+        return [plain(item) for item in value]
+    if isinstance(value, dict):
+        return {key: plain(item) for key, item in value.items()}
+    return value
+
+
+def describe_domains(study):
+    return {(d.capability, d.method): plain(d.params) for d in study.domains}
+
+
+def describe_spec(spec):
+    """Everything about a model that a round trip could quietly lose."""
+    out = {"reactions": (spec.reactions or "").strip(),
+           "transients": sorted(spec.transients or []),
+           "g_values": dict(spec.g_values or {}),
+           "diffusivity": dict(spec.diffusivity or {}),
+           "regions": {}}
+    for region in spec.region_list():
+        if not region.mixture:
+            continue
+        out["regions"][region.name] = {
+            "temperature": round(region.temperature, 6),
+            "fixed": region.fixed_temperature,
+            "chemistry": region.chemistry,
+            "damage": region.damage,
+            "components": sorted(
+                (getattr(m, "name", m), round(float(a), 9))
+                for m, a in region.mixture.components),
+            "motions": [(m.target, m.expression) for m in region.motions],
+        }
+    return out
+
+
+files = sorted(glob.glob(os.path.join(STUDIES, "*.json")))
+check("the study files are there", len(files) == 26,
+      "%d files in studies/" % len(files))
+
+rebuilt = 0
+for path in files:
+    name = os.path.basename(path)
+
+    # -- open it the way the app does -------------------------------------
+    try:
+        study = g4study.Study.load(path)
+        spec = study.spec()
+    except Exception as problem:
+        check("%s opens" % name, False,
+              "%s: %s" % (type(problem).__name__, problem))
+        continue
+
+    if not check("%s carries its own system" % name, spec is not None):
+        continue
+
+    # -- and everything the scenario set is still there -------------------
+    import importlib
+    import sys
+    if os.path.join(ROOT, "scenarios") not in sys.path:
+        sys.path.insert(0, os.path.join(ROOT, "scenarios"))
+    number = int(name.split("_", 1)[0])
+    module = next(m for m in importlib.import_module("export_studies").SYSTEMS
+                  if m[0] == number)
+    # Some scenarios hand back a third thing they worked out on the way -
+    # a metal temperature, a litre count - which is theirs, not the study's.
+    source = importlib.import_module(module[1])
+    # A scenario that poses several kinds of question builds its files through
+    # `for_export`, and comparing against plain `build` would be comparing the
+    # file against something that was never written.
+    maker = getattr(source, "for_export", None) or source.build
+    made = maker(*module[2])
+    original, original_spec = made[0], made[1]
+
+    same_domains = describe_domains(study) == describe_domains(original)
+    same_model = describe_spec(spec) == describe_spec(original_spec)
+    check("%s keeps its methods and every constant on them" % name,
+          same_domains,
+          "" if same_domains else "domains differ after the round trip")
+    check("%s keeps its matter, reactions and motions" % name, same_model,
+          "" if same_model else "the model differs after the round trip")
+
+    same_goals = ([(g.quantity, tuple(g.where), g.against) for g in study.goals]
+                  == [(g.quantity, tuple(g.where), g.against)
+                      for g in original.goals])
+    same_loads = ([(l.load, tuple(l.where), l.amount()) for l in study.loads]
+                  == [(l.load, tuple(l.where), l.amount())
+                      for l in original.loads])
+    check("%s keeps its goals and loads" % name, same_goals and same_loads)
+
+    # -- and it compiles and runs -----------------------------------------
+    # Shortened: what is being checked is that the file is runnable, not the
+    # physics - the scenarios do that, over their own full clocks.
+    span = float(study.schedule.get("t_end", 3600.0))
+    study.schedule["t_end"] = min(span, 20.0 * float(study.schedule.get("dt", 60.0)))
+    try:
+        plan = g4compile.compile_study(study, spec)
+    except Exception as problem:
+        check("%s compiles" % name, False,
+              "%s: %s" % (type(problem).__name__, problem))
+        continue
+    if not check("%s compiles" % name, plan.ready(),
+                 "; ".join(plan.problems[:2])):
+        continue
+
+    try:
+        result = plan.run()
+    except Exception as problem:
+        check("%s runs" % name, False,
+              "%s: %s" % (type(problem).__name__, problem))
+        continue
+
+    moving = 0
+    for signal in result.data:
+        series = result.series(signal)
+        if series and max(series) - min(series) > 0:
+            moving += 1
+    check("%s runs and something moves" % name, moving > 0,
+          "%d of %d signals move" % (moving, len(result.data)))
+    rebuilt += 1
+
+
+print("every study file, opened the way the app opens them")
+print()
+bad = 0
+for claim, ok, detail in CHECKS:
+    if not ok:
+        bad += 1
+        print("   BAD  %-56s %s" % (claim, detail))
+passed = len(CHECKS) - bad
+print("   %d checks, %d files opened, compiled and ran" % (passed, rebuilt))
+print()
+print("ALL OPEN AND RUN" if not bad else "%d did not" % bad)
+raise SystemExit(1 if bad else 0)

@@ -1,0 +1,431 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Cardiac conduction, 2 uM blocker",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "Does the wave reach the far end?",
+      "quantity": "membrane_potential",
+      "where": [
+        "Cell6"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "How much of the channel is blocked?",
+      "quantity": "block_fraction",
+      "where": [
+        "Cell1"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [
+    {
+      "capability": "electrophysiology",
+      "method": "mitchell_schaeffer",
+      "where": [],
+      "params": {
+        "tau_in": 0.003,
+        "tau_out": 0.1,
+        "tau_open": 0.13,
+        "tau_close": 0.15,
+        "u_gate": 0.13,
+        "gate_width": 0.01,
+        "gap_conductance": 60.0,
+        "drug": "Ethanol",
+        "Kd": 2e-06,
+        "block_effect": 3.0,
+        "pace": "Cell1",
+        "period": 1.0,
+        "stimulus_width": 0.004,
+        "stimulus": 0.6,
+        "first_beat": 0.02,
+        "beats": 1.0,
+        "reference_velocity": 0.5
+      },
+      "why": "the question is whether a wave propagates",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 1.2,
+    "dt": 0.002,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-06
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 20.0,
+        "half_y": 20.0,
+        "half_z": 20.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Cell1",
+          "shape": "box",
+          "params": {
+            "half_x": 1.0,
+            "half_y": 1.0,
+            "half_z": 0.5
+          },
+          "unit": "cm",
+          "material": "G4_MUSCLE_SKELETAL_ICRP",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -2.5
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.3 0.3 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Cell2",
+          "shape": "box",
+          "params": {
+            "half_x": 1.0,
+            "half_y": 1.0,
+            "half_z": 0.5
+          },
+          "unit": "cm",
+          "material": "G4_MUSCLE_SKELETAL_ICRP",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -1.5
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.3 0.3 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Cell3",
+          "shape": "box",
+          "params": {
+            "half_x": 1.0,
+            "half_y": 1.0,
+            "half_z": 0.5
+          },
+          "unit": "cm",
+          "material": "G4_MUSCLE_SKELETAL_ICRP",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -0.5
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.3 0.3 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Cell4",
+          "shape": "box",
+          "params": {
+            "half_x": 1.0,
+            "half_y": 1.0,
+            "half_z": 0.5
+          },
+          "unit": "cm",
+          "material": "G4_MUSCLE_SKELETAL_ICRP",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 0.5
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.3 0.3 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Cell5",
+          "shape": "box",
+          "params": {
+            "half_x": 1.0,
+            "half_y": 1.0,
+            "half_z": 0.5
+          },
+          "unit": "cm",
+          "material": "G4_MUSCLE_SKELETAL_ICRP",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 1.5
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.3 0.3 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Cell6",
+          "shape": "box",
+          "params": {
+            "half_x": 1.0,
+            "half_y": 1.0,
+            "half_z": 0.5
+          },
+          "unit": "cm",
+          "material": "G4_MUSCLE_SKELETAL_ICRP",
+          "mother": "World",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 2.5
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.3 0.3 0.7",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Cell1": {
+        "name": "Cell1",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              0.9999999639639654
+            ],
+            [
+              "Ethanol",
+              3.6036034737440195e-08
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 310.15,
+        "fixed_temperature": true,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Cell2": {
+        "name": "Cell2",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              0.9999999639639654
+            ],
+            [
+              "Ethanol",
+              3.6036034737440195e-08
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 310.15,
+        "fixed_temperature": true,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Cell3": {
+        "name": "Cell3",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              0.9999999639639654
+            ],
+            [
+              "Ethanol",
+              3.6036034737440195e-08
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 310.15,
+        "fixed_temperature": true,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Cell4": {
+        "name": "Cell4",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              0.9999999639639654
+            ],
+            [
+              "Ethanol",
+              3.6036034737440195e-08
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 310.15,
+        "fixed_temperature": true,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Cell5": {
+        "name": "Cell5",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              0.9999999639639654
+            ],
+            [
+              "Ethanol",
+              3.6036034737440195e-08
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 310.15,
+        "fixed_temperature": true,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Cell6": {
+        "name": "Cell6",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              0.9999999639639654
+            ],
+            [
+              "Ethanol",
+              3.6036034737440195e-08
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 310.15,
+        "fixed_temperature": true,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

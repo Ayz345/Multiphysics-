@@ -1,0 +1,319 @@
+"""What a person can actually set, as opposed to what a script can.
+
+The physics being reachable from Python is not the same as it being reachable
+from the app, and for a while it was not: 39 of the buildable methods declared
+no parameters, so the interview could pick creep and could not say which alloy,
+and the method dialog then *discarded* any constant it did not recognise - so a
+study written in Python lost its physics by being opened.
+
+These checks stand between those two things. They drive the real widgets with
+no window on screen, so what is checked is the same code a person clicks.
+"""
+
+import os
+import tempfile
+import tkinter as tk
+import types
+
+import theme
+import g4catalog
+import g4gen
+import g4interview
+import g4molecule
+import g4physics
+import g4regions
+import g4spatialpage
+import g4study
+import g4compile
+
+CHECKS = []
+
+
+def check(claim, ok, detail=""):
+    CHECKS.append((claim, bool(ok), detail))
+    return ok
+
+
+def water_model(name="Core"):
+    cfg = g4gen.default_config()
+    cfg["volumes"] = [{"name": name, "shape": "box",
+                       "params": {"half_x": 5.0, "half_y": 5.0, "half_z": 5.0},
+                       "unit": "cm", "material": "G4_WATER", "mother": "World",
+                       "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "cm",
+                       "color": "0.2 0.5 1 0.5", "sensitive": True}]
+    spec = g4regions.SystemSpec.from_config(cfg)
+    spec.regions[name].mixture = g4molecule.material("Light water").mixture()
+    return spec
+
+
+root = tk.Tk()
+root.withdraw()
+root.fonts = theme.apply(root)
+
+
+# ---------------------------------------------------------------------------
+# 1. Every buildable method offers its constants, and they survive the widget.
+# ---------------------------------------------------------------------------
+bare, broken = [], []
+for cap in g4catalog.CAPABILITIES:
+    for method in cap.methods:
+        if not method.ready():
+            continue
+        domain = g4study.Domain(capability=cap.id, method=method.id)
+        dialog = g4interview.MethodDialog(root, domain)
+        dialog.withdraw()
+        editor = dialog.editor
+        values = editor.values() if editor else {}
+        if editor and values is None:
+            broken.append("%s.%s: %s" % (cap.id, method.id, editor.error))
+        for spec in method.params:
+            if spec.name not in (values or {}):
+                broken.append("%s.%s: %s has no field"
+                              % (cap.id, method.id, spec.name))
+        if not method.params and method.backend not in g4catalog.STATED_BACKENDS:
+            bare.append("%s.%s" % (cap.id, method.id))
+        dialog.destroy()
+
+check("every buildable method's settings render and coerce", not broken,
+      "; ".join(broken[:3]) or "checked every one")
+# The ones with nothing to set are the ones that genuinely have nothing: a
+# lumped heat balance, a motion whose formula lives on the body, and the three
+# that read the reaction set instead - which has its own editor.
+check("the only methods with no settings are the ones that need none",
+      set(bare) <= {"heat.lumped", "chemistry.kinetics", "radiolysis.g_values",
+                    "species_transport.interface", "motion.scheduled",
+                    "motion.feedback"},
+      ", ".join(sorted(bare)))
+
+
+# ---------------------------------------------------------------------------
+# 2. A constant set in the dialog reaches the study, and one it never heard of
+#    is not thrown away.
+# ---------------------------------------------------------------------------
+domain = g4study.Domain(capability="creep", method="larson_miller",
+                        params={"lmp_a": 29100.0, "hand_written": 7.0})
+dialog = g4interview.MethodDialog(root, domain)
+dialog.withdraw()
+shown = dialog.editor.values()
+check("a value already on the study is what the field shows",
+      abs(shown.get("lmp_a", 0) - 29100.0) < 1e-6,
+      "lmp_a came back as %s" % shown.get("lmp_a"))
+
+dialog.editor.widgets["lmp_b"][1].set("4321")
+dialog._save()
+merged = dict(domain.params)
+merged.update(dialog.params)
+check("a value typed into the field reaches the study",
+      abs(merged.get("lmp_b", 0) - 4321.0) < 1e-6,
+      "lmp_b came back as %s" % merged.get("lmp_b"))
+check("and a constant the catalog never declared is kept",
+      merged.get("hand_written") == 7.0,
+      "hand_written came back as %s" % merged.get("hand_written"))
+
+# A field that will not parse must refuse the whole set rather than silently
+# reverting one constant to its default.
+domain = g4study.Domain(capability="creep", method="larson_miller")
+dialog = g4interview.MethodDialog(root, domain)
+dialog.withdraw()
+dialog.editor.widgets["lmp_a"][1].set("not a number")
+dialog._save()
+check("a field that will not parse refuses the whole set",
+      dialog.result is None and dialog.complaint.cget("text"),
+      dialog.complaint.cget("text")[:60])
+dialog.destroy()
+
+
+# ---------------------------------------------------------------------------
+# 3. The reaction set, transients and yields round-trip through their editor.
+# ---------------------------------------------------------------------------
+spec = water_model()
+spec.transients = ["OH", "H2O2"]
+spec.g_values = {"OH": 2.7}
+spec.reactions = "OH + OH -> H2O2 ; k=5.5e9"
+
+dialog = g4spatialpage.ReactionDialog(root, spec)
+dialog.withdraw()
+settings = dialog._check(quiet=True)
+check("a reaction set survives being opened", settings is not None
+      and settings["transients"] == ["OH", "H2O2"]
+      and settings["g_values"] == {"OH": 2.7},
+      "" if settings else dialog.complaint.cget("text"))
+
+dialog.reactions.delete("1.0", "end")
+dialog.reactions.insert("1.0", "OH + Nonsense -> H2O2 ; k=1e9")
+check("a reaction naming a species nothing carries is refused here, not at "
+      "the run", dialog._check(quiet=True) is None
+      and "Nonsense" in dialog.complaint.cget("text"),
+      dialog.complaint.cget("text")[:60])
+dialog.destroy()
+
+
+# ---------------------------------------------------------------------------
+# 4. The whole way through: resolve a goal, set the constants the way the
+#    dialog does, compile, and run.
+# ---------------------------------------------------------------------------
+spec = water_model("Vessel")
+spec.regions["Vessel"].mixture = g4molecule.material("316 stainless steel").mixture()
+spec.regions["Vessel"].temperature = 850.0
+
+study = g4study.Study("Assembled the way the app assembles one")
+study.schedule.update({"t_end": 3600.0, "dt": 60.0, "integrator": "ros2"})
+study.goals.append(g4study.Goal(
+    ask="How much creep life does it spend?", quantity="creep_life_fraction",
+    where=["Vessel"], against="creep_spent", id="g1"))
+study.resolve(g4catalog.SystemView(spec))
+picked = {"%s.%s" % (d.capability, d.method) for d in study.domains}
+check("a goal on creep life resolves to something that can compute it",
+      any(p.startswith("creep.") for p in picked), ", ".join(sorted(picked)))
+
+# Set every chosen method's constants through its own dialog, which is what a
+# person does on the review screen.
+for entry in study.domains:
+    method = entry.spec()
+    if method is None or not method.params:
+        continue
+    dialog = g4interview.MethodDialog(root, entry)
+    dialog.withdraw()
+    if "stress_free_temperature" in dialog.editor.widgets:
+        dialog.editor.widgets["stress_free_temperature"][1].set("850")
+    if "lmp_a" in dialog.editor.widgets:
+        dialog.editor.widgets["lmp_a"][1].set("29100")
+    dialog._save()
+    entry.params.update(dialog.params)
+    dialog.destroy()
+
+study.loads.append(g4study.Applied(load="applied_stress", value=6.0e7,
+                                   where=["Vessel"]))
+study.loads.append(g4study.Applied(load="heat_load", value=400.0,
+                                   where=["Vessel"]))
+plan = g4compile.compile_study(study, spec)
+check("and it compiles", plan.ready(), "; ".join(plan.problems[:2]) or "")
+
+if plan.ready():
+    result = plan.run()
+    life = result.final("model.creep_life_fraction@Vessel")
+    stress = result.final("model.stress_vm@Vessel")
+    check("and runs, spending creep life", life is not None and life > 0,
+          "life fraction %.3e" % (life or 0))
+    check("under a stress the constants it was given produced",
+          stress is not None and stress > 1e6, "%.3g Pa" % (stress or 0))
+
+# ---------------------------------------------------------------------------
+# 4. How hard the solver works is a setting, not a constant in the source.
+#
+# Tolerance and Jacobian reuse both change how long a run takes and neither
+# changes the question it answers, which is exactly the kind of knob that gets
+# left in the code where nobody can reach it. Jacobian reuse is also the one
+# setting that trades accuracy for speed, so being able to turn it off and
+# check an answer does not move is the whole point of it having a field.
+# ---------------------------------------------------------------------------
+spec = water_model()
+app = types.SimpleNamespace(fonts=root.fonts, page_host=root,
+                            config_data=spec.config)
+flow = g4interview.SystemFlow(app, types.SimpleNamespace(spec=spec))
+flow.study.goals.append(g4study.Goal(ask="How hot?", quantity="temperature",
+                                     where=["Core"], id="g1"))
+flow.study.domains.append(g4study.Domain(capability="heat", method="lumped",
+                                         where=["Core"], why="goal g1"))
+flow._build_contract(tk.Frame(root))
+
+check("the solver settings have fields at all",
+      set(flow.solver_vars) == {"rtol", "atol", "max_step", "jacobian_age", "workers"},
+      str(sorted(flow.solver_vars)))
+check("and start empty, because the study does not carry them",
+      all(v.get() == "" for v in flow.solver_vars.values())
+      and "rtol" not in flow.study.schedule)
+
+flow.solver_vars["rtol"].set("1e-8")
+flow.solver_vars["atol"].set("1e-12")
+flow.solver_vars["max_step"].set("0.05")
+flow.solver_vars["jacobian_age"].set("40")
+flow.solver_vars["workers"].set("3")
+flow._read_clock()
+check("a worker count reaches the study as a whole number",
+      flow.study.schedule.get("workers") == 3
+      and isinstance(flow.study.schedule.get("workers"), int),
+      repr(flow.study.schedule.get("workers")))
+check("a tolerance typed into the field reaches the study",
+      flow.study.schedule.get("rtol") == 1e-8, repr(flow.study.schedule.get("rtol")))
+check("absolute tolerance and maximum internal step reach the study",
+      flow.study.schedule.get("atol") == 1e-12
+      and flow.study.schedule.get("max_step") == .05)
+check("a Jacobian age reaches it as a whole number",
+      flow.study.schedule.get("jacobian_age") == 40
+      and isinstance(flow.study.schedule.get("jacobian_age"), int),
+      repr(flow.study.schedule.get("jacobian_age")))
+
+flow.solver_vars["jacobian_age"].set("0")
+flow._read_clock()
+check("zero survives, and is not read as blank",
+      flow.study.schedule.get("jacobian_age") == 0)
+
+solver_path = os.path.join(tempfile.gettempdir(), "gui_path_solver.json")
+flow.study.save(solver_path, spec)
+reopened = g4study.Study.load(solver_path)
+check("both survive a save and an open",
+      reopened.schedule.get("rtol") == 1e-8
+      and reopened.schedule.get("jacobian_age") == 0,
+      "rtol=%r age=%r" % (reopened.schedule.get("rtol"),
+                          reopened.schedule.get("jacobian_age")))
+
+flow.solver_vars["rtol"].set("")
+flow.solver_vars["jacobian_age"].set("   ")
+flow.solver_vars["workers"].set("")
+flow._read_clock()
+check("clearing a field takes the setting off the study rather than "
+      "freezing the last value",
+      "rtol" not in flow.study.schedule
+      and "jacobian_age" not in flow.study.schedule)
+
+flow.solver_vars["rtol"].set("not a number")
+flow._read_clock()
+check("and text that will not parse sets nothing",
+      "rtol" not in flow.study.schedule)
+
+flow.study.schedule["rtol"] = 1e-7
+flow.study.schedule["jacobian_age"] = 3
+solver_plan = g4compile.compile_study(flow.study, spec)
+check("what the field set is what the solver is given",
+      solver_plan.model is not None
+      and solver_plan.model.solver.get("rtol") == 1e-7
+      and solver_plan.model.solver.get("jacobian_age") == 3,
+      "; ".join(solver_plan.problems[:1]) or "rtol and age both arrived")
+
+flow._write_solver_hint()
+check("and the page says what the setting costs",
+      len(flow.solver_hint.cget("text")) > 60)
+
+
+with tempfile.TemporaryDirectory() as engine_folder:
+    engine_config = os.path.join(engine_folder, "engine.json")
+    with open(engine_config, "w", encoding="utf-8") as stream:
+        stream.write('{"fixed_geometry": true}')
+    engine_use = g4study.EngineUse("fem", params={"timeout": 321})
+    dialog = g4interview.UsageDialog(root, engine_use)
+    dialog.config_var.set(engine_config)
+    dialog._save()
+    check("native engine configuration can be selected through the dialog",
+          dialog.params.get("config") == engine_config and dialog.params.get("timeout") == 321)
+    engine_use.params = dialog.params
+    check("native connection settings survive the engine serialization",
+          g4study.EngineUse.from_dict(engine_use.to_dict()).params == dialog.params)
+
+root.destroy()
+
+
+# ---------------------------------------------------------------------------
+print("what a person can set, driven through the real widgets")
+print()
+bad = 0
+for claim, ok, detail in CHECKS:
+    if not ok:
+        bad += 1
+    print("   %s %-62s %s" % ("ok  " if ok else "BAD ", claim, detail))
+print()
+declared = sum(len(m.params) for c in g4catalog.CAPABILITIES for m in c.methods)
+print("   %d settings declared across the catalog" % declared)
+print()
+print("ALL SETTABLE" if not bad else "%d did not" % bad)
+raise SystemExit(1 if bad else 0)

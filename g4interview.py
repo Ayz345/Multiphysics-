@@ -1,0 +1,2724 @@
+"""
+g4interview.py - the System workspace as one guided flow.
+
+The other two workspaces are tool panels: you know what you are doing and you go
+to the page that does it. This one is a different job. A user arriving here does
+not yet know what they want to describe, so a rail of six pages full of empty
+tables tells them nothing - every screen looks like a form waiting to be filled
+in by somebody who already knows the answer.
+
+So this is a sequence instead. One question, in the middle of the screen, with
+the reason it is being asked. Answer it and the next one arrives. The rail is
+gone; the progress strip along the top is the only navigation, and it goes
+backwards by clicking a step you have already done.
+
+Three acts, and the strip is coloured by them:
+
+    the system     what exists - substances, shapes, what fills what
+    the question   what you want to know, and how sure you need to be
+    the model      what that implies, one raised question at a time
+
+Steps are computed, not listed. `_steps()` rebuilds the sequence from the study
+every time, which is what lets the resolver's questions appear as steps of their
+own: answer one, the model changes, and the remaining steps change with it. That
+is the same rule the catalog runs on, surfaced one screen at a time rather than
+as a page of open items.
+
+Nothing here knows any physics. Every question, option and warning is read from
+g4catalog through g4study.
+"""
+
+import os
+import math
+import queue
+import threading
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox
+import json
+
+import g4catalog
+import g4compile
+import g4studytypes
+import g4preview
+import g4props
+import g4study
+import g4sysui
+import theme
+
+MODULE_VERSION = 9
+
+# The card states come from the theme, so a repaint reaches them too.
+HOVER = theme.HOVER
+SELECTED_BG = theme.SELECT_BG
+
+ACTS = [("system", "The system"), ("question", "The question"),
+        ("model", "The model")]
+
+ACT_COLOUR = {"system": theme.NEUTRAL, "question": theme.BEAM,
+              "model": theme.POSITIVE}
+
+
+class Step:
+    """One screen: a question, and whatever answers it."""
+
+    def __init__(self, id, act, question, hint="", build=None, wide=False,
+                 cache=False, footer="Next", ready=None):
+        self.id = id
+        self.act = act
+        self.question = question
+        self.hint = hint
+        self.build = build              # called with the frame to fill
+        self.wide = wide                # a table step rather than a question
+        self.cache = cache              # keep the built panel between visits
+        self.footer = footer            # label on the advance button, or None
+        self.ready = ready              # callable: may we advance yet
+
+
+class Option(tk.Frame):
+    """
+    One answer, as a card you click.
+
+    Deliberately large and clickable anywhere: the point of one question per
+    screen is lost if the answer is a combobox the user has to go hunting in.
+    """
+
+    def __init__(self, parent, index, title, hint, command, selected=False,
+                 fonts=None, compact=False):
+        super().__init__(parent, bg=theme.PANEL_HI, highlightthickness=1,
+                         highlightbackground=theme.BEAM if selected
+                         else theme.HAIRLINE,
+                         cursor="hand2")
+        self.command = command
+        self.selected = selected
+        self.base = SELECTED_BG if selected else theme.PANEL_HI
+
+        badge = tk.Label(self, text=str(index), bg=self.base,
+                         fg=theme.BEAM if selected else theme.TEXT_FAINT,
+                         font=fonts.step_no, width=3)
+        badge.pack(side="left", fill="y", padx=(10, 2), pady=8)
+
+        body = tk.Frame(self, bg=self.base)
+        body.pack(side="left", fill="both", expand=True, padx=(4, 12), pady=8)
+
+        name = tk.Label(body, text=title, bg=self.base, fg=theme.TEXT,
+                        font=fonts.heading, anchor="w", justify="left")
+        name.pack(fill="x")
+        self.parts = [self, badge, body, name]
+        if hint and not compact:
+            note = tk.Label(body, text=hint, bg=self.base, fg=theme.TEXT_MUTED,
+                            font=fonts.small, anchor="w", justify="left",
+                            wraplength=560)
+            note.pack(fill="x", pady=(2, 0))
+            self.parts.append(note)
+
+        self.configure(bg=self.base)
+        for widget in self.parts:
+            widget.bind("<Button-1>", lambda e: self.command())
+            widget.bind("<Enter>", lambda e: self._paint(HOVER))
+            widget.bind("<Leave>", lambda e: self._paint(self.base))
+
+    def _paint(self, colour):
+        for widget in self.parts:
+            try:
+                widget.configure(bg=colour)
+            except tk.TclError:
+                pass
+
+
+class SystemFlow:
+    """The whole System workspace: one page, many steps."""
+
+    def __init__(self, app, spatial):
+        self.app = app
+        self.fonts = app.fonts
+        self.spatial = spatial
+        self.study = g4study.Study()
+        self.current = "welcome"
+        self._index = 0
+        self._panels = {}               # cached panels, by step id
+        self._temp = []                 # panels rebuilt on every visit
+        self._resolved = False
+        self._value_var = None
+        self._plan = None               # the compiled study, when it compiles
+        self.result = None              # what the last run produced
+        self._result_time = 0.0
+        self._playing = False
+        self._options = []              # (number, command) for the number keys
+
+    # ==================================================================
+    def spec(self):
+        return self.spatial.spec
+
+    def view(self):
+        return g4catalog.SystemView(self.spec())
+
+    # ==================================================================
+    # The page
+    # ==================================================================
+    def page(self):
+        page = tk.Frame(self.app.page_host, bg=theme.BG)
+        page.place(relwidth=1, relheight=1)
+
+        # -- the strip along the top is the only navigation -----------------
+        top = tk.Frame(page, bg=theme.RAIL, height=64)
+        top.pack(fill="x")
+        top.pack_propagate(False)
+
+        self.strip = tk.Canvas(top, bg=theme.RAIL, highlightthickness=0,
+                               height=64)
+        self.strip.pack(side="left", fill="both", expand=True, padx=(24, 12))
+        self.strip.bind("<Button-1>", self._strip_click)
+        self.strip.bind("<Configure>", lambda e: self._draw_strip(self._steps()))
+
+        files = tk.Frame(top, bg=theme.RAIL)
+        files.pack(side="right", padx=(0, 20))
+        for label, command, colour in (
+                # First, and in the accent colour, because it is the shortest
+                # route through everything to its right: a paragraph of prose
+                # answers most of these questions at once.
+                ("Describe it in words", self._autofill, theme.BEAM),
+                ("Open", self._open_study, theme.TEXT_MUTED),
+                ("Save", self._save_study, theme.TEXT_MUTED)):
+            button = tk.Label(files, text=label, bg=theme.RAIL,
+                              fg=colour, font=self.fonts.small,
+                              cursor="hand2", padx=8, pady=4)
+            button.pack(side="left")
+            button.bind("<Button-1>", lambda e, c=command: c())
+            button.bind("<Enter>", lambda e, b=button: b.configure(fg=theme.TEXT))
+            button.bind("<Leave>",
+                        lambda e, b=button, c=colour: b.configure(fg=c))
+
+        theme.hairline(page).pack(fill="x")
+
+        # -- the card ------------------------------------------------------
+        self.stage = tk.Frame(page, bg=theme.BG)
+        self.stage.pack(fill="both", expand=True)
+        self.stage.columnconfigure(0, weight=1)
+        self.stage.columnconfigure(2, weight=1)
+        self.stage.rowconfigure(0, weight=1)
+        self.stage.rowconfigure(2, weight=1)
+
+        self.card = tk.Frame(self.stage, bg=theme.PANEL, highlightthickness=1,
+                             highlightbackground=theme.HAIRLINE)
+        self.accent = tk.Frame(self.card, bg=theme.BEAM, height=3)
+        self.accent.pack(fill="x")
+
+        inner = tk.Frame(self.card, bg=theme.PANEL)
+        inner.pack(fill="both", expand=True, padx=34, pady=(24, 20))
+        self.inner = inner
+
+        self.eyebrow = tk.Label(inner, text="", bg=theme.PANEL, fg=theme.BEAM,
+                                font=self.fonts.small, anchor="w")
+        self.eyebrow.pack(fill="x")
+        self.question = tk.Label(inner, text="", bg=theme.PANEL, fg=theme.TEXT,
+                                 font=(self.fonts.ui, 19, "bold"), anchor="w",
+                                 justify="left")
+        self.question.pack(fill="x", pady=(6, 0))
+        self.hint = tk.Label(inner, text="", bg=theme.PANEL, fg=theme.TEXT_MUTED,
+                             font=self.fonts.body, anchor="w", justify="left")
+        self.hint.pack(fill="x", pady=(6, 0))
+
+        self.body = tk.Frame(inner, bg=theme.PANEL)
+        self.body.pack(fill="both", expand=True, pady=(18, 0))
+
+        foot = tk.Frame(inner, bg=theme.PANEL)
+        foot.pack(fill="x", pady=(16, 0))
+        self.back = tk.Label(foot, text="< Back", bg=theme.PANEL,
+                             fg=theme.TEXT_MUTED, font=self.fonts.body,
+                             cursor="hand2")
+        self.back.pack(side="left")
+        self.back.bind("<Button-1>", lambda e: self._back())
+        self.back.bind("<Enter>", lambda e: self.back.configure(fg=theme.TEXT))
+        self.back.bind("<Leave>",
+                       lambda e: self.back.configure(fg=theme.TEXT_MUTED))
+        self.next_button = ttk.Button(foot, text="Next", style="Accent.TButton",
+                                      command=self._next)
+        self.next_button.pack(side="right")
+        self.foot_note = tk.Label(foot, text="", bg=theme.PANEL,
+                                  fg=theme.TEXT_FAINT, font=self.fonts.small)
+        self.foot_note.pack(side="right", padx=(0, 14))
+
+        page.on_show = self._render
+        self.page_frame = page
+        # The geometry panel is the spatial workspace's, and filling a body
+        # there is what unblocks this step. Ask to be told when it changes.
+        self.spatial.on_change = self._spatial_changed
+        self.app.bind("<Return>", self._on_return, add="+")
+        self.app.bind("<Key>", self._on_key, add="+")
+        return page
+
+    # ==================================================================
+    # The sequence
+    # ==================================================================
+    def _steps(self):
+        """
+        Rebuilt from the study every time it is asked for.
+
+        That is what lets an answer change the questions that follow it: the
+        resolver's open items become steps, so answering one can remove the
+        three that were only there to support it.
+        """
+        steps = [
+            Step("welcome", "system", "What are you working on?",
+                 "A name for this model. Everything else is worked out from "
+                 "what you tell me next.",
+                 build=self._build_welcome, footer="Start"),
+            Step("molecules", "system", "What substances are involved?",
+                 "A molecule is a formula, a density and a phase - the molar "
+                 "mass and the elements follow. The library already has water, "
+                 "metals, oxides, gases and the usual radiolysis products.",
+                 build=self._build_molecules, wide=True, cache=True),
+            Step("geometry", "system", "What shape is it, and what fills it?",
+                 "The same bodies the Geant4 pages describe. Give each one a "
+                 "mixture rather than a material name, and both the transport "
+                 "and the chemistry are generated from it.",
+                 build=self._build_geometry, wide=True, cache=True,
+                 ready=self._has_matter),
+            Step("study_type", "question", "What kind of question is this?",
+                 "Not what physics - what you are trying to find out. This "
+                 "changes everything that follows.",
+                 build=self._build_study_type, footer=None),
+            Step("goals", "question", "What do you want to know?",
+                 "In your own words. A goal that points at a limit becomes "
+                 "pass/fail with a margin, which is usually what was wanted.",
+                 build=self._build_goals, ready=lambda: bool(self.study.goals)),
+            Step("rigor", "question", "How defensible does this need to be?",
+                 "This moves every default underneath: which method gets "
+                 "recommended, and how loudly the last page speaks.",
+                 build=self._build_rigor, footer=None),
+            Step("external", "question",
+                 "Is anything acting on it from outside?",
+                 "Conditions the system is under rather than physics it works "
+                 "out: a pressure, a load, a heater, a beam. Setting one here "
+                 "settles it - the app will stop asking where it comes from.",
+                 build=self._build_external),
+            Step("have", "question", "Do you already have anything?",
+                 "Measurements, a datasheet, an operating log. This changes "
+                 "the model rather than decorating it - a measured property is "
+                 "not computed, and measurements make a fit possible.",
+                 build=self._build_have),
+        ]
+
+        if self.study.goals and self._resolved:
+            for index, hole in enumerate(self.study.open):
+                steps.append(Step(
+                    f"open:{index}", "model", hole.question,
+                    self._hole_hint(hole),
+                    build=lambda parent, h=hole: self._build_open(parent, h),
+                    footer=None if hole.kind == "choice" else "Next"))
+
+        steps.append(Step("review", "model", "This is what would run.",
+                          "Worked out from your goals. Double-click anything to "
+                          "change how it is computed.",
+                          build=self._build_review, wide=True))
+        if self.result is not None:
+            steps.append(Step(
+                "results", "model", "Here is what it did.",
+                "The bodies and the traces on one clock - drag the time bar, or "
+                "press Play. Anything a body is tinted by is read at that same "
+                "instant.",
+                build=self._build_results, wide=True, footer=None))
+        steps.append(Step("contract", "model", "And this is what it will not "
+                                               "tell you.",
+                          "Every limit here is quoted from the method that was "
+                          "chosen. Read it before believing a number.",
+                          build=self._build_contract, wide=True, footer=None))
+        return steps
+
+    def _hole_hint(self, hole):
+        bits = []
+        if hole.why:
+            bits.append(f"Asked because: {hole.why}.")
+        if not hole.blocking:
+            bits.append("Leave it at nothing and it stays zero.")
+        return " ".join(bits)
+
+    def _has_matter(self):
+        return bool(self.view().filled())
+
+    def _step(self, step_id=None):
+        steps = self._steps()
+        for index, step in enumerate(steps):
+            if step.id == (step_id or self.current):
+                self._index = index
+                return step
+        # The step vanished when an answer changed the model. Hold position.
+        index = min(self._index, len(steps) - 1)
+        self.current = steps[index].id
+        return steps[index]
+
+    # ==================================================================
+    # Rendering
+    # ==================================================================
+    def _render(self):
+        # The model act's steps are the resolver's output, so reaching it by any
+        # route - Next, the progress strip, a reopened file - has to resolve
+        # first or the steps that belong there will not exist yet.
+        if (self.study.goals and not self._resolved
+                and (self.current in ("review", "contract")
+                     or self.current.startswith("open:"))):
+            self._resolve()
+
+        step = self._step()
+        steps = self._steps()
+
+        self.eyebrow.configure(
+            text=dict(ACTS).get(step.act, "").upper() + "   ·   "
+                 f"STEP {self._index + 1} OF {len(steps)}",
+            fg=ACT_COLOUR.get(step.act, theme.BEAM))
+        self.accent.configure(bg=ACT_COLOUR.get(step.act, theme.BEAM))
+        self.question.configure(text=step.question,
+                                wraplength=1000 if step.wide else 660)
+        self.hint.configure(text=step.hint,
+                            wraplength=1000 if step.wide else 660)
+
+        self._layout(step)
+        self._show_panel(step)
+        self._update_gate(step)
+        self.back.configure(text="" if self._index == 0 else "< Back")
+        self._draw_strip(steps)
+
+    def _update_gate(self, step=None):
+        """
+        Re-read whether the current step has been answered yet.
+
+        Kept separate from _render because the panels that satisfy a gate - the
+        geometry table most of all - belong to the spatial workspace and change
+        from their own dialogs without the flow hearing about it. Left to
+        _render alone the button would show whatever was true when the step was
+        first drawn, which is wrong the moment a body is given a mixture.
+        """
+        step = step or self._step()
+        blocked = step.ready is not None and not step.ready()
+        if step.footer is None:
+            self.next_button.pack_forget()
+        else:
+            self.next_button.pack(side="right")
+            self.next_button.configure(text=step.footer)
+            self.next_button.state(["disabled"] if blocked else ["!disabled"])
+        self.foot_note.configure(text=self._foot_note(step, blocked))
+
+    def _spatial_changed(self):
+        """The bodies moved under us. Only the gate can have changed."""
+        if getattr(self, "next_button", None) is None:
+            return
+        try:
+            self._update_gate()
+        except tk.TclError:                 # mid-teardown
+            pass
+
+    def _foot_note(self, step, blocked):
+        if blocked and step.id == "geometry":
+            return "Give at least one body a mixture to go on"
+        if blocked and step.id == "goals":
+            return "Add at least one thing you want to know"
+        if step.footer is None:
+            return "Pick one to carry on"
+        return ""
+
+    def _layout(self, step):
+        width = 1120 if step.wide else 780
+        self.stage.columnconfigure(1, minsize=width, weight=1 if step.wide else 0)
+        self.stage.rowconfigure(1, weight=1 if step.wide else 0)
+        self.card.grid(row=1, column=1, sticky="nsew" if step.wide else "n",
+                       pady=(28 if step.wide else 40, 28))
+        if not step.wide:
+            # A card sized only by its content jumps around between steps;
+            # a spacer of the intended width keeps it still.
+            if not hasattr(self, "_spacer"):
+                self._spacer = tk.Frame(self.inner, bg=theme.PANEL, height=1)
+            self._spacer.configure(width=width - 70)
+            self._spacer.pack(fill="none", side="bottom")
+        elif hasattr(self, "_spacer"):
+            self._spacer.pack_forget()
+
+    def _show_panel(self, step):
+        for panel in self._temp:
+            panel.destroy()
+        self._temp = []
+        self._options = []
+        for panel in self._panels.values():
+            panel.pack_forget()
+
+        if step.cache and step.id in self._panels:
+            panel = self._panels[step.id]
+        else:
+            panel = tk.Frame(self.body, bg=theme.PANEL)
+            if step.build:
+                step.build(panel)
+            if step.cache:
+                self._panels[step.id] = panel
+            else:
+                self._temp.append(panel)
+        panel.pack(fill="both", expand=True)
+
+    def _draw_strip(self, steps):
+        canvas = self.strip
+        canvas.delete("all")
+        width = canvas.winfo_width() or 900
+        count = max(len(steps), 1)
+        gap = 4
+        segment = max((width - gap * (count - 1)) / count, 6)
+        self._strip_hits = []
+        for index, step in enumerate(steps):
+            x0 = index * (segment + gap)
+            x1 = x0 + segment
+            if index < self._index:
+                colour = ACT_COLOUR.get(step.act, theme.BEAM)
+            elif index == self._index:
+                colour = theme.TEXT
+            else:
+                colour = theme.HAIRLINE
+            canvas.create_rectangle(x0, 26, x1, 32, fill=colour, outline="")
+            self._strip_hits.append((x0, x1, step.id, index))
+
+        current = steps[min(self._index, count - 1)]
+        canvas.create_text(0, 44, anchor="nw", fill=theme.TEXT_MUTED,
+                           font=self.fonts.small,
+                           text=dict(ACTS).get(current.act, ""))
+        canvas.create_text(width, 44, anchor="ne", fill=theme.TEXT_FAINT,
+                           font=self.fonts.data_sm,
+                           text=f"{self._index + 1} / {count}")
+
+    def _strip_click(self, event):
+        for x0, x1, step_id, index in getattr(self, "_strip_hits", []):
+            if x0 <= event.x <= x1 and index <= self._index:
+                self.current = step_id
+                self._render()
+                return
+
+    # ==================================================================
+    # Moving
+    # ==================================================================
+    def _next(self):
+        step = self._step()
+        if step.ready is not None and not step.ready():
+            return
+        if step.id == "external":
+            self._read_external()
+        if step.id == "have" and not self._resolved:
+            self._resolve()
+        steps = self._steps()
+        target = min(self._index + 1, len(steps) - 1)
+        self.current = steps[target].id
+        self._render()
+
+    def _back(self):
+        if self._index == 0:
+            return
+        steps = self._steps()
+        self.current = steps[self._index - 1].id
+        self._render()
+
+    def _advance_after_choice(self):
+        """A picked option moves on by itself - that is the whole point."""
+        self.app.after(140, self._next)
+
+    def _on_return(self, _event=None):
+        if self.app.section != "system":
+            return
+        step = self._step()
+        if step.footer is not None:
+            self._next()
+
+    def _on_key(self, event):
+        """
+        Number keys pick an option, the way they would in a paper test.
+
+        Skipped while the focus is in a field, or the digits a user is typing
+        into an entry would start answering questions behind them.
+        """
+        if self.app.section != "system" or not event.char.isdigit():
+            return
+        focus = self.app.focus_get()
+        if isinstance(focus, (ttk.Entry, tk.Entry, tk.Text, ttk.Combobox)):
+            return
+        wanted = int(event.char)
+        for number, command in self._options:
+            if number == wanted:
+                command()
+                return
+
+    # ==================================================================
+    # Steps: the system
+    # ==================================================================
+    def _build_welcome(self, parent):
+        self.title_var = tk.StringVar(value=self.study.title)
+        entry = ttk.Entry(parent, textvariable=self.title_var, width=44,
+                          font=(self.fonts.ui, 13))
+        entry.pack(anchor="w", pady=(0, 10))
+        entry.bind("<FocusOut>", lambda e: self._read_title())
+        entry.focus_set()
+        tk.Label(parent,
+                 text="This workspace answers a different question from the "
+                      "other two. They ask what the radiation does here. This "
+                      "one asks what the system becomes: transport, chemistry, "
+                      "heat, diffusion and damage on one clock.",
+                 bg=theme.PANEL, fg=theme.TEXT_MUTED, font=self.fonts.body,
+                 wraplength=680, justify="left", anchor="w").pack(fill="x")
+
+    def _read_title(self):
+        self.study.title = self.title_var.get().strip() or "Untitled study"
+
+    def _build_molecules(self, parent):
+        self.spatial.build_molecules(parent)
+
+    def _build_geometry(self, parent):
+        self.spatial.build_geometry(parent, with_files=False)
+
+    # ==================================================================
+    # Steps: the question
+    # ==================================================================
+    def _build_study_type(self, parent):
+        grid = tk.Frame(parent, bg=theme.PANEL)
+        grid.pack(fill="both", expand=True)
+        grid.columnconfigure(0, weight=1, uniform="c")
+        grid.columnconfigure(1, weight=1, uniform="c")
+        for index, spec in enumerate(g4catalog.STUDY_TYPES):
+            command = lambda s=spec: self._pick_type(s)
+            self._options.append((index + 1, command))
+            option = Option(grid, index + 1, spec.label, spec.says,
+                            command=command,
+                            selected=(spec.id == self.study.study_type),
+                            fonts=self.fonts, compact=True)
+            option.grid(row=index // 2, column=index % 2, sticky="ew",
+                        padx=(0, 8) if index % 2 == 0 else (8, 0), pady=3)
+
+    def _pick_type(self, spec):
+        self.study.study_type = spec.id
+        self._resolved = False
+        self._advance_after_choice()
+
+    def _build_rigor(self, parent):
+        for index, (key, label) in enumerate(g4catalog.RIGOR_LEVELS):
+            head, _, tail = label.partition(" - ")
+            command = lambda k=key: self._pick_rigor(k)
+            self._options.append((index + 1, command))
+            Option(parent, index + 1, head, tail, command=command,
+                   selected=(key == self.study.rigor),
+                   fonts=self.fonts).pack(fill="x", pady=4)
+
+    def _pick_rigor(self, key):
+        self.study.rigor = key
+        self._resolved = False
+        self._advance_after_choice()
+
+    def _build_goals(self, parent):
+        bar = tk.Frame(parent, bg=theme.PANEL)
+        bar.pack(fill="x", pady=(0, 10))
+        ttk.Button(bar, text="Add something to find out",
+                   style="Accent.TButton", command=self._add_goal).pack(side="left")
+        ttk.Button(bar, text="Edit", style="Small.TButton",
+                   command=self._edit_goal).pack(side="left", padx=(8, 0))
+        ttk.Button(bar, text="Remove", style="Small.TButton",
+                   command=self._remove_goal).pack(side="left", padx=(8, 0))
+        tk.Label(bar, text="One is enough to carry on.", bg=theme.PANEL,
+                 fg=theme.TEXT_FAINT, font=self.fonts.small).pack(side="left",
+                                                                  padx=(14, 0))
+
+        self.goal_tree = ttk.Treeview(parent, columns=("where", "against"),
+                                      show="tree headings", selectmode="browse",
+                                      height=6)
+        self.goal_tree.heading("#0", text="What you asked")
+        self.goal_tree.heading("where", text="Where")
+        self.goal_tree.heading("against", text="Counts as bad when")
+        self.goal_tree.column("#0", width=300)
+        self.goal_tree.column("where", width=130)
+        self.goal_tree.column("against", width=250)
+        self.goal_tree.pack(fill="both", expand=True)
+        self.goal_tree.bind("<Double-Button-1>", lambda e: self._edit_goal())
+        self._refresh_goals()
+
+    def _refresh_goals(self):
+        tree = getattr(self, "goal_tree", None)
+        if tree is None or not tree.winfo_exists():
+            return
+        tree.delete(*tree.get_children())
+        for goal in self.study.goals:
+            crit = g4catalog.criterion(goal.against)
+            tree.insert("", "end", text=goal.ask or goal.describe(),
+                        values=(", ".join(goal.where) or "anywhere",
+                                crit.describe() if crit else "-"))
+
+    def _selected_goal(self):
+        selection = self.goal_tree.selection()
+        if not selection:
+            return None
+        index = self.goal_tree.index(selection[0])
+        return self.study.goals[index] if index < len(self.study.goals) else None
+
+    def _add_goal(self):
+        dialog = GoalDialog(self.app, self.view(), None)
+        self.app.wait_window(dialog)
+        if dialog.result:
+            dialog.result.id = self.study.next_goal_id()
+            self.study.goals.append(dialog.result)
+            self._changed()
+
+    def _edit_goal(self):
+        goal = self._selected_goal()
+        if goal is None:
+            return
+        dialog = GoalDialog(self.app, self.view(), goal)
+        self.app.wait_window(dialog)
+        if dialog.result:
+            dialog.result.id = goal.id
+            self.study.goals[self.study.goals.index(goal)] = dialog.result
+            self._changed()
+
+    def _remove_goal(self):
+        goal = self._selected_goal()
+        if goal is not None:
+            self.study.goals.remove(goal)
+            self._changed()
+
+    def _changed(self):
+        self._resolved = False
+        self._refresh_goals()
+        self._render()
+
+    def _build_have(self, parent):
+        bar = tk.Frame(parent, bg=theme.PANEL)
+        bar.pack(fill="x", pady=(0, 10))
+        ttk.Button(bar, text="Add something I have", style="Accent.TButton",
+                   command=self._add_have).pack(side="left")
+        ttk.Button(bar, text="Remove", style="Small.TButton",
+                   command=self._remove_have).pack(side="left", padx=(8, 0))
+        tk.Label(bar, text="Nothing? Press Next.", bg=theme.PANEL,
+                 fg=theme.TEXT_FAINT, font=self.fonts.small).pack(side="left",
+                                                                  padx=(14, 0))
+        self.have_tree = ttk.Treeview(parent, columns=("detail",),
+                                      show="tree headings", selectmode="browse",
+                                      height=5)
+        self.have_tree.heading("#0", text="Kind")
+        self.have_tree.heading("detail", text="What it is")
+        self.have_tree.column("#0", width=250)
+        self.have_tree.column("detail", width=420)
+        self.have_tree.pack(fill="both", expand=True)
+        self._refresh_have()
+
+    def _refresh_have(self):
+        tree = getattr(self, "have_tree", None)
+        if tree is None or not tree.winfo_exists():
+            return
+        tree.delete(*tree.get_children())
+        for item in self.study.have:
+            tree.insert("", "end",
+                        text=dict(g4study.Have.KINDS).get(item.kind, item.kind),
+                        values=(item.describe(),))
+
+    def _add_have(self):
+        dialog = HaveDialog(self.app, self.view())
+        self.app.wait_window(dialog)
+        if dialog.result:
+            self.study.have.append(dialog.result)
+            self._refresh_have()
+
+    def _remove_have(self):
+        selection = self.have_tree.selection()
+        if selection:
+            index = self.have_tree.index(selection[0])
+            if index < len(self.study.have):
+                del self.study.have[index]
+                self._refresh_have()
+
+
+    # ==================================================================
+    # What is being done to it
+    # ==================================================================
+    def _build_external(self, parent):
+        """
+        The conditions the system is under, as opposed to the physics in it.
+
+        Offered as a list with the values already filled in, because almost
+        every model has an ambient pressure and nobody should have to go
+        hunting for where to say so. Ticking one settles the question for good:
+        an effect you have set owns its quantity, so the app stops asking where
+        it comes from.
+        """
+        view = self.view()
+        bodies = [r for r in view.filled()] or view.regions
+        existing = {a.load: a for a in self.study.loads}
+
+        tk.Label(parent, text="Everything here is something done to the system "
+                              "from outside, rather than something it works out "
+                              "for itself. Leave the ones that do not apply - "
+                              "ticking none of them is a perfectly good answer, "
+                              "and the values already filled in are ordinary "
+                              "ones you can take as they are.",
+                 bg=theme.PANEL, fg=theme.TEXT_MUTED, font=self.fonts.small,
+                 wraplength=1020, justify="left", anchor="w").pack(fill="x",
+                                                                   pady=(0, 8))
+
+        canvas = tk.Canvas(parent, bg=theme.PANEL, highlightthickness=0)
+        scroll = ttk.Scrollbar(parent, orient="vertical", command=canvas.yview)
+        inner = tk.Frame(canvas, bg=theme.PANEL)
+        inner.bind("<Configure>", lambda e: canvas.configure(
+            scrollregion=canvas.bbox("all")))
+        window = canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.bind("<Configure>",
+                    lambda e: canvas.itemconfigure(window, width=e.width))
+        canvas.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+
+        self.load_rows = {}
+        offered = []
+        for entry in g4catalog.LOADS:
+            if not any(g4catalog.applies(entry.applies_when, r, view)
+                       for r in bodies):
+                continue
+            offered.append(entry)
+
+        for entry in offered:
+            row = tk.Frame(inner, bg=theme.PANEL_HI, highlightthickness=1,
+                           highlightbackground=theme.HAIRLINE)
+            row.pack(fill="x", pady=3)
+
+            on = tk.BooleanVar(value=(entry.id in existing) or entry.common)
+            value = tk.StringVar(
+                value=("%g" % existing[entry.id].amount()) if entry.id in existing
+                else ("%g" % entry.default))
+
+            head = tk.Frame(row, bg=theme.PANEL_HI)
+            head.pack(fill="x", padx=10, pady=(7, 0))
+            ttk.Checkbutton(head, text=entry.question, variable=on,
+                            style="Card.TCheckbutton",
+                            command=self._read_external).pack(side="left")
+            tk.Label(head, text=entry.unit, bg=theme.PANEL_HI,
+                     fg=theme.TEXT_MUTED, font=self.fonts.small).pack(side="right")
+            box = ttk.Entry(head, textvariable=value, width=13,
+                            style="Data.TEntry")
+            box.pack(side="right", padx=(8, 6))
+            box.bind("<FocusOut>", lambda e: self._read_external())
+
+            if entry.note:
+                tk.Label(row, text=entry.note, bg=theme.PANEL_HI,
+                         fg=theme.TEXT_MUTED, font=self.fonts.small,
+                         wraplength=900, justify="left",
+                         anchor="w").pack(fill="x", padx=34, pady=(1, 0))
+
+            if entry.typical:
+                chips = tk.Frame(row, bg=theme.PANEL_HI)
+                chips.pack(fill="x", padx=34, pady=(3, 7))
+                for label, amount in entry.typical:
+                    chip = tk.Label(chips, text=label, bg=theme.PANEL,
+                                    fg=theme.BEAM, font=self.fonts.small,
+                                    padx=7, pady=2, cursor="hand2")
+                    chip.pack(side="left", padx=(0, 6))
+                    chip.bind("<Button-1>",
+                              lambda e, v=value, a=amount, o=on: (
+                                  v.set("%g" % a), o.set(True),
+                                  self._read_external()))
+            else:
+                tk.Frame(row, bg=theme.PANEL_HI, height=6).pack()
+
+            self.load_rows[entry.id] = (on, value)
+
+    def _read_external(self):
+        """Pull the ticked effects back into the study."""
+        if not hasattr(self, "load_rows"):
+            return
+        loads = []
+        for load_id, (on, value) in self.load_rows.items():
+            if not on.get():
+                continue
+            try:
+                amount = float(value.get())
+            except ValueError:
+                continue
+            loads.append(g4study.Applied(load=load_id, value=amount))
+        self.study.loads = loads
+        self._resolved = False
+        self._plan = None
+
+    # ==================================================================
+    # Steps: the model
+    # ==================================================================
+    def plan(self, rebuild=False):
+        """Compile the study, and keep the answer until something changes."""
+        if self._plan is None or rebuild:
+            self._plan = g4compile.compile_study(self.study, self.spec(),
+                                                 self.app.config_data)
+        return self._plan
+
+    def _resolve(self):
+        self._plan = None
+        try:
+            self.study.resolve(self.view())
+            self._resolved = True
+        except Exception as e:              # a catalog bug, not a user error
+            messagebox.showerror(
+                "Working out what to run",
+                "Something went wrong while turning your goals into a model:"
+                "\n\n  %s\n\nGoing back a step and changing the last answer "
+                "is usually enough." % e, parent=self.app)
+
+    def _build_open(self, parent, hole):
+        if hole.kind == "choice":
+            nothing = lambda: self._answer(hole, "none")
+            self._options.append((0, nothing))
+            Option(parent, 0, "Nothing - leave it at zero",
+                   "Legitimate, and often right. It stays out of the model.",
+                   command=nothing,
+                   selected=(hole.answer == "none"), fonts=self.fonts).pack(
+                fill="x", pady=3)
+            for index, (cap_id, method_id, label) in enumerate(hole.options):
+                key = f"{cap_id}/{method_id}"
+                head, _, tail = label.partition(" - ")
+                command = lambda k=key: self._answer(hole, k)
+                self._options.append((index + 1, command))
+                Option(parent, index + 1, tail or head,
+                       self._option_hint(cap_id, method_id),
+                       command=command,
+                       selected=(hole.answer == key or
+                                 (hole.answer is None and hole.provisional == key)),
+                       fonts=self.fonts).pack(fill="x", pady=3)
+
+        row = tk.Frame(parent, bg=theme.PANEL)
+        row.pack(fill="x", pady=(12, 0))
+        spec = g4catalog.quantity(hole.quantity)
+        unit = f" ({spec.unit})" if spec and spec.unit else ""
+        tk.Label(row, text=f"Or state a value{unit}", bg=theme.PANEL,
+                 fg=theme.TEXT_MUTED, font=self.fonts.body).pack(side="left")
+        self._value_var = tk.StringVar(
+            value="" if hole.answer is None or isinstance(hole.answer, str)
+            else str(hole.answer))
+        entry = ttk.Entry(row, textvariable=self._value_var, width=14,
+                          style="Data.TEntry")
+        entry.pack(side="left", padx=(10, 0))
+        ttk.Button(row, text="Use it", style="Small.TButton",
+                   command=lambda: self._answer_value(hole)).pack(side="left",
+                                                                  padx=(8, 0))
+        tk.Label(parent,
+                 text="A stated value has no transport behind it. It is exactly "
+                      "as good as your estimate, and the last page will say so.",
+                 bg=theme.PANEL, fg=theme.TEXT_FAINT, font=self.fonts.small,
+                 wraplength=640, justify="left", anchor="w").pack(fill="x",
+                                                                  pady=(8, 0))
+
+    def _option_hint(self, cap_id, method_id):
+        cap = g4catalog.capability(cap_id)
+        method = cap.method(method_id) if cap else None
+        if method is None:
+            return ""
+        bits = [f"{method.tier}, {method.cost}."]
+        if method.limits:
+            bits.append(method.limits)
+        if not method.ready():
+            bits.append("Not built yet - it is described here, but "
+                        "nothing can work it out.")
+        return " ".join(bits)
+
+    def _answer(self, hole, value):
+        hole.answer = value
+        self._resolve()
+        self._advance_after_choice()
+
+    def _answer_value(self, hole):
+        text = self._value_var.get().strip()
+        if not text:
+            return
+        try:
+            hole.answer = float(text)
+        except ValueError:
+            messagebox.showerror(
+                "Stating a value",
+                "%r is not a number. Type a plain figure such as 2.5, or 2.5e3 "
+                "for larger ones - no units, they are shown beside the box."
+                % text, parent=self.app)
+            return
+        self._resolve()
+        self._next()
+
+    def _build_review(self, parent):
+        if not self._resolved:
+            self._resolve()
+
+        bar = tk.Frame(parent, bg=theme.PANEL)
+        bar.pack(fill="x", pady=(0, 8))
+        ttk.Button(bar, text="Add a phenomenon", style="Small.TButton",
+                   command=self._add_phenomenon).pack(side="left")
+        self.vary_button = ttk.Button(bar, text="Choose what varies",
+                                      style="Small.TButton", command=self._edit_vary)
+        self.vary_button.pack(side="left", padx=(8, 0))
+        if not self.study.needs_vary():
+            self.vary_button.state(["disabled"])
+
+        self.domain_tree = ttk.Treeview(parent, columns=("where", "cost", "state"),
+                                        show="tree headings", selectmode="browse",
+                                        height=8)
+        for key, title, width in (("#0", "What", 380), ("where", "Where", 150),
+                                  ("cost", "Cost", 80), ("state", "Can it run", 100)):
+            self.domain_tree.heading(key, text=title)
+            self.domain_tree.column(key, width=width)
+        self.domain_tree.tag_configure("planned", foreground=theme.POSITIVE)
+        self.domain_tree.pack(fill="both", expand=True)
+        self.domain_tree.bind("<Double-Button-1>", lambda e: self._change_method())
+
+        tk.Label(parent, text="HOW THE NUMBERS FLOW", bg=theme.PANEL,
+                 fg=theme.TEXT_MUTED, font=self.fonts.label,
+                 anchor="w").pack(fill="x", pady=(14, 2))
+        self.coupling_tree = ttk.Treeview(parent,
+                                          columns=("source", "target", "cadence"),
+                                          show="tree headings", selectmode="none",
+                                          height=6)
+        for key, title, width in (("#0", "Quantity", 220), ("source", "From", 240),
+                                  ("target", "To", 220),
+                                  ("cadence", "How often", 240)):
+            self.coupling_tree.heading(key, text=title)
+            self.coupling_tree.column(key, width=width)
+        self.coupling_tree.pack(fill="x")
+        self._refresh_review()
+
+    def _refresh_review(self):
+        tree = getattr(self, "domain_tree", None)
+        if tree is None or not tree.winfo_exists():
+            return
+        tree.delete(*tree.get_children())
+        for row in self.study.will_run():
+            tree.insert("", "end", text=row["what"],
+                        values=(row["where"], row["cost"],
+                                row.get("status", "yes" if row["ready"] else "not built yet")),
+                        tags=() if row["ready"] else ("planned",))
+        tree = self.coupling_tree
+        tree.delete(*tree.get_children())
+        for coupling in self.study.couplings:
+            where = ("" if coupling.where == g4study.GLOBAL
+                     else f"  ({coupling.where})")
+            tree.insert("", "end", text=coupling.quantity + where,
+                        values=(g4study._short(coupling.source),
+                                g4study._short(coupling.target),
+                                coupling.CADENCE.get(coupling.cadence,
+                                                     coupling.cadence)))
+
+    def _run_targets(self):
+        return list(self.study.domains) + list(self.study.engine_uses)
+
+    def _change_method(self):
+        selection = self.domain_tree.selection()
+        if not selection:
+            return
+        index = self.domain_tree.index(selection[0])
+        targets = self._run_targets()
+        if index >= len(targets):
+            return
+        target = targets[index]
+        if isinstance(target, g4study.EngineUse):
+            dialog = UsageDialog(self.app, target)
+            self.app.wait_window(dialog)
+            if dialog.result:
+                target.usage = dialog.result
+                target.params = dialog.params
+        else:
+            dialog = MethodDialog(self.app, target)
+            self.app.wait_window(dialog)
+            if dialog.result:
+                target.method = dialog.result
+                target.pinned = True
+                method = target.spec()
+                # Seed anything the new method declares and has no value for,
+                # then keep everything else. This used to rebuild the dict from
+                # the declared list alone, which silently discarded every
+                # constant the catalog did not know about - so a study written
+                # in Python lost its physics by being opened.
+                settled = dict(target.params)
+                settled.update(dialog.params)
+                for spec in (method.params if method else []):
+                    settled.setdefault(spec.name, spec.default)
+                target.params = settled
+                self._resolve()
+        self._refresh_review()
+
+    def _add_phenomenon(self):
+        dialog = PhenomenonDialog(self.app, self.study, self.view())
+        self.app.wait_window(dialog)
+        if dialog.result:
+            cap, where = dialog.result
+            existing = self.study.domain(cap.id)
+            if existing is None:
+                method = next((m for m in cap.methods if m.ready()),
+                              cap.methods[0])
+                self.study.domains.append(g4study.Domain(
+                    capability=cap.id, method=method.id, where=where,
+                    params={p.name: p.default for p in method.params},
+                    why="you asked for it", pinned=True))
+            else:
+                existing.where, existing.pinned = where, True
+            self._resolve()
+            self._refresh_review()
+
+    def _edit_vary(self):
+        dialog = VaryDialog(self.app, self.study)
+        self.app.wait_window(dialog)
+        self._refresh_review()
+
+    # -- the contract --------------------------------------------------------
+    def _build_contract(self, parent):
+        if not self._resolved:
+            self._resolve()
+
+        split = tk.Frame(parent, bg=theme.PANEL)
+        split.pack(fill="both", expand=True)
+
+        left = tk.Frame(split, bg=theme.PANEL)
+        left.pack(side="left", fill="both", expand=True)
+
+        self.contract = tk.Text(left, wrap="word", height=16)
+        theme.style_text(self.contract, self.fonts)
+        scroll = ttk.Scrollbar(left, orient="vertical",
+                               command=self.contract.yview)
+        self.contract.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.contract.pack(side="left", fill="both", expand=True)
+        for tag, colour, font in (("h", theme.BEAM, self.fonts.heading),
+                                  ("ok", theme.NEUTRAL, self.fonts.log),
+                                  ("warn", theme.POSITIVE, self.fonts.log),
+                                  ("bad", theme.DANGER, self.fonts.log),
+                                  ("dim", theme.TEXT_MUTED, self.fonts.log)):
+            self.contract.tag_configure(tag, foreground=colour, font=font)
+
+        right = tk.Frame(split, bg=theme.PANEL, width=300)
+        right.pack(side="left", fill="y", padx=(18, 0))
+        right.pack_propagate(False)
+
+        self.clock_frame = tk.Frame(right, bg=theme.PANEL)
+        self.clock_frame.pack(fill="x")
+        tk.Label(self.clock_frame, text="THE CLOCK", bg=theme.PANEL,
+                 fg=theme.TEXT_MUTED, font=self.fonts.label,
+                 anchor="w").pack(fill="x")
+        self.clock_vars = {}
+        for key, label in (("t_end", "Run for (s)"), ("dt", "Macro step (s)"),
+                           ("output_every", "Record every (s)")):
+            row = tk.Frame(self.clock_frame, bg=theme.PANEL)
+            row.pack(fill="x", pady=2)
+            tk.Label(row, text=label, bg=theme.PANEL, fg=theme.TEXT_MUTED,
+                     font=self.fonts.small, width=18, anchor="w").pack(side="left")
+            var = tk.StringVar(value=str(self.study.schedule.get(key, 0.0)))
+            self.clock_vars[key] = var
+            entry = ttk.Entry(row, textvariable=var, width=11, style="Data.TEntry")
+            entry.pack(side="left")
+            entry.bind("<FocusOut>", lambda e: self._read_clock())
+
+        tk.Label(self.clock_frame,
+                 text="Run for is how much time the system lives through - "
+                      "seconds, so a year is 3.16e7. The macro step is how "
+                      "often anything outside the model is asked again: an "
+                      "engine, or a body that moves. Everything inside is "
+                      "integrated far more finely than that, on its own. "
+                      "Record every is how often a value is kept for the plots.",
+                 bg=theme.PANEL, fg=theme.TEXT_FAINT, font=self.fonts.small,
+                 wraplength=280, justify="left",
+                 anchor="w").pack(fill="x", pady=(6, 0))
+
+        row = tk.Frame(self.clock_frame, bg=theme.PANEL)
+        row.pack(fill="x", pady=(6, 0))
+        tk.Label(row, text="Integrator", bg=theme.PANEL, fg=theme.TEXT_MUTED,
+                 font=self.fonts.small, width=18, anchor="w").pack(side="left")
+        self.integrator_var = tk.StringVar(value=self.study.schedule["integrator"])
+        combo = ttk.Combobox(row, textvariable=self.integrator_var, width=9,
+                             values=["ros2", "rk45", "rk4"], state="readonly")
+        combo.pack(side="left")
+        combo.bind("<<ComboboxSelected>>", lambda e: self._read_clock())
+        self.integrator_hint = tk.Label(self.clock_frame, text="", bg=theme.PANEL,
+                                        fg=theme.TEXT_FAINT, font=self.fonts.small,
+                                        wraplength=280, justify="left", anchor="w")
+        self.integrator_hint.pack(fill="x", pady=(4, 12))
+
+        # How hard the machine works, as opposed to what it is working on.
+        # None of these changes the question - they change how long the answer
+        # takes and how many digits of it are worth reading - which is why they
+        # sit below the clock rather than in it, and why all of them may be left
+        # empty. Empty is not zero here: it means the app's own default, and a
+        # study that never touches these does not carry them.
+        tk.Label(self.clock_frame, text="NUMERICAL ACCURACY", bg=theme.PANEL,
+                 fg=theme.TEXT_MUTED, font=self.fonts.label,
+                 anchor="w").pack(fill="x", pady=(0, 2))
+        self.solver_vars = {}
+        for key, label, default in (("rtol", "Relative tolerance", "1e-6"),
+                                    ("atol", "Absolute tolerance", "1e-9"),
+                                    ("max_step", "Max internal step", "seconds; auto"),
+                                    ("jacobian_age", "Reuse Jacobian", "25"),
+                                    ("workers", "Runs at once", "all cores")):
+            row = tk.Frame(self.clock_frame, bg=theme.PANEL)
+            row.pack(fill="x", pady=2)
+            tk.Label(row, text=label, bg=theme.PANEL, fg=theme.TEXT_MUTED,
+                     font=self.fonts.small, width=18, anchor="w").pack(side="left")
+            held = self.study.schedule.get(key)
+            var = tk.StringVar(value="" if held is None else str(held))
+            self.solver_vars[key] = var
+            entry = ttk.Entry(row, textvariable=var, width=11, style="Data.TEntry")
+            entry.pack(side="left")
+            entry.bind("<FocusOut>", lambda e: self._read_clock())
+            tk.Label(row, text=default, bg=theme.PANEL, fg=theme.TEXT_FAINT,
+                     font=self.fonts.small).pack(side="left", padx=(6, 0))
+        self.solver_hint = tk.Label(self.clock_frame, text="", bg=theme.PANEL,
+                                    fg=theme.TEXT_FAINT, font=self.fonts.small,
+                                    wraplength=280, justify="left", anchor="w")
+        self.solver_hint.pack(fill="x", pady=(4, 14))
+
+        self.run_button = ttk.Button(right, text="Run", style="Go.TButton",
+                                     command=self._run)
+        self.run_button.pack(anchor="w")
+        tk.Label(right,
+                 text="Runs it. Everything moves on one clock, so the chemistry "
+                      "sees the temperature the heat model has at that instant "
+                      "rather than the one it had at the top of the step. "
+                      "Anything that could not be connected is listed on the "
+                      "left before a single step is taken - nothing is quietly "
+                      "left at zero.",
+                 bg=theme.PANEL, fg=theme.TEXT_FAINT, font=self.fonts.small,
+                 wraplength=280, justify="left", anchor="w").pack(fill="x",
+                                                                  pady=(8, 0))
+        ttk.Button(right, text="Save study", style="Small.TButton",
+                   command=self._save_study).pack(anchor="w", pady=(14, 0))
+        self._write_contract()
+
+    def _write_solver_hint(self):
+        """
+        What the two settings under the clock actually cost.
+
+        Both are honest trades rather than free speed, so both are described as
+        one - and the Jacobian one is only true of ros2, which is worth saying
+        on the page rather than leaving to be discovered from a run that took
+        exactly as long as it did before.
+        """
+        if not getattr(self, "solver_hint", None):
+            return
+        schedule = self.study.schedule
+        rtol = schedule.get("rtol")
+        age = schedule.get("jacobian_age")
+        parts = []
+        if rtol is None:
+            parts.append("Tolerance decides when a step is close enough. "
+                         "Tighten it and the run costs more and answers the "
+                         "same question; it is not a way to ask a better one.")
+        else:
+            parts.append(f"Relative tolerance {rtol:g}. Tightening it controls "
+                         "local numerical error; it does not measure physical accuracy.")
+        parts.append("Absolute tolerance controls small state values in their own "
+                     "units. Max internal step limits continuous integration. "
+                     "Known pulse edges are resolved automatically; custom formulas "
+                     "may need a smaller step. Halve the macro step separately "
+                     "to check external-engine coupling and sampled peaks.")
+        if schedule.get("integrator") == "ros2":
+            if age == 0:
+                parts.append("The Jacobian is rebuilt every step. Compare this "
+                             "with reuse when checking numerical convergence.")
+            elif age is None:
+                parts.append("The Jacobian is reused across steps and rebuilt "
+                             "when it stops paying, which is most of why these "
+                             "runs finish in seconds rather than minutes. Set "
+                             "it to 0 to rebuild every step and confirm an "
+                             "answer does not move.")
+            else:
+                parts.append(f"One Jacobian serves up to {age:d} accepted "
+                             f"steps. Higher is faster and leans harder on the "
+                             f"error estimate; 0 rebuilds every step.")
+        else:
+            parts.append("Reusing the Jacobian is a ros2 setting - rk45 and "
+                         "rk4 never build one, so it does nothing here.")
+
+        many = self.study.study_type in ("map", "uncertainty", "bound",
+                                         "sensitivity", "screen", "compare")
+        workers = schedule.get("workers")
+        if not many:
+            parts.append("Runs at once only matters for a question that makes "
+                         "several runs; this one makes a single run.")
+        elif workers is None:
+            parts.append("The runs of this study do not depend on one another, "
+                         "so they are spread across the machine's cores. Set it "
+                         "to 1 to keep everything in one process - the answer "
+                         "is the same either way, only slower.")
+        elif int(workers) <= 1:
+            parts.append("One run at a time. The answer is the same as on any "
+                         "number of cores; this is simply the slow way.")
+        else:
+            parts.append(f"Up to {int(workers)} runs at once.")
+        self.solver_hint.configure(text="  ".join(parts))
+
+    def _read_clock(self):
+        for key, var in self.clock_vars.items():
+            try:
+                self.study.schedule[key] = float(var.get())
+            except ValueError:
+                pass
+        self.study.schedule["integrator"] = self.integrator_var.get()
+        for key, var in getattr(self, "solver_vars", {}).items():
+            text = var.get().strip()
+            if not text:
+                # Cleared means "whatever the solver thinks", which no number
+                # typed here can stand for. Carrying the last value instead
+                # would make a default the study never chose look chosen.
+                self.study.schedule.pop(key, None)
+                continue
+            try:
+                self.study.schedule[key] = (
+                    int(float(text))
+                    if key in ("jacobian_age", "workers") else float(text))
+            except ValueError:
+                pass
+        self._write_contract()
+
+    def _write_contract(self):
+        stiff = any(d.capability in ("chemistry", "defect_kinetics", "radiolysis")
+                    for d in self.study.domains)
+        if stiff and self.study.schedule.get("integrator") != "ros2":
+            note = ("Chemistry or defect kinetics is on. Those run fast and "
+                    "slow at once - recombination in nanoseconds beside "
+                    "composition over hours - and rk45 will crawl through it. "
+                    "ros2 is the one to use.")
+        elif stiff:
+            note = ("ros2, because chemistry and defect kinetics are stiff: "
+                    "recombination in nanoseconds, composition over hours.")
+        else:
+            note = ("Nothing switched on runs fast and slow at once, so "
+                    "rk45 is fine.")
+        self.integrator_hint.configure(text=note)
+        self._write_solver_hint()
+        if self.study.needs_clock():
+            self.clock_frame.pack(fill="x")
+        else:
+            self.clock_frame.pack_forget()
+        text = self.contract
+        text.configure(state="normal")
+        text.delete("1.0", "end")
+
+        def line(body, tag="dim"):
+            text.insert("end", body + "\n", tag)
+
+        def heading(body):
+            text.insert("end", "\n" + body.upper() + "\n", "h")
+
+        spec = self.study.type_spec()
+        heading("What you asked")
+        for goal in self.study.goals:
+            line(f"  {goal.ask or goal.quantity}")
+            line(f"      {goal.describe()}", "dim")
+        if spec:
+            line(f"  Asked as: {spec.label.lower()} - {spec.says.lower()}")
+
+        conditions = self.study.conditions()
+        if conditions:
+            heading("What it is under")
+            for line_text in conditions:
+                line("  " + line_text)
+
+        heading("What will run")
+        rows = self.study.will_run()
+        if not rows:
+            line("  Nothing yet.", "warn")
+        for row in rows:
+            line(("  + " if row["ready"] else "  o ") + row["what"],
+                 "ok" if row["ready"] else "warn")
+            line(f"      in {row['where']}   -   because: {row['why']}", "dim")
+
+        heading("What it will not tell you")
+        for what, limit in self.study.wont_tell():
+            line(f"  {what}")
+            line(f"      {limit}", "dim")
+
+        heading("What is missing")
+        missing = self.study.missing()
+        if not missing:
+            line("  Nothing. Every quantity has an owner.", "ok")
+        for item in missing:
+            line(("  ! " if item["blocking"] else "  . ") + item["text"],
+                 "bad" if item["blocking"] else "warn")
+            if item["detail"]:
+                line(f"      {item['detail']}", "dim")
+
+        heading("Where the numbers came from")
+        line("  Nobody was asked for these. Anything not marked measured is a "
+             "rule or an average, and is worth replacing if the answer turns "
+             "on it.", "dim")
+        for region in self.view().filled():
+            body = self.spec().regions.get(region.name)
+            if body is None or not body.mixture:
+                continue
+            wanted = ["conductivity", "specific_heat"]
+            if getattr(body, "damage", False):
+                wanted.append("displacement_energy")
+            # Looked up at the temperature the body starts at, since that is
+            # the only one known before the run.
+            values = body.mixture.provenance(wanted, body.temperature)
+            weakest = max((v.tier for v in values),
+                          key=lambda t: g4props.TIERS.index(t)
+                          if t in g4props.TIERS else 99)
+            tag = "ok" if weakest in ("stated", "measured", "derived",
+                                      "mixed") else "warn"
+            line(f"  {region.name}", tag)
+            for value in values:
+                line(f"      {value.name}: {value.describe()}", "dim")
+            sigma = g4props.macroscopic(body.mixture, temperature=body.temperature)
+            if sigma.value > 0:
+                path = g4props.mean_free_path(body.mixture,
+                                              temperature=body.temperature)
+                line(f"      thermal absorption: {sigma.value:.4g} 1/m, "
+                     f"mean free path {path.value * 1000:.4g} mm   "
+                     f"[{sigma.tier}] summed over the isotopes present", "dim")
+            packing = body.mixture.packing_fraction()
+            if packing < 0.98 or packing > 1.02:
+                line(f"      packed at {packing * 100:.0f}% of what its "
+                     f"substances imply - everything that scales with how much "
+                     f"matter is there scales with this", "warn")
+
+        heading("What it costs")
+        line("  " + self.study.cost_note())
+
+        heading("Can it run?")
+        plan = self.plan(rebuild=True)
+        if plan.ready():
+            line("  Yes. " + "; ".join(plan.describe()), "ok")
+        else:
+            line("  Not yet:", "bad")
+            for problem in plan.problems:
+                line("    ! " + problem, "bad")
+        for note in plan.notes:
+            line("    . " + note, "warn")
+        text.configure(state="disabled")
+        self.run_button.state(["!disabled"] if plan.ready() else ["disabled"])
+
+    def _run(self):
+        plan = self.plan(rebuild=True)
+        if not plan.ready():
+            messagebox.showerror(
+                "Not ready to run", "This study cannot run yet:\n\n  "
+                + "\n  ".join(plan.problems), parent=self.app)
+            return
+        dialog = RunDialog(self.app, plan)
+        self.app.wait_window(dialog)
+        if dialog.result is not None:
+            self.result = dialog.result
+            self._result_time = dialog.result.t[-1] if dialog.result.t else 0.0
+            self._panels.pop("results", None)
+            self.current = "results"
+            self._render()
+
+
+    # ==================================================================
+    # Watching it
+    # ==================================================================
+    def _build_results(self, parent):
+        """
+        The run, played back: the bodies in 3D and the traces on one clock.
+
+        Two views of the same instant rather than two pictures of the same run -
+        drag the time bar and the geometry moves, the tint follows the field,
+        and the cursor slides along the traces together. A number in a table is
+        a poor way to notice that a rod withdrew while the wrong thing was
+        heating up.
+        """
+        split = tk.Frame(parent, bg=theme.PANEL)
+        split.pack(fill="both", expand=True)
+
+        left = tk.Frame(split, bg=theme.PANEL)
+        left.pack(side="left", fill="both", expand=True)
+
+        head = tk.Frame(left, bg=theme.PANEL)
+        head.pack(fill="x")
+        tk.Label(head, text="TINTED BY", bg=theme.PANEL, fg=theme.TEXT_MUTED,
+                 font=self.fonts.label).pack(side="left")
+        self.field_var = tk.StringVar()
+        self.field_combo = ttk.Combobox(head, textvariable=self.field_var,
+                                        state="readonly", width=26)
+        self.field_combo.pack(side="left", padx=(8, 0))
+        self.field_combo.bind("<<ComboboxSelected>>", lambda e: self._show_moment())
+        self.view_var = tk.StringVar(value="3d")
+        for label, value in (("2D", "2d"), ("3D", "3d")):
+            ttk.Radiobutton(head, text=label, variable=self.view_var, value=value,
+                            command=self._result_view_mode).pack(side="right",
+                                                                 padx=4)
+
+        self.result_preview = g4preview.GeometryPreview(left, self.fonts,
+                                                        width=430, height=300)
+        self.result_preview.pack(fill="both", expand=True, pady=(4, 0))
+        self.result_preview.set_mode("3d")
+        self.field_scale = tk.Label(left, text="", bg=theme.PANEL,
+                                    fg=theme.TEXT_MUTED, font=self.fonts.small,
+                                    anchor="w", justify="left", wraplength=430)
+        self.field_scale.pack(fill="x", pady=(2, 0))
+
+        right = tk.Frame(split, bg=theme.PANEL)
+        right.pack(side="left", fill="both", expand=True, padx=(14, 0))
+
+        picker = tk.Frame(right, bg=theme.PANEL)
+        picker.pack(fill="x")
+        tk.Label(picker, text="SHOWING", bg=theme.PANEL, fg=theme.TEXT_MUTED,
+                 font=self.fonts.label).pack(side="left")
+        self.normalise_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(picker, text="each on its own scale",
+                        variable=self.normalise_var,
+                        command=self._show_series).pack(side="right")
+        self.log_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(picker, text="log", variable=self.log_var,
+                        command=self._show_series).pack(side="right", padx=(0, 10))
+
+        holder = tk.Frame(right, bg=theme.PANEL)
+        holder.pack(fill="x")
+        self.series_list = tk.Listbox(holder, selectmode="multiple", height=6,
+                                      exportselection=False)
+        theme.style_listbox(self.series_list)
+        scroll = ttk.Scrollbar(holder, orient="vertical",
+                               command=self.series_list.yview)
+        self.series_list.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.series_list.pack(side="left", fill="both", expand=True)
+        self.series_list.bind("<<ListboxSelect>>", lambda e: self._show_series())
+
+        self.result_plot = g4sysui.TimeSeriesPlot(right, self.fonts, height=250)
+        self.result_plot.pack(fill="both", expand=True, pady=(8, 0))
+
+        bar = tk.Frame(parent, bg=theme.PANEL)
+        bar.pack(fill="x", pady=(10, 0))
+        self.play_button = ttk.Button(bar, text="Play", style="Accent.TButton",
+                                      command=self._toggle_play)
+        self.play_button.pack(side="left")
+        self.result_time_label = tk.Label(bar, text="", bg=theme.PANEL,
+                                          fg=theme.TEXT, font=self.fonts.data_sm,
+                                          width=12, anchor="w")
+        self.result_time_label.pack(side="left", padx=(10, 6))
+        self.result_scale = ttk.Scale(bar, from_=0.0, to=1.0,
+                                      orient="horizontal",
+                                      command=self._scrub_result)
+        self.result_scale.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        ttk.Button(bar, text="Save what is shown", style="Small.TButton",
+                   command=lambda: self._export(False)).pack(side="right")
+        ttk.Button(bar, text="Save everything", style="Small.TButton",
+                   command=lambda: self._export(True)).pack(side="right",
+                                                            padx=(0, 8))
+        self._load_results()
+
+    # -- filling it in -------------------------------------------------------
+    def _load_results(self):
+        result = self.result
+        if result is None:
+            return
+        names = sorted(n for n in result.data if not n.startswith("_"))
+        self.series_list.delete(0, "end")
+        for name in names:
+            self.series_list.insert("end", name)
+        # Pre-select what the study actually asked about, so the first thing on
+        # screen is the answer rather than an empty plot.
+        wanted = []
+        for goal in self.study.goals:
+            for region in (goal.where or [r.name for r in self.view().filled()]):
+                found = _series_for(self.plan(), result, goal.quantity, region)
+                if found in names:
+                    wanted.append(found)
+        for index, name in enumerate(names):
+            if name in wanted:
+                self.series_list.selection_set(index)
+        if not wanted and names:
+            self.series_list.selection_set(0)
+
+        fields = self._tintable()
+        self.field_combo.configure(values=["(nothing - just the bodies)"] + fields)
+        self.field_var.set(fields[0] if fields else "(nothing - just the bodies)")
+
+        span = result.t[-1] if result.t else 1.0
+        self.result_scale.configure(to=max(span, 1e-9))
+        self.result_scale.set(span)
+        self._show_series()
+        self._show_moment(span)
+
+    def _tintable(self):
+        """Quantities that exist for more than one body, so a tint means something."""
+        result = self.result
+        if result is None:
+            return []
+        counts = {}
+        for name in result.data:
+            quantity, region = _quantity_of(name)
+            if quantity and region:
+                counts.setdefault(quantity, set()).add(region)
+        return sorted(q for q, regions in counts.items() if regions)
+
+    def _show_series(self):
+        if self.result is None:
+            return
+        names = [self.series_list.get(i) for i in self.series_list.curselection()]
+        self.result_plot.show(self.result, names,
+                              log_y=self.log_var.get(),
+                              normalise=self.normalise_var.get())
+        self.result_plot.set_marker(self._result_time)
+
+    def _scrub_result(self, value):
+        self._result_time = float(value)
+        self._show_moment(self._result_time)
+
+    def _show_moment(self, moment=None):
+        """Put both views at one instant."""
+        result = self.result
+        if result is None:
+            return
+        if moment is None:
+            moment = self._result_time
+        self._result_time = float(moment)
+        self.result_time_label.configure(text=g4sysui._time_text(self._result_time))
+        self.result_plot.set_marker(self._result_time)
+
+        import copy
+        # config_at is given the result, so a body whose motion is driven by
+        # something the model computed goes where it actually went.
+        config = copy.deepcopy(self.spec().config_at(self._result_time, result))
+        quantity = self.field_var.get()
+        values = {}
+        if quantity and not quantity.startswith("("):
+            for region in self.view().filled():
+                name = _series_for(self.plan(), result, quantity, region.name)
+                if name is None:
+                    continue
+                try:
+                    values[region.name] = result.at(name, self._result_time)
+                except Exception:
+                    pass
+        if values:
+            finite = [v for v in values.values() if v == v]
+            low, high = (min(finite), max(finite)) if finite else (0.0, 1.0)
+            span = (high - low) or 1.0
+            for volume in config.get("volumes", []):
+                value = values.get(volume["name"])
+                volume["color"] = ("0.30 0.34 0.40 0.18" if value is None
+                                   else g4sysui.ramp_colour((value - low) / span))
+            unit = g4catalog.quantity(quantity)
+            self.field_scale.configure(
+                text=f"{quantity}: {low:.4g} to {high:.4g} "
+                     f"{unit.unit if unit else ''}   (blue is low, red is high)")
+        else:
+            for volume in config.get("volumes", []):
+                region = self.spec().regions.get(volume["name"])
+                if region is None or not region.mixture:
+                    volume["color"] = "0.30 0.34 0.40 0.18"
+            self.field_scale.configure(text="")
+        self.result_preview.show(config)
+
+    def _result_view_mode(self):
+        self.result_preview.set_mode(self.view_var.get())
+        self._show_moment()
+
+    # -- playback ------------------------------------------------------------
+    def _toggle_play(self):
+        self._playing = not getattr(self, "_playing", False)
+        self.play_button.configure(text="Pause" if self._playing else "Play")
+        if self._playing:
+            self._step_play()
+
+    def _step_play(self):
+        if not getattr(self, "_playing", False) or self.result is None:
+            return
+        span = self.result.t[-1] if self.result.t else 1.0
+        moment = self._result_time + span / 200.0
+        if moment > span:
+            moment = 0.0
+        self.result_scale.set(moment)         # drives _scrub_result
+        self.app.after(50, self._step_play)
+
+    # -- files ---------------------------------------------------------------
+    def _export(self, everything):
+        if self.result is None:
+            return
+        names = None if everything else [
+            self.series_list.get(i) for i in self.series_list.curselection()]
+        if names is not None and not names:
+            messagebox.showinfo("Save", "Nothing is selected to save.",
+                                parent=self.app)
+            return
+        path = filedialog.asksaveasfilename(
+            title="Save results", defaultextension=".csv",
+            initialfile=(self.study.title.replace(" ", "_") + ".csv"),
+            filetypes=[("CSV", "*.csv")])
+        if not path:
+            return
+        try:
+            self.result.write_csv(path, names)
+        except Exception as e:
+            messagebox.showerror("Save", str(e), parent=self.app)
+            return
+        messagebox.showinfo("Save", f"{len(names) if names else len(self.result.data)}"
+                                    f" signals written to {os.path.basename(path)}.",
+                            parent=self.app)
+
+    # ==================================================================
+    # Files
+    # ==================================================================
+    def _autofill(self):
+        """
+        Let a model on this machine answer the interview from a paragraph.
+
+        Imported here rather than at the top: nothing else in the app needs a
+        language model, and a machine with none should not pay an import for it
+        - nor fail to open the System workspace if the module is missing.
+        """
+        try:
+            import g4llmui
+        except ImportError as e:
+            messagebox.showerror(
+                "Describe it in words",
+                f"That part of the app is not installed: {e}", parent=self.app)
+            return
+
+        dialog = g4llmui.AutofillDialog(self.app, self.spec(), self.study)
+        self.app.wait_window(dialog)
+        if not getattr(dialog, "applied", False):
+            return
+
+        # Only the study moved - the bodies and what fills them are not this
+        # feature's to touch, so the geometry and molecule panels are still
+        # correct. What is stale is everything derived from the study: the
+        # resolver's answer, the compiled plan, and any result drawn from it.
+        self._plan = None
+        self.result = None
+        self._resolved = False
+        # The title entry belongs to a panel that may be gone, and it would
+        # write the old title back over the new one the next time it was read.
+        if getattr(self, "title_var", None) is not None:
+            try:
+                self.title_var.set(self.study.title)
+            except tk.TclError:
+                pass
+
+        self.app._log_write(
+            "Filled the interview in from a description." if self.study.goals
+            else "Read the description into the model.", "ok")
+        # Straight to the review: the point of describing it in words is not
+        # having to walk the steps, and everything behind this one is answered.
+        self.current = "review" if self.study.goals else "goals"
+        self._render()
+
+    def _open_study(self):
+        path = filedialog.askopenfilename(
+            title="Open study", filetypes=[("Study", "*.json"), ("All", "*.*")])
+        if not path:
+            return
+        try:
+            study = g4study.Study.load(path)
+            model = study.spec()
+        except Exception as e:
+            messagebox.showerror("Open study", str(e), parent=self.app)
+            return
+
+        # A study names bodies, so it is no use without them. Where the file
+        # carries its own model, that comes too - the geometry, what fills it,
+        # the reaction set and any motions - and the Geant4 pages see the same
+        # geometry, because there is only ever one.
+        if model is not None:
+            self.spatial.spec = model
+            self.spatial.path = None
+            self.app.config_data.clear()
+            self.app.config_data.update(model.config)
+            model.config = self.app.config_data
+            self.app._log_write(
+                "Opened %s, with the system it is about."
+                % os.path.basename(path), "ok")
+        else:
+            self.app._log_write(
+                "Opened %s. It carries no model, so the geometry already "
+                "loaded is what it will run against."
+                % os.path.basename(path))
+
+        self.study = study
+        self._resolved = False
+        self.current = "study_type"
+        self._render()
+
+    def _save_study(self):
+        self._read_title()
+        path = filedialog.asksaveasfilename(
+            title="Save study", defaultextension=".json",
+            initialfile=(self.study.title.replace(" ", "_") + ".json"),
+            filetypes=[("Study", "*.json")])
+        if not path:
+            return
+        try:
+            # The system goes in the file too, so what is saved is openable on
+            # its own rather than half of a pair.
+            self.study.save(path, self.spec())
+        except Exception as e:
+            messagebox.showerror("Save study", str(e), parent=self.app)
+            return
+        messagebox.showinfo(
+            "Save study",
+            "Written to %s, with the system it is about." % os.path.basename(path),
+            parent=self.app)
+
+
+# ---------------------------------------------------------------------------
+# Dialogs
+#
+# A dialog is used where a step needs a small structured record - a goal, a
+# method choice - rather than one answer. Everything the flow can ask on the
+# card itself, it does.
+# ---------------------------------------------------------------------------
+
+def _combo_values(pairs):
+    labels = [label for _id, label in pairs]
+    return labels, {label: key for key, label in pairs}
+
+
+def goal_quantities():
+    """Quantities a goal can sensibly point at, not the internal properties."""
+    return [(name, spec) for name, spec in g4catalog.QUANTITIES.items()
+            if spec.kind in ("state", "derived", "source")]
+
+
+class GoalDialog(tk.Toplevel):
+    """One thing the user wants to know, and what would count as bad."""
+
+    def __init__(self, parent, view, goal=None):
+        super().__init__(parent)
+        self.title("Edit goal" if goal else "What do you want to know?")
+        self.resizable(False, False)
+        theme.style_dialog(self)
+        self.view = view
+        self.result = None
+        self.grab_set()
+
+        self.ask_var = tk.StringVar(value=goal.ask if goal else "")
+        ttk.Label(self, text="In your own words").grid(row=0, column=0, sticky="e",
+                                                       padx=8, pady=(10, 4))
+        ttk.Entry(self, textvariable=self.ask_var, width=46).grid(
+            row=0, column=1, sticky="w", padx=8, pady=(10, 4))
+
+        self._q_map = {}
+        labels = []
+        for name, spec in sorted(goal_quantities(), key=lambda kv: kv[0]):
+            unit = f" [{spec.unit}]" if spec.unit else ""
+            label = f"{name}{unit} - {spec.help}"
+            labels.append(label)
+            self._q_map[label] = name
+        self.quantity_var = tk.StringVar()
+        ttk.Label(self, text="Which quantity").grid(row=1, column=0, sticky="e",
+                                                    padx=8, pady=4)
+        combo = ttk.Combobox(self, textvariable=self.quantity_var, values=labels,
+                             state="readonly", width=44)
+        combo.grid(row=1, column=1, sticky="w", padx=8, pady=4)
+        combo.bind("<<ComboboxSelected>>", lambda e: self._quantity_changed())
+
+        ttk.Label(self, text="Where").grid(row=2, column=0, sticky="ne", padx=8,
+                                           pady=4)
+        holder = ttk.Frame(self)
+        holder.grid(row=2, column=1, sticky="w", padx=8, pady=4)
+        self.where_list = tk.Listbox(holder, selectmode="multiple", height=5,
+                                     exportselection=False, width=44)
+        theme.style_listbox(self.where_list)
+        self.where_list.pack()
+        for region in view.regions:
+            self.where_list.insert("end", f"{region.name}  ({region.summary()})")
+        ttk.Label(self, text="Select nothing to mean 'anywhere it applies'",
+                  style="Muted.TLabel").grid(row=3, column=1, sticky="w", padx=8)
+
+        ttk.Label(self, text="Counts as bad when").grid(row=4, column=0,
+                                                        sticky="e", padx=8, pady=4)
+        self.against_var = tk.StringVar()
+        self.against_combo = ttk.Combobox(self, textvariable=self.against_var,
+                                          state="readonly", width=44)
+        self.against_combo.grid(row=4, column=1, sticky="w", padx=8, pady=4)
+        self.against_hint = ttk.Label(self, text="", style="Muted.TLabel",
+                                      wraplength=380, justify="left")
+        self.against_hint.grid(row=5, column=1, sticky="w", padx=8)
+
+        ttk.Label(self, text="At time (s)").grid(row=6, column=0, sticky="e",
+                                                 padx=8, pady=4)
+        self.at_var = tk.StringVar(value="" if not goal or goal.at is None
+                                   else str(goal.at))
+        ttk.Entry(self, textvariable=self.at_var, width=16,
+                  style="Data.TEntry").grid(row=6, column=1, sticky="w", padx=8)
+        ttk.Label(self, text="Blank means 'at any point during the run'",
+                  style="Muted.TLabel").grid(row=7, column=1, sticky="w", padx=8)
+
+        buttons = ttk.Frame(self)
+        buttons.grid(row=8, column=0, columnspan=2, pady=12)
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
+                                                                     padx=6)
+        ttk.Button(buttons, text="Save", style="Accent.TButton",
+                   command=self._save).pack(side="left", padx=6)
+
+        if goal:
+            for label, name in self._q_map.items():
+                if name == goal.quantity:
+                    self.quantity_var.set(label)
+            for index, region in enumerate(view.regions):
+                if region.name in goal.where:
+                    self.where_list.selection_set(index)
+        self._quantity_changed(goal.against if goal else "")
+
+    def _quantity_changed(self, preselect=""):
+        name = self._q_map.get(self.quantity_var.get(), "")
+        self._c_map = {"(just report the number)": ""}
+        for crit in g4catalog.criteria_for(name):
+            self._c_map[f"{crit.label} - {crit.describe()}"] = crit.id
+        self.against_combo.configure(values=list(self._c_map))
+        chosen = ""
+        for label, cid in self._c_map.items():
+            if cid == preselect:
+                chosen = label
+        self.against_var.set(chosen or "(just report the number)")
+        self._against_hint()
+        self.against_combo.bind("<<ComboboxSelected>>",
+                                lambda e: self._against_hint())
+
+    def _against_hint(self):
+        crit = g4catalog.criterion(self._c_map.get(self.against_var.get(), ""))
+        if crit is None:
+            self.against_hint.configure(
+                text="A goal with a limit becomes pass/fail with a margin.")
+            return
+        bits = [f"Applies to: {crit.applies_to}." if crit.applies_to else "",
+                f"Source: {crit.source}." if crit.source else "",
+                f"Stops applying: {crit.validity}." if crit.validity else ""]
+        self.against_hint.configure(text=" ".join(b for b in bits if b))
+
+    def _save(self):
+        name = self._q_map.get(self.quantity_var.get(), "")
+        if not name:
+            messagebox.showerror(
+                "What do you want to know?",
+                "Choose which quantity this is about from the list. Your own "
+                "words go in the top box; the quantity is what the model "
+                "actually reports.", parent=self)
+            return
+        at = None
+        if self.at_var.get().strip():
+            try:
+                at = float(self.at_var.get())
+            except ValueError:
+                messagebox.showerror(
+                    "What do you want to know?",
+                    "The time is not a number. Give it in seconds, or leave it "
+                    "blank to mean at any point during the run.", parent=self)
+                return
+        self.result = g4study.Goal(
+            ask=self.ask_var.get().strip(), quantity=name,
+            where=[self.view.regions[i].name
+                   for i in self.where_list.curselection()],
+            at=at, against=self._c_map.get(self.against_var.get(), ""))
+        self.destroy()
+
+
+class HaveDialog(tk.Toplevel):
+    """Something the user already has. Asked early, on purpose."""
+
+    def __init__(self, parent, view):
+        super().__init__(parent)
+        self.title("What do you already have?")
+        self.resizable(False, False)
+        theme.style_dialog(self)
+        self.result = None
+        self.grab_set()
+
+        self.kind_var = tk.StringVar()
+        labels, self._kind_map = _combo_values(g4study.Have.KINDS)
+        ttk.Label(self, text="Kind").grid(row=0, column=0, sticky="e", padx=8,
+                                          pady=(10, 4))
+        ttk.Combobox(self, textvariable=self.kind_var, values=labels,
+                     state="readonly", width=44).grid(row=0, column=1, sticky="w",
+                                                      padx=8, pady=(10, 4))
+        self.kind_var.set(labels[0])
+
+        self.quantity_var = tk.StringVar()
+        ttk.Label(self, text="Of what").grid(row=1, column=0, sticky="e", padx=8,
+                                             pady=4)
+        ttk.Combobox(self, textvariable=self.quantity_var,
+                     values=[""] + sorted(g4catalog.QUANTITIES), state="readonly",
+                     width=44).grid(row=1, column=1, sticky="w", padx=8, pady=4)
+
+        self.where_var = tk.StringVar()
+        ttk.Label(self, text="Where").grid(row=2, column=0, sticky="e", padx=8,
+                                           pady=4)
+        ttk.Combobox(self, textvariable=self.where_var, values=[""] + view.names(),
+                     state="readonly", width=44).grid(row=2, column=1, sticky="w",
+                                                      padx=8, pady=4)
+
+        self.path_var = tk.StringVar()
+        ttk.Label(self, text="File").grid(row=3, column=0, sticky="e", padx=8,
+                                          pady=4)
+        row = ttk.Frame(self)
+        row.grid(row=3, column=1, sticky="w", padx=8, pady=4)
+        ttk.Entry(row, textvariable=self.path_var, width=36).pack(side="left")
+        ttk.Button(row, text="...", width=3, command=self._browse).pack(
+            side="left", padx=(6, 0))
+
+        self.note_var = tk.StringVar()
+        ttk.Label(self, text="Note").grid(row=4, column=0, sticky="e", padx=8,
+                                          pady=4)
+        ttk.Entry(self, textvariable=self.note_var, width=46).grid(
+            row=4, column=1, sticky="w", padx=8, pady=4)
+
+        buttons = ttk.Frame(self)
+        buttons.grid(row=5, column=0, columnspan=2, pady=12)
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
+                                                                     padx=6)
+        ttk.Button(buttons, text="Add", style="Accent.TButton",
+                   command=self._save).pack(side="left", padx=6)
+
+    def _browse(self):
+        path = filedialog.askopenfilename(parent=self, title="Pick the file")
+        if path:
+            self.path_var.set(path)
+
+    def _save(self):
+        self.result = g4study.Have(
+            kind=self._kind_map.get(self.kind_var.get(), "measurement"),
+            quantity=self.quantity_var.get(), where=self.where_var.get(),
+            path=self.path_var.get().strip(), note=self.note_var.get().strip())
+        self.destroy()
+
+
+class ParamEditor(ttk.Frame):
+    """
+    The settings on one method, as fields.
+
+    A method's constants are the numbers that decide its answer - an
+    activation energy, a geometry factor, a heat of reaction - and until this
+    existed the app could reach every capability and set none of them. A user
+    could ask for creep and not say which alloy.
+
+    Each `Param` knows its own kind, unit, range and what it is for, so the
+    fields are generated rather than written out: adding a knob to the catalog
+    puts it on the screen without touching this class. The help text is shown
+    under the field rather than in a tooltip, because most of these are numbers
+    nobody can sanity-check by looking at them.
+    """
+
+    MULTILINE = {"nuclides", "initial", "chain", "points"}
+
+    def __init__(self, parent, params, values, fonts, on_change=None):
+        super().__init__(parent)
+        self.params = list(params)
+        self.fonts = fonts
+        self.on_change = on_change
+        self.widgets = {}
+        self.error = None
+
+        if not self.params:
+            ttk.Label(self, text="Nothing to set - this one has no settings "
+                                 "of its own.",
+                      style="Muted.TLabel").pack(anchor="w", pady=4)
+            return
+
+        canvas = tk.Canvas(self, highlightthickness=0, height=260,
+                           background=theme.PANEL)
+        scroll = ttk.Scrollbar(self, orient="vertical", command=canvas.yview)
+        inner = ttk.Frame(canvas)
+        inner.bind("<Configure>",
+                   lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+
+        for row, param in enumerate(self.params):
+            self._field(inner, row, param, values.get(param.name,
+                                                      param.default))
+
+    def _field(self, parent, row, param, value):
+        label = param.label
+        if param.unit:
+            label += "  [%s]" % param.unit
+        ttk.Label(parent, text=label).grid(row=row * 2, column=0, sticky="ne",
+                                           padx=(0, 8), pady=(6, 0))
+
+        if param.kind == "bool":
+            var = tk.BooleanVar(value=bool(value))
+            widget = ttk.Checkbutton(parent, variable=var,
+                                     command=self._changed)
+        elif param.kind == "choice":
+            var = tk.StringVar(value=str(value))
+            widget = ttk.Combobox(parent, textvariable=var, width=30,
+                                  values=list(param.choices), state="readonly")
+            widget.bind("<<ComboboxSelected>>", lambda e: self._changed())
+        elif param.kind in ("text", "table") and param.name in self.MULTILINE:
+            widget = tk.Text(parent, width=34, height=4, wrap="none")
+            theme.style_text(widget, self.fonts)
+            widget.insert("1.0", self._as_text(param, value))
+            var = None
+        else:
+            var = tk.StringVar(value=self._as_text(param, value))
+            widget = ttk.Entry(parent, textvariable=var, width=32)
+            var.trace_add("write", lambda *a: self._changed())
+
+        widget.grid(row=row * 2, column=1, sticky="w", pady=(6, 0))
+        self.widgets[param.name] = (param, var, widget)
+
+        if param.help:
+            ttk.Label(parent, text=param.help, style="Muted.TLabel",
+                      wraplength=420, justify="left").grid(
+                row=row * 2 + 1, column=1, sticky="w", pady=(1, 0))
+
+    @staticmethod
+    def _as_text(param, value):
+        if value is None:
+            return ""
+        if param.kind == "table":
+            pairs = value if isinstance(value, (list, tuple)) else []
+            return "\n".join("%g, %g" % (float(a), float(b)) for a, b in pairs)
+        if param.kind in ("float", "int"):
+            try:
+                return ("%g" % float(value))
+            except (TypeError, ValueError):
+                return str(value)
+        return str(value)
+
+    def _changed(self):
+        if self.on_change:
+            self.on_change()
+
+    def values(self):
+        """
+        What the fields say, coerced - or None with `error` set.
+
+        Refusing the whole set rather than silently dropping the bad field:
+        a study that ran with one constant quietly reverted to its default is
+        the failure this whole exercise is about.
+        """
+        self.error = None
+        out = {}
+        for name, (param, var, widget) in self.widgets.items():
+            raw = (widget.get("1.0", "end-1c") if var is None
+                   else var.get())
+            if param.kind == "table":
+                try:
+                    out[name] = self._parse_table(raw)
+                except ValueError as problem:
+                    self.error = "%s: %s" % (param.label, problem)
+                    return None
+                continue
+            if param.kind in ("float", "int") and str(raw).strip() == "":
+                out[name] = param.default
+                continue
+            try:
+                out[name] = param.coerce(raw)
+            except (ValueError, TypeError) as problem:
+                self.error = "%s: %s" % (param.label, problem)
+                return None
+        return out
+
+    @staticmethod
+    def _parse_table(raw):
+        points = []
+        for number, line in enumerate(str(raw).splitlines(), 1):
+            text = line.split("#", 1)[0].strip()
+            if not text:
+                continue
+            parts = [bit for bit in text.replace(",", " ").split() if bit]
+            if len(parts) != 2:
+                raise ValueError("line %d is not a time and a value" % number)
+            try:
+                points.append((float(parts[0]), float(parts[1])))
+            except ValueError:
+                raise ValueError("line %d is not two numbers" % number)
+        return points
+
+
+class MethodDialog(tk.Toplevel):
+    """How well, and by which code - described by consequence, not algorithm."""
+
+    def __init__(self, parent, domain):
+        super().__init__(parent)
+        cap = domain.cap()
+        self.title(cap.label if cap else domain.capability)
+        self.resizable(False, False)
+        theme.style_dialog(self)
+        # `result` is the method; `params` are its settings. Both, because
+        # picking creep without saying which alloy is not picking creep.
+        self.result = None
+        self.params = dict(domain.params)
+        self.domain = domain
+        self.fonts = getattr(parent, "fonts", None)
+        self.editor = None
+        self.grab_set()
+
+        ttk.Label(self, text=cap.question if cap else "", style="Heading.TLabel",
+                  wraplength=520, justify="left").pack(anchor="w", padx=12,
+                                                       pady=(12, 2))
+        if cap and cap.off_means:
+            ttk.Label(self, text=f"Leave it out and: {cap.off_means}.",
+                      style="Muted.TLabel", wraplength=520,
+                      justify="left").pack(anchor="w", padx=12, pady=(0, 8))
+
+        self.tree = ttk.Treeview(self, columns=("tier", "cost", "state"),
+                                 show="tree headings", selectmode="browse",
+                                 height=6)
+        for key, title, width in (("#0", "How", 330), ("tier", "Tier", 90),
+                                  ("cost", "Cost", 70), ("state", "Can it run", 90)):
+            self.tree.heading(key, text=title)
+            self.tree.column(key, width=width)
+        self.tree.pack(fill="both", expand=True, padx=12)
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self._show_limits())
+
+        self.methods = cap.methods if cap else []
+        for index, method in enumerate(self.methods):
+            self.tree.insert("", "end", text=method.label,
+                             values=(method.tier, method.cost,
+                                     "yes" if method.ready()
+                                     else "not built yet"))
+            if method.id == domain.method:
+                self.tree.selection_set(self.tree.get_children()[index])
+
+        self.limits = ttk.Label(self, text="", style="Muted.TLabel",
+                                wraplength=520, justify="left")
+        self.limits.pack(anchor="w", padx=12, pady=(8, 0))
+
+        self.settings = ttk.Frame(self)
+        self.settings.pack(fill="both", expand=True, padx=12, pady=(8, 0))
+        self.complaint = ttk.Label(self, text="", style="Danger.TLabel",
+                                   wraplength=520, justify="left")
+        self.complaint.pack(anchor="w", padx=12)
+
+        buttons = ttk.Frame(self)
+        buttons.pack(pady=12)
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
+                                                                     padx=6)
+        ttk.Button(buttons, text="Use this one", style="Accent.TButton",
+                   command=self._save).pack(side="left", padx=6)
+        self._show_limits()
+
+    def _selected(self):
+        selection = self.tree.selection()
+        if not selection:
+            return None
+        index = self.tree.index(selection[0])
+        return self.methods[index] if index < len(self.methods) else None
+
+    def _show_limits(self):
+        method = self._selected()
+        if method is None:
+            self.limits.configure(text="")
+            return
+        bits = []
+        if method.limits:
+            bits.append("Will not tell you: " + method.limits)
+        if method.engine:
+            eng = g4catalog.engine(method.engine)
+            mode = dict((m, l) for m, l, _h in g4catalog.USAGE_MODES).get(
+                method.usage, method.usage)
+            bits.append(f"Runs {eng.label if eng else method.engine} - "
+                        f"{mode.lower()}.")
+        if not method.ready():
+            bits.append("Not built yet: this is described here so you can "
+                        "see it exists, but nothing can work it out.")
+        self.limits.configure(text="  ".join(bits))
+        self._show_settings(method)
+
+    def _show_settings(self, method):
+        """The chosen method's own constants, as fields.
+
+        Rebuilt on every change of selection, because two methods for the same
+        capability rarely share a knob - a Norton creep law and a Larson-Miller
+        one have nothing in common but the answer they give.
+        """
+        if self.editor is not None:
+            self.editor.destroy()
+            self.editor = None
+        self.complaint.configure(text="")
+        if method is None:
+            return
+        # Values already set survive where the new method also has that knob.
+        self.editor = ParamEditor(self.settings, method.params, self.params,
+                                  self.fonts)
+        self.editor.pack(fill="both", expand=True)
+
+    def _save(self):
+        method = self._selected()
+        if method is None:
+            return
+        if self.editor is not None:
+            values = self.editor.values()
+            if values is None:
+                self.complaint.configure(text=self.editor.error)
+                return
+            # Merged rather than replaced: anything this method does not
+            # declare belongs to whoever set it, and dropping it here is how a
+            # study built in Python loses its constants by being looked at.
+            self.params.update(values)
+        self.result = method.id
+        self.destroy()
+
+
+class UsageDialog(tk.Toplevel):
+    """How an external code earns its keep. Three answers, one code."""
+
+    def __init__(self, parent, use):
+        super().__init__(parent)
+        eng = use.spec()
+        self.title(eng.label if eng else use.engine)
+        self.resizable(False, False)
+        theme.style_dialog(self)
+        self.result = None
+        self.params = dict(use.params)
+        self.grab_set()
+
+        self.var = tk.StringVar(value=use.usage)
+        available = eng.mode_ids() if eng else [use.usage]
+        for mode, label, hint in g4catalog.USAGE_MODES:
+            if mode not in available:
+                continue
+            ttk.Radiobutton(self, text=label, value=mode,
+                            variable=self.var).pack(anchor="w", padx=14,
+                                                    pady=(10, 0))
+            ttk.Label(self, text=hint, style="Muted.TLabel", wraplength=460,
+                      justify="left").pack(anchor="w", padx=34)
+            produced = ", ".join(eng.produces(mode)) if eng else ""
+            if produced:
+                ttk.Label(self, text=f"Gives you: {produced}",
+                          style="Muted.TLabel").pack(anchor="w", padx=34,
+                                                     pady=(0, 4))
+        if eng and eng.note:
+            ttk.Label(self, text=eng.note, style="Muted.TLabel", wraplength=460,
+                      justify="left").pack(anchor="w", padx=14, pady=(10, 0))
+
+        ttk.Label(self, text="Solver connection JSON (native engine settings)").pack(anchor="w", padx=14, pady=(10, 0))
+        self.config_var = tk.StringVar(value=use.params.get("config", ""))
+        config_row = ttk.Frame(self)
+        config_row.pack(fill="x", padx=14)
+        ttk.Entry(config_row, textvariable=self.config_var, width=58).pack(side="left", fill="x", expand=True)
+        ttk.Button(config_row, text="Browse", command=self._browse_config).pack(side="left", padx=6)
+        buttons = ttk.Frame(self)
+        buttons.pack(pady=12)
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
+                                                                     padx=6)
+        ttk.Button(buttons, text="Use this way", style="Accent.TButton",
+                   command=self._save).pack(side="left", padx=6)
+
+    def _save(self):
+        path = self.config_var.get().strip()
+        if path:
+            try:
+                with open(path, encoding="utf-8") as stream:
+                    config = json.load(stream)
+                if not isinstance(config, dict):
+                    raise ValueError("Connection settings must be a JSON object")
+            except Exception as error:
+                messagebox.showerror("Invalid connection file", str(error), parent=self)
+                return
+            self.params["config"] = path
+        else:
+            self.params.pop("config", None)
+        self.result = self.var.get()
+        self.destroy()
+
+    def _browse_config(self):
+        path = filedialog.askopenfilename(parent=self, filetypes=[("Connection JSON", "*.json")])
+        if path:
+            self.config_var.set(path)
+
+
+class PhenomenonDialog(tk.Toplevel):
+    """
+    Add something the resolver did not reach.
+
+    Everything irrelevant to the system is greyed rather than hidden - a user
+    looking for creep should find out that it is only offered for solids, not
+    be left wondering where it went.
+    """
+
+    def __init__(self, parent, study, view):
+        super().__init__(parent)
+        self.title("Add a phenomenon")
+        self.geometry("660x540")
+        theme.style_dialog(self)
+        self.view = view
+        self.study = study
+        self.result = None
+        self.grab_set()
+
+        ttk.Label(self, text="Everything the catalog knows about. Greyed entries "
+                             "do not apply to any body in your system.",
+                  style="Muted.TLabel", wraplength=620,
+                  justify="left").pack(anchor="w", padx=12, pady=(12, 6))
+
+        self.tree = ttk.Treeview(self, columns=("provides", "where"),
+                                 show="tree headings", selectmode="browse")
+        for key, title, width in (("#0", "Phenomenon", 280),
+                                  ("provides", "Tells you", 190),
+                                  ("where", "Applies to", 140)):
+            self.tree.heading(key, text=title)
+            self.tree.column(key, width=width)
+        self.tree.pack(fill="both", expand=True, padx=12)
+        self.tree.tag_configure("na", foreground=theme.TEXT_FAINT)
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self._show())
+
+        self.rows = []
+        for field, label in g4catalog.FIELDS:
+            caps = g4catalog.capabilities_in(field)
+            if not caps:
+                continue
+            parent_id = self.tree.insert("", "end", text=label, open=True,
+                                         values=("", ""))
+            for cap in caps:
+                where = [r.name for r in view.applicable(cap)]
+                node = self.tree.insert(
+                    parent_id, "end", text=cap.label,
+                    values=(", ".join(cap.provides),
+                            ", ".join(where) if where else "nothing here"),
+                    tags=() if where else ("na",))
+                self.rows.append((node, cap, where))
+
+        self.hint = ttk.Label(self, text="", style="Muted.TLabel", wraplength=620,
+                              justify="left")
+        self.hint.pack(anchor="w", padx=12, pady=(8, 0))
+
+        buttons = ttk.Frame(self)
+        buttons.pack(pady=12)
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
+                                                                     padx=6)
+        ttk.Button(buttons, text="Add it", style="Accent.TButton",
+                   command=self._save).pack(side="left", padx=6)
+
+    def _selected(self):
+        selection = self.tree.selection()
+        if not selection:
+            return None
+        for node, cap, where in self.rows:
+            if node == selection[0]:
+                return cap, where
+        return None
+
+    def _show(self):
+        picked = self._selected()
+        if picked is None:
+            self.hint.configure(text="")
+            return
+        cap, where = picked
+        bits = [cap.question]
+        if cap.off_means:
+            bits.append(f"Leave it out and: {cap.off_means}.")
+        if not where:
+            bits.append(f"Nothing in your system matches '{cap.applies_when}'.")
+        if not cap.any_implemented():
+            bits.append("No method behind this is built yet.")
+        self.hint.configure(text="  ".join(bits))
+
+    def _save(self):
+        picked = self._selected()
+        if picked is not None and picked[1]:
+            self.result = picked
+            self.destroy()
+
+
+class VaryDialog(tk.Toplevel):
+    """What is not a single number: a range, a distribution, a free parameter."""
+
+    def __init__(self, parent, study):
+        super().__init__(parent)
+        self.title("What varies")
+        self.geometry("680x430")
+        theme.style_dialog(self)
+        self.study = study
+        self.grab_set()
+
+        spec = study.type_spec()
+        ttk.Label(self, text=f"'{spec.label if spec else study.study_type}' needs "
+                             f"something to vary. Point at a parameter of "
+                             f"something in the model, or at a driver you stated.",
+                  style="Muted.TLabel", wraplength=640,
+                  justify="left").pack(anchor="w", padx=12, pady=(12, 6))
+
+        self.tree = ttk.Treeview(self, columns=("detail",), show="tree headings",
+                                 selectmode="browse", height=7)
+        self.tree.heading("#0", text="Target")
+        self.tree.heading("detail", text="How it varies")
+        self.tree.column("#0", width=290)
+        self.tree.column("detail", width=350)
+        self.tree.pack(fill="both", expand=True, padx=12)
+
+        form = ttk.Frame(self)
+        form.pack(fill="x", padx=12, pady=(10, 0))
+        self.target_var = tk.StringVar()
+        ttk.Label(form, text="Target").grid(row=0, column=0, sticky="e", pady=3)
+        ttk.Combobox(form, textvariable=self.target_var, values=self._targets(),
+                     width=46).grid(row=0, column=1, sticky="w", padx=8)
+
+        self.kind_var = tk.StringVar()
+        labels, self._kind_map = _combo_values(g4study.Vary.KINDS)
+        ttk.Label(form, text="How").grid(row=1, column=0, sticky="e", pady=3)
+        ttk.Combobox(form, textvariable=self.kind_var, values=labels,
+                     state="readonly", width=46).grid(row=1, column=1, sticky="w",
+                                                      padx=8)
+        self.kind_var.set(labels[0])
+
+        self.low_var = tk.StringVar(value="0")
+        self.high_var = tk.StringVar(value="1")
+        self.steps_var = tk.StringVar(value="5")
+        numbers = ttk.Frame(form)
+        numbers.grid(row=2, column=1, sticky="w", padx=8, pady=3)
+        for label, var in (("from", self.low_var), ("to", self.high_var),
+                           ("steps / sd", self.steps_var)):
+            ttk.Label(numbers, text=label, style="Muted.TLabel").pack(side="left")
+            ttk.Entry(numbers, textvariable=var, width=9,
+                      style="Data.TEntry").pack(side="left", padx=(4, 12))
+
+        buttons = ttk.Frame(self)
+        buttons.pack(pady=12)
+        ttk.Button(buttons, text="Remove selected", style="Small.TButton",
+                   command=self._remove).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Add", style="Accent.TButton",
+                   command=self._add).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Done", command=self.destroy).pack(side="left",
+                                                                    padx=6)
+        self._refresh()
+
+    def _targets(self):
+        out = []
+        for domain in self.study.domains:
+            for name in domain.params:
+                out.append(f"domains.{domain.capability}.params.{name}")
+        for hole in self.study.open:
+            if hole.answered() and not isinstance(hole.answer, str):
+                out.append(f"open.{hole.quantity}.{hole.where}")
+        out.append("schedule.t_end")
+        return out
+
+    def _refresh(self):
+        self.tree.delete(*self.tree.get_children())
+        for entry in self.study.vary:
+            self.tree.insert("", "end", text=entry.target,
+                             values=(entry.describe(),))
+
+    def _add(self):
+        target = self.target_var.get().strip()
+        if not target:
+            messagebox.showerror(
+                "What varies",
+                "Choose something for the study to change between runs. "
+                "Without it there is only one run, and nothing to compare.",
+                parent=self)
+            return
+        try:
+            low = float(self.low_var.get())
+            high = float(self.high_var.get())
+            steps = float(self.steps_var.get())
+        except ValueError:
+            messagebox.showerror(
+                "What varies",
+                "The range needs numbers. Give a low and a high, or a list of "
+                "values separated by commas.", parent=self)
+            return
+        self.study.vary.append(g4study.Vary(
+            target=target, kind=self._kind_map.get(self.kind_var.get(), "range"),
+            low=low, high=high, steps=int(steps), mean=(low + high) / 2.0,
+            sd=steps))
+        self._refresh()
+
+    def _remove(self):
+        selection = self.tree.selection()
+        if not selection:
+            return
+        index = self.tree.index(selection[0])
+        if index < len(self.study.vary):
+            del self.study.vary[index]
+            self._refresh()
+
+
+class RunDialog(tk.Toplevel):
+    """
+    Watching a model run.
+
+    On its own thread, because an engine invocation can take minutes and a
+    frozen window is indistinguishable from a crashed one. The log is what the
+    engines write while working, which is the only sign of life a long
+    subprocess gives.
+    """
+
+    def __init__(self, parent, plan):
+        super().__init__(parent)
+        self.title("Running")
+        self.geometry("780x520")
+        theme.style_dialog(self)
+        self.plan = plan
+        self.result = None
+        self.outcome = None
+        self._queue = queue.Queue()
+        self._cancelled = False
+        self._thread = None
+        self.grab_set()
+
+        ttk.Label(self, text=plan.study.title, style="Heading.TLabel").pack(
+            anchor="w", padx=12, pady=(12, 0))
+        ttk.Label(self, text="   ".join(plan.describe()), style="Muted.TLabel",
+                  wraplength=740, justify="left").pack(anchor="w", padx=12,
+                                                       pady=(2, 8))
+
+        self.log = tk.Text(self, height=18, wrap="word")
+        theme.style_text(self.log, parent.fonts)
+        scroll = ttk.Scrollbar(self, orient="vertical", command=self.log.yview)
+        self.log.configure(yscrollcommand=scroll.set, state="disabled")
+        scroll.pack(side="right", fill="y")
+        self.log.pack(fill="both", expand=True, padx=(12, 0))
+        for tag, colour in (("ok", theme.NEUTRAL), ("bad", theme.DANGER),
+                            ("dim", theme.TEXT_MUTED)):
+            self.log.tag_configure(tag, foreground=colour)
+
+        bar = ttk.Frame(self)
+        bar.pack(fill="x", padx=12, pady=10)
+        self.progress = ttk.Progressbar(bar, mode="indeterminate", length=240)
+        self.progress.pack(side="left")
+        self.stop_button = ttk.Button(bar, text="Stop", style="Stop.TButton",
+                                      command=self._cancel)
+        self.stop_button.pack(side="right")
+        self.close_button = ttk.Button(bar, text="Close", command=self.destroy)
+
+        self._say("Starting.", "dim")
+        self.progress.start(12)
+        self._thread = threading.Thread(target=self._work, daemon=True)
+        self._thread.start()
+        self.after(80, self._poll)
+
+    # -- the worker ----------------------------------------------------------
+    def _work(self):
+        try:
+            # Always through the study executor, even for a single run: one run
+            # is what a `transient` study happens to be, not a special case.
+            outcome = g4studytypes.run_study(
+                self.plan.study, self.plan.spec, runtime=None,
+                log=lambda line: self._queue.put(("log", line)),
+                cancel=lambda: self._cancelled)
+            self._queue.put(("done", outcome))
+        except Exception as e:
+            self._queue.put(("failed", f"{type(e).__name__}: {e}"))
+
+    def _poll(self):
+        try:
+            while True:
+                kind, payload = self._queue.get_nowait()
+                if kind == "log":
+                    self._say(str(payload), "dim")
+                elif kind == "done":
+                    self._finished(payload)
+                    return
+                elif kind == "failed":
+                    self._say(payload, "bad")
+                    self._stop_ui()
+                    return
+        except queue.Empty:
+            pass
+        self.after(80, self._poll)
+
+    def _finished(self, outcome):
+        """
+        Report what the study made of its runs, then what one run says.
+
+        Both, because they answer different questions: the study's own summary
+        is the answer to "how sure are you" or "which input matters", and no
+        single run contains it.
+        """
+        self.outcome = outcome
+        best = outcome.best()
+        self.result = best.result if best else None
+        self._stop_ui()
+
+        spec = g4catalog.study_type(outcome.study_type)
+        self._say("\n%s: %d run%s."
+                  % (spec.label if spec else outcome.study_type,
+                     len(outcome.runs), "" if len(outcome.runs) == 1 else "s"),
+                  "ok")
+        for line in outcome.describe():
+            self._say("   " + line,
+                      "bad" if "fail" in line.lower() else "dim")
+
+        if self.result is None:
+            self._say("\nNo run produced an answer.", "bad")
+            return
+        if self.result.cancelled:
+            self._say("\nStopped before the end. The numbers below are where "
+                      "it got to, not an answer.", "bad")
+        elif len(outcome.runs) == 1:
+            self._say("\nFinished in %.1f s, %d steps."
+                      % (self.result.wall_time, self.result.steps), "ok")
+        if self.result.stiff_warning:
+            self._say("The integration reported unresolved stiffness.", "bad")
+        for message in self.result.messages:
+            self._say(message, "bad" if "non-finite" in message.lower() else "dim")
+
+        self._say("\nWhat you asked, from %s:"
+                  % ("the run" if len(outcome.runs) == 1 else best.label), "ok")
+        for goal in self.plan.study.goals:
+            for line in _goal_answer(self.plan, self.result, goal):
+                self._say("   " + line)
+
+    def _stop_ui(self):
+        self.progress.stop()
+        self.progress.pack_forget()
+        self.stop_button.pack_forget()
+        self.close_button.pack(side="right")
+
+    def _cancel(self):
+        self._cancelled = True
+        self._say("Stopping after the current step...", "bad")
+
+    def _say(self, text, tag="dim"):
+        self.log.configure(state="normal")
+        self.log.insert("end", text + "\n", tag)
+        self.log.see("end")
+        self.log.configure(state="disabled")
+
+
+def _goal_answer(plan, result, goal):
+    """What the run says about one goal, in the words the goal was asked in."""
+    lines = [goal.ask or goal.describe()]
+    spec = g4catalog.quantity(goal.quantity)
+    unit = f" {spec.unit}" if spec and spec.unit else ""
+    where = goal.where or [r.name for r in plan.coupled.regions]
+    crit = g4catalog.criterion(goal.against)
+    for region in where:
+        name = _series_for(plan, result, goal.quantity, region)
+        if name is None:
+            lines.append(f"   {region}: nothing in the model computed this.")
+            continue
+        try:
+            history = result.series(name)
+            if not history or not all(math.isfinite(v) for v in history):
+                lines.append(f"   {region}: undefined/non-finite results; "
+                             "no numerical answer or criterion verdict.")
+                continue
+            value = result.final(name)
+            highest = result.maximum(name)
+        except KeyError:
+            lines.append(f"   {region}: not recorded.")
+            continue
+        text = f"   {region}: {value:.6g}{unit} at the end, sampled maximum {highest:.6g}"
+        if crit is not None:
+            limit, worst = crit.value, (highest if crit.compare == "max" else
+                                        result.minimum(name))
+            passed = worst <= limit if crit.compare == "max" else worst >= limit
+            margin = abs(limit - worst)
+            text += (f"   -   {'PASS at recorded samples' if passed else 'FAIL'} against "
+                     f"{crit.label} ({limit:g}{unit}), margin {margin:.4g}")
+        lines.append(text)
+    return lines
+
+
+def _series_for(plan, result, quantity, region):
+    """Which recorded signal answers this quantity for this body."""
+    candidates = [f"model:{region}:{_STATE_NAMES.get(quantity, quantity)}",
+                  f"model.{quantity}@{region}"]
+    for name in candidates:
+        if name in result.data:
+            return name
+    for name in result.data:
+        if name.endswith(f"{quantity}@{region}"):
+            return name
+    return None
+
+
+_STATE_NAMES = {"temperature": "T", "dpa": "dpa"}
+
+
+def _quantity_of(name):
+    """Read a recorded signal's name back into (quantity, body), or (None, None).
+
+    Two conventions turn up: state variables are recorded as `model:Body:T` and
+    output ports as `block.quantity@Body`. Both are worth offering as something
+    to tint by, so both are understood here rather than in three places."""
+    if "@" in name:
+        left, region = name.rsplit("@", 1)
+        return left.split(".")[-1], region
+    parts = name.split(":")
+    if len(parts) == 3:
+        _block, region, state = parts
+        for quantity, short in _STATE_NAMES.items():
+            if short == state:
+                return quantity, region
+        return state, region
+    return None, None

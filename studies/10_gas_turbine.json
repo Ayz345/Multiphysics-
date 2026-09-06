@@ -1,0 +1,348 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Gas turbine hot section at 1750 K",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How much creep life does the blade spend?",
+      "quantity": "creep_life_fraction",
+      "where": [
+        "Blade"
+      ],
+      "against": "creep_spent"
+    },
+    {
+      "id": "g2",
+      "ask": "How far has the coating oxidised?",
+      "quantity": "oxide_thickness",
+      "where": [
+        "Coating"
+      ],
+      "against": "oxide_limit"
+    },
+    {
+      "id": "g3",
+      "ask": "How much thermal fatigue from starts?",
+      "quantity": "fatigue_usage",
+      "where": [
+        "Blade"
+      ],
+      "against": "fatigue_spent"
+    },
+    {
+      "id": "g4",
+      "ask": "Have the grains coarsened?",
+      "quantity": "grain_size",
+      "where": [
+        "Blade"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [
+    {
+      "load": "applied_stress",
+      "where": [
+        "Blade"
+      ],
+      "value": 200000000.0,
+      "note": ""
+    }
+  ],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "everything downstream is a temperature",
+      "pinned": false
+    },
+    {
+      "capability": "heat_load",
+      "method": "profile",
+      "where": [
+        "Blade"
+      ],
+      "params": {
+        "shape": "constant",
+        "value": 0.0
+      },
+      "why": "the gas path holds the metal where the cooling leaves it",
+      "pinned": false
+    },
+    {
+      "capability": "thermal_stress",
+      "method": "constrained_1d",
+      "where": [
+        "Blade"
+      ],
+      "params": {
+        "stress_free_temperature": 1223.0,
+        "constraint": 0.2
+      },
+      "why": "a blade root is restrained and spinning",
+      "pinned": false
+    },
+    {
+      "capability": "creep",
+      "method": "larson_miller",
+      "where": [
+        "Blade"
+      ],
+      "params": {
+        "lmp_a": 40400.0,
+        "lmp_b": 4500.0,
+        "C": 20.0
+      },
+      "why": "creep rupture is the primary life limit",
+      "pinned": false
+    },
+    {
+      "capability": "corrosion",
+      "method": "parabolic",
+      "where": [
+        "Coating"
+      ],
+      "params": {
+        "kp0": 4e-05,
+        "Q": 230000.0,
+        "k_linear": 0.0001,
+        "Q_linear": 230000.0,
+        "pilling_bedworth": 1.28
+      },
+      "why": "the bond coat grows an oxide until it spalls",
+      "pinned": false
+    },
+    {
+      "capability": "grain_growth",
+      "method": "power_law",
+      "where": [
+        "Blade"
+      ],
+      "params": {
+        "d0": 5e-05,
+        "k0": 0.002,
+        "Q": 320000.0,
+        "n": 2.0,
+        "d_limit": 0.0005
+      },
+      "why": "coarsening is what makes a repaired blade weaker",
+      "pinned": false
+    },
+    {
+      "capability": "fatigue",
+      "method": "miner",
+      "where": [
+        "Blade"
+      ],
+      "params": {
+        "cycles_per_second": 1.1574074074074073e-05,
+        "stress_amplitude": 685657142.8571428,
+        "sigma_f": 2500000000.0,
+        "b": -0.12
+      },
+      "why": "starts and stops, not steady running",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 90000000.0,
+    "dt": 360000.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 40.0,
+        "half_y": 40.0,
+        "half_z": 40.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Coating",
+          "shape": "box",
+          "params": {
+            "half_x": 2.05,
+            "half_y": 8.05,
+            "half_z": 0.45
+          },
+          "unit": "cm",
+          "material": "G4_Al2O3",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.9 0.9 0.85 0.5",
+          "sensitive": false
+        },
+        {
+          "name": "Blade",
+          "shape": "box",
+          "params": {
+            "half_x": 2.0,
+            "half_y": 8.0,
+            "half_z": 0.4
+          },
+          "unit": "cm",
+          "material": "G4_Ni",
+          "mother": "Coating",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.7 0.7 0.75 0.8",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Coating": {
+        "name": "Coating",
+        "mixture": {
+          "components": [
+            [
+              "Alumina",
+              1.0
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 1283.0,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Blade": {
+        "name": "Blade",
+        "mixture": {
+          "components": [
+            [
+              "Nickel",
+              0.5297287469762073
+            ],
+            [
+              "Chromium",
+              0.21436192391403702
+            ],
+            [
+              "Iron",
+              0.1943351739758391
+            ],
+            [
+              "Niobium",
+              0.0322025597116014
+            ],
+            [
+              "Molybdenum",
+              0.018341728305588327
+            ],
+            [
+              "Titanium",
+              0.011029867116726766
+            ]
+          ],
+          "density": 8.19,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 1223.0,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

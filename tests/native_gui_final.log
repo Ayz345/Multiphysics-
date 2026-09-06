@@ -1,0 +1,32 @@
+what a person can set, driven through the real widgets
+
+   ok   every buildable method's settings render and coerce            checked every one
+   ok   the only methods with no settings are the ones that need none  chemistry.kinetics, heat.lumped, motion.feedback, motion.scheduled, radiolysis.g_values, species_transport.interface
+   ok   a value already on the study is what the field shows           lmp_a came back as 29100.0
+   ok   a value typed into the field reaches the study                 lmp_b came back as 4321.0
+   ok   and a constant the catalog never declared is kept              hand_written came back as 7.0
+   ok   a field that will not parse refuses the whole set              LMP intercept: could not convert string to float: 'not a num
+   ok   a reaction set survives being opened                           
+   ok   a reaction naming a species nothing carries is refused here, not at the run No body contains Nonsense, and it is not listed as a transie
+   ok   a goal on creep life resolves to something that can compute it creep.larson_miller, heat.stack_1d, radiation_field.stated, thermal_stress.constrained_1d
+   ok   and it compiles                                                
+   ok   and runs, spending creep life                                  life fraction 1.416e-06
+   ok   under a stress the constants it was given produced             3.66e+09 Pa
+   ok   the solver settings have fields at all                         ['atol', 'jacobian_age', 'max_step', 'rtol', 'workers']
+   ok   and start empty, because the study does not carry them         
+   ok   a worker count reaches the study as a whole number             3
+   ok   a tolerance typed into the field reaches the study             1e-08
+   ok   absolute tolerance and maximum internal step reach the study   
+   ok   a Jacobian age reaches it as a whole number                    40
+   ok   zero survives, and is not read as blank                        
+   ok   both survive a save and an open                                rtol=1e-08 age=0
+   ok   clearing a field takes the setting off the study rather than freezing the last value 
+   ok   and text that will not parse sets nothing                      
+   ok   what the field set is what the solver is given                 rtol and age both arrived
+   ok   and the page says what the setting costs                       
+   ok   native engine configuration can be selected through the dialog 
+   ok   native connection settings survive the engine serialization    
+
+   312 settings declared across the catalog
+
+ALL SETTABLE

@@ -1,0 +1,354 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Advanced-node chip, five years",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How hot does the die run?",
+      "quantity": "temperature",
+      "where": [
+        "Die"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "How far has the carrier lifetime degraded?",
+      "quantity": "carrier_lifetime",
+      "where": [
+        "Die"
+      ]
+    },
+    {
+      "id": "g3",
+      "ask": "Is the part still in service after five years?",
+      "quantity": "survival",
+      "where": [
+        "Die"
+      ],
+      "against": "survival_target"
+    }
+  ],
+  "have": [],
+  "loads": [
+    {
+      "load": "current",
+      "where": [
+        "Die"
+      ],
+      "value": 92.0,
+      "note": ""
+    },
+    {
+      "load": "neutron_flux",
+      "where": [
+        "Die"
+      ],
+      "value": 0.003611111111111111,
+      "note": ""
+    },
+    {
+      "load": "dose_rate",
+      "where": [
+        "Die"
+      ],
+      "value": 1e-09,
+      "note": ""
+    },
+    {
+      "load": "mass_flow",
+      "where": [
+        "Heatsink"
+      ],
+      "value": 0.02,
+      "note": ""
+    }
+  ],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "the die temperature drives everything else",
+      "pinned": false
+    },
+    {
+      "capability": "joule_heating",
+      "method": "resistive",
+      "where": [
+        "Die"
+      ],
+      "params": {
+        "resistivity": 2.2e-05,
+        "alpha_resistivity": 0.0055,
+        "reference_temperature": 308.15,
+        "length": 0.021,
+        "section_area": 8.8e-06
+      },
+      "why": "a chip's power is resistive dissipation, and it is not constant",
+      "pinned": false
+    },
+    {
+      "capability": "convection",
+      "method": "correlation",
+      "where": [
+        "Heatsink"
+      ],
+      "params": {
+        "T_in": 308.15,
+        "cp": 1005.0,
+        "h": 3000.0,
+        "area": 0.02
+      },
+      "why": "the cooler is what decides the temperature",
+      "pinned": false
+    },
+    {
+      "capability": "semiconductor_damage",
+      "method": "lifetime_damage",
+      "where": [
+        "Die"
+      ],
+      "params": {},
+      "why": "particles do reach a die, at sea level and in orbit alike",
+      "pinned": false
+    },
+    {
+      "capability": "reliability",
+      "method": "constant_rate",
+      "where": [
+        "Die"
+      ],
+      "params": {
+        "failure_rate": 2e-09,
+        "activation_energy": 0.7,
+        "reference_temperature": 358.15
+      },
+      "why": "the wear-out hazard is the number a warranty is written on",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 157800000.0,
+    "dt": 1315000.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 30.0,
+        "half_y": 30.0,
+        "half_z": 30.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Heatsink",
+          "shape": "box",
+          "params": {
+            "half_x": 4.0,
+            "half_y": 4.0,
+            "half_z": 2.0
+          },
+          "unit": "cm",
+          "material": "G4_Cu",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.8 0.5 0.2 0.5",
+          "sensitive": false
+        },
+        {
+          "name": "Lid",
+          "shape": "box",
+          "params": {
+            "half_x": 2.0,
+            "half_y": 2.0,
+            "half_z": 0.15
+          },
+          "unit": "cm",
+          "material": "G4_Cu",
+          "mother": "Heatsink",
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": -1.0
+          },
+          "pos_unit": "cm",
+          "color": "0.7 0.7 0.75 0.7",
+          "sensitive": false
+        },
+        {
+          "name": "Die",
+          "shape": "box",
+          "params": {
+            "half_x": 1.05,
+            "half_y": 1.05,
+            "half_z": 0.04
+          },
+          "unit": "cm",
+          "material": "G4_Si",
+          "mother": "Lid",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.2 0.4 0.9 0.9",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Heatsink": {
+        "name": "Heatsink",
+        "mixture": {
+          "components": [
+            [
+              "Copper",
+              1.0
+            ]
+          ],
+          "density": 8.96,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 308.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Lid": {
+        "name": "Lid",
+        "mixture": {
+          "components": [
+            [
+              "Copper",
+              1.0
+            ]
+          ],
+          "density": 8.96,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 308.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Die": {
+        "name": "Die",
+        "mixture": {
+          "components": [
+            [
+              "Silicon",
+              1.0
+            ]
+          ],
+          "density": 2.33,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 308.15,
+        "fixed_temperature": false,
+        "chemistry": false,
+        "damage": true,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

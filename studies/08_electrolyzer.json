@@ -1,0 +1,316 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "PEM electrolyser, ten years",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How hot does the stack run?",
+      "quantity": "temperature",
+      "where": [
+        "Stack"
+      ]
+    },
+    {
+      "id": "g2",
+      "ask": "How much catalyst is lost in ten years?",
+      "quantity": "wall_loss",
+      "where": [
+        "Stack"
+      ],
+      "against": "wall_thinned"
+    },
+    {
+      "id": "g3",
+      "ask": "Is the stack still in service?",
+      "quantity": "survival",
+      "where": [
+        "Stack"
+      ],
+      "against": "survival_target"
+    }
+  ],
+  "have": [],
+  "loads": [
+    {
+      "load": "current",
+      "where": [
+        "Stack"
+      ],
+      "value": 2400.0,
+      "note": ""
+    },
+    {
+      "load": "mass_flow",
+      "where": [
+        "Stack"
+      ],
+      "value": 3.0,
+      "note": ""
+    }
+  ],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "lumped",
+      "where": [],
+      "params": {},
+      "why": "the loss is a heat source",
+      "pinned": false
+    },
+    {
+      "capability": "joule_heating",
+      "method": "resistive",
+      "where": [
+        "Stack"
+      ],
+      "params": {
+        "resistivity": 0.006,
+        "alpha_resistivity": -0.004,
+        "reference_temperature": 333.15,
+        "length": 0.6,
+        "section_area": 0.16
+      },
+      "why": "every volt above the reversible potential is heat",
+      "pinned": false
+    },
+    {
+      "capability": "convection",
+      "method": "correlation",
+      "where": [
+        "Stack"
+      ],
+      "params": {
+        "T_in": 333.15,
+        "cp": 4182.0,
+        "h": 2500.0,
+        "area": 1.2
+      },
+      "why": "a stack is cooled, or it does not last a week",
+      "pinned": false
+    },
+    {
+      "capability": "corrosion",
+      "method": "electrochemical",
+      "where": [
+        "Stack"
+      ],
+      "params": {
+        "oxidant": "Dissolved oxygen",
+        "oxidant_body": "Coolant",
+        "i0": 2e-09,
+        "overpotential": 0.35,
+        "tafel_slope": 0.12,
+        "Q": 65000.0,
+        "n": 4.0,
+        "n_metal": 4.0,
+        "molar_mass": 0.1951,
+        "D": 2e-09,
+        "boundary_layer": 5e-05,
+        "area": 1.2
+      },
+      "why": "catalyst dissolution is what ends a stack",
+      "pinned": false
+    },
+    {
+      "capability": "reliability",
+      "method": "degradation_linked",
+      "where": [
+        "Stack"
+      ],
+      "params": {
+        "failure_rate": 2e-10,
+        "b_corrosion": 20.0,
+        "corrosion_allowance": 2e-05
+      },
+      "why": "the question is when it has to be replaced",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 315360000.0,
+    "dt": 2592000.0,
+    "output_every": 60.0,
+    "phases": [],
+    "rtol": 1e-05
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 80.0,
+        "half_y": 80.0,
+        "half_z": 80.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Coolant",
+          "shape": "box",
+          "params": {
+            "half_x": 25.0,
+            "half_y": 25.0,
+            "half_z": 35.0
+          },
+          "unit": "cm",
+          "material": "G4_WATER",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.2 0.5 0.9 0.3",
+          "sensitive": false
+        },
+        {
+          "name": "Stack",
+          "shape": "box",
+          "params": {
+            "half_x": 20.0,
+            "half_y": 20.0,
+            "half_z": 30.0
+          },
+          "unit": "cm",
+          "material": "G4_Ti",
+          "mother": "Coolant",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.6 0.65 0.7 0.7",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Coolant": {
+        "name": "Coolant",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              0.999
+            ],
+            [
+              "Dissolved oxygen",
+              0.001
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 333.15,
+        "fixed_temperature": true,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Stack": {
+        "name": "Stack",
+        "mixture": {
+          "components": [
+            [
+              "Titanium",
+              0.6
+            ],
+            [
+              "PTFE",
+              0.4
+            ]
+          ],
+          "density": null,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 333.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}
