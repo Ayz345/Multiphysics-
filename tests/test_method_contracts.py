@@ -133,7 +133,7 @@ class ThermalStack(unittest.TestCase):
         rates = block.derivatives(0, profile, {'T_left': 300, 'T_right': 400, 'q_in': 0})
         self.assertLess(max(abs(rate) for rate in rates), 1e-10)
 
-    def test_automatic_stack_contact_requires_mapping(self):
+    def touching_boxes(self):
         spec = body()
         other = copy.deepcopy(spec.config['volumes'][0])
         other['name'] = 'Next'
@@ -144,13 +144,32 @@ class ThermalStack(unittest.TestCase):
         pair = g4regions.SystemSpec.from_config(spec.config)
         for region in pair.regions.values():
             region.mixture = copy.deepcopy(spec.regions['Core'].mixture)
+        return pair
+
+    def test_a_box_contact_must_say_which_face_it_touches(self):
+        """Two boxes: nothing in the model says which end of either they meet.
+
+        A profile has two faces and heat crossing into the wrong one enters at
+        the far side of the body, so this is refused rather than guessed. A
+        nested pair answers it from geometry; a box cannot.
+        """
+        pair = self.touching_boxes()
         plan = self.plan(pair)
         self.assertFalse(plan.ready())
-        self.assertIn('face mapping', ' '.join(plan.problems))
+        complaint = ' '.join(plan.problems)
+        self.assertIn('which face', complaint)
+        self.assertIn('contact_face', complaint)
         view = catalog.SystemView(pair)
         self.assertFalse(catalog.applies('isolated_thermal_profile', view.region('Core'), view))
         pair.conduction = False
         self.assertTrue(self.plan(pair).ready())
+
+    def test_naming_the_face_is_what_makes_it_run(self):
+        pair = self.touching_boxes()
+        plan = self.plan(pair, params={'nodes': 6, 'contact_face': 'back'})
+        self.assertTrue(plan.ready(), plan.problems)
+        result = plan.run()
+        self.assertTrue(result.t)
 
 
 if __name__ == '__main__':

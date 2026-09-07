@@ -1029,6 +1029,153 @@ class HeatStack1D(MaterialBlockDomain):
             params["k_of_T"] = expression
         return params
 
+    def derivatives(self, model, t, y, dy, u):
+        super().derivatives(model, t, y, dy, u)
+        self._conduct_contacts(model, y, dy)
+
+    def _conduct_contacts(self, model, y, dy):
+        """Heat across every contact this domain is responsible for.
+
+        Series resistance, written out rather than approximated: from the
+        touching node to its own surface on each side, plus a gap between them
+        if one was stated. A profile's side is the exact half-cell conductance
+        the block already computes, so the resistance is the one the mesh
+        actually has - not half a body, which is what a lumped contact must
+        assume because a lumped body has no inside.
+
+        Only one domain may add each contact or the heat crosses twice. The
+        owner of the first-named body claims it; where that owner is not a
+        stack, the second's does.
+        """
+        if not model.conduction:
+            return
+        for name_a, name_b, area, _distance in model.interfaces:
+            if area <= 0:
+                continue
+            owner_a = model._owner.get(("temperature", name_a))
+            owner_b = model._owner.get(("temperature", name_b))
+            responsible = owner_a if isinstance(owner_a, HeatStack1D) else owner_b
+            if responsible is not self:
+                continue
+            sides = []
+            for near, far, owner in ((name_a, name_b, owner_a),
+                                     (name_b, name_a, owner_b)):
+                side = self._side(model, y, near, far, owner, area)
+                if side is None:
+                    break
+                sides.append(side)
+            if len(sides) != 2:
+                continue
+            (slot_a, res_a, cap_a, fixed_a), (slot_b, res_b, cap_b, fixed_b) = sides
+            gap = self._gap_resistance(model, name_a, name_b, area)
+            total = res_a + res_b + gap
+            if total <= 0:
+                continue
+            flow = (y[slot_a] - y[slot_b]) / total
+            if not fixed_a and cap_a > 0:
+                dy[slot_a] -= flow / cap_a
+            if not fixed_b and cap_b > 0:
+                dy[slot_b] += flow / cap_b
+
+    def _gap_resistance(self, model, name_a, name_b, area):
+        """K/W of an imperfect contact, from whichever side stated one.
+
+        One interface has one conductance. If both bodies state one and they
+        differ, that is two answers to a single physical question and there is
+        no defensible way to pick - so it is refused rather than resolved by
+        whichever happens to be larger.
+        """
+        stated = {}
+        for name in (name_a, name_b):
+            owner = model._owner.get(("temperature", name))
+            if not isinstance(owner, HeatStack1D):
+                continue
+            conductance = float(owner.p("gap_conductance", 0.0) or 0.0)
+            if conductance < 0:
+                raise SystemError(f"{name}: a gap conductance cannot be negative")
+            if conductance > 0:
+                stated[name] = conductance
+        if len(set(stated.values())) > 1:
+            raise SystemError(
+                f"Contact {name_a} / {name_b}: " +
+                " and ".join(f"{n} says {v:g} W/m2/K" for n, v in stated.items())
+                + ". One interface has one conductance; state it on one side, "
+                  "or state the same value on both.")
+        if not stated:
+            return 0.0
+        return 1.0 / (next(iter(stated.values())) * area)
+
+    def _side(self, model, y, near, far, owner, area):
+        """(slot, resistance to the surface, capacity, fixed) for one side."""
+        region = model.region(near)
+        if region is None:
+            return None
+        if isinstance(owner, HeatStack1D):
+            face = model.face_of(near, far)
+            entry = owner._blocks.get(near)
+            if face is None or entry is None:
+                return None
+            _block, base, _width = entry
+            slot = base + face
+            conductance = owner.face_conductance(near, y[slot], face)
+            if conductance <= 0:
+                return None
+            return (slot, 1.0 / conductance, entry[0]._cell_c[face],
+                    region.fixed_temperature)
+        slot = model.find("temperature", near)
+        if slot is None:
+            return None
+        temperature = model.at_temperature(y, near)
+        conductivity = region.conductivity(temperature)
+        half = 0.5 * max(2.0 * characteristic_length(region), 1e-9)
+        if conductivity <= 0:
+            return None
+        return (slot, half / (conductivity * area),
+                region.heat_capacity(temperature), region.fixed_temperature)
+
+    def contact_face(self, model, near, far):
+        """Which cell of `near`'s profile touches `far`, or None if unknown.
+
+        Nested bodies answer this themselves: two shells meet where one's
+        outer radius is the other's inner radius, so whichever radius they
+        share names the face. A stated `contact_face` overrides that and is
+        the only answer available for a body with no radii - a box's
+        equivalent slab has no orientation in the model, and inventing one
+        would put the heat in at the wrong end silently.
+        """
+        stated = str(self.p("contact_face", "auto") or "auto")
+        entry = self._blocks.get(near)
+        last = (len(entry[0]._centres) - 1) if entry else 0
+        if stated == "front":
+            return 0
+        if stated == "back":
+            return last
+        if stated != "auto":
+            raise SystemError(
+                f"{self.ID} in {near}: contact_face must be 'auto', 'front' "
+                f"or 'back', not {stated!r}")
+        here, there = model.region(near), model.region(far)
+        if here is None or there is None:
+            return None
+        mine, theirs = _region_shape(here), _region_shape(there)
+        if mine[0] == "planar" or theirs[0] == "planar":
+            return None
+        (inner, outer), (other_in, other_out) = mine[1], theirs[1]
+        if outer > 0 and abs(outer - other_in) <= 1e-9 * max(outer, 1.0):
+            return last              # my outer surface is their inner one
+        if inner > 0 and abs(inner - other_out) <= 1e-9 * max(inner, 1.0):
+            return 0                 # my inner surface is their outer one
+        return None
+
+    def face_conductance(self, region_name, temperature, face):
+        """W/K from the touching cell's node out to the surface it touches."""
+        entry = self._blocks.get(region_name)
+        if entry is None:
+            return 0.0
+        block = entry[0]
+        conductance = (block._left_cond if face == 0 else block._right_cond)
+        return conductance * block._k_at(temperature)
+
     def _block_params(self):
         """Our own knobs are not the block's.
 
@@ -1041,6 +1188,8 @@ class HeatStack1D(MaterialBlockDomain):
         params = super()._block_params()
         if params.get("geometry") in (None, "", "auto"):
             params.pop("geometry", None)
+        params.pop("contact_face", None)
+        params.pop("gap_conductance", None)
         if not str(params.get("k_of_T", "") or "").strip():
             params.pop("k_of_T", None)
         params.pop("reduction", None)
@@ -1417,6 +1566,8 @@ class CoupledModel(Block):
         self.regions = []
         self.species = []
         self.interfaces = []
+        # (near, far) -> which cell of `near`'s profile touches `far`.
+        self.contact_faces = {}
         self.reactions = []
         self.conduction = True
         # Material properties follow the temperature the model reaches. Turn
@@ -1502,18 +1653,43 @@ class CoupledModel(Block):
         self._prepared = True
 
     def _check_stack_contacts(self):
+        """Every contact touching a profile must know which face it touches.
+
+        A lumped body has one temperature and a contact can simply use it. A
+        profile has two faces, and heat crossing into the wrong one is not a
+        small error: it enters at the far side of the body and has the whole
+        thickness to cross before it reaches where it belongs.
+
+        For nested bodies the geometry settles it - two shells meet where one's
+        outer radius is the other's inner radius, and that names both faces at
+        once. For anything else nothing in the model says which face is which,
+        so `contact_face` on the method has to, and this is where an
+        unanswerable contact is refused rather than guessed.
+        """
         if not self.conduction:
             return
+        self.contact_faces = {}
         for a, b, area, _distance in self.interfaces:
             if area <= 0:
                 continue
-            owners = [self._owner.get(("temperature", name)) for name in (a, b)]
-            if any(isinstance(owner, HeatStack1D) for owner in owners):
-                raise SystemError(
-                    f"Thermal stack contact {a} / {b} needs an explicit face mapping. "
-                    "Automatic contact conduction cannot couple a 1D profile yet. "
-                    "Use lumped layers, or disable contact conduction and specify "
-                    "the stack's face boundary conditions.")
+            for near, far in ((a, b), (b, a)):
+                owner = self._owner.get(("temperature", near))
+                if not isinstance(owner, HeatStack1D):
+                    continue
+                face = owner.contact_face(self, near, far)
+                if face is None:
+                    raise SystemError(
+                        f"Contact {a} / {b}: nothing says which face of {near} "
+                        f"it touches. Its temperature is a profile, so heat "
+                        f"crossing into the wrong face enters at the far side "
+                        f"of the body. Nest the bodies so they share a radius, "
+                        f"or set contact_face on {near}'s heat method to "
+                        f"'front' or 'back'.")
+                self.contact_faces[(near, far)] = face
+
+    def face_of(self, near, far):
+        """Which end of `near`'s profile touches `far`: 0 or the last cell."""
+        return getattr(self, "contact_faces", {}).get((near, far))
 
     def _contacts_at(self, t, volumes=None):
         """Which bodies touch, with the geometry where it is at that moment."""

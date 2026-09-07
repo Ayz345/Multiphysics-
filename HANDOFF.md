@@ -368,15 +368,27 @@ SCIENTIFIC_VALIDATION.md for the table).
 | local properties | `k_of_T` is evaluated at each cell's own temperature, checked against the Kirchhoff transform |
 | volumetric heating | Power is spread by cell volume, not per node. Identical for a slab; for a pellet, per-node shares would cook the centreline cell |
 | field histories | `Result.fields` keeps every profile at every step, with `hottest`, `fraction_above` and `time_above` - where, how much, how long |
+| face contacts | A contact attaches to a face, resolved from geometry for nested bodies and stated otherwise. Series resistance with an optional gap conductance, checked against the fuel-rod formula |
 | domains to fields | The stack publishes its profile and consumes a heating distribution. An engine reaches a domain through a *surrogate* rather than a wire (invariant 4), and a surrogate carries a scalar - so `CoupledModel.field_for_port` asks the engine that produced the number for the shape behind it. Following wires alone found nothing, silently, because there were none to follow |
 
-**What is left of stage 2 is face contacts**, and it is the larger half: named
-left/right faces, interface area and orientation, contact resistance, gap
-conductance and conservative exchange between two bodies. Until that exists a
-multilayer assembly cannot be resolved as one, only as separate bodies whose
-automatic contact conduction is still refused
-(`CoupledModel._check_stack_contacts`). That is the next thing to build, and
-stage 3's meshing work depends on the same idea.
+**Face contacts are in too**, which completes the stage. A contact attaches to
+a face rather than to a body, because heat crossing into the wrong end of a
+profile enters at the far side and has the whole thickness to cross. Nested
+bodies resolve their own faces - two shells meet where one's outer radius is
+the other's inner one - and anything else must say `contact_face`, since a
+box's equivalent slab has no orientation in the model.
+`CoupledModel._check_stack_contacts` now refuses only what it genuinely cannot
+answer, and says which parameter answers it. Resistances are series: half-cell
+to each surface, plus `gap_conductance` if stated. Checked against the
+fuel-rod formula - pellet, gap and clad - to 1.16 K on a 680 K rise.
+
+**Stage 3 is next**: stable region and face identifiers, a volume-mesh
+workflow, boundary editors and a spatial heat backend. Its completion
+condition is a user-defined 2D or 3D body running without a separately
+hand-maintained solver geometry. That is where the roadmap names Gmsh,
+DOLFINx and preCICE as things to evaluate - real dependencies with real
+install cost, and a decision worth making deliberately rather than by
+drifting into one.
 
 ---
 

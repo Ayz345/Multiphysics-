@@ -485,5 +485,155 @@ class SpatialDepositionReachesTheCells(unittest.TestCase):
         self.assertGreater(nodes[0], nodes[-1])
 
 
+class AFuelRodIsThreeResistancesInSeries(unittest.TestCase):
+    """Contacts, checked against the formula every fuel-rod textbook prints.
+
+    A pellet, a gas gap and a cladding tube. Each resistance has its own
+    closed form and they add:
+
+        T_centre = T_surface + Q/(4*pi*k_f*H)          the pellet
+                             + Q/(h*2*pi*R1*H)         the gap
+                             + Q*ln(R2/R1)/(2*pi*k_c*H)  the clad
+
+    Nothing states which face of either body the contact touches: the two are
+    nested, so the geometry settles it - the pellet's outer surface is the
+    clad's inner one. That is the whole point of the automatic case.
+
+    Conductivity is pinned with `k_of_T` rather than left to the material
+    table, because the block otherwise evaluates it once at the body's initial
+    temperature and the comparison would be against a k neither side agreed
+    on. Pinning it is what makes this a test of the contact rather than of the
+    property data.
+    """
+
+    R1, R2, H = 0.0041, 0.0048, 0.0126        # m
+    POWER, SURFACE = 250.0, 600.0
+    K_FUEL, K_CLAD = 3.0, 20.0
+
+    def rod(self, nodes=20, gap=6000.0, other_gap=0.0):
+        import g4compile
+        import g4gen
+        import g4molecule
+        import g4regions
+        import g4study
+        config = g4gen.default_config()
+        config["volumes"] = [
+            {"name": "Fuel", "shape": "tube", "mother": "World", "unit": "m",
+             "params": {"rmin": 0.0, "rmax": self.R1, "half_z": self.H / 2},
+             "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "m",
+             "material": "G4_WATER", "sensitive": True},
+            {"name": "Clad", "shape": "tube", "mother": "World", "unit": "m",
+             "params": {"rmin": self.R1, "rmax": self.R2, "half_z": self.H / 2},
+             "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "m",
+             "material": "G4_WATER", "sensitive": True}]
+        spec = g4regions.SystemSpec.from_config(config)
+        spec.regions["Fuel"].mixture = g4molecule.Mixture(
+            [(g4molecule.lookup("UO2"), 1)], density=10.4)
+        spec.regions["Clad"].mixture = g4molecule.Mixture(
+            [(g4molecule.lookup("Zr"), 1)], density=6.5)
+        for region in spec.regions.values():
+            region.temperature = self.SURFACE
+        study = g4study.Study("Fuel rod")
+        study.domains = [
+            g4study.Domain("heat", "stack_1d", where=["Fuel"],
+                           params={"nodes": nodes, "gap_conductance": gap,
+                                   "k_of_T": str(self.K_FUEL)}),
+            g4study.Domain("heat", "stack_1d", where=["Clad"],
+                           params={"nodes": nodes, "right_temperature": self.SURFACE,
+                                   "gap_conductance": other_gap,
+                                   "k_of_T": str(self.K_CLAD)})]
+        study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+        study.open.append(g4study.Open(quantity="heat_source", where="Fuel",
+                                       answer=self.POWER))
+        study.open.append(g4study.Open(quantity="heat_source", where="Clad",
+                                       answer=0.0))
+        study.schedule.update(t_end=600.0, dt=60.0, integrator="ros2",
+                              rtol=1e-9, atol=1e-5)
+        plan = g4compile.compile_study(study, spec)
+        self.assertTrue(plan.wired(), plan.problems)
+        result = plan.run()
+        fuel = [result.final(f"model:Fuel:T{i + 1}") for i in range(nodes)]
+        clad = [result.final(f"model:Clad:T{i + 1}") for i in range(nodes)]
+        return fuel, clad, result
+
+    def expected_centre(self, gap=6000.0):
+        pellet = self.POWER / (4 * math.pi * self.K_FUEL * self.H)
+        across = (self.POWER / (gap * 2 * math.pi * self.R1 * self.H)
+                  if gap > 0 else 0.0)
+        clad = (self.POWER * math.log(self.R2 / self.R1) /
+                (2 * math.pi * self.K_CLAD * self.H))
+        return self.SURFACE + pellet + across + clad
+
+    def test_the_centreline_matches_the_series_resistance(self):
+        fuel, _clad, _r = self.rod()
+        want = self.expected_centre()
+        rise = want - self.SURFACE
+        self.assertGreater(rise, 500.0)
+        self.assertLess(abs(fuel[0] - want) / rise, 5e-3)
+
+    def test_refining_both_bodies_closes_on_it(self):
+        want = self.expected_centre()
+        errors = []
+        for nodes in (10, 20, 40):
+            fuel, _c, _r = self.rod(nodes=nodes)
+            errors.append(abs(fuel[0] - want))
+        self.assertTrue(all(b < a for a, b in zip(errors, errors[1:])), errors)
+
+    def test_nothing_had_to_say_which_faces_touch(self):
+        """Nested bodies: the shared radius names both faces at once."""
+        fuel, clad, _r = self.rod()
+        # Heat flows outward, so the pellet is hotter than the clad throughout
+        # and each body is hottest at the face nearer the centreline.
+        self.assertGreater(fuel[0], fuel[-1])
+        self.assertGreater(clad[0], clad[-1])
+        self.assertGreater(fuel[-1], clad[0])
+
+    def test_the_gap_is_the_step_it_is_supposed_to_be(self):
+        """Halving the conductance doubles the temperature step across it."""
+        loose, _c1, _r1 = self.rod(gap=3000.0)
+        tight, _c2, _r2 = self.rod(gap=12000.0)
+        self.assertAlmostEqual(
+            (loose[0] - self.expected_centre(3000.0)) -
+            (tight[0] - self.expected_centre(12000.0)), 0.0, delta=1.0)
+        # And the raw centres differ by exactly the gap terms.
+        predicted = (self.POWER / (3000.0 * 2 * math.pi * self.R1 * self.H) -
+                     self.POWER / (12000.0 * 2 * math.pi * self.R1 * self.H))
+        self.assertAlmostEqual(loose[0] - tight[0], predicted, delta=1.0)
+
+    def test_a_perfect_contact_has_no_step(self):
+        perfect, clad, _r = self.rod(gap=0.0)
+        self.assertLess(abs(perfect[0] - self.expected_centre(0.0)) /
+                        (self.expected_centre(0.0) - self.SURFACE), 5e-3)
+        # Without a gap the two faces are as close as the meshes allow. What
+        # is left between the nodes is the half cell either side of the
+        # interface, which is real conduction and not a contact step - so it
+        # is compared against the gapped case rather than against zero.
+        gapped, gapped_clad, _r2 = self.rod(gap=6000.0)
+        self.assertLess(perfect[-1] - clad[0],
+                        0.4 * (gapped[-1] - gapped_clad[0]))
+
+    def test_two_bodies_disagreeing_about_the_gap_is_refused(self):
+        """One interface has one conductance; there is no way to pick."""
+        import g4compile
+        import g4study
+        with self.assertRaises(Exception) as caught:
+            self.rod(gap=6000.0, other_gap=9000.0)
+        message = str(caught.exception)
+        self.assertIn("one conductance", message)
+        self.assertIn("6000", message)
+        self.assertIn("9000", message)
+
+    def test_the_same_value_on_both_sides_is_fine(self):
+        fuel, _c, _r = self.rod(gap=6000.0, other_gap=6000.0)
+        self.assertLess(abs(fuel[0] - self.expected_centre(6000.0)) /
+                        (self.expected_centre(6000.0) - self.SURFACE), 5e-3)
+
+    def test_all_the_power_still_leaves_the_outer_surface(self):
+        _f, _c, result = self.rod()
+        self.assertLess(
+            abs(result.final("model.face_power@Clad") - self.POWER) / self.POWER,
+            2e-3)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

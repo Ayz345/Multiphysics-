@@ -295,8 +295,56 @@ def pellet():
     return "pellet_study.json", study, spec
 
 
+def fuel_rod():
+    """A pellet, a gas gap and a cladding tube, as three bodies in contact.
+
+    Nothing here says which faces touch. The two are nested, so the geometry
+    settles it: the pellet's outer surface is the clad's inner one. Heat
+    crossing into the wrong face would enter at the far side of the body, so
+    a contact that cannot be resolved is refused rather than guessed.
+
+    The three resistances in series are the formula every fuel-rod textbook
+    prints, and the model sits within about a kelvin of it. Conductivities are
+    pinned rather than taken from the material table so that the study is
+    about the contact rather than about property data. Runs anywhere with
+    nothing installed.
+    """
+    config = g4gen.default_config()
+    config["volumes"] = [
+        {"name": "Fuel", "shape": "tube", "mother": "World", "unit": "m",
+         "params": {"rmin": 0.0, "rmax": 0.0041, "half_z": 0.0063},
+         "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "m",
+         "material": "G4_WATER", "sensitive": True},
+        {"name": "Clad", "shape": "tube", "mother": "World", "unit": "m",
+         "params": {"rmin": 0.0041, "rmax": 0.0048, "half_z": 0.0063},
+         "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "m",
+         "material": "G4_WATER", "sensitive": True}]
+    spec = g4regions.SystemSpec.from_config(config)
+    spec.regions["Fuel"].mixture = uranium_dioxide()
+    spec.regions["Clad"].mixture = g4molecule.Mixture(
+        [(g4molecule.lookup("Zr"), 1)], density=6.5)
+    for region in spec.regions.values():
+        region.temperature = 600.0
+
+    study = g4study.Study("A fuel rod: pellet, gap and cladding in contact")
+    study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+    study.domains = [
+        g4study.Domain("heat", "stack_1d", where=["Fuel"],
+                       params={"nodes": 20, "gap_conductance": 6000.0,
+                               "k_of_T": "3.0", "reduction": "mean"}),
+        g4study.Domain("heat", "stack_1d", where=["Clad"],
+                       params={"nodes": 20, "right_temperature": 600.0,
+                               "k_of_T": "20.0", "reduction": "mean"})]
+    study.open = [
+        g4study.Open(quantity="heat_source", where="Fuel", answer=250.0),
+        g4study.Open(quantity="heat_source", where="Clad", answer=0.0)]
+    study.schedule.update(t_start=0.0, t_end=600.0, dt=60.0, integrator="ros2",
+                          rtol=1e-9, atol=1e-5)
+    return "fuelrod_study.json", study, spec
+
+
 BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
-            pellet)
+            pellet, fuel_rod)
 
 
 def volume_disagreement(study, region, volume_m3):

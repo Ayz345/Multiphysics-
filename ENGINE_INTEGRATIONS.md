@@ -115,9 +115,14 @@ reopens, compiles and describes the same body its connection does:
 | `calculix_study.json` | Elastic thermal cube | CalculiX |
 | `cantera_study.json` | Isothermal gas kinetics | Cantera |
 | `coupled_study.json` | Power against temperature as a feedback loop | nothing |
+| `gradient_study.json` | A power shape crossing to an engine that re-cells it | nothing |
+| `pellet_study.json` | A pellet solved as a cylinder, heated where the power is | nothing |
+| `fuelrod_study.json` | Pellet, gas gap and cladding in contact | nothing |
 
-`coupled_study.json` is the one that runs anywhere with nothing installed, and
-it is the shortest demonstration of iterated coupling below.
+The last four run anywhere with nothing installed. `coupled_study.json` is the
+shortest demonstration of iterated coupling below; `fuelrod_study.json` is the
+one to open to see contacts, and it sits within about a kelvin of the
+series-resistance formula for a fuel rod.
 
 Compiling a study and running it are separate questions and the app now keeps
 them apart. A study that is wired correctly but whose solver is not installed

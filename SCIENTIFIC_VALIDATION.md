@@ -89,6 +89,31 @@ carries a scalar response. Following the wires alone found no shape, quietly,
 because there were no wires to follow. The model now asks the engine that
 produced the number for the distribution behind it.
 
+Two bodies that touch can now exchange heat through their profiles. A contact
+attaches to a *face*, not to a body: heat crossing into the wrong end of a
+profile enters at the far side and has the whole thickness to cross, which is
+why an unanswerable contact is refused rather than guessed. Nested bodies
+answer it from geometry - two shells meet where one's outer radius is the
+other's inner one, naming both faces at once - and anything else needs
+`contact_face` said explicitly, because a box's equivalent slab has no
+orientation in the model.
+
+The resistance is written out in series rather than approximated: from the
+touching node to its own surface on each side, using the exact half-cell
+conductance the mesh actually has, plus a `gap_conductance` between them if
+one was stated. The reference is the formula every fuel-rod textbook prints -
+a pellet, a gas gap and a cladding tube, each with its own closed form:
+
+```
+T_centre = T_surface + Q/(4·pi·k_f·H) + Q/(h·2·pi·R1·H) + Q·ln(R2/R1)/(2·pi·k_c·H)
+```
+
+At 250 W in a 4.1 mm pellet with a 6000 W/m²/K gap, that predicts 1279.56 K
+and the model gives 1280.72 K - 1.16 K on a 680 K rise, closing further under
+refinement. Halving the gap conductance doubles the step across it, to within
+a kelvin of the predicted difference. Nothing in that case says which faces
+touch; the geometry does.
+
 Two limits stay. The cells are equal divisions of the body's own coordinate,
 so a field's length-weighted average is a volume average only where the cells
 have equal volume - a slab, not a pellet. And a stack is still one line

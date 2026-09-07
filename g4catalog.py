@@ -1991,6 +1991,17 @@ METHOD_PARAMS = {
            help="An expression in T, evaluated at each cell's own "
                 "temperature. Empty uses the body's conductivity as a "
                 "constant. Example: 1.0 + 3000.0 / (T - 100.0)"),
+        _P("contact_face", "The face that touches a neighbour", "auto",
+           kind="choice", choices=["auto", "front", "back"],
+           help="'auto' reads it from the geometry, which works when the "
+                "bodies are nested and share a radius. A box has no "
+                "orientation in the model, so it has to be said: heat "
+                "crossing into the wrong face enters at the far side of the "
+                "body and has the whole thickness to cross."),
+        _P("gap_conductance", "Contact conductance", 0.0, "W/m2/K", minimum=0.0,
+           help="Zero is perfect contact. A real gap - a fuel-clad gap, a "
+                "bolted joint - adds a temperature step across the interface "
+                "of q/h, which for a fresh fuel rod is a few hundred kelvin."),
         _P("reduction", "One temperature for this body means", "mean",
            kind="choice", choices=["mean", "front", "back", "max", "min"],
            help="This body has a temperature at every node, and anything "
