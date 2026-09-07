@@ -100,6 +100,35 @@ def main():
         assert set(body.faces()) == {"side", "z+", "z-"}, sorted(body.faces())
         previous = error
 
+    # And the join: the same field reduced onto cells along the radius, with
+    # each cell carrying the volume of body it actually covers.
+    body, field, density = solve(0.0008)
+    profile = g4volmesh.to_field(body, field, axis="r", cells=8)
+    print()
+    print("      reduced onto 8 radial cells, centre to rim:")
+    print("      " + "  ".join(f"{v:.1f}" for v in profile.values))
+    exact_volume = math.pi * RADIUS ** 2 * 2 * HALF_HEIGHT
+    # The tetrahedra inscribe the curved surface, so the meshed volume sits
+    # just under the geometry's own and closes on it as the surface is
+    # refined. Reported rather than assumed away: it is the discretisation
+    # error of the boundary, and the cell measures inherit it.
+    shortfall = (exact_volume - sum(profile.measures)) / exact_volume
+    assert 0 <= shortfall < 0.01, shortfall
+    assert profile.axis == "r" and profile.body == "Fuel"
+    print(f"PASS: its cell measures sum to {sum(profile.measures):.6g} m3, "
+          f"{shortfall * 100:.2f}% under the exact {exact_volume:.6g} m3 - the "
+          f"faceting of a curved surface, so the reduction is a volume "
+          f"average and not a length one")
+    # The volume average of the analytical profile is T_s + q_ppp R^2 / 8k.
+    mean = SURFACE + density * RADIUS ** 2 / (8 * CONDUCTIVITY)
+    assert abs(profile.reduce() - mean) < 0.02 * (mean - SURFACE), (
+        profile.reduce(), mean)
+    print(f"PASS: it averages to {profile.reduce():.2f} K against the "
+          f"analytical volume mean of {mean:.2f} K")
+    coarse = profile.remap([i / 3 for i in range(4)])
+    assert abs(coarse.reduce() - profile.reduce()) < 1e-9 * abs(profile.reduce())
+    print("PASS: re-celling eight into three preserves that average exactly")
+
     print(f"\nPASS: the mesh encloses the geometry's own volume exactly "
           f"({exact_volume:.6g} m3)")
     print("PASS: its faces were named side / z+ / z-, and the deck fixed "

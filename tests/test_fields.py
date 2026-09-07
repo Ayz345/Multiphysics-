@@ -115,6 +115,96 @@ class RemappingKeepsWhatItDescribes(unittest.TestCase):
             source.remap([0, 0.5, 0.4, 1.0])
 
 
+class CellsThatKnowHowMuchBodyTheyAre(unittest.TestCase):
+    """A field's average is over substance, not over depth.
+
+    Cells that are equal steps through a body are not equal amounts of it. A
+    pellet divided into four equal radial steps has an outer cell holding
+    seven times the material of its centre, and averaging those four numbers
+    without saying so answers a question nobody asked.
+    """
+
+    def radial(self, values, radius=1.0):
+        count = len(values)
+        edges = [i / count for i in range(count + 1)]
+        measures = [math.pi * ((edges[i + 1] * radius) ** 2 -
+                               (edges[i] * radius) ** 2) for i in range(count)]
+        return g4engine.Field(edges, values, "local", measures=measures,
+                              axis="r", body="Fuel")
+
+    def test_the_measures_are_what_it_averages_over(self):
+        field = self.radial([400.0, 300.0, 200.0, 100.0])
+        self.assertAlmostEqual(sum(field.values) / 4, 250.0)
+        self.assertAlmostEqual(field.reduce(), 187.5)
+
+    def test_without_measures_it_is_the_length_average_as_before(self):
+        plain = g4engine.Field.uniform([400.0, 300.0, 200.0, 100.0], "local")
+        self.assertAlmostEqual(plain.reduce(), 250.0)
+
+    def test_a_remap_preserves_the_measure_weighted_average(self):
+        field = self.radial([400.0, 300.0, 200.0, 100.0])
+        for edges in ([0, 1 / 3, 2 / 3, 1.0], [0, 0.5, 1.0], [0, 1.0],
+                      [i / 7 for i in range(8)]):
+            with self.subTest(edges=edges):
+                moved = field.remap(edges)
+                self.assertAlmostEqual(moved.reduce(), 187.5, places=10)
+                self.assertAlmostEqual(sum(moved.measures), math.pi, places=12)
+
+    def test_a_total_still_survives_a_remap_across_uneven_cells(self):
+        count = 4
+        edges = [i / count for i in range(count + 1)]
+        measures = [math.pi * (edges[i + 1] ** 2 - edges[i] ** 2)
+                    for i in range(count)]
+        field = g4engine.Field(edges, [1.0, 2.0, 3.0, 4.0], "total",
+                              measures=measures)
+        for target in ([0, 0.5, 1.0], [0, 1.0], [i / 5 for i in range(6)]):
+            with self.subTest(edges=target):
+                self.assertAlmostEqual(field.remap(target).reduce(), 10.0,
+                                       places=12)
+
+    def test_a_cell_holding_nothing_is_refused(self):
+        trouble = g4engine.Field([0, 0.5, 1.0], [1.0, 2.0], "local",
+                                 measures=[1.0, 0.0]).problems()
+        self.assertTrue(trouble)
+        self.assertIn("holding nothing", trouble[0])
+
+    def test_measures_must_fit_the_cells(self):
+        trouble = g4engine.Field([0, 0.5, 1.0], [1.0, 2.0], "local",
+                                 measures=[1.0]).problems()
+        self.assertIn("cell measures", trouble[0])
+
+
+class AFieldKnowsWhichWayItRuns(unittest.TestCase):
+    """The same list of numbers read in two directions is two answers."""
+
+    def field(self, axis=None, body=None, kind="local"):
+        return g4engine.Field.uniform([1.0, 2.0], kind, axis=axis, body=body)
+
+    def test_two_fields_along_different_axes_are_refused(self):
+        trouble = self.field(axis="r").compatible(self.field(axis="z"))
+        self.assertTrue(trouble)
+        self.assertIn("two different answers", trouble[0])
+
+    def test_two_fields_on_different_bodies_are_refused(self):
+        trouble = self.field(body="Fuel").compatible(self.field(body="Clad"))
+        self.assertTrue(trouble)
+
+    def test_a_field_that_does_not_say_agrees_with_anything(self):
+        self.assertEqual(self.field().compatible(self.field(axis="r")), [])
+        self.assertEqual(self.field(axis="r").compatible(self.field()), [])
+
+    def test_a_total_and_a_local_are_never_compatible(self):
+        trouble = self.field(kind="total").compatible(self.field(kind="local"))
+        self.assertTrue(trouble)
+
+    def test_the_axis_and_body_survive_a_remap_and_a_scale(self):
+        field = g4engine.Field.uniform([1.0, 2.0], "local", axis="r",
+                                       body="Fuel")
+        for moved in (field.remap([0, 0.25, 1.0]), field.scaled(3.0)):
+            self.assertEqual(moved.axis, "r")
+            self.assertEqual(moved.body, "Fuel")
+
+
 class TheProtocolCarriesThem(unittest.TestCase):
 
     def response(self, payload):
@@ -149,6 +239,20 @@ class TheProtocolCarriesThem(unittest.TestCase):
             "edges": [0, 1.0], "values": [1.0, 2.0], "kind": "total"}}}})
         self.assertTrue(answer.errors)
         self.assertIn("heat_source@Core", " ".join(answer.errors))
+
+    def test_measures_and_direction_survive_the_journey(self):
+        field = g4engine.Field([0, 0.5, 1.0], [1.0, 3.0], "local",
+                               measures=[0.25, 0.75], axis="r", body="Fuel")
+        again = g4engine.Field.from_dict(field.to_dict())
+        self.assertEqual(again.measures, [0.25, 0.75])
+        self.assertEqual(again.axis, "r")
+        self.assertEqual(again.body, "Fuel")
+        self.assertAlmostEqual(again.reduce(), field.reduce())
+
+    def test_a_field_with_nothing_to_add_travels_as_it_always_did(self):
+        """The normalised line stays a supported special case."""
+        payload = g4engine.Field.uniform([1.0, 2.0], "total").to_dict()
+        self.assertEqual(sorted(payload), ["edges", "kind", "values"])
 
     def test_a_request_carries_fields_through_json(self):
         field = g4engine.Field.uniform([1.0, 3.0], "total")

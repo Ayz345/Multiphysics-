@@ -8,6 +8,30 @@ and assumptions, not an accuracy certificate.
 New specialist connections and their distinct installation/verification status
 are documented in [Engine integrations](ENGINE_INTEGRATIONS.md).
 
+## A third answer that changed
+
+**A body's average is now over substance, not over depth.** A `Field`'s cells
+carry their own measure - how much body each one actually is - and a local
+quantity is averaged over that. Equal steps through a body are not equal
+amounts of it: a pellet divided into twelve equal radial steps has an outer
+cell holding far more material than its centre, and averaging the twelve
+numbers without saying so answers a question nobody asked.
+
+For the pellet example the reported mean temperature moves from 1278.98 K, the
+arithmetic mean of the nodes, to 1159.32 K, the volume-weighted one. Nothing
+about the profile changed; what changed is which number is called the body's
+temperature. A slab is unaffected, because its cells are equal.
+
+A field without measures keeps the old length-weighted behaviour, so the
+normalised line remains a supported special case and travels as the same JSON
+it always did. A remap preserves the measure-weighted average exactly, and
+refuses a cell that holds nothing rather than dividing by it.
+
+Fields also now say which direction through the body they run and whose body
+it is. Two fields that disagree about either are refused where they meet: the
+same list of numbers read as two directions is two different answers, and
+neither is detectably wrong on its own.
+
 ## Two answers that changed
 
 Both were ambiguities rather than bugs in the arithmetic, and both had been
@@ -114,12 +138,12 @@ refinement. Halving the gap conductance doubles the step across it, to within
 a kelvin of the predicted difference. Nothing in that case says which faces
 touch; the geometry does.
 
-Two limits stay. The cells are equal divisions of the body's own coordinate,
-so a field's length-weighted average is a volume average only where the cells
-have equal volume - a slab, not a pellet. And a stack is still one line
-through one body: face contacts between components, gap conductance and
-mesh-to-mesh transfer do not exist, so a multilayer assembly cannot yet be
-resolved as one.
+One limit stays, and it is now the shape of a field rather than its
+weighting. A stack is one line through one body. Two bodies that touch
+exchange heat through their faces, with a gap conductance if one is stated,
+which is what a multilayer assembly needs; what does not exist is transfer
+between two three-dimensional meshes, where the interface is a surface with
+its own discretisation on each side rather than a pair of faces.
 
 ## A body meshed from the geometry it is already described by
 

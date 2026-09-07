@@ -397,10 +397,22 @@ and preCICE a C++ coupling layer; neither earns its cost until the problems
 are harder than one body at a time. That choice is reversible - the deck
 writer is thirty lines and the mesh is generic.
 
-**What is left of stage 3**: boundary editors in the GUI, a mesh workflow
-reachable from a study rather than from a script, and the join between a
-meshed field and the rest of the model - at present `g4volmesh` produces a
-field and nothing consumes it. Two limits are recorded rather than hidden:
+**The join is in**: `g4volmesh.to_field` reduces a meshed field onto cells
+along a stated direction, and a `Field` now carries what that needs - each
+cell's own measure, which direction it runs, and whose body it is. Reducing a
+tetrahedral cloud onto a line is a modelling choice, not a conversion, so the
+direction is stated: the same mesh binned along `r` and along `z` gives two
+different, both correct, answers, and two fields that disagree about their
+direction are refused where they meet.
+
+Measures fixed a real error rather than adding a feature. A local quantity was
+averaged by *length*, so a pellet's mean temperature under-weighted the outer
+cells holding most of its material - 1278.98 K where the volume-weighted
+answer is 1159.32 K. A field without measures keeps the old behaviour, so the
+normalised line stays a supported special case.
+
+**What is left of stage 3**: boundary editors in the GUI, and a mesh workflow
+reachable from a study rather than from a script. Two limits are recorded rather than hidden:
 only box, tube and sphere are meshed, and only linear tetrahedra are written
 (second-order ones were tried and CalculiX rejected them as inverted, because
 gmsh's ten-node ordering is not CalculiX's).

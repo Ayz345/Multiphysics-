@@ -51,19 +51,26 @@ from g4system import Block, Port, SystemError
 _FIELD = None
 
 
-def _profile_field(values):
+def _profile_field(values, measures=None, body=None):
     """A solved profile as a `Field`, so it can leave the model.
 
     `g4engine` is imported here rather than at the top: this module is the one
     `g4engine` builds on, and binding the class on first use keeps the two
-    from depending on each other's import order. Cells are equal and the
-    values are local temperatures, which is what a method-of-lines bar solves.
+    from depending on each other's import order.
+
+    The cells are equal steps through the body and the values are local
+    temperatures, which is what a method-of-lines bar solves. `measures` is
+    how much body each of those steps actually is - equal for a slab, and very
+    unequal for a pellet, where the outer cell holds hundreds of times the
+    material of the centre. Averaging without it would be averaging by depth
+    rather than by substance.
     """
     global _FIELD
     if _FIELD is None:
         from g4engine import Field
         _FIELD = Field
-    return _FIELD.uniform(values, "local")
+    return _FIELD.uniform(values, "local", measures=measures, axis="depth",
+                          body=body)
 
 MODULE_VERSION = 4
 
@@ -1167,6 +1174,11 @@ class HeatStack1D(MaterialBlockDomain):
             return 0                 # my inner surface is their outer one
         return None
 
+    def cell_measures(self, region_name):
+        """How much body each cell of this profile is, in cubic metres."""
+        entry = self._blocks.get(region_name)
+        return list(entry[0]._volumes) if entry else None
+
     def face_conductance(self, region_name, temperature, face):
         """W/K from the touching cell's node out to the surface it touches."""
         entry = self._blocks.get(region_name)
@@ -2104,6 +2116,8 @@ class CoupledModel(Block):
                 return y[base]
             cells = y[base:base + width]
             how = reduce or self.temperature_reduction.get(region, "mean")
+            owner = self._owner.get(("temperature", region))
+            measures = getattr(owner, "cell_measures", lambda _r: None)(region)
             if how == "front":
                 return cells[0]
             if how == "back":
@@ -2116,8 +2130,14 @@ class CoupledModel(Block):
                 raise SystemError(
                     f"{region}: unknown temperature reduction {how!r}. "
                     f"Choose one of {', '.join(self.REDUCTIONS)}.")
-            # Equal cells, so the arithmetic mean of the nodes is the volume
-            # average. A geometry with unequal cells would need their measures.
+            if measures and len(measures) == width:
+                # Weighted by how much body each cell is. For a slab those are
+                # equal and this is the arithmetic mean; for a pellet the
+                # outer cells hold most of the material and dominate, which is
+                # what "the temperature of this body" has to mean.
+                total = math.fsum(measures)
+                if total > 0:
+                    return math.fsum(v * m for v, m in zip(cells, measures)) / total
             return math.fsum(cells) / width
         external = getattr(self, "_external_inputs", {}).get(port_name("temperature", region))
         if external is not None and external != 0:
@@ -2243,8 +2263,10 @@ class CoupledModel(Block):
                 # reduction above is what a lumped consumer gets; this is what
                 # the body actually looks like, and it reduces to the same
                 # number when the reduction is the mean.
+                owner = self._owner.get((group, region))
+                measures = getattr(owner, "cell_measures", lambda _r: None)(region)
                 self.field_out[port_name(group, region)] = _profile_field(
-                    list(y[base:base + width]))
+                    list(y[base:base + width]), measures, region)
         # Domains publish afterwards, so one that has a better answer for its
         # own group than the first slot can say so.
         for domain in self.domains:

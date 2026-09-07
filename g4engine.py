@@ -211,10 +211,23 @@ class Field:
 
     KINDS = ("total", "local")
 
-    def __init__(self, edges, values, kind):
+    def __init__(self, edges, values, kind, measures=None, axis=None,
+                 body=None):
         self.edges = [float(e) for e in edges]
         self.values = [float(v) for v in values]
         self.kind = str(kind)
+        # How much body each cell is, physically - m3 for a volume field.
+        # Without it the cells are weighted by their share of the coordinate,
+        # which is the same thing only where they are the same size. A pellet
+        # divided into equal radial steps has an outer cell holding hundreds
+        # of times the material of its centre, and a length-weighted average
+        # of that is not its average temperature.
+        self.measures = None if measures is None else [float(m) for m in measures]
+        # Which direction through the body the cells run, and whose body it
+        # is. Two engines handed the same list of numbers could otherwise read
+        # it as two different directions and neither would be wrong.
+        self.axis = axis
+        self.body = body
 
     def problems(self, label=""):
         """Everything wrong with this field, named. Empty means usable."""
@@ -232,6 +245,14 @@ class Field:
             return [f"{where}a field's edges and values must all be finite"]
         if any(b <= a for a, b in zip(self.edges, self.edges[1:])):
             return [f"{where}cell edges must increase: {self.edges}"]
+        if self.measures is not None:
+            if len(self.measures) != len(self.values):
+                return [f"{where}{len(self.measures)} cell measures for "
+                        f"{len(self.values)} values"]
+            if any(not math.isfinite(m) or m <= 0 for m in self.measures):
+                return [f"{where}every cell must have a finite positive "
+                        f"measure; a cell holding nothing cannot be averaged "
+                        f"over or remapped through"]
         if abs(self.edges[0]) > 1e-12 or abs(self.edges[-1] - 1.0) > 1e-12:
             return [f"{where}cell edges run across the body from 0 to 1, "
                     f"not from {self.edges[0]:g} to {self.edges[-1]:g}"]
@@ -240,16 +261,43 @@ class Field:
     def widths(self):
         return [b - a for a, b in zip(self.edges, self.edges[1:])]
 
+    def weights(self):
+        """What each cell counts for: its measure, or its width without one."""
+        return self.widths() if self.measures is None else list(self.measures)
+
+    def compatible(self, other, label=""):
+        """Whether two fields describe the same direction through one body."""
+        where = f"{label}: " if label else ""
+        if self.kind != other.kind:
+            return [f"{where}one is a {self.kind} and the other a {other.kind}"]
+        for name, mine, theirs in (("axis", self.axis, other.axis),
+                                   ("body", self.body, other.body)):
+            if mine is not None and theirs is not None and mine != theirs:
+                return [f"{where}one runs along {name} {mine!r} and the other "
+                        f"{theirs!r}. The same list of numbers read in two "
+                        f"directions is two different answers."]
+        return []
+
     def reduce(self):
         """The single number this field stands behind.
 
         A body's scalar port keeps carrying this whether or not anything reads
         the shape, so an engine that knows nothing about fields is handed the
         same answer it always was.
+
+        A total is a total whatever the cells are. A local value is averaged
+        over how much body each cell is - its measure where one is known, and
+        its share of the coordinate otherwise, which are the same thing only
+        when the cells are equal.
         """
         if self.kind == "total":
             return math.fsum(self.values)
-        return math.fsum(v * w for v, w in zip(self.values, self.widths()))
+        weights = self.weights()
+        total = math.fsum(weights)
+        if total <= 0:
+            raise SystemError("a field whose cells have no extent cannot be "
+                              "averaged")
+        return math.fsum(v * w for v, w in zip(self.values, weights)) / total
 
     def remap(self, edges):
         """This field on someone else's cells.
@@ -259,27 +307,42 @@ class Field:
         divide a body differently can then exchange a shape without either of
         them quietly gaining or losing what it describes.
         """
-        target = Field(edges, [0.0] * (len(edges) - 1), self.kind)
+        target = Field(edges, [0.0] * (len(edges) - 1), self.kind,
+                       axis=self.axis, body=self.body)
         problems = target.problems("target cells")
         if problems:
             raise SystemError("; ".join(problems))
-        out = []
+        # How much body sits in each unit of the coordinate, cell by cell.
+        # Without measures that is flat, and everything below reduces to the
+        # plain length-weighted arithmetic it used to be.
+        spans = list(zip(self.edges, self.edges[1:]))
+        density = [m / (b - a) for m, (a, b) in zip(self.weights(), spans)]
+        out, carried = [], []
         for low, high in zip(target.edges, target.edges[1:]):
-            total = 0.0
-            for value, (a, b) in zip(self.values, zip(self.edges, self.edges[1:])):
+            amount, measure = 0.0, 0.0
+            for value, rho, (a, b) in zip(self.values, density, spans):
                 overlap = min(high, b) - max(low, a)
                 if overlap <= 0:
                     continue
-                # A total is spread over the source cell it came from; a local
-                # value is averaged over the target cell it lands in.
-                total += value * overlap / ((b - a) if self.kind == "total"
-                                            else (high - low))
-            out.append(total)
+                share = rho * overlap
+                measure += share
+                # A total is split by the fraction of its own cell that lands
+                # here; a local value is averaged over what lands here. Both
+                # weigh by measure rather than by length, so a remap across
+                # cells of different size neither invents nor loses any.
+                amount += (value * share / (rho * (b - a)) if self.kind == "total"
+                           else value * share)
+            out.append(amount if self.kind == "total" else
+                       (amount / measure if measure > 0 else 0.0))
+            carried.append(measure)
         target.values = out
+        if self.measures is not None:
+            target.measures = carried
         return target
 
     def scaled(self, factor):
-        return Field(self.edges, [v * factor for v in self.values], self.kind)
+        return Field(self.edges, [v * factor for v in self.values], self.kind,
+                     measures=self.measures, axis=self.axis, body=self.body)
 
     def at(self, position):
         """The value in the cell containing `position`. Piecewise constant."""
@@ -289,25 +352,37 @@ class Field:
         return self.values[-1] if position > self.edges[-1] else self.values[0]
 
     def to_dict(self):
-        return {"edges": list(self.edges), "values": list(self.values),
-                "kind": self.kind}
+        out = {"edges": list(self.edges), "values": list(self.values),
+               "kind": self.kind}
+        # Left out when absent, so a field with nothing to say about its cells
+        # or its direction travels as the same JSON it always did.
+        if self.measures is not None:
+            out["measures"] = list(self.measures)
+        if self.axis is not None:
+            out["axis"] = self.axis
+        if self.body is not None:
+            out["body"] = self.body
+        return out
 
     @classmethod
     def from_dict(cls, data):
         if not isinstance(data, dict):
             raise ValueError("a field must be a JSON object")
         return cls(data.get("edges") or [], data.get("values") or [],
-                   data.get("kind", ""))
+                   data.get("kind", ""), measures=data.get("measures"),
+                   axis=data.get("axis"), body=data.get("body"))
 
     @classmethod
-    def uniform(cls, values, kind):
+    def uniform(cls, values, kind, measures=None, axis=None, body=None):
         """Equal cells, which is what a mesh tally usually hands back."""
         count = len(values)
         edges = [i / count for i in range(count + 1)]
-        return cls(edges, values, kind)
+        return cls(edges, values, kind, measures=measures, axis=axis, body=body)
 
     def __repr__(self):
-        return (f"<Field {self.kind} {len(self.values)} cells "
+        where = f" along {self.axis}" if self.axis else ""
+        sized = " with measures" if self.measures is not None else ""
+        return (f"<Field {self.kind} {len(self.values)} cells{where}{sized} "
                 f"reducing to {self.reduce():g}>")
 
 

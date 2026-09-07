@@ -177,5 +177,81 @@ class TheDeckNamesFacesNotTags(unittest.TestCase):
         self.assertAlmostEqual(field[min(body.nodes)], 600.0 + min(body.nodes))
 
 
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
+class ReducingAMeshOntoAField(unittest.TestCase):
+    """A cloud of tetrahedra onto cells along one direction.
+
+    Not a conversion: the same mesh binned along `r` and along `z` gives two
+    different, both correct, answers, so the direction is stated rather than
+    inferred. Each cell carries the volume of body it actually covers, which
+    is what makes the reduction a volume average and a later remap conserve.
+    """
+
+    def body(self, size=0.0011):
+        body = g4volmesh.Body.from_volume(PELLET)
+        body.mesh(size=size)
+        return body
+
+    def flat(self, body, value=500.0):
+        return {ident: value for ident in body.nodes}
+
+    def test_a_uniform_field_reduces_to_itself(self):
+        body = self.body()
+        field = g4volmesh.to_field(body, self.flat(body), axis="r", cells=6)
+        self.assertAlmostEqual(field.reduce(), 500.0, places=9)
+        for value in field.values:
+            self.assertAlmostEqual(value, 500.0, places=9)
+
+    def test_the_cells_carry_the_volume_they_cover(self):
+        body = self.body()
+        field = g4volmesh.to_field(body, self.flat(body), axis="r", cells=6)
+        exact = math.pi * 0.0041 ** 2 * 0.0126
+        # Under the exact volume by the faceting of the curved surface, and
+        # never over it: the tetrahedra are inscribed.
+        self.assertLess(sum(field.measures), exact)
+        self.assertGreater(sum(field.measures), 0.98 * exact)
+        # Radial cells grow outward, which is the whole reason measures exist.
+        self.assertGreater(field.measures[-1], 5 * field.measures[0])
+
+    def test_it_says_which_direction_and_whose_body(self):
+        body = self.body()
+        field = g4volmesh.to_field(body, self.flat(body), axis="z", cells=4)
+        self.assertEqual(field.axis, "z")
+        self.assertEqual(field.body, "Fuel")
+
+    def test_the_same_mesh_along_two_axes_is_two_answers(self):
+        body = self.body()
+        # A field varying with radius is flat along z, and vice versa.
+        radial = {i: 100.0 + math.hypot(x, y) * 1e5
+                  for i, (x, y, _z) in body.nodes.items()}
+        along_r = g4volmesh.to_field(body, radial, axis="r", cells=6)
+        along_z = g4volmesh.to_field(body, radial, axis="z", cells=6)
+        self.assertGreater(max(along_r.values) - min(along_r.values), 100.0)
+        self.assertLess(max(along_z.values) - min(along_z.values), 20.0)
+        self.assertTrue(along_r.compatible(along_z))
+
+    def test_a_cell_that_caught_nothing_is_refused(self):
+        body = self.body(size=0.0016)
+        with self.assertRaises(g4volmesh.MeshError) as caught:
+            g4volmesh.to_field(body, self.flat(body), axis="r", cells=400)
+        self.assertIn("caught no element", str(caught.exception))
+
+    def test_an_unknown_axis_is_refused(self):
+        body = self.body()
+        with self.assertRaises(g4volmesh.MeshError):
+            g4volmesh.to_field(body, self.flat(body), axis="theta", cells=4)
+
+    def test_the_reduction_survives_a_remap(self):
+        body = self.body()
+        varying = {i: 300.0 + 2e4 * math.hypot(x, y)
+                   for i, (x, y, _z) in body.nodes.items()}
+        # Six, not more: near the axis a radial cell is a sliver of volume
+        # and catches no tetrahedron at this mesh size, which `to_field`
+        # refuses rather than reporting as empty.
+        field = g4volmesh.to_field(body, varying, axis="r", cells=6)
+        coarse = field.remap([0, 0.5, 1.0])
+        self.assertAlmostEqual(coarse.reduce(), field.reduce(), places=8)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

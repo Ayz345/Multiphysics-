@@ -36,6 +36,7 @@ STL is a surface mesh and stays `g4mesh`'s business until something can fill
 one with tetrahedra.
 """
 
+import math
 import re
 
 import g4regions
@@ -344,6 +345,74 @@ class Body:
 
 def _set(face):
     return face.replace("-", "M").replace("+", "P")
+
+
+AXES = {"x": 0, "y": 1, "z": 2, "r": None}
+
+
+def to_field(body, field, axis="r", cells=12, kind="local"):
+    """A meshed field reduced onto cells along one direction of the body.
+
+    A tetrahedral field is a cloud of nodes; a `Field` is cells along a line.
+    Reducing one to the other is a modelling choice and not a conversion, so
+    the direction is stated rather than inferred - the same mesh binned along
+    `r` and along `z` gives two different, both correct, answers.
+
+    Each cell carries its real measure: the volume of the body between the two
+    positions it spans, computed from the elements themselves rather than
+    assumed equal. That is what lets the reduction be a genuine volume
+    average, and what makes a remap onto another discretisation conserve.
+
+    Elements rather than nodes carry the values, because an element has a
+    volume and a node does not. Each tetrahedron contributes its own volume at
+    the mean of its corners.
+    """
+    if axis not in AXES:
+        raise MeshError(f"axis must be one of {', '.join(sorted(AXES))}, "
+                        f"not {axis!r}")
+    if cells < 1:
+        raise MeshError("a field needs at least one cell")
+    index = AXES[axis]
+
+    def position(point):
+        return abs(point[index]) if index is not None else math.hypot(point[0],
+                                                                      point[1])
+
+    weighted, volumes = [0.0] * cells, [0.0] * cells
+    low = min(position(p) for p in body.nodes.values())
+    high = max(position(p) for p in body.nodes.values())
+    if not high > low:
+        raise MeshError(f"{body.name}: the mesh has no extent along {axis}")
+    for _ident, connectivity in body.elements:
+        corners = [body.nodes[n] for n in connectivity[:4]]
+        volume = _tetra_volume(corners)
+        if volume <= 0:
+            continue
+        middle = sum(position(p) for p in corners) / len(corners)
+        slot = min(int((middle - low) / (high - low) * cells), cells - 1)
+        volumes[slot] += volume
+        weighted[slot] += volume * sum(field[n] for n in connectivity[:4]) / 4.0
+    empty = [i for i, v in enumerate(volumes) if v <= 0]
+    if empty:
+        raise MeshError(
+            f"{body.name}: {len(empty)} of {cells} cells along {axis} caught no "
+            f"element. Ask for fewer cells, or a finer mesh: a cell with "
+            f"nothing in it has no value and no measure, and inventing either "
+            f"would put a number where the mesh has none.")
+    from g4engine import Field
+    edges = [i / cells for i in range(cells + 1)]
+    values = [w / v for w, v in zip(weighted, volumes)]
+    if kind == "total":
+        values = [w / v * vol for w, v, vol in zip(weighted, volumes, volumes)]
+    return Field(edges, values, kind, measures=volumes, axis=axis,
+                 body=body.name)
+
+
+def _tetra_volume(corners):
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz), (dx, dy, dz) = corners
+    return abs((bx - ax) * ((cy - ay) * (dz - az) - (cz - az) * (dy - ay))
+               - (by - ay) * ((cx - ax) * (dz - az) - (cz - az) * (dx - ax))
+               + (bz - az) * ((cx - ax) * (dy - ay) - (cy - ay) * (dx - ax))) / 6.0
 
 
 def read_field(dat_text, nodes):
