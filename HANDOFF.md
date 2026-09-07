@@ -3,7 +3,7 @@
 Orientation for picking this up cold. `README.md` documents the app for whoever
 uses it; this is for whoever works on it.
 
-**Verify changes with `python tests/run_all.py`** — 26 regression groups,
+**Verify changes with `python tests/run_all.py`** — 27 regression groups,
 including analytical unit tests, coupling contracts and GUI/save-load checks.
 See [Scientific validation](SCIENTIFIC_VALIDATION.md) for accuracy controls,
 real Geant4 verification and limits that these checks do not establish.
@@ -355,12 +355,28 @@ incorrect units or convergence.
 | fields in residuals | Picard and the implicit step both measure and relax cell values, so a profile that reverses end to end is no longer converged (invariant 19) |
 | catalog and docs | `reduction` is a catalog choice, so it is settable from the app rather than only from a script |
 
-**Stage 2 is next**: connect internal domains to fields both ways, add face
-contacts, cell-local properties, radial and spherical geometry, and field
-histories. Its completion condition is a multilayer heated wall or a
-cylindrical pellet conserving energy and converging to an independent
-reference under refinement. The stack already publishes a field; consuming
-one, and the geometry factors, are not started.
+**Stage 2, complete spatial 1D coupling — mostly done.** Its completion
+condition was a cylindrical pellet conserving energy and converging to an
+independent reference under refinement, which it now does: second-order
+convergence to the analytical profile for planar, cylindrical and spherical
+bodies, and an energy balance exact to 1e-12 at any state and mesh (see
+SCIENTIFIC_VALIDATION.md for the table).
+
+| | |
+|---|---|
+| radial geometry | A tube is solved as cylindrical shells and a sphere as spherical ones, taken from the body itself. Exact shell conductances, not area-over-distance, so a coarse mesh is already right about the shape |
+| local properties | `k_of_T` is evaluated at each cell's own temperature, checked against the Kirchhoff transform |
+| volumetric heating | Power is spread by cell volume, not per node. Identical for a slab; for a pellet, per-node shares would cook the centreline cell |
+| field histories | `Result.fields` keeps every profile at every step, with `hottest`, `fraction_above` and `time_above` - where, how much, how long |
+| domains to fields | The stack publishes its profile and consumes a heating distribution. An engine reaches a domain through a *surrogate* rather than a wire (invariant 4), and a surrogate carries a scalar - so `CoupledModel.field_for_port` asks the engine that produced the number for the shape behind it. Following wires alone found nothing, silently, because there were none to follow |
+
+**What is left of stage 2 is face contacts**, and it is the larger half: named
+left/right faces, interface area and orientation, contact resistance, gap
+conductance and conservative exchange between two bodies. Until that exists a
+multilayer assembly cannot be resolved as one, only as separate bodies whose
+automatic contact conduction is still refused
+(`CoupledModel._check_stack_contacts`). That is the next thing to build, and
+stage 3's meshing work depends on the same idea.
 
 ---
 

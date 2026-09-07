@@ -688,6 +688,10 @@ class BlockDomain(Domain):
                 raise SystemError(
                     f"{self.ID} in {region.name}: cannot configure {self.BLOCK}: {error}"
                 ) from error
+            # Done here rather than in `_make` so that no subclass has to know
+            # about it: several override `_make` with their own signature.
+            if hasattr(block, "field_in"):
+                block.field_in = self._field_reader(model, region)
             names = block.state_names()
             base = None
             if names:
@@ -902,6 +906,42 @@ class MaterialBlockDomain(BlockDomain):
         block.configure()
         return block
 
+    def _field_reader(self, model, region):
+        """Let a wrapped block see the shape behind an input it is given.
+
+        The block's port names its own idea of a quantity; `INPUTS` says which
+        catalog quantity that is, and the coupled model is what receives the
+        distribution from outside. Read through at call time rather than
+        bound now, because the model is only wired to its neighbours once the
+        run starts.
+        """
+        def read(port, _name=region.name):
+            quantity = self.INPUTS.get(port)
+            if quantity is None:
+                return None
+            reader = getattr(model, "field_for_port", None)
+            if reader is None:
+                return None
+            return reader(port_name(quantity, _name))
+        return read
+
+
+def _region_shape(region):
+    """(shape, (inner, outer)) for a body, in metres, or planar if unclear."""
+    volume = getattr(region, "volume", None)
+    if not isinstance(volume, dict):
+        return "planar", (0.0, 0.0)
+    scale = g4regions._scale(volume)
+    params = volume.get("params") or {}
+    kind = volume.get("shape")
+    if kind == "sphere":
+        return "spherical", (float(params.get("rmin", 0.0)) * scale,
+                             float(params.get("rmax", 0.0)) * scale)
+    if kind == "tube":
+        return "cylindrical", (float(params.get("rmin", 0.0)) * scale,
+                               float(params.get("rmax", 0.0)) * scale)
+    return "planar", (0.0, 0.0)
+
 
 class HeatStack1D(MaterialBlockDomain):
     """
@@ -972,17 +1012,71 @@ class HeatStack1D(MaterialBlockDomain):
         # an unstated temperature is fixed to 0 K - a boundary condition that
         # is both catastrophic and quiet. Stating a face temperature is what
         # turns that face on.
-        return {"length": thickness, "area": max(area, 1e-9),
-                "k": max(region.conductivity(temperature), 1e-6),
-                "rho": max(region.density() * 1000.0, 1e-3),
-                "cp": max(region.heat_capacity(temperature)
-                          / max(region.mass_kg(), 1e-12), 1.0),
-                "T0": temperature,
-                "left_bc": "fixed" if self._fixed_face("left_temperature")
-                           else "insulated",
-                "right_bc": "fixed" if self._fixed_face("right_temperature")
-                            else "insulated",
-                "n_nodes": int(self.p("nodes", 10))}
+        params = {"length": thickness, "area": max(area, 1e-9),
+                  "k": max(region.conductivity(temperature), 1e-6),
+                  "rho": max(region.density() * 1000.0, 1e-3),
+                  "cp": max(region.heat_capacity(temperature)
+                            / max(region.mass_kg(), 1e-12), 1.0),
+                  "T0": temperature,
+                  "left_bc": "fixed" if self._fixed_face("left_temperature")
+                             else "insulated",
+                  "right_bc": "fixed" if self._fixed_face("right_temperature")
+                              else "insulated",
+                  "n_nodes": int(self.p("nodes", 10))}
+        params.update(self._shape_of(region))
+        expression = str(self.p("k_of_T", "") or "").strip()
+        if expression:
+            params["k_of_T"] = expression
+        return params
+
+    def _block_params(self):
+        """Our own knobs are not the block's.
+
+        `geometry: auto` means "ask the body", which `_from_region` has
+        already done; passing the word through would hand the block a shape it
+        has never heard of. An empty `k_of_T` means "use the constant", and
+        the block reads an empty expression the same way, but dropping it here
+        keeps the two from disagreeing later.
+        """
+        params = super()._block_params()
+        if params.get("geometry") in (None, "", "auto"):
+            params.pop("geometry", None)
+        if not str(params.get("k_of_T", "") or "").strip():
+            params.pop("k_of_T", None)
+        params.pop("reduction", None)
+        return params
+
+    def _shape_of(self, region):
+        """Solve the body as the shape it is, when it is one this can solve.
+
+        A pellet is not a slab. Its outer cells hold hundreds of times the
+        material of its centre and conduct across a much larger face, so the
+        equivalent planar slab gets both the shape of the profile and the peak
+        wrong however carefully its volume is preserved. The body already says
+        which shape it is, so ask it rather than making the user restate it.
+
+        Anything else - a box, an imported mesh - stays the equivalent slab it
+        always was, and `geometry` overrides all of this.
+        """
+        stated = str(self.p("geometry", "auto") or "auto")
+        volume = region.volume_m3()
+        shape, sizes = _region_shape(region)
+        if stated != "auto":
+            shape = stated
+        if shape == "planar" or volume <= 0:
+            return {}
+        inner, outer = sizes
+        if not outer > inner >= 0:
+            return {}
+        if shape == "spherical":
+            return {"geometry": "spherical", "r_inner": inner,
+                    "length": outer - inner}
+        # A cylinder's shells depend on how tall it is, and the height that
+        # matters is the one that reproduces this body's volume.
+        span = math.pi * (outer * outer - inner * inner)
+        return {"geometry": "cylindrical", "r_inner": inner,
+                "length": outer - inner,
+                "length_z": max(volume / span, 1e-12) if span > 0 else 1e-12}
 
     def claim(self, model):
         super().claim(model)
@@ -1353,6 +1447,9 @@ class CoupledModel(Block):
         # one temperature. Set by whoever owns the profile, from a parameter
         # the user can see, rather than fixed here.
         self.temperature_reduction = {}
+        # port -> the engine block that computes it, for quantities that reach
+        # this model through a surrogate rather than through a wire.
+        self.field_providers = {}
         self._names = []
         self._initial = []
         self._prepared = False
@@ -1779,8 +1876,31 @@ class CoupledModel(Block):
         return self.temperature(y, region)
 
     field_out = {}      # port -> Field, for groups solved as a profile
+    # Set by System._wire_fields when something upstream publishes a shape for
+    # one of this model's input ports. The domains inside read through it, so
+    # a spatial heat source reaches the cells it was computed for rather than
+    # being averaged on the way in.
+    field_in = None
 
     REDUCTIONS = ("mean", "front", "back", "max", "min")
+
+    def field_for_port(self, port):
+        """The distribution behind one of this model's inputs, if there is one.
+
+        Two routes, because an engine reaches a domain by two different roads.
+        Wired to a port, it is found the ordinary way. Feeding a *quantity*
+        the model consumes, it arrives through a surrogate instead - which is
+        invariant 4 doing its job, and which carries a scalar response and
+        nothing else. So the engine that produced the number is asked directly
+        for the shape behind it, rather than the shape being lost because the
+        two travelled by different means.
+        """
+        if self.field_in is not None:
+            found = self.field_in(port)
+            if found is not None:
+                return found
+        provider = self.field_providers.get(port)
+        return getattr(provider, "field_out", {}).get(port) if provider else None
 
     def temperature(self, y, region, reduce=None):
         """

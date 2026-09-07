@@ -1980,6 +1980,17 @@ METHOD_PARAMS = {
                 "temperature would be a face fixed at absolute zero."),
         _P("right_temperature", "Far face held at", 0.0, "K", minimum=0.0,
            help="Zero leaves the face insulated."),
+        _P("geometry", "Solve it as", "auto", kind="choice",
+           choices=["auto", "planar", "cylindrical", "spherical"],
+           help="'auto' takes the shape from the body: a tube is solved as "
+                "cylindrical shells and a sphere as spherical ones, and "
+                "anything else as an equivalent slab. A pellet solved as a "
+                "slab gets both the shape of the profile and the peak wrong, "
+                "however carefully its volume is preserved."),
+        _P("k_of_T", "Conductivity against temperature", "", kind="text",
+           help="An expression in T, evaluated at each cell's own "
+                "temperature. Empty uses the body's conductivity as a "
+                "constant. Example: 1.0 + 3000.0 / (T - 100.0)"),
         _P("reduction", "One temperature for this body means", "mean",
            kind="choice", choices=["mean", "front", "back", "max", "min"],
            help="This body has a temperature at every node, and anything "

@@ -1106,15 +1106,94 @@ class ThermalBar(Block):
               help="Used by convective boundaries."),
         Param("distribute_heat", kind="bool", default=True,
               help="Spread q_in evenly over all nodes instead of the first one."),
+        Param("geometry", "Shape", kind="choice", default="planar",
+              choices=["planar", "cylindrical", "spherical"],
+              help="How the cells grow with depth. A slab's cells are all the "
+                   "same size; a pellet's outer cells hold far more material "
+                   "than its centre, and conduct across a larger face."),
+        Param("length_z", "Cylinder height", default=1.0, unit="m", minimum=1e-12,
+              help="Only used by a cylindrical stack, where the volume of a "
+                   "shell depends on how tall it is. A domain wrapping this "
+                   "sets it from the body's own volume."),
+        Param("r_inner", "Inner radius", default=0.0, unit="m", minimum=0.0,
+              help="Zero for a solid pellet. Nonzero makes it a tube or shell, "
+                   "with `length` the wall thickness."),
+        Param("k_of_T", "Conductivity against temperature", kind="text",
+              default="",
+              help="An expression in T, evaluated at each cell's own "
+                   "temperature, overriding the constant above. Empty means "
+                   "the constant. Example: 1.0 + 3000.0 / (T - 100.0)"),
     )
     FEEDTHROUGH = ("q_left", "q_right")
+    # Set by System._wire_fields when something upstream publishes a shape for
+    # one of these ports. None means nothing did, and the scalar is the whole
+    # answer - which is what every model did before fields existed.
+    field_in = None
 
     def configure(self):
         n = int(self.p("n_nodes"))
         self._n = n
         self._dx = self.p("length") / n
-        self._cell_c = (self.p("rho") * self.p("cp") * self.p("area") * self._dx)
-        self._cond = self.p("k") * self.p("area") / self._dx
+        self._shape = str(self.p("geometry", "planar"))
+        inner = float(self.p("r_inner", 0.0))
+        if self._shape != "planar" and inner + self.p("length") <= 0:
+            raise SystemError("a curved stack needs a positive outer radius")
+        # Faces at inner..outer, cell centres halfway between. `length` is the
+        # depth through the body either way, so a slab and a pellet of the
+        # same thickness have the same number of cells at the same depths -
+        # what differs is how much material each one holds.
+        self._faces = [inner + i * self._dx for i in range(n + 1)]
+        self._centres = [(a + b) / 2.0 for a, b in
+                         zip(self._faces, self._faces[1:])]
+        self._volumes = [self._shell(a, b) for a, b in
+                         zip(self._faces, self._faces[1:])]
+        capacity = self.p("rho") * self.p("cp")
+        self._cell_c = [capacity * v for v in self._volumes]
+        # Conductance across each interior face, and across the half-cell to
+        # each outer surface. Written as the exact steady conductance of the
+        # shell between two radii rather than as area-over-distance, so a
+        # coarse mesh is already right about the shape of the gradient.
+        self._faces_cond = [self._conductance(a, b) for a, b in
+                            zip(self._centres, self._centres[1:])]
+        self._left_cond = self._conductance(self._faces[0], self._centres[0])
+        self._right_cond = self._conductance(self._centres[-1], self._faces[-1])
+        self._code = None
+        expression = str(self.p("k_of_T", "") or "").strip()
+        if expression:
+            self._code = compile_expr(expression, {"T"},
+                                      where=f"{self.name}.k_of_T")
+
+    def _shell(self, a, b):
+        """The volume between two depths, for whichever shape this is."""
+        if self._shape == "planar":
+            return self.p("area") * (b - a)
+        if self._shape == "cylindrical":
+            return math.pi * (b * b - a * a) * self.p("length_z", 1.0)
+        return 4.0 / 3.0 * math.pi * (b ** 3 - a ** 3)
+
+    def _conductance(self, a, b):
+        """W/K between two radii, for unit conductivity times k.
+
+        The exact steady result for each shape - a slab's is area over
+        distance, a cylinder's is the log form, a sphere's the reciprocal
+        form. Using the exact shell rather than an area-over-distance
+        approximation is what lets a ten-cell pellet already sit on the
+        analytical profile instead of converging onto it slowly.
+        """
+        if b <= a:
+            raise SystemError("conduction needs two distinct radii")
+        k = self.p("k")
+        if self._shape == "planar":
+            return k * self.p("area") / (b - a)
+        if self._shape == "cylindrical":
+            if a <= 0:
+                # The centreline of a solid pellet: no area, no conduction
+                # across it, which is the symmetry condition and not an error.
+                return 0.0
+            return 2.0 * math.pi * k * self.p("length_z", 1.0) / math.log(b / a)
+        if a <= 0:
+            return 0.0
+        return 4.0 * math.pi * k / (1.0 / a - 1.0 / b)
 
     def state_names(self):
         return [f"T{i + 1}" for i in range(int(self.p("n_nodes")))]
@@ -1122,34 +1201,83 @@ class ThermalBar(Block):
     def initial_state(self):
         return [self.p("T0")] * int(self.p("n_nodes"))
 
+    def _k_at(self, temperature):
+        """Conductivity where the body is this hot, relative to the constant."""
+        if self._code is None:
+            return 1.0
+        value = eval_expr(self._code, {"T": temperature})
+        if not math.isfinite(value) or value <= 0:
+            raise SystemError(
+                f"{self.name}: conductivity came out {value!r} at {temperature:g} K. "
+                f"A conductivity must be finite and positive.")
+        return value / self.p("k")
+
+    def _surface_area(self, which):
+        radius = self._faces[0] if which == "left" else self._faces[-1]
+        if self._shape == "planar":
+            return self.p("area")
+        if self._shape == "cylindrical":
+            return 2.0 * math.pi * radius * self.p("length_z", 1.0)
+        return 4.0 * math.pi * radius * radius
+
     def _boundary_flux(self, which, t_node, t_env):
         """Heat into the end node from outside. Positive means heating."""
         bc = self.p("left_bc" if which == "left" else "right_bc")
         if bc == "insulated":
             return 0.0
         if bc == "fixed":
-            # Half a cell of conduction to a surface held at t_env.
-            return 2.0 * self._cond * (t_env - t_node)
-        return self.p("h") * self.p("area") * (t_env - t_node)
+            # The exact conductance of the half cell between the end node and
+            # the surface it is held against.
+            conductance = (self._left_cond if which == "left"
+                           else self._right_cond)
+            return conductance * self._k_at(t_node) * (t_env - t_node)
+        return self.p("h") * self._surface_area(which) * (t_env - t_node)
+
+    def heating(self, u):
+        """Power into each cell, in watts.
+
+        Spread by volume rather than by node, which is the same thing for a
+        slab and is not for a pellet: equal shares per node would put as much
+        power into the centre cell as into an outer one holding hundreds of
+        times the material.
+
+        A `q_in` that arrived with a distribution behind it is used cell by
+        cell, remapped onto these cells conservatively - so a peaked profile
+        stays peaked and still sums to the same watts.
+        """
+        q_in = u["q_in"]
+        if not self.p("distribute_heat"):
+            return [q_in] + [0.0] * (self._n - 1)
+        field = None
+        if getattr(self, "field_in", None) is not None:
+            field = self.field_in("q_in")
+        if field is not None:
+            moved = field.remap(self._edges())
+            if moved.kind == "total":
+                return list(moved.values)
+            return [v * w for v, w in zip(moved.values, self._volumes)]
+        total = math.fsum(self._volumes)
+        return [q_in * v / total for v in self._volumes]
+
+    def _edges(self):
+        """This bar's cells as a field's normalised coordinate, 0 to 1."""
+        span = self._faces[-1] - self._faces[0]
+        return [(r - self._faces[0]) / span for r in self._faces]
 
     def derivatives(self, t, y, u):
         n = self._n
         flux_in = [0.0] * n
         for i in range(n - 1):
-            q = self._cond * (y[i] - y[i + 1])
+            # Conductivity at the face, which is where the heat crosses.
+            scale = self._k_at(0.5 * (y[i] + y[i + 1]))
+            q = self._faces_cond[i] * scale * (y[i] - y[i + 1])
             flux_in[i] -= q
             flux_in[i + 1] += q
         flux_in[0] += self._boundary_flux("left", y[0], u["T_left"])
         flux_in[-1] += self._boundary_flux("right", y[-1], u["T_right"])
-
-        q_in = u["q_in"]
-        if self.p("distribute_heat"):
-            share = q_in / n
-            for i in range(n):
-                flux_in[i] += share
-        else:
-            flux_in[0] += q_in
-        return [f / self._cell_c for f in flux_in]
+        for i, share in enumerate(self.heating(u)):
+            flux_in[i] += share
+        return [f / c for f, c in zip(flux_in, self._cell_c)]
 
     def outputs(self, t, y, u):
         return {

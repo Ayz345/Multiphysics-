@@ -35,6 +35,67 @@ explicitly; `front` reproduces the old behaviour exactly. The reported
 construction. The full profile is also published as a field, so a consumer
 that wants a particular end can have it rather than inferring one.
 
+## A stack that knows what shape the body is
+
+`heat.stack_1d` solved an equivalent planar slab whatever the body was. A
+pellet is not a slab: its outer cells hold hundreds of times the material of
+its centre and conduct across a much larger face, so preserving the body's
+total volume does not make the two profiles equivalent. A tube is now solved
+as cylindrical shells and a sphere as spherical ones, taken from the body's
+own geometry; `geometry` overrides that, and a box or an imported mesh stays
+the equivalent slab it always was.
+
+Three things were checked, against the closed-form steady solution for uniform
+volumetric generation - `q'L²/2k` for a slab, `/4k` for a cylinder, `/6k`
+for a sphere - which is a reference nobody in this project chose:
+
+| shape | 10 cells | 20 cells | 40 cells | ratio | power out |
+|---|---|---|---|---|---|
+| planar | 4.167 K | 1.042 K | 0.260 K | 4.00 | 99.99997 W |
+| cylindrical | 2.694 K | 0.750 K | 0.207 K | 3.6 | 100.00000 W |
+| spherical | 6.322 K | 1.810 K | 0.510 K | 3.5 | 100.00000 W |
+
+Halving the cell quarters the error, so the discretisation is second order -
+which is what says it is discretising the right equation rather than merely a
+plausible one. The power leaving the surface matches the power going in to
+within 3e-7 relative, the remainder still going into storage after six
+diffusion times.
+
+Energy conservation itself is exact and needs no integrator: the sum over
+cells of heat capacity times rate of change equals power in minus power out,
+to 1e-12 relative, at any state and any mesh. That is checked directly on the
+derivatives, on a deliberately lopsided profile so no symmetry can make it
+true by accident.
+
+Conductivity may now follow temperature, evaluated at each cell's own value
+and at the face temperature between cells. Its reference is the Kirchhoff
+transform: the steady slab satisfies `∫k(T)dT from T_s to T_centre = q'L²/2`,
+which for `k = a + bT` is a quadratic solved outright. The centre matches it
+to 2e-3 of the temperature rise.
+
+An engine's spatial deposition now reaches those cells. Where the engine
+reports a distribution behind its `heat_source`, the stack heats each cell
+with its own share rather than with an average: at equal total power, heat
+deposited near the insulated face raises that face further and steepens the
+gradient across the body. A coarser engine mesh is remapped conservatively
+onto the stack's cells, so every watt still arrives. A uniform distribution
+reproduces the scalar answer exactly, which is the check that the new path
+does not move an answer that has not changed.
+
+That required one thing worth recording. An engine feeding a *domain* reaches
+it through a surrogate, not through a wire - invariant 4, and the reason a
+Monte Carlo run can sit in a stiff integration at all - and a surrogate
+carries a scalar response. Following the wires alone found no shape, quietly,
+because there were no wires to follow. The model now asks the engine that
+produced the number for the distribution behind it.
+
+Two limits stay. The cells are equal divisions of the body's own coordinate,
+so a field's length-weighted average is a volume average only where the cells
+have equal volume - a slab, not a pellet. And a stack is still one line
+through one body: face contacts between components, gap conductance and
+mesh-to-mesh transfer do not exist, so a multilayer assembly cannot yet be
+resolved as one.
+
 ## Accuracy changes
 
 - Adaptive RK45 and ROS2 reject steps that fail their error tolerances. A minimum
@@ -121,6 +182,10 @@ Re-run on 2026-09-07, after iterated engine coupling was added:
   `check_openmc_profile.py` with a real spatial distribution crossing it.
 - All 25 groups pass after the field and carried-state work, `fields` (22
   checks) and `engine_state` (17 checks) among them.
+- Re-run again after roadmap stages 1 and 2: 27 groups, adding
+  `physical_contract` (16 checks) and `thermal_geometry` (22 checks). The 21
+  scenarios and their 147 checks pass throughout; neither the changed
+  temperature reduction nor the curved geometry moved a scenario's verdict.
 - The expensive native cases were not all re-run; their earlier results stand
   as earlier results and must not be read as fresh verification here.
 

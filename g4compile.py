@@ -159,6 +159,12 @@ def _build(plan, runtime_config):
         # Coefficients an engine reports go into the model, where a domain can
         # integrate them between calls at the solver's own resolution.
         block.coefficient_sink = coupled
+        # And where its shapes can be found. An engine feeding a domain does
+        # so through a surrogate, which carries a scalar; without this the
+        # distribution behind that scalar would simply not arrive.
+        for quantity, region in block.wants:
+            if region:
+                coupled.field_providers[g4domain.port_name(quantity, region)] = block
         block.drift_threshold = float(use.params.get("refresh_on_drift", 0.0))
 
     # -- conditions imposed from outside ------------------------------------

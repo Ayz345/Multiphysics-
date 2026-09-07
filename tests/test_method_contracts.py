@@ -1,5 +1,6 @@
 """Method selection, persistent engine settings, and thermal-profile physics."""
 import copy
+import math
 import unittest
 
 import g4catalog as catalog
@@ -107,7 +108,12 @@ class ThermalStack(unittest.TestCase):
         block, _, _ = domain._blocks['Core']
         region = plan.coupled.region('Core')
         self.assertAlmostEqual(block.p('length') * block.p('area'), region.volume_m3())
-        self.assertAlmostEqual(block._cell_c * 10, region.heat_capacity(region.temperature))
+        # Heat capacity is per cell now that cells can differ in size, so the
+        # body's capacity is their sum. Same claim, and it has to hold for a
+        # pellet as well as for this slab.
+        self.assertAlmostEqual(math.fsum(block._cell_c),
+                               region.heat_capacity(region.temperature))
+        self.assertAlmostEqual(math.fsum(block._volumes), region.volume_m3())
         expected = region.temperature + 1000 / region.heat_capacity(region.temperature)
         result = plan.run()
         self.assertAlmostEqual(result.final('model.temperature@Core'), expected, places=6)

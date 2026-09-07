@@ -519,6 +519,9 @@ class Result:
         # One entry per coupling boundary: (t, sweeps, residual left). A
         # coupled answer without its residual is an assertion, not a result.
         self.coupling = []
+        # signal name -> [(time, Field)]. Recorded beside the scalars, so a
+        # body solved as a profile can still be asked where and for how long.
+        self.fields = {}
 
     def note_coupling(self, t, iterations, residual):
         self.coupling.append((t, iterations, residual))
@@ -529,6 +532,70 @@ class Result:
             return 0, 0.0
         return (max(c[1] for c in self.coupling),
                 max(c[2] for c in self.coupling))
+
+    def record_fields(self, t, shapes):
+        for name, field in shapes.items():
+            self.fields.setdefault(name, []).append((t, field))
+
+    def field_names(self):
+        return sorted(self.fields)
+
+    def field_series(self, name):
+        """[(time, Field)] for a signal that was solved as a distribution."""
+        if name not in self.fields:
+            raise KeyError(f"no field {name!r}. Available: "
+                           f"{', '.join(self.field_names()[:20]) or '(none)'}")
+        return self.fields[name]
+
+    def field_at(self, name, t_query):
+        """The distribution recorded nearest a time."""
+        series = self.field_series(name)
+        return min(series, key=lambda pair: abs(pair[0] - t_query))[1]
+
+    def hottest(self, name):
+        """(time, position, value) where this field reached its extreme.
+
+        Position is the centre of the cell, in the body's own 0-to-1
+        coordinate. "Where did the maximum occur" is the question a profile
+        exists to answer, and it needs the mesh as well as the number.
+        """
+        best = None
+        for t, field in self.field_series(name):
+            widths = field.widths()
+            for index, value in enumerate(field.values):
+                if best is None or value > best[2]:
+                    centre = field.edges[index] + widths[index] / 2.0
+                    best = (t, centre, value)
+        return best
+
+    def fraction_above(self, name, threshold, t_query=None):
+        """How much of the body is over a limit, by volume fraction.
+
+        Cell widths are the body's own coordinate, so this is a length
+        fraction for a slab and a genuine volume fraction only where the
+        cells are equal in volume. A field carries no cell measures yet -
+        that is on the roadmap - so this says length, honestly, rather than
+        implying a volume it cannot compute.
+        """
+        field = (self.field_at(name, t_query) if t_query is not None
+                 else self.field_series(name)[-1][1])
+        widths = field.widths()
+        over = math.fsum(w for v, w in zip(field.values, widths) if v > threshold)
+        return over / math.fsum(widths)
+
+    def time_above(self, name, threshold):
+        """How long any part of the body stood over a limit, in seconds.
+
+        Measured between recorded samples, so it is as coarse as `dt` is - a
+        peak that rises and falls inside one macro step is not seen at all,
+        which is the same limit every sampled quantity here has.
+        """
+        series = self.field_series(name)
+        total = 0.0
+        for (t0, first), (t1, _second) in zip(series, series[1:]):
+            if max(first.values) > threshold:
+                total += t1 - t0
+        return total
 
     def record(self, t, values):
         self.t.append(t)
@@ -2000,6 +2067,16 @@ class System:
             for offset, sname in enumerate(self.blocks[name].state_names()):
                 values[f"{name}:{sname}"] = state[lo + offset]
         result.record(t, values)
+        # Whatever anything is publishing as a distribution, kept beside the
+        # scalars under the same signal name. Computing a profile and then
+        # storing only its average is how "where was it hottest" becomes
+        # unanswerable after the run.
+        shapes = {}
+        for name in sorted(self.blocks):
+            for port, field in getattr(self.blocks[name], "field_out", {}).items():
+                shapes[f"{name}.{port}"] = field
+        if shapes:
+            result.record_fields(t, shapes)
 
     # -- persistence ---------------------------------------------------------
     def to_dict(self):

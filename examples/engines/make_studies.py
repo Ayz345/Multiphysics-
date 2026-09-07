@@ -261,7 +261,42 @@ def gradient():
     return "gradient_study.json", study, spec
 
 
-BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient)
+def pellet():
+    """A fuel pellet solved as the cylinder it is, heated where the power lands.
+
+    The body is a tube, so the stack solves cylindrical shells: its outer
+    cells hold far more material than its centre and conduct across a much
+    larger face. Solved as the equivalent slab it used to be, the same body
+    and the same power give a centre temperature roughly twice as far above
+    the surface.
+
+    The power arrives as a distribution rather than a number, peaked towards
+    the rim the way a self-shielded pellet's is, and each cell is heated with
+    its own share. Runs anywhere with nothing installed.
+    """
+    spec = spec_for("Fuel", "tube", {"rmax": 0.41, "half_z": 0.63},
+                    uranium_dioxide(), 900.0)
+    study = g4study.Study("A pellet solved as a cylinder, heated where the power is")
+    study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+    study.domains = [g4study.Domain(
+        "heat", "stack_1d", where=["Fuel"],
+        params={"nodes": 12, "right_temperature": 900.0,
+                "geometry": "auto", "reduction": "mean"})]
+    study.engine_uses = [g4study.EngineUse(
+        "openmc", usage="per_step", produces=["heat_source"],
+        params={"needs": [], "cells": 12,
+                "shapes": {"heat_source": ["16.45 * (1 + 0.8 * x * x)",
+                                           "total"]}},
+        why="A radial power shape rising towards the rim, standing in for a "
+            "transport run on a self-shielded pellet. Twelve cells of watts "
+            "summing to about 250 W, which is a normal linear rating for a "
+            "1.26 cm length of PWR pin.")]
+    study.schedule.update(t_start=0.0, t_end=200.0, dt=20.0, integrator="ros2")
+    return "pellet_study.json", study, spec
+
+
+BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
+            pellet)
 
 
 def volume_disagreement(study, region, volume_m3):
