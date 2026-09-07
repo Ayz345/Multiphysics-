@@ -1,0 +1,4 @@
+# Optional CALPHAD equilibrium runtime for the `thermo` bridge.
+# Pure Python and installable on Windows; no separate solver executable and no
+# thermodynamic database. Supply your own .tdb - none is redistributed here.
+pycalphad==0.11.2

@@ -60,6 +60,7 @@ class RunPlan:
         self.problems = []          # things that stop it running
         self.notes = []             # things worth saying first
         self.result = None
+        self.runtime_config = None  # configuration used again by study executors
 
     def ready(self):
         return not self.problems and self.model is not None
@@ -96,8 +97,9 @@ def compile_study(study, spec, runtime_config=None):
     than one error per attempt.
     """
     plan = RunPlan(study, spec)
+    plan.runtime_config = copy.deepcopy(runtime_config)
     try:
-        _build(plan, runtime_config)
+        _build(plan, plan.runtime_config)
     except SystemError as e:
         plan.problems.append(str(e))
     except Exception as e:                      # a bug here, not a user error
@@ -153,16 +155,20 @@ def _build(plan, runtime_config):
         if not hole.answered() or isinstance(hole.answer, str):
             continue
         port = g4domain.port_name(hole.quantity, hole.where)
-        if port not in coupled.input_names():
-            continue
         source = f"stated_{_ident(hole.quantity)}_{_ident(hole.where)}"
-        model.add(g4blocks.Constant(source, {"value": float(hole.answer)}))
-        model.connect(source, "out", "model", port)
-        plan.constants[port] = float(hole.answer)
+        _connect_constant(plan, source, port, float(hole.answer))
 
     # -- the wiring, one call per derived coupling -------------------------
     _wire(plan)
     _wire_engine_inputs(plan)
+    # A postprocessor's held value is zero until the clock ends. It cannot
+    # drive a transient domain or an earlier engine exchange.
+    for connection in model.connections:
+        source, target = model.blocks[connection.src], model.blocks[connection.dst]
+        if source.is_post() and not target.is_post():
+            plan.problems.append(
+                f"{source.name}.{connection.src_port} is available only after the run; "
+                f"it cannot feed {target.name} during the simulation.")
     _mark_deposited_heat(plan)
 
     # -- anything left unfed is worth saying out loud ----------------------
@@ -177,6 +183,32 @@ def _build(plan, runtime_config):
     plan.notes.extend(spec.motion_problems())
 
 
+def _connect_constant(plan, name, port, value):
+    """Send an explicit boundary value to every declared consumer, including engines."""
+    if not math.isfinite(value):
+        raise SystemError(f"{port}: stated inputs must be finite")
+    destinations = [plan.coupled] + list(plan.engines.values())
+    landed = False
+    for block in destinations:
+        if port not in {p.name for p in block.input_specs()}:
+            continue
+        if plan.model.connection_into(block.name, port) is not None:
+            continue
+        if name not in plan.model.blocks:
+            plan.model.add(g4blocks.Constant(name, {"value": value}))
+        plan.model.connect(name, "out", block.name, port)
+        plan.constants[port] = value
+        landed = True
+    return landed
+
+
+def _source_regions(plan, quantity, where):
+    entry = g4catalog.quantity(quantity)
+    if entry is not None and entry.scope == "global":
+        return [g4study.GLOBAL]
+    return where or [r.name for r in plan.coupled.regions]
+
+
 def _applied_sources(plan):
     """
     The external effects, as blocks holding their value.
@@ -186,26 +218,17 @@ def _applied_sources(plan):
     have done, and being told it went nowhere is better than wondering later
     whether it did anything.
     """
-    model, coupled = plan.model, plan.coupled
-    inputs = set(coupled.input_names())
     for applied in plan.study.loads:
         quantity = applied.quantity()
         if not quantity:
             continue
-        where = applied.where or [r.name for r in coupled.regions]
+        where = _source_regions(plan, quantity, applied.where)
         value = applied.amount()
         landed = False
         for region in where:
             port = g4domain.port_name(quantity, region)
-            if port not in inputs:
-                continue
             name = f"load_{_ident(applied.load)}_{_ident(region)}"
-            if name not in model.blocks:
-                model.add(g4blocks.Constant(name, {"value": value}))
-            if model.connection_into("model", port) is None:
-                model.connect(name, "out", "model", port)
-                plan.constants[port] = value
-                landed = True
+            landed = _connect_constant(plan, name, port, value) or landed
         if not landed:
             plan.notes.append(
                 f"{applied.describe()} - nothing in this model reads "
@@ -219,31 +242,23 @@ def _stated_sources(plan):
     Values come from the domain's params: either one `value` for every body it
     covers, or `per_region` naming them one at a time.
     """
-    study, model, coupled = plan.study, plan.model, plan.coupled
-    inputs = set(coupled.input_names())
+    study = plan.study
     for entry in study.domains:
         if not _is_stated(entry):
             continue
         plan.stated.add(entry.id)
         cap = g4catalog.capability(entry.capability)
-        quantities = list(cap.provides) if cap else []
+        method = entry.spec()
+        quantities = list(method.provides if method and method.provides
+                          else cap.provides if cap else [])
         per_region = entry.params.get("per_region", {})
         default = float(entry.params.get("value", 0.0) or 0.0)
-        where = entry.where or [r.name for r in coupled.regions]
         for quantity in quantities:
-            for region in where:
+            for region in _source_regions(plan, quantity, entry.where):
                 port = g4domain.port_name(quantity, region)
-                if port not in inputs:
-                    continue
                 value = float(per_region.get(region, default))
-                if value == 0.0:
-                    continue
                 name = f"stated_{_ident(quantity)}_{_ident(region)}"
-                if name not in model.blocks:
-                    model.add(g4blocks.Constant(name, {"value": value}))
-                if model.connection_into("model", port) is None:
-                    model.connect(name, "out", "model", port)
-                    plan.constants[port] = value
+                _connect_constant(plan, name, port, value)
 
 
 def _solver_from(study):
@@ -290,9 +305,16 @@ def _domains_for(study):
         if cls is None:
             cap = g4catalog.capability(entry.capability)
             method = cap.method(entry.method) if cap else None
-            if method and method.engine and any(use.engine == method.engine and use.usage == method.usage
-                                               for use in study.engine_uses):
-                continue  # the specialist engine supplies this method's results
+            if method and method.engine:
+                use = next((use for use in study.engine_uses
+                            if use.engine == method.engine and use.usage == method.usage), None)
+                if use is not None:
+                    required = set(method.provides or cap.provides)
+                    absent = required - set(use.produces)
+                    if absent:
+                        missing.append(f"{entry.capability}.{entry.method}: engine use "
+                                       f"does not request {', '.join(sorted(absent))}")
+                    continue
             label = f"{cap.label if cap else entry.capability}"
             if method is not None and not method.ready():
                 missing.append(f"{label} by '{method.label}' has no backend yet")
@@ -311,13 +333,16 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
 
     regions = [r.name for r in coupled.regions]
     if hasattr(adapter, "options"):
-        selected = adapter.options().get("where")
+        options = adapter.options()
+        if adapter.ID == "openmc" and options.get("depletion") and use.usage != "post":
+            return None, ("OpenMC depletion runs a complete schedule and must use post mode; "
+                          "persistent inventory across macro steps is not implemented.")
+        selected = options.get("where")
         if selected:
             if not isinstance(selected, list) or set(selected) - set(regions):
                 return None, "engine where must list existing region names"
             regions = [name for name in regions if name in selected]
-        unsupported = [q for q in use.produces if q not in adapter.produces()
-                       and not (adapter.ID == "cantera" and q.startswith("mole_rate."))]
+        unsupported = [q for q in use.produces if not adapter.supplies(q)]
         if unsupported:
             return None, f"{adapter.ID} does not supply {unsupported}; Cantera inventory evolution uses chemistry.cantera"
     wants = []
@@ -453,7 +478,7 @@ def _adapter_for(use, spec, runtime_config):
                                         produces=use.produces,
                                         needs=params.get("needs", []),
                                         formulas=params["formulas"]), None
-    if use.engine in ("cantera", "openmc", "fem", "cfd", "calculix", "openfoam"):
+    if use.engine in g4engine.native_adapters():
         return g4engine.make_adapter(use.engine, _ident(use.id), params), None
     entry = g4catalog.engine(use.engine)
     label = entry.label if entry else use.engine

@@ -307,6 +307,18 @@ class Adapter:
     def needs(self):
         return list(self.NEEDS)
 
+    def supplies(self, quantity):
+        """
+        Whether this adapter can answer for a quantity.
+
+        Asked rather than compared against `produces()`, because some answers
+        are named for something the adapter cannot know until it runs - a rate
+        per species, an amount per phase. An adapter with a family of those
+        says so by overriding this; the compiler does not need to know which
+        adapter it is talking to.
+        """
+        return quantity in self.produces()
+
     def describe(self):
         return self.LABEL
 
@@ -619,17 +631,28 @@ ADAPTERS = {cls.ID: cls for cls in
             (AnalyticAdapter, TableAdapter, CommandAdapter, Geant4Adapter)}
 
 
+def native_adapters():
+    """The native bridges, asked for rather than listed here.
+
+    Imported late and only on demand: g4native imports this module, and a
+    machine with no solver installed must still open the app.
+    """
+    try:
+        import g4native
+    except ImportError:
+        return {}
+    return dict(g4native.NATIVE)
+
+
 def make_adapter(kind, name, params=None, **extra):
-    if kind in ("cantera", "openmc", "calculix", "openfoam", "fem", "cfd"):
-        from g4native import CanteraAdapter, OpenMCAdapter, CalculixAdapter, OpenFOAMAdapter
-        cls = {"cantera": CanteraAdapter, "openmc": OpenMCAdapter,
-               "calculix": CalculixAdapter, "fem": CalculixAdapter,
-               "openfoam": OpenFOAMAdapter, "cfd": OpenFOAMAdapter}[kind]
-        return cls(name, params, **extra)
+    native = native_adapters()
+    if kind in native:
+        return native[kind](name, params, **extra)
     cls = ADAPTERS.get(kind)
     if cls is None:
+        known = sorted(set(ADAPTERS) | set(native))
         raise SystemError(f"unknown engine adapter {kind!r}. "
-                          f"Known: {', '.join(sorted(ADAPTERS))}")
+                          f"Known: {', '.join(known)}")
     return cls(name, params, **extra)
 
 

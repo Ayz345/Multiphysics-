@@ -302,12 +302,17 @@ PREDICATES = {
     "fluid": lambda region, view: region.phase in ("liquid", "gas"),
     "liquid": lambda region, view: region.phase == "liquid",
     "gas": lambda region, view: region.phase == "gas",
+    "closed_gas_reactor": lambda region, view: (
+        region.phase == "gas" and not view.conduction and not view.moves),
     "aqueous": lambda region, view: region.aqueous,
     "metal": lambda region, view: region.metallic,
     "fissile": lambda region, view: region.fissile,
     "radioactive": lambda region, view: region.radioactive,
     "is_mesh": lambda region, view: region.mesh,
     "touches_something": lambda region, view: bool(region.touches),
+    "isolated_thermal_profile": lambda region, view: (
+        not view.conduction or not any(view.region(name) and view.region(name).has_matter
+                                       for name in region.touches)),
     "several_regions": lambda region, view: len(view.regions) > 1,
 }
 
@@ -469,7 +474,20 @@ def is_buildable(capability, method):
         return True
     cap = CAPABILITY_BY_ID.get(capability)
     entry = cap.method(method) if cap else None
-    return bool(entry and entry.backend in STATED_BACKENDS)
+    if entry and entry.backend in STATED_BACKENDS:
+        return True
+    # Only explicit method outputs constitute an engine contract. Broad
+    # capability outputs can include quantities belonging to another method.
+    if not entry or not entry.engine or not entry.provides:
+        return False
+    import g4engine
+    adapter_cls = (g4engine.Geant4Adapter if entry.engine == "geant4"
+                   else g4engine.native_adapters().get(entry.engine))
+    eng = engine(entry.engine)
+    if adapter_cls is None or eng is None:
+        return False
+    outputs = set(adapter_cls.PRODUCES)
+    return set(entry.provides) <= outputs & set(eng.produces(entry.usage))
 
 
 def drift():
@@ -573,12 +591,21 @@ CAPABILITIES = [
                    requires=["heat_source"]),
             Method("stack_1d", "Finite difference through a layered stack",
                    "working", "seconds", backend="thermal_bar",
+                   applies_when="isolated_thermal_profile",
                    params=[Param("nodes", "Nodes through the thickness",
                                  kind="int", default=20, minimum=3)],
-                   limits="One dimension only; heat spreading sideways is ignored."),
-            Method("fem", "Finite element solve on the imported mesh",
+                   limits="Equivalent planar slab with the body's volume and thermal "
+                          "capacity. No lateral spreading or curved radial geometry. "
+                          "Automatic contacts are unsupported: use lumped layers or "
+                          "disable contact conduction and set face temperatures. "
+                          "Zero face temperature means insulated."),
+            Method("fem", "Temperature from a supplied CalculiX case",
                    "reference", "minutes", engine="fem", applies_when="is_mesh",
-                   limits="Needs a mesh and an external solver."),
+                   provides=["temperature"],
+                   limits="Reads temperature from a configured reference case. "
+                          "Its mesh and heat loads must be defined in that case; "
+                          "app geometry and heating loads are not automatically meshed "
+                          "or translated to CalculiX boundary conditions."),
         ]),
 
     Capability(
@@ -790,6 +817,7 @@ CAPABILITIES = [
                    limits="Says where it ends up, never how long it takes."),
             Method("cantera", "Cantera closed gas reactor at every solver stage",
                    "working", "seconds", backend="cantera",
+                   applies_when="closed_gas_reactor",
                    params=[Param("mechanism", "Cantera YAML mechanism", kind="text", default="")],
                    limits="Requires Cantera and all mechanism species. Owns gas composition and temperature. "
                           "Fixed volume, no flow or conduction; external heating is supported."),
@@ -814,7 +842,8 @@ CAPABILITIES = [
         provides=["oxide_thickness", "wall_loss"],
         requires=["temperature"], applies_when="metal",
         off_means="walls keep their original thickness for ever",
-        keywords=["corrode", "corrosion", "oxide", "rust", "wall loss"],
+        keywords=["corrode", "corrosion", "oxide", "rust", "wall loss",
+                  "wall thinning", "thinning"],
         methods=[
             Method("parabolic", "Parabolic oxide growth law",
                    "screening", "free",
@@ -947,10 +976,12 @@ CAPABILITIES = [
                           "unless you supply a factor."),
             Method("geant4_table", "Geant4 once, tabulated for the whole run",
                    "working", "minutes", engine="geant4", usage="precompute",
+                   provides=["dose_rate", "niel_rate", "heat_source"],
                    limits="Fixed once. If the material changes enough to change "
                           "transport, the table goes stale."),
             Method("geant4_live", "Geant4 every macro step",
                    "reference", "hours", engine="geant4", 
+                   provides=["dose_rate", "niel_rate", "heat_source"],
                    limits="Statistical noise enters the model as a real signal. "
                           "The macro step is the coupling error."),
         ]),
@@ -986,7 +1017,10 @@ CAPABILITIES = [
                           "at boundaries."),
             Method("monte_carlo", "Monte Carlo transport",
                    "reference", "hours", engine="openmc",
-                   limits="Needs an external code and continuous-energy data."),
+                   provides=["neutron_flux", "k_eff", "power_density"],
+                   limits="Needs an OpenMC reference model, matching region/material "
+                          "mappings and continuous-energy data. k_eff requires an "
+                          "eigenvalue case. Does not integrate lumped neutron power."),
         ]),
 
     Capability(
@@ -1001,8 +1035,10 @@ CAPABILITIES = [
                    limits="Cross sections are single-group unless you supply "
                           "a spectrum."),
             Method("mc_depletion", "Coupled Monte Carlo depletion",
-                   "reference", "hours", engine="openmc",
-                   limits="Needs an external code."),
+                   "reference", "hours", engine="openmc", usage="post",
+                   limits="Runs a configured depletion schedule once at the end. "
+                          "Inventory is not carried through the app's macro steps; "
+                          "this cannot drive transient burnup feedback."),
         ]),
 
     Capability(
@@ -2243,9 +2279,9 @@ class Engine:
 ENGINES = [
     Engine("geant4", "Geant4 - Monte Carlo particle transport",
            modes={
-               "precompute": ["dose_rate", "niel_rate", "ambient_dose"],
-               "per_step": ["dose_rate", "niel_rate"],
-               "post": ["activity", "ambient_dose"],
+               "precompute": ["dose_rate", "niel_rate", "heat_source", "ambient_dose"],
+               "per_step": ["dose_rate", "niel_rate", "heat_source"],
+               "post": ["ambient_dose"],
            },
            needs=["geometry", "materials from mixtures", "a source"],
            detect="g4build.find_geant4",
@@ -2257,10 +2293,20 @@ ENGINES = [
            modes={
                "precompute": ["neutron_flux", "k_eff"],
                "per_step": ["neutron_flux", "power_density", "heat_source", "k_eff"],
-               "post": ["neutron_flux", "k_eff"],
+               # Activity and decay heat are what a depletion run answers with,
+               # asked of this engine rather than of Geant4 because
+               # depletion.mc_depletion is the method that wants them. A
+               # depletion runs a whole schedule in one invocation and reports
+               # its end, so it is a post answer rather than a per-step one.
+               "post": ["neutron_flux", "k_eff", "activity", "decay_heat"],
            },
            needs=["geometry", "materials", "cross section data"],
-           cost="minutes to hours per invocation"),
+           cost="minutes to hours per invocation",
+           note="On Windows this needs a Linux runtime: there is no Windows "
+                "build of the transport executable. It can also report a "
+                "Doppler coefficient rather than a value - two eigenvalue "
+                "runs - which point kinetics then integrates at the solver's "
+                "own resolution instead of the macro step's."),
 
     Engine("fem", "CalculiX - stress and heat on a reference mesh",
            modes={"per_step": ["stress_vm", "strain", "displacement", "temperature"],
@@ -2269,7 +2315,9 @@ ENGINES = [
            cost="minutes per invocation"),
 
     Engine("cfd", "OpenFOAM - reference-case flow and convection",
-           modes={"precompute": ["htc"], "per_step": ["htc", "mass_flow"]},
+           modes={"precompute": ["htc", "heat_flux", "pressure"],
+                  "per_step": ["htc", "mass_flow", "pressure", "temperature",
+                               "heat_flux"]},
            needs=["a mesh", "inlet conditions"],
            cost="hours per invocation",
            note="Usually worth running once to fit a heat transfer "
@@ -2282,8 +2330,14 @@ ENGINES = [
                 "that backend evaluates rates at every internal solver stage."),
 
     Engine("thermo", "A CALPHAD database - equilibrium speciation",
-           modes={"precompute": ["phase_fraction"], "per_step": ["moles"]},
-           needs=["a thermodynamic database"], cost="seconds per invocation"),
+           modes={"precompute": ["phase_fraction", "melt_fraction"],
+                  "per_step": ["moles", "phase_fraction", "melt_fraction"],
+                  "post": ["phase_fraction", "melt_fraction"]},
+           needs=["a thermodynamic database"], cost="seconds per invocation",
+           note="pycalphad answers with phase fractions and a melt fraction "
+                "against a database you supply. Equilibrium speciation back "
+                "into the inventory (moles) is not implemented: that would "
+                "have the engine overwrite state the model integrates."),
 ]
 
 ENGINE_BY_ID = {e.id: e for e in ENGINES}
@@ -2704,6 +2758,8 @@ class SystemView:
     def __init__(self, spec=None):
         self.regions = []
         self.interfaces = []
+        self.conduction = getattr(spec, "conduction", True)
+        self.moves = bool(spec.moves()) if spec is not None else False
         if spec is None:
             return
         try:

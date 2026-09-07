@@ -1,0 +1,4 @@
+FoamFile { version 2.0; format ascii; class dictionary; object transportProperties; }
+// Gap 0.01 m, lid 1 m/s: Re = 10, laminar, and the momentum diffusion time
+// h^2/nu is 0.1 s - so the run below to 1 s is ten diffusion times.
+nu [0 2 -1 0 0 0 0] 0.001;

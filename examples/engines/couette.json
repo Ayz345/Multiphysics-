@@ -1,0 +1,24 @@
+{
+  "case": "couette",
+  "fixed_geometry": true,
+  "where": ["Body"],
+  "end_time": 1.0,
+  "commands": [["blockMesh"], ["icoFoam"]],
+  "templates": ["0/U"],
+  "needs": ["control_signal"],
+  "outputs": {
+    "mass_flow": {
+      "Body": {
+        "file": "postProcessing/meanVelocity/0/volFieldValue.dat",
+        "column": 1,
+        "scale": 0.01,
+        "note": "icoFoam is kinematic, so density is an assumption and not a result. scale = rho * A = 1000 kg/m3 * 1e-5 m2, turning the mean x-velocity into a mass flow. Column 1 is the x component: column 0 is time, and the vector's parentheses are flattened before the column is taken."
+      }
+    }
+  },
+  "runtime": "wsl",
+  "distribution": "Ubuntu-24.04",
+  "container_python": "python3",
+  "foam_bashrc": "/usr/lib/openfoam/openfoam2506/etc/bashrc",
+  "timeout": 1800
+}

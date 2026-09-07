@@ -57,6 +57,7 @@ what the thing can do, and the place a defect in new physics surfaces first.
 | `g4studytypes.py` | The 14 kinds of question, each as a tree of runs |
 | `g4domain.py` | Domains sharing one state vector; `CoupledModel` |
 | `g4engine.py` | External codes: adapters, usage modes, surrogates, JSON protocol |
+| `g4native.py` | The five bridges that drive a solver directly — Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad — and the worker they run in. **One class and one `@solver` function per engine**; everything the shared code needs is declared on the class, and the class joins the registry by existing |
 | `g4props.py` | Where constants come from, and how well each is known |
 | `g4molecule.py` | Molecules, isotopes, mixtures, ready-made materials |
 | `g4motion.py` | Bodies that move, as formulas in time or in model state |
@@ -177,7 +178,31 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    swallowing a repair to keep the summary tidy. The second is worse — a
    correction the user cannot see is a wrong answer they will believe.
 
-13. **A macro step is physics, not plot resolution.** `dt` in
+13. **A rule that overrides the model must be harder to satisfy than one
+   that merely advises.** `stated_goal_quantity` replaces the model's own
+   choice from the user's wording, so an over-eager pattern does not miss a
+   correction — it destroys a right answer and files the damage under
+   *Corrected*. It shipped with a bare `temperature` rule ahead of the
+   compound terms, so "transition-temperature shift" and "does it embrittle
+   past its transition-temperature limit" both overwrote a correct
+   `dbtt_shift` with `temperature`. Compound terms are now tested first, and
+   matched on the stem (`embrittl\w*`) rather than one spelling. When adding
+   a rule here, write the wordings down as a list and test all of them: one
+   phrasing passing proves nothing about the next.
+
+14. **A quantity carries its physics with it.** Choosing a goal's quantity
+   chooses whatever capability provides it, so a name that merely sounds right
+   imports a whole model. `power_output` reads like the obvious choice for "the
+   power" and is provided by exactly one thing — the wind-farm wake model,
+   whose `applies_when` is `always` — so asking it about a fuel pin resolves a
+   Jensen wake inside a reactor, compiles, and runs. `quantity_list()` now
+   prints the owning capability beside every quantity, and the question prompt
+   says to reject one whose owner makes no sense for the system; together those
+   moved Qwen off `power_output` and onto `neutron_power`. Neither is a
+   guarantee — a tighter `applies_when` on `wake_field` is the real fix and
+   belongs in the catalog.
+
+15. **A macro step is physics, not plot resolution.** `dt` in
    `Study.schedule` is the interval an engine's inputs are held over and the
    only times anything is recorded — so it must be set against the fastest
    thing in the model, never as a fraction of the run. A ratio rule has no
@@ -192,7 +217,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    forty years at a tenth of a second is 1.3e10 steps, so there is no step
    size that rescues it and pretending otherwise would be the lie.
 
-14. **The system model is the user's; autofill only answers the interview.**
+16. **The system model is the user's; autofill only answers the interview.**
    `g4autofill` reads `SystemSpec` for body names and resolves against it. It
    must never write a volume, a mixture or a molecule — the geometry is
    described by the person who knows it, and a model that invents a plausible
@@ -207,13 +232,17 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
 ## Where it stands
 
 ```
-catalog        46 capabilities, 71 methods, 108 quantities, 6 engines,
+catalog        46 capabilities, 72 methods, 108 quantities, 6 engines,
                9 external loads, 16 criteria
-buildable      57 of 71 methods          <- the honest number
+native bridges 5 of 6 engines            <- thermo is pycalphad now; only
+                                            Geant4 still goes through g4field
+buildable      58 of 72 methods          <- the honest number
 study types    14 of 14 execute
 domains        55 registered (43 native, 12 wrapping existing blocks)
 materials      68 molecules, 44 ready-made materials, isotope-aware
-tests          13 checks in tests/, 21 systems and 143 checks in scenarios/
+tests          19 groups in tests/, 21 systems and 147 checks in scenarios/
+real solvers   all five verified against real runs on this machine
+runtimes       native, docker, wsl
 studies        26 openable study files, each carrying its own model
                (20 forward runs, and six asking the other kinds of question)
 settings       311 method parameters, all reachable from the interview
@@ -256,6 +285,66 @@ through to what it does to something alive had no vocabulary at all.
    takes JSON files that outrank the built-in table.
 7. **Geant4 adapter is untested against a real install** — no Geant4 here. The
    subprocess and table adapters are exercised; `Geant4Adapter` is not.
+   (`tests/check_geant4_transport.py` does pass against a real Geant4 11.4.2,
+   but it drives `g4field.Geant4Field`, which is the block rather than the
+   engine adapter. Two different paths to the same transport.)
+
+   All five bridges now have real verification: Cantera, CalculiX, pycalphad,
+   OpenMC and OpenFOAM. What that means is that each drives its solver and
+   reports the answer without distorting it — never that a case is a validated
+   model of anything.
+
+   OpenMC has no Windows build at all: the Python API installs, the C++
+   transport executable does not exist for this platform. It runs here through
+   `runtime: "wsl"` in an `Ubuntu-24.04` distribution with conda-forge OpenMC
+   and a five-nuclide ENDF/B-VIII.0 library — H1, O16, U234, U235, U238, about
+   40 MB against the 2 GB a full library costs. Two checks:
+
+   - `tests/check_openmc_transport.py` — fixed source. Two of its five are
+     physical bounds rather than comparisons against this app's own
+     arithmetic: deposited power against injected power, and the flux against
+     the uncollided flux computed from the same data library. A normalization
+     error survives any amount of self-consistency; it does not survive those.
+   - `tests/check_openmc_depletion.py` — burnup and decay. The decay half has
+     a closed form and is checked against arithmetic done here: a Cs-137
+     sphere's activity at t=0 against λN from the mass and the half life
+     (6.5e-7), then a pure exponential from the first step on (1.8e-15 over ten
+     years). The burnup half has no closed form and is checked against a
+     balance instead — the U-235 destroyed against the fissions the energy
+     requires, which came out at a ratio of 1.205 against the ~1.17 that
+     thermal capture alongside fission gives. Xe-135 saturates, Pu-239 breeds
+     to 16% of the U-235 destroyed, and k_eff falls 175 pcm over five days.
+   - `tests/check_openmc_criticality.py` — eigenvalue, and the coefficient.
+     **Godiva** (ICSBEP HEU-MET-FAST-001) comes back at `k_eff = 0.999435 ±
+     0.000465` against the benchmark's `1.0000 ± 0.0010`, 57 pcm and half a
+     combined sigma apart. That is the check on the absolute number.
+
+     The **Doppler coefficient** is checked on an LEU pin cell instead, and
+     the reason is worth keeping: Godiva's own coefficient measured +0.10 ±
+     0.07 pcm/K, which is *correct* for a bare fast metal system and useless
+     as a test, because zero is also what a broken measurement returns. The
+     pin cell gives −1.897 ± 0.067 pcm/K, negative at 28 σ. Its absolute k is
+     deliberately not checked — no cladding, no S(α,β) — but a difference
+     between two runs sharing both omissions is still a coefficient.
+
+   That second check is **invariant 4 running end to end for the first time**.
+   `"coefficients": {"alpha_fuel": {"delta_temperature": 606.0}}` in the
+   connection makes the bridge run the eigenvalue twice and report
+   `alpha_fuel` as (1/k₀ − 1/k₁)/ΔT; `PointKinetics` reads that name off the
+   model and turns it into feedback the solver integrates at its own
+   resolution. Fed the pin cell's number it returns −1151 pcm at 900 K.
+
+   The name is the entire interface between them, with nothing in between to
+   catch a typo — a coefficient published under any other spelling is not an
+   error anywhere, it is never read, and the reactor runs with no Doppler
+   feedback while everything else looks healthy. There is a test comparing the
+   two ends.
+
+   Docker is still the better runtime where an image is available, because WSL
+   has **none of its isolation** — no read-only reference, no writable-output
+   rule, no disabled network. Its image pulls still die with `EOF` at
+   `production.cloudfront.docker.com` while PyPI, GitHub and the IAEA all
+   download at full speed, so that is the registry CDN rather than the network.
 8. **"Describe it in words" is verified against one model, on one machine.**
    `qwen2.5:7b-instruct` under Ollama, three cases (vessel embrittlement,
    radiolysis in a gamma cell, loss-of-flow heating), 7–10 s each, all
@@ -290,6 +379,17 @@ through to what it does to something alive had no vocabulary at all.
    Change them against a real model, not by reading them. The manual complex
    exercise now uses a 16-region BWR-style system for scram, station blackout,
    and lifetime requests; run `tests/manual_complex_autofill.py` with Qwen.
+
+   The evidence checks carry unit-conversion tables (`LOAD_UNITS`,
+   `PARAM_UNIT_GROUPS`), and two traps live there. A unit alias is compiled
+   into a regex, so a caret must stay *escaped and made optional* (`\^?`):
+   written as a bare anchor it matches nothing, and the check then **fails
+   open** — every alias containing one is dead and every invented value passes.
+   `tests/test_autofill.py` walks every alias against its own spelling for
+   exactly that reason. And the tables match case-insensitively, so `mn`, `ma`
+   and `mpa` each pick one of two meanings (mega- or milli-); the common
+   engineering reading was taken, and a description using the other converts by
+   1e6 or 1e9 without complaint.
 9. **`schedule["output_every"]` is stored, shown and ignored.** The interview
    has a *Record every (s)* box, `Study.schedule` carries the value, and
    `g4compile` passes only `dt` to the solver — where `dt` is *both* the macro
@@ -365,6 +465,17 @@ back to back, never across sessions.
   When a coupling "does nothing", check the value is arriving before checking
   the physics.
 - **Declared vs actual.** Any hand-written flag mirroring a fact will drift.
+  It has now happened to the engine catalogue as well. `g4catalog.ENGINES` says
+  what each external code can be asked for, and an adapter's `PRODUCES` says
+  what it computes — two copies of one fact, and they had already parted
+  company. The OpenFOAM bridge has read a mean gauge pressure since it was
+  written, `examples/engines/openfoam.json` demonstrates exactly that, and no
+  usage mode offered `pressure`, so no study could ask for it. The direction
+  that matters is *adapter to catalogue*: an engine may offer a quantity before
+  anything computes it — that is how breadth stays visible — but a quantity a
+  bridge really computes and nothing offers is simply unreachable, the same
+  shape as invariant 9 applied to outputs. `tests/test_native_engines.py`
+  checks both directions now, the second only while no buildable method asks.
 - **Dark-theme assumptions.** `parse_color` used to lighten dark colours and
   `shade` faded toward black. Both were backwards on paper.
 - **Writing patch scripts through a shell heredoc mangles backslashes.** Write
@@ -443,9 +554,22 @@ back to back, never across sessions.
 
 In rough order of value:
 
+0. ~~A runtime that can actually run OpenMC.~~ Done, and OpenFOAM with it.
+   `runtime: "wsl"` is the third value beside `native` and `docker`, and both
+   solvers are installed in `Ubuntu-24.04` and verified through it. The Docker
+   pull is still broken and is now a convenience rather than a blocker — it
+   would give back the isolation WSL does not have.
+   `tests/docker_layer_probe.bin` stops at exactly 65 536 bytes, which is
+   either a range request that succeeded or a transfer that died on a 64 KiB
+   boundary; one uncapped fetch of about a megabyte would say which.
 1. **Spatial neutronics** (`neutronics.few_group`). The one remaining gap that
    is physics rather than plumbing, and the one `PointKinetics` keeps pointing
-   at.
+   at. Note that `depletion.mc_depletion` now asks **openmc** for `activity`
+   rather than Geant4, which is where it always belonged — and the bridge now
+   answers, so what is left of that method is the resolver side rather than
+   the physics. A depletion is a `post` answer: it runs its whole schedule in
+   one invocation, because carrying an inventory across macro steps would mean
+   reusing one invocation's results as the next one's input.
 2. **A field, not a lump.** Mechanics, corrosion, ablation and combustion all
    exist now and every one of them has a single value per body. `heat.stack_1d`
    resolves one direction, but wires into the shared conduction through its
@@ -488,5 +612,5 @@ end-of-life steel. It uses eight domains across four modules, prints what each
 one found, and ends by naming the number that decides the answer and does not
 come from the model. Every scenario is built that way.
 
-Then `python tests/run_all.py` — thirteen checks, five minutes — which is the
+Then `python tests/run_all.py` — nineteen groups, five minutes — which is the
 fastest way to know nothing is broken before you change anything.

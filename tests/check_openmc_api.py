@@ -41,7 +41,9 @@ def main():
         assert updated.settings.batches == 10 and updated.settings.run_mode == "fixed source"
         assert updated.tallies[0].scores == ["flux"]
     print(f"PASS: OpenMC {openmc.__version__} native XML roundtrip, material density, temperature, nuclides and tally API")
-    print("NOT RUN: C++ transport; solver runtime and nuclear data are still required")
+    print("NOT RUN: C++ transport. This check is the Python model/file API only; "
+          "tests/check_openmc_transport.py and tests/check_openmc_criticality.py "
+          "run the solver itself through a Linux runtime.")
     config = json.loads((ROOT / "examples/engines/openmc.json").read_text())
     config.update(runtime="docker", image="openmc/openmc:latest")
     (ROOT / "examples/engines/openmc_docker.json").write_text(json.dumps(config, indent=2), encoding="utf-8")

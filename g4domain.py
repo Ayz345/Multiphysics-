@@ -667,8 +667,10 @@ class BlockDomain(Domain):
         for region in self.regions(model):
             try:
                 block = self._make(region)
-            except Exception:
-                continue
+            except Exception as error:
+                raise SystemError(
+                    f"{self.ID} in {region.name}: cannot configure {self.BLOCK}: {error}"
+                ) from error
             names = block.state_names()
             base = None
             if names:
@@ -903,7 +905,9 @@ class HeatStack1D(MaterialBlockDomain):
     def _from_region(self, region):
         temperature = region.temperature
         thickness = max(2.0 * characteristic_length(region), 1e-6)
-        area = outer_area(region) or (region.volume_m3() / thickness)
+        # This is an equivalent planar slab. Its cross-section times length
+        # must equal the material volume, not twice it via the total surface.
+        area = region.volume_m3() / thickness
         # A face nobody said anything about is insulated, not held at zero.
         # The block's own default for the right face is "fixed", and fixed to
         # an unstated temperature is fixed to 0 K - a boundary condition that
@@ -915,11 +919,20 @@ class HeatStack1D(MaterialBlockDomain):
                 "cp": max(region.heat_capacity(temperature)
                           / max(region.mass_kg(), 1e-12), 1.0),
                 "T0": temperature,
-                "left_bc": "fixed" if self.p("left_temperature") is not None
+                "left_bc": "fixed" if self._fixed_face("left_temperature")
                            else "insulated",
-                "right_bc": "fixed" if self.p("right_temperature") is not None
+                "right_bc": "fixed" if self._fixed_face("right_temperature")
                             else "insulated",
                 "n_nodes": int(self.p("nodes", 10))}
+
+    def _fixed_face(self, name):
+        value = self.p(name)
+        if value is None:
+            return False
+        value = float(value)
+        if not math.isfinite(value) or value < 0:
+            raise SystemError(f"{name} must be finite and nonnegative; zero means insulated")
+        return value > 0
 
     def _inputs(self, model, u, region):
         values = super()._inputs(model, u, region)
@@ -928,7 +941,7 @@ class HeatStack1D(MaterialBlockDomain):
         # absolute zero.
         for port, param in (("T_left", "left_temperature"),
                             ("T_right", "right_temperature")):
-            if self.p(param) is None:
+            if not self._fixed_face(param):
                 values[port] = region.temperature
         values["q_in"] = values.get("q_in", 0.0) + model.dose_heating(u, region)
         return values
@@ -1311,7 +1324,22 @@ class CoupledModel(Block):
         self._layout, self._owner, self._names, self._initial = {}, {}, [], []
         for domain in self.domains:
             domain.claim(self)
+        self._check_stack_contacts()
         self._prepared = True
+
+    def _check_stack_contacts(self):
+        if not self.conduction:
+            return
+        for a, b, area, _distance in self.interfaces:
+            if area <= 0:
+                continue
+            owners = [self._owner.get(("temperature", name)) for name in (a, b)]
+            if any(isinstance(owner, HeatStack1D) for owner in owners):
+                raise SystemError(
+                    f"Thermal stack contact {a} / {b} needs an explicit face mapping. "
+                    "Automatic contact conduction cannot couple a 1D profile yet. "
+                    "Use lumped layers, or disable contact conduction and specify "
+                    "the stack's face boundary conditions.")
 
     def _contacts_at(self, t, volumes=None):
         """Which bodies touch, with the geometry where it is at that moment."""
@@ -1336,6 +1364,7 @@ class CoupledModel(Block):
         if volumes == self._contacts_geometry:
             return
         self.interfaces = self._contacts_at(t, volumes)
+        self._check_stack_contacts()
         self._contacts_geometry = volumes
 
     def _check_reaction_species(self):

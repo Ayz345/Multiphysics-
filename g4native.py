@@ -5,8 +5,10 @@ mesh or boundary condition. Each invocation gets a fresh output directory.
 """
 import json
 import math
+import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -31,6 +33,81 @@ def docker_executable(options):
         if candidate.is_file():
             return str(candidate)
     return "docker"
+
+
+LINUX_RUNTIMES = ("docker", "wsl")
+RUNTIMES = ("native",) + LINUX_RUNTIMES
+
+
+def sourced_command(script, argv):
+    """
+    A shell command that sources an environment script, then runs `argv`.
+
+    Written without positional parameters, and both reasons are real. OpenFOAM's
+    own `etc/bashrc` reads the calling shell's positional parameters as its
+    options and shifts them away, so anything referring to "$2" afterwards
+    refers to nothing. And `wsl.exe -- /bin/bash -c '...' a b c` does not
+    deliver them in the first place - bash sees only its own `-c` argument.
+    Either failure surfaces as `line 1: : No such file or directory`, which
+    names neither the solver nor the cause.
+
+    Quoting the command into the script sidesteps both. `shlex.quote` is POSIX
+    quoting, which is what the shell on the other side speaks.
+    """
+    command = " ".join(shlex.quote(str(part)) for part in argv)
+    return f". {shlex.quote(str(script))} || exit; exec {command}"
+
+
+def wsl_executable(options):
+    if options.get("wsl"):
+        return options["wsl"]
+    return shutil.which("wsl") or "wsl.exe"
+
+
+def wsl_text(raw):
+    """Decode what wsl.exe wrote, which is UTF-16 for its own subcommands."""
+    if isinstance(raw, str):
+        return raw
+    if b"\x00" in (raw or b""):
+        return (raw or b"").decode("utf-16-le", errors="replace")
+    return (raw or b"").decode("utf-8", errors="replace")
+
+
+def foreign_path(value):
+    """
+    Whether this path names a file on the Linux side rather than on this one.
+
+    A connection running under a Linux runtime legitimately mixes the two. The
+    model, the mesh and the case are this app's - written here, edited here,
+    and reached from Linux through /mnt. A nuclear data library or a solver
+    installation is not: it lives inside the distribution or the image, it is
+    often tens of gigabytes, and there is nothing on this disk to point at.
+
+    The two are told apart by shape, because on Windows they cannot collide: a
+    local path this app can resolve always starts with a drive letter, and a
+    POSIX absolute path never does.
+    """
+    text = str(value)
+    return text.startswith("/") and not text.startswith("//")
+
+
+def wsl_path(path):
+    """
+    A Windows path as the Linux side of WSL sees it.
+
+    Translated here rather than by asking `wslpath`, because the answer is
+    needed to build the command that would ask - and because a rule that can
+    only describe local drive letters should say so plainly. A UNC path, a
+    mapped network drive or anything else is refused rather than turned into a
+    plausible-looking path that resolves to nothing.
+    """
+    resolved = Path(path).resolve()
+    drive = resolved.drive
+    if not re.fullmatch(r"[A-Za-z]:", drive):
+        raise ValueError(f"only a local drive path can be reached from WSL, "
+                         f"not {resolved}")
+    rest = str(resolved)[len(drive):].replace("\\", "/").lstrip("/")
+    return f"/mnt/{drive[0].lower()}/" + rest
 
 
 def finite(value):
@@ -182,12 +259,17 @@ class NativeAdapter(Adapter):
         if self.p("config"):
             path = Path(self.p("config")).resolve()
             options.update(json.loads(path.read_text(encoding="utf-8")))
+            linux = options.get("runtime") in LINUX_RUNTIMES
             for key in self.REFERENCE:
-                if options.get(key):
+                if options.get(key) and not (linux and foreign_path(options[key])):
                     options[key] = str((path.parent / options[key]).resolve())
-            for key in ("python", "executable", "docker"):
+            for key in ("python", "executable", "docker", "wsl"):
                 value = options.get(key)
-                if options.get("runtime") == "docker" and key != "docker":
+                # On a Linux runtime the interpreter and the solver are named
+                # the way that side names them, so a path relative to this file
+                # would be meaningless. The launcher itself is still ours.
+                if (options.get("runtime") in LINUX_RUNTIMES
+                        and key not in ("docker", "wsl")):
                     continue
                 if value and ("/" in value or "\\" in value):
                     options[key] = str((path.parent / value).resolve())
@@ -224,6 +306,11 @@ class NativeAdapter(Adapter):
         for key in self.reference_keys():
             if not options.get(key):
                 continue
+            if foreign_path(options[key]):
+                # Already inside the image - the official OpenMC image carries
+                # its own nuclear data - so there is nothing here to mount and
+                # the path is already the one the container will see.
+                continue
             path = Path(options[key]).resolve()
             if not path.exists():
                 if key in self.OPTIONAL_REFERENCE:
@@ -238,26 +325,124 @@ class NativeAdapter(Adapter):
         # Solver executables are Linux names/paths in this runtime, not Windows paths.
         if options.get("foam_bashrc"):
             argv += ["--entrypoint", "/bin/bash", options["image"], "-c",
-                     'source "$1" || exit; exec python3 "$2" "$3"', "g4-worker",
-                     options["foam_bashrc"], "/app/g4native.py", "/work/request.json"]
+                     sourced_command(options["foam_bashrc"],
+                                     [options.get("container_python", "python3"),
+                                      "/app/g4native.py", "/work/request.json"])]
         else:
             argv += ["--entrypoint", options.get("container_python", "python3"),
                      options["image"], "/app/g4native.py", "/work/request.json"]
         return argv, mapped
 
+    def wsl_command(self, options, folder=None, run=None):
+        """
+        Run the worker inside a WSL distribution.
+
+        Simpler than the container runtime and weaker: WSL sees the same
+        filesystem this app does, so nothing has to be mounted and the paths
+        only need translating. That also means **none of the container's
+        isolation applies** - no read-only reference, no writable-output-only
+        rule, no disabled network. A solver run this way has the same reach
+        over your files as you do, and the honest place to say so is here and
+        in the documentation, not in a reassuring name.
+
+        `run` replaces the worker invocation with something else to run in the
+        same distribution, under the same environment, which is how the module
+        probe asks its question without assembling a second command that could
+        differ from this one.
+        """
+        argv = [wsl_executable(options)]
+        if options.get("distribution"):
+            argv += ["-d", str(options["distribution"])]
+        if options.get("wsl_user"):
+            argv += ["-u", str(options["wsl_user"])]
+        argv += ["--"]
+        python = options.get("container_python", "python3")
+        if run is None:
+            run = [wsl_path(Path(__file__).resolve()),
+                   wsl_path(Path(folder) / "request.json")]
+        if options.get("foam_bashrc"):
+            argv += ["/bin/bash", "-c",
+                     sourced_command(options["foam_bashrc"], [python] + list(run))]
+        else:
+            argv += [python] + list(run)
+        mapped = dict(options)
+        for key in self.reference_keys():
+            if not options.get(key):
+                continue
+            if foreign_path(options[key]):
+                continue        # already named as the distribution sees it
+            path = Path(options[key])
+            if not path.exists():
+                if key in self.OPTIONAL_REFERENCE:
+                    continue    # a name the solver ships with, not a file
+                raise ValueError(f"missing reference path: {path}")
+            mapped[key] = wsl_path(path)
+        if folder is not None:
+            mapped["workdir"] = wsl_path(folder)
+        return argv, mapped
+
+    def wsl_available(self, options):
+        """Is there a distribution to run in, and is it the one named."""
+        wsl = wsl_executable(options)
+        if not shutil.which(wsl) and not Path(wsl).is_file():
+            return False, "no wsl executable was found on this machine"
+        try:
+            done = subprocess.run([wsl, "-l", "-q"], capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return False, f"WSL did not answer: {error}"
+        if done.returncode:
+            return False, "WSL reported no installed distribution: " + \
+                wsl_text(done.stderr).strip()[-300:]
+        installed = [line.strip() for line in wsl_text(done.stdout).splitlines()
+                     if line.strip()]
+        if not installed:
+            return False, ("WSL has no distribution installed. `wsl --install "
+                           "-d Ubuntu` adds one.")
+        wanted = options.get("distribution")
+        if wanted and wanted not in installed:
+            return False, (f"WSL has no distribution named {wanted!r}. "
+                           f"Installed: {', '.join(installed)}")
+        if not wanted and installed == ["docker-desktop"]:
+            # Docker's utility VM is the one distribution that is present on
+            # most machines and is not a place to run a solver: it carries no
+            # package manager and is rebuilt by Docker Desktop at will.
+            return False, ("the only WSL distribution is Docker's own utility "
+                           "VM, which is not a general-purpose Linux. Install "
+                           "one with `wsl --install -d Ubuntu`.")
+        return True, ""
+
+    def worker_argv(self, options, folder, name=None):
+        """Where this invocation's worker runs, and how it is started."""
+        runtime = options.get("runtime", "native")
+        if runtime == "docker":
+            return self.docker_command(options, folder, name)
+        if runtime == "wsl":
+            return self.wsl_command(options, folder)
+        return ([options.get("python", sys.executable),
+                 str(Path(__file__).resolve()), str(Path(folder) / "request.json")],
+                options)
+
     def available(self):
         try:
             options = self.options()
-            container = options.get("runtime", "native") == "docker"
-            if options.get("runtime", "native") not in ("native", "docker"):
-                return False, "runtime must be native or docker"
+            runtime = options.get("runtime", "native")
+            # "foreign" means the worker's Python is not this process's: its
+            # executables are Linux names and none of them are on this PATH.
+            foreign = runtime in LINUX_RUNTIMES
+            container = foreign
+            if runtime not in RUNTIMES:
+                return False, "runtime must be one of " + ", ".join(RUNTIMES)
+            if runtime == "wsl":
+                usable, why = self.wsl_available(options)
+                if not usable:
+                    return False, why
             for key in self.REQUIRED:
                 if key not in options or options[key] in (None, "", {}):
                     return False, f"{self.ID} connection is missing {key}"
             python = options.get("python", sys.executable)
-            if not container and not shutil.which(python):
+            if not foreign and not shutil.which(python):
                 return False, f"solver Python not found: {python}"
-            if container:
+            if runtime == "docker":
                 docker = docker_executable(options)
                 if not shutil.which(docker) or not options.get("image"):
                     return False, "Docker runtime requires an available docker executable and image"
@@ -265,17 +450,31 @@ class NativeAdapter(Adapter):
                     done = subprocess.run([docker] + args, capture_output=True, text=True, timeout=15)
                     if done.returncode:
                         return False, "Docker service/image unavailable: " + done.stderr[-500:]
-            if self.MODULE and not container:
-                done = subprocess.run([python, "-c", f"import {self.MODULE}"],
-                                      capture_output=True, text=True, timeout=15)
-                if done.returncode:
-                    return False, f"{self.MODULE} unavailable in {python}: {done.stderr[-300:]}"
+            if self.MODULE:
+                # Asked wherever the worker will actually run. A container is
+                # taken on trust because starting one to check costs as much as
+                # the run; WSL is cheap to ask, so it is asked.
+                probe = None
+                if runtime == "native":
+                    probe = [python, "-c", f"import {self.MODULE}"]
+                elif runtime == "wsl":
+                    probe = self.wsl_command(
+                        options, run=["-c", f"import {self.MODULE}"])[0]
+                if probe is not None:
+                    done = subprocess.run(probe, capture_output=True, text=True,
+                                          timeout=60)
+                    if done.returncode:
+                        where = python if runtime == "native" else "the WSL distribution"
+                        return False, (f"{self.MODULE} unavailable in {where}: "
+                                       f"{(done.stderr or '')[-300:]}")
             if self.REFERENCE_CASE:
                 if not options.get("fixed_geometry"):
                     return False, "reference-case bridge requires fixed_geometry=true"
                 for key in self.REFERENCE:
                     if not options.get(key):
                         continue
+                    if foreign and foreign_path(options[key]):
+                        continue    # inside the distribution or the image
                     if not Path(options[key]).exists():
                         return False, f"supply an existing {key} in the connection JSON"
             executable = options.get("executable", self.EXECUTABLE)
@@ -320,11 +519,9 @@ class NativeAdapter(Adapter):
             root = Path(options.get("workdir", "engine_runs")).resolve()
             root.mkdir(parents=True, exist_ok=True)
             folder = Path(tempfile.mkdtemp(prefix=self.ID + "_", dir=root))
-            worker_options = options
-            argv = [options.get("python", sys.executable), str(Path(__file__).resolve()), str(folder / "request.json")]
             if options.get("runtime") == "docker":
                 container_name = "g4solver-" + uuid.uuid4().hex
-                argv, worker_options = self.docker_command(options, folder, container_name)
+            argv, worker_options = self.worker_argv(options, folder, container_name)
             payload = {"engine": self.ID, "options": worker_options, "request": request.to_dict()}
             (folder / "request.json").write_text(json.dumps(payload, allow_nan=False), encoding="utf-8")
             done = subprocess.run(argv, capture_output=True, text=True,
@@ -362,7 +559,10 @@ class CanteraAdapter(NativeAdapter):
 
 class OpenMCAdapter(NativeAdapter):
     ID, LABEL, MODULE = "openmc", "OpenMC transport on a reference model", "openmc"
-    PRODUCES = ("k_eff", "neutron_flux", "heat_source", "power_density")
+    # activity and decay_heat come from a depletion run rather than a
+    # statepoint; the connection's `depletion` block is what selects that path.
+    PRODUCES = ("k_eff", "neutron_flux", "heat_source", "power_density",
+                "activity", "decay_heat")
     NEEDS = ("temperature",)
     REQUIRED = ("model", "regions", "source_rate")
     REFERENCE = ("model", "cross_sections")
@@ -400,6 +600,33 @@ class OpenFOAMAdapter(NativeAdapter):
         return True, ""
 
 
+class ThermoAdapter(NativeAdapter):
+    """
+    CALPHAD equilibrium through pycalphad, against a supplied database.
+
+    Unlike the three bridges above, this one holds no mesh and no geometry. A
+    thermodynamic database describes substances, not a shape, so a body may
+    move, grow or change composition and the same database still answers for
+    it - which is why `REFERENCE_CASE` is false here and true for the others.
+    That distinction is the whole reason those checks are declared per class
+    rather than tested by name.
+
+    What it answers is where the system *ends up* at the current temperature,
+    never how long it takes to get there. Equilibrium has no clock in it.
+    """
+
+    ID, LABEL, MODULE = "thermo", "CALPHAD equilibrium on a supplied database", "pycalphad"
+    ALIASES = ("calphad",)
+    PRODUCES = ("phase_fraction", "melt_fraction")
+    # One per phase the database knows, and it cannot know which until it has
+    # read the file, so the family is declared rather than its members.
+    PRODUCES_PREFIXES = ("phase_fraction.",)
+    NEEDS = ("temperature",)
+    REQUIRED = ("database", "regions")
+    REFERENCE = ("database",)
+    REFERENCE_CASE = False
+
+
 def cantera_rates(ct, options, body, temperature=None, composition=None):
     gas = ct.Solution(options["mechanism"])
     fractions = composition if composition is not None else body["composition"]
@@ -422,6 +649,7 @@ def cantera_rates(ct, options, body, temperature=None, composition=None):
     return gas, rates, finite(gas.heat_release_rate) * volume
 
 
+@solver(CanteraAdapter)
 def solve_cantera(request, options, folder):
     import cantera as ct
     values, coefficients = {}, {"mole_rates": {}}
@@ -438,8 +666,21 @@ def solve_cantera(request, options, folder):
             "log": [f"Cantera {ct.__version__}; instantaneous mol/s and W; no hidden inventory advance"]}
 
 
-def solve_openmc(request, options, folder):
+def openmc_model(request, options, folder, warm=None):
+    """
+    The reference model, with this invocation's state written into it.
+
+    Separated from running it because depletion needs the same model and does
+    not want a statepoint: one builder, so a burnup calculation cannot end up
+    describing a slightly different system from a transport one.
+
+    `warm` raises the temperature of the named regions by that many kelvin,
+    which is how the Doppler coefficient below gets a second point to compare
+    against. Everything else about the two runs is identical by construction,
+    because they are the same function.
+    """
     import openmc
+    folder.mkdir(parents=True, exist_ok=True)
     model = openmc.Model.from_model_xml(options["model"])
     if options.get("cross_sections"):
         model.materials.cross_sections = options["cross_sections"]
@@ -453,7 +694,10 @@ def solve_openmc(request, options, folder):
             raise ValueError("each live region must own a distinct OpenMC material")
         used.add(mid)
         material = materials[mid]
-        material.temperature = positive(region_value(request, "temperature", body["name"]))
+        temperature = positive(region_value(request, "temperature", body["name"]))
+        if warm:
+            temperature += finite(warm)
+        material.temperature = temperature
         material.set_density("g/cm3", positive(body["density"]))
         # Explicit nuclear composition is required: molecular names cannot specify enrichment.
         nuclides = entry["nuclides"]
@@ -470,16 +714,196 @@ def solve_openmc(request, options, folder):
     for key in ("batches", "inactive", "particles", "seed"):
         if key in options:
             setattr(model.settings, key, int(options[key]))
+    return model
+
+
+def openmc_run(request, options, folder, warm=None):
+    """Build the model, run the transport, and hand back the statepoint."""
+    import openmc
+    model = openmc_model(request, options, folder, warm)
     model.export_to_model_xml(folder / "model.xml")
-    run_command([options.get("executable", "openmc")], folder, options.get("solver_timeout", 540))
+    run_command([options.get("executable", "openmc")], folder,
+                options.get("solver_timeout", 540))
     points = list(folder.glob("statepoint.*.h5"))
     if len(points) != 1:
         # Accept only the configured final batch; never an earlier partial result.
         points = [p for p in points if p.name == f"statepoint.{model.settings.batches}.h5"]
     if len(points) != 1 or points[0].name != f"statepoint.{model.settings.batches}.h5":
         raise ValueError("missing final OpenMC statepoint")
-    values, errors = {}, {}
-    with openmc.StatePoint(points[0]) as sp:
+    return points[0]
+
+
+def doppler_coefficient(request, options, folder, base_k, base_sigma):
+    """
+    Reactivity per kelvin, from a second eigenvalue run at a warmer fuel.
+
+    This is the shape invariant 4 describes: a transport code cannot join the
+    state vector, but the *coefficient* it measures can, and point kinetics
+    integrates that at the solver's own resolution long after OpenMC has
+    stopped. `PointKinetics` reads `alpha_fuel` straight off the model.
+
+    rho = 1 - 1/k, so the difference between two runs is 1/k0 - 1/k1, and a
+    system whose k falls when the fuel heats returns a negative number - which
+    is the whole point of a Doppler coefficient and the sign to check first.
+    """
+    setting = options["coefficients"]["alpha_fuel"]
+    delta = finite(setting["delta_temperature"] if isinstance(setting, dict)
+                   else setting)
+    if delta == 0:
+        raise ValueError("alpha_fuel needs a nonzero delta_temperature")
+    import openmc
+    warm_folder = Path(folder) / "warm"
+    point = openmc_run(request, options, warm_folder, warm=delta)
+    with openmc.StatePoint(point) as state:
+        if state.run_mode != "eigenvalue":
+            raise ValueError("a Doppler coefficient needs an eigenvalue calculation")
+        warm_k = finite(state.keff.nominal_value)
+        warm_sigma = finite(state.keff.std_dev)
+    if base_k <= 0 or warm_k <= 0:
+        raise ValueError("a nonpositive k_eff has no reactivity")
+    alpha = (1.0 / base_k - 1.0 / warm_k) / delta
+    spread = math.sqrt((base_sigma / base_k ** 2) ** 2
+                       + (warm_sigma / warm_k ** 2) ** 2) / abs(delta)
+    return alpha, spread, warm_k, delta
+
+
+def deplete_openmc(request, options, folder):
+    """
+    Burn the fuel over a stated schedule, and say what is left.
+
+    A depletion is not a snapshot, so it does not fit the shape the rest of
+    this bridge has: one invocation runs a whole schedule and reports the end
+    of it. That is deliberate. Carrying an inventory across macro steps would
+    mean reusing one invocation's results as the next one's starting point,
+    and "previous run files are never reused as new results" is the rule that
+    keeps a stale answer from being reported as a fresh one. A study wanting
+    burnup asks for the schedule it means, once.
+
+    `source_rate` of zero is decay only: no transport is run, the inventory
+    simply decays, and the answer is the Bateman solution. That is the mode
+    worth checking against arithmetic, because it has a closed form.
+    """
+    # Everything about the *request* is checked before the solver is imported.
+    # A schedule with no timesteps or two things driving it is wrong however
+    # OpenMC is installed, and finding that out needs nothing installed.
+    setting = options["depletion"]
+    chain = setting.get("chain")
+    if not chain:
+        raise ValueError("depletion needs a chain file")
+    if not Path(chain).is_file():
+        raise ValueError(f"no depletion chain at {chain}")
+    steps = [positive(x) for x in setting.get("timesteps") or []]
+    if not steps:
+        raise ValueError("depletion needs at least one timestep")
+    units = str(setting.get("units", "d"))
+    driving = {}
+    for key in ("power", "power_density", "source_rate"):
+        if key in setting:
+            # Zero is meaningful here - it is what makes a run decay only - so
+            # this is the one place a nonpositive rate is accepted.
+            driving[key if key != "source_rate" else "source_rates"] = \
+                finite(setting[key])
+    if len(driving) != 1:
+        raise ValueError("state exactly one of power, power_density or "
+                         "source_rate for the depletion")
+
+    import openmc
+    import openmc.deplete
+
+    # Activity and decay heat are read back off the results, and reading them
+    # needs the decay data - which OpenMC looks up through its own config
+    # rather than through the operator that just used the same file.
+    openmc.config["chain_file"] = chain
+    model = openmc_model(request, options, folder)
+    for material in model.materials:
+        if material.id in {int(entry["material_id"])
+                           for entry in options["regions"].values()}:
+            material.depletable = True
+            material.volume = positive(setting.get(
+                "volume_cm3",
+                next(finite(body["volume_m3"]) * 1e6 for body in request["regions"]
+                     if int(options["regions"][body["name"]]["material_id"])
+                     == material.id)))
+    model.export_to_model_xml(folder / "model.xml")
+
+    if any(rate == 0 for rate in driving.values()):
+        # Nothing is driving the system, so no transport is run at all. That is
+        # not an optimisation: a decaying inventory needs no cross sections,
+        # and requiring them would mean a nuclide could not be decayed unless
+        # it also happened to be in the transport library.
+        import numpy
+        burnable = [m for m in model.materials if m.depletable]
+        micros = [openmc.deplete.MicroXS(
+            numpy.zeros((len(m.get_nuclides()), 1, 1)),
+            list(m.get_nuclides()), ["(n,gamma)"]) for m in burnable]
+        operator = openmc.deplete.IndependentOperator(
+            openmc.Materials(burnable), [0.0] * len(burnable), micros,
+            chain_file=chain, normalization_mode="source-rate")
+        driving = {"source_rates": 0.0}
+    else:
+        operator = openmc.deplete.CoupledOperator(model, chain_file=chain)
+    # Depletion writes its results and runs its transport relative to the
+    # working directory, not to a path it is handed. The worker process does
+    # exactly one job, so moving it into this invocation's folder is the honest
+    # way to keep every artifact where the rest of the bridge promises they are.
+    operator.output_dir = folder
+    here = Path.cwd()
+    try:
+        os.chdir(folder)
+        integrator = openmc.deplete.PredictorIntegrator(
+            operator, steps, timestep_units=units, **driving)
+        integrator.integrate()
+    finally:
+        os.chdir(here)
+
+    produced = folder / "depletion_results.h5"
+    if not produced.is_file():
+        raise ValueError("the depletion wrote no results file")
+    results = openmc.deplete.Results(produced)
+    values, extra = {}, {}
+    for body in request["regions"]:
+        material_id = str(int(options["regions"][body["name"]]["material_id"]))
+        # Both units are stated rather than taken. OpenMC's defaults for these
+        # two neighbouring calls disagree with each other - activity comes back
+        # per cubic centimetre and decay heat comes back absolute - and the
+        # catalogue defines `activity` in Bq. Taking the default would have
+        # under-reported it by the volume of the body, which for the sphere
+        # this was found on is a factor of four thousand and looks like nothing
+        # in particular.
+        _times, activity = results.get_activity(material_id, units="Bq")
+        values.setdefault("activity", {})[body["name"]] = finite(activity[-1])
+        _times, heat = results.get_decay_heat(material_id, units="W")
+        values.setdefault("decay_heat", {})[body["name"]] = finite(heat[-1])
+        extra.setdefault("burnup_activity", {})[body["name"]] = \
+            [finite(x) for x in activity]
+        # Whichever nuclides the study says it is watching, as atom counts over
+        # the schedule. Named by the connection rather than chosen here: which
+        # ones matter is a property of the question, and a chain of 3820 has no
+        # sensible default.
+        for nuclide in setting.get("track") or []:
+            _t, atoms = results.get_atoms(material_id, str(nuclide))
+            extra.setdefault("burnup_atoms", {}).setdefault(
+                body["name"], {})[str(nuclide)] = [finite(x) for x in atoms]
+    times, keff = results.get_keff()
+    if len(keff):
+        values["k_eff"] = finite(keff[-1][0])
+        extra["burnup_k_eff"] = [finite(k[0]) for k in keff]
+    extra["burnup_times"] = [finite(t) for t in times]
+    return {"values": values, "coefficients": extra,
+            "log": [f"OpenMC depletion over {len(steps)} steps of {units}; "
+                    f"activity in Bq and decay heat in W at the end of the "
+                    f"schedule, not at its start"]}
+
+
+@solver(OpenMCAdapter)
+def solve_openmc(request, options, folder):
+    if options.get("depletion"):
+        return deplete_openmc(request, options, folder)
+    import openmc
+    point = openmc_run(request, options, folder)
+    mapping = options["regions"]
+    values, errors, extra, notes = {}, {}, {}, []
+    with openmc.StatePoint(point) as sp:
         if sp.run_mode == "eigenvalue":
             values["k_eff"] = finite(sp.keff.nominal_value)
             errors["k_eff"] = finite(sp.keff.std_dev)
@@ -502,8 +926,22 @@ def solve_openmc(request, options, folder):
                 factor /= positive(body["volume_m3"])
             values.setdefault(quantity, {})[region] = finite(means[0]) * factor
             errors.setdefault(quantity, {})[region] = finite(stds[0]) * factor
-    return {"values": values, "coefficients": {"monte_carlo_std_dev": errors},
-            "log": ["OpenMC flux: n/cm2/s; heat: W; power density: W/m3; prescribed nuclide composition"]}
+    if options.get("coefficients", {}).get("alpha_fuel") is not None:
+        if "k_eff" not in values:
+            raise ValueError("alpha_fuel is measured between two eigenvalue "
+                             "runs; this model is not one")
+        alpha, spread, warm_k, delta = doppler_coefficient(
+            request, options, folder, values["k_eff"], errors["k_eff"])
+        # Read by PointKinetics off the model, by this exact name.
+        extra["alpha_fuel"] = alpha
+        extra["alpha_fuel_std_dev"] = spread
+        notes.append(f"alpha_fuel {alpha:.4g} +/- {spread:.2g} per K, from "
+                     f"k {values['k_eff']:.6f} at the stated fuel temperature "
+                     f"and {warm_k:.6f} at +{delta:g} K")
+    return {"values": values,
+            "coefficients": dict(extra, monte_carlo_std_dev=errors),
+            "log": ["OpenMC flux: n/cm2/s; heat: W; power density: W/m3; "
+                    "prescribed nuclide composition"] + notes}
 
 
 def parse_ccx(text):
@@ -536,6 +974,7 @@ def equivalent_strain(s):
     return (2/3) * von_mises(s)
 
 
+@solver(CalculixAdapter)
 def solve_calculix(request, options, folder):
     source = Path(options["case"])
     deck = render(source.read_text(encoding="utf-8"), request)
@@ -577,6 +1016,7 @@ def reduce_values(values, reduction):
     raise ValueError(f"unknown reduction {reduction}")
 
 
+@solver(OpenFOAMAdapter)
 def solve_openfoam(request, options, folder):
     source = Path(options["case"])
     # Copy only the reference initial state; no old post-processing can be accepted.
@@ -611,15 +1051,182 @@ def solve_openfoam(request, options, folder):
     return {"values": values, "log": ["OpenFOAM reference-case solve; final function-object samples"]}
 
 
+SUBLATTICE_ONLY = ("VA", "/-")      # placeholders a database counts, not substances
+
+
+def thermo_composition(dbf, entry, body):
+    """
+    Mole fractions of the components to equilibrate, and where they came from.
+
+    Two sources, and the connection has to choose. A stated composition is a
+    fixed alloy: the database answers for that alloy at whatever temperature
+    the model has reached. `follow_composition` instead reads the body's own
+    elements each call, so an inventory that evolves carries into the
+    equilibrium - converted through the molar masses the database itself
+    declares, never through a table kept here that could disagree with it.
+    """
+    stated = entry.get("components")
+    if stated:
+        fractions = {str(k).upper(): finite(x) for k, x in stated.items()}
+        source = "stated in the connection"
+    elif entry.get("follow_composition"):
+        masses = {element: reference.get("mass") or 0.0
+                  for element, reference in dbf.refstates.items()}
+        fractions = {}
+        # Vacancies and the electron-gas placeholder are sublattice bookkeeping
+        # rather than substances, and they are dropped before their mass is
+        # asked for - a database gives them none, so looking first would refuse
+        # every body that happens to carry one.
+        for symbol, weight in (body.get("elements") or {}).items():
+            key = str(symbol).upper()
+            if key in SUBLATTICE_ONLY:
+                continue
+            if not masses.get(key):
+                raise ValueError(f"{key} has no molar mass in this database; "
+                                 "it cannot be equilibrated")
+            fractions[key] = finite(weight) / masses[key]
+        if not fractions:
+            raise ValueError(f"{body['name']} has no elements to equilibrate")
+        source = "read from the body"
+    else:
+        raise ValueError("declare components, or set follow_composition to read "
+                         "them off the body")
+    fractions = {k: x for k, x in fractions.items() if k not in SUBLATTICE_ONLY}
+    total = sum(fractions.values())
+    if total <= 0:
+        raise ValueError("component amounts must be positive")
+    if stated and abs(total - 1) > 1e-8:
+        # A stated composition is normalised by its author, not by this code:
+        # silently rescaling one that does not add up hides a typo in an alloy.
+        raise ValueError("stated component mole fractions must sum to one")
+    if any(x < 0 for x in fractions.values()):
+        raise ValueError("a negative amount of a component is not a composition")
+    # A component that is not present is not a component. Left in, it becomes a
+    # condition fixing a mole fraction at exactly zero, which is a boundary the
+    # minimiser has no interior to search from.
+    return {k: x / total for k, x in fractions.items() if x > 0}, source
+
+
+@solver(ThermoAdapter)
+def solve_thermo(request, options, folder):
+    """One equilibrium per body, at the temperature the model has reached."""
+    from pycalphad import Database, equilibrium, variables as v
+
+    dbf = Database(options["database"])
+    mapping = options["regions"]
+    wanted = {}
+    for item in request["wants"]:
+        wanted.setdefault(item["region"], []).append(item["quantity"])
+
+    values, amounts, compositions, notes = {}, {}, {}, []
+    for name, quantities in wanted.items():
+        if name is None:
+            raise ValueError("CALPHAD answers per body; it has no global result")
+        if name not in mapping:
+            raise ValueError(f"{name} has no entry under regions in this "
+                             f"connection; it maps {sorted(mapping)}")
+        body = next((r for r in request["regions"] if r["name"] == name), None)
+        if body is None:
+            raise ValueError(f"{name} was asked about but not described")
+        entry = mapping[name]
+        fractions, source = thermo_composition(dbf, entry, body)
+        phases = entry.get("phases") or sorted(dbf.phases)
+        unknown = sorted(set(phases) - set(dbf.phases))
+        if unknown:
+            raise ValueError(f"{unknown} are not phases in this database; "
+                             f"it has {sorted(dbf.phases)}")
+        components = sorted(fractions)
+        if len(components) < 2:
+            raise ValueError("equilibrium needs at least two components")
+        temperature = positive(region_value(request, "temperature", name))
+        pressure = positive(entry.get("pressure", options.get("pressure", 101325.0)))
+
+        # One component is dependent by construction: pycalphad derives it from
+        # the rest, so stating it as well would over-determine the conditions.
+        conditions = {v.T: temperature, v.P: pressure, v.N: 1.0}
+        for component in components[1:]:
+            conditions[v.X(component)] = fractions[component]
+        result = equilibrium(dbf, components + ["VA"], phases, conditions)
+
+        found = [str(p) for p in result.Phase.values.reshape(-1)]
+        moles = [float(x) for x in result.NP.values.reshape(-1)]
+        totals = {}
+        for phase, amount in zip(found, moles):
+            # A phase may hold more than one vertex across a miscibility gap;
+            # taking the first would report part of it as the whole.
+            if phase and math.isfinite(amount):
+                totals[phase] = totals.get(phase, 0.0) + amount
+        stable = sum(totals.values())
+        if stable <= 0:
+            raise ValueError(f"{name}: equilibrium found no stable phase at "
+                             f"{temperature} K")
+        share = {phase: amount / stable for phase, amount in totals.items()}
+        amounts[name] = dict(share)
+
+        composition = result.X.values.reshape(len(found), -1)
+        seen = {}
+        for index, phase in enumerate(found):
+            if not phase:
+                continue
+            # Two vertices of the same phase are two different compositions
+            # either side of a miscibility gap. Keyed by name alone the second
+            # would overwrite the first and the gap would vanish from the log.
+            seen[phase] = seen.get(phase, 0) + 1
+            label = phase if seen[phase] == 1 else f"{phase}#{seen[phase]}"
+            for offset, component in enumerate(result.component.values):
+                fraction = float(composition[index][offset])
+                if math.isfinite(fraction):
+                    compositions.setdefault(name, {})[f"{label}:{component}"] = fraction
+
+        # A phase named here but never equilibrated would report a fraction of
+        # exactly zero, which reads as "none of it is there" rather than as a
+        # misspelling. Both of these are checked against the phase list rather
+        # than against what happened to be stable, because a phase legitimately
+        # absent at this temperature must still answer zero.
+        liquid = [str(p) for p in entry.get("liquid_phases", ["LIQUID"])]
+        missing = sorted(set(liquid) - set(phases))
+        if missing:
+            raise ValueError(f"liquid_phases names {missing}, which this "
+                             f"connection does not equilibrate: {sorted(phases)}")
+        for quantity in quantities:
+            if quantity == "melt_fraction":
+                result_value = sum(x for p, x in share.items() if p in liquid)
+            else:
+                if quantity == "phase_fraction":
+                    phase = entry.get("phase")
+                    if not phase:
+                        raise ValueError(
+                            f"{name}: name the phase this study means by "
+                            f"phase_fraction. Stable here: {sorted(share)}")
+                elif quantity.startswith("phase_fraction."):
+                    phase = quantity.split(".", 1)[1]
+                else:
+                    raise ValueError(f"CALPHAD does not supply {quantity}")
+                if str(phase) not in phases:
+                    raise ValueError(f"{phase} is not among the phases this "
+                                     f"connection equilibrates: {sorted(phases)}")
+                result_value = share.get(str(phase), 0.0)
+            values.setdefault(quantity, {})[name] = finite(result_value)
+        notes.append(f"{name}: {temperature:.6g} K, composition {source}, "
+                     f"stable {sorted(share)}")
+
+    return {"values": values,
+            "coefficients": {"calphad_phase_fraction": amounts,
+                             "calphad_phase_composition": compositions},
+            "log": [f"pycalphad equilibrium on {Path(options['database']).name}; "
+                    "phase fractions are mole fractions of the total"] + notes}
+
+
 def main(path):
     global _deadline
     path = Path(path).resolve()
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
         _deadline = time.monotonic() + positive(payload["options"].get("timeout", 600)) - 10
-        solve = {"cantera": solve_cantera, "openmc": solve_openmc,
-                 "calculix": solve_calculix, "openfoam": solve_openfoam}[payload["engine"]]
-        result = solve(payload["request"], payload["options"], path.parent)
+        bridge = NATIVE[payload["engine"]]
+        if bridge.SOLVE is None:
+            raise ValueError(f"{bridge.ID} has no solver attached")
+        result = bridge.SOLVE(payload["request"], payload["options"], path.parent)
     except Exception as error:
         result = {"errors": [f"{type(error).__name__}: {error}"]}
     finally:

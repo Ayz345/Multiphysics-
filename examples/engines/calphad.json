@@ -1,0 +1,24 @@
+{
+  "database": "C:\\dev\\Geant4app\\.venv-engines\\Lib\\site-packages\\pycalphad\\tests\\databases\\alzn_mey.tdb",
+  "where": [
+    "Body"
+  ],
+  "regions": {
+    "Body": {
+      "components": {
+        "AL": 0.7,
+        "ZN": 0.3
+      },
+      "phases": [
+        "FCC_A1",
+        "HCP_A3",
+        "LIQUID"
+      ],
+      "liquid_phases": [
+        "LIQUID"
+      ],
+      "phase": "FCC_A1",
+      "pressure": 101325.0
+    }
+  }
+}

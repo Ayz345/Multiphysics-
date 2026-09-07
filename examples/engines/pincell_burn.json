@@ -1,0 +1,53 @@
+{
+  "model": "pincell_model.xml",
+  "fixed_geometry": true,
+  "where": [
+    "Fuel"
+  ],
+  "source_rate": 1000000000000.0,
+  "regions": {
+    "Fuel": {
+      "material_id": 1,
+      "nuclides": {
+        "U235": 0.016333333333333335,
+        "U238": 0.317,
+        "O16": 0.6666666666666666
+      },
+      "tallies": {
+        "neutron_flux": 1,
+        "heat_source": 2,
+        "power_density": 2
+      }
+    }
+  },
+  "batches": 80,
+  "inactive": 10,
+  "particles": 5000,
+  "seed": 1729,
+  "runtime": "wsl",
+  "distribution": "Ubuntu-24.04",
+  "container_python": "/opt/conda/envs/omc/bin/python",
+  "executable": "/opt/conda/envs/omc/bin/openmc",
+  "cross_sections": "/opt/nucdata/hdf5/cross_sections.xml",
+  "timeout": 5400,
+  "depletion": {
+    "chain": "/opt/nucdata/chain/chain_endfb80_pwr.xml",
+    "timesteps": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "units": "d",
+    "power": 250.0,
+    "volume_cm3": 0.665408,
+    "track": [
+      "U235",
+      "U238",
+      "Pu239",
+      "Xe135",
+      "Cs137"
+    ]
+  }
+}

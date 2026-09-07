@@ -10,6 +10,7 @@ These checks stand between those two things. They drive the real widgets with
 no window on screen, so what is checked is the same code a person clicks.
 """
 
+import json
 import os
 import tempfile
 import tkinter as tk
@@ -70,7 +71,8 @@ for cap in g4catalog.CAPABILITIES:
             if spec.name not in (values or {}):
                 broken.append("%s.%s: %s has no field"
                               % (cap.id, method.id, spec.name))
-        if not method.params and method.backend not in g4catalog.STATED_BACKENDS:
+        # Engine methods are configured in UsageDialog, not MethodDialog.
+        if not method.params and not method.engine and method.backend not in g4catalog.STATED_BACKENDS:
             bare.append("%s.%s" % (cap.id, method.id))
         dialog.destroy()
 
@@ -299,6 +301,31 @@ with tempfile.TemporaryDirectory() as engine_folder:
     engine_use.params = dialog.params
     check("native connection settings survive the engine serialization",
           g4study.EngineUse.from_dict(engine_use.to_dict()).params == dialog.params)
+
+    # Whether the solver is reachable is asked here rather than found out at
+    # the end of a compile. This connection declares nothing, so it must say
+    # what is missing, and say it by name.
+    incomplete = g4interview.UsageDialog(root, g4study.EngineUse("fem"))
+    incomplete.config_var.set(engine_config)
+    incomplete._check_connection()
+    reported = incomplete.status.cget("text")
+    check("an incomplete connection says so in the dialog, not at run time",
+          "Not usable yet" in reported and "case" in reported, reported[:90])
+    incomplete.destroy()
+
+    good = os.path.join(engine_folder, "thermo.json")
+    with open(good, "w", encoding="utf-8") as stream:
+        json.dump({"database": good, "regions": {"Body": {}}}, stream)
+    ready = g4interview.UsageDialog(root, g4study.EngineUse("thermo"))
+    ready.config_var.set(good)
+    usable, detail = ready.connection_report()
+    # pycalphad is optional, so either verdict is legitimate here. What must
+    # never happen is a complaint about a key that is plainly present, or one
+    # about the connection file itself, which is well-formed.
+    check("and a complete one is judged on the solver, not on missing keys",
+          "missing" not in detail and "Expecting" not in detail
+          and len(detail) > 10, detail[:90])
+    ready.destroy()
 
 root.destroy()
 

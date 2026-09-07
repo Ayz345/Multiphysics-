@@ -9,6 +9,8 @@ CMake and a C++ compiler) to build and run them.
 For coupled-system accuracy controls, analytical checks, transport verification
 and remaining scientific limits, see [Scientific validation](SCIENTIFIC_VALIDATION.md).
 Passing the software checks does not establish physical validity for an arbitrary study.
+For the current capability audit, repaired app/backend connections and prioritized
+remaining work, see [Simulation review](SIMULATION_REVIEW.md).
 Native Cantera, OpenMC, CalculiX and OpenFOAM connections, setup and verification
 status are documented in [Engine integrations](ENGINE_INTEGRATIONS.md).
 
@@ -426,6 +428,28 @@ a formula adapter, and a Geant4 adapter, which is one of the four rather than
 the shape of the interface. Each is used in one of four **usage modes**:
 once before the clock, every macro step, on a trigger, or once at the end.
 
+**Five solvers need no wrapper at all.** Cantera, OpenMC, CalculiX, OpenFOAM
+and pycalphad are driven directly: they get native input prepared for them,
+are invoked, and have their native output read back. You point at a connection
+JSON on the method review page, press **Check**, and it tells you there and
+then whether that solver can be reached - rather than at the end of a compile.
+What each can be asked for, how to set one up, and - separately - which of them
+has actually been checked against a real solver on this machine are all in
+[Engine integrations](ENGINE_INTEGRATIONS.md). Implemented is not the same as
+installed, and neither is the same as validated for your problem.
+
+**A solver does not have to run on this machine.** `runtime` picks where the
+work happens: `native` for something installed here, `docker` for a Linux
+image, or `wsl` for a WSL distribution. That last one exists because some
+solvers have no Windows build at all - OpenMC is one, and it runs here through
+a distribution, against a published criticality benchmark.
+
+**And for anything genuinely fast, an engine reports a coefficient rather than
+a value.** OpenMC can be asked for the Doppler coefficient - it runs the
+eigenvalue twice, at the fuel temperature and above it - and point kinetics
+then follows a power excursion in milliseconds having run the transport code
+twice, rather than once per millisecond.
+
 **An engine still steps at its own pace, but stops being a staircase.** A Monte
 Carlo run cannot be asked for a derivative, so the engine itself has to stay
 outside the state vector and step at a macro cadence. What goes *inside* is a
@@ -635,10 +659,11 @@ too low for the interval it just quoted.
 The old **Process**, **Run** and **Results** pages remain parked in
 `retired/g4spatialpage_sim_pages.py` and are now fully superseded.
 
-The older machinery underneath is untouched and still works:
+The lower-level machinery also remains available directly:
 `g4regions.SystemSpec.build()` assembles a runnable model, `g4system` integrates
-it, and `g4field` couples Geant4 region by region. There is simply no user
-interface pointed at them at the moment, so a model is driven from Python:
+it, and `g4field` couples Geant4 region by region. The current GUI executes
+studies through `g4compile` and `g4studytypes`; the direct model API can also
+be driven from Python:
 
 ```python
 import g4regions
@@ -886,6 +911,7 @@ paths - MSBuild refuses to build there.
 | `g4mesh.py` | STL/OBJ/PLY meshes: reading, measuring, checking, splitting |
 | `g4motion.py` | Bodies that move: formulas in time or in what the model computes |
 | `g4engine.py` | External codes as participants: adapters, usage modes, the JSON protocol |
+| `g4native.py` | The five solvers driven directly, and the isolated worker they run in |
 | `g4domain.py` | Domains sharing one state vector, and the model they assemble into |
 | `g4mech.py` | Thermal stress, creep, fatigue and a crack growing |
 | `g4matter.py` | Corrosion, combustion, melting, transformation, grain growth, gas release, ablation |

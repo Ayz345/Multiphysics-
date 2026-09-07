@@ -1,0 +1,33 @@
+{
+  "model": "godiva_model.xml",
+  "fixed_geometry": true,
+  "where": [
+    "Core"
+  ],
+  "source_rate": 1000000000000.0,
+  "regions": {
+    "Core": {
+      "material_id": 1,
+      "nuclides": {
+        "U234": 0.0102,
+        "U235": 0.9371,
+        "U238": 0.0527
+      },
+      "tallies": {
+        "neutron_flux": 1,
+        "heat_source": 2,
+        "power_density": 2
+      }
+    }
+  },
+  "batches": 160,
+  "inactive": 30,
+  "particles": 20000,
+  "seed": 1729,
+  "runtime": "wsl",
+  "distribution": "Ubuntu-24.04",
+  "container_python": "/opt/conda/envs/omc/bin/python",
+  "executable": "/opt/conda/envs/omc/bin/openmc",
+  "cross_sections": "/opt/nucdata/hdf5/cross_sections.xml",
+  "timeout": 1800
+}

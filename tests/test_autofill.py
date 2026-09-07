@@ -257,11 +257,82 @@ check("common engineering units are converted from a real quote",
 check("a number with an unrelated unit is not load evidence",
       g4autofill.stated_load_value(
           "neutron_flux", "over 40 years", "over 40 years") is None)
+
+# A unit alias containing a caret is the ordinary way to write a flux, and a
+# caret is a regex anchor: escaped wrongly, `n/cm^2/s` becomes a pattern that
+# can never match anything, and the evidence check then silently accepts every
+# value the model invents. It failed open, which is why it is pinned here.
+CARET = "the wall sees 1e14 n/cm^2/s, pulled at 0.001 s^-1"
+check("a flux written with a caret is recognised",
+      g4autofill.stated_load_value("neutron_flux", "1e14 n/cm^2/s", CARET)
+      == 1e14)
+check("and written without one it is still recognised",
+      g4autofill.stated_load_value(
+          "neutron_flux", "1e14 n/cm2/s", "the wall sees 1e14 n/cm2/s")
+      == 1e14)
+check("a strain rate written as s^-1 is recognised",
+      g4autofill.stated_load_value("strain_rate", "0.001 s^-1", CARET)
+      == 0.001)
+check("every unit alias in the table can match its own spelling",
+      all(g4autofill.stated_load_value(load_id, phrase, phrase) is not None
+          for load_id, aliases in g4autofill.LOAD_UNITS.items()
+          for unit, _factor in aliases
+          for phrase in ["a value of 2 " + unit]),
+      [(load_id, unit) for load_id, aliases in g4autofill.LOAD_UNITS.items()
+       for unit, _f in aliases
+       if g4autofill.stated_load_value(
+           load_id, "a value of 2 " + unit, "a value of 2 " + unit) is None])
 check("written-out durations are checked against their quote",
       g4autofill.duration_in_request("Forty years", REQUEST)
       == 40 * 31557600.0)
 check("explicit licensing language controls the rigor",
       g4autofill.inferred_rigor("This is a licensing analysis") == "safety")
+check("explicit peak pressure cannot become peak temperature",
+      g4autofill.stated_goal_quantity("peak RPV pressure") == "pressure"
+      and g4autofill.stated_goal_quantity(
+          "peak reactor pressure vessel temperature") == "temperature_max")
+check("reactor power cannot become wind-turbine power output",
+      g4autofill.stated_goal_quantity("show neutron power")
+      == "neutron_power")
+# This override replaces the model's own choice, so a rule that fires too
+# eagerly is worse than one that never fires: "transition temperature shift"
+# contains the word temperature and *is* embrittlement, and a bare temperature
+# rule reaching it first turns a correct dbtt_shift into temperature and
+# reports the damage as a correction.
+EMBRITTLEMENT_WORDINGS = [
+    "transition-temperature shift",
+    "RPV embrittlement and transition-temperature shift",
+    "Does it embrittle past its transition-temperature limit?",
+    "does it embrittle",
+    "the wall embrittled badly",
+    "transition-temperature limit",
+    "the dbtt shift",
+]
+check("every way of asking about embrittlement keeps its own meaning",
+      all(g4autofill.stated_goal_quantity(text) == "dbtt_shift"
+          for text in EMBRITTLEMENT_WORDINGS),
+      [(t, g4autofill.stated_goal_quantity(t))
+       for t in EMBRITTLEMENT_WORDINGS
+       if g4autofill.stated_goal_quantity(t) != "dbtt_shift"])
+check("a plain temperature still beats a component name",
+      g4autofill.stated_goal_quantity("reactor pressure vessel temperature")
+      == "temperature")
+check("a phase transition temperature is not embrittlement",
+      g4autofill.stated_goal_quantity(
+          "the phase transition temperature of the alloy") == "temperature")
+check("a small-model lead verb is removed without inventing evidence",
+      g4autofill.recover_goal_evidence(
+          "find steam void fraction", "find steam void fraction",
+          "Find pressure, steam void fraction, and temperature")
+      == "steam void fraction")
+solid_pressure = g4autofill.Draft()
+g4autofill.Planner(ScriptedModel(), spec)._read_goals(
+    [{"ask": "peak Wall pressure", "evidence": "peak Wall pressure",
+      "quantity": "temperature_max", "where": ["Wall"]}],
+    solid_pressure, ["Coolant", "Wall"], "find peak Wall pressure")
+check("vessel pressure cannot silently become fission-gas pressure in a wall",
+      not solid_pressure.goals
+      and "coolant control volume" in " | ".join(solid_pressure.warnings))
 
 # A quote with no number in it did not supply the number beside it.
 check("a value with no evidence is identified as a model guess",
@@ -367,6 +438,26 @@ landing_study.resolve(g4catalog.SystemView(reactor_spec))
 check("stated settings survive the interview's next resolution",
       landing_study.domain("neutronics").params["rated_power"] == 250e6
       and landing_study.domain("neutronics").pinned)
+
+ambiguous_study = g4study.Study()
+ambiguous_study.rigor = "safety"
+ambiguous_study.goals = [g4study.Goal(
+    id="g1", ask="wall thinning", quantity="wall_loss", where=["Wall"])]
+ambiguous_study.resolve(g4catalog.SystemView(spec))
+wall_choices = [hole for hole in ambiguous_study.open
+                if hole.quantity == "wall_loss" and hole.where == "Wall"]
+check("different phenomena producing one quantity require a visible choice",
+      len(wall_choices) == 1
+      and {cap for cap, _method, _label in wall_choices[0].options}
+      == {"corrosion", "ablation"}
+      and ambiguous_study.domain("corrosion") is None
+      and ambiguous_study.domain("ablation") is None)
+choice = g4autofill.Planner._goal_provider_choice(
+    wall_choices[0], type("D", (), {
+        "goals": ambiguous_study.goals,
+        "goal_notes": {"g1": "wall thinning"}})())
+check("explicit wall thinning selects corrosion rather than ablation",
+      choice and choice[0] == "corrosion", choice)
 
 
 # -- what it refused --------------------------------------------------------

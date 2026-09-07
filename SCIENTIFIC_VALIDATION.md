@@ -93,6 +93,50 @@ python scenarios/run_all.py
 python tests/check_geant4_transport.py tests/transport_validation
 ```
 
+The real-solver checks are separate, need the interpreter that has each solver,
+and are described in [Engine integrations](ENGINE_INTEGRATIONS.md):
+
+```powershell
+.venv-engines/Scripts/python.exe tests/check_cantera_integration.py
+.venv-engines/Scripts/python.exe tests/check_calculix_integration.py
+.venv-engines/Scripts/python.exe tests/check_calphad_integration.py
+.venv-engines/Scripts/python.exe tests/check_openmc_api.py
+.venv-engines/Scripts/python.exe tests/check_openmc_transport.py
+```
+
+```powershell
+.venv-engines/Scripts/python.exe tests/check_openmc_criticality.py
+.venv-engines/Scripts/python.exe tests/check_openmc_depletion.py
+.venv-engines/Scripts/python.exe tests/check_openfoam_couette.py
+```
+
+`check_openmc_api.py` deliberately stops before the transport executable;
+`check_openmc_transport.py` runs it, through a WSL distribution, and checks the
+normalization against two physical bounds — deposited power against injected
+power, and the reported flux against the uncollided flux implied by the same
+data library. `check_openmc_criticality.py` compares Godiva against its ICSBEP
+benchmark eigenvalue and measures a Doppler coefficient on an LEU pin cell;
+`check_openfoam_couette.py` compares a shear flow against its exact solution.
+
+`check_openmc_depletion.py` burns a pin cell and decays a caesium sample. Only
+the decay half has a closed form; the burnup half is checked against a balance
+— the uranium destroyed against the fissions the released energy requires —
+which is a consistency argument, not a benchmark.
+
+All five bridges now have a real solver run. What each establishes is that the
+bridge drives its solver and reports the answer without distorting it. None of
+them validates a case as a model of anything: the pin cell's absolute
+eigenvalue is deliberately not checked, the Al-Zn database is not evidence for
+another alloy, and a laminar one-dimensional shear flow is not a turbulence
+model.
+
+Two limits specific to depletion. A burnup calculation inherits every
+uncertainty of the chain, the fission yields and the cross sections it was run
+with, none of which this app checks. And an inventory is **not** carried across
+macro steps: a depletion answers for the schedule it was given, so a study that
+wants burnup coupled to an evolving thermal-hydraulic state is not something
+these bridges provide.
+
 The last command additionally requires an installed Geant4, CMake and a C++
 compiler. It generates and builds a real transport project. GUI checks require
 an accessible Tcl/Tk installation and desktop session.
@@ -138,5 +182,12 @@ specified lumped recombination equation, not to a complete quantum device.
 - Unsupported evolved material species and invalid or zero transport masses fail
   instead of inventing material properties. Broader material evolution needs
   explicit models and data.
+- CALPHAD equilibrium states an end point, not a rate. A melt or phase fraction
+  from the `thermo` bridge assumes the body reaches equilibrium within the step
+  it is asked about, which is wrong wherever diffusion, nucleation or an
+  undercooled transformation controls the answer. The bridge's verification
+  establishes that it drives pycalphad correctly and does not distort the
+  result; it establishes nothing about a thermodynamic database applied outside
+  the system that database was assessed for.
 - Application-specific experimental benchmarks and published reference cases
   remain necessary before using results as scientific evidence.

@@ -38,6 +38,7 @@ import json
 
 import g4catalog
 import g4compile
+import g4engine
 import g4studytypes
 import g4preview
 import g4props
@@ -2274,6 +2275,15 @@ class UsageDialog(tk.Toplevel):
         config_row.pack(fill="x", padx=14)
         ttk.Entry(config_row, textvariable=self.config_var, width=58).pack(side="left", fill="x", expand=True)
         ttk.Button(config_row, text="Browse", command=self._browse_config).pack(side="left", padx=6)
+        ttk.Button(config_row, text="Check", command=self._check_connection).pack(side="left")
+        # Whether the solver behind this connection can actually be reached.
+        # Asked of the adapter, never stored: an engine that was installed when
+        # the study was written is not necessarily installed now, and a
+        # remembered "yes" is the answer most likely to be wrong.
+        self.status = ttk.Label(self, text="", style="Muted.TLabel",
+                                wraplength=560, justify="left")
+        self.status.pack(anchor="w", padx=14, pady=(4, 0))
+        self.use = use
         buttons = ttk.Frame(self)
         buttons.pack(pady=12)
         ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
@@ -2302,6 +2312,42 @@ class UsageDialog(tk.Toplevel):
         path = filedialog.askopenfilename(parent=self, filetypes=[("Connection JSON", "*.json")])
         if path:
             self.config_var.set(path)
+            self._check_connection()
+
+    def connection_report(self):
+        """
+        What this connection would do if the study ran now, as one line.
+
+        The point is to fail here rather than at the end of a compile. A
+        connection is a path to a file describing a solver that may not be
+        installed, may be the wrong version, or may be missing the one key
+        that matters, and every one of those reads as "it did not work" an
+        hour later. The adapter already knows - `available()` is asked before
+        a run - so it is asked here too, and what it says is shown verbatim.
+        """
+        params = dict(self.params)
+        path = self.config_var.get().strip()
+        if path:
+            params["config"] = path
+        else:
+            params.pop("config", None)
+        try:
+            adapter = g4engine.make_adapter(self.use.engine, "check", params)
+        except Exception as error:
+            return False, str(error)
+        try:
+            usable, why = adapter.available()
+        except Exception as error:
+            return False, str(error)
+        if not usable:
+            return False, why
+        produces = ", ".join(adapter.produces()) or "nothing declared"
+        return True, f"ready. It can supply {produces}."
+
+    def _check_connection(self):
+        usable, detail = self.connection_report()
+        self.status.configure(text=("Connected: " if usable else "Not usable yet: ") + detail,
+                              foreground=theme.NEUTRAL if usable else theme.DANGER)
 
 
 class PhenomenonDialog(tk.Toplevel):
@@ -2571,7 +2617,7 @@ class RunDialog(tk.Toplevel):
             # Always through the study executor, even for a single run: one run
             # is what a `transient` study happens to be, not a special case.
             outcome = g4studytypes.run_study(
-                self.plan.study, self.plan.spec, runtime=None,
+                self.plan.study, self.plan.spec, runtime=self.plan.runtime_config,
                 log=lambda line: self._queue.put(("log", line)),
                 cancel=lambda: self._cancelled)
             self._queue.put(("done", outcome))

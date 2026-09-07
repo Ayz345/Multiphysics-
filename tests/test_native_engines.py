@@ -50,7 +50,9 @@ class NativeContracts(unittest.TestCase):
             self.assertIn("--network", argv)
             self.assertEqual(argv[argv.index("--network")+1], "none")
             self.assertEqual(mapped["case"], "/reference_case")
-            self.assertIn('source "$1" || exit; exec python3 "$2" "$3"', argv)
+            script = argv[-1]
+            self.assertIn("/opt/openfoam/etc/bashrc", script)
+            self.assertIn("/app/g4native.py", script)
             self.assertEqual(options["case"], str(source))
 
     def test_method_ownership_does_not_leak_between_chemistry_backends(self):
@@ -231,6 +233,492 @@ class NativeContracts(unittest.TestCase):
             n.main(path)
             result = e.Response.from_dict(json.loads(Path(d, "response.json").read_text()))
             self.assertTrue(result.errors)
+
+
+class WSLRuntime(unittest.TestCase):
+    """
+    The third place a worker can run, checked without needing a distribution.
+
+    Everything here is about the command that would be issued and the paths
+    inside it. Whether Linux answers is a property of the machine; whether the
+    right question is asked is a property of this code.
+    """
+
+    def test_a_windows_path_becomes_a_mount_path(self):
+        self.assertEqual(n.wsl_path(r"C:\Users\x\model.xml"), "/mnt/c/Users/x/model.xml")
+        self.assertEqual(n.wsl_path(r"D:\a\b"), "/mnt/d/a/b")
+
+    def test_a_path_wsl_cannot_reach_is_refused_not_guessed(self):
+        for path in (r"\\server\share\model.xml", r"\\?\C:\x"):
+            with self.assertRaises(ValueError):
+                n.wsl_path(path)
+
+    def test_the_worker_runs_the_same_script_on_the_other_side(self):
+        with tempfile.TemporaryDirectory() as d:
+            argv, mapped = n.OpenMCAdapter("x").wsl_command(
+                {"runtime": "wsl", "distribution": "Ubuntu-24.04"}, Path(d))
+            self.assertIn("-d", argv)
+            self.assertEqual(argv[argv.index("-d") + 1], "Ubuntu-24.04")
+            self.assertEqual(argv[-2], n.wsl_path(Path(n.__file__).resolve()))
+            self.assertEqual(argv[-1], n.wsl_path(Path(d) / "request.json"))
+            self.assertEqual(mapped["workdir"], n.wsl_path(Path(d)))
+            self.assertTrue(argv[-1].startswith("/mnt/"))
+
+    def test_reference_paths_are_translated_not_mounted(self):
+        """WSL sees the same disk, so a reference is a path, not a bind."""
+        with tempfile.TemporaryDirectory() as d:
+            model = Path(d, "model.xml")
+            model.write_text("<model/>", encoding="utf-8")
+            _argv, mapped = n.OpenMCAdapter("x").wsl_command(
+                {"runtime": "wsl", "model": str(model)}, Path(d))
+            self.assertEqual(mapped["model"], n.wsl_path(model))
+            self.assertNotIn("/reference_model", mapped["model"])
+
+    def test_a_missing_reference_is_refused_before_anything_runs(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                n.OpenMCAdapter("x").wsl_command(
+                    {"runtime": "wsl", "model": str(Path(d, "absent.xml"))}, Path(d))
+
+    def test_the_module_probe_asks_the_distribution_the_worker_will_use(self):
+        options = {"runtime": "wsl", "distribution": "Ubuntu-24.04",
+                   "container_python": "python3.12"}
+        probe = n.OpenMCAdapter("x").wsl_command(options, run=["-c", "import openmc"])[0]
+        worker = n.OpenMCAdapter("x").wsl_command(options, Path("."))[0]
+        self.assertEqual(probe[:probe.index("python3.12")],
+                         worker[:worker.index("python3.12")])
+        self.assertEqual(probe[-2:], ["-c", "import openmc"])
+
+    def test_an_environment_script_is_sourced_before_any_interpreter(self):
+        argv = n.OpenFOAMAdapter("f").wsl_command(
+            {"runtime": "wsl", "foam_bashrc": "/opt/openfoam/etc/bashrc"},
+            run=["-c", "import x"])[0]
+        script = argv[-1]
+        self.assertLess(script.index("/opt/openfoam/etc/bashrc"),
+                        script.index("python3"))
+        self.assertIn("import x", script)
+
+    def test_a_reference_inside_the_distribution_is_left_alone(self):
+        """
+        The gap a real OpenMC run found.
+
+        A connection under a Linux runtime mixes two kinds of path. The model
+        is this app's, on this disk, and has to be translated. A nuclear data
+        library is not: it lives in the distribution, it is far too large to
+        keep here, and there is nothing on this disk to point at. Resolved
+        against the connection file it became `C:\\opt\\...` and no run could
+        find it.
+        """
+        with tempfile.TemporaryDirectory() as d:
+            model = Path(d, "model.xml")
+            model.write_text("<model/>", encoding="utf-8")
+            config = Path(d, "openmc.json")
+            config.write_text(json.dumps({
+                "runtime": "wsl", "distribution": "Ubuntu-24.04",
+                "model": "model.xml", "regions": {}, "source_rate": 1.0,
+                "fixed_geometry": True,
+                "cross_sections": "/opt/nucdata/hdf5/cross_sections.xml",
+            }), encoding="utf-8")
+            adapter = n.OpenMCAdapter("x", {"config": str(config)})
+            options = adapter.options()
+            self.assertEqual(options["cross_sections"],
+                             "/opt/nucdata/hdf5/cross_sections.xml")
+            self.assertEqual(Path(options["model"]), model.resolve())
+            _argv, mapped = adapter.wsl_command(options, Path(d))
+            self.assertEqual(mapped["cross_sections"],
+                             "/opt/nucdata/hdf5/cross_sections.xml")
+            self.assertEqual(mapped["model"], n.wsl_path(model))
+
+    def test_docker_leaves_a_path_inside_the_image_alone_too(self):
+        """The official OpenMC image carries its own nuclear data."""
+        with tempfile.TemporaryDirectory() as d:
+            model = Path(d, "model.xml")
+            model.write_text("<model/>", encoding="utf-8")
+            adapter = n.OpenMCAdapter("x")
+            options = {"docker": "docker", "image": "openmc/openmc:latest",
+                       "model": str(model),
+                       "cross_sections": "/opt/openmc/data/cross_sections.xml"}
+            argv, mapped = adapter.docker_command(options, Path(d), "one-run")
+            self.assertEqual(mapped["cross_sections"],
+                             "/opt/openmc/data/cross_sections.xml")
+            self.assertEqual(mapped["model"], "/reference_model/model.xml")
+            mounts = [argv[i + 1] for i, v in enumerate(argv) if v == "--mount"]
+            self.assertFalse(any("openmc/data" in m for m in mounts))
+
+    def test_a_native_runtime_still_resolves_every_reference_here(self):
+        """The rule must not leak into the runtime that has no other side."""
+        with tempfile.TemporaryDirectory() as d:
+            config = Path(d, "openmc.json")
+            config.write_text(json.dumps({"cross_sections": "/data/lib.xml"}),
+                              encoding="utf-8")
+            options = n.OpenMCAdapter("x", {"config": str(config)}).options()
+            self.assertTrue(Path(options["cross_sections"]).drive)
+
+    def test_only_the_three_runtimes_are_accepted(self):
+        adapter = n.CanteraAdapter("c", {"runtime": "podman", "mechanism": "gri30.yaml"})
+        usable, why = adapter.available()
+        self.assertFalse(usable)
+        for name in n.RUNTIMES:
+            self.assertIn(name, why)
+
+    def test_a_linux_runtime_does_not_resolve_its_solver_against_windows(self):
+        """`openmc` in a distribution is a name on its PATH, not a file here."""
+        with tempfile.TemporaryDirectory() as d:
+            config = Path(d, "openmc.json")
+            config.write_text(json.dumps({
+                "runtime": "wsl", "executable": "bin/openmc",
+                "python": "bin/python3"}), encoding="utf-8")
+            options = n.OpenMCAdapter("x", {"config": str(config)}).options()
+            self.assertEqual(options["executable"], "bin/openmc")
+            self.assertEqual(options["python"], "bin/python3")
+
+
+class Coefficients(unittest.TestCase):
+    """
+    What an engine measures once, so a domain can integrate it continuously.
+
+    Invariant 4: a transport code cannot join the state vector, but a
+    coefficient it reports can, and point kinetics follows an excursion in
+    milliseconds having run OpenMC twice. These check the arithmetic and the
+    name, both without a solver - the physics is in
+    `check_openmc_criticality.py`, where it is measured on a real lattice.
+    """
+
+    def test_the_name_is_the_one_point_kinetics_reads(self):
+        """
+        The bridge writes `alpha_fuel`; the domain reads `alpha_fuel`.
+
+        Two ends of a string with nothing in between to catch a typo: a
+        coefficient published under any other spelling is not an error
+        anywhere, it is simply never read, and the reactor runs with no
+        Doppler feedback while every other sign of life looks correct.
+        """
+        import inspect as _inspect
+        import g4domain
+        read = _inspect.getsource(g4domain.PointKinetics.reactivity)
+        written = _inspect.getsource(n.solve_openmc)
+        for name in ("alpha_fuel",):
+            self.assertIn(f'"{name}"', read, f"{name} is not read by PointKinetics")
+            self.assertIn(f'"{name}"', written, f"{name} is not written by the bridge")
+
+    def test_reactivity_difference_is_signed_the_way_doppler_is(self):
+        """k falling as the fuel heats has to come back negative."""
+        for cold, warm, expected_sign in ((1.0, 0.99, -1), (0.99, 1.0, +1)):
+            alpha = (1.0 / cold - 1.0 / warm) / 100.0
+            self.assertEqual(math_sign(alpha), expected_sign, (cold, warm))
+
+    def test_a_zero_step_is_refused_rather_than_dividing_by_it(self):
+        with self.assertRaises((ValueError, ZeroDivisionError)):
+            n.doppler_coefficient(
+                {"regions": []},
+                {"coefficients": {"alpha_fuel": {"delta_temperature": 0.0}},
+                 "regions": {}}, Path("."), 1.0, 0.001)
+
+    def test_a_fixed_source_run_cannot_report_a_coefficient(self):
+        """Reactivity has no meaning without an eigenvalue."""
+        with tempfile.TemporaryDirectory() as d:
+            payload = {"engine": "openmc",
+                       "options": {"model": "absent.xml", "regions": {},
+                                   "source_rate": 1.0,
+                                   "coefficients": {"alpha_fuel": 300.0}},
+                       "request": request((("k_eff", None),))}
+            path = Path(d, "request.json")
+            path.write_text(json.dumps(payload))
+            n.main(path)
+            answer = e.Response.from_dict(json.loads(Path(d, "response.json").read_text()))
+            self.assertTrue(answer.errors)
+
+    def test_coefficients_reach_the_model_that_integrates_them(self):
+        """Driven through the block, not asserted about a dictionary."""
+
+        class Reporting(e.Adapter):
+            ID, PRODUCES = "reporting", ("k_eff",)
+
+            def evaluate(self, request, ctx=None):
+                return e.Response({("k_eff", None): 1.002},
+                                  coefficients={"alpha_fuel": -1.9e-5})
+
+        block = e.EngineBlock("engine", Reporting("engine"), "per_step",
+                              regions=["Fuel"], wants=[("k_eff", None)])
+        sink = SimpleNamespace(coefficients={})
+        block.coefficient_sink = sink
+        block.configure()
+        block.advance(0.0, 1.0, {}, None)
+        self.assertEqual(sink.coefficients["alpha_fuel"], -1.9e-5)
+        self.assertEqual(block.outputs(1.0, None, {})["k_eff"], 1.002)
+
+
+def math_sign(value):
+    return (value > 0) - (value < 0)
+
+
+class Depletion(unittest.TestCase):
+    """
+    The burnup path's contracts, without a chain or a solver.
+
+    The physics is measured in `check_openmc_depletion.py`. What is checked
+    here is the shape of the request, because a depletion is the one thing
+    this bridge does that is not a snapshot and the ways it can be asked for
+    wrongly are all quiet ones.
+    """
+
+    def worker(self, depletion, wants=(("activity", "Fuel"),)):
+        with tempfile.TemporaryDirectory() as d:
+            payload = {"engine": "openmc",
+                       "options": {"model": "absent.xml", "source_rate": 1.0,
+                                   "regions": {"Fuel": {"material_id": 1,
+                                                        "nuclides": {"U235": 1.0},
+                                                        "tallies": {}}},
+                                   "depletion": depletion},
+                       "request": e.Request(
+                           wants, [e.RegionSnapshot("Fuel", 1e-6, 1, 10.4, 900)],
+                           geometry={"volumes": [{"name": "Fuel"}]}).to_dict()}
+            path = Path(d, "request.json")
+            path.write_text(json.dumps(payload))
+            n.main(path)
+            answer = e.Response.from_dict(json.loads(
+                Path(d, "response.json").read_text()))
+            return " ".join(answer.errors)
+
+    def test_a_schedule_needs_a_chain_that_exists(self):
+        self.assertIn("chain", self.worker({"timesteps": [1], "power": 1.0}))
+        complaint = self.worker({"chain": "/no/such/chain.xml",
+                                 "timesteps": [1], "power": 1.0})
+        self.assertIn("/no/such/chain.xml", complaint)
+
+    def test_a_schedule_needs_timesteps(self):
+        self.assertIn("timestep", self.worker(
+            {"chain": __file__, "timesteps": [], "power": 1.0}))
+
+    def test_exactly_one_thing_drives_the_burn(self):
+        """Power and source rate together is two answers to one question."""
+        for driving in ({}, {"power": 1.0, "source_rate": 1.0},
+                        {"power": 1.0, "power_density": 2.0}):
+            setting = dict({"chain": __file__, "timesteps": [1]}, **driving)
+            self.assertIn("exactly one", self.worker(setting))
+
+    def test_zero_is_accepted_where_nothing_else_nonpositive_is(self):
+        """A zero source rate is decay; a zero timestep is a mistake."""
+        self.assertNotIn("exactly one", self.worker(
+            {"chain": __file__, "timesteps": [1], "source_rate": 0.0}))
+        self.assertIn("positive", self.worker(
+            {"chain": __file__, "timesteps": [0], "source_rate": 0.0}))
+
+    def test_depletion_answers_are_offered_by_the_catalogue(self):
+        """The guard that caught decay_heat when this was written."""
+        import g4catalog
+        offered = {q for quantities in g4catalog.engine("openmc").modes.values()
+                   for q in quantities}
+        for quantity in ("activity", "decay_heat"):
+            self.assertIn(quantity, offered)
+            self.assertTrue(n.OpenMCAdapter("x").supplies(quantity))
+
+
+class Registry(unittest.TestCase):
+    """A bridge is known by existing. Nothing keeps a second list of them."""
+
+    def test_every_bridge_has_a_solver_and_a_catalogue_entry(self):
+        import g4catalog
+        self.assertTrue(n.NATIVE)
+        for engine_id, bridge in n.NATIVE.items():
+            self.assertIsNotNone(bridge.SOLVE, f"{engine_id} has no worker function")
+            # The catalogue names a bridge by whichever id its users know it as,
+            # which for CalculiX and OpenFOAM is the discipline rather than the
+            # program: `fem` and `cfd`. Any of a bridge's names will do.
+            names = (bridge.ID,) + tuple(bridge.ALIASES)
+            self.assertTrue(any(g4catalog.engine(name) for name in names),
+                            f"no catalogue entry for {engine_id} under {names}")
+
+    def test_make_adapter_reaches_every_registered_id(self):
+        for engine_id, bridge in n.NATIVE.items():
+            self.assertIsInstance(e.make_adapter(engine_id, "x"), bridge)
+
+    def test_a_bridge_declares_its_own_requirements(self):
+        """`available` reads the class, so a bridge cannot forget to be checked."""
+        for engine_id, bridge in n.NATIVE.items():
+            if not bridge.REQUIRED:
+                continue
+            usable, why = bridge(engine_id).available()
+            self.assertFalse(usable)
+            self.assertIn(bridge.REQUIRED[0], why)
+
+
+class Calphad(unittest.TestCase):
+    """
+    The CALPHAD bridge's own contracts, without needing pycalphad installed.
+
+    Composition is the part worth testing here. Everything else it does is
+    pycalphad's arithmetic, checked against pycalphad itself in
+    `check_calphad_integration.py`; the conversion from what a body holds to
+    what a database is asked about is this app's, and is where a wrong answer
+    would look entirely reasonable.
+    """
+
+    def database(self):
+        return SimpleNamespace(refstates={
+            "AL": {"mass": 26.982}, "ZN": {"mass": 65.38},
+            "VA": {"mass": 0.0}, "/-": {"mass": 0.0}})
+
+    def body(self, elements=None):
+        return {"name": "Body", "elements": elements or {}}
+
+    def test_mass_fractions_become_mole_fractions(self):
+        fractions, source = n.thermo_composition(
+            self.database(), {"follow_composition": True},
+            self.body({"Al": 0.5, "Zn": 0.5}))
+        moles = {"AL": 0.5 / 26.982, "ZN": 0.5 / 65.38}
+        total = sum(moles.values())
+        for element, expected in moles.items():
+            self.assertAlmostEqual(fractions[element], expected / total, places=12)
+        self.assertIn("body", source)
+
+    def test_a_stated_alloy_that_does_not_add_up_is_refused(self):
+        with self.assertRaises(ValueError) as raised:
+            n.thermo_composition(self.database(),
+                                 {"components": {"AL": 0.7, "ZN": 0.2}}, self.body())
+        self.assertIn("sum to one", str(raised.exception))
+
+    def test_composition_must_come_from_somewhere(self):
+        with self.assertRaises(ValueError) as raised:
+            n.thermo_composition(self.database(), {}, self.body())
+        self.assertIn("follow_composition", str(raised.exception))
+
+    def test_an_element_the_database_does_not_know_is_refused(self):
+        with self.assertRaises(ValueError) as raised:
+            n.thermo_composition(self.database(), {"follow_composition": True},
+                                 self.body({"Al": 0.5, "U": 0.5}))
+        self.assertIn("molar mass", str(raised.exception))
+
+    def test_vacancies_are_not_a_component(self):
+        fractions, _ = n.thermo_composition(
+            self.database(), {"follow_composition": True},
+            self.body({"Al": 0.5, "Zn": 0.5, "VA": 0.9}))
+        self.assertEqual(sorted(fractions), ["AL", "ZN"])
+
+    def misspelled(self, entry, quantity="melt_fraction"):
+        """Run the worker against a real database with one name wrong."""
+        try:
+            import pycalphad
+        except ImportError:
+            self.skipTest("pycalphad is not installed")
+        database = Path(pycalphad.__file__).parent / "tests/databases/alzn_mey.tdb"
+        if not database.is_file():
+            self.skipTest("no bundled database to test against")
+        with tempfile.TemporaryDirectory() as d:
+            payload = {"engine": "thermo",
+                       "options": {"database": str(database),
+                                   "regions": {"Body": entry}},
+                       "request": e.Request(
+                           [(quantity, "Body")],
+                           [e.RegionSnapshot("Body", 1, 1000, 3, 800)]).to_dict()}
+            path = Path(d, "request.json")
+            path.write_text(json.dumps(payload))
+            n.main(path)
+            answer = e.Response.from_dict(json.loads(Path(d, "response.json").read_text()))
+            return " ".join(answer.errors)
+
+    def test_a_phase_that_was_never_equilibrated_is_refused_not_zeroed(self):
+        """A misspelled phase must not come back as 'none of it is present'."""
+        alloy = {"components": {"AL": 0.7, "ZN": 0.3},
+                 "phases": ["FCC_A1", "HCP_A3", "LIQUID"]}
+        complaint = self.misspelled(dict(alloy, liquid_phases=["LIQUD"]))
+        self.assertIn("LIQUD", complaint)
+        complaint = self.misspelled(dict(alloy, phase="FCC_A2"),
+                                    quantity="phase_fraction")
+        self.assertIn("FCC_A2", complaint)
+        complaint = self.misspelled(dict(alloy),
+                                    quantity="phase_fraction.FCC_A2")
+        self.assertIn("FCC_A2", complaint)
+
+    def test_a_phase_absent_at_this_temperature_still_answers_zero(self):
+        """Refusing a misspelling must not refuse a legitimate absence."""
+        answer = self.misspelled({"components": {"AL": 0.7, "ZN": 0.3},
+                                  "phases": ["FCC_A1", "HCP_A3", "LIQUID"]},
+                                 quantity="phase_fraction.HCP_A3")
+        self.assertEqual(answer, "")
+
+    def test_a_body_the_connection_does_not_map_is_named(self):
+        complaint = self.misspelled({"components": {"AL": 1.0}})
+        self.assertTrue(complaint)
+
+    def test_a_database_is_not_a_mesh(self):
+        """The distinction the class declarations exist to carry.
+
+        A reference case is tied to geometry that must not move under it; a
+        thermodynamic database describes substances and does not care where
+        they are. Testing the id would have made these the same thing.
+        """
+        self.assertFalse(n.ThermoAdapter.REFERENCE_CASE)
+        for mesh in (n.OpenMCAdapter, n.CalculixAdapter, n.OpenFOAMAdapter):
+            self.assertTrue(mesh.REFERENCE_CASE, mesh.ID)
+        adapter = n.ThermoAdapter("t", {"config": "", "database": "x.tdb",
+                                        "regions": {}})
+        self.assertNotIn("fixed_geometry", adapter.available()[1])
+
+    def test_geometry_may_move_under_a_database_but_not_under_a_mesh(self):
+        moved = e.Request([("melt_fraction", "Body")],
+                          [e.RegionSnapshot("Body", 2, 2000, 1, 300)],
+                          geometry={"volumes": [{"name": "Body", "half_x": 2}]})
+        for bridge, quantity, drifts in ((n.ThermoAdapter, "melt_fraction", False),
+                                         (n.CalculixAdapter, "stress_vm", True)):
+            adapter = bridge("x", {"fixed_geometry": True})
+            adapter._geometry = json.dumps({"volumes": [{"name": "Body", "half_x": 1}]},
+                                           sort_keys=True)
+            request = e.Request([(quantity, "Body")], moved.regions,
+                                geometry=moved.geometry)
+            complaint = " ".join(adapter.evaluate(request).errors)
+            self.assertEqual("geometry changed" in complaint, drifts, bridge.ID)
+
+
+class CatalogueMatchesAdapters(unittest.TestCase):
+    """
+    The catalogue's copy of what an engine produces, against the adapter's.
+
+    Both copies exist for a reason - the catalogue offers a quantity before any
+    bridge computes it, which is how breadth stays visible - so this does not
+    demand they be equal. It demands the half that is never aspirational:
+
+      * Anything an adapter really produces must be offered somewhere, or it is
+        unreachable from the app. That is what went wrong: OpenFOAM has read a
+        mean gauge pressure since the bridge was written, its own example
+        connection file demonstrates it, and no usage mode offered `pressure`,
+        so no study could ever ask for it.
+      * A quantity the catalogue offers and the adapter cannot supply is
+        allowed only while nothing ready asks that engine for it. The moment a
+        method that wants it is buildable, the gap stops being breadth and
+        starts being a promise that resolves and then fails at run.
+    """
+
+    def adapters(self):
+        import g4catalog
+        for entry in g4catalog.ENGINES:
+            native = e.native_adapters()
+            if entry.id in native:
+                yield entry, native[entry.id](entry.id)
+            elif entry.id == "geant4":
+                yield entry, e.Geant4Adapter(entry.id)
+
+    def test_everything_an_adapter_produces_is_offered(self):
+        for entry, adapter in self.adapters():
+            offered = {q for quantities in entry.modes.values() for q in quantities}
+            unreachable = sorted(set(adapter.produces()) - offered)
+            self.assertEqual(unreachable, [], f"{entry.id} computes {unreachable} "
+                                              "and no usage mode offers it")
+
+    def test_nothing_ready_asks_for_what_no_adapter_supplies(self):
+        import g4catalog
+        for entry, adapter in self.adapters():
+            unsupplied = {q for quantities in entry.modes.values()
+                          for q in quantities if not adapter.supplies(q)}
+            for capability in g4catalog.CAPABILITIES:
+                for method in capability.methods:
+                    if method.engine != entry.id or not method.ready():
+                        continue
+                    wanted = unsupplied.intersection(capability.provides)
+                    self.assertEqual(sorted(wanted), [],
+                                     f"{capability.id}.{method.id} is buildable and "
+                                     f"asks {entry.id} for {sorted(wanted)}, which "
+                                     "its adapter cannot produce")
 
 
 if __name__ == "__main__":

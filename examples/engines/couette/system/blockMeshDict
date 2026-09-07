@@ -1,0 +1,42 @@
+FoamFile { version 2.0; format ascii; class dictionary; object blockMeshDict; }
+// Planar Couette flow: a gap between a moving plate and a stationary one.
+//
+// The flow direction is cyclic, with the transform stated rather than left to
+// be inferred. Two earlier versions of this file are worth knowing about:
+//
+//   * Cyclics without an explicit `separationVector` did not pair cleanly. A
+//     spurious Uy appeared - identically zero in Couette flow, so any of it at
+//     all was the mesh talking - and the Courant number ran from 0.2 to 35 in
+//     twenty milliseconds.
+//   * Making the flow direction `empty` instead removed the cyclics but also
+//     the answer: OpenFOAM constrains the velocity component normal to an
+//     empty direction to zero, so Ux was held at 0 and the mean velocity came
+//     back as exactly 0.0 with the solver reporting no trouble at all.
+convertToMeters 1;
+vertices ((0 0 0) (0.002 0 0) (0.002 0.01 0) (0 0.01 0)
+          (0 0 0.001) (0.002 0 0.001) (0.002 0.01 0.001) (0 0.01 0.001));
+blocks (hex (0 1 2 3 4 5 6 7) (1 40 1) simpleGrading (1 1 1));
+edges ();
+boundary
+(
+    movingWall { type wall; faces ((3 7 6 2)); }
+    fixedWall  { type wall; faces ((1 5 4 0)); }
+    inlet
+    {
+        type cyclic;
+        neighbourPatch outlet;
+        transform translational;
+        separationVector (0.002 0 0);
+        faces ((0 4 7 3));
+    }
+    outlet
+    {
+        type cyclic;
+        neighbourPatch inlet;
+        transform translational;
+        separationVector (-0.002 0 0);
+        faces ((2 6 5 1));
+    }
+    frontAndBack { type empty; faces ((0 3 2 1) (4 5 6 7)); }
+);
+mergePatchPairs ();

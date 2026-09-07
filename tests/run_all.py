@@ -23,6 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 CHECKS = [
+    ("method_contracts", "engine adoption, lifecycle and thermal-stack conservation", None),
+    ("backend_connections", "GUI runtime and boundary values reach the backend", None),
     ("native_engines", "native solver formats, units and failure contracts", None),
     ("numerical_accuracy", "analytical solutions, pulse energy and engine exchange", None),
     ("domain_accuracy", "live state, reactivity and deposited energy", None),

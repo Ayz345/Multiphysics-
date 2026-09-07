@@ -491,6 +491,69 @@ def provider_capabilities(quantity):
             if quantity in cap.provides}
 
 
+def stated_goal_quantity(evidence):
+    """A quantity made unambiguous by the user's own words.
+
+    This is deliberately small. It corrects failures where every generated id
+    is legal but the chosen one contradicts an explicit engineering term. It
+    does not try to infer a quantity from a general description.
+    """
+    text = str(evidence or "").lower().replace("-", " ")
+    rules = (
+        (r"\b(?:peak|maximum|max)\s+(?:[a-z0-9_]+\s+){0,3}pressure\b",
+         "pressure"),
+        (r"\bpressure\b", "pressure"),
+        (r"\b(?:peak|maximum|max)\s+(?:[a-z0-9_]+\s+){0,3}temperature\b",
+         "temperature_max"),
+        (r"\bvoid\s+fraction\b", "void_fraction"),
+        (r"\b(?:neutron|fission|reactor)\s+power\b", "neutron_power"),
+        (r"\bpower\s+density\b", "power_density"),
+        (r"\b(?:trip|scram).*(?:actuat|cross|fire)|\btrip\s+state\b",
+         "trip_state"),
+        (r"\bfatigue\s+usage\b", "fatigue_usage"),
+        (r"\bwall\s+(?:thinning|loss)\b", "wall_loss"),
+        (r"\bactivity\b", "activity"),
+    )
+    # A compound term that happens to contain the word "temperature" is still
+    # that term. "Transition temperature shift" is embrittlement, and this
+    # function *overrides* the model's own choice - so left below the bare
+    # temperature rule it does not merely miss the correction, it replaces a
+    # correct `dbtt_shift` with `temperature` and reports having done so.
+    # Matched on the stem, and on "transition temperature" whether or not the
+    # word "shift" follows: "does it embrittle past its transition-temperature
+    # limit" is the same question as "transition temperature shift", and the
+    # bare temperature rule below would otherwise claim both. A *phase*
+    # transition temperature is a different thing and stays out.
+    if re.search(r"\b(?:embrittl\w*|dbtt)\b"
+                 r"|(?<!phase )\btransition\s+temperature\b", text):
+        return "dbtt_shift"
+    # Temperature wins over the word "pressure" inside a component name such
+    # as "reactor pressure vessel temperature".
+    if re.search(r"\btemperature\b", text):
+        return ("temperature_max" if re.search(
+            r"\b(?:peak|maximum|max)\b", text) else "temperature")
+    for pattern, quantity in rules:
+        if re.search(pattern, text):
+            return quantity
+    return ""
+
+
+def recover_goal_evidence(evidence, ask, description):
+    """Recover a source substring after a model adds a harmless lead verb."""
+    for raw in (evidence, ask):
+        candidate = _text(raw, 160).strip(" ,.;:")
+        while candidate:
+            if _squash(candidate) and _squash(candidate) in _squash(description):
+                return candidate
+            shorter = re.sub(
+                r"^(?:find|determine|show|calculate|report|give|tell me|whether)\s+",
+                "", candidate, count=1, flags=re.IGNORECASE)
+            if shorter == candidate:
+                break
+            candidate = shorter
+    return ""
+
+
 def inferred_rigor(description):
     """Strong phrases whose meaning is less ambiguous than a model choice."""
     text = description.lower()
@@ -561,6 +624,7 @@ class Draft:
         self.answers = []               # [(Open, answer, why)]
         self.method_params = {}         # "cap/method" -> checked values
         self.parameter_notes = {}       # "cap/method" -> source quotes
+        self.unsupported_params = []    # settings the description never stated
         self.warnings = []              # must be read before applying
         self.notes = []                 # things the user should know
         self.repairs = []               # what was corrected or dropped
@@ -838,6 +902,12 @@ Rules for this pass:
     `fatigue_spent` is on `fatigue_usage`. Do not choose a related quantity
     such as remaining thickness or cycles-to-failure and attach the limit to it.
   - `at_seconds` only if the question is about one specific moment.
+  - Read the "computed by" clause before choosing a quantity, and reject any
+    whose owner makes no sense for this system. A name that sounds right is not
+    enough: choosing a quantity chooses the physics that produces it, and a
+    quantity computed by wind-turbine wakes will put a wind-farm model inside a
+    reactor. For fission power say `neutron_power` or `power_density`, which
+    are computed by neutronics - never `power_output`, which is not.
   - Choose `study_type` from what the user wants out, not from the physics:
     "how long until it fails" is lifetime, "what happens over the next week" is
     transient, "which of these matters" is sensitivity.
@@ -906,9 +976,37 @@ Rules for this pass:
                         f"Goal {quantity}: there is no body called {raw!r}, so "
                         f"it asks about everywhere instead.")
 
-            evidence = _text(entry.get("evidence"), 160)
-            quoted = bool(evidence and
-                          _squash(evidence) in _squash(description))
+            evidence = recover_goal_evidence(
+                entry.get("evidence"), entry.get("ask"), description)
+            quoted = bool(evidence)
+
+            stated_quantity = stated_goal_quantity(evidence) if quoted else ""
+            if stated_quantity and stated_quantity in legal \
+                    and stated_quantity != quantity:
+                draft.repairs.append(
+                    f"Goal {quantity}: the source words explicitly ask for "
+                    f"{stated_quantity}; using {stated_quantity}.")
+                quantity = stated_quantity
+
+            if quantity == "pressure" and where:
+                view = g4catalog.SystemView(self.spec)
+                selected = [view.region(name) for name in where]
+                selected = [region for region in selected if region is not None]
+                gas_words = re.search(
+                    r"\b(?:gas|bubble|plenum|fission gas|gas generation)\b",
+                    evidence, re.IGNORECASE)
+                if selected and all(region.phase == "solid" for region in selected) \
+                        and not gas_words:
+                    draft.warnings.append(
+                        f"Could not represent '{_text(entry.get('ask'), 100)}': "
+                        f"{', '.join(where)} is solid. A pressure goal there "
+                        "would mean gas generated inside the material, not the "
+                        "reactor coolant-system pressure. Point this goal at "
+                        "the appropriate coolant control volume.")
+                    draft.repairs.append(
+                        f"Dropped pressure in {', '.join(where)} rather than "
+                        "silently selecting a fission-gas model.")
+                    continue
 
             applicable = applicable_bodies(quantity, self.spec)
             invalid = [name for name in where
@@ -1159,20 +1257,22 @@ Rules for this pass:
             draft.warnings.append(
                 "No run length could be verified in your description; the "
                 "one-hour default is used. Set the clock deliberately before "
-                "running a reactor study.")
+                "running this.")
             t_end = 3600.0
         if not t_end or t_end <= 0:
             t_end = 3600.0
             draft.repairs.append("The run length made no sense, so it is 1 hour.")
-        # Asked for, but not taken on trust. "Divide forty years by two
-        # hundred" is arithmetic, and arithmetic is the thing a small model is
-        # worst at - it came back with ten points one way and fourteen thousand
-        # the other. The band is what actually matters and it is computable
-        # here, so the model's answer is kept only when it lands inside it.
+        # Not asked for at all any more. "Divide forty years by two hundred" is
+        # arithmetic, and arithmetic is the thing a small model is worst at: it
+        # came back with ten points one way and fourteen thousand the other, so
+        # the one number it was contributing was the one that had to be
+        # recomputed every time. Two hundred points is a readable plot.
+        #
+        # This is a plotting rule and it carries no physics, which is why
+        # `_check_clock` exists: it is the same number for a twenty-second run
+        # and a forty-year one, and only one of those can be resolved.
         every = t_end / 200.0
-        # The step has to resolve the reporting interval, not the other way
-        # round, or half the reported points are interpolations of nothing.
-        dt = min(every, t_end / 200.0)
+        dt = every
         draft.clock = {"t_start": 0.0, "t_end": t_end, "dt": dt,
                        "output_every": every}
         samples = _number(data.get("samples"))
@@ -1201,6 +1301,17 @@ Rules for this pass:
             return
 
         holes = [hole for hole in scratch.open if not hole.answered()]
+        unresolved = []
+        for hole in holes:
+            grounded = self._goal_provider_choice(hole, draft)
+            if grounded:
+                choice, evidence = grounded
+                draft.answers.append((
+                    hole, choice,
+                    f'the requested phenomenon is explicit; from "{evidence}"'))
+            else:
+                unresolved.append(hole)
+        holes = unresolved
         if not holes:
             return
         self.log(f"It raised {len(holes)} question"
@@ -1215,6 +1326,39 @@ Rules for this pass:
                 self.log("Answering method questions %d-%d of %d."
                          % (start + 1, start + len(batch), len(holes)))
             self._answer_method_batch(description, draft, batch)
+
+    @staticmethod
+    def _goal_provider_choice(hole, draft):
+        """Resolve cross-phenomenon ambiguity only from explicit goal words."""
+        options = list(getattr(hole, "options", ()) or ())
+        if len({cap for cap, _method, _label in options}) < 2:
+            return None
+        sources = []
+        for goal in draft.goals:
+            same_place = (not goal.where or hole.where in goal.where)
+            if goal.quantity == hole.quantity and same_place:
+                source = draft.goal_notes.get(goal.id, "")
+                if source:
+                    sources.append(source)
+        if not sources:
+            return None
+        scored = {}
+        for cap_id, _method_id, _label in options:
+            cap = g4catalog.capability(cap_id)
+            score = 0
+            for source in sources:
+                lowered = source.lower().replace("-", " ")
+                for keyword in (cap.keywords if cap else []):
+                    key = keyword.lower().replace("-", " ")
+                    if re.search(r"\b" + re.escape(key) + r"\b", lowered):
+                        score += 2 if " " in key else 1
+            scored[cap_id] = max(scored.get(cap_id, 0), score)
+        best = max(scored.values(), default=0)
+        winners = [cap_id for cap_id, score in scored.items()
+                   if score == best and score > 0]
+        if len(winners) == 1:
+            return winners[0], sources[0]
+        return None
 
     def _answer_method_batch(self, description, draft, holes):
         listing = []
@@ -1393,9 +1537,12 @@ Rules for this pass:
             param = offered[name]
             numeric = param.kind in ("float", "int")
             if not quoted or (numeric and not re.search(r"\d", quote)):
-                draft.repairs.append(
-                    f"Dropped {choice}.{name}={raw_value!r}: no exact source "
-                    "quote supports it.")
+                # The ordinary case, not a correction. A model offers a value
+                # for every setting a method has, and a description states
+                # almost none of them - so listing these one per line buries
+                # the handful of real repairs under twenty that say nothing
+                # happened. Counted here and summarised once.
+                draft.unsupported_params.append(f"{choice}.{name}")
                 continue
             # A real quote containing a number is not enough. In a transient,
             # "1.2 seconds" may be the scram time while the model assigns 1.2
@@ -1518,6 +1665,15 @@ type, material, power class, or geometry.
                     continue
                 self._read_method_params(entry, choice, description, draft)
 
+        if draft.unsupported_params:
+            shown = ", ".join(draft.unsupported_params[:6])
+            more = (f", and {len(draft.unsupported_params) - 6} more"
+                    if len(draft.unsupported_params) > 6 else "")
+            draft.repairs.append(
+                f"{len(draft.unsupported_params)} method setting(s) the model "
+                f"offered are not stated anywhere in your description, so the "
+                f"catalog defaults stand: {shown}{more}.")
+
     @staticmethod
     def _method_evidence(choice, evidence, hole=None):
         """Whether a quote contains a concrete cue for the chosen capability."""
@@ -1595,7 +1751,8 @@ type, material, power class, or geometry.
                 "defaults: " + "; ".join(defaults[:6])
                 + (f"; and {len(defaults) - 6} more" if len(defaults) > 6
                    else "")
-                + ". Check these constants for this reactor before running.")
+                + ". Check these constants against your own system before "
+                  "running.")
             if draft.rigor in ("design", "safety"):
                 draft.warnings.append(message)
             else:

@@ -19,10 +19,9 @@ whatever provides that. Where exactly one method applies it is adopted silently
 and reported; where several apply the user is asked; where none applies the user
 is asked to supply the number instead.
 
-Nothing here runs a model. `resolve()` decides what *would* run and why, which is
-what the contract page reads. Compiling a run plan into g4system is the next
-layer down and does not exist yet - the contract page says so rather than
-pretending.
+Nothing here runs a model. `resolve()` decides what would run and why, which is
+what the contract page reads. `g4compile` assembles that study into a g4system
+run plan; `g4studytypes` executes it through the GUI or the Python API.
 
 Design rules for the file format, in order of how much trouble they save:
 
@@ -34,6 +33,7 @@ Design rules for the file format, in order of how much trouble they save:
     one study is many runs            `study` and `vary` sit beside the model
 """
 
+import copy
 import json
 import os
 from collections import deque
@@ -505,6 +505,8 @@ class Study:
         """
         pinned = [d for d in self.domains if d.pinned]
         self.domains = list(pinned)
+        self._engine_settings = {(e.engine, e.usage): copy.deepcopy(e.params)
+                                 for e in self.engine_uses}
         self.engine_uses = []
         self.couplings = []
         self.notes = []
@@ -528,6 +530,9 @@ class Study:
                 owner[(quantity, self._scope_of(quantity, where))] = applied.id
         for domain in pinned:
             self._claim(owner, domain)
+            method = domain.spec()
+            if method and method.engine:
+                self._adopt_engine(method, domain.cap(), domain.why)
 
         seen = set()
         queue = deque()
@@ -538,6 +543,14 @@ class Study:
                 return
             seen.add(key)
             queue.append((quantity, where, why))
+
+        for domain in pinned:
+            cap, method = domain.cap(), domain.spec()
+            if cap is not None:
+                for quantity in list(cap.requires) + list(method.requires if method else []):
+                    for where in domain.where or [GLOBAL]:
+                        push(quantity, self._scope_of(quantity, where),
+                             f"{cap.label} needs it")
 
         for goal in self.goals:
             if not goal.quantity:
@@ -581,6 +594,17 @@ class Study:
                 if chosen is None:
                     continue
                 cap, method = chosen
+            elif (quantity in {"wall_loss"}
+                  and len({cap.id for cap, _method in candidates}) > 1):
+                # A numerical ranking cannot decide which physical phenomenon
+                # the user means. `wall_loss`, for example, can come from
+                # corrosion or ablation. Both are valid models and choosing the
+                # higher-tier one can put re-entry physics in a reactor. Keep a
+                # surface the alternatives to the interview/autofill. There is
+                # no safe provisional phenomenon: an unresolved result is more
+                # honest than a fully runnable model of the wrong mechanism.
+                self._record_choice(quantity, where, why, candidates, None)
+                continue
             else:
                 cap, method = self._recommend(candidates)
 
@@ -733,14 +757,17 @@ class Study:
         return domain
 
     def _adopt_engine(self, method, cap, why):
+        outputs = list(method.provides or cap.provides)
         for use in self.engine_uses:
             if use.engine == method.engine and use.usage == method.usage:
-                for q in cap.provides:
+                for q in outputs:
                     if q not in use.produces:
                         use.produces.append(q)
                 return use
         use = EngineUse(engine=method.engine, usage=method.usage,
-                        produces=list(cap.provides),
+                        produces=outputs,
+                        params=copy.deepcopy(getattr(self, "_engine_settings", {}).get(
+                            (method.engine, method.usage), {})),
                         why=f"{cap.label} - {why}")
         self.engine_uses.append(use)
         return use
@@ -828,6 +855,8 @@ class Study:
                 "why": domain.why,
                 "cost": method.cost if method else "?",
                 "ready": bool(method and method.ready()),
+                **({"status": "backend implemented; configure engine"}
+                   if method and method.engine and method.ready() else {}),
             })
         for use in self.engine_uses:
             rows.append({

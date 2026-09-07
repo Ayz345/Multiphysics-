@@ -1,0 +1,35 @@
+{
+  "model": "decay_model.xml",
+  "fixed_geometry": true,
+  "where": [
+    "Sample"
+  ],
+  "source_rate": 1.0,
+  "regions": {
+    "Sample": {
+      "material_id": 1,
+      "nuclides": {
+        "Cs137": 1.0
+      },
+      "tallies": {}
+    }
+  },
+  "depletion": {
+    "chain": "/opt/nucdata/chain/chain_endfb80_pwr.xml",
+    "timesteps": [
+      730.5,
+      730.5,
+      730.5,
+      730.5,
+      730.5
+    ],
+    "units": "d",
+    "source_rate": 0.0
+  },
+  "runtime": "wsl",
+  "distribution": "Ubuntu-24.04",
+  "container_python": "/opt/conda/envs/omc/bin/python",
+  "executable": "/opt/conda/envs/omc/bin/openmc",
+  "cross_sections": "/opt/nucdata/hdf5/cross_sections.xml",
+  "timeout": 1800
+}
