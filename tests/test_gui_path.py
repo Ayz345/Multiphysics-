@@ -220,7 +220,9 @@ flow.study.domains.append(g4study.Domain(capability="heat", method="lumped",
 flow._build_contract(tk.Frame(root))
 
 check("the solver settings have fields at all",
-      set(flow.solver_vars) == {"rtol", "atol", "max_step", "jacobian_age", "workers"},
+      set(flow.solver_vars) == {"rtol", "atol", "max_step", "jacobian_age",
+                                "workers", "coupling_tol", "coupling_iters",
+                                "coupling_relax"},
       str(sorted(flow.solver_vars)))
 check("and start empty, because the study does not carry them",
       all(v.get() == "" for v in flow.solver_vars.values())
@@ -250,6 +252,45 @@ flow.solver_vars["jacobian_age"].set("0")
 flow._read_clock()
 check("zero survives, and is not read as blank",
       flow.study.schedule.get("jacobian_age") == 0)
+
+# Iterated engine coupling, from the tickbox to the solver the run is given.
+check("engine feedback iteration is off unless it is asked for",
+      not flow.coupling_var.get() and "coupling" not in flow.study.schedule)
+flow.coupling_var.set(True)
+flow.solver_vars["coupling_tol"].set("1e-7")
+flow.solver_vars["coupling_iters"].set("50")
+flow.solver_vars["coupling_relax"].set("0.6")
+flow._read_clock()
+check("ticking it puts the study into iterated coupling",
+      flow.study.schedule.get("coupling") == "picard",
+      repr(flow.study.schedule.get("coupling")))
+check("coupling tolerance, sweeps and damping reach the study",
+      flow.study.schedule.get("coupling_tol") == 1e-7
+      and flow.study.schedule.get("coupling_iters") == 50
+      and isinstance(flow.study.schedule.get("coupling_iters"), int)
+      and flow.study.schedule.get("coupling_relax") == 0.6,
+      repr([flow.study.schedule.get(k) for k in
+            ("coupling_tol", "coupling_iters", "coupling_relax")]))
+check("and what the tickbox set is what the solver is given",
+      g4compile._solver_from(flow.study).get("coupling") == "picard"
+      and g4compile._solver_from(flow.study).get("coupling_relax") == 0.6)
+check("closing the step on itself is off unless it is asked for",
+      not flow.step_var.get() and "coupling_time" not in flow.study.schedule)
+flow.step_var.set(True)
+flow._read_clock()
+check("and ticking it makes the macro step implicit in time",
+      flow.study.schedule.get("coupling_time") == "end"
+      and g4compile._solver_from(flow.study).get("coupling_time") == "end")
+flow.step_var.set(False)
+flow._read_clock()
+check("and unticking it leaves the study without the setting",
+      "coupling_time" not in flow.study.schedule)
+flow.coupling_var.set(False)
+flow._read_clock()
+check("unticking it takes the setting off rather than writing the default",
+      "coupling" not in flow.study.schedule)
+flow.coupling_var.set(True)
+flow._read_clock()
 
 solver_path = os.path.join(tempfile.gettempdir(), "gui_path_solver.json")
 flow.study.save(solver_path, spec)

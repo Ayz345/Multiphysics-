@@ -84,6 +84,19 @@ Verification completed on 2026-09-05:
 - All 21 scenarios passed all 147 checks in 512 seconds.
 - The real Geant4 transport check passed both generated builds and runs.
 
+Re-run on 2026-09-07, after iterated engine coupling was added:
+
+- All 23 regression groups passed, now including `implicit_coupling` (23 checks
+  against closed-form fixed points) and `example_studies` (40 checks that every
+  saved engine example opens, compiles and describes the same body its
+  connection does).
+- `check_coupled_openfoam.py` passed with a real solver inside the loop, and
+  `check_openmc_profile.py` with a real spatial distribution crossing it.
+- All 25 groups pass after the field and carried-state work, `fields` (22
+  checks) and `engine_state` (17 checks) among them.
+- The expensive native cases were not all re-run; their earlier results stand
+  as earlier results and must not be read as fresh verification here.
+
 Run from the repository root with Python and the project's dependencies:
 
 ```powershell
@@ -108,6 +121,9 @@ and are described in [Engine integrations](ENGINE_INTEGRATIONS.md):
 .venv-engines/Scripts/python.exe tests/check_openmc_criticality.py
 .venv-engines/Scripts/python.exe tests/check_openmc_depletion.py
 .venv-engines/Scripts/python.exe tests/check_openfoam_couette.py
+python tests/check_coupled_openfoam.py
+.venv-engines/Scripts/python.exe tests/check_openmc_profile.py
+.venv-engines/Scripts/python.exe tests/check_openmc_carry.py
 ```
 
 `check_openmc_api.py` deliberately stops before the transport executable;
@@ -117,6 +133,48 @@ power, and the reported flux against the uncollided flux implied by the same
 data library. `check_openmc_criticality.py` compares Godiva against its ICSBEP
 benchmark eigenvalue and measures a Doppler coefficient on an LEU pin cell;
 `check_openfoam_couette.py` compares a shear flow against its exact solution.
+
+`check_coupled_openfoam.py` closes a proportional controller around icoFoam so
+that neither engine can go first, and solves the loop by iteration. Because
+Couette flow is linear the coupled steady state is exact arithmetic: a wall
+velocity of 1.2 m/s and a mass flow of 0.006 kg/s. It converged in 23 sweeps -
+23 real solver runs inside one macro step - to 1.200000143 m/s and
+0.005999999 kg/s, errors of 1.4e-7 and 1.4e-9. This establishes that the
+coupling iteration drives an external solver repeatedly and lands where the
+arithmetic says; it validates neither OpenFOAM nor a control scheme.
+
+That run is also what found a silent zero: an engine producing a *global*
+quantity from a per-body input read that input as 0.0, because the lookup was
+keyed by the output's region and a global output has none. The loop converged,
+reported a zero residual, and settled on the wrong number. A single body now
+resolves unambiguously and several leave the name undefined so the formula
+fails by name. Regression checks are in `tests/test_implicit_coupling.py`.
+
+`check_openmc_profile.py` asks OpenMC where the power is rather than only how
+much. A 40 cm pin with vacuum at both ends, tallied through eight axial bins,
+came back as 0.838 / 1.712 / 2.322 / 2.625 / 2.632 / 2.315 / 1.727 / 0.833 W -
+peaked in the middle at 3.15 times the ends, with the two ends agreeing to
+0.6% as a symmetric pin must. Nothing in the app chose that shape; leakage
+did. The mesh spans exactly the fuel cell, so the bins partition the cell
+tally and their sum matched the body's `heat_source` to 0 W. Passing it
+through a compiled study into an engine that divides the body into five cells
+instead of eight preserved the total to 0 W and left the middle the hot end.
+That establishes that a distribution crosses the bridge, the compiler and a
+change of discretisation without gaining or losing what it describes. It does
+not validate OpenMC, this pin, or an eight-bin axial mesh as sufficient
+resolution for any particular question.
+
+`check_openmc_carry.py` checks the one thing that makes burning along a
+study's own clock trustworthy: that an inventory crossing a macro boundary
+neither gains nor loses anything. Caesium-137 decayed over ten years as five
+two-year macro steps gave step-to-step ratios agreeing with each other to
+9.3e-16 - which needs no half-life at all, since every step burned the same
+interval and so every ratio must be the same number - matching
+exp(-lambda t) for a 30.08 y half life to 3.9e-10. The five carried steps
+landed on 7.66839059e+13 Bq against 7.66839059e+13 Bq for the same ten years
+run as a single schedule: the same number to the last digit reported. This
+establishes the carry mechanism, not the decay data, which is the chain
+file's.
 
 `check_openmc_depletion.py` burns a pin cell and decays a caesium sample. Only
 the decay half has a closed form; the burnup half is checked against a balance
@@ -162,13 +220,48 @@ specified lumped recombination equation, not to a complete quantum device.
 
 ## Remaining scientific limits
 
+- An inventory can now be carried across macro steps, so a depletion may run
+  along the study's own clock rather than as one schedule inside a single
+  invocation. It is declared per connection (`carry_state`), never inferred,
+  and an engine that carries state gives up being re-askable: it is refused in
+  a coupling loop and in an implicit macro step, by name. What that buys is
+  burnup coupled to an evolving state; what it does not buy is any check on
+  the chain, the yields or the cross sections that burnup was computed with,
+  and it costs one depletion per macro step. The carried state does not
+  outlive a run.
+- A body may now carry a distribution as well as a value: a `Field` is one
+  direction through it, in cells, exchanged conservatively so that two engines
+  dividing a body differently neither gain nor lose what it describes. That is
+  one line through a body and not a mesh. It does not make the app a spatial
+  solver, does not resolve a field the producing engine did not compute, and
+  does not perform conjugate heat transfer between two CAD meshes. A field's
+  resolution is whatever the engine that made it chose, and a remap onto more
+  cells than it arrived with invents no detail.
 - Many domains are lumped or empirical. Spatial resolution, constitutive laws,
   material provenance, boundary conditions and calibration must fit the intended
   application. Live transport snapshots do not create a general reacting-flow,
   deforming-solid or continuum multiphysics solver.
-- External coupling holds exchanged values between updates. There is no implicit
-  iterative external coupling or demonstrated global order for every combination.
-  Perform exchange-step convergence studies for strongly coupled problems.
+- External coupling holds exchanged values between updates. Under the default
+  explicit coupling each engine is called once per macro step in dependency
+  order, and a feedback loop between two engines is refused rather than
+  sequenced arbitrarily. Setting the coupling to `picard` repeats the macro
+  step until the exchanged values agree to `coupling_tol`, which makes a
+  two-way loop solvable and reports the residual it converged to. Two limits
+  come with it. Only an engine that re-solves its interval from the request
+  may be iterated — one carrying state forward is refused, since repeating its
+  call would advance it rather than re-solve it — and converging the exchange
+  is not by itself a demonstrated global order in time, so exchange-step
+  convergence studies are still required for strongly coupled problems.
+  `coupling_time = "end"` addresses the second of those directly: the macro
+  step is re-solved until the engines and the state the step reaches agree,
+  which removes the one-step lag of holding an answer across the interval. It
+  is stable where holding is not — for `dT/dt = -aT`, holding gives
+  `T(1 - a·h)` and diverges once `a·h > 2`, while closing the step gives
+  `T/(1 + a·h)` at any step — but both are first order, so it buys stability
+  and self-consistency rather than an order of accuracy. A coupling tolerance
+  below an engine's own stochastic noise cannot
+  be met; a Monte Carlo transport engine in a loop will exhaust its sweeps
+  rather than converge, which is a real limit and is reported as a failure.
 - Positivity guards cover declared inventory states; they are not a proof of
   conservation or thermodynamic consistency for arbitrary user equations.
 - Monte Carlo confidence intervals and an end-to-end controlled seed protocol

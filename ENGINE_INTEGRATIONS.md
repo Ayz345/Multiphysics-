@@ -97,6 +97,294 @@ and native outputs for inspection. Executables use argument arrays without a
 shell. Nonzero exits, missing results, nonfinite numbers and incomplete requested
 outputs fail; previous run files are never reused as new results.
 
+## Ready-made studies
+
+Every verified case above also exists as a saved study, so it can be opened in
+**System model** and run rather than reached only through a check script.
+`examples/engines/make_studies.py` writes them and verifies that each one
+reopens, compiles and describes the same body its connection does:
+
+| Study | What it runs | Needs |
+|---|---|---|
+| `godiva_study.json` | Bare HEU sphere eigenvalue, against HEU-MET-FAST-001 | OpenMC + Linux runtime |
+| `pincell_study.json` | LEU pin cell eigenvalue and Doppler coefficient | OpenMC + Linux runtime |
+| `pincell_burn_study.json` | Five days of burnup at 250 W, post mode | OpenMC + depletion chain |
+| `decay_study.json` | Caesium-137 over ten years, closed form | OpenMC + depletion chain |
+| `couette_study.json` | Shear flow against its exact solution | OpenFOAM + Linux runtime |
+| `calphad_study.json` | Al-Zn melt fraction at equilibrium | pycalphad |
+| `calculix_study.json` | Elastic thermal cube | CalculiX |
+| `cantera_study.json` | Isothermal gas kinetics | Cantera |
+| `coupled_study.json` | Power against temperature as a feedback loop | nothing |
+
+`coupled_study.json` is the one that runs anywhere with nothing installed, and
+it is the shortest demonstration of iterated coupling below.
+
+Compiling a study and running it are separate questions and the app now keeps
+them apart. A study that is wired correctly but whose solver is not installed
+here reports **"The study is sound. This machine is missing what it needs to
+run"** rather than being listed among wiring mistakes — install the solver, do
+not edit the study. `tests/test_example_studies.py` asserts the wiring of every
+example on any machine and merely reports what is installed.
+
+## Engines that need each other's answers
+
+Power depends on temperature and temperature depends on power. Neither engine
+can go first, and calling one and then the other once is not a coupled answer —
+it is the first step of an iteration, stopped early and reported as a result.
+
+The default coupling is `explicit`: each engine is called once per macro step
+in dependency order, and a genuine cycle is **refused**, naming the engines in
+it. A dependency that passes through a continuous physical state is not a
+cycle, because a state's value at time *t* does not depend on its input at time
+*t*; that is why putting a real thermal mass between two engines has always
+worked.
+
+Setting the study's coupling to `picard` solves the cycle instead:
+
+```python
+study.schedule.update(coupling="picard", coupling_tol=1e-8,
+                      coupling_iters=50, coupling_relax=1.0)
+```
+
+or tick **Solve engine feedback loops by iteration** under NUMERICAL ACCURACY.
+The macro step is then repeated — Gauss-Seidel over the engines in the loop,
+each re-asked with the best values its neighbours have produced — until no
+exchanged value moves by more than `coupling_tol` relative. What it converged
+to is reported with the result:
+
+```
+Coupling converged: at worst 14 sweeps in one macro step, leaving a
+relative residual of 1.45e-13 against a tolerance of 1e-12.
+```
+
+Four things worth knowing before using it.
+
+**It costs what it says.** Every engine in the loop runs once per sweep. A
+transport run that takes four minutes and needs six sweeps takes twenty-four.
+Engines outside the loop are still called once, and an engine that merely reads
+a loop's answer is not dragged into the iteration.
+
+**Only an engine that can be asked twice may be iterated.** Repeating a call
+is only a re-solve for a bridge that rebuilds its case from the request — which
+every native bridge does, since each invocation copies the reference case into
+a fresh directory and starts from time zero. An engine that carries state
+forward would treat the sweeps as successive steps and answer, plausibly, for
+the wrong span of time. Those are refused before the run starts, by name. A
+`command` engine declares `"repeatable": true` in its connection to opt in; the
+default is no.
+
+**Relaxation changes how it gets there, never where it arrives.** A loop that
+oscillates apart under `coupling_relax = 1.0` will often converge at 0.35, to
+the same fixed point. Above 1.0 over-relaxes a loop that converges too slowly.
+
+**A loop that will not converge stops the run.** It does not report the last
+guess. The message names the value still moving, by how much, and against what
+tolerance. One case deserves singling out: a Monte Carlo engine's answer varies
+by its own statistical uncertainty between identical calls, so a coupling
+tolerance tighter than that noise can never be met and the loop will exhaust
+its sweeps. That is a real limit of coupling to a stochastic solver, not a bug
+— raise the tolerance above the noise, or the particle count above the
+tolerance.
+
+`tests/test_implicit_coupling.py` checks this against closed-form fixed points
+rather than against another run of the same code, including the case that says
+why it matters: a neutronics/thermal loop whose converged power is 90.909 W
+where a single explicit pass gives 100 W.
+
+### Closing the step on itself
+
+Two engines agreeing with each other is one thing; agreeing with the state the
+step actually reaches is another. By default an engine is asked at the *start*
+of a macro step and its answer is held across it, so over the step everything
+it was told has moved on and its answer describes where the step began. That
+is a lag of one step, and it does not announce itself: the curve is smooth,
+the residuals are small, and it is simply late.
+
+`coupling_time = "end"` — the second tickbox, **Close each step on itself** —
+re-solves the step instead. The engines are asked about the state the step is
+currently believed to reach, the step is re-integrated from its own beginning,
+and that repeats until the two agree.
+
+The difference is stability, not just digits. For `dT/dt = -a·T` driven by an
+engine, holding the answer across a step of length *h* gives `T ← T(1 - a·h)`,
+which flies apart once `a·h > 2`. Closing the step gives `T ← T/(1 + a·h)`,
+stable at any step. At `a·h = 5` the first reaches 256 after four steps while
+the second decays properly; both are first order, and only one of them is
+usable there. The regression checks that error halving as the step halves.
+
+It applies to every engine, not only the ones in a loop, so **every** engine
+must be `repeatable()` — and it multiplies their cost by the sweep count.
+Relaxation applies to the state guess here, which is what makes an undamped
+stiff loop settle. Reach for it when a coupled run oscillates at a step size
+that ought to be fine; reach for a shorter `dt` first if you simply want
+accuracy, since that is the setting this one is really about.
+
+## A body that is not one number
+
+Everything two engines exchanged used to be a single value per body. A body
+with one temperature has no hot spot, and averaging one away is not a
+modelling choice anybody made deliberately.
+
+A **field** is one direction through one body, in the body's own normalised
+coordinate from 0 to 1, divided into cells that need not be equal. It is
+deliberately not a mesh: one line through a body, not an unstructured grid,
+and conjugate heat transfer between two CAD meshes remains out of reach.
+
+It rides alongside the scalar rather than replacing it. The body's port keeps
+carrying one number, so an engine that knows nothing about fields loses
+nothing — it simply gets the same answer at lower resolution.
+
+```json
+{"protocol": "g4exchange/1",
+ "fields": {"heat_source": {"Fuel": {
+     "edges": [0, 0.25, 0.5, 0.75, 1.0],
+     "values": [0.84, 2.32, 2.32, 0.83],
+     "kind": "total"}}}}
+```
+
+`kind` has no default, because the app's own quantities disagree about it:
+`heat_source` is a total in watts, `temperature` is a temperature. Guessing
+would produce a plausible number.
+
+| kind | each value is | the body's scalar is | a remap preserves |
+|---|---|---|---|
+| `total` | the amount in that cell | their sum | the sum |
+| `local` | the value there | the length-weighted mean | the mean |
+
+**Transfer is conservative.** Two engines that divide a body differently
+exchange a shape without either gaining or losing what it describes: the
+remap is overlap-weighted, so a total stays that total and a mean stays that
+mean, exactly. What a coarser set of cells costs is detail, never substance.
+
+**A field and its scalar must agree.** If an engine sends both and they differ
+by more than 1e-6 relative, that is refused rather than reconciled — it is
+almost always a unit mistake, watts against watts per cubic metre, and both
+numbers look reasonable.
+
+**A field crosses the same wires the numbers cross.** It arrives from exactly
+the block its scalar arrived from, never another. A wire that scales is fine;
+a wire with an offset passes the number only, because adding a constant to
+every cell of a total invents that constant once per cell.
+
+### Asking OpenMC for one
+
+Name a mesh-filtered tally under `profiles` in the region, beside the ordinary
+`tallies`, and its bins in order become the body's cells:
+
+```json
+"regions": {"Fuel": {
+    "tallies":  {"neutron_flux": 1, "heat_source": 2, "power_density": 2},
+    "profiles": {"heat_source": 3, "neutron_flux": 4}}}
+```
+
+`examples/engines/make_axial_case.py` writes such a case: 40 cm of fuel with
+vacuum at both ends, so neutrons leak away and the power sags towards each
+end. `tests/check_openmc_profile.py` runs it. The mesh spans exactly the fuel
+cell, so every scoring event lands in exactly one bin and the bins must sum to
+the cell tally — an equality, not an approximation, and the thing that catches
+a per-bin normalisation applied the wrong way round.
+
+```
+PASS: the eight cells sum to 15.0031864 W, which is the body's heat_source to 0 W
+      axial power, bottom to top, in W:
+      0.8377  1.712  2.322  2.625  2.632  2.315  1.727  0.8328
+PASS: the middle carries 3.15 times the ends
+PASS: the two ends agree to 0.6%, as a symmetric pin must
+PASS: OpenMC's 8 cells reached a five-cell engine as temperature;
+      574.9  588.3  593.6  588.3  574.9 K
+PASS: re-celling eight into five preserved the total to 0 W
+```
+
+Nothing chose that shape: leakage did.
+
+### Writing one from a formula
+
+An `AnalyticAdapter` declares `shapes` beside `formulas` — an expression in
+`x`, the position along the body, plus a cell count:
+
+```python
+params={"cells": 4, "shapes": {"heat_source": ["1 + 3 * x", "total"]}}
+```
+
+Inside a shape, a needed quantity means its value *here* rather than for the
+whole body, which is what makes a cell-wise coupling ordinary to write:
+`["300 + 20 * heat_source", "local"]` is this cell's temperature from this
+cell's heat. When the producer sent no shape, the body's one number stands in
+for every cell, which is exactly the lumped answer.
+
+Declaring both a `formula` and a `shape` for one quantity is refused. A shape
+already says how much there is, so a second formula for the same quantity can
+only agree by accident.
+
+## An engine that continues from where it left off
+
+Every bridge here rebuilds from its request: a fresh directory, the reference
+case copied in, the solve started from time zero. That is what makes
+*previous run files are never reused as new results* enforceable, and it is
+what lets an implicit coupling re-ask the same engine as often as it needs.
+
+A depletion cannot work that way. An inventory *is* the answer to everything
+that came before it, so burning along a study's own clock means one call
+handing the next its composition.
+
+`carry_state: true` on the connection allows exactly that, and the trade is
+explicit:
+
+| | |
+|---|---|
+| it is declared | never inferred. An engine returning state without saying so is an error, not a convenience |
+| it stops being repeatable | it cannot be asked twice for one interval, so it is refused **by name** in a coupling loop and in an implicit macro step |
+| it cannot go quiet | a carrying engine that answers without state would silently restart next call, so that is refused too |
+| it does not outlive the run | the carried state is emptied at every configure. A second run inheriting the first one's inventory would be wrong in the worst way available — reproducible until somebody ran the study twice |
+
+What travels is a small JSON object on the exchange protocol: the request
+carries `state` (what the last call left), the response may return `state`
+(what this one leaves). Every number in it is checked finite, like everything
+else that crosses.
+
+### Depletion along the study's clock
+
+With `carry_state`, `depletion` may run in **per_step** mode and burns the
+macro step it is given. The connection must then *not* declare its own
+`timesteps` — two schedules would be two different answers about how long the
+step lasted:
+
+```json
+{"carry_state": true,
+ "depletion": {"chain": "/opt/nucdata/chain/chain_endfb80_pwr.xml",
+               "source_rate": 0.0}}
+```
+
+What is carried is the burned composition as **absolute atom densities** per
+nuclide, read off the depletion step itself rather than from a `materials.xml`
+in a directory the worker has already left. Densities rather than fractions,
+because transmutation changes how many atoms there are as well as which: a
+fraction plus a mass density cannot express the answer without also being told
+the new density.
+
+`tests/check_openmc_carry.py` decays caesium-137 over ten years as five
+two-year macro steps and checks the one property that matters:
+
+```
+PASS: 5 carried steps ran; activity in Bq after each:
+      9.22073e+13  8.80542e+13  8.40882e+13  8.03007e+13  7.66839e+13
+      step-to-step ratios: 0.954958959  0.954958959  0.954958959  0.954958959
+PASS: every carried step advanced the same interval; the ratios agree to 9.3e-16
+PASS: one ten-year schedule gives 7.66839059e+13 Bq; five carried
+      two-year steps give 7.66839059e+13 Bq — they agree to 0 relative
+PASS: exp(-lambda t) over ten years predicts 7.6683906e+13 Bq; error 1.55e-09
+```
+
+The identical ratios need no half-life at all: every step burned the same two
+years, so every ratio must be the same number. A step that restarted, doubled
+or dropped an interval shows up there as one ratio out of line with the rest.
+
+A burnup run coupled to an evolving thermal state is now something these
+bridges can do. What it is *not* is cheap — one depletion per macro step — and
+it is not validated physics: the decay constant is the chain file's, and this
+checks only that the inventory crosses the boundary without gaining or losing
+anything.
+
 ## Cantera chemistry and thermal evolution
 
 Select **Chemistry → Cantera closed gas reactor at every solver stage** and set
@@ -631,10 +919,13 @@ Subsequent geometry or composition changes are rejected. CalculiX/OpenFOAM also
 reject density/mass drift; OpenMC updates density. The initial spatial mapping
 and unit conventions still need inspection by the case author.
 
-External feedback is explicit at the existing exchange cadence. Direct cyclic
-external dependencies remain rejected; no implicit external convergence loop
-has been added. No OpenMC, CFD or FEM result is experimentally validated merely
-by passing these software contracts.
+External feedback is explicit at the existing exchange cadence by default, and
+a direct cyclic external dependency is rejected under that setting. Setting the
+study's coupling to `picard` solves the cycle instead, by repeating the macro
+step until the exchanged values stop moving — see
+[Engines that need each other's answers](#engines-that-need-each-others-answers)
+below. No OpenMC, CFD or FEM result is experimentally validated merely by
+passing these software contracts.
 
 Validation commands:
 
@@ -653,9 +944,16 @@ needs:
 .venv-engines/Scripts/python.exe tests/check_openmc_api.py
 .venv-engines/Scripts/python.exe tests/check_openmc_transport.py
 .venv-engines/Scripts/python.exe tests/check_openmc_criticality.py
+.venv-engines/Scripts/python.exe tests/check_openmc_depletion.py
+.venv-engines/Scripts/python.exe tests/check_openfoam_couette.py
+python tests/check_coupled_openfoam.py
 ```
 
-The last one is slow - three eigenvalue calculations, several minutes each.
+`check_openmc_criticality.py` is slow - three eigenvalue calculations, several
+minutes each. `check_coupled_openfoam.py` runs a controller in a closed loop
+around icoFoam and takes a couple of minutes, because every coupling sweep is
+another solver run; it needs no Python package of its own, only the runtime
+that `couette.json` names.
 
 The native contract tests use labelled synthetic OpenMC/CalculiX/OpenFOAM outputs
 to exercise parsers, units and failure behaviour. Real Cantera, CalculiX and

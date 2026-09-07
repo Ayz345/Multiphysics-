@@ -1,0 +1,343 @@
+"""Write a saved study for every verified engine case.
+
+Each `tests/check_*.py` drives an adapter directly, which proves the bridge
+works but says nothing about whether a person can open the same case in the
+app and press Run. This writes the studies that close that gap: one saved
+`*_study.json` per verified case, each carrying its own geometry, its goal, its
+engine use and the path to its solver connection.
+
+    python examples/engines/make_studies.py
+
+Needs no solver. Writing a study and compiling it is wiring, not physics: the
+check at the end asserts that every study reopens and compiles, and reports
+separately whether the machine could actually run it. Those are different
+questions and the output keeps them apart.
+
+To use one: launch the app (`launch_with_engines.ps1`), open the study in
+**System model**, double-click the engine on the method review to confirm the
+**Solver connection JSON**, press **Check**, then run.
+
+The connections say `fixed_geometry`, so each solver uses the reference model
+named in its connection rather than a translation of the geometry below. The
+bodies here exist so the study has a region to hang the goal on, and their
+dimensions match the reference model so the two do not contradict each other.
+"""
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1].parent
+sys.path.insert(0, str(ROOT))
+
+import g4compile                                          # noqa: E402
+import g4gen                                              # noqa: E402
+import g4molecule                                         # noqa: E402
+import g4regions                                          # noqa: E402
+import g4study                                            # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+
+
+def spec_for(name, shape, params, mixture, temperature, unit="cm"):
+    """A one-body model, named the way the connection's `where` names it."""
+    config = g4gen.default_config()
+    config["volumes"] = [{
+        "name": name, "shape": shape, "mother": "World", "unit": unit,
+        "params": params, "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": unit,
+        "material": "G4_WATER", "sensitive": True}]
+    spec = g4regions.SystemSpec.from_config(config)
+    spec.regions[name].mixture = mixture
+    spec.regions[name].temperature = temperature
+    return spec
+
+
+def uranium_metal():
+    """Godiva's HEU alloy, as a density and an element."""
+    return g4molecule.Mixture([(g4molecule.lookup("U"), 1)], density=18.74)
+
+
+def uranium_dioxide():
+    return g4molecule.Mixture([(g4molecule.lookup("UO2"), 1)], density=10.4)
+
+
+def caesium():
+    return g4molecule.Mixture([(g4molecule.lookup("Cs"), 1)], density=1.93)
+
+
+def water():
+    return g4molecule.material("Light water").mixture()
+
+
+# ---------------------------------------------------------------------------
+# The studies
+#
+# Each returns (filename, Study, spec). `why` is the sentence the app shows
+# against the engine on the method review, so it is written for a reader who
+# has just opened the study and wants to know what it is about to do.
+# ---------------------------------------------------------------------------
+
+def godiva():
+    """A bare HEU sphere, run once for its eigenvalue.
+
+    Criticality is a property of the configuration, not of the clock, so this
+    is a precompute: one eigenvalue run before the integration starts. The
+    answer is comparable against HEU-MET-FAST-001, which is the point of it.
+    """
+    spec = spec_for("Core", "sphere", {"rmax": 8.7407}, uranium_metal(), 293.15)
+    study = g4study.Study("Godiva criticality benchmark (OpenMC)")
+    study.goals = [g4study.Goal(quantity="k_eff", where=["Core"])]
+    study.engine_uses = [g4study.EngineUse(
+        "openmc", usage="precompute", produces=["k_eff", "neutron_flux"],
+        params={"config": "examples/engines/godiva.json",
+                "workdir": "tests/openmc_wsl"},
+        why="One eigenvalue run on the ICSBEP HEU-MET-FAST-001 sphere. Its "
+            "benchmark value is 1.0000 +/- 0.0010, which is a number nobody "
+            "in this project chose.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "godiva_study.json", study, spec
+
+
+def pincell():
+    """An LEU pin cell, run for its eigenvalue and its Doppler coefficient.
+
+    The connection asks for `alpha_fuel`, which costs a second eigenvalue run
+    at a raised fuel temperature. A coefficient is not a quantity: it does not
+    appear in `produces` and never joins the state vector. It arrives on the
+    model, where point kinetics reads it at the solver's own resolution.
+    """
+    spec = spec_for("Fuel", "tube", {"rmax": 0.41, "half_z": 0.63},
+                    uranium_dioxide(), 900.0)
+    study = g4study.Study("LEU pin cell eigenvalue and Doppler coefficient (OpenMC)")
+    study.goals = [g4study.Goal(quantity="k_eff", where=["Fuel"])]
+    study.engine_uses = [g4study.EngineUse(
+        "openmc", usage="precompute", produces=["k_eff", "neutron_flux"],
+        params={"config": "examples/engines/pincell.json",
+                "workdir": "tests/openmc_wsl"},
+        why="Two eigenvalue runs 606 K apart. The first is the eigenvalue, "
+            "the pair is the fuel temperature coefficient that point kinetics "
+            "integrates.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "pincell_study.json", study, spec
+
+
+def pincell_burn():
+    """Five days of burnup on the same pin cell.
+
+    A depletion runs a whole schedule inside one invocation and reports where
+    it ended, so it is a post answer. It is not an inventory the app carries
+    forward: see the limits in SCIENTIFIC_VALIDATION.md before reading the
+    numbers as a coupled burnup.
+    """
+    spec = spec_for("Fuel", "tube", {"rmax": 0.41, "half_z": 0.63},
+                    uranium_dioxide(), 900.0)
+    study = g4study.Study("Pin cell depletion, five days at 250 W (OpenMC)")
+    study.goals = [g4study.Goal(quantity="activity", where=["Fuel"])]
+    study.engine_uses = [g4study.EngineUse(
+        "openmc", usage="post", produces=["activity", "decay_heat", "k_eff"],
+        params={"config": "examples/engines/pincell_burn.json",
+                "workdir": "tests/openmc_wsl"},
+        why="Five one-day steps at 250 W in 0.665 cm3 of fuel, tracking the "
+            "nuclides the connection lists. The schedule is the connection's, "
+            "not the study clock's.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "pincell_burn_study.json", study, spec
+
+
+def decay():
+    """Ten years of caesium-137, which has a closed form to check against."""
+    spec = spec_for("Sample", "box", {"half_x": 1, "half_y": 1, "half_z": 1},
+                    caesium(), 293.15)
+    study = g4study.Study("Caesium-137 decay over ten years (OpenMC)")
+    study.goals = [g4study.Goal(quantity="activity", where=["Sample"])]
+    study.engine_uses = [g4study.EngineUse(
+        "openmc", usage="post", produces=["activity", "decay_heat"],
+        params={"config": "examples/engines/decay.json",
+                "workdir": "tests/openmc_wsl"},
+        why="Pure decay at zero source rate, so the answer is exp(-lambda t) "
+            "and can be checked against it rather than against another code.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "decay_study.json", study, spec
+
+
+def couette():
+    """Planar Couette flow, whose steady mean velocity is exactly U/2.
+
+    The connection needs `control_signal`, so the study answers it. An engine
+    input nothing supplies is a compile failure, not a zero.
+    """
+    spec = spec_for("Body", "box", {"half_x": 0.5, "half_y": 0.5, "half_z": 0.5},
+                    water(), 300.0, unit="m")
+    study = g4study.Study("Couette flow against its exact solution (OpenFOAM)")
+    study.goals = [g4study.Goal(quantity="mass_flow", where=["Body"])]
+    study.open = [g4study.Open(quantity="control_signal", where="*", answer=1.0)]
+    study.engine_uses = [g4study.EngineUse(
+        "cfd", usage="per_step", produces=["mass_flow"],
+        params={"config": "examples/engines/couette.json",
+                "workdir": "tests/openfoam_validation"},
+        why="icoFoam on a moving-lid channel. The steady mean x-velocity is "
+            "U/2 exactly, so the reported mass flow has an analytical target.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "couette_study.json", study, spec
+
+
+def coupled():
+    """Two engines that each need the other's answer, solved by iteration.
+
+    Power falls as the fuel heats and the fuel heats in proportion to the
+    power, so neither engine can go first. Before iterated coupling existed
+    this study was refused outright; explicit coupling still refuses it, which
+    is why the schedule turns iteration on.
+
+    Both sides are correlations rather than solvers, deliberately: this is the
+    one coupled example that runs in milliseconds on any machine with nothing
+    installed, and its steady state can be worked out by hand:
+
+        P = P0 (1 + a (T_in - T0)) / (1 - P0 a R) = 90.909... W
+        T = T_in + R P                            = 345.454... K
+
+    A single pass - one engine, then the other, which is what explicit
+    coupling would do if it did not refuse - gives 100 W and 350 K instead.
+    The physics here is arithmetic; what is being demonstrated is that the
+    loop is solved rather than sequenced.
+    """
+    spec = spec_for("Fuel", "tube", {"rmax": 0.41, "half_z": 0.63},
+                    uranium_dioxide(), 300.0)
+    study = g4study.Study("Power against temperature, solved as a loop")
+    study.goals = [g4study.Goal(quantity="heat_source", where=["Fuel"])]
+    study.engine_uses = [
+        g4study.EngineUse(
+            "openmc", usage="per_step", produces=["heat_source"],
+            params={"needs": ["temperature"],
+                    "formulas": {"heat_source":
+                                 "100.0 * (1 + -0.002 * (temperature - 300.0))"}},
+            why="Power against fuel temperature, standing in for a transport "
+                "run with a negative temperature coefficient."),
+        g4study.EngineUse(
+            "cfd", usage="per_step", produces=["temperature"],
+            params={"needs": ["heat_source"],
+                    "formulas": {"temperature": "300.0 + 0.5 * heat_source"}},
+            why="Fuel temperature against power, standing in for a coolant "
+                "solve with a fixed thermal resistance."),
+    ]
+    study.schedule.update(t_end=1, dt=1, coupling="picard",
+                          coupling_tol=1e-12, coupling_iters=200)
+    return "coupled_study.json", study, spec
+
+
+def gradient():
+    """A body with a hot end, exchanged between engines that disagree on cells.
+
+    The power is four times higher at one end than the other, and the thermal
+    engine divides the body into five cells where the source engine used eight.
+    A scalar exchange would have reported the body's average temperature
+    correctly and lost the hot spot entirely, which is the thing a coupled
+    model is usually built to find.
+
+    Runs anywhere with nothing installed. `tests/check_openmc_profile.py` is
+    the same shape with a real Monte Carlo transport run in place of the
+    formula.
+    """
+    spec = spec_for("Fuel", "tube", {"rmax": 0.41, "half_z": 20.0},
+                    uranium_dioxide(), 900.0)
+    study = g4study.Study("An axial power shape, and the hot spot it makes")
+    study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+    study.engine_uses = [
+        g4study.EngineUse(
+            "openmc", usage="per_step", produces=["heat_source"],
+            params={"needs": [], "cells": 8,
+                    "shapes": {"heat_source": ["1 + 3 * x", "total"]}},
+            why="A power that rises along the pin, standing in for a transport "
+                "run. Eight cells, and the cells are watts, so they sum to the "
+                "body's heat_source."),
+        g4study.EngineUse(
+            "cfd", usage="per_step", produces=["temperature"],
+            params={"needs": ["heat_source"], "cells": 5,
+                    "shapes": {"temperature": ["560 + 8 * heat_source", "local"]}},
+            why="A coolant correlation on its own five cells. The power is "
+                "re-celled onto them conservatively, so nothing is gained or "
+                "lost on the way across."),
+    ]
+    study.schedule.update(t_end=1, dt=1)
+    return "gradient_study.json", study, spec
+
+
+BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient)
+
+
+def volume_disagreement(study, region, volume_m3):
+    """Whether the body and its connection describe the same lump of matter.
+
+    A depletion normalises power over a volume it is told explicitly, because
+    the app's body is not always the depleted zone. That freedom is also a way
+    to be quietly wrong by a factor: if the two are meant to be the same
+    volume, they had better agree.
+    """
+    for use in study.engine_uses:
+        config = (use.params or {}).get("config")
+        if not config:
+            continue
+        path = ROOT / config
+        if not path.exists():
+            return f"connection {config} is missing"
+        declared = json.loads(path.read_text(encoding="utf-8"))
+        stated = (declared.get("depletion") or {}).get("volume_cm3")
+        if stated is None or region.name not in (declared.get("where") or []):
+            continue
+        ours = volume_m3 * 1e6
+        if abs(ours - stated) / stated > 1e-3:
+            return (f"{region.name} is {ours:.6g} cm3 but {Path(config).name} "
+                    f"deplete over {stated:.6g} cm3")
+    return ""
+
+
+def main():
+    written = []
+    for builder in BUILDERS:
+        filename, study, spec = builder()
+        path = HERE / filename
+        study.save(path, spec)
+        written.append(path)
+
+    print(f"{len(written)} studies written to {HERE}\n")
+    failed = []
+    for path in written:
+        opened = g4study.Study.load(path)
+        plan = g4compile.compile_study(opened, opened.spec())
+        if not plan.ready():
+            failed.append((path.name, plan.problems))
+            print(f"  FAIL  {path.name}: {'; '.join(plan.problems)}")
+            continue
+        # Compiling is wiring. Whether this machine can run it is a separate
+        # question, and the answer belongs beside the study rather than
+        # hidden inside it.
+        # A shape parameter the geometry does not recognise survives
+        # compilation - nothing has asked the body how big it is yet. Ask, so
+        # a misnamed radius fails here rather than inside a solver run.
+        spec = opened.spec()
+        for name, region in spec.regions.items():
+            volume, mass = region.volume_m3(), region.mass_kg()
+            if not volume > 0 or not mass > 0:
+                failed.append((path.name, [f"{name} has volume {volume} m3"]))
+                print(f"  FAIL  {path.name}: {name} has no usable size")
+                continue
+            disagreement = volume_disagreement(opened, region, volume)
+            if disagreement:
+                failed.append((path.name, [disagreement]))
+                print(f"  FAIL  {path.name}: {disagreement}")
+
+        blocked = []
+        for block in plan.engines.values():
+            usable, why = block.adapter.available()
+            if not usable:
+                blocked.append(why)
+        state = "compiles; runnable here" if not blocked else \
+                "compiles; not runnable here: " + "; ".join(blocked)
+        print(f"  ok    {path.name:26} {state}")
+
+    if failed:
+        raise SystemExit(f"\n{len(failed)} study did not compile")
+    print("\nEvery study opens and compiles the way the app opens it.")
+
+
+if __name__ == "__main__":
+    main()

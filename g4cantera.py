@@ -1,6 +1,6 @@
 """Cantera homogeneous gas kinetics evaluated at every ODE stage."""
 from g4domain import Domain, ChemistryKinetics, DOMAINS
-from g4system import SystemError
+from g4system import SystemError, Unavailable
 
 
 class CanteraKinetics(Domain):
@@ -14,7 +14,7 @@ class CanteraKinetics(Domain):
         try:
             import cantera as ct
         except ImportError as error:
-            raise SystemError("chemistry.cantera needs Cantera in the app Python environment") from error
+            raise Unavailable("chemistry.cantera needs Cantera in the app Python environment") from error
         self._gases = {}
         self._rates = {}
         self._thermal = {}

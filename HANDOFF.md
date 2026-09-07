@@ -227,6 +227,61 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    `tests/test_autofill.py` scripts a model that tries anyway and compares the
    spec before and after.
 
+17. **An engine may only be iterated if it can be asked twice.** Solving a
+   feedback loop between engines means calling each one several times for the
+   same interval, which is a re-solve for a bridge that rebuilds its case from
+   the request and a *second step* for one that carries state forward. The
+   second kind would answer plausibly for the wrong span of time, and nothing
+   about the number would look wrong. So `Block.repeatable()` is asked before
+   the run and a loop containing a block that says no is refused by name —
+   the same shape as invariant 5, and for the same reason. Native bridges
+   answer yes because each invocation copies the reference case into a fresh
+   directory and starts at time zero; a `command` engine answers with whatever
+   its connection declares, defaulting to no. Depletion is the case that keeps
+   this honest: it burns a schedule and reports where it ended, which is why
+   the compiler already restricts it to post mode.
+
+18. **A converged coupling reports its residual.** A coupled answer without one
+   is an assertion. `Result.coupling` records the sweeps and the residual left
+   at every boundary, and a loop that runs out of sweeps raises rather than
+   returning the last guess — the number a diverging iteration is sitting on
+   looks exactly like a converged one. A tolerance below an engine's own
+   stochastic noise is unreachable by construction, so a Monte Carlo engine in
+   a loop fails on sweeps rather than converging, and that is the correct
+   behaviour rather than something to paper over.
+
+19. **A field says whether it is a total or a local value, and is never
+   guessed.** The app's own quantities disagree: `heat_source` is a total in
+   watts, `temperature` is a temperature. So `Field.kind` has no default, a
+   field that does not say is refused, and the two are remapped differently —
+   a total is spread over the source cell it came from, a local value is
+   averaged over the target cell it lands in. Both preserve what the field
+   describes exactly, which is the only reason handing one to an engine that
+   divides the body differently is safe. A field and its scalar that disagree
+   by more than 1e-6 are refused rather than reconciled: that is almost always
+   watts against watts per cubic metre, and both numbers look reasonable.
+   `tests/test_fields.py` holds the arithmetic; `check_openmc_profile.py`
+   proves it against a real transport run, where eight mesh bins sum to the
+   cell tally exactly.
+
+20. **An engine that carries state declares it, and gives up being repeatable
+   to get it.** Every bridge rebuilds from its request, which is what makes
+   "previous run files are never reused as new results" enforceable and what
+   lets an implicit coupling re-ask it. A depletion cannot: an inventory is
+   the answer to everything before it. So `carry_state` on the connection is
+   the one deliberate exception, `Adapter.carries_state()` is asked rather
+   than guessed, and `repeatable()` derives from it - which is what makes
+   invariant 17 refuse such an engine in a loop or an implicit step by name,
+   with no extra code anywhere. Two silences are errors rather than
+   conveniences: an engine that carries state and answers without any would
+   restart from the beginning next call, and one that returns state without
+   declaring it would have that state computed and thrown away. The carry is
+   emptied at every `configure`, which is once per run - a second run
+   inheriting the first one's inventory is the worst kind of wrong, correct
+   until somebody runs the study twice. `tests/test_engine_state.py` scripts
+   both silences and the second run; `check_openmc_carry.py` shows five
+   carried two-year steps landing bit-identically on one ten-year schedule.
+
 ---
 
 ## Where it stands
@@ -401,6 +456,16 @@ through to what it does to something alive had no vocabulary at all.
    `vary` targets only exist after the resolve, so the draft notes it and the
    review step still asks. `Have` entries point at a file on disk, which is not
    something to guess at.
+11. **What is exchanged is still one line through a body.** `coupling="picard"`
+   solves a feedback loop between engines, `coupling_time="end"` closes the
+   macro step on itself, a `Field` carries a distribution alongside the
+   scalar, and `carry_state` lets an inventory cross a macro boundary
+   (invariants 17 to 20). What remains is the shape of a field itself: one
+   direction through a body, in cells, not an unstructured mesh. Conjugate
+   heat transfer between two CAD meshes, a stress field driven by a
+   temperature field, a flux shape mapped onto a differently-meshed depletion
+   zone - all of those need mesh-to-mesh transfer that does not exist here.
+   That and `few_group` above are the largest remaining gaps.
 
 ---
 

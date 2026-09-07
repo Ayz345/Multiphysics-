@@ -74,7 +74,7 @@ import subprocess
 import tempfile
 
 import g4blocks
-from g4system import (Block, Param, Port, SystemError,
+from g4system import (Block, Param, Port, SystemError, Unavailable,
                       lu_decompose, lu_solve)
 
 MODULE_VERSION = 4
@@ -92,11 +92,21 @@ class Request:
     """Everything an engine is told about the system before being asked."""
 
     def __init__(self, wants, regions, geometry=None, inputs=None,
-                 t0=0.0, t1=0.0, usage="per_step", params=None):
+                 t0=0.0, t1=0.0, usage="per_step", params=None, fields=None,
+                 state=None):
         self.wants = list(wants)        # [(quantity, region or None)]
         self.regions = list(regions)    # [RegionSnapshot]
         self.geometry = geometry or {}  # the volume list, moved to t0
         self.inputs = inputs or {}      # {quantity: {region: value}}
+        # {quantity: {region: Field}} - the shape behind an input, when
+        # whoever produced it had one. Always optional: the scalar in `inputs`
+        # is the same answer reduced, so an engine that does not read fields
+        # is not missing information, only resolution.
+        self.fields = fields or {}
+        # What this engine left behind at the end of its last call, when it is
+        # one of the few that is allowed to leave anything. Empty otherwise,
+        # and empty on the first call of every run.
+        self.state = dict(state or {})
         self.t0 = float(t0)
         self.t1 = float(t1)
         self.usage = usage
@@ -117,6 +127,10 @@ class Request:
             "regions": [r.to_dict() for r in self.regions],
             "geometry": self.geometry,
             "inputs": self.inputs,
+            "fields": {quantity: {region: field.to_dict()
+                                  for region, field in per_region.items()}
+                       for quantity, per_region in self.fields.items()},
+            "state": self.state,
             "params": self.params,
         }
 
@@ -170,6 +184,133 @@ class RegionSnapshot:
                    composition, elements, material, phase)
 
 
+class Field:
+    """
+    One quantity's distribution through one body, as cells along a line.
+
+    This is deliberately not a mesh. It is a single direction through a body,
+    in the body's own normalised coordinate from 0 to 1, divided into cells
+    that need not be equal. That is enough for the things a lumped body cannot
+    say - a hot face, an axial power shape, a burnup gradient down a pin - and
+    it is honestly less than conjugate heat transfer between two CAD meshes,
+    which this is not and does not pretend to be.
+
+    `kind` is the part that cannot be guessed, because the app's own quantities
+    disagree about it: `heat_source` is a total in watts while `temperature` is
+    a temperature. So a field says which it is, and there is no default:
+
+        "total"   each value is the amount in that cell. The body's scalar is
+                  their sum, and a remap moves amounts between cells without
+                  creating or destroying any.
+        "local"   each value is the value there. The body's scalar is the
+                  length-weighted mean, and a remap preserves that mean.
+
+    Getting this wrong is exactly the kind of error that produces a plausible
+    number, so a field that does not say is refused rather than assumed.
+    """
+
+    KINDS = ("total", "local")
+
+    def __init__(self, edges, values, kind):
+        self.edges = [float(e) for e in edges]
+        self.values = [float(v) for v in values]
+        self.kind = str(kind)
+
+    def problems(self, label=""):
+        """Everything wrong with this field, named. Empty means usable."""
+        where = f"{label}: " if label else ""
+        if self.kind not in self.KINDS:
+            return [f"{where}a field must say whether it is 'total' or "
+                    f"'local', not {self.kind!r}"]
+        if len(self.edges) < 2:
+            return [f"{where}a field needs at least two cell edges"]
+        if len(self.values) != len(self.edges) - 1:
+            return [f"{where}{len(self.values)} values do not fit "
+                    f"{len(self.edges)} edges"]
+        numbers = self.edges + self.values
+        if any(isinstance(x, bool) or not math.isfinite(x) for x in numbers):
+            return [f"{where}a field's edges and values must all be finite"]
+        if any(b <= a for a, b in zip(self.edges, self.edges[1:])):
+            return [f"{where}cell edges must increase: {self.edges}"]
+        if abs(self.edges[0]) > 1e-12 or abs(self.edges[-1] - 1.0) > 1e-12:
+            return [f"{where}cell edges run across the body from 0 to 1, "
+                    f"not from {self.edges[0]:g} to {self.edges[-1]:g}"]
+        return []
+
+    def widths(self):
+        return [b - a for a, b in zip(self.edges, self.edges[1:])]
+
+    def reduce(self):
+        """The single number this field stands behind.
+
+        A body's scalar port keeps carrying this whether or not anything reads
+        the shape, so an engine that knows nothing about fields is handed the
+        same answer it always was.
+        """
+        if self.kind == "total":
+            return math.fsum(self.values)
+        return math.fsum(v * w for v, w in zip(self.values, self.widths()))
+
+    def remap(self, edges):
+        """This field on someone else's cells.
+
+        Overlap-weighted, so the reduction above is preserved exactly: a total
+        stays the same total, a mean stays the same mean. Two engines that
+        divide a body differently can then exchange a shape without either of
+        them quietly gaining or losing what it describes.
+        """
+        target = Field(edges, [0.0] * (len(edges) - 1), self.kind)
+        problems = target.problems("target cells")
+        if problems:
+            raise SystemError("; ".join(problems))
+        out = []
+        for low, high in zip(target.edges, target.edges[1:]):
+            total = 0.0
+            for value, (a, b) in zip(self.values, zip(self.edges, self.edges[1:])):
+                overlap = min(high, b) - max(low, a)
+                if overlap <= 0:
+                    continue
+                # A total is spread over the source cell it came from; a local
+                # value is averaged over the target cell it lands in.
+                total += value * overlap / ((b - a) if self.kind == "total"
+                                            else (high - low))
+            out.append(total)
+        target.values = out
+        return target
+
+    def scaled(self, factor):
+        return Field(self.edges, [v * factor for v in self.values], self.kind)
+
+    def at(self, position):
+        """The value in the cell containing `position`. Piecewise constant."""
+        for value, (a, b) in zip(self.values, zip(self.edges, self.edges[1:])):
+            if a <= position <= b:
+                return value
+        return self.values[-1] if position > self.edges[-1] else self.values[0]
+
+    def to_dict(self):
+        return {"edges": list(self.edges), "values": list(self.values),
+                "kind": self.kind}
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("a field must be a JSON object")
+        return cls(data.get("edges") or [], data.get("values") or [],
+                   data.get("kind", ""))
+
+    @classmethod
+    def uniform(cls, values, kind):
+        """Equal cells, which is what a mesh tally usually hands back."""
+        count = len(values)
+        edges = [i / count for i in range(count + 1)]
+        return cls(edges, values, kind)
+
+    def __repr__(self):
+        return (f"<Field {self.kind} {len(self.values)} cells "
+                f"reducing to {self.reduce():g}>")
+
+
 class Response:
     """
     What came back. Values are keyed (quantity, region); region None is global.
@@ -183,9 +324,18 @@ class Response:
     excursion in milliseconds, having itself run once.
     """
 
-    def __init__(self, values=None, log=None, errors=None, coefficients=None):
+    def __init__(self, values=None, log=None, errors=None, coefficients=None,
+                 fields=None, state=None):
         self.values = dict(values or {})
         self.coefficients = dict(coefficients or {})
+        # (quantity, region) -> Field. Optional, and the scalar above is still
+        # the answer: a field says how that answer is distributed, never
+        # something different from it.
+        self.fields = dict(fields or {})
+        # What to hand this engine at the start of its next call. `None` means
+        # it left nothing, which is different from leaving an empty state: a
+        # solver that carries an inventory and reports `{}` has lost it.
+        self.state = state
         self.log = list(log or [])
         self.errors = list(errors or [])
 
@@ -224,6 +374,39 @@ class Response:
                 problems.append(f"non-finite or non-numeric coefficient {path}: {value!r}")
 
         check_coefficients(self.coefficients, "coefficients")
+        if self.state is not None:
+            if not isinstance(self.state, dict):
+                problems.append("an engine's carried state must be an object")
+            else:
+                check_coefficients(self.state, "state")
+
+        for key, field in self.fields.items():
+            if not isinstance(key, tuple) or len(key) != 2:
+                problems.append(f"invalid field key {key!r}")
+                continue
+            label = _port_name(*key)
+            if not isinstance(field, Field):
+                problems.append(f"field {label} is not a field")
+                continue
+            trouble = field.problems(label)
+            if trouble:
+                problems.extend(trouble)
+                continue
+            # A field and a scalar that disagree is almost always a unit
+            # mistake - watts against watts per cubic metre, a total reported
+            # as a mean. Both numbers look reasonable and one of them is
+            # wrong, so they are made to agree here rather than downstream.
+            if key in self.values:
+                try:
+                    stated = float(self.values[key])
+                except (TypeError, ValueError):
+                    continue
+                reduced = field.reduce()
+                if abs(stated - reduced) > 1e-6 * max(abs(stated), abs(reduced), 1e-30):
+                    problems.append(
+                        f"{label}: the field {'sums' if field.kind == 'total' else 'averages'} "
+                        f"to {reduced:g} but the value says {stated:g}. One of "
+                        f"them is in the wrong units.")
         return problems
 
     @classmethod
@@ -241,13 +424,24 @@ class Response:
                         values[(quantity, key)] = value
                 else:
                     values[(quantity, None)] = per_region
+            fields = {}
+            for quantity, per_region in (data.get("fields") or {}).items():
+                if not isinstance(per_region, dict):
+                    raise ValueError(f"fields.{quantity} must be keyed by body")
+                for region, entry in per_region.items():
+                    key = None if region in ("", "*", "global") else region
+                    fields[(quantity, key)] = Field.from_dict(entry)
             response = cls(values, data.get("log"), data.get("errors"),
-                           data.get("coefficients"))
+                           data.get("coefficients"), fields, data.get("state"))
         except (TypeError, ValueError, AttributeError) as e:
             return cls(errors=[f"malformed engine response: {e}"])
         response.errors = response.validate()
         if not response.errors:
             response.values = {key: float(value) for key, value in values.items()}
+            # A field that came without its scalar still owes one, and the
+            # field is where it comes from.
+            for key, field in response.fields.items():
+                response.values.setdefault(key, field.reduce())
         return response
 
     def __repr__(self):
@@ -294,6 +488,32 @@ class Adapter:
     def prepare(self, ctx=None):
         """Compile, build, open a file - whatever costs once rather than often."""
         self._prepared = True
+
+    def repeatable(self):
+        """
+        Whether asking twice for the same interval gives an answer, not a step.
+
+        An implicit coupling re-asks every engine in a loop until they agree,
+        so a bridge that re-solves from the request each time can take part
+        and one that continues from where it left off cannot. False here
+        because a code that keeps a running case is the more dangerous of the
+        two to guess about: it would answer, plausibly, for the wrong span of
+        time. A bridge that rebuilds says so.
+        """
+        return False
+
+    def carries_state(self):
+        """
+        Whether this engine's next call continues from where this one ended.
+
+        Almost nothing does, and that is a feature rather than a limitation:
+        an invocation that rebuilds from its request cannot report a stale
+        answer as a fresh one, and can be re-asked as often as an implicit
+        coupling needs. Carrying state gives that up deliberately, so it is
+        declared by the connection and never inferred, and everything that
+        depends on re-asking refuses such an engine by name.
+        """
+        return False
 
     def evaluate(self, request, ctx=None):
         raise NotImplementedError
@@ -345,11 +565,18 @@ class AnalyticAdapter(Adapter):
     LABEL = "A formula"
 
     def __init__(self, name, params=None, produces=None, needs=None,
-                 formulas=None, scope="region"):
+                 formulas=None, scope="region", shapes=None, cells=0):
         super().__init__(name, params)
         self._produces = list(produces or [])
         self._needs = list(needs or [])
         self.formulas = dict(formulas or {})    # quantity -> expression
+        # quantity -> (expression in `x`, kind). `x` is the middle of each
+        # cell in the body's own coordinate, so a shape is written the way it
+        # would be drawn. The scalar stays whatever `formulas` says, and the
+        # shape is normalised to match it - a formula cannot disagree with
+        # itself about how much there is.
+        self.shapes = dict(shapes or {})
+        self.cells = int(cells or 0)
         self.SCOPE = scope
         self._code = {}
 
@@ -360,6 +587,21 @@ class AnalyticAdapter(Adapter):
         return list(self._needs)
 
     def prepare(self, ctx=None):
+        both = sorted(set(self.formulas) & set(self.shapes))
+        if both:
+            raise SystemError(
+                f"{self.name}: " + ", ".join(both) + " has both a value and a "
+                "shape. A shape already says how much there is - its cells sum "
+                "or average to the body's number - so a second formula for the "
+                "same quantity can only agree by accident. Declare one.")
+        for quantity, entry in self.shapes.items():
+            if (not isinstance(entry, (tuple, list)) or len(entry) != 2
+                    or entry[1] not in Field.KINDS):
+                raise SystemError(
+                    f"{self.name}: the shape for {quantity} must be "
+                    f"(expression, kind) with kind 'total' or 'local'")
+        if self.shapes and self.cells < 1:
+            raise SystemError(f"{self.name}: a shape needs a cell count")
         allowed = {"t"} | set(self._needs)
         for quantity in self._produces:
             expression = self.formulas.get(quantity, "0")
@@ -368,39 +610,121 @@ class AnalyticAdapter(Adapter):
             self._code[quantity] = (expression, allowed)
         self._prepared = True
 
+    def _environment(self, request, region):
+        """The names a formula for this body may use, and their values.
+
+        The snapshot goes in first, as a description of the body, and the
+        wired inputs go on top. The other order looks harmless and is not: a
+        snapshot carries the temperature the body *started* at, so letting it
+        overwrite a live input silently freezes the feedback loop while every
+        other sign of life - the calls, the logs, the values arriving -
+        carries on looking correct.
+        """
+        env = {"t": request.t1}
+        snapshot = next((r for r in request.regions if r.name == region), None)
+        if snapshot is not None:
+            env["mass_kg"] = snapshot.mass_kg
+            env["volume_m3"] = snapshot.volume_m3
+            env["density"] = snapshot.density
+            env["temperature"] = snapshot.temperature
+        for needed, per_region in request.inputs.items():
+            if isinstance(per_region, dict):
+                if region in per_region:
+                    env[needed] = per_region[region]
+                elif len(per_region) == 1:
+                    # A global answer built from a per-body input is
+                    # unambiguous when there is only one body, and that is
+                    # the ordinary case for a controller or a total.
+                    env[needed] = next(iter(per_region.values()))
+                # Otherwise the bare name is left undefined on purpose. It
+                # used to read zero here, which is the worst answer
+                # available: a formula reading a live quantity as nothing
+                # produces a number, and a number that came from nowhere
+                # is indistinguishable from a converged one. Undefined
+                # fails by name and points at the per-body form below.
+                for other, value in per_region.items():
+                    env[f"{needed}_{_ident(other)}"] = value
+            else:
+                env[needed] = per_region
+        return env
+
     def evaluate(self, request, ctx=None):
         values = {}
         for quantity, region in request.wants:
             expression = self.formulas.get(quantity)
             if expression is None:
                 continue
-            # The snapshot goes in first, as a description of the body, and
-            # the wired inputs go on top. The other order looks harmless and is
-            # not: a snapshot carries the temperature the body *started* at, so
-            # letting it overwrite a live input silently freezes the feedback
-            # loop while every other sign of life - the calls, the logs, the
-            # values arriving - carries on looking correct.
-            env = {"t": request.t1}
-            snapshot = next((r for r in request.regions if r.name == region), None)
-            if snapshot is not None:
-                env["mass_kg"] = snapshot.mass_kg
-                env["volume_m3"] = snapshot.volume_m3
-                env["density"] = snapshot.density
-                env["temperature"] = snapshot.temperature
-            for needed, per_region in request.inputs.items():
-                if isinstance(per_region, dict):
-                    env[needed] = per_region.get(region, 0.0)
-                    for other, value in per_region.items():
-                        env[f"{needed}_{_ident(other)}"] = value
-                else:
-                    env[needed] = per_region
+            env = self._environment(request, region)
             try:
                 code = g4blocks.compile_expr(expression, set(env),
                                              where=f"{self.name}.{quantity}")
                 values[(quantity, region)] = float(g4blocks.eval_expr(code, env))
             except SystemError as e:
                 return Response(errors=[str(e)])
-        return Response(values)
+        fields, trouble = self._shapes_for(request)
+        if trouble:
+            return Response(errors=trouble)
+        # A shape defines its quantity outright, so its scalar is the shape
+        # reduced. That is the only way the two cannot contradict each other,
+        # and it is why declaring a formula and a shape for one quantity is
+        # refused rather than reconciled.
+        for key, field in fields.items():
+            values[key] = field.reduce()
+        return Response(values, fields=fields)
+
+    def _shapes_for(self, request):
+        """Evaluate each declared shape, cell by cell.
+
+        Inside a shape a needed quantity means its value *here* rather than
+        its value for the whole body, which is what makes a cell-wise coupling
+        - this cell's temperature from this cell's heat - a formula anyone can
+        write. When the producer sent no shape, the body's single number
+        stands in for every cell, which is exactly the lumped answer and is
+        the right thing to fall back to.
+        """
+        fields, problems = {}, []
+        cells = max(int(self.cells or 0), 1)
+        middles = [(i + 0.5) / cells for i in range(cells)]
+        edges = [i / cells for i in range(cells + 1)]
+        for quantity, region in request.wants:
+            entry = self.shapes.get(quantity)
+            if entry is None:
+                continue
+            expression, kind = entry
+            incoming = {}
+            for needed, per_region in request.fields.items():
+                field = per_region.get(region)
+                if field is not None:
+                    incoming[needed] = field.remap(edges).values
+            base = self._environment(request, region)
+            raw = []
+            for index, middle in enumerate(middles):
+                local = dict(base)
+                local["x"] = middle
+                for needed, per_cell in incoming.items():
+                    local[needed] = per_cell[index]
+                try:
+                    code = g4blocks.compile_expr(
+                        expression, set(local),
+                        where=f"{self.name}.{quantity} shape")
+                    raw.append(float(g4blocks.eval_expr(code, local)))
+                except SystemError as e:
+                    problems.append(str(e))
+                    raw = []
+                    break
+            if not raw:
+                continue
+            field = Field.uniform(raw, kind)
+            trouble = field.problems(_port_name(quantity, region))
+            if trouble:
+                problems.extend(trouble)
+                continue
+            fields[(quantity, region)] = field
+        return fields, problems
+
+    def repeatable(self):
+        """A formula is a function of its request and nothing else."""
+        return True
 
 
 class TableAdapter(Adapter):
@@ -461,6 +785,10 @@ class TableAdapter(Adapter):
         return Response(values, log=[f"read {len(values)} values from a table"],
                         coefficients=self._table.coefficients)
 
+    def repeatable(self):
+        """Reading a file twice reads the same numbers twice."""
+        return True
+
 
 class CommandAdapter(Adapter):
     """
@@ -483,6 +811,16 @@ class CommandAdapter(Adapter):
         Param("command", "Program to run", kind="text", default=""),
         Param("workdir", "Working directory", kind="path", default=""),
         Param("timeout", "Seconds to wait", kind="float", default=600.0),
+        Param("repeatable", "Re-solves from the request every call",
+              kind="bool", default=False,
+              help="Only then can it take part in an iterated coupling loop. "
+                   "A program that continues from its own last state must "
+                   "leave this off."),
+        Param("carry_state", "Continues from its own last call", kind="bool",
+              default=False,
+              help="The `state` it returns is handed back to it next call. "
+                   "This makes it un-repeatable, so it cannot sit in a "
+                   "coupling loop or an implicit step."),
     )
 
     def __init__(self, name, params=None, produces=None, needs=None):
@@ -537,6 +875,20 @@ class CommandAdapter(Adapter):
         response.log = log + response.log
         return response
 
+    def repeatable(self):
+        """
+        Whether the program behind this is a solve or a continuation.
+
+        Unknowable from here - the whole point of this adapter is that nothing
+        about the program is assumed - so it is the connection that says, and
+        the default is the safe answer. Set `repeatable` true only for a
+        command that starts from its request every time.
+        """
+        return bool(self.p("repeatable", False)) and not self.carries_state()
+
+    def carries_state(self):
+        return bool(self.p("carry_state", False))
+
 
 class Geant4Adapter(Adapter):
     """
@@ -572,6 +924,19 @@ class Geant4Adapter(Adapter):
         self.spec = None                # set by the compiler
         self.runtime_config = None
         self._block = None
+
+    def repeatable(self):
+        """
+        Each invocation transports a fresh set of histories.
+
+        The generated project is cached and the build is reused, which is a
+        saving on compilation and not a physical state: the same request twice
+        scores the same geometry twice. Statistically the two answers differ
+        by the Monte Carlo uncertainty, so a coupling tolerance tighter than
+        that noise will not converge - which is a real limit and shows up as a
+        loop that runs out of sweeps rather than as a wrong number.
+        """
+        return True
 
     def available(self):
         try:
@@ -918,7 +1283,11 @@ class EngineBlock(Block):
         self.geometry_at = None             # callable(t) -> geometry config
         self.snapshot_at = None             # callable(t, u) -> [RegionSnapshot]
         self._held = {}
+        self.field_out = {}         # output port -> Field, when one was sent
+        self.field_in = None        # installed by the compiler; port -> Field
+        self.carried = {}           # what the adapter left at its last call
         self._step = 0
+        self._counted_at = None     # macro step this engine has already counted
         self.log_lines = []
         # The stand-in the coupled model reads between calls. Given to it by
         # the compiler; without one this block behaves exactly as before.
@@ -965,10 +1334,19 @@ class EngineBlock(Block):
             raise SystemError(f"{self.name} has no adapter behind it")
         usable, why = self.adapter.available()
         if not usable:
-            raise SystemError(f"{self.name}: {why}")
+            # Not a mistake in the study: the wiring is fine and the solver is
+            # not here. Compilation keeps the two apart so the app can say
+            # which one it is.
+            raise Unavailable(why)
         self.adapter.prepare()
         self._held = {port.name: 0.0 for port in self.output_specs()}
+        self.field_out = {}
+        # Emptied on every configure, which is once per run. A second run
+        # inheriting the first one's inventory would be the worst kind of
+        # wrong: reproducible only until somebody ran the study twice.
+        self.carried = {}
         self._step = 0
+        self._counted_at = None
         self._last_inputs = {}
         self.log_lines = []
         if self.surrogate is not None:
@@ -996,8 +1374,27 @@ class EngineBlock(Block):
             self.adapter.finish(ctx)
 
     # -- running -------------------------------------------------------------
+    def repeatable(self):
+        """
+        Whether this engine can be re-asked for the interval it is on.
+
+        Two things have to hold. The bridge has to re-solve from the request,
+        which only it knows. And the usage has to be one where a second call
+        means the same thing as the first: `on_trigger` decides whether to
+        fire by counting steps and watching its inputs drift, so repeating a
+        sweep would change what it decides, not just what it answers.
+        """
+        if self.usage == "on_trigger":
+            return False
+        return self.adapter is not None and self.adapter.repeatable()
+
     def advance(self, t0, t1, u, ctx):
-        self._step += 1
+        # One macro step is one step, however many times a coupling loop has
+        # to ask about it. Counting sweeps here would make `every N steps`
+        # mean `every N sweeps` and drift the trigger cadence.
+        if t0 != self._counted_at:
+            self._step += 1
+            self._counted_at = t0
         if self.usage == "on_trigger" and not self._fires(t0, u):
             return dict(self._held)
         self._invoke(t0, t1, u, ctx)
@@ -1038,6 +1435,31 @@ class EngineBlock(Block):
                 out[(quantity, region)] = u.get(_port_name(quantity, region), 0.0)
         return out
 
+    def _incoming_fields(self):
+        """The shapes behind this engine's inputs, keyed the way it reads them.
+
+        Resolved through the same wiring the scalars use, so a field arrives
+        from exactly the block the number arrived from and cannot come from
+        somewhere else. `field_in` is installed by the compiler, which is the
+        only thing that knows the graph; without it an engine simply gets no
+        fields, which is the state everything was in before this existed.
+        """
+        if self.field_in is None:
+            return {}
+        fields = {}
+        for quantity in (self.adapter.needs() if self.adapter else []):
+            if _scope_of(quantity) == "global":
+                continue        # a shape needs a body to have a shape through
+            for region in self.regions:
+                field = self.field_in(_port_name(quantity, region))
+                if field is not None:
+                    fields.setdefault(quantity, {})[region] = field
+        return fields
+
+    def field_for(self, quantity, region):
+        """The shape behind one of this engine's outputs, if it published one."""
+        return self.field_out.get(_port_name(quantity, region))
+
     def _invoke(self, t0, t1, u, ctx):
         snapshots = []
         if self.snapshot_at is not None:
@@ -1055,7 +1477,9 @@ class EngineBlock(Block):
                                 for region in self.regions}
 
         request = Request(self.wants, snapshots, geometry, inputs,
-                          t0=t0, t1=t1, usage=self.usage, params=dict(self.params))
+                          t0=t0, t1=t1, usage=self.usage,
+                          params=dict(self.params), fields=self._incoming_fields(),
+                          state=self.carried)
         response = self.adapter.evaluate(request, ctx)
         if not isinstance(response, Response):
             raise SystemError(f"{self.name}: adapter must return a Response")
@@ -1077,9 +1501,29 @@ class EngineBlock(Block):
             port = _port_name(quantity, region)
             if port in self._held:
                 self._held[port] = float(value)
+        # Whatever shape came back is published beside the scalar, for
+        # whoever downstream can use it. Replaced wholesale each call, so a
+        # field never outlives the answer it belonged to.
+        self.field_out = {_port_name(quantity, region): field
+                          for (quantity, region), field in response.fields.items()
+                          if _port_name(quantity, region) in self._held}
         if self.surrogate is not None:
             self.surrogate.update(self._last_inputs,
                                   {k: float(v) for k, v in response.values.items()})
+        if self.adapter.carries_state():
+            if response.state is None:
+                raise SystemError(
+                    f"{self.name} carries state between calls but answered "
+                    f"without any. The next call would silently start over "
+                    f"from the beginning, so this is refused rather than "
+                    f"quietly restarted.")
+            self.carried = dict(response.state)
+        elif response.state is not None:
+            raise SystemError(
+                f"{self.name} returned state to carry, but its connection "
+                f"does not say it carries any. Set carry_state on the "
+                f"connection if that is what is meant; otherwise the state "
+                f"would be computed and thrown away every call.")
         if response.coefficients and self.coefficient_sink is not None:
             # Coefficients go straight into the model, where a domain can
             # integrate them at whatever resolution the solver is using.

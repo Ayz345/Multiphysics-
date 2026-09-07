@@ -85,8 +85,24 @@ class ConvergenceError(SystemError):
     """An algebraic loop or an implicit solve failed to converge."""
 
 
+class Unavailable(SystemError):
+    """The model is sound; this machine cannot run it.
+
+    A missing solver and a miswired study both stop a run, and telling a person
+    they are the same thing wastes their afternoon. A study whose only problem
+    is this is correct as written: it needs an installation, not an edit.
+    """
+
+
 class Cancelled(Exception):
     """Raised inside run() when the caller's cancel callback returns True."""
+
+
+def _number(value):
+    """A finite float, or NaN for anything that is not a number at all."""
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return float("nan")
+    return float(value) if math.isfinite(value) else float("nan")
 
 
 def _finite(values, label):
@@ -329,6 +345,25 @@ class Block:
         """
         return {}
 
+    def repeatable(self):
+        """
+        Whether this block can be given the same interval more than once.
+
+        An implicit coupling solves one macro step repeatedly until the
+        engines stop disagreeing with each other, which means calling
+        `advance(t0, t1, ...)` several times for the same [t0, t1). That is
+        only meaningful for a block that recomputes its answer from its
+        inputs. A block that accumulates - a depletion carrying an inventory
+        forward, a solver restarting from its own last written time - would
+        advance several steps and report them as one, which is a wrong answer
+        arrived at quietly.
+
+        False for a macro block by default. A black box that steps itself is
+        exactly the shape of thing that tends to hold state, so this is asked
+        rather than assumed, and a block that can be iterated says so.
+        """
+        return not self.is_macro()
+
     # -- introspection -------------------------------------------------------
     def feedthrough_outputs(self):
         if self.FEEDTHROUGH == "all":
@@ -481,6 +516,19 @@ class Result:
         self.stiff_warning = False
         self.invalid_signals = set()
         self.solver_settings = {}
+        # One entry per coupling boundary: (t, sweeps, residual left). A
+        # coupled answer without its residual is an assertion, not a result.
+        self.coupling = []
+
+    def note_coupling(self, t, iterations, residual):
+        self.coupling.append((t, iterations, residual))
+
+    def coupling_effort(self):
+        """(worst sweeps, worst residual left) over the whole run."""
+        if not self.coupling:
+            return 0, 0.0
+        return (max(c[1] for c in self.coupling),
+                max(c[2] for c in self.coupling))
 
     def record(self, t, values):
         self.t.append(t)
@@ -647,6 +695,21 @@ class System:
             "loop_tol": 1e-9,
             "loop_iters": 200,
             "loop_damping": 1.0,
+            # How external engines are coupled to each other across a macro
+            # step. "explicit" calls each one once in dependency order, which
+            # is what a loosely coupled run is and cannot represent a feedback
+            # loop between two engines at all. "picard" repeats the step until
+            # they agree, which is what makes neutronics against thermal
+            # hydraulics - or any two-way exchange - a solvable problem here.
+            "coupling": "explicit",
+            "coupling_tol": 1e-4,     # relative, on the exchanged values
+            "coupling_iters": 20,
+            "coupling_relax": 1.0,    # <1 damps, >1 over-relaxes
+            # Where in the macro step the engines are asked. "start" holds
+            # their answer across the interval, which lags by a step. "end"
+            # re-solves the step until their answer and the state it reaches
+            # agree, which costs a sweep's worth of every engine each time.
+            "coupling_time": "start",
         }
 
     # -- construction --------------------------------------------------------
@@ -737,6 +800,11 @@ class System:
             block = self.blocks[name]
             try:
                 block.configure()
+            except Unavailable as e:
+                # Marked by this method from the exception's type, never by
+                # matching text a block wrote, so a block cannot land in this
+                # class by starting a sentence with the wrong word.
+                problems.append(f"UNAVAILABLE {name}: {e}")
             except SystemError as e:
                 problems.append(f"{name}: {e}")
             except Exception as e:            # a block's own bug, not the user's
@@ -780,10 +848,16 @@ class System:
         return problems
 
     def errors(self):
-        return [p for p in self.validate() if not p.startswith("WARNING")]
+        """Problems with the model itself. Fixing these means editing it."""
+        return [p for p in self.validate()
+                if not p.startswith(("WARNING", "UNAVAILABLE"))]
 
     def warnings(self):
         return [p[8:] for p in self.validate() if p.startswith("WARNING")]
+
+    def unavailable(self):
+        """What this machine is missing. Fixing these means installing something."""
+        return [p[12:] for p in self.validate() if p.startswith("UNAVAILABLE")]
 
     # -- scheduling ----------------------------------------------------------
     def _schedule(self):
@@ -837,12 +911,14 @@ class System:
             _finite([u[spec.name]], f"input {block_name}.{spec.name}")
         return u
 
-    def _exchange_order(self, selected):
-        """Order external evaluations through direct and algebraic connections.
+    def _exchange_dependencies(self, selected):
+        """Which external evaluations wait on which, as {name: {names}}.
 
-        A continuous state breaks a dependency, while a stateless conversion
-        does not. Cyclic black-box exchanges require a specified coupling
-        algorithm; alphabetical order is not one.
+        A dependency runs through direct connections and through any chain of
+        stateless conversions between them. A continuous state breaks one: an
+        integrator's output at time t does not depend on its input at time t,
+        which is exactly why a physical state between two engines is enough to
+        make a loop sequential.
         """
         selected = set(selected)
         incoming = {}
@@ -862,37 +938,281 @@ class System:
                         found.update(upstream(source, visited | {source}))
             return found
 
-        deps = {name: upstream(name, {name}) for name in selected}
-        ordered = []
-        while deps:
-            ready = sorted(name for name, parents in deps.items() if not parents)
-            if not ready:
-                raise ConvergenceError(
-                    "Cyclic external-engine coupling: " + ", ".join(sorted(deps)) +
-                    ". Supply a coupled adapter that converges this loop, or "
-                    "an explicit physical state/lag between the engines.")
-            ordered.extend(ready)
-            for name in ready:
-                del deps[name]
-            for parents in deps.values():
-                parents.difference_update(ready)
-        return ordered
+        return {name: upstream(name, {name}) for name in selected}
 
-    def _exchange(self, names, t, t_next, state, order, loop, held, ctx):
-        for name in names:
-            # Also restores CoupledModel.last_state after the final RHS probe.
-            out, _ = self._evaluate(t, state, order, loop, held)
-            block = self.blocks[name]
-            u = self._gather_inputs(name, out)
-            if block.is_initial():
-                values = block.initialize(t, u, ctx) or {}
-            elif block.is_post():
-                values = block.postprocess(t, u, ctx) or {}
-            else:
-                values = block.advance(t, t_next, u, ctx) or {}
-            for port, value in values.items():
-                _finite([value], f"external output {name}.{port}")
-                held[f"{name}.{port}"] = value
+    def _exchange_order(self, selected):
+        """The flat order, for a coupling that refuses to iterate."""
+        return [name for group in self._exchange_groups(selected) for name in group]
+
+    def _exchange_groups(self, selected):
+        """
+        External evaluations in dependency order, mutually dependent ones
+        grouped together.
+
+        A group of one is an engine that can be called, once, as soon as its
+        inputs exist. A group of several is a feedback loop: those engines
+        each need an answer from the others, so no order among them is right
+        and the group has to be solved rather than sequenced.
+
+        Under explicit coupling a loop is refused, because calling each engine
+        once in some order and calling the result coupled would be a fiction.
+        Under picard coupling the group is handed to the iteration.
+        """
+        deps = self._exchange_dependencies(selected)
+        remaining = dict(deps)
+        groups = []
+        while remaining:
+            ready = sorted(name for name, parents in remaining.items()
+                           if not (parents - {name}))
+            if ready:
+                # Independent of each other, so each is its own group - except
+                # one that feeds itself, which is a loop of a single engine.
+                for name in ready:
+                    groups.append([name])
+                    del remaining[name]
+                for parents in remaining.values():
+                    parents.difference_update(ready)
+                continue
+            cycle = self._smallest_cycle(remaining)
+            if self.solver["coupling"] != "picard":
+                raise ConvergenceError(
+                    "Cyclic external-engine coupling: " + ", ".join(cycle) +
+                    ". Set the coupling to 'picard' to solve the loop by "
+                    "iteration, supply a coupled adapter that converges it, or "
+                    "put an explicit physical state/lag between the engines.")
+            groups.append(cycle)
+            for name in cycle:
+                del remaining[name]
+            for parents in remaining.values():
+                parents.difference_update(cycle)
+        return groups
+
+    def _smallest_cycle(self, remaining):
+        """
+        One mutually dependent group out of what is left.
+
+        Everything still here is downstream of a loop somewhere; the group
+        wanted is a set that is closed under its own remaining dependencies,
+        so that whatever it needs from outside has already been computed.
+        Taking the smallest keeps an engine that merely reads a loop's answer
+        out of the iteration, where it would cost a solver call per sweep for
+        nothing.
+        """
+        best = None
+        for start in sorted(remaining):
+            closure, frontier = set(), [start]
+            while frontier:
+                name = frontier.pop()
+                if name in closure:
+                    continue
+                closure.add(name)
+                frontier.extend(remaining.get(name, ()) & set(remaining))
+            if best is None or len(closure) < len(best):
+                best = closure
+        return sorted(best)
+
+    def _check_repeatable(self, groups):
+        """
+        Refuse to iterate a block that cannot be asked twice.
+
+        Solving a loop means calling every engine in it several times for one
+        interval. A block that carries state forward would treat those calls
+        as successive steps and return an answer for the wrong amount of time
+        - and it would look completely ordinary. Better to stop here and say
+        so than to converge confidently on the wrong number.
+        """
+        # An implicit macro step re-solves the whole interval, so every
+        # external block is asked more than once - not just the ones caught in
+        # a loop with each other.
+        every = self.solver["coupling_time"] == "end"
+        for group in groups:
+            if not every and len(group) == 1 and not self._self_coupled(group[0]):
+                continue
+            refusing = [name for name in group
+                        if not self.blocks[name].repeatable()]
+            if refusing:
+                why = ("An implicit macro step re-solves the interval"
+                       if every and len(group) == 1 and
+                       not self._self_coupled(group[0])
+                       else "This coupling loop (" + ", ".join(group) +
+                            ") has to be solved by repeating the step")
+                raise SystemError(
+                    why + ", but " + ", ".join(refusing) + " cannot answer "
+                    "for the same interval twice - it carries state forward, "
+                    "so repeating the call would advance it again rather than "
+                    "re-solve it. Put a physical state between these engines, "
+                    "use one that re-solves from its inputs, or set "
+                    "coupling_time back to 'start'.")
+
+    def _self_coupled(self, name):
+        """Whether a single block's own output comes back to its own input."""
+        return name in self._exchange_dependencies([name]).get(name, set())
+
+    def _invoke_exchange(self, name, t, t_next, state, order, loop, held, ctx,
+                         probe=None):
+        """Call one external block once and return what it answered.
+
+        `probe` is where its inputs are read: (time, state). It defaults to the
+        start of the step, which is what holding a response across an interval
+        means. An implicit macro step reads them at the end instead, against
+        the state the step is currently believed to reach.
+        """
+        at_t, at_state = probe if probe is not None else (t, state)
+        # Also restores CoupledModel.last_state after the final RHS probe.
+        out, _ = self._evaluate(at_t, at_state, order, loop, held)
+        block = self.blocks[name]
+        u = self._gather_inputs(name, out)
+        if block.is_initial():
+            values = block.initialize(t, u, ctx) or {}
+        elif block.is_post():
+            values = block.postprocess(t, u, ctx) or {}
+        else:
+            values = block.advance(t, t_next, u, ctx) or {}
+        for port, value in values.items():
+            _finite([value], f"external output {name}.{port}")
+        return values
+
+    def _exchange(self, groups, t, t_next, state, order, loop, held, ctx,
+                  probe=None):
+        """
+        Bring every external block up to date at a coupling boundary.
+
+        Returns (iterations, residual) for the hardest group in this step, so
+        the run can report what the coupling actually cost and how well it
+        converged. A step with no feedback loop reports (1, 0.0).
+        """
+        iterations, residual = 1, 0.0
+        for group in groups:
+            if len(group) == 1 and not self._self_coupled(group[0]):
+                values = self._invoke_exchange(group[0], t, t_next, state,
+                                               order, loop, held, ctx, probe)
+                for port, value in values.items():
+                    held[f"{group[0]}.{port}"] = value
+                continue
+            used, worst = self._converge_exchange(group, t, t_next, state,
+                                                  order, loop, held, ctx, probe)
+            iterations = max(iterations, used)
+            residual = max(residual, worst)
+        return iterations, residual
+
+    def _converge_exchange(self, group, t, t_next, state, order, loop, held,
+                           ctx, probe=None):
+        """
+        Solve one macro step for a group of engines that feed each other.
+
+        Gauss-Seidel over the group, the same shape as the algebraic loop
+        solver above and for the same reason: each engine is re-asked with the
+        best values its neighbours have produced so far, and the sweep repeats
+        until nothing moves. What makes this legitimate rather than a
+        plausible-looking average is that every member re-solves the same
+        interval from the same starting state each sweep - which is what
+        `repeatable()` is asked about before the run begins.
+
+        The residual is measured on the raw answer against the value held
+        before it, so relaxation changes how fast the loop converges and never
+        what it converges to, and never flatters the residual.
+        """
+        tol = self.solver["coupling_tol"]
+        weight = self.solver["coupling_relax"]
+        for iteration in range(1, self.solver["coupling_iters"] + 1):
+            ctx.check_cancel()
+            worst, where = 0.0, ""
+            for name in group:
+                values = self._invoke_exchange(name, t, t_next, state, order,
+                                               loop, held, ctx, probe)
+                for port, value in values.items():
+                    key = f"{name}.{port}"
+                    old = held.get(key, 0.0)
+                    scale = max(abs(old), abs(value), 1e-12)
+                    change = abs(value - old) / scale
+                    if change > worst:
+                        worst, where = change, key
+                    held[key] = old + weight * (value - old)
+            if worst < tol:
+                return iteration, worst
+        raise ConvergenceError(
+            f"the coupling between {', '.join(group)} would not converge at "
+            f"t = {t:g}: after {self.solver['coupling_iters']} sweeps "
+            f"{where} was still moving by {worst:.3g}, against a tolerance of "
+            f"{tol:g}. Lower coupling_relax to damp it, raise coupling_iters "
+            "if it is merely slow, or shorten dt.")
+
+    def _macro_step(self, t, t_next, y, groups, order, loop, held, ctx):
+        """
+        Advance one macro step and say what the coupling cost.
+
+        Returns (state at t_next, sweeps, residual, accepted, rejected,
+        hit_min). Two ways to do it, and the difference is where in the step
+        the engines are asked.
+
+        `coupling_time = "start"` asks them at t, holds the answer across the
+        interval and integrates once. That is what holding a response means,
+        and it is a lag: over the step, everything the engine was told has
+        moved on, and its answer describes the state the step began at. The
+        error is first order in dt and it does not announce itself - the
+        curve is smooth, the residuals are small, and it is simply late.
+
+        `coupling_time = "end"` iterates instead. The engines are asked about
+        the state the step is currently believed to reach, the step is
+        re-integrated from its own beginning with those answers, and that
+        repeats until the answers and the end state agree with each other.
+        Nothing is left describing a state the model has already left.
+
+        This is the more expensive of the two by a factor of the sweep count,
+        and it is not automatically more accurate in order - a self-consistent
+        backward coupling is still first order. What it removes is the lag,
+        and with it the instability that comes of feeding a stale answer into
+        a stiff feedback.
+
+        The accepted/rejected counts returned are the *last* sweep's, because
+        they describe the trajectory that was kept. The sweeps it took to get
+        there are reported separately, through `Result.coupling`.
+        """
+        if self.solver["coupling_time"] != "end":
+            sweeps, residual = self._exchange(groups, t, t_next, y, order,
+                                              loop, held, ctx)
+            y_next, acc, rej, hit_min = self._integrate(
+                t, t_next, y, order, loop, held, ctx)
+            return y_next, sweeps, residual, acc, rej, hit_min
+
+        tol = self.solver["coupling_tol"]
+        start = list(y)
+        guess = list(y)
+        y_next, acc, rej, hit_min = start, 0, 0, False
+        for sweep in range(1, self.solver["coupling_iters"] + 1):
+            ctx.check_cancel()
+            before = dict(held)
+            _sweeps, _residual = self._exchange(
+                groups, t, t_next, start, order, loop, held, ctx,
+                probe=(t_next, guess))
+            # Always from the beginning of the step: a sweep is a better
+            # answer for the same interval, never a further advance through it.
+            y_next, acc, rej, hit_min = self._integrate(
+                t, t_next, list(start), order, loop, held, ctx)
+            residual = 0.0
+            for key, value in held.items():
+                old = before.get(key, 0.0)
+                residual = max(residual, abs(value - old) /
+                               max(abs(old), abs(value), 1e-12))
+            for old, new in zip(guess, y_next):
+                residual = max(residual, abs(new - old) /
+                               max(abs(old), abs(new), 1e-12))
+            if residual < tol:
+                return y_next, sweep, residual, acc, rej, hit_min
+            # Damping belongs on the guess, which is the only thing this loop
+            # controls: a single engine's answer is written straight through
+            # by the exchange, so relaxing it there would reach only the
+            # engines caught in a loop with each other. Measured above on the
+            # raw step, so relaxation changes the path and not the fixed point.
+            weight = self.solver["coupling_relax"]
+            guess = [g + weight * (n - g) for g, n in zip(guess, y_next)]
+        raise ConvergenceError(
+            f"the macro step at t = {t:g} would not close on itself after "
+            f"{self.solver['coupling_iters']} sweeps: the engines and the "
+            f"state they are asked about still disagree by {residual:.3g}, "
+            f"against a tolerance of {tol:g}. Shorten dt, which is the "
+            "setting this one is really about, or loosen coupling_tol if the "
+            "disagreement is already below what the engines resolve.")
 
     def _next_event(self, t, t_end):
         events = []
@@ -1390,7 +1710,21 @@ class System:
         if (self.solver.get("max_step") and self.solver.get("min_step") and
                 self.solver["min_step"] > self.solver["max_step"]):
             raise SystemError("solver min_step must not exceed max_step")
-        for key in ("max_substeps", "substeps", "loop_iters", "jacobian_age"):
+        if self.solver["coupling_time"] not in ("start", "end"):
+            raise SystemError("solver coupling_time must be 'start' or 'end', "
+                              f"not {self.solver['coupling_time']!r}")
+        if self.solver["coupling"] not in ("explicit", "picard"):
+            raise SystemError("solver coupling must be 'explicit' or 'picard', "
+                              f"not {self.solver['coupling']!r}")
+        if not 0 < _number(self.solver["coupling_relax"]) <= 2:
+            raise SystemError("solver coupling_relax must be greater than zero "
+                              "and at most 2; below 1 damps a loop that "
+                              "oscillates, above 1 accelerates one that crawls")
+        if not _number(self.solver["coupling_tol"]) > 0:
+            raise SystemError("solver coupling_tol must be finite and greater "
+                              "than zero")
+        for key in ("max_substeps", "substeps", "loop_iters", "jacobian_age",
+                    "coupling_iters"):
             value = self.solver[key]
             if not isinstance(value, int) or value < (0 if key == "jacobian_age" else 1):
                 raise SystemError(f"solver {key} must be a valid integer")
@@ -1454,16 +1788,26 @@ class System:
         macro_blocks = [n for n in self.blocks if self.blocks[n].is_macro()]
         initial_blocks = [n for n in self.blocks if self.blocks[n].is_initial()]
         post_blocks = [n for n in self.blocks if self.blocks[n].is_post()]
-        initial_order = self._exchange_order(macro_blocks + initial_blocks)
-        macro_order = self._exchange_order(macro_blocks)
-        post_order = self._exchange_order(post_blocks)
+        initial_groups = self._exchange_groups(macro_blocks + initial_blocks)
+        macro_groups = self._exchange_groups(macro_blocks)
+        post_groups = self._exchange_groups(post_blocks)
+        self._check_repeatable(initial_groups + macro_groups + post_groups)
         held = {f"{n}.{p.name}": p.default for n in macro_blocks + initial_blocks + post_blocks
                 for p in self.blocks[n].output_specs()}
+        looped = sorted({name for group in initial_groups + macro_groups + post_groups
+                         if len(group) > 1 or self._self_coupled(group[0])
+                         for name in group})
         if macro_blocks:
             result.messages.append(
                 "External engines exchange in dependency order at coupling boundaries. "
                 "Their response is held or approximated between calls; verify coupling "
                 "accuracy by reducing dt independently of the ODE tolerances.")
+        if looped:
+            result.messages.append(
+                "Coupling loop solved by iteration each macro step: "
+                + ", ".join(looped) + ". Converged residuals are reported "
+                "below; a coupling tolerance is not an accuracy guarantee, so "
+                "confirm the answer against a smaller dt as well.")
         wall0 = time.time()
         t = t0
         grid_index = 1
@@ -1478,15 +1822,18 @@ class System:
                 event = self._next_event(t, grid_time)
                 t_next = event if event is not None else grid_time
                 ctx.t, ctx.step = t, index
-                self._exchange(initial_order if index == 0 else macro_order,
-                               t, t_next, y, order, loop, held, ctx)
-                out, _ = self._evaluate(t, y, order, loop, held)
-                self._record(result, t, out, y)
                 # At a scheduled edge the old segment sees its left limit;
                 # the next segment starts with the new source value.
                 self._left_endpoint = event
-                y, acc, rej, hit_min = self._integrate(
-                    t, t_next, y, order, loop, held, ctx)
+                y_before = list(y)
+                y, used, worst, acc, rej, hit_min = self._macro_step(
+                    t, t_next, y, initial_groups if index == 0 else macro_groups,
+                    order, loop, held, ctx)
+                result.note_coupling(t, used, worst)
+                # Recorded at the start of the step, from the state the step
+                # started at and the exchange it settled on.
+                out, _ = self._evaluate(t, y_before, order, loop, held)
+                self._record(result, t, out, y_before)
                 self._left_endpoint = None
                 _finite(y, f"accepted state at t={t_next:g}")
                 result.steps += acc
@@ -1504,7 +1851,9 @@ class System:
                     on_step(t, (t - t0) / (t_final - t0))
 
             ctx.t, ctx.step = t, index
-            self._exchange(post_order, t, t, y, order, loop, held, ctx)
+            used, worst = self._exchange(post_groups, t, t, y, order, loop,
+                                         held, ctx)
+            result.note_coupling(t, used, worst)
             out, _ = self._evaluate(t, y, order, loop, held)
             self._record(result, t, out, y)
 
@@ -1519,6 +1868,13 @@ class System:
                 except Exception as e:
                     result.messages.append(f"{name}: cleanup failed: {e}")
             result.wall_time = time.time() - wall0
+
+        if looped:
+            sweeps, residual = result.coupling_effort()
+            result.messages.append(
+                f"Coupling converged: at worst {sweeps} sweeps in one macro "
+                f"step, leaving a relative residual of {residual:.3g} against "
+                f"a tolerance of {self.solver['coupling_tol']:g}.")
 
         if result.invalid_signals:
             result.messages.append("Undefined/non-finite reported quantities: " +

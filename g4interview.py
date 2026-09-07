@@ -1140,7 +1140,14 @@ class SystemFlow:
                                     ("atol", "Absolute tolerance", "1e-9"),
                                     ("max_step", "Max internal step", "seconds; auto"),
                                     ("jacobian_age", "Reuse Jacobian", "25"),
-                                    ("workers", "Runs at once", "all cores")):
+                                    ("workers", "Runs at once", "all cores"),
+                                    # Only these last two change what a coupled
+                                    # answer *is* rather than how precisely it
+                                    # is computed, which is why the hint below
+                                    # says so rather than lumping them in.
+                                    ("coupling_tol", "Coupling tolerance", "1e-4"),
+                                    ("coupling_iters", "Coupling sweeps", "20"),
+                                    ("coupling_relax", "Coupling damping", "1.0")):
             row = tk.Frame(self.clock_frame, bg=theme.PANEL)
             row.pack(fill="x", pady=2)
             tk.Label(row, text=label, bg=theme.PANEL, fg=theme.TEXT_MUTED,
@@ -1153,6 +1160,28 @@ class SystemFlow:
             entry.bind("<FocusOut>", lambda e: self._read_clock())
             tk.Label(row, text=default, bg=theme.PANEL, fg=theme.TEXT_FAINT,
                      font=self.fonts.small).pack(side="left", padx=(6, 0))
+        # Two engines that each need the other's answer cannot be put in an
+        # order. Off, that is refused outright; on, the macro step is repeated
+        # until they agree. It is off by default because it multiplies the
+        # cost of every engine in the loop by the number of sweeps, and that
+        # is the user's money.
+        self.coupling_var = tk.BooleanVar(
+            value=self.study.schedule.get("coupling") == "picard")
+        ttk.Checkbutton(self.clock_frame,
+                        text="Solve engine feedback loops by iteration",
+                        variable=self.coupling_var,
+                        command=self._read_clock).pack(fill="x", pady=(6, 0))
+
+        # The other half of the same idea. The tickbox above lets two engines
+        # agree with each other; this one makes them agree with the state the
+        # step actually reaches, instead of the one it started from.
+        self.step_var = tk.BooleanVar(
+            value=self.study.schedule.get("coupling_time") == "end")
+        ttk.Checkbutton(self.clock_frame,
+                        text="Close each step on itself (implicit in time)",
+                        variable=self.step_var,
+                        command=self._read_clock).pack(fill="x", pady=(2, 0))
+
         self.solver_hint = tk.Label(self.clock_frame, text="", bg=theme.PANEL,
                                     fg=theme.TEXT_FAINT, font=self.fonts.small,
                                     wraplength=280, justify="left", anchor="w")
@@ -1220,6 +1249,37 @@ class SystemFlow:
             parts.append("Reusing the Jacobian is a ros2 setting - rk45 and "
                          "rk4 never build one, so it does nothing here.")
 
+        if schedule.get("coupling") == "picard":
+            parts.append(
+                f"Engine feedback loops are solved by repeating each macro "
+                f"step until the exchanged values stop moving by more than "
+                f"{schedule.get('coupling_tol', 1e-4):g} relative. Every engine "
+                f"in a loop runs once per sweep, so this multiplies their cost. "
+                f"Damping below 1 settles a loop that oscillates; a loop that "
+                f"will not converge stops the run rather than reporting the "
+                f"last guess. The residual is reported with the result.")
+        else:
+            parts.append(
+                "Two engines that each need the other's answer cannot be put "
+                "in an order, and without iteration the run is refused rather "
+                "than sequenced arbitrarily. Turn it on if a study has that "
+                "shape - an engine's own heat changing the transport that "
+                "produced it, for instance.")
+
+        if schedule.get("coupling_time") == "end":
+            parts.append(
+                "Each macro step is re-solved until the engines and the state "
+                "the step reaches agree, so nothing is left describing a state "
+                "the model has already left. It costs a sweep's worth of every "
+                "engine, not only the ones in a loop.")
+        else:
+            parts.append(
+                "An engine is asked at the start of each macro step and its "
+                "answer is held across it, which lags by one step. With strong "
+                "feedback that lag is not just inaccurate, it is unstable - "
+                "closing the step on itself fixes that, at the cost of "
+                "re-solving the step.")
+
         many = self.study.study_type in ("map", "uncertainty", "bound",
                                          "sensitivity", "screen", "compare")
         workers = schedule.get("workers")
@@ -1245,6 +1305,18 @@ class SystemFlow:
             except ValueError:
                 pass
         self.study.schedule["integrator"] = self.integrator_var.get()
+        if getattr(self, "coupling_var", None) is not None:
+            if self.coupling_var.get():
+                self.study.schedule["coupling"] = "picard"
+            else:
+                # Explicit is the System's own default, so a study that never
+                # asked for iteration should not carry a setting saying so.
+                self.study.schedule.pop("coupling", None)
+        if getattr(self, "step_var", None) is not None:
+            if self.step_var.get():
+                self.study.schedule["coupling_time"] = "end"
+            else:
+                self.study.schedule.pop("coupling_time", None)
         for key, var in getattr(self, "solver_vars", {}).items():
             text = var.get().strip()
             if not text:
@@ -1256,7 +1328,8 @@ class SystemFlow:
             try:
                 self.study.schedule[key] = (
                     int(float(text))
-                    if key in ("jacobian_age", "workers") else float(text))
+                    if key in ("jacobian_age", "workers", "coupling_iters")
+                    else float(text))
             except ValueError:
                 pass
         self._write_contract()
@@ -1372,9 +1445,23 @@ class SystemFlow:
         if plan.ready():
             line("  Yes. " + "; ".join(plan.describe()), "ok")
         else:
-            line("  Not yet:", "bad")
-            for problem in plan.problems:
-                line("    ! " + problem, "bad")
+            # Two different answers wearing the same coat. A study that is
+            # wired correctly needs an installation, not an edit, and saying
+            # so is the difference between a five-minute fix and an afternoon.
+            if plan.problems:
+                line("  Not yet:", "bad")
+                for problem in plan.problems:
+                    line("    ! " + problem, "bad")
+            if plan.unavailable:
+                if plan.wired():
+                    line("  The study is sound. This machine is missing what "
+                         "it needs to run:", "warn")
+                else:
+                    line("  Also missing on this machine:", "warn")
+                for missing in plan.unavailable:
+                    line("    - " + missing, "warn")
+                line("    See ENGINE_INTEGRATIONS.md for how each solver is "
+                     "installed and reached.", "dim")
         for note in plan.notes:
             line("    . " + note, "warn")
         text.configure(state="disabled")
@@ -1383,9 +1470,19 @@ class SystemFlow:
     def _run(self):
         plan = self.plan(rebuild=True)
         if not plan.ready():
-            messagebox.showerror(
-                "Not ready to run", "This study cannot run yet:\n\n  "
-                + "\n  ".join(plan.problems), parent=self.app)
+            if plan.wired():
+                messagebox.showerror(
+                    "Not installed here",
+                    "This study is wired correctly. This machine has not got "
+                    "what it needs to run it:\n\n  "
+                    + "\n  ".join(plan.unavailable)
+                    + "\n\nENGINE_INTEGRATIONS.md says how each solver is "
+                      "installed and reached.", parent=self.app)
+            else:
+                messagebox.showerror(
+                    "Not ready to run", "This study cannot run yet:\n\n  "
+                    + "\n  ".join(plan.problems + plan.unavailable),
+                    parent=self.app)
             return
         dialog = RunDialog(self.app, plan)
         self.app.wait_window(dialog)

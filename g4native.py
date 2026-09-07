@@ -236,6 +236,34 @@ class NativeAdapter(Adapter):
     PRODUCES_PREFIXES = ()      # dotted families it supplies, e.g. "mole_rate."
     SOLVE = None                # set by @solver(cls) on the worker function
 
+    def repeatable(self):
+        """
+        Every native bridge builds its case fresh and solves from time zero.
+
+        The worker makes a new run directory per invocation, copies the
+        reference case into it, writes the request's values over the
+        templates and runs. Nothing survives from the previous call, so
+        asking twice for the same interval re-solves it rather than
+        continuing it, and these bridges can sit inside an iterated coupling
+        loop.
+
+        The one exception is a depletion, which burns a schedule and hands
+        back where it ended. That is refused earlier, at compile time, where
+        it is restricted to post mode for the same underlying reason - unless
+        the connection says `carry_state`, which is the deliberate exception
+        and gives up being repeatable to get it.
+        """
+        return not self.carries_state()
+
+    def carries_state(self):
+        """Whether this connection asked to continue from its own last call."""
+        try:
+            return bool(self.options().get("carry_state"))
+        except Exception:
+            # An unreadable connection is a problem `available()` reports
+            # properly; it must not decide this by accident.
+            return False
+
     def __init_subclass__(cls, **kwargs):
         """A bridge joins the registry by existing, not by being listed."""
         super().__init_subclass__(**kwargs)
@@ -792,10 +820,26 @@ def deplete_openmc(request, options, folder):
         raise ValueError("depletion needs a chain file")
     if not Path(chain).is_file():
         raise ValueError(f"no depletion chain at {chain}")
-    steps = [positive(x) for x in setting.get("timesteps") or []]
-    if not steps:
-        raise ValueError("depletion needs at least one timestep")
-    units = str(setting.get("units", "d"))
+    carry = bool(options.get("carry_state"))
+    if carry:
+        # The study's clock is the schedule. Two schedules would be two
+        # different answers about how long this step lasted, so a connection
+        # that carries state may not also state its own timesteps.
+        if setting.get("timesteps"):
+            raise ValueError(
+                "a depletion that carries state burns the macro step it is "
+                "given, so it cannot also declare its own timesteps. Remove "
+                "them, or turn carry_state off and use post mode.")
+        span = finite(request["t1"]) - finite(request["t0"])
+        if span <= 0:
+            raise ValueError("a depletion step needs a positive interval; this "
+                             "one was asked to burn zero seconds")
+        steps, units = [span], "s"
+    else:
+        steps = [positive(x) for x in setting.get("timesteps") or []]
+        if not steps:
+            raise ValueError("depletion needs at least one timestep")
+        units = str(setting.get("units", "d"))
     driving = {}
     for key in ("power", "power_density", "source_rate"):
         if key in setting:
@@ -815,6 +859,26 @@ def deplete_openmc(request, options, folder):
     # rather than through the operator that just used the same file.
     openmc.config["chain_file"] = chain
     model = openmc_model(request, options, folder)
+    carried = (request.get("state") or {}).get("regions") or {}
+    if carried:
+        # Where the last step left this material, as absolute atom densities
+        # rather than fractions: transmutation moves atoms between nuclides
+        # and changes how many there are, so a fraction plus a mass density
+        # cannot express the answer without also being told the new density.
+        materials = {m.id: m for m in model.materials}
+        for body in request["regions"]:
+            entry = carried.get(body["name"])
+            if not entry:
+                raise ValueError(
+                    f"the carried inventory has nothing for {body['name']}. "
+                    f"Continuing from a partial state would restart that body "
+                    f"from its fresh composition without saying so.")
+            material = materials[int(options["regions"][body["name"]]["material_id"])]
+            for name in list(material.get_nuclides()):
+                material.remove_nuclide(name)
+            for name, density in (entry.get("atom_densities") or {}).items():
+                material.add_nuclide(str(name), positive(density))
+            material.set_density("sum")
     for material in model.materials:
         if material.id in {int(entry["material_id"])
                            for entry in options["regions"].values()}:
@@ -889,10 +953,37 @@ def deplete_openmc(request, options, folder):
         values["k_eff"] = finite(keff[-1][0])
         extra["burnup_k_eff"] = [finite(k[0]) for k in keff]
     extra["burnup_times"] = [finite(t) for t in times]
-    return {"values": values, "coefficients": extra,
-            "log": [f"OpenMC depletion over {len(steps)} steps of {units}; "
-                    f"activity in Bq and decay heat in W at the end of the "
-                    f"schedule, not at its start"]}
+    answer = {"values": values, "coefficients": extra,
+              "log": [f"OpenMC depletion over {len(steps)} steps of {units}; "
+                      f"activity in Bq and decay heat in W at the end of the "
+                      f"schedule, not at its start"]}
+    if carry:
+        # What the next step starts from. Read off the results rather than
+        # off the model that was handed to the integrator, so it is where the
+        # burn actually ended and not where it began.
+        # `get_material` rebuilds the material from the step itself. The
+        # alternative, `export_to_materials`, reads a `materials.xml` out of
+        # the working directory - which this worker has already left, and
+        # which held the fresh composition rather than the burned one.
+        last = results[-1]
+        leaving = {"regions": {}, "seconds": finite(
+            (request.get("state") or {}).get("seconds", 0.0)) + steps[0]}
+        for body in request["regions"]:
+            material = last.get_material(
+                str(int(options["regions"][body["name"]]["material_id"])))
+            densities = {str(name): finite(density) for name, density
+                         in material.get_nuclide_atom_densities().items()
+                         if finite(density) > 0}
+            if not densities:
+                raise ValueError(
+                    f"the burned inventory for {body['name']} came back empty; "
+                    f"carrying it forward would restart from nothing")
+            leaving["regions"][body["name"]] = {"atom_densities": densities}
+        answer["state"] = leaving
+        answer["log"].append(
+            f"carried {sum(len(r['atom_densities']) for r in leaving['regions'].values())} "
+            f"nuclide densities forward; {leaving['seconds']:g} s burned in total")
+    return answer
 
 
 @solver(OpenMCAdapter)
@@ -902,7 +993,7 @@ def solve_openmc(request, options, folder):
     import openmc
     point = openmc_run(request, options, folder)
     mapping = options["regions"]
-    values, errors, extra, notes = {}, {}, {}, []
+    values, errors, extra, notes, fields = {}, {}, {}, [], {}
     with openmc.StatePoint(point) as sp:
         if sp.run_mode == "eigenvalue":
             values["k_eff"] = finite(sp.keff.nominal_value)
@@ -915,17 +1006,45 @@ def solve_openmc(request, options, folder):
             entry = mapping[region]
             score = {"neutron_flux": "flux", "heat_source": "heating-local",
                      "power_density": "heating-local"}[quantity]
-            tally = sp.get_tally(id=int(entry["tallies"][quantity]))
+            profile = int((entry.get("profiles") or {}).get(quantity, 0))
+            tally = sp.get_tally(id=profile or int(entry["tallies"][quantity]))
             means = tally.get_values(scores=[score], value="mean").flatten()
             stds = tally.get_values(scores=[score], value="std_dev").flatten()
-            if len(means) != 1:
+            if not profile and len(means) != 1:
                 raise ValueError("each mapped OpenMC tally must have one spatial/energy/nuclide bin")
+            if profile and len(means) < 2:
+                raise ValueError(f"the profile tally for {quantity} in {region} "
+                                 f"has {len(means)} bins; a distribution needs "
+                                 f"at least two. Give it a mesh filter.")
             strength = positive(options["source_rate"])
             factor = strength / (positive(body["volume_m3"]) * 1e6) if quantity == "neutron_flux" else strength * 1.602176634e-19
             if quantity == "power_density":
                 factor /= positive(body["volume_m3"])
-            values.setdefault(quantity, {})[region] = finite(means[0]) * factor
-            errors.setdefault(quantity, {})[region] = finite(stds[0]) * factor
+            if not profile:
+                values.setdefault(quantity, {})[region] = finite(means[0]) * factor
+                errors.setdefault(quantity, {})[region] = finite(stds[0]) * factor
+                continue
+            # The tally's bins in order are cells along the body. A watt is a
+            # watt wherever it was scored, so heating sums; a flux or a power
+            # density is a value per unit volume, and each bin holds 1/N of
+            # the body, so the same tally divided by a smaller volume is that
+            # much larger. Getting this the wrong way round would leave the
+            # cells right and the total wrong by N, which is why the field and
+            # its scalar are checked against each other on arrival.
+            cells = len(means)
+            kind = "total" if quantity == "heat_source" else "local"
+            per_bin = factor if kind == "total" else factor * cells
+            shape = [finite(m) * per_bin for m in means]
+            fields.setdefault(quantity, {})[region] = {
+                "edges": [i / cells for i in range(cells + 1)],
+                "values": shape, "kind": kind}
+            values.setdefault(quantity, {})[region] = (
+                math.fsum(shape) if kind == "total" else math.fsum(shape) / cells)
+            errors.setdefault(quantity, {})[region] = math.sqrt(
+                math.fsum((finite(s) * per_bin) ** 2 for s in stds)) / (
+                    1.0 if kind == "total" else cells)
+            notes.append(f"{quantity} in {region} came back as {cells} cells "
+                         f"along the body")
     if options.get("coefficients", {}).get("alpha_fuel") is not None:
         if "k_eff" not in values:
             raise ValueError("alpha_fuel is measured between two eigenvalue "
@@ -938,10 +1057,13 @@ def solve_openmc(request, options, folder):
         notes.append(f"alpha_fuel {alpha:.4g} +/- {spread:.2g} per K, from "
                      f"k {values['k_eff']:.6f} at the stated fuel temperature "
                      f"and {warm_k:.6f} at +{delta:g} K")
-    return {"values": values,
-            "coefficients": dict(extra, monte_carlo_std_dev=errors),
-            "log": ["OpenMC flux: n/cm2/s; heat: W; power density: W/m3; "
-                    "prescribed nuclide composition"] + notes}
+    answer = {"values": values,
+              "coefficients": dict(extra, monte_carlo_std_dev=errors),
+              "log": ["OpenMC flux: n/cm2/s; heat: W; power density: W/m3; "
+                      "prescribed nuclide composition"] + notes}
+    if fields:
+        answer["fields"] = fields
+    return answer
 
 
 def parse_ccx(text):

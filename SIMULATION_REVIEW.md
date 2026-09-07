@@ -27,6 +27,44 @@ Face-aware contact heat transfer, persistent engine restart/state, and implicit
 iterative coupling remain future implementation work; rejecting unsupported
 contacts does not implement that physics.
 
+## Second follow-up: iterated coupling, and runnable examples
+
+Two of the recommendations below have been acted on since. Recorded here so
+the audit is not read as current where it no longer is.
+
+**Recommendation 1 (complete the method-to-engine contracts, and validate each
+route from a saved study rather than a direct adapter call).** Every verified
+engine case now exists as a saved study under `examples/engines`, written and
+checked by `make_studies.py`, with `tests/test_example_studies.py` in the
+regression suite. That check found two real defects on its first run: bodies
+whose shape parameters the geometry does not recognise compiled anyway, because
+nothing had asked the body how big it was; and a pin cell whose body volume
+disagreed with the volume its own depletion normalises over. The Couette study
+was run end to end through the app path and reproduces the exact solution to
+8e-13.
+
+Compilation now separates *wrong* from *not installed here*. `RunPlan.wired()`
+is the study's own soundness and `RunPlan.unavailable` is what this machine
+lacks; `g4system.Unavailable` carries the distinction, typed rather than
+matched out of message text. The review's request that the GUI distinguish
+implemented, configured and runnable is met for the last two.
+
+**Recommendation 3, in part (implicit iterative coupling).** A feedback loop
+between two engines is no longer refused outright. `coupling="picard"` repeats
+the macro step, Gauss-Seidel over the engines in the loop, until the exchanged
+values agree to `coupling_tol`, and reports the residual it converged to.
+Explicit coupling remains the default and still refuses a cycle. Only a block
+that answers `repeatable()` may be iterated, so a bridge carrying state forward
+is rejected by name instead of silently advancing several steps and reporting
+them as one. `tests/test_implicit_coupling.py` checks the converged answers
+against closed-form fixed points.
+
+The rest of recommendation 3 stands unmet: no checkpoint/restart of external
+solvers, no depleted inventory carried forward, and no rollback of the
+continuous state across a coupling iteration. Recommendation 2 (field coupling)
+is untouched, and is now the largest gap — two engines can agree about a
+scalar per body, which is not conjugate heat transfer.
+
 ## Original audit
 
 The app is a working desktop simulation framework, not yet a general spatial

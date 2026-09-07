@@ -243,16 +243,23 @@ class EngineUse:
     questions, not different codes."""
 
     def __init__(self, engine="", usage="per_step", produces=None, params=None,
-                 why=""):
+                 why="", tag=""):
         self.engine = engine
         self.usage = usage
         self.produces = list(produces or [])
         self.params = dict(params or {})
         self.why = why
+        # Empty for the first use of an engine in a mode, so every study
+        # written before this existed keeps exactly the ids it had. A second
+        # use of the same engine in the same mode - two OpenFOAM cases, a
+        # coolant loop and a plenum - needs telling apart, and `Study.
+        # name_engines` is what assigns it.
+        self.tag = str(tag or "")
 
     @property
     def id(self):
-        return f"engine:{self.engine}:{self.usage}"
+        base = f"engine:{self.engine}:{self.usage}"
+        return f"{base}:{self.tag}" if self.tag else base
 
     def spec(self):
         return g4catalog.engine(self.engine)
@@ -264,16 +271,20 @@ class EngineUse:
         return f"{eng.label if eng else self.engine} - {mode.lower()}"
 
     def to_dict(self):
-        return {"engine": self.engine, "usage": self.usage,
-                "produces": list(self.produces), "params": dict(self.params),
-                "why": self.why}
+        entry = {"engine": self.engine, "usage": self.usage,
+                 "produces": list(self.produces), "params": dict(self.params),
+                 "why": self.why}
+        if self.tag:
+            entry["tag"] = self.tag
+        return entry
 
     @classmethod
     def from_dict(cls, data):
         return cls(engine=data.get("engine", ""),
                    usage=data.get("usage", "per_step"),
                    produces=data.get("produces", []),
-                   params=data.get("params", {}), why=data.get("why", ""))
+                   params=data.get("params", {}), why=data.get("why", ""),
+                   tag=data.get("tag", ""))
 
 
 class Coupling:
@@ -496,6 +507,27 @@ class Study:
     # ==================================================================
     # The resolver: the one rule, run to closure
     # ==================================================================
+    def name_engines(self):
+        """Give every engine use an id nothing else in this study answers to.
+
+        An id is derived from the engine and the mode it is used in, which is
+        unique for almost every study and is why it was never stored. Two live
+        uses of the same engine - two OpenFOAM cases, or a transport model and
+        a controller built on the same bridge - collide, and the collision used
+        to surface as `there is already a block called ...` from deep inside
+        the model builder, which says nothing about what to do.
+
+        The first use of an engine in a mode keeps the bare id, so every study
+        written before this keeps the ids its couplings already name. Order is
+        the study's own, so the assignment is stable across a save and an open.
+        """
+        seen = {}
+        for use in self.engine_uses:
+            key = (use.engine, use.usage)
+            seen[key] = seen.get(key, 0) + 1
+            use.tag = "" if seen[key] == 1 else str(seen[key])
+        return self.engine_uses
+
     def resolve(self, view):
         """
         Work out what would have to run to answer the goals.

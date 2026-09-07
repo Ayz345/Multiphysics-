@@ -36,6 +36,9 @@ CHECKS = [
     ("resolution", "the surrogate buys resolution at the same engine cost", None),
     ("engine_feedback", "a foreign program in a closed loop", None),
     ("engine_chain", "one engine feeding another, neither aware", None),
+    ("implicit_coupling", "two engines that each need the other's answer", None),
+    ("fields", "a body that is not one number, exchanged without loss", None),
+    ("engine_state", "an engine that continues from where it left off", None),
     ("excursion", "point kinetics follows a reactivity insertion", None),
     ("prompt", "a rod ramp resolved while transport runs rarely", None),
     ("coupling_fixes", "couplings that used to be silently missing", None),
@@ -46,6 +49,8 @@ CHECKS = [
      "ALL SETTABLE"),
     ("study_files", "every study file opens, keeps everything, and runs",
      "ALL OPEN AND RUN"),
+    ("example_studies", "every engine example opens and compiles from the app",
+     "ALL WIRED"),
     ("autofill", "a language model proposes; nothing invented gets through",
      "NOTHING INVENTED SURVIVES"),
 ]

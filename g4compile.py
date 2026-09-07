@@ -57,13 +57,23 @@ class RunPlan:
         self.engines = {}           # provider id -> EngineBlock
         self.constants = {}         # port -> value
         self.stated = set()         # domain ids that are a number, not physics
-        self.problems = []          # things that stop it running
+        self.problems = []          # things wrong with the study itself
+        self.unavailable = []       # things this machine has not got
         self.notes = []             # things worth saying first
         self.result = None
         self.runtime_config = None  # configuration used again by study executors
 
-    def ready(self):
+    def wired(self):
+        """Whether the study itself is sound, whatever is installed here.
+
+        A study can be correct and still not run, because the solver it names
+        lives on another machine. Keeping that separate from a miswiring is
+        what lets the app say `install OpenMC` instead of `fix your study`.
+        """
         return not self.problems and self.model is not None
+
+    def ready(self):
+        return self.wired() and not self.unavailable
 
     def describe(self):
         lines = []
@@ -81,7 +91,7 @@ class RunPlan:
     def run(self, log=None, cancel=None):
         if not self.ready():
             raise SystemError("this study cannot run yet: "
-                              + "; ".join(self.problems))
+                              + "; ".join(self.problems + self.unavailable))
         self.result = self.model.run(log=log, cancel=cancel)
         return self.result
 
@@ -100,6 +110,8 @@ def compile_study(study, spec, runtime_config=None):
     plan.runtime_config = copy.deepcopy(runtime_config)
     try:
         _build(plan, plan.runtime_config)
+    except g4system.Unavailable as e:
+        plan.unavailable.append(str(e))
     except SystemError as e:
         plan.problems.append(str(e))
     except Exception as e:                      # a bug here, not a user error
@@ -131,6 +143,9 @@ def _build(plan, runtime_config):
     plan.coupled = coupled
 
     # -- the engines -------------------------------------------------------
+    # Two uses of one engine in one mode share a derived id until this is
+    # asked. Idempotent, and it leaves the first use's id alone.
+    study.name_engines()
     for use in study.engine_uses:
         block, problem = _engine_block(use, spec, coupled, runtime_config,
                                       solver=model.solver)
@@ -169,6 +184,7 @@ def _build(plan, runtime_config):
             plan.problems.append(
                 f"{source.name}.{connection.src_port} is available only after the run; "
                 f"it cannot feed {target.name} during the simulation.")
+    _wire_engine_fields(plan)
     _mark_deposited_heat(plan)
 
     # -- anything left unfed is worth saying out loud ----------------------
@@ -178,8 +194,16 @@ def _build(plan, runtime_config):
             plan.notes.append(
                 f"{quantity} in {region} has nothing feeding it, so it is zero.")
 
-    problems = model.errors() if hasattr(model, "errors") else []
-    plan.problems.extend(problems)
+    # One pass: validating configures every block, and for an engine that means
+    # asking the machine whether its solver is there, which can cost a
+    # subprocess. Partition the single answer rather than asking three times.
+    for problem in (model.validate() if hasattr(model, "validate") else []):
+        if problem.startswith("WARNING"):
+            continue
+        if problem.startswith("UNAVAILABLE "):
+            plan.unavailable.append(problem[12:])
+        else:
+            plan.problems.append(problem)
     plan.notes.extend(spec.motion_problems())
 
 
@@ -277,7 +301,9 @@ def _solver_from(study):
               "t_end": schedule.get("t_end", 3600.0),
               "dt": schedule.get("dt", 60.0)}
     for name in ("rtol", "atol", "atol_by_state", "max_step", "min_step",
-                 "jacobian_age", "max_substeps", "substeps"):
+                 "jacobian_age", "max_substeps", "substeps",
+                 "coupling", "coupling_tol", "coupling_iters", "coupling_relax",
+                 "coupling_time"):
         if schedule.get(name) is not None:
             solver[name] = schedule[name]
     return solver
@@ -334,9 +360,16 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
     regions = [r.name for r in coupled.regions]
     if hasattr(adapter, "options"):
         options = adapter.options()
-        if adapter.ID == "openmc" and options.get("depletion") and use.usage != "post":
-            return None, ("OpenMC depletion runs a complete schedule and must use post mode; "
-                          "persistent inventory across macro steps is not implemented.")
+        if (adapter.ID == "openmc" and options.get("depletion")
+                and use.usage != "post" and not options.get("carry_state")):
+            return None, (
+                "OpenMC depletion runs a complete schedule in one invocation, "
+                "so it answers at the end of a run and must use post mode. To "
+                "burn along the study's own clock instead, set carry_state on "
+                "the connection: each macro step then continues the inventory "
+                "the last one left. That engine cannot sit in a coupling loop "
+                "or an implicit step, because it can no longer be asked twice "
+                "for the same interval.")
         selected = options.get("where")
         if selected:
             if not isinstance(selected, list) or set(selected) - set(regions):
@@ -473,11 +506,18 @@ def _adapter_for(use, spec, runtime_config):
         return g4engine.CommandAdapter(_ident(use.id), params,
                                        produces=use.produces,
                                        needs=params.get("needs", [])), None
-    if params.get("formulas"):
+    if params.get("formulas") or params.get("shapes"):
+        # A shape is a formula too - one written per cell instead of per body -
+        # so an engine that declares only shapes is still an analytic one.
+        shapes = {quantity: tuple(entry)
+                  for quantity, entry in (params.get("shapes") or {}).items()
+                  if isinstance(entry, (list, tuple))}
         return g4engine.AnalyticAdapter(_ident(use.id), params,
                                         produces=use.produces,
                                         needs=params.get("needs", []),
-                                        formulas=params["formulas"]), None
+                                        formulas=params.get("formulas") or {},
+                                        shapes=shapes,
+                                        cells=params.get("cells", 0)), None
     if use.engine in g4engine.native_adapters():
         return g4engine.make_adapter(use.engine, _ident(use.id), params), None
     entry = g4catalog.engine(use.engine)
@@ -564,6 +604,46 @@ def _wire_engine_inputs(plan):
             plan.problems.append(
                 f"{block.name} requires {quantity} in {region}, but no provider "
                 "is connected. Add a source or a simulation that produces it.")
+
+
+def _wire_engine_fields(plan):
+    """
+    Let an engine read the shape behind a number it is already being given.
+
+    Nothing new is connected here. The scalar wiring has already decided who
+    tells whom what, and this follows exactly those edges backwards: an
+    engine's field for a port comes from whichever block feeds that port, or
+    from nowhere. A shape that could arrive from a different source than its
+    own number would be worse than no shape at all.
+
+    A wire that scales is fine - a unit conversion applies to every cell
+    equally. A wire with an offset is refused, because adding a constant to
+    every cell of a total invents that constant once per cell.
+    """
+    model = plan.model
+    for block in plan.engines.values():
+        offsets = []
+        for port in (p.name for p in block.input_specs()):
+            connection = model.connection_into(block.name, port)
+            if connection is not None and connection.offset:
+                offsets.append(f"{connection.src}.{connection.src_port} -> {port}")
+        if offsets:
+            plan.notes.append(
+                f"{block.name} reads " + ", ".join(offsets) + " across a wire "
+                "with an offset, so it receives those as numbers only; a "
+                "distribution cannot cross an offset without being distorted.")
+
+        def lookup(port, _block=block):
+            connection = model.connection_into(_block.name, port)
+            if connection is None or connection.offset:
+                return None
+            source = model.blocks.get(connection.src)
+            field = getattr(source, "field_out", {}).get(connection.src_port)
+            if field is None:
+                return None
+            return field if connection.scale == 1.0 else field.scaled(connection.scale)
+
+        block.field_in = lookup
 
 
 def _mark_deposited_heat(plan):
