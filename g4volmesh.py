@@ -385,7 +385,13 @@ def _set(face):
     return face.replace("-", "M").replace("+", "P")
 
 
-AXES = {"x": 0, "y": 1, "z": 2, "r": None}
+# How a point's position along each supported direction is measured. The
+# Cartesian ones are signed: folding a body onto |x| maps its two halves onto
+# the same coordinate, which averages an asymmetric gradient away and leaves
+# a flat profile that looks entirely plausible. `r` is the cylindrical radius
+# about the z axis and `radius` the spherical one about the origin - the same
+# word for both would silently give a sphere a cylinder's binning.
+AXES = ("x", "y", "z", "r", "radius")
 
 
 def to_field(body, field, axis="r", cells=12, kind="local"):
@@ -406,15 +412,16 @@ def to_field(body, field, axis="r", cells=12, kind="local"):
     the mean of its corners.
     """
     if axis not in AXES:
-        raise MeshError(f"axis must be one of {', '.join(sorted(AXES))}, "
-                        f"not {axis!r}")
+        raise MeshError(f"axis must be one of {', '.join(AXES)}, not {axis!r}")
     if cells < 1:
         raise MeshError("a field needs at least one cell")
-    index = AXES[axis]
 
     def position(point):
-        return abs(point[index]) if index is not None else math.hypot(point[0],
-                                                                      point[1])
+        if axis == "r":
+            return math.hypot(point[0], point[1])
+        if axis == "radius":
+            return math.sqrt(point[0] ** 2 + point[1] ** 2 + point[2] ** 2)
+        return point["xyz".index(axis)]
 
     weighted, volumes = [0.0] * cells, [0.0] * cells
     low = min(position(p) for p in body.nodes.values())

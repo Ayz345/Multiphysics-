@@ -163,7 +163,9 @@ def two_discretisations():
     # this whole stage exists to remove.
     connection = json.loads(
         (ROOT / "examples/engines/meshfem.json").read_text(encoding="utf-8"))
-    surface = float(connection["boundary"]["side"])
+    # The map names its body, since one connection may cover several and two
+    # tubes both have a `side`.
+    surface = float(connection["boundary"]["Fuel"]["side"])
     conductivity = float(connection["conductivity"])
 
     def spec():

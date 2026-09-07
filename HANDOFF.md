@@ -190,7 +190,24 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    a rule here, write the wordings down as a list and test all of them: one
    phrasing passing proves nothing about the next.
 
-14. **A quantity carries its physics with it.** Choosing a goal's quantity
+14. **Whether a quantity can be had here is a question about methods, not
+   capabilities.** A capability's `applies_when` says the phenomenon is
+   relevant to a body; only the method's says the calculation can run on it.
+   `temperature_max` comes from `heat/stack_1d` alone, which needs a body
+   with a profile to resolve, while `heat` itself applies to everything - so
+   a capability-level check answers yes for "how hot does the wall get at
+   its hottest", the resolver then owns nothing, and the study has zero
+   domains and one blocking question. `g4autofill.applicable_bodies` is
+   per-method for this reason, and `obtainable_instead` substitutes only
+   within the same capability and only when one candidate survives.
+
+   Read provenance through `g4catalog.providers_of`, never off
+   `Capability.provides`: backend registration is lazy, so the direct read
+   describes a list still assembling itself. Done that way in
+   `quantity_list` it left half the catalog looking ownerless and named the
+   radiative model as the owner of `heat_flux` instead of the conduction one.
+
+15. **A quantity carries its physics with it.** Choosing a goal's quantity
    chooses whatever capability provides it, so a name that merely sounds right
    imports a whole model. `power_output` reads like the obvious choice for "the
    power" and is provided by exactly one thing — the wind-farm wake model,
@@ -202,7 +219,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    guarantee — a tighter `applies_when` on `wake_field` is the real fix and
    belongs in the catalog.
 
-15. **A macro step is physics, not plot resolution.** `dt` in
+16. **A macro step is physics, not plot resolution.** `dt` in
    `Study.schedule` is the interval an engine's inputs are held over and the
    only times anything is recorded — so it must be set against the fastest
    thing in the model, never as a fraction of the run. A ratio rule has no
@@ -217,7 +234,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    forty years at a tenth of a second is 1.3e10 steps, so there is no step
    size that rescues it and pretending otherwise would be the lie.
 
-16. **The system model is the user's; autofill only answers the interview.**
+17. **The system model is the user's; autofill only answers the interview.**
    `g4autofill` reads `SystemSpec` for body names and resolves against it. It
    must never write a volume, a mixture or a molecule — the geometry is
    described by the person who knows it, and a model that invents a plausible
@@ -227,7 +244,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    `tests/test_autofill.py` scripts a model that tries anyway and compares the
    spec before and after.
 
-17. **An engine may only be iterated if it can be asked twice.** Solving a
+18. **An engine may only be iterated if it can be asked twice.** Solving a
    feedback loop between engines means calling each one several times for the
    same interval, which is a re-solve for a bridge that rebuilds its case from
    the request and a *second step* for one that carries state forward. The
@@ -241,7 +258,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    this honest: it burns a schedule and reports where it ended, which is why
    the compiler already restricts it to post mode.
 
-18. **A converged coupling reports its residual.** A coupled answer without one
+19. **A converged coupling reports its residual.** A coupled answer without one
    is an assertion. `Result.coupling` records the sweeps and the residual left
    at every boundary, and a loop that runs out of sweeps raises rather than
    returning the last guess — the number a diverging iteration is sitting on
@@ -250,7 +267,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    a loop fails on sweeps rather than converging, and that is the correct
    behaviour rather than something to paper over.
 
-19. **A field says whether it is a total or a local value, and is never
+20. **A field says whether it is a total or a local value, and is never
    guessed.** The app's own quantities disagree: `heat_source` is a total in
    watts, `temperature` is a temperature. So `Field.kind` has no default, a
    field that does not say is refused, and the two are remapped differently —
@@ -264,7 +281,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    proves it against a real transport run, where eight mesh bins sum to the
    cell tally exactly.
 
-20. **An engine that carries state declares it, and gives up being repeatable
+21. **An engine that carries state declares it, and gives up being repeatable
    to get it.** Every bridge rebuilds from its request, which is what makes
    "previous run files are never reused as new results" enforceable and what
    lets an implicit coupling re-ask it. A depletion cannot: an inventory is
@@ -282,7 +299,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    both silences and the second run; `check_openmc_carry.py` shows five
    carried two-year steps landing bit-identically on one ten-year schedule.
 
-21. **A quantity's name and unit are a contract, and a body with a profile has
+22. **A quantity's name and unit are a contract, and a body with a profile has
    to say which number it means.** Two failures of the same kind, both found by
    reading rather than by anything going wrong. `HeatStack1D` published the
    watts leaving its face straight into `heat_flux`, which the catalog defines
@@ -427,11 +444,26 @@ left blank is insulated, which is the solver's own default and is said on the
 page, because "nothing" and "held at zero kelvin" look identical in an empty
 box and are not the same boundary condition.
 
-**Stages 4 to 7 are not started**, and each is a body of work rather than a
-gap: one complete spatial engine pairing with temperature feedback into
-transport; checkpoint, restore and commit for stateful strong coupling;
-solid-fluid heat transfer and spatial thermoelasticity; and the automated
-validation studies that would let any of it be called qualified. Two limits are recorded rather than hidden:
+**Stage 4, one complete spatial engine pairing - done.** A connection may
+name a body's transport cells in order; temperatures are written into them
+from the incoming profile and the same cells are the tally bins, so power out
+and temperature in are the same partition by construction. Holding eight
+slices at 600 K then 1500 K moves k by -1901 pcm at 20.3 sigma, which is what
+says the path is real. The loop closes in five Picard sweeps at a tolerance
+set above the Monte Carlo noise - it has to be, since a transport answer
+varies by its own uncertainty between identical calls.
+
+Running it for real found two silent defects that no unit test had: an axial
+power profile being remapped onto radial shells (same cell count, so it
+worked and was wrong), and the coupling's relaxation rebuilding a field
+without its measures or direction. `Field.axis` existed for the first; nothing
+was checking it where fields are consumed. Both now are, with regressions in
+`tests/test_fields.py`.
+
+**Stages 5 to 7 are not started**, and each is a body of work rather than a
+gap: checkpoint, restore and commit for stateful strong coupling; solid-fluid
+heat transfer and spatial thermoelasticity; and the automated validation
+studies that would let any of it be called qualified. Two limits are recorded rather than hidden:
 only box, tube and sphere are meshed, and only linear tetrahedra are written
 (second-order ones were tried and CalculiX rejected them as inverted, because
 gmsh's ten-node ordering is not CalculiX's).
@@ -440,27 +472,41 @@ gmsh's ten-node ordering is not CalculiX's).
 
 ## What is not done
 
-1. **Spatial neutronics.** `PointKinetics` assumes the flux shape holds. Wrong
+1. **Two capabilities advertise a quantity none of their methods produces.**
+   `embrittlement` advertises `dbtt_shift` while its backend produces only
+   `swelling` and `yield_strength`; `defect_kinetics` advertises `swelling`
+   while producing `defect_conc`. `providers_of` falls back to a
+   capability's own list when no method claims the quantity precisely, so a
+   goal asking for `dbtt_shift` resolves, compiles and **runs** - and the
+   quantity is simply absent from the recorded signals. Nothing fails and
+   there is no answer, which is the worst shape a defect can take.
+   `tests/test_method_contracts.py::AdvertisedQuantities` fails on both and
+   names them. The fix is a physics decision and was not guessed at: either
+   the hardening backend publishes a transition shift (the usual route is a
+   correlation on the yield-strength increase) or the catalog stops claiming
+   it. Do not "fix" it by deleting the test.
+
+2. **Spatial neutronics.** `PointKinetics` assumes the flux shape holds. Wrong
    wherever the shape is the story — a rod worth dollars, a loosely coupled
    core. The shape is what an engine is for. `few_group` is still unbuilt and
    is the largest genuine gap left.
-2. **Everything is lumped.** Mechanics, corrosion, ablation and combustion all
+3. **Everything is lumped.** Mechanics, corrosion, ablation and combustion all
    exist now, and every one of them has one value per body. A stress *field*, a
    char front, a melt pool, a hot spot on a die: none of those can exist in a
    body with one temperature. `heat.stack_1d` and `species_transport.profile_1d`
    resolve one direction through a body and are the cheap way out; a field
    needs a mesh, and a mesh needs an engine.
-3. **Fatigue has no cycle counting.** `fatigue.miner` takes a stated amplitude
+4. **Fatigue has no cycle counting.** `fatigue.miner` takes a stated amplitude
    and rate. Reducing a real load spectrum to those two numbers is where the
    engineering judgement lives, and it happens outside the app.
-4. **Resonance self-shielding.** Cross sections are thermal (2200 m/s) with a
+5. **Resonance self-shielding.** Cross sections are thermal (2200 m/s) with a
    1/sqrt(T) correction, per isotope, resonance absorbers excluded. For U-238
    and Gd that is where most of the absorption actually lives.
-5. **No uncertainty on material properties.** A provenance tier is not an error
+6. **No uncertainty on material properties.** A provenance tier is not an error
    bar.
-6. **Property temperature curves** exist for about ten substances. `properties/`
+7. **Property temperature curves** exist for about ten substances. `properties/`
    takes JSON files that outrank the built-in table.
-7. **Geant4 adapter is untested against a real install** — no Geant4 here. The
+8. **Geant4 adapter is untested against a real install** — no Geant4 here. The
    subprocess and table adapters are exercised; `Geant4Adapter` is not.
    (`tests/check_geant4_transport.py` does pass against a real Geant4 11.4.2,
    but it drives `g4field.Geant4Field`, which is the block rather than the
@@ -522,7 +568,7 @@ gmsh's ten-node ordering is not CalculiX's).
    rule, no disabled network. Its image pulls still die with `EOF` at
    `production.cloudfront.docker.com` while PyPI, GitHub and the IAEA all
    download at full speed, so that is the registry CDN rather than the network.
-8. **"Describe it in words" is verified against one model, on one machine.**
+9. **"Describe it in words" is verified against one model, on one machine.**
    `qwen2.5:7b-instruct` under Ollama, three cases (vessel embrittlement,
    radiolysis in a gamma cell, loss-of-flow heating), 7–10 s each, all
    resolving and compiling. It picks `dbtt_shift` out of 101 quantities from
@@ -567,18 +613,18 @@ gmsh's ten-node ordering is not CalculiX's).
    and `mpa` each pick one of two meanings (mega- or milli-); the common
    engineering reading was taken, and a description using the other converts by
    1e6 or 1e9 without complaint.
-9. **`schedule["output_every"]` is stored, shown and ignored.** The interview
+10. **`schedule["output_every"]` is stored, shown and ignored.** The interview
    has a *Record every (s)* box, `Study.schedule` carries the value, and
    `g4compile` passes only `dt` to the solver — where `dt` is *both* the macro
    step and the recording interval (`g4system.System.run`). So the box does
    nothing, and the two cannot presently be set apart: asking for a finer plot
    also shortens every engine hold. Either wire it through or take the box off
    the page; leaving a control that does nothing is the worse of the three.
-10. **Autofill does not fill in `vary`, or the "what I already have" step.**
+11. **Autofill does not fill in `vary`, or the "what I already have" step.**
    `vary` targets only exist after the resolve, so the draft notes it and the
    review step still asks. `Have` entries point at a file on disk, which is not
    something to guess at.
-11. **What is exchanged is still one line through a body.** `coupling="picard"`
+12. **What is exchanged is still one line through a body.** `coupling="picard"`
    solves a feedback loop between engines, `coupling_time="end"` closes the
    macro step on itself, a `Field` carries a distribution alongside the
    scalar, and `carry_state` lets an inventory cross a macro boundary

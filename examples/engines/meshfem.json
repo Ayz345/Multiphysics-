@@ -5,7 +5,9 @@
     "Fuel"
   ],
   "boundary": {
-    "side": 900.0
+    "Fuel": {
+      "side": 900.0
+    }
   },
   "axis": "r",
   "cells": 8,

@@ -1125,6 +1125,11 @@ class ThermalBar(Block):
                    "the constant. Example: 1.0 + 3000.0 / (T - 100.0)"),
     )
     FEEDTHROUGH = ("q_left", "q_right")
+    # Which way its cells run. A stack divides a body through its thickness -
+    # from one face to the other, or from the centre outward - which is not
+    # the same direction as along a pin, and a profile that disagrees is
+    # refused rather than reinterpreted.
+    AXIS = "depth"
     # Set by System._wire_fields when something upstream publishes a shape for
     # one of these ports. None means nothing did, and the scalar is the whole
     # answer - which is what every model did before fields existed.
@@ -1212,6 +1217,10 @@ class ThermalBar(Block):
                 f"A conductivity must be finite and positive.")
         return value / self.p("k")
 
+    def surface_area(self, which):
+        """The area of one end face, in m2, for whichever shape this is."""
+        return self._surface_area(which)
+
     def _surface_area(self, which):
         radius = self._faces[0] if which == "left" else self._faces[-1]
         if self._shape == "planar":
@@ -1252,10 +1261,39 @@ class ThermalBar(Block):
         if getattr(self, "field_in", None) is not None:
             field = self.field_in("q_in")
         if field is not None:
+            # This bar's cells run through the body's thickness. A heating
+            # profile that runs some other way - along a pin, say, when this
+            # is solving radial shells - has the same number of numbers and
+            # means something entirely different, and remapping it would put
+            # the power at the wrong depths without a word.
+            axis = getattr(field, "axis", None)
+            if axis is not None and axis != self.AXIS:
+                raise SystemError(
+                    f"{self.name}: the heating profile runs along {axis!r} and "
+                    f"this stack solves along {self.AXIS!r}. They divide the "
+                    f"body in different directions, so one cannot be read as "
+                    f"the other. Solve along the same direction, or hand it "
+                    f"the total instead of the shape.")
             moved = field.remap(self._edges())
             if moved.kind == "total":
-                return list(moved.values)
-            return [v * w for v, w in zip(moved.values, self._volumes)]
+                shares = list(moved.values)
+            else:
+                shares = [v * w for v, w in zip(moved.values, self._volumes)]
+            # The field says where *its* power went. `q_in` is everything
+            # heating this body, which can be more: a deposited dose arrives
+            # on the same port and no transport profile describes it. Taking
+            # the field as the whole answer dropped that quietly, so what is
+            # left over is spread by volume and the total stays what it was.
+            delivered = math.fsum(shares)
+            remainder = q_in - delivered
+            if remainder < -1e-9 * max(abs(q_in), abs(delivered), 1.0):
+                raise SystemError(
+                    f"{self.name}: the heating profile carries {delivered:g} W "
+                    f"but only {q_in:g} W is being put into this body. A "
+                    f"profile cannot deliver more than its own source.")
+            volume = math.fsum(self._volumes)
+            return [s + remainder * v / volume
+                    for s, v in zip(shares, self._volumes)]
         total = math.fsum(self._volumes)
         return [q_in * v / total for v in self._volumes]
 

@@ -42,6 +42,7 @@ CHECKS = [
     ("physical_contract", "units and shapes that used to be quietly ambiguous", None),
     ("thermal_geometry", "a stack that knows what shape the body is", None),
     ("volmesh", "a volume mesh, and named faces, from the app's own geometry", None),
+    ("review_findings", "the defects a review found, each pinned so it stays fixed", None),
     ("excursion", "point kinetics follows a reactivity insertion", None),
     ("prompt", "a rod ramp resolved while transport runs rarely", None),
     ("coupling_fixes", "couplings that used to be silently missing", None),

@@ -640,7 +640,8 @@ class AnalyticAdapter(Adapter):
     LABEL = "A formula"
 
     def __init__(self, name, params=None, produces=None, needs=None,
-                 formulas=None, scope="region", shapes=None, cells=0):
+                 formulas=None, scope="region", shapes=None, cells=0,
+                 shape_axis=None):
         super().__init__(name, params)
         self._produces = list(produces or [])
         self._needs = list(needs or [])
@@ -652,6 +653,10 @@ class AnalyticAdapter(Adapter):
         # itself about how much there is.
         self.shapes = dict(shapes or {})
         self.cells = int(cells or 0)
+        # Which direction its shapes run through a body. Declared, because a
+        # formula in `x` says nothing about what x is a distance along, and
+        # two engines exchanging shapes have to mean the same direction.
+        self.shape_axis = shape_axis
         self.SCOPE = scope
         self._code = {}
 
@@ -769,8 +774,18 @@ class AnalyticAdapter(Adapter):
             incoming = {}
             for needed, per_region in request.fields.items():
                 field = per_region.get(region)
-                if field is not None:
-                    incoming[needed] = field.remap(edges).values
+                if field is None:
+                    continue
+                axis = getattr(field, "axis", None)
+                if (self.shape_axis is not None and axis is not None
+                        and axis != self.shape_axis):
+                    problems.append(
+                        f"{self.name}.{quantity}: the {needed} profile runs "
+                        f"along {axis!r} and this one along "
+                        f"{self.shape_axis!r}. The same cells in two "
+                        f"directions are two different bodies.")
+                    continue
+                incoming[needed] = field.remap(edges).values
             base = self._environment(request, region)
             raw = []
             for index, middle in enumerate(middles):
@@ -789,7 +804,7 @@ class AnalyticAdapter(Adapter):
                     break
             if not raw:
                 continue
-            field = Field.uniform(raw, kind)
+            field = Field.uniform(raw, kind, axis=self.shape_axis, body=region)
             trouble = field.problems(_port_name(quantity, region))
             if trouble:
                 problems.extend(trouble)

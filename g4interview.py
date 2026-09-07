@@ -2360,6 +2360,20 @@ class MethodDialog(tk.Toplevel):
         self.destroy()
 
 
+def _by_body(boundary, bodies):
+    """A boundary map as {body: {face: value}}, however it was written.
+
+    A connection covering one body names its faces directly; one covering
+    several must say which body each face belongs to. Both shapes are read
+    here so the editor can show either.
+    """
+    nested = [v for v in boundary.values() if isinstance(v, dict)
+              and not {"input", "region"} & set(v)]
+    if nested and len(nested) == len(boundary):
+        return {body: dict(faces) for body, faces in boundary.items()}
+    return {body: dict(boundary) for body in bodies}
+
+
 class UsageDialog(tk.Toplevel):
     """How an external code earns its keep. Three answers, one code."""
 
@@ -2443,25 +2457,48 @@ class UsageDialog(tk.Toplevel):
             return
         ttk.Label(self, text="Held faces (blank means insulated)").pack(
             anchor="w", padx=14, pady=(10, 0))
-        held = dict((use.params.get("boundary") or {}))
+        # What would run if the study ran now: the connection file's settings
+        # with the study's own on top. Showing only the overrides left a face
+        # the file holds at 900 K looking untouched, and clearing a box
+        # brought that 900 K back instead of insulating anything.
+        held = self._effective_boundaries(use)
+        bodies = {body for body, _face in rows}
         grid = ttk.Frame(self)
         grid.pack(fill="x", padx=14)
         for index, (body, face) in enumerate(rows):
-            label = face if len(set(b for b, _f in rows)) == 1 else f"{body} {face}"
+            label = face if len(bodies) == 1 else f"{body} {face}"
             ttk.Label(grid, text=label, width=16).grid(row=index // 3,
                                                        column=(index % 3) * 2,
                                                        sticky="w", pady=2)
-            value = held.get(face)
+            # Keyed by body as well as face. Two tubes both have a `side`,
+            # and storing them under one key meant the second silently took
+            # the first one's temperature.
+            value = held.get(body, {}).get(face)
             var = tk.StringVar(value="" if value is None else str(value))
-            self.boundary_vars[face] = var
+            self.boundary_vars[(body, face)] = var
             ttk.Entry(grid, textvariable=var, width=9).grid(
                 row=index // 3, column=(index % 3) * 2 + 1, sticky="w",
                 padx=(0, 12))
-        ttk.Label(self, text="Kelvin. These override whatever the connection "
-                             "file says, and a face nobody holds carries no "
-                             "heat across it.",
+        ttk.Label(self, text="Kelvin, and what is shown is what will run - the "
+                             "connection file's settings with yours on top. "
+                             "Clearing a box insulates that face rather than "
+                             "putting the file's value back.",
                   style="Muted.TLabel", wraplength=460,
                   justify="left").pack(anchor="w", padx=14, pady=(2, 0))
+
+    def _effective_boundaries(self, use):
+        """{body: {face: kelvin}} as the solver would see it right now."""
+        merged = {}
+        try:
+            import g4engine
+            options = g4engine.make_adapter(use.engine, "probe",
+                                            dict(use.params)).options()
+        except Exception:
+            options = dict(use.params)
+        bodies = [v.get("name") for v in (self.spec.config.get("volumes") or [])]
+        for body, faces in _by_body(options.get("boundary") or {}, bodies).items():
+            merged.setdefault(body, {}).update(faces)
+        return merged
 
     @staticmethod
     def _meshes(use):
@@ -2474,19 +2511,25 @@ class UsageDialog(tk.Toplevel):
         return "boundary" in getattr(adapter, "REQUIRED", ())
 
     def _read_boundaries(self):
-        """What the face boxes say, or None if none of them says anything."""
+        """{body: {face: kelvin}} from the boxes, exactly as they stand.
+
+        An empty result is not "nothing to say": it is every face insulated,
+        and it is written through as such. Dropping the setting instead would
+        expose whatever the connection file holds, which is the opposite of
+        what clearing a box looks like it does.
+        """
         held = {}
-        for face, var in getattr(self, "boundary_vars", {}).items():
+        for (body, face), var in getattr(self, "boundary_vars", {}).items():
             text = var.get().strip()
             if not text:
                 continue
             value = float(text)
             if not value > 0:
                 raise ValueError(
-                    f"{face}: a held temperature is in kelvin and must be "
-                    f"above zero. Leave it blank to insulate the face.")
-            held[face] = value
-        return held or None
+                    f"{body} {face}: a held temperature is in kelvin and must "
+                    f"be above zero. Leave it blank to insulate the face.")
+            held.setdefault(body, {})[face] = value
+        return held
 
     def _save(self):
         try:
@@ -2494,10 +2537,11 @@ class UsageDialog(tk.Toplevel):
         except ValueError as error:
             messagebox.showerror("Boundary temperature", str(error), parent=self)
             return
-        if held is not None:
+        if getattr(self, "boundary_vars", None):
+            # Written whatever it says, empty included. The adapter refuses a
+            # body with no held face, which is the right answer: a steady
+            # conduction problem with every surface insulated has none.
             self.params["boundary"] = held
-        elif getattr(self, "boundary_vars", None):
-            self.params.pop("boundary", None)
         path = self.config_var.get().strip()
         if path:
             try:

@@ -145,6 +145,54 @@ which is what a multilayer assembly needs; what does not exist is transfer
 between two three-dimensional meshes, where the interface is a surface with
 its own discretisation on each side rather than a pair of faces.
 
+## Deposited power to local temperature, and back again
+
+The pairing the roadmap puts first. A transport run reports where its power
+landed, a thermal model turns that into a temperature at each depth, and those
+temperatures go back into the transport cells they came from. Until now the
+loop was open at one end: OpenMC took one temperature per *material*, so a
+power profile could come out and nothing could go back in.
+
+A connection may now name the transport cells of a body, in order. Temperatures
+are written into those cells from the incoming profile, and the same cells are
+the tally bins - so the power profile and the temperature profile are the same
+partition of the same body by construction rather than by agreement.
+
+The path is established before anything is read from it. Holding all eight
+slices of a segmented pin at 600 K and then at 1500 K moves the eigenvalue by
+**-1901 pcm at 20.3 sigma**, an implied coefficient of -1.52 pcm/K. Without
+that, nothing downstream would mean anything: a profile can be written into a
+model that ignores it and the answer still looks reasonable.
+
+The loop then closes. At 4 kW in a 40 cm pin, coupled by Picard iteration to a
+per-slice thermal model:
+
+```
+power per slice, W     226.7  464.5  623.5  707.3  705.4  626.0  463.1  226.9
+temperature, K         697.2  819.5  901.9  944.9  944.7  902.4  818.2  696.9
+```
+
+Five sweeps, leaving a relative residual of 0.0134 against a tolerance of 0.02.
+That tolerance is set above the Monte Carlo noise deliberately: a transport
+run's answer varies by its own uncertainty between identical calls, so a
+tighter one could not be met however many sweeps it was given. The power
+profile sums to the total the run reports exactly, and the temperature peaks in
+the fourth slice of eight, away from both cooled ends, which is where the power
+is.
+
+Two defects surfaced only because this was run for real, and both were silent.
+An axial power profile was being handed to a stack solving *radial* shells:
+both had eight cells, so the remap succeeded and the power landed at the wrong
+depths with nothing to show for it. A field states which direction it runs and
+the reader now checks, refusing a clash rather than reinterpreting it. And the
+coupling's own relaxation rebuilt a field from its numbers alone, dropping the
+cell measures and the direction - turning a volume average back into a length
+one after the first sweep. Both have regression checks.
+
+What this does not establish: the thermal side here is one resistance per
+slice, not a resolved pellet, and the check verifies that the loop closes and
+conserves rather than that either half is a validated model of a fuel rod.
+
 ## A body meshed from the geometry it is already described by
 
 A spatial solve used to need a second geometry. A CalculiX case was a deck

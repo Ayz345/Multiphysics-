@@ -998,10 +998,11 @@ class HeatStack1D(MaterialBlockDomain):
         entry = self._blocks.get(region.name)
         if entry is None:
             return 0.0
-        # The cross-section the bar was built with, which is the body's volume
-        # divided by its slab-equivalent thickness - the same face the power
-        # crosses, so the two cannot disagree about which area this is.
-        area = float(entry[0].p("area") or 0.0)
+        # The area of the face the power actually crosses. For a slab that is
+        # the cross-section it was built with; for a pellet or a shell it is
+        # the curved outer surface, which is a different number - dividing by
+        # the equivalent slab's area overstated a pellet's flux by half.
+        area = float(entry[0].surface_area("right"))
         if not area > 0:
             raise SystemError(
                 f"{self.ID} in {region.name}: a heat flux needs a face area, "

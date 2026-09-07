@@ -399,37 +399,43 @@ with tempfile.TemporaryDirectory() as engine_folder:
 # ---------------------------------------------------------------------------
 mesh_use = g4study.EngineUse("meshfem", produces=["temperature"])
 mesh_dialog = g4interview.UsageDialog(root, mesh_use, spec)
-check("a meshing engine offers a box per face of the body",
-      set(mesh_dialog.boundary_vars) == {"x-", "x+", "y-", "y+", "z-", "z+"},
+# Keyed by body as well as face: two tubes both have a `side`, and one key
+# per face meant the second silently took the first one's temperature.
+check("a meshing engine offers a box per body and face",
+      set(mesh_dialog.boundary_vars) ==
+      {("Core", f) for f in ("x-", "x+", "y-", "y+", "z-", "z+")},
       str(sorted(mesh_dialog.boundary_vars)))
 check("and they start empty, because an unheld face is insulated",
       all(v.get() == "" for v in mesh_dialog.boundary_vars.values()))
-mesh_dialog.boundary_vars["x-"].set("850")
+mesh_dialog.boundary_vars[("Core", "x-")].set("850")
 mesh_dialog._save()
-check("a held face reaches the engine's own settings",
-      mesh_dialog.params.get("boundary") == {"x-": 850.0},
+check("a held face reaches the engine's own settings, under its body",
+      mesh_dialog.params.get("boundary") == {"Core": {"x-": 850.0}},
       repr(mesh_dialog.params.get("boundary")))
 
 again = g4interview.UsageDialog(root, mesh_use, spec)
 again.params = dict(mesh_use.params, boundary={"x-": 850.0})
 reopened = g4interview.UsageDialog(
     root, g4study.EngineUse("meshfem", produces=["temperature"],
-                            params={"boundary": {"z+": 700.0}}), spec)
+                            params={"boundary": {"Core": {"z+": 700.0}}}), spec)
 check("and an already-held face comes back filled in",
-      reopened.boundary_vars["z+"].get() == "700.0",
-      reopened.boundary_vars["z+"].get())
+      reopened.boundary_vars[("Core", "z+")].get() == "700.0",
+      reopened.boundary_vars[("Core", "z+")].get())
 
 blanked = g4interview.UsageDialog(
     root, g4study.EngineUse("meshfem", produces=["temperature"],
-                            params={"boundary": {"z+": 700.0}}), spec)
-blanked.boundary_vars["z+"].set("")
+                            params={"boundary": {"Core": {"z+": 700.0}}}), spec)
+blanked.boundary_vars[("Core", "z+")].set("")
 blanked._save()
-check("clearing every face takes the setting off rather than holding zero",
-      "boundary" not in blanked.params)
+# Written through as "every face insulated" rather than dropped. Dropping it
+# would expose whatever the connection file holds, which is the opposite of
+# what clearing a box looks like it does.
+check("clearing every face is recorded, not dropped back to the file",
+      blanked.params.get("boundary") == {}, repr(blanked.params.get("boundary")))
 
 refused = g4interview.UsageDialog(
     root, g4study.EngineUse("meshfem", produces=["temperature"]), spec)
-refused.boundary_vars["x-"].set("-5")
+refused.boundary_vars[("Core", "x-")].set("-5")
 try:
     refused._read_boundaries()
     ok = False

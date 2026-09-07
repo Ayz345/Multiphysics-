@@ -100,6 +100,34 @@ and native outputs for inspection. Executables use argument arrays without a
 shell. Nonzero exits, missing results, nonfinite numbers and incomplete requested
 outputs fail; previous run files are never reused as new results.
 
+## Temperature back into the transport
+
+A connection may name a body's transport cells, in order along its axis:
+
+```json
+"regions": {"Fuel": {
+    "material_id": 1, "nuclides": {...},
+    "cells": [100, 101, 102, 103, 104, 105, 106, 107],
+    "tallies":  {"neutron_flux": 1, "heat_source": 2},
+    "profiles": {"heat_source": 2, "neutron_flux": 1}}}
+```
+
+With `cells` present, an incoming temperature profile is remapped onto them and
+each cell is held at its own value - which is what lets a power profile close
+the loop rather than merely come out of it. The model needs
+`settings.temperature = {"method": "interpolation"}` for the transport to use
+values between the library's tabulated ones;
+`examples/engines/make_segmented_case.py` writes such a model.
+
+Naming the cells also lets a `profiles` tally be filtered by `CellFilter` over
+exactly those cells, which is a better partition than a mesh laid over them:
+the bins are the volumes the physics was solved in. The bins must be the
+declared cells in that order, or the profile and the temperatures written back
+would be different shapes of the same body.
+
+`tests/check_coupled_transport.py` runs the loop and is described in
+[Scientific validation](SCIENTIFIC_VALIDATION.md).
+
 ## Ready-made studies
 
 Every verified case above also exists as a saved study, so it can be opened in

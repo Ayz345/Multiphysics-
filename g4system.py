@@ -571,17 +571,16 @@ class Result:
     def fraction_above(self, name, threshold, t_query=None):
         """How much of the body is over a limit, by volume fraction.
 
-        Cell widths are the body's own coordinate, so this is a length
-        fraction for a slab and a genuine volume fraction only where the
-        cells are equal in volume. A field carries no cell measures yet -
-        that is on the roadmap - so this says length, honestly, rather than
-        implying a volume it cannot compute.
+        Weighted by each cell's own measure where the field carries them, so
+        this is a genuine volume fraction for a pellet and not merely the
+        share of its radius. Without measures it falls back to the share of
+        the coordinate, which is the same thing only for equal cells.
         """
         field = (self.field_at(name, t_query) if t_query is not None
                  else self.field_series(name)[-1][1])
-        widths = field.widths()
-        over = math.fsum(w for v, w in zip(field.values, widths) if v > threshold)
-        return over / math.fsum(widths)
+        weights = field.weights()
+        over = math.fsum(w for v, w in zip(field.values, weights) if v > threshold)
+        return over / math.fsum(weights)
 
     def time_above(self, name, threshold):
         """How long any part of the body stood over a limit, in seconds.
@@ -1382,7 +1381,14 @@ class System:
                 if change > worst:
                     worst, where = change, f"{name}.{port} cell values"
                 blended.append(was + weight * (now - was))
-            published[port] = type(new)(new.edges, blended, new.kind)
+            # Rebuilt with everything the field carried, not just its
+            # numbers. Dropping the measures would turn a volume average back
+            # into a length one, and dropping the direction would let a
+            # relaxed profile be read the wrong way round by whoever reads it
+            # next - both silently, and only after a sweep.
+            published[port] = type(new)(new.edges, blended, new.kind,
+                                        measures=new.measures, axis=new.axis,
+                                        body=new.body)
         return worst, where
 
     def _next_event(self, t, t_end):

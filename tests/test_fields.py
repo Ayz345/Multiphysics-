@@ -205,6 +205,136 @@ class AFieldKnowsWhichWayItRuns(unittest.TestCase):
             self.assertEqual(moved.body, "Fuel")
 
 
+class AProfileMustRunTheWayTheReaderExpects(unittest.TestCase):
+    """Found by coupling a real transport run to a real thermal model.
+
+    An axial power profile was handed to a stack solving radial shells. Both
+    had eight cells, so the remap succeeded and the answer looked entirely
+    reasonable: the power ended up at the wrong depths and nothing said so.
+    A field says which way it runs; the reader now checks.
+    """
+
+    def stack(self, **params):
+        settings = {"n_nodes": 4, "length": 0.01, "geometry": "planar",
+                    "area": 1e-4, "k": 3.0}
+        settings.update(params)
+        bar = g4system.make_block("thermal_bar", "P", settings)
+        bar.configure()
+        return bar
+
+    def test_a_stack_refuses_a_profile_from_another_direction(self):
+        bar = self.stack()
+        axial = g4engine.Field.uniform([1.0, 2.0, 3.0, 4.0], "total", axis="z")
+        bar.field_in = lambda port: axial if port == "q_in" else None
+        with self.assertRaises(g4system.SystemError) as caught:
+            bar.heating({"q_in": 10.0})
+        message = str(caught.exception)
+        self.assertIn("'z'", message)
+        self.assertIn("depth", message)
+
+    def test_a_profile_along_its_own_direction_is_used(self):
+        bar = self.stack()
+        through = g4engine.Field.uniform([1.0, 2.0, 3.0, 4.0], "total",
+                                         axis="depth")
+        bar.field_in = lambda port: through if port == "q_in" else None
+        self.assertEqual(bar.heating({"q_in": 10.0}), [1.0, 2.0, 3.0, 4.0])
+
+    def test_a_profile_that_does_not_say_is_taken_as_given(self):
+        """The normalised line stays usable; only a stated clash is refused."""
+        bar = self.stack()
+        quiet = g4engine.Field.uniform([1.0, 2.0, 3.0, 4.0], "total")
+        bar.field_in = lambda port: quiet if port == "q_in" else None
+        self.assertEqual(bar.heating({"q_in": 10.0}), [1.0, 2.0, 3.0, 4.0])
+
+    def test_a_shape_engine_refuses_an_input_from_another_direction(self):
+        adapter = g4engine.AnalyticAdapter(
+            "thermal", produces=["temperature"], needs=["heat_source"],
+            shapes={"temperature": ("300 + heat_source", "local")}, cells=4,
+            shape_axis="z")
+        adapter.prepare()
+        wrong = g4engine.Field.uniform([1.0, 2.0, 3.0, 4.0], "total",
+                                       axis="depth")
+        answer = adapter.evaluate(g4engine.Request(
+            wants=[("temperature", REGION)], regions=[],
+            fields={"heat_source": {REGION: wrong}}))
+        self.assertTrue(answer.errors)
+        self.assertIn("two different bodies", " ".join(answer.errors))
+
+    def test_and_declares_the_direction_of_what_it_produces(self):
+        adapter = g4engine.AnalyticAdapter(
+            "thermal", produces=["temperature"], needs=[],
+            shapes={"temperature": ("300 + 10 * x", "local")}, cells=4,
+            shape_axis="z")
+        adapter.prepare()
+        answer = adapter.evaluate(g4engine.Request(
+            wants=[("temperature", REGION)], regions=[]))
+        field = answer.fields[("temperature", REGION)]
+        self.assertEqual(field.axis, "z")
+        self.assertEqual(field.body, REGION)
+
+
+class RelaxingAFieldKeepsWhatItIs(unittest.TestCase):
+    """Also found by that run: damping rebuilt the field and lost its identity.
+
+    A coupling sweep relaxes a field towards its previous value. Rebuilding it
+    from the numbers alone dropped the cell measures and the direction, so a
+    volume average quietly became a length one and a profile stopped saying
+    which way it ran - both only after the first sweep, which is the hardest
+    kind of change to notice.
+    """
+
+    def looped(self):
+        model = g4system.System("relaxed")
+        source = engine("source", ["heat_source"],
+                        shapes={"heat_source": ("1 + 3 * x", "total")}, cells=4)
+        source.adapter.shape_axis = "z"
+        source.adapter._needs = ["temperature"]
+        source.adapter.shapes = {
+            "heat_source": ("1 + 3 * x + 0 * temperature", "total")}
+        model.add(source)
+        thermal = engine("thermal", ["temperature"], needs=["heat_source"],
+                         shapes={"temperature": ("560 + 8 * heat_source",
+                                                 "local")}, cells=4)
+        thermal.adapter.shape_axis = "z"
+        model.add(thermal)
+        model.connect("source", port("heat_source"), "thermal",
+                      port("heat_source"))
+        model.connect("thermal", port("temperature"), "source",
+                      port("temperature"))
+        model.solver.update(dict(t_end=1.0, dt=1.0, coupling="picard",
+                                 coupling_tol=1e-10, coupling_iters=200,
+                                 coupling_relax=0.4))
+        return model
+
+    def test_the_direction_survives_every_sweep(self):
+        model = self.looped()
+        result = model.run()
+        self.assertGreater(result.coupling_effort()[0], 1)
+        for name in ("source", "thermal"):
+            for field in model.blocks[name].field_out.values():
+                self.assertEqual(field.axis, "z")
+                self.assertEqual(field.body, REGION)
+
+    def test_and_so_do_the_cell_measures(self):
+        model = self.looped()
+        # Give the source real measures, as a curved body's cells would have.
+        original = model.blocks["source"].adapter.evaluate
+
+        def measured(request, ctx=None):
+            answer = original(request, ctx)
+            for key, field in answer.fields.items():
+                answer.fields[key] = g4engine.Field(
+                    field.edges, field.values, field.kind,
+                    measures=[1.0, 3.0, 5.0, 7.0], axis=field.axis,
+                    body=field.body)
+            return answer
+
+        model.blocks["source"].adapter.evaluate = measured
+        model.run()
+        carried = model.blocks["source"].field_out[port("heat_source")]
+        self.assertEqual(carried.measures, [1.0, 3.0, 5.0, 7.0])
+
+
 class TheProtocolCarriesThem(unittest.TestCase):
 
     def response(self, payload):

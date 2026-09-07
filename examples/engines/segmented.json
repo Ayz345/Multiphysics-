@@ -1,0 +1,50 @@
+{
+  "model": "segmented_model.xml",
+  "fixed_geometry": true,
+  "where": [
+    "Fuel"
+  ],
+  "source_rate": 270000000000000.0,
+  "needs": [
+    "temperature"
+  ],
+  "axis": "z",
+  "regions": {
+    "Fuel": {
+      "material_id": 1,
+      "nuclides": {
+        "U235": 0.016333333333333335,
+        "U238": 0.317,
+        "O16": 0.6666666666666666
+      },
+      "cells": [
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107
+      ],
+      "tallies": {
+        "neutron_flux": 1,
+        "heat_source": 2
+      },
+      "profiles": {
+        "heat_source": 2,
+        "neutron_flux": 1
+      }
+    }
+  },
+  "batches": 150,
+  "inactive": 30,
+  "particles": 20000,
+  "seed": 1729,
+  "runtime": "wsl",
+  "distribution": "Ubuntu-24.04",
+  "container_python": "/opt/conda/envs/omc/bin/python",
+  "executable": "/opt/conda/envs/omc/bin/openmc",
+  "cross_sections": "/opt/nucdata/hdf5/cross_sections.xml",
+  "timeout": 3000
+}

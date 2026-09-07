@@ -638,9 +638,15 @@ class MeshedHeatAdapter(NativeAdapter):
     def check(self, options, container):
         if float(options.get("mesh_size", 0) or 0) <= 0:
             return False, "meshfem needs a positive mesh_size in metres"
-        if not isinstance(options.get("boundary"), dict) or not options["boundary"]:
+        boundary = options.get("boundary")
+        if not isinstance(boundary, dict) or not boundary:
             return False, ("meshfem needs at least one boundary face held at a "
                            "temperature; a body with none has no steady answer")
+        for body in options.get("where") or []:
+            if not _boundary_for(boundary, body):
+                return False, (f"{body} has no held face. Every surface "
+                               f"insulated has no steady answer, so state one "
+                               f"or take the body out of `where`.")
         return True, ""
 
 
@@ -728,6 +734,32 @@ def solve_cantera(request, options, folder):
             "log": [f"Cantera {ct.__version__}; instantaneous mol/s and W; no hidden inventory advance"]}
 
 
+# What the model builder wants to say about the invocation it just built.
+# A module-level list is safe here and nowhere else: the worker process does
+# exactly one job and then exits, so there is never a second build to confuse
+# it with.
+_model_notes = []
+
+
+def incoming_field(request, quantity, region):
+    """The distribution behind an input, when the model sent one.
+
+    A worker sees fields as plain JSON, the same as everything else it is
+    handed. Rebuilding one here rather than reading its lists directly keeps
+    the remap - and the conservation that goes with it - in the one place it
+    is defined.
+    """
+    entry = ((request.get("fields") or {}).get(quantity) or {}).get(region)
+    if not entry:
+        return None
+    from g4engine import Field
+    field = Field.from_dict(entry)
+    problems = field.problems(f"{quantity}@{region}")
+    if problems:
+        raise ValueError("; ".join(problems))
+    return field
+
+
 def openmc_model(request, options, folder, warm=None):
     """
     The reference model, with this invocation's state written into it.
@@ -743,6 +775,7 @@ def openmc_model(request, options, folder, warm=None):
     """
     import openmc
     folder.mkdir(parents=True, exist_ok=True)
+    del _model_notes[:]
     model = openmc.Model.from_model_xml(options["model"])
     if options.get("cross_sections"):
         model.materials.cross_sections = options["cross_sections"]
@@ -770,9 +803,37 @@ def openmc_model(request, options, folder, warm=None):
         for name, fraction in nuclides.items():
             material.add_nuclide(name, positive(fraction), "ao")
         # Cell temperatures override material temperatures in OpenMC.
-        for cell in model.geometry.get_all_cells().values():
+        cells = model.geometry.get_all_cells()
+        for cell in cells.values():
             if cell.fill is material:
                 cell.temperature = material.temperature
+        # And where the connection names the transport cells in order, each
+        # one takes its own temperature from the profile the model sent. One
+        # temperature per material is what stops a returned power shape from
+        # closing the loop: the shape comes back, nothing carries it forward,
+        # and the transport keeps seeing a body that is the same temperature
+        # everywhere.
+        segmented = [int(c) for c in (entry.get("cells") or [])]
+        if segmented:
+            profile = incoming_field(request, "temperature", body["name"])
+            missing = [c for c in segmented if c not in cells]
+            if missing:
+                raise ValueError(
+                    f"{body['name']} names transport cells {missing} that the "
+                    f"model does not have")
+            if profile is not None:
+                edges = [i / len(segmented) for i in range(len(segmented) + 1)]
+                per_cell = profile.remap(edges).values
+            else:
+                per_cell = [temperature] * len(segmented)
+            for cell_id, value in zip(segmented, per_cell):
+                held = positive(value) + (finite(warm) if warm else 0.0)
+                cells[cell_id].temperature = held
+            notes = f"{body['name']}: {len(segmented)} transport cells at "
+            notes += ", ".join(f"{v:.1f}" for v in per_cell[:4])
+            if len(per_cell) > 4:
+                notes += ", ..."
+            _model_notes.append(notes + " K")
     for key in ("batches", "inactive", "particles", "seed"):
         if key in options:
             setattr(model.settings, key, int(options[key]))
@@ -1020,7 +1081,7 @@ def deplete_openmc(request, options, folder):
     return answer
 
 
-def profile_cells(tally, quantity, region):
+def profile_cells(tally, quantity, region, declared=()):
     """How many cells along the body this tally really describes.
 
     A flattened tally is just a list of numbers, and reading it as cells along
@@ -1042,11 +1103,25 @@ def profile_cells(tally, quantity, region):
             f"along the body, so position must be the only thing splitting "
             f"them; an energy or nuclide filter multiplies the bins and the "
             f"result would be read as a shape it is not.")
+    if declared and isinstance(filters[0], openmc.CellFilter):
+        # The transport cells themselves, which is the most honest partition
+        # available: the bins are the volumes the physics was solved in, not
+        # a second grid laid over them. They must be the cells the connection
+        # named, in that order, or the profile is a different shape from the
+        # one the temperatures were written into.
+        bins = [int(b) for b in filters[0].bins]
+        if bins != [int(c) for c in declared]:
+            raise ValueError(
+                f"{where} is filtered by cells {bins}, but {region} declares "
+                f"{list(declared)}. A profile and the cells it feeds back "
+                f"into must be the same cells in the same order.")
+        return len(bins)
     if not isinstance(filters[0], openmc.MeshFilter):
         raise ValueError(
             f"{where} is filtered by {type(filters[0]).__name__}, which does "
             f"not describe positions along the body. A distribution needs a "
-            f"MeshFilter.")
+            f"MeshFilter, or a CellFilter over the cells the connection "
+            f"names.")
     mesh = filters[0].mesh
     if not isinstance(mesh, openmc.RegularMesh):
         raise ValueError(
@@ -1093,7 +1168,8 @@ def solve_openmc(request, options, folder):
             if not profile and len(means) != 1:
                 raise ValueError("each mapped OpenMC tally must have one spatial/energy/nuclide bin")
             if profile:
-                cells = profile_cells(tally, quantity, region)
+                cells = profile_cells(tally, quantity, region,
+                                      entry.get("cells") or ())
                 if cells != len(means):
                     raise ValueError(
                         f"the profile tally for {quantity} in {region} has "
@@ -1120,7 +1196,8 @@ def solve_openmc(request, options, folder):
             shape = [finite(m) * per_bin for m in means]
             fields.setdefault(quantity, {})[region] = {
                 "edges": [i / cells for i in range(cells + 1)],
-                "values": shape, "kind": kind}
+                "values": shape, "kind": kind,
+                "axis": str(options.get("axis", "z")), "body": region}
             values.setdefault(quantity, {})[region] = (
                 math.fsum(shape) if kind == "total" else math.fsum(shape) / cells)
             errors.setdefault(quantity, {})[region] = math.sqrt(
@@ -1143,7 +1220,8 @@ def solve_openmc(request, options, folder):
     answer = {"values": values,
               "coefficients": dict(extra, monte_carlo_std_dev=errors),
               "log": ["OpenMC flux: n/cm2/s; heat: W; power density: W/m3; "
-                      "prescribed nuclide composition"] + notes}
+                      "prescribed nuclide composition"] + list(_model_notes)
+                     + notes}
     if fields:
         answer["fields"] = fields
     return answer
@@ -1170,8 +1248,14 @@ def solve_meshfem(request, options, folder):
                   min_quality=finite(options.get("min_quality", 0.05)))
 
         held = {}
-        for face, setting in options["boundary"].items():
+        for face, setting in _boundary_for(options["boundary"], region).items():
             held[face] = _boundary_value(setting, request, region, face)
+        if not held:
+            raise ValueError(
+                f"{region} has no face held at a temperature. Every surface "
+                f"insulated and a source inside is a body that never reaches "
+                f"a steady state, so there is nothing for a steady solve to "
+                f"answer.")
         # Heat is what the model already computed for this body, spread over
         # the mesh's own volume rather than the geometry's - they differ by
         # the faceting of a curved surface, and using the wrong one would put
@@ -1216,6 +1300,26 @@ def solve_meshfem(request, options, folder):
     if fields:
         answer["fields"] = fields
     return answer
+
+
+def _boundary_for(boundary, region):
+    """This body's held faces, from a map that may or may not name bodies.
+
+    A connection covering one body states its faces directly. One covering
+    several has to say which body each belongs to, because two tubes both
+    have a `side` and one dictionary cannot hold both.
+    """
+    if not isinstance(boundary, dict):
+        raise ValueError("boundary must map a face to a temperature")
+    nested = [v for v in boundary.values() if isinstance(v, dict)
+              and not {"input", "region"} & set(v)]
+    if nested and len(nested) != len(boundary):
+        raise ValueError(
+            "boundary mixes per-body entries with bare faces; state every "
+            "body, or state faces for the single body this covers")
+    if nested:
+        return boundary.get(region, {})
+    return boundary
 
 
 def _boundary_value(setting, request, region, face):

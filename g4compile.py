@@ -523,7 +523,8 @@ def _adapter_for(use, spec, runtime_config):
                                         needs=params.get("needs", []),
                                         formulas=params.get("formulas") or {},
                                         shapes=shapes,
-                                        cells=params.get("cells", 0)), None
+                                        cells=params.get("cells", 0),
+                                        shape_axis=params.get("shape_axis")), None
     if use.engine in g4engine.native_adapters():
         return g4engine.make_adapter(use.engine, _ident(use.id), params), None
     entry = g4catalog.engine(use.engine)
