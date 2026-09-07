@@ -8,6 +8,33 @@ and assumptions, not an accuracy certificate.
 New specialist connections and their distinct installation/verification status
 are documented in [Engine integrations](ENGINE_INTEGRATIONS.md).
 
+## Two answers that changed
+
+Both were ambiguities rather than bugs in the arithmetic, and both had been
+producing believable numbers. Studies run before 7 September 2026 that used a
+resolved temperature profile will report different values now.
+
+**A heat flux is per unit area.** `HeatStack1D` published the power leaving
+its face, in watts, straight into `heat_flux`, which the catalog defines in
+W/m². That was correct only for a face of exactly one square metre. The flux
+is now that power divided by the face area, and the power itself is published
+beside it as `face_power` so the two are never conflated again. On the
+0.27 m² slab used to check it, the old code reported 1000 W/m² where the
+answer is 3703.7 W/m² — a factor of 3.7, and nothing about the old number
+looked wrong.
+
+**A body with a profile answers a scalar question by a named reduction.**
+Anything asking for "the temperature" of a body solved by `heat.stack_1d` -
+a reaction rate, a material property, a creep law - used to be handed the
+first node, which is one face. For a wall heated on that face it is the
+hottest point, so every rate computed from it was the rate at the hot face
+reported as the rate of the body. The default is now the volume average, and
+`reduction` on the method selects `mean`, `front`, `back`, `max` or `min`
+explicitly; `front` reproduces the old behaviour exactly. The reported
+`temperature` port and the value the physics reads are the same number by
+construction. The full profile is also published as a field, so a consumer
+that wants a particular end can have it rather than inferring one.
+
 ## Accuracy changes
 
 - Adaptive RK45 and ROS2 reject steps that fail their error tolerances. A minimum

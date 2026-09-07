@@ -608,17 +608,13 @@ def _wire_engine_inputs(plan):
 
 def _wire_engine_fields(plan):
     """
-    Let an engine read the shape behind a number it is already being given.
+    Say out loud where a shape will not be able to follow its number.
 
-    Nothing new is connected here. The scalar wiring has already decided who
-    tells whom what, and this follows exactly those edges backwards: an
-    engine's field for a port comes from whichever block feeds that port, or
-    from nowhere. A shape that could arrive from a different source than its
-    own number would be worse than no shape at all.
-
-    A wire that scales is fine - a unit conversion applies to every cell
-    equally. A wire with an offset is refused, because adding a constant to
-    every cell of a total invents that constant once per cell.
+    The wiring itself is `System._wire_fields`, because the graph is the
+    system's knowledge and a hand-built model deserves the same treatment.
+    What is left here is the one thing the compiler can usefully say: a wire
+    carrying an offset passes the number and not the distribution, since
+    adding a constant to every cell of a total invents it once per cell.
     """
     model = plan.model
     for block in plan.engines.values():
@@ -632,18 +628,6 @@ def _wire_engine_fields(plan):
                 f"{block.name} reads " + ", ".join(offsets) + " across a wire "
                 "with an offset, so it receives those as numbers only; a "
                 "distribution cannot cross an offset without being distorted.")
-
-        def lookup(port, _block=block):
-            connection = model.connection_into(_block.name, port)
-            if connection is None or connection.offset:
-                return None
-            source = model.blocks.get(connection.src)
-            field = getattr(source, "field_out", {}).get(connection.src_port)
-            if field is None:
-                return None
-            return field if connection.scale == 1.0 else field.scaled(connection.scale)
-
-        block.field_in = lookup
 
 
 def _mark_deposited_heat(plan):

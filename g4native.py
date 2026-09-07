@@ -986,6 +986,52 @@ def deplete_openmc(request, options, folder):
     return answer
 
 
+def profile_cells(tally, quantity, region):
+    """How many cells along the body this tally really describes.
+
+    A flattened tally is just a list of numbers, and reading it as cells along
+    a body is an assumption about what produced it. An energy filter with
+    eight groups flattens to eight numbers exactly as an eight-bin axial mesh
+    does, and the result would be an energy spectrum drawn along the pin as
+    though it were a power shape - a picture nobody would question.
+
+    So the filter has to be the one that was assumed: a single mesh, regular,
+    split along exactly one axis. Anything else is refused with what it
+    actually is, rather than reinterpreted.
+    """
+    import openmc
+    where = f"the profile tally for {quantity} in {region}"
+    filters = list(tally.filters)
+    if len(filters) != 1:
+        raise ValueError(
+            f"{where} has {len(filters)} filters. Its bins are read as cells "
+            f"along the body, so position must be the only thing splitting "
+            f"them; an energy or nuclide filter multiplies the bins and the "
+            f"result would be read as a shape it is not.")
+    if not isinstance(filters[0], openmc.MeshFilter):
+        raise ValueError(
+            f"{where} is filtered by {type(filters[0]).__name__}, which does "
+            f"not describe positions along the body. A distribution needs a "
+            f"MeshFilter.")
+    mesh = filters[0].mesh
+    if not isinstance(mesh, openmc.RegularMesh):
+        raise ValueError(
+            f"{where} uses a {type(mesh).__name__}. Cells are read as equal "
+            f"divisions in order, which only a regular mesh guarantees.")
+    dimension = [int(n) for n in mesh.dimension]
+    split = [n for n in dimension if n > 1]
+    if not split:
+        raise ValueError(
+            f"{where} has mesh dimension {tuple(dimension)}, which is a single "
+            f"cell. A distribution needs at least two, so divide one axis.")
+    if len(split) != 1:
+        raise ValueError(
+            f"{where} has mesh dimension {tuple(dimension)}. A field is one "
+            f"direction through the body, so exactly one axis may be divided; "
+            f"this one divides {len(split)}.")
+    return split[0]
+
+
 @solver(OpenMCAdapter)
 def solve_openmc(request, options, folder):
     if options.get("depletion"):
@@ -1012,10 +1058,13 @@ def solve_openmc(request, options, folder):
             stds = tally.get_values(scores=[score], value="std_dev").flatten()
             if not profile and len(means) != 1:
                 raise ValueError("each mapped OpenMC tally must have one spatial/energy/nuclide bin")
-            if profile and len(means) < 2:
-                raise ValueError(f"the profile tally for {quantity} in {region} "
-                                 f"has {len(means)} bins; a distribution needs "
-                                 f"at least two. Give it a mesh filter.")
+            if profile:
+                cells = profile_cells(tally, quantity, region)
+                if cells != len(means):
+                    raise ValueError(
+                        f"the profile tally for {quantity} in {region} has "
+                        f"{len(means)} values for {cells} cells; something "
+                        f"other than position is splitting the bins")
             strength = positive(options["source_rate"])
             factor = strength / (positive(body["volume_m3"]) * 1e6) if quantity == "neutron_flux" else strength * 1.602176634e-19
             if quantity == "power_density":

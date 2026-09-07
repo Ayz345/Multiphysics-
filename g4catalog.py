@@ -100,6 +100,12 @@ _q("temperature", "K", "region", "state", "How hot each body is",
 _q("heat_source", "W", "region", "source", "Power deposited in a body",
    question="What is heating it{where}")
 _q("heat_flux", "W/m2", "interface", "source", "Power crossing a contact")
+# The same physics as heat_flux, integrated over the face rather than per unit
+# of it. Both exist because conflating them is only invisible when the area
+# happens to be one square metre: a slab a tenth of that reports ten times its
+# real flux, and the number still looks like a heat flux.
+_q("face_power", "W", "interface", "source",
+   "Power crossing a contact, integrated over its area")
 _q("conductivity", "W/m/K", "region", "property", "Thermal conductivity",
    question="What sets the thermal conductivity{where}")
 _q("heat_capacity", "J/kg/K", "region", "property", "Specific heat")
@@ -1974,6 +1980,14 @@ METHOD_PARAMS = {
                 "temperature would be a face fixed at absolute zero."),
         _P("right_temperature", "Far face held at", 0.0, "K", minimum=0.0,
            help="Zero leaves the face insulated."),
+        _P("reduction", "One temperature for this body means", "mean",
+           kind="choice", choices=["mean", "front", "back", "max", "min"],
+           help="This body has a temperature at every node, and anything "
+                "asking it for one number - a reaction rate, a material "
+                "property, a creep law - has to be given one of them. The "
+                "volume average is what 'the temperature of this body' "
+                "usually means; 'max' is the conservative choice against a "
+                "limit, and 'front' is the near face."),
     ],
     "species_transport.profile_1d": [
         _P("nodes", "Nodes", 20, kind="int", minimum=3, maximum=200),

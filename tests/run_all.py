@@ -39,6 +39,7 @@ CHECKS = [
     ("implicit_coupling", "two engines that each need the other's answer", None),
     ("fields", "a body that is not one number, exchanged without loss", None),
     ("engine_state", "an engine that continues from where it left off", None),
+    ("physical_contract", "units and shapes that used to be quietly ambiguous", None),
     ("excursion", "point kinetics follows a reactivity insertion", None),
     ("prompt", "a rod ramp resolved while transport runs rarely", None),
     ("coupling_fixes", "couplings that used to be silently missing", None),

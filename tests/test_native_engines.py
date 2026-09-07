@@ -721,5 +721,83 @@ class CatalogueMatchesAdapters(unittest.TestCase):
                                      "its adapter cannot produce")
 
 
+
+class ProfileTallyGeometry(unittest.TestCase):
+    """A flattened tally is a list of numbers; reading it as cells is a claim.
+
+    Eight energy groups flatten to eight numbers exactly as an eight-bin axial
+    mesh does. Drawn along the pin, an energy spectrum would look like a power
+    shape and nobody would question it, so the filter that produced the bins
+    has to be the one that was assumed.
+    """
+
+    def openmc(self):
+        """Just enough of the API for the shapes being told apart."""
+        class MeshFilter:
+            def __init__(self, mesh):
+                self.mesh = mesh
+
+        class EnergyFilter:
+            pass
+
+        class RegularMesh:
+            def __init__(self, dimension):
+                self.dimension = dimension
+
+        class UnstructuredMesh:
+            def __init__(self, dimension):
+                self.dimension = dimension
+
+        return SimpleNamespace(MeshFilter=MeshFilter, EnergyFilter=EnergyFilter,
+                               RegularMesh=RegularMesh,
+                               UnstructuredMesh=UnstructuredMesh)
+
+    def setUp(self):
+        # One module for the whole test: `isinstance` is the check under test,
+        # so the classes a filter is built from must be the classes the code
+        # imports, not a fresh set that merely looks the same.
+        self.fake = self.openmc()
+
+    def cells(self, filters):
+        with patch.dict(sys.modules, {"openmc": self.fake}):
+            return n.profile_cells(SimpleNamespace(filters=filters),
+                                   "heat_source", "Fuel")
+
+    def mesh_filter(self, dimension, regular=True):
+        mesh = (self.fake.RegularMesh if regular
+                else self.fake.UnstructuredMesh)(dimension)
+        return self.fake.MeshFilter(mesh)
+
+    def test_one_axis_of_a_regular_mesh_is_the_supported_shape(self):
+        for dimension in ((1, 1, 8), (8, 1, 1), (1, 5, 1)):
+            with self.subTest(dimension=dimension):
+                self.assertEqual(self.cells([self.mesh_filter(dimension)]),
+                                 max(dimension))
+
+    def test_a_second_filter_is_refused_because_it_multiplies_the_bins(self):
+        with self.assertRaises(ValueError) as caught:
+            self.cells([self.mesh_filter((1, 1, 8)), self.fake.EnergyFilter()])
+        self.assertIn("2 filters", str(caught.exception))
+
+    def test_a_filter_that_is_not_a_mesh_is_refused_by_its_own_name(self):
+        with self.assertRaises(ValueError) as caught:
+            self.cells([self.fake.EnergyFilter()])
+        self.assertIn("EnergyFilter", str(caught.exception))
+
+    def test_an_irregular_mesh_is_refused_because_cells_are_read_as_equal(self):
+        with self.assertRaises(ValueError) as caught:
+            self.cells([self.mesh_filter((1, 1, 8), regular=False)])
+        self.assertIn("regular mesh", str(caught.exception))
+
+    def test_two_divided_axes_are_not_one_direction_through_a_body(self):
+        with self.assertRaises(ValueError) as caught:
+            self.cells([self.mesh_filter((2, 1, 4))])
+        self.assertIn("exactly one axis", str(caught.exception))
+
+    def test_a_single_cell_is_not_a_distribution(self):
+        with self.assertRaises(ValueError) as caught:
+            self.cells([self.mesh_filter((1, 1, 1))])
+        self.assertIn("at least two", str(caught.exception))
+
 if __name__ == "__main__":
     unittest.main()

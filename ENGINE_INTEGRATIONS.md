@@ -277,6 +277,23 @@ Name a mesh-filtered tally under `profiles` in the region, beside the ordinary
     "profiles": {"heat_source": 3, "neutron_flux": 4}}}
 ```
 
+The tally is checked before its numbers are believed, because a flattened
+tally is only a list of numbers and reading it as cells along a body is an
+assumption about what produced it. Eight energy groups flatten to eight
+numbers exactly as an eight-bin axial mesh does, and an energy spectrum drawn
+along the pin as though it were a power shape is a picture nobody would
+question. So the filter has to be the one that was assumed:
+
+- exactly one filter, since an energy or nuclide filter multiplies the bins
+- it must be a `MeshFilter`; anything else does not describe position
+- on a `RegularMesh`, since cells are read as equal divisions in order
+- with exactly one axis divided, and at least two cells along it
+
+Anything else is refused for what it actually is rather than reinterpreted.
+One limit remains stated rather than fixed: the uncertainty reported for the
+body sums the bin variances, which ignores the covariance between bins of one
+run. Treat it as an indication, not an interval.
+
 `examples/engines/make_axial_case.py` writes such a case: 40 cm of fuel with
 vacuum at both ends, so neutrons leak away and the power sags towards each
 end. `tests/check_openmc_profile.py` runs it. The mesh spans exactly the fuel
@@ -296,6 +313,15 @@ PASS: re-celling eight into five preserved the total to 0 W
 ```
 
 Nothing chose that shape: leakage did.
+
+### A profile the app solves itself
+
+Fields are not only an engine thing. A body solved by `heat.stack_1d`
+publishes its whole temperature profile as a field beside the single number,
+so a downstream engine can have the gradient rather than an average of it.
+Which single number that is, is a named choice - see the `reduction` parameter
+in [Scientific validation](SCIENTIFIC_VALIDATION.md); it defaults to the
+volume average.
 
 ### Writing one from a formula
 

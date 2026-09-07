@@ -1118,6 +1118,7 @@ class System:
             ctx.check_cancel()
             worst, where = 0.0, ""
             for name in group:
+                before = self._fields_of([name])
                 values = self._invoke_exchange(name, t, t_next, state, order,
                                                loop, held, ctx, probe)
                 for port, value in values.items():
@@ -1128,6 +1129,14 @@ class System:
                     if change > worst:
                         worst, where = change, key
                     held[key] = old + weight * (value - old)
+                # A shape has to be converged too. Two profiles can hold the
+                # same total while the hot end moves from one face to the
+                # other, and a residual computed on the scalar alone reports
+                # that as settled - which is exactly the case worth resolving
+                # a profile for in the first place.
+                change, key = self._relax_fields(name, before, weight)
+                if change > worst:
+                    worst, where = change, key
             if worst < tol:
                 return iteration, worst
         raise ConvergenceError(
@@ -1182,6 +1191,8 @@ class System:
         for sweep in range(1, self.solver["coupling_iters"] + 1):
             ctx.check_cancel()
             before = dict(held)
+            before_fields = self._fields_of(
+                [name for group in groups for name in group])
             _sweeps, _residual = self._exchange(
                 groups, t, t_next, start, order, loop, held, ctx,
                 probe=(t_next, guess))
@@ -1197,6 +1208,19 @@ class System:
             for old, new in zip(guess, y_next):
                 residual = max(residual, abs(new - old) /
                                max(abs(old), abs(new), 1e-12))
+            # Same reason as inside a coupling loop: a step whose scalars have
+            # settled while a profile is still rearranging itself has not
+            # closed on anything.
+            for key, new in self._fields_of(
+                    [name for group in groups for name in group]).items():
+                old = before_fields.get(key)
+                if old is None or old.kind != new.kind:
+                    continue
+                if old.edges != new.edges:
+                    old = old.remap(new.edges)
+                for was, now in zip(old.values, new.values):
+                    residual = max(residual, abs(now - was) /
+                                   max(abs(was), abs(now), 1e-12))
             if residual < tol:
                 return y_next, sweep, residual, acc, rej, hit_min
             # Damping belongs on the guess, which is the only thing this loop
@@ -1213,6 +1237,86 @@ class System:
             f"against a tolerance of {tol:g}. Shorten dt, which is the "
             "setting this one is really about, or loosen coupling_tol if the "
             "disagreement is already below what the engines resolve.")
+
+    def _wire_fields(self):
+        """
+        Let every external block read the shapes behind the numbers it is given.
+
+        Nothing new is connected. This follows the existing edges backwards: a
+        block's field for a port comes from whichever block feeds that port,
+        or from nowhere. A shape arriving from a different source than its own
+        number would be worse than no shape at all.
+
+        Installed here rather than by the compiler because the graph is this
+        object's knowledge, and a model built by hand deserves the same wiring
+        as one the compiler assembled. It used to live in `g4compile`, where a
+        hand-built system quietly got no fields at all and fell back to the
+        body's single number in every cell - a lumped answer wearing a
+        profile's shape.
+
+        A wire that scales is fine: a unit conversion applies to every cell
+        equally. A wire with an offset passes the number only, because adding
+        a constant to every cell of a total invents that constant once per
+        cell.
+        """
+        for name, block in self.blocks.items():
+            if not hasattr(block, "field_in"):
+                continue
+
+            def lookup(port, _name=name):
+                connection = self.connection_into(_name, port)
+                if connection is None or connection.offset:
+                    return None
+                source = self.blocks.get(connection.src)
+                field = getattr(source, "field_out", {}).get(connection.src_port)
+                if field is None:
+                    return None
+                return (field if connection.scale == 1.0
+                        else field.scaled(connection.scale))
+
+            block.field_in = lookup
+
+    def _fields_of(self, names):
+        """Every distribution the given blocks are currently publishing."""
+        found = {}
+        for name in names:
+            for port, field in getattr(self.blocks[name], "field_out", {}).items():
+                found[(name, port)] = field
+        return found
+
+    def _relax_fields(self, name, before, weight):
+        """
+        Damp this block's freshly published shapes, and say how far they moved.
+
+        Relaxed the same way and by the same weight as the scalar beside them,
+        because a reduction is linear: damping the cells by w and the total by
+        w lands on the total of the damped cells. Letting one be relaxed and
+        the other not is what would make a field and its own scalar disagree,
+        which arrives as an error at the next exchange rather than as a wrong
+        answer - but only after a run has been wasted.
+        """
+        published = getattr(self.blocks[name], "field_out", None)
+        if not published:
+            return 0.0, ""
+        worst, where = 0.0, ""
+        for port, new in list(published.items()):
+            old = before.get((name, port))
+            if old is None or old.kind != new.kind:
+                continue                # nothing to compare it against yet
+            if old.edges != new.edges:
+                # An engine may divide the body differently between sweeps.
+                # Comparing cell against cell then needs them on one set of
+                # cells, and a remap is exactly that and preserves the total.
+                old = old.remap(new.edges)
+            blended = []
+            for was, now in zip(old.values, new.values):
+                scale = max(abs(was), abs(now), 1e-12)
+                change = abs(now - was) / scale
+                if change > worst:
+                    worst, where = change, f"{name}.{port} cell values"
+                blended.append(was + weight * (now - was))
+            published[port] = type(new)(new.edges, blended, new.kind)
+        return worst, where
 
     def _next_event(self, t, t_end):
         events = []
@@ -1774,6 +1878,7 @@ class System:
         order, loop = self._schedule()
         self._layout_state()
         self._layout_feedthrough()
+        self._wire_fields()
         self._h0 = None
         self._left_endpoint = None
         y = self._initial_state()

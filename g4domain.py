@@ -48,6 +48,23 @@ import g4physics
 import g4regions
 from g4system import Block, Port, SystemError
 
+_FIELD = None
+
+
+def _profile_field(values):
+    """A solved profile as a `Field`, so it can leave the model.
+
+    `g4engine` is imported here rather than at the top: this module is the one
+    `g4engine` builds on, and binding the class on first use keeps the two
+    from depending on each other's import order. Cells are equal and the
+    values are local temperatures, which is what a method-of-lines bar solves.
+    """
+    global _FIELD
+    if _FIELD is None:
+        from g4engine import Field
+        _FIELD = Field
+    return _FIELD.uniform(values, "local")
+
 MODULE_VERSION = 4
 
 AVOGADRO = 6.02214076e23
@@ -734,9 +751,28 @@ class BlockDomain(Domain):
     def publish(self, model, t, y, u, out_ports):
         for region in self.regions(model):
             out = self._outputs(model, t, y, u, region)
-            for port, quantity in self.OUTPUTS.items():
-                if port in out:
-                    out_ports[port_name(quantity, region.name)] =                         out[port] * self.OUTPUT_SCALE.get(port, 1.0)
+            for port, quantities in self.OUTPUTS.items():
+                if port not in out:
+                    continue
+                # One port may answer for more than one catalog quantity: a
+                # face's power and that same power per unit area are one
+                # number measured two ways, and publishing only one of them
+                # leaves the other to be guessed at downstream.
+                if isinstance(quantities, str):
+                    quantities = (quantities,)
+                for quantity in quantities:
+                    out_ports[port_name(quantity, region.name)] =                         self.convert_output(port, quantity, out[port], region)
+
+    def convert_output(self, port, quantity, value, region):
+        """
+        A block's own output, in the units the catalog defines the quantity in.
+
+        A block speaks its own language - `q_right` is a power in watts,
+        because that is what a conduction bar computes - and the quantity it
+        publishes as may be defined differently. `OUTPUT_SCALE` covers the
+        constant conversions; anything needing the body itself overrides this.
+        """
+        return value * self.OUTPUT_SCALE.get(port, 1.0)
 
     def _outputs(self, model, t, y, u, region):
         entry = self._blocks.get(region.name)
@@ -896,11 +932,34 @@ class HeatStack1D(MaterialBlockDomain):
     # every irradiation into a body that never warms up. Declaring it is what
     # creates the port for it to arrive on.
     REQUIRES = ("heat_source", "dose_rate")
-    PUBLISHES = ("temperature_max", "temperature_back", "heat_flux")
+    PUBLISHES = ("temperature_max", "temperature_back", "heat_flux",
+                 "face_power")
     INPUTS = {"q_in": "heat_source"}
     PARAM_INPUTS = {"T_left": "left_temperature", "T_right": "right_temperature"}
+    # `q_right` is the power leaving the right face, in watts. It answers for
+    # both quantities: as itself for `face_power`, and divided by the face
+    # area for `heat_flux`. It used to be published straight into `heat_flux`,
+    # which the catalog defines in W/m2 - correct only for a face of exactly
+    # one square metre, and wrong by the area everywhere else while still
+    # looking entirely like a heat flux.
     OUTPUTS = {"T_max": "temperature_max", "T_last": "temperature_back",
-               "q_right": "heat_flux"}
+               "q_right": ("heat_flux", "face_power")}
+
+    def convert_output(self, port, quantity, value, region):
+        if quantity != "heat_flux":
+            return super().convert_output(port, quantity, value, region)
+        entry = self._blocks.get(region.name)
+        if entry is None:
+            return 0.0
+        # The cross-section the bar was built with, which is the body's volume
+        # divided by its slab-equivalent thickness - the same face the power
+        # crosses, so the two cannot disagree about which area this is.
+        area = float(entry[0].p("area") or 0.0)
+        if not area > 0:
+            raise SystemError(
+                f"{self.ID} in {region.name}: a heat flux needs a face area, "
+                f"and this stack has {area!r}")
+        return value / area
 
     def _from_region(self, region):
         temperature = region.temperature
@@ -924,6 +983,19 @@ class HeatStack1D(MaterialBlockDomain):
                 "right_bc": "fixed" if self._fixed_face("right_temperature")
                             else "insulated",
                 "n_nodes": int(self.p("nodes", 10))}
+
+    def claim(self, model):
+        super().claim(model)
+        how = str(self.p("reduction", "mean") or "mean")
+        if how not in model.REDUCTIONS:
+            raise SystemError(
+                f"{self.ID}: unknown temperature reduction {how!r}. Choose "
+                f"one of {', '.join(model.REDUCTIONS)}.")
+        # Whoever owns the profile decides what a single temperature means for
+        # this body, so a consumer asking for one gets a named answer rather
+        # than whichever node happened to be first.
+        for region in self.regions(model):
+            model.temperature_reduction[region.name] = how
 
     def _fixed_face(self, name):
         value = self.p(name)
@@ -1275,7 +1347,12 @@ class CoupledModel(Block):
         self._motion_tags = []
         self._motion_cache = None
         self._layout = {}          # (group, region) -> base index
+        self._widths = {}          # (group, region) -> how many slots
         self._owner = {}           # (group, region) -> domain
+        # region -> how a profile is reduced when something asks this body for
+        # one temperature. Set by whoever owns the profile, from a parameter
+        # the user can see, rather than fixed here.
+        self.temperature_reduction = {}
         self._names = []
         self._initial = []
         self._prepared = False
@@ -1387,6 +1464,10 @@ class CoupledModel(Block):
         base = len(self._names)
         self._layout[key] = base
         self._owner[key] = domain
+        # How many slots the group spans, so a consumer can ask about all of
+        # them rather than only the first. Without this, "the temperature of
+        # this body" could only ever mean node one.
+        self._widths[key] = len(names)
         for name, value in zip(names, initial):
             self._names.append(f"{region}:{name}")
             self._initial.append(float(value))
@@ -1395,6 +1476,13 @@ class CoupledModel(Block):
     def find(self, group, region):
         """Where a group lives for a body, or None if nothing owns it."""
         return self._layout.get((group, region))
+
+    def span(self, group, region):
+        """(base, width) for a group in a body, or None if nothing owns it."""
+        base = self._layout.get((group, region))
+        if base is None:
+            return None
+        return base, self._widths.get((group, region), 1)
 
     def domain_of(self, group):
         for (owned_group, _region), domain in self._owner.items():
@@ -1690,10 +1778,51 @@ class CoupledModel(Block):
             return None
         return self.temperature(y, region)
 
-    def temperature(self, y, region):
-        slot = self.find("temperature", region)
-        if slot is not None:
-            return y[slot]
+    field_out = {}      # port -> Field, for groups solved as a profile
+
+    REDUCTIONS = ("mean", "front", "back", "max", "min")
+
+    def temperature(self, y, region, reduce=None):
+        """
+        One temperature for a body, and which one is not left to chance.
+
+        A body solved as a single lump has one temperature and there is
+        nothing to choose. A body solved as a profile has several, and every
+        consumer that wants a number - a reaction rate, a material property, a
+        creep law - has to be answered with one of them. That choice used to
+        be made here, silently, and always the same way: the first node, which
+        is one face of the body. For a wall heated on that face it is the
+        hottest point, so every rate computed from it was the rate at the hot
+        face reported as the rate of the body.
+
+        The reduction is now named, and the body that owns the profile says
+        which - `mean` unless it was told otherwise. A volume average is what
+        "the temperature of this body" means to a lumped consumer; `front`
+        restores the old behaviour exactly, and `max` is the conservative
+        choice for a limit.
+        """
+        span = self.span("temperature", region)
+        if span is not None:
+            base, width = span
+            if width <= 1:
+                return y[base]
+            cells = y[base:base + width]
+            how = reduce or self.temperature_reduction.get(region, "mean")
+            if how == "front":
+                return cells[0]
+            if how == "back":
+                return cells[-1]
+            if how == "max":
+                return max(cells)
+            if how == "min":
+                return min(cells)
+            if how != "mean":
+                raise SystemError(
+                    f"{region}: unknown temperature reduction {how!r}. "
+                    f"Choose one of {', '.join(self.REDUCTIONS)}.")
+            # Equal cells, so the arithmetic mean of the nodes is the volume
+            # average. A geometry with unequal cells would need their measures.
+            return math.fsum(cells) / width
         external = getattr(self, "_external_inputs", {}).get(port_name("temperature", region))
         if external is not None and external != 0:
             if not math.isfinite(external) or external <= 0:
@@ -1798,12 +1927,28 @@ class CoupledModel(Block):
         # comes back as NaN. A quantity the model is actively solving for,
         # reported as no number at all, is the same failure as a silent zero
         # wearing a different mask. Anything claimed is published.
+        self.field_out = {}
         for (group, region), base in self._layout.items():
             if group == "moles":
                 for k, name in enumerate(self.species):
                     out[port_name(f"moles.{name}", region)] = y[base + k]
+                continue
+            width = self._widths.get((group, region), 1)
+            if group == "temperature":
+                # The same number every consumer inside the model reads, by
+                # the same named reduction. Publishing the first slot here
+                # while chemistry averaged would put two different answers to
+                # one question in front of the user.
+                out[port_name(group, region)] = self.temperature(y, region)
             else:
                 out[port_name(group, region)] = y[base]
+            if width > 1:
+                # And the profile itself, for anything that can use it. The
+                # reduction above is what a lumped consumer gets; this is what
+                # the body actually looks like, and it reduces to the same
+                # number when the reduction is the mean.
+                self.field_out[port_name(group, region)] = _profile_field(
+                    list(y[base:base + width]))
         # Domains publish afterwards, so one that has a better answer for its
         # own group than the first slot can say so.
         for domain in self.domains:

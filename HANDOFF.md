@@ -3,7 +3,7 @@
 Orientation for picking this up cold. `README.md` documents the app for whoever
 uses it; this is for whoever works on it.
 
-**Verify changes with `python tests/run_all.py`** — 19 regression groups,
+**Verify changes with `python tests/run_all.py`** — 26 regression groups,
 including analytical unit tests, coupling contracts and GUI/save-load checks.
 See [Scientific validation](SCIENTIFIC_VALIDATION.md) for accuracy controls,
 real Geant4 verification and limits that these checks do not establish.
@@ -282,6 +282,25 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    both silences and the second run; `check_openmc_carry.py` shows five
    carried two-year steps landing bit-identically on one ten-year schedule.
 
+21. **A quantity's name and unit are a contract, and a body with a profile has
+   to say which number it means.** Two failures of the same kind, both found by
+   reading rather than by anything going wrong. `HeatStack1D` published the
+   watts leaving its face straight into `heat_flux`, which the catalog defines
+   in W/m2 - right only for a face of one square metre, and out by 3.7x on the
+   slab it was checked against. And anything asking a profiled body for "the
+   temperature" got node one, which is a face: for a wall heated on that face,
+   every rate in the model was the hot-face rate reported as the body's.
+
+   So a catalog unit is now something the publisher converts *to*
+   (`BlockDomain.convert_output`, given the region, because a face area is not
+   a constant), and the profile-to-scalar step is a named reduction the owner
+   declares - `mean` by default, `front` for the old behaviour, and the
+   published port is the same number the physics reads by construction. Where
+   the two differ they are separate quantities: `face_power` in watts beside
+   `heat_flux` in W/m2. `tests/test_physical_contract.py` checks both on a
+   deliberately non-unit-area slab, where the old code could not have been
+   caught by any test that assumed one.
+
 ---
 
 ## Where it stands
@@ -313,6 +332,35 @@ physics. What is genuinely absent is `neutronics.few_group`,
 
 The catalog grew a twelfth field, `biology`, because carrying a computed dose
 through to what it does to something alive had no vocabulary at all.
+
+---
+
+## The roadmap, and where it has got to
+
+`MULTIPHYSICS_ROADMAP.md` is the plan this is being built against: seven
+stages, each with an observable completion condition. It was written from
+inspection rather than from re-running anything, so treat its findings as
+claims to verify - two of the first stage's did hold up exactly, and checking
+them is what produced the numbers below.
+
+**Stage 1, repair physical ambiguities — done.** Its completion condition was
+that non-unit-area and changing-profile examples cannot silently report
+incorrect units or convergence.
+
+| | |
+|---|---|
+| heat-flow units | `heat_flux` is now the face power divided by the face area, with `face_power` published beside it. Checked on a 0.27 m2 slab where the old code was out by 3.7x (invariant 21) |
+| temperature reductions | A profiled body answers a scalar question by a named reduction, `mean` by default, and publishes its whole profile as a field (invariant 21) |
+| profile geometry | An OpenMC profile tally must be one regular mesh filter dividing exactly one axis; an energy filter flattens to the same shape and would be read as a power shape |
+| fields in residuals | Picard and the implicit step both measure and relax cell values, so a profile that reverses end to end is no longer converged (invariant 19) |
+| catalog and docs | `reduction` is a catalog choice, so it is settable from the app rather than only from a script |
+
+**Stage 2 is next**: connect internal domains to fields both ways, add face
+contacts, cell-local properties, radial and spherical geometry, and field
+histories. Its completion condition is a multilayer heated wall or a
+cylindrical pellet conserving energy and converging to an independent
+reference under refinement. The stack already publishes a field; consuming
+one, and the geometry factors, are not started.
 
 ---
 
