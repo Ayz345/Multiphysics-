@@ -595,23 +595,34 @@ CAPABILITIES = [
                    limits="No gradient inside a body. Split it into layers to "
                           "resolve one.",
                    requires=["heat_source"]),
-            Method("stack_1d", "Finite difference through a layered stack",
+            Method("stack_1d", "Finite difference through a body's thickness",
                    "working", "seconds", backend="thermal_bar",
-                   applies_when="isolated_thermal_profile",
                    params=[Param("nodes", "Nodes through the thickness",
                                  kind="int", default=20, minimum=3)],
-                   limits="Equivalent planar slab with the body's volume and thermal "
-                          "capacity. No lateral spreading or curved radial geometry. "
-                          "Automatic contacts are unsupported: use lumped layers or "
-                          "disable contact conduction and set face temperatures. "
-                          "Zero face temperature means insulated."),
+                   limits="One direction: through the thickness, or from the "
+                          "centre outward. A tube is solved as cylindrical "
+                          "shells and a sphere as spherical ones, so a pellet "
+                          "is not flattened into a slab; anything else is an "
+                          "equivalent slab, and there is no lateral spreading "
+                          "and no second direction. Conductivity and specific "
+                          "heat may each vary with each cell's own "
+                          "temperature. Heat crosses a contact into a named "
+                          "face - read from the geometry where bodies nest "
+                          "and share a radius, otherwise set `contact_face`, "
+                          "since a body with a gradient has a near side and a "
+                          "far side and nothing else in the model says which "
+                          "is which. Zero face temperature means insulated."),
             Method("fem", "Temperature from a supplied CalculiX case",
                    "reference", "minutes", engine="fem", applies_when="is_mesh",
                    provides=["temperature"],
                    limits="Reads temperature from a configured reference case. "
                           "Its mesh and heat loads must be defined in that case; "
                           "app geometry and heating loads are not automatically meshed "
-                          "or translated to CalculiX boundary conditions."),
+                          "or translated to CalculiX boundary conditions. To have "
+                          "the app mesh one of its own bodies and write the deck "
+                          "itself, attach the `meshfem` engine instead - it needs "
+                          "gmsh, and solves steady conduction in a primitive body "
+                          "with its boundary faces named from where they are."),
         ]),
 
     Capability(
@@ -1991,6 +2002,13 @@ METHOD_PARAMS = {
            help="An expression in T, evaluated at each cell's own "
                 "temperature. Empty uses the body's conductivity as a "
                 "constant. Example: 1.0 + 3000.0 / (T - 100.0)"),
+        _P("cp_of_T", "Specific heat against temperature", "", kind="text",
+           help="An expression in T, evaluated at each cell's own "
+                "temperature. Empty uses the body's specific heat as a "
+                "constant. A solid's rises appreciably with temperature, and "
+                "one constant value chosen for the whole range gets the pace "
+                "of a transient wrong even where the steady answer is right. "
+                "Example: 296.7 + 0.0243 * T"),
         _P("contact_face", "The face that touches a neighbour", "auto",
            kind="choice", choices=["auto", "front", "back"],
            help="'auto' reads it from the geometry, which works when the "

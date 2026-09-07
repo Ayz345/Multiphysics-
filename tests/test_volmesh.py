@@ -18,6 +18,8 @@ optional dependency and the rest of the app does not need it.
 """
 
 import math
+import os
+import tempfile
 import unittest
 
 import g4volmesh
@@ -251,6 +253,79 @@ class ReducingAMeshOntoAField(unittest.TestCase):
         field = g4volmesh.to_field(body, varying, axis="r", cells=6)
         coarse = field.remap([0, 0.5, 1.0])
         self.assertAlmostEqual(coarse.reduce(), field.reduce(), places=8)
+
+
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
+class TheNodalFieldIsKept(unittest.TestCase):
+    """What was solved, not only the summary it was reduced to.
+
+    A coupling needs one profile along one direction, and that is what a
+    solve answers with. It is not everything the solver computed: a peak
+    between two of the profile's cells is a peak the profile cannot report,
+    and a body's hot spot is often exactly there. So the nodal field and the
+    mesh under it are written out beside the deck.
+    """
+
+    def body(self):
+        made = g4volmesh.Body.from_volume(
+            {"name": "Pellet", "shape": "tube", "unit": "m",
+             "params": {"rmin": 0.0, "rmax": 0.0041, "half_z": 0.0063}})
+        made.mesh(size=0.0018)
+        return made
+
+    def parabola(self, body):
+        """Hottest on the rim, which is a place the profile can be checked at."""
+        return {tag: 900.0 + 3e7 * (x * x + y * y)
+                for tag, (x, y, _z) in body.nodes.items()}
+
+    def written(self, body, field):
+        folder = tempfile.mkdtemp(prefix="volmesh_")
+        path = g4volmesh.write_vtk(body, field, os.path.join(folder, "t.vtk"))
+        return path.read_text(encoding="utf-8")
+
+    def test_it_holds_every_node_and_every_element(self):
+        body = self.body()
+        text = self.written(body, self.parabola(body))
+        self.assertIn(f"POINTS {len(body.nodes)} double", text)
+        self.assertIn(f"CELLS {len(body.elements)} {5 * len(body.elements)}",
+                      text)
+        self.assertIn(f"POINT_DATA {len(body.nodes)}", text)
+        self.assertIn("SCALARS temperature double 1", text)
+
+    def test_every_cell_is_a_tetrahedron(self):
+        body = self.body()
+        lines = self.written(body, self.parabola(body)).splitlines()
+        start = lines.index(f"CELL_TYPES {len(body.elements)}") + 1
+        self.assertEqual(set(lines[start:start + len(body.elements)]), {"10"})
+
+    def test_a_node_the_solver_did_not_report_is_not_invented(self):
+        """NaN, which a reader shows as a hole. Zero would show as very cold."""
+        body = self.body()
+        field = self.parabola(body)
+        for tag in list(field)[:3]:
+            del field[tag]
+        self.assertEqual(self.written(body, field).lower().count("nan"), 3)
+
+    def test_the_peak_is_the_mesh_s_own_and_not_a_cell_average(self):
+        body = self.body()
+        found = g4volmesh.extremes(body, self.parabola(body))
+        rim = 900.0 + 3e7 * 0.0041 ** 2          # 1404.3 K, a 504 K rise
+        self.assertAlmostEqual(found["max"], rim, delta=1.0)
+        self.assertAlmostEqual(found["min"], 900.0, delta=5.0)
+        self.assertAlmostEqual(math.hypot(*found["max_at"][:2]), 0.0041,
+                               places=4)
+        # The reduction cannot see it: the outermost cell is an average over a
+        # shell, so its value sits below the rim it contains.
+        # Four cells, not more: near the axis a radial cell is a sliver of
+        # volume and catches no tetrahedron at this mesh size.
+        profile = g4volmesh.to_field(body, self.parabola(body), axis="r",
+                                     cells=4)
+        self.assertLess(profile.values[-1], found["max"] - 25.0)
+
+    def test_a_solve_that_reported_nothing_says_so(self):
+        with self.assertRaises(g4volmesh.MeshError) as caught:
+            g4volmesh.extremes(self.body(), {})
+        self.assertIn("no nodal values", str(caught.exception))
 
 
 if __name__ == "__main__":

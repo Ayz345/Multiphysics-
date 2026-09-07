@@ -100,6 +100,24 @@ and native outputs for inspection. Executables use argument arrays without a
 shell. Nonzero exits, missing results, nonfinite numbers and incomplete requested
 outputs fail; previous run files are never reused as new results.
 
+## What a meshed solve leaves behind
+
+`meshfem` answers the coupling with a volume-averaged temperature and one
+profile along one direction, because that is what a coupling can carry. The
+solve computed more than that, and the rest is kept rather than discarded with
+the working folder:
+
+```
+<artifacts>/Fuel_temperature.vtk     every node, every tetrahedron
+```
+
+Legacy ASCII VTK, written without a library, opens in ParaView or VisIt. The
+run log also records the true nodal range and where the peak sits, in metres -
+a hot spot between two cells of the reduced profile is one the profile cannot
+report. A node the solver did not report is written `nan`, never zero.
+
+The folder is the one named in the run log as `meshfem artifacts: ...`.
+
 ## Temperature back into the transport
 
 A connection may name a body's transport cells, in order along its axis:

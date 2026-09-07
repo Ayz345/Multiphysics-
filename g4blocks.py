@@ -1123,6 +1123,15 @@ class ThermalBar(Block):
               help="An expression in T, evaluated at each cell's own "
                    "temperature, overriding the constant above. Empty means "
                    "the constant. Example: 1.0 + 3000.0 / (T - 100.0)"),
+        Param("cp_of_T", "Specific heat against temperature", kind="text",
+              default="",
+              help="An expression in T, evaluated at each cell's own "
+                   "temperature, overriding the constant above. Empty means "
+                   "the constant. A solid's specific heat commonly rises by "
+                   "a third between room temperature and operating "
+                   "temperature, which is the difference between a transient "
+                   "that heats too fast and one that does not. Example: "
+                   "296.7 + 0.0243 * T"),
     )
     FEEDTHROUGH = ("q_left", "q_right")
     # Which way its cells run. A stack divides a body through its thickness -
@@ -1153,6 +1162,9 @@ class ThermalBar(Block):
         self._volumes = [self._shell(a, b) for a, b in
                          zip(self._faces, self._faces[1:])]
         capacity = self.p("rho") * self.p("cp")
+        # Thermal capacity per cell, in J/K. Constant unless `cp_of_T` says
+        # otherwise, in which case this is the value at the stated `cp` and
+        # the expression scales it cell by cell as the body heats.
         self._cell_c = [capacity * v for v in self._volumes]
         # Conductance across each interior face, and across the half-cell to
         # each outer surface. Written as the exact steady conductance of the
@@ -1167,6 +1179,11 @@ class ThermalBar(Block):
         if expression:
             self._code = compile_expr(expression, {"T"},
                                       where=f"{self.name}.k_of_T")
+        self._cp_code = None
+        expression = str(self.p("cp_of_T", "") or "").strip()
+        if expression:
+            self._cp_code = compile_expr(expression, {"T"},
+                                         where=f"{self.name}.cp_of_T")
 
     def _shell(self, a, b):
         """The volume between two depths, for whichever shape this is."""
@@ -1216,6 +1233,28 @@ class ThermalBar(Block):
                 f"{self.name}: conductivity came out {value!r} at {temperature:g} K. "
                 f"A conductivity must be finite and positive.")
         return value / self.p("k")
+
+    def _cp_at(self, temperature):
+        """Specific heat where the body is this hot, relative to the constant."""
+        if self._cp_code is None:
+            return 1.0
+        value = eval_expr(self._cp_code, {"T": temperature})
+        if not math.isfinite(value) or value <= 0:
+            raise SystemError(
+                f"{self.name}: specific heat came out {value!r} at "
+                f"{temperature:g} K. A specific heat must be finite and "
+                f"positive; a body that stores no heat has no transient.")
+        return value / self.p("cp")
+
+    def capacity_at(self, y):
+        """Each cell's thermal capacity in J/K at the temperatures it holds."""
+        if self._cp_code is None:
+            return list(self._cell_c)
+        return [c * self._cp_at(t) for c, t in zip(self._cell_c, y)]
+
+    def capacity_of(self, index, temperature):
+        """One cell's thermal capacity in J/K, where it is this hot."""
+        return self._cell_c[index] * self._cp_at(temperature)
 
     def surface_area(self, which):
         """The area of one end face, in m2, for whichever shape this is."""
@@ -1315,7 +1354,13 @@ class ThermalBar(Block):
         flux_in[-1] += self._boundary_flux("right", y[-1], u["T_right"])
         for i, share in enumerate(self.heating(u)):
             flux_in[i] += share
-        return [f / c for f, c in zip(flux_in, self._cell_c)]
+        # dT/dt = q / (rho*cp(T)*V), each cell at its own temperature. This is
+        # the pointwise form of rho*dh/dt = div(k grad T) + q with cp = dh/dT,
+        # so it is the transient that a varying specific heat actually gives -
+        # not the same as one constant cp chosen somewhere in the range, which
+        # is what this did before. It is a differential statement: energy is
+        # conserved to the integrator's accuracy, not identically.
+        return [f / c for f, c in zip(flux_in, self.capacity_at(y))]
 
     def outputs(self, t, y, u):
         return {

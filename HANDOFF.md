@@ -370,9 +370,9 @@ incorrect units or convergence.
 | temperature reductions | A profiled body answers a scalar question by a named reduction, `mean` by default, and publishes its whole profile as a field (invariant 21) |
 | profile geometry | An OpenMC profile tally must be one regular mesh filter dividing exactly one axis; an energy filter flattens to the same shape and would be read as a power shape |
 | fields in residuals | Picard and the implicit step both measure and relax cell values, so a profile that reverses end to end is no longer converged (invariant 19) |
-| catalog and docs | `reduction` is a catalog choice, so it is settable from the app rather than only from a script |
+| catalog and docs | `reduction` is a catalog choice, so it is settable from the app rather than only from a script. The stack's own description and its applicability rule were reconciled last: both still said radial geometry and automatic contacts were unsupported, and the rule *hid the method entirely* from any body touching another - so a working capability was unreachable from the interview for exactly the geometry it was built for |
 
-**Stage 2, complete spatial 1D coupling — mostly done.** Its completion
+**Stage 2, complete spatial 1D coupling — done.** Its completion
 condition was a cylindrical pellet conserving energy and converging to an
 independent reference under refinement, which it now does: second-order
 convergence to the analytical profile for planar, cylindrical and spherical
@@ -382,7 +382,7 @@ SCIENTIFIC_VALIDATION.md for the table).
 | | |
 |---|---|
 | radial geometry | A tube is solved as cylindrical shells and a sphere as spherical ones, taken from the body itself. Exact shell conductances, not area-over-distance, so a coarse mesh is already right about the shape |
-| local properties | `k_of_T` is evaluated at each cell's own temperature, checked against the Kirchhoff transform |
+| local properties | `k_of_T` and `cp_of_T` are each evaluated at every cell's own temperature - conductivity against the Kirchhoff transform, specific heat against the enthalpy integral to 1e-3 K over a 118 K rise. A constant `cp` gets the *pace* of a transient wrong even where the steady answer is right |
 | volumetric heating | Power is spread by cell volume, not per node. Identical for a slab; for a pellet, per-node shares would cook the centreline cell |
 | field histories | `Result.fields` keeps every profile at every step, with `hottest`, `fraction_above` and `time_above` - where, how much, how long |
 | face contacts | A contact attaches to a face, resolved from geometry for nested bodies and stated otherwise. Series resistance with an optional gap conductance, checked against the fuel-rod formula |
@@ -443,6 +443,24 @@ the solver will really use rather than asking anyone to remember them. A face
 left blank is insulated, which is the solver's own default and is said on the
 page, because "nothing" and "held at zero kelvin" look identical in an empty
 box and are not the same boundary condition.
+
+The nodal field is kept rather than reduced away. A solve answers the coupling
+with one profile along one direction, which is what a coupling can carry, and
+that is a summary of what was computed: a peak between two of the profile's
+cells is a peak the profile cannot report. So the temperature at every node,
+and the mesh under it, is written beside the deck as `<body>_temperature.vtk`
+- legacy ASCII VTK, no library on this side, opens in ParaView - and the log
+records the true nodal range and where the peak sits in metres. A node the
+solver did not report is written NaN, not zero, since zero reads as very cold
+rather than as absent.
+
+**The supported scope, stated so it is not inferred:** primitive bodies (box,
+tube, sphere) meshed with linear tetrahedra, steady conduction, one
+conductivity per body, faces either held at a temperature or insulated.
+Quadratic elements are refused outright rather than shipped: gmsh's ten-node
+ordering is not CalculiX's, and the elements it wrote came back as a nonpositive
+jacobian determinant rather than as a better answer. Transient, contact between meshed bodies, and
+anything but conduction are not in this path - the 1-D stack is.
 
 **Stage 4, one complete spatial engine pairing - done.** A connection may
 name a body's transport cells in order; temperatures are written into them

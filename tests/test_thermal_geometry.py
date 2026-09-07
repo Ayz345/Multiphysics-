@@ -635,5 +635,134 @@ class AFuelRodIsThreeResistancesInSeries(unittest.TestCase):
             2e-3)
 
 
+class SpecificHeatVariesWithTemperature(unittest.TestCase):
+    """The last property that was still one number for the whole body.
+
+    Conductivity has been cell-local for a while. Heat capacity was not, and
+    a constant one chosen somewhere in the range gets the pace of a transient
+    wrong even where it gets the steady answer right - a solid's specific heat
+    commonly rises by a third between room and operating temperature, so the
+    body takes about a third longer to get there than the constant says.
+
+    The reference is the enthalpy integral, which needs no discretisation to
+    state: an insulated body absorbing q for a time t satisfies
+
+        rho * V * integral(cp(T) dT, T0 to T) = q * t
+
+    and for cp = a + b*(T - T0) that inverts in closed form.
+    """
+
+    RHO, CP, AREA, LENGTH = 8000.0, 500.0, 1e-4, 0.02
+    POWER, SECONDS = 50.0, 20.0
+
+    def bar(self, **extra):
+        settings = {"n_nodes": 6, "length": self.LENGTH, "geometry": "planar",
+                    "area": self.AREA, "k": 20.0, "rho": self.RHO,
+                    "cp": self.CP, "T0": 300.0,
+                    "left_bc": "insulated", "right_bc": "insulated"}
+        settings.update(extra)
+        made = g4system.make_block("thermal_bar", "B", settings)
+        made.configure()
+        return made
+
+    def heat(self, bar, step=0.002):
+        u = {"q_in": self.POWER, "T_left": 0.0, "T_right": 0.0,
+             "q_left": 0.0, "q_right": 0.0}
+        y = bar.initial_state()
+        for _ in range(int(self.SECONDS / step)):
+            rates = bar.derivatives(0.0, y, u)
+            y = [v + step * r for v, r in zip(y, rates)]
+        return math.fsum(y) / len(y)
+
+    def mass(self):
+        return self.RHO * self.AREA * self.LENGTH
+
+    def test_a_constant_specific_heat_is_unchanged(self):
+        expected = 300.0 + self.POWER * self.SECONDS / (self.mass() * self.CP)
+        self.assertAlmostEqual(self.heat(self.bar()), expected, places=6)
+
+    def test_a_rising_specific_heat_matches_the_enthalpy_integral(self):
+        slope = 0.5
+        rise = self.POWER * self.SECONDS / self.mass()
+        # a*dT + b/2*dT^2 = q*t/(rho*V), solved for dT.
+        expected = 300.0 + ((-self.CP + math.sqrt(self.CP ** 2 + 2 * slope * rise))
+                            / slope)
+        got = self.heat(self.bar(
+            cp_of_T=f"{self.CP} + {slope} * (T - 300.0)"))
+        self.assertLess(abs(got - expected), 1e-3,
+                        f"{got} against {expected}")
+        # And it is slower than the constant, which is the point of having it.
+        self.assertLess(got, self.heat(self.bar()) - 5.0)
+
+    def test_the_capacity_is_each_cell_s_own(self):
+        bar = self.bar(cp_of_T="500.0 + 0.5 * (T - 300.0)")
+        capacities = bar.capacity_at([300.0, 500.0, 700.0, 900.0, 1100.0, 1300.0])
+        for held, capacity in zip([300.0, 500.0, 700.0, 900.0, 1100.0, 1300.0],
+                                  capacities):
+            want = self.RHO * (500.0 + 0.5 * (held - 300.0)) *                 self.AREA * self.LENGTH / 6.0
+            self.assertAlmostEqual(capacity, want, places=9)
+
+    def test_a_specific_heat_that_goes_negative_is_refused(self):
+        bar = self.bar(cp_of_T="500.0 - 1.0 * (T - 300.0)")
+        with self.assertRaises(g4system.SystemError) as caught:
+            bar.capacity_at([300.0, 900.0, 900.0, 900.0, 900.0, 900.0])
+        self.assertIn("specific heat", str(caught.exception))
+
+    def test_an_empty_expression_means_the_constant(self):
+        self.assertEqual(self.bar(cp_of_T="   ").capacity_at([300.0] * 6),
+                         self.bar().capacity_at([300.0] * 6))
+
+    def test_it_arrives_from_a_study_and_not_only_from_a_script(self):
+        """Settable on the method page, and it reaches the block that uses it."""
+        import g4catalog
+        self.assertIn("cp_of_T",
+                      [p.name for p in g4catalog.METHOD_PARAMS["heat.stack_1d"]])
+        bars = self.bars(self.wall_plan(cp_of_T="500.0 + 0.5 * (T - 300.0)"))
+        self.assertTrue(bars, "no thermal bar was built")
+        self.assertTrue(all(b._cp_code is not None for b in bars))
+        self.assertAlmostEqual(
+            bars[0].capacity_of(0, 700.0) / bars[0].capacity_of(0, 300.0),
+            700.0 / 500.0, places=9)
+        # And an empty one is dropped rather than handed on as an expression.
+        self.assertTrue(all(b._cp_code is None
+                            for b in self.bars(self.wall_plan())))
+
+    def bars(self, plan):
+        """Every thermal bar the plan built, whichever domain owns it."""
+        import g4domain
+        found = []
+        for domain in plan.coupled.domains:
+            for entry in getattr(domain, "_blocks", {}).values():
+                found.append(entry[0])
+        return found
+
+    def wall_plan(self, **params):
+        import g4compile
+        import g4gen
+        import g4molecule
+        import g4regions
+        import g4study
+        config = g4gen.default_config()
+        config["volumes"] = [{
+            "name": "Wall", "shape": "box", "mother": "World", "unit": "m",
+            "params": {"half_x": 0.05, "half_y": 0.25, "half_z": 0.25},
+            "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "m",
+            "material": "G4_Fe", "sensitive": True}]
+        spec = g4regions.SystemSpec.from_config(config)
+        spec.regions["Wall"].mixture = g4molecule.Mixture(
+            [(g4molecule.lookup("Fe"), 1)], density=7.85)
+        spec.regions["Wall"].temperature = 300.0
+        study = g4study.Study("Heated wall")
+        study.domains.append(g4study.Domain(
+            "heat", "stack_1d", where=["Wall"],
+            params=dict({"right_temperature": 300.0, "nodes": 6}, **params)))
+        study.goals = [g4study.Goal(quantity="temperature", where=["Wall"])]
+        study.open.append(g4study.Open(quantity="heat_source", where="Wall",
+                                       answer=8000.0))
+        plan = g4compile.compile_study(study, spec)
+        self.assertTrue(plan.wired(), plan.problems)
+        return plan
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -37,6 +37,7 @@ one with tetrahedra.
 """
 
 import math
+import pathlib
 import re
 
 import g4regions
@@ -482,3 +483,60 @@ def read_field(dat_text, nodes):
             f"compared, so it is refused rather than averaged over what "
             f"happens to be there.")
     return field
+
+
+def write_vtk(body, field, path, name="temperature"):
+    """The mesh and its nodal values, as a legacy ASCII VTK file.
+
+    The reduced profile a solve answers with is a summary, and a summary is
+    what the coupling needs. It is not the whole of what was computed: a
+    temperature at every node of the mesh is, and reducing it to eight cells
+    along one direction and then discarding the rest leaves the run unable to
+    answer where in the body the peak actually was.
+
+    So the nodal field is written out beside the deck, in the oldest and
+    least demanding format that holds an unstructured mesh, readable by
+    ParaView and VisIt without a library on this side. A node the solver did
+    not report - which happens where a set does not cover the whole body -
+    is written as NaN rather than as a plausible zero.
+    """
+    order = sorted(body.nodes)
+    index = {tag: i for i, tag in enumerate(order)}
+    tets = [c[:4] for _i, c in body.elements]
+    out = ["# vtk DataFile Version 2.0",
+           f"{body.name} {name} from CalculiX on a gmsh mesh",
+           "ASCII", "DATASET UNSTRUCTURED_GRID",
+           f"POINTS {len(order)} double"]
+    for tag in order:
+        x, y, z = body.nodes[tag]
+        out.append(f"{x:.9g} {y:.9g} {z:.9g}")
+    out.append(f"CELLS {len(tets)} {5 * len(tets)}")
+    for corners in tets:
+        out.append("4 " + " ".join(str(index[c]) for c in corners))
+    out.append(f"CELL_TYPES {len(tets)}")
+    out.extend(["10"] * len(tets))          # 10 is VTK_TETRA
+    out.append(f"POINT_DATA {len(order)}")
+    out.append(f"SCALARS {name} double 1")
+    out.append("LOOKUP_TABLE default")
+    for tag in order:
+        value = field.get(tag)
+        out.append("nan" if value is None else f"{float(value):.9g}")
+    path = pathlib.Path(path)
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    return path
+
+
+def extremes(body, field):
+    """Where the field is highest and lowest, in metres, and by how much.
+
+    Answers "where did the maximum occur" about the mesh itself rather than
+    about the profile it was reduced to. A peak between two of the profile's
+    cells is a peak the profile does not have.
+    """
+    known = [(v, tag) for tag, v in field.items() if tag in body.nodes]
+    if not known:
+        raise MeshError("the solve reported no nodal values")
+    low, low_tag = min(known)
+    high, high_tag = max(known)
+    return {"min": low, "min_at": tuple(body.nodes[low_tag]),
+            "max": high, "max_at": tuple(body.nodes[high_tag])}

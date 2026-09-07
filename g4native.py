@@ -1289,11 +1289,24 @@ def solve_meshfem(request, options, folder):
             cells=int(options.get("cells", 8)))
         values.setdefault(quantity, {})[region] = profile.reduce()
         fields.setdefault(quantity, {})[region] = profile.to_dict()
+        # The profile is a summary for the coupling to carry. The nodal field
+        # is what was actually solved, and it is kept beside the deck rather
+        # than thrown away with the folder - a peak between two cells of the
+        # profile is a peak the profile cannot report.
+        mesh_file = g4volmesh.write_vtk(
+            body, field, folder / f"{region}_temperature.vtk", name=quantity)
+        peak = g4volmesh.extremes(body, field)
         notes.append(
             f"{region}: {len(body.nodes)} nodes, {len(body.elements)} "
             f"elements, worst element {body.quality:.3f}, mesh volume "
             f"{meshed:.6g} m3 against the geometry's {body.volume_m3:.6g}; "
             f"faces " + ", ".join(sorted(body.faces())))
+        notes.append(
+            f"{region}: nodal temperature {peak['min']:.2f} K to "
+            f"{peak['max']:.2f} K, the peak at "
+            f"({peak['max_at'][0]:.4g}, {peak['max_at'][1]:.4g}, "
+            f"{peak['max_at'][2]:.4g}) m; the whole field and its mesh are in "
+            f"{mesh_file.name}")
     answer = {"values": values,
               "log": ["CalculiX on a mesh built from the app geometry; "
                       "temperature in K, volume averaged"] + notes}

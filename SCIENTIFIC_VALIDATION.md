@@ -145,6 +145,41 @@ which is what a multilayer assembly needs; what does not exist is transfer
 between two three-dimensional meshes, where the interface is a surface with
 its own discretisation on each side rather than a pair of faces.
 
+## A specific heat that changes as the body heats
+
+Conductivity has been evaluated at each cell's own temperature for a while;
+heat capacity was still one number for the whole body at every temperature. It
+does not change a steady answer at all, which is why it survived so long, and
+it changes the *pace* of every transient: a solid's specific heat commonly
+rises by around a third between room temperature and operating temperature, so
+a body reaches a given temperature about a third later than a constant value
+predicts.
+
+The reference needs no discretisation to state. An insulated body absorbing a
+constant power satisfies the enthalpy integral
+
+```
+rho * V * integral(cp(T) dT, from T0 to T) = q * t
+```
+
+which for `cp = a + b(T - T0)` inverts in closed form. A 20 mm steel slab,
+insulated on both faces, 50 W in for 20 s, `cp = 500 + 0.5(T - 300)`:
+
+| | |
+|---|---:|
+| constant cp = 500 J/kg/K | 425.000 K, against 425.000 K in closed form |
+| cp(T), computed | 418.034 K |
+| cp(T), enthalpy integral | 418.034 K |
+| difference | 6e-4 K |
+
+The 7 K gap between the two is the whole point: it is the error a constant
+specific heat makes over 20 seconds, and it grows with the temperature range.
+The residual 6e-4 K is the explicit integrator's own, not the model's.
+
+What this does not establish: `cp(T)` is an expression the user supplies, and
+nothing here checks that any particular expression describes any particular
+material. It establishes that the solver integrates the one it is given.
+
 ## Deposited power to local temperature, and back again
 
 The pairing the roadmap puts first. A transport run reports where its power

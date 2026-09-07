@@ -1032,9 +1032,10 @@ class HeatStack1D(MaterialBlockDomain):
                               else "insulated",
                   "n_nodes": int(self.p("nodes", 10))}
         params.update(self._shape_of(region))
-        expression = str(self.p("k_of_T", "") or "").strip()
-        if expression:
-            params["k_of_T"] = expression
+        for knob in ("k_of_T", "cp_of_T"):
+            expression = str(self.p(knob, "") or "").strip()
+            if expression:
+                params[knob] = expression
         return params
 
     def derivatives(self, model, t, y, dy, u):
@@ -1128,7 +1129,11 @@ class HeatStack1D(MaterialBlockDomain):
             conductance = owner.face_conductance(near, y[slot], face)
             if conductance <= 0:
                 return None
-            return (slot, 1.0 / conductance, entry[0]._cell_c[face],
+            # The face cell's capacity where it currently is, since a
+            # temperature-dependent specific heat makes that a different
+            # number at 300 K and at 1500 K.
+            return (slot, 1.0 / conductance,
+                    entry[0].capacity_of(face, y[slot]),
                     region.fixed_temperature)
         slot = model.find("temperature", near)
         if slot is None:
@@ -1194,17 +1199,18 @@ class HeatStack1D(MaterialBlockDomain):
 
         `geometry: auto` means "ask the body", which `_from_region` has
         already done; passing the word through would hand the block a shape it
-        has never heard of. An empty `k_of_T` means "use the constant", and
-        the block reads an empty expression the same way, but dropping it here
-        keeps the two from disagreeing later.
+        has never heard of. An empty `k_of_T` or `cp_of_T` means "use the
+        constant", and the block reads an empty expression the same way, but
+        dropping it here keeps the two from disagreeing later.
         """
         params = super()._block_params()
         if params.get("geometry") in (None, "", "auto"):
             params.pop("geometry", None)
         params.pop("contact_face", None)
         params.pop("gap_conductance", None)
-        if not str(params.get("k_of_T", "") or "").strip():
-            params.pop("k_of_T", None)
+        for knob in ("k_of_T", "cp_of_T"):
+            if not str(params.get(knob, "") or "").strip():
+                params.pop(knob, None)
         params.pop("reduction", None)
         return params
 
