@@ -3,7 +3,7 @@
 Orientation for picking this up cold. `README.md` documents the app for whoever
 uses it; this is for whoever works on it.
 
-**Verify changes with `python tests/run_all.py`** — 27 regression groups,
+**Verify changes with `python tests/run_all.py`** — 28 regression groups,
 including analytical unit tests, coupling contracts and GUI/save-load checks.
 See [Scientific validation](SCIENTIFIC_VALIDATION.md) for accuracy controls,
 real Geant4 verification and limits that these checks do not establish.
@@ -57,7 +57,7 @@ what the thing can do, and the place a defect in new physics surfaces first.
 | `g4studytypes.py` | The 14 kinds of question, each as a tree of runs |
 | `g4domain.py` | Domains sharing one state vector; `CoupledModel` |
 | `g4engine.py` | External codes: adapters, usage modes, surrogates, JSON protocol |
-| `g4native.py` | The five bridges that drive a solver directly — Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad — and the worker they run in. **One class and one `@solver` function per engine**; everything the shared code needs is declared on the class, and the class joins the registry by existing |
+| `g4native.py` | The six bridges that drive a solver directly — Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad, and `meshfem`, which meshes the app's own geometry instead of being handed a case — and the worker they run in. **One class and one `@solver` function per engine**; everything the shared code needs is declared on the class, and the class joins the registry by existing |
 | `g4props.py` | Where constants come from, and how well each is known |
 | `g4molecule.py` | Molecules, isotopes, mixtures, ready-made materials |
 | `g4motion.py` | Bodies that move, as formulas in time or in model state |
@@ -315,7 +315,7 @@ study types    14 of 14 execute
 domains        55 registered (43 native, 12 wrapping existing blocks)
 materials      68 molecules, 44 ready-made materials, isotope-aware
 tests          19 groups in tests/, 21 systems and 147 checks in scenarios/
-real solvers   all five verified against real runs on this machine
+real solvers   all six verified against real runs on this machine
 runtimes       native, docker, wsl
 studies        26 openable study files, each carrying its own model
                (20 forward runs, and six asking the other kinds of question)
@@ -419,9 +419,19 @@ in the repository possible: the same pellet solved by 1-D radial shells and by
 3-D tetrahedra, sharing no code, agreeing to 1.83% of the rise and each within
 a few per cent of the closed form.
 
-**What is left of stage 3**: boundary editors in the GUI. A face is named in
-the connection JSON today; nothing on the method review lets a person pick one
-and hold it at a temperature. Two limits are recorded rather than hidden:
+**Stage 3 is complete.** The engine dialog offers a box per face of each body
+it covers, filled from `g4volmesh.face_names`, which works out the faces from
+the shape alone - so the editor needs no mesher installed and offers the names
+the solver will really use rather than asking anyone to remember them. A face
+left blank is insulated, which is the solver's own default and is said on the
+page, because "nothing" and "held at zero kelvin" look identical in an empty
+box and are not the same boundary condition.
+
+**Stages 4 to 7 are not started**, and each is a body of work rather than a
+gap: one complete spatial engine pairing with temperature feedback into
+transport; checkpoint, restore and commit for stateful strong coupling;
+solid-fluid heat transfer and spatial thermoelasticity; and the automated
+validation studies that would let any of it be called qualified. Two limits are recorded rather than hidden:
 only box, tube and sphere are meshed, and only linear tetrahedra are written
 (second-order ones were tried and CalculiX rejected them as inverted, because
 gmsh's ten-node ordering is not CalculiX's).
@@ -456,10 +466,10 @@ gmsh's ten-node ordering is not CalculiX's).
    but it drives `g4field.Geant4Field`, which is the block rather than the
    engine adapter. Two different paths to the same transport.)
 
-   All five bridges now have real verification: Cantera, CalculiX, pycalphad,
-   OpenMC and OpenFOAM. What that means is that each drives its solver and
-   reports the answer without distorting it — never that a case is a validated
-   model of anything.
+   All six bridges now have real verification: Cantera, CalculiX, pycalphad,
+   OpenMC, OpenFOAM and `meshfem`. What that means is that each drives its
+   solver and reports the answer without distorting it — never that a case is
+   a validated model of anything.
 
    OpenMC has no Windows build at all: the Python API installs, the C++
    transport executable does not exist for this platform. It runs here through

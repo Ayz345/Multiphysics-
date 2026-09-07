@@ -47,6 +47,34 @@ BOX_FACES = ("x-", "x+", "y-", "y+", "z-", "z+")
 CURVED_FACES = ("inner", "outer", "side", "surface", "z-", "z+")
 
 
+def face_names(volume):
+    """The faces a body will have, worked out from its shape alone.
+
+    Known before anything is meshed, and without gmsh installed, because the
+    shape already determines them: a solid cylinder has a side and two ends
+    whatever resolution it is cut at. That is what lets the app offer a
+    boundary condition per face on a machine with no mesher, and what lets a
+    meshed body check that the surfaces it actually got are the ones its shape
+    said it would have.
+
+    Returns () for a shape this cannot mesh, which is not an error here - it
+    is the honest answer to "which faces would it have".
+    """
+    shape = volume.get("shape")
+    params = volume.get("params") or {}
+    if shape == "box":
+        return BOX_FACES
+    try:
+        hollow = float(params.get("rmin", 0.0)) > 0
+    except (TypeError, ValueError):
+        return ()
+    if shape == "tube":
+        return (("inner", "outer") if hollow else ("side",)) + ("z-", "z+")
+    if shape == "sphere":
+        return ("inner", "outer") if hollow else ("surface",)
+    return ()
+
+
 class MeshError(Exception):
     """Raised when a body cannot be meshed, or is meshed into nonsense."""
 
@@ -187,6 +215,16 @@ class Body:
                     f"boundary condition on it would be ambiguous.")
             named[name] = tag
             self.face_area[name] = float(gmsh.model.occ.getMass(dim, tag))
+        # The shape said which faces it would have before anything was built.
+        # If the mesher produced a different set, the naming rule and the
+        # geometry disagree, and a boundary condition written against either
+        # would be written against the wrong thing.
+        expected = set(face_names({"shape": self.shape, "params": self.params}))
+        if expected and set(named) != expected:
+            raise MeshError(
+                f"{self.name}: its shape says the faces are "
+                f"{', '.join(sorted(expected))}, but meshing produced "
+                f"{', '.join(sorted(named))}.")
         return named
 
     # -- meshing -------------------------------------------------------------

@@ -1006,7 +1006,7 @@ class SystemFlow:
             return
         target = targets[index]
         if isinstance(target, g4study.EngineUse):
-            dialog = UsageDialog(self.app, target)
+            dialog = UsageDialog(self.app, target, self.spec())
             self.app.wait_window(dialog)
             if dialog.result:
                 target.usage = dialog.result
@@ -1136,30 +1136,23 @@ class SystemFlow:
                  fg=theme.TEXT_MUTED, font=self.fonts.label,
                  anchor="w").pack(fill="x", pady=(0, 2))
         self.solver_vars = {}
-        for key, label, default in (("rtol", "Relative tolerance", "1e-6"),
-                                    ("atol", "Absolute tolerance", "1e-9"),
-                                    ("max_step", "Max internal step", "seconds; auto"),
-                                    ("jacobian_age", "Reuse Jacobian", "25"),
-                                    ("workers", "Runs at once", "all cores"),
-                                    # Only these last two change what a coupled
-                                    # answer *is* rather than how precisely it
-                                    # is computed, which is why the hint below
-                                    # says so rather than lumping them in.
-                                    ("coupling_tol", "Coupling tolerance", "1e-4"),
-                                    ("coupling_iters", "Coupling sweeps", "20"),
-                                    ("coupling_relax", "Coupling damping", "1.0")):
-            row = tk.Frame(self.clock_frame, bg=theme.PANEL)
-            row.pack(fill="x", pady=2)
-            tk.Label(row, text=label, bg=theme.PANEL, fg=theme.TEXT_MUTED,
-                     font=self.fonts.small, width=18, anchor="w").pack(side="left")
-            held = self.study.schedule.get(key)
-            var = tk.StringVar(value="" if held is None else str(held))
-            self.solver_vars[key] = var
-            entry = ttk.Entry(row, textvariable=var, width=11, style="Data.TEntry")
-            entry.pack(side="left")
-            entry.bind("<FocusOut>", lambda e: self._read_clock())
-            tk.Label(row, text=default, bg=theme.PANEL, fg=theme.TEXT_FAINT,
-                     font=self.fonts.small).pack(side="left", padx=(6, 0))
+        self._number_rows((("rtol", "Relative tolerance", "1e-6"),
+                           ("atol", "Absolute tolerance", "1e-9"),
+                           ("max_step", "Max internal step", "seconds; auto"),
+                           ("jacobian_age", "Reuse Jacobian", "25"),
+                           ("workers", "Runs at once", "all cores")))
+        self.solver_hint = tk.Label(self.clock_frame, text="", bg=theme.PANEL,
+                                    fg=theme.TEXT_FAINT, font=self.fonts.small,
+                                    wraplength=280, justify="left", anchor="w")
+        self.solver_hint.pack(fill="x", pady=(4, 12))
+
+        # Coupling is its own concern and now reads as one. Nothing above
+        # changes what the answer is, only how precisely it is computed;
+        # everything below changes what a coupled answer means. Under one
+        # heading the reader had to sort those two apart unaided.
+        tk.Label(self.clock_frame, text="ENGINE COUPLING", bg=theme.PANEL,
+                 fg=theme.TEXT_MUTED, font=self.fonts.label,
+                 anchor="w").pack(fill="x", pady=(0, 2))
         # Two engines that each need the other's answer cannot be put in an
         # order. Off, that is refused outright; on, the macro step is repeated
         # until they agree. It is off by default because it multiplies the
@@ -1180,12 +1173,14 @@ class SystemFlow:
         ttk.Checkbutton(self.clock_frame,
                         text="Close each step on itself (implicit in time)",
                         variable=self.step_var,
-                        command=self._read_clock).pack(fill="x", pady=(2, 0))
-
-        self.solver_hint = tk.Label(self.clock_frame, text="", bg=theme.PANEL,
-                                    fg=theme.TEXT_FAINT, font=self.fonts.small,
-                                    wraplength=280, justify="left", anchor="w")
-        self.solver_hint.pack(fill="x", pady=(4, 14))
+                        command=self._read_clock).pack(fill="x", pady=(2, 4))
+        self._number_rows((("coupling_tol", "Agree to within", "1e-4"),
+                           ("coupling_iters", "Sweeps allowed", "20"),
+                           ("coupling_relax", "Damping", "1.0")))
+        self.coupling_hint = tk.Label(self.clock_frame, text="", bg=theme.PANEL,
+                                      fg=theme.TEXT_FAINT, font=self.fonts.small,
+                                      wraplength=280, justify="left", anchor="w")
+        self.coupling_hint.pack(fill="x", pady=(4, 14))
 
         self.run_button = ttk.Button(right, text="Run", style="Go.TButton",
                                      command=self._run)
@@ -1204,14 +1199,37 @@ class SystemFlow:
                    command=self._save_study).pack(anchor="w", pady=(14, 0))
         self._write_contract()
 
+    def _number_rows(self, rows):
+        """One labelled entry per setting, all of them optional.
+
+        Blank is not zero: it means the app's own default, and a study that
+        never touched a setting does not carry it. The grey text beside each
+        box is what happens when it is left alone.
+        """
+        for key, label, default in rows:
+            row = tk.Frame(self.clock_frame, bg=theme.PANEL)
+            row.pack(fill="x", pady=2)
+            tk.Label(row, text=label, bg=theme.PANEL, fg=theme.TEXT_MUTED,
+                     font=self.fonts.small, width=18, anchor="w").pack(side="left")
+            held = self.study.schedule.get(key)
+            var = tk.StringVar(value="" if held is None else str(held))
+            self.solver_vars[key] = var
+            entry = ttk.Entry(row, textvariable=var, width=11, style="Data.TEntry")
+            entry.pack(side="left")
+            entry.bind("<FocusOut>", lambda e: self._read_clock())
+            tk.Label(row, text=default, bg=theme.PANEL, fg=theme.TEXT_FAINT,
+                     font=self.fonts.small).pack(side="left", padx=(6, 0))
+
     def _write_solver_hint(self):
         """
-        What the two settings under the clock actually cost.
+        What each setting under the clock actually costs.
 
-        Both are honest trades rather than free speed, so both are described as
-        one - and the Jacobian one is only true of ros2, which is worth saying
-        on the page rather than leaving to be discovered from a run that took
-        exactly as long as it did before.
+        Every one of them is an honest trade rather than free speed, and the
+        text says which trade: the Jacobian one is only true of ros2, and the
+        worker count only matters for a question that makes several runs.
+        Written into two paragraphs, one under each heading, because a reader
+        looking up a single box should not have to read about seven others to
+        find it.
         """
         if not getattr(self, "solver_hint", None):
             return
@@ -1249,8 +1267,9 @@ class SystemFlow:
             parts.append("Reusing the Jacobian is a ros2 setting - rk45 and "
                          "rk4 never build one, so it does nothing here.")
 
+        coupled = []
         if schedule.get("coupling") == "picard":
-            parts.append(
+            coupled.append(
                 f"Engine feedback loops are solved by repeating each macro "
                 f"step until the exchanged values stop moving by more than "
                 f"{schedule.get('coupling_tol', 1e-4):g} relative. Every engine "
@@ -1259,7 +1278,7 @@ class SystemFlow:
                 f"will not converge stops the run rather than reporting the "
                 f"last guess. The residual is reported with the result.")
         else:
-            parts.append(
+            coupled.append(
                 "Two engines that each need the other's answer cannot be put "
                 "in an order, and without iteration the run is refused rather "
                 "than sequenced arbitrarily. Turn it on if a study has that "
@@ -1267,13 +1286,13 @@ class SystemFlow:
                 "produced it, for instance.")
 
         if schedule.get("coupling_time") == "end":
-            parts.append(
+            coupled.append(
                 "Each macro step is re-solved until the engines and the state "
                 "the step reaches agree, so nothing is left describing a state "
                 "the model has already left. It costs a sweep's worth of every "
                 "engine, not only the ones in a loop.")
         else:
-            parts.append(
+            coupled.append(
                 "An engine is asked at the start of each macro step and its "
                 "answer is held across it, which lags by one step. With strong "
                 "feedback that lag is not just inaccurate, it is unstable - "
@@ -1297,6 +1316,13 @@ class SystemFlow:
         else:
             parts.append(f"Up to {int(workers)} runs at once.")
         self.solver_hint.configure(text="  ".join(parts))
+        if not self.study.engine_uses:
+            # Nothing to couple. Said once, rather than describing at length a
+            # setting that cannot apply to this study yet.
+            coupled = ["This study has no external engines, so nothing here "
+                       "applies to it yet. The settings stay put for when one "
+                       "is added."]
+        self.coupling_hint.configure(text="  ".join(coupled))
 
     def _read_clock(self):
         for key, var in self.clock_vars.items():
@@ -2337,8 +2363,9 @@ class MethodDialog(tk.Toplevel):
 class UsageDialog(tk.Toplevel):
     """How an external code earns its keep. Three answers, one code."""
 
-    def __init__(self, parent, use):
+    def __init__(self, parent, use, spec=None):
         super().__init__(parent)
+        self.spec = spec
         eng = use.spec()
         self.title(eng.label if eng else use.engine)
         self.resizable(False, False)
@@ -2381,6 +2408,7 @@ class UsageDialog(tk.Toplevel):
                                 wraplength=560, justify="left")
         self.status.pack(anchor="w", padx=14, pady=(4, 0))
         self.use = use
+        self._build_boundaries(use)
         buttons = ttk.Frame(self)
         buttons.pack(pady=12)
         ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
@@ -2388,7 +2416,88 @@ class UsageDialog(tk.Toplevel):
         ttk.Button(buttons, text="Use this way", style="Accent.TButton",
                    command=self._save).pack(side="left", padx=6)
 
+    def _build_boundaries(self, use):
+        """Hold a named face at a temperature, for an engine that meshes.
+
+        The faces come from each body's shape, which settles them before
+        anything is meshed - so this works on a machine with no mesher
+        installed, and it offers the names the solver will actually use rather
+        than asking somebody to remember them.
+
+        A face left blank is adiabatic. That is the solver's own default and
+        it is said here, because "nothing" and "held at zero kelvin" look the
+        same in an empty box and are not the same boundary condition.
+        """
+        self.boundary_vars = {}
+        if not self._meshes(use) or self.spec is None:
+            return
+        import g4volmesh
+        rows = []
+        for volume in (self.spec.config.get("volumes") or []):
+            name = volume.get("name")
+            if use.params.get("where") and name not in use.params["where"]:
+                continue
+            for face in g4volmesh.face_names(volume):
+                rows.append((name, face))
+        if not rows:
+            return
+        ttk.Label(self, text="Held faces (blank means insulated)").pack(
+            anchor="w", padx=14, pady=(10, 0))
+        held = dict((use.params.get("boundary") or {}))
+        grid = ttk.Frame(self)
+        grid.pack(fill="x", padx=14)
+        for index, (body, face) in enumerate(rows):
+            label = face if len(set(b for b, _f in rows)) == 1 else f"{body} {face}"
+            ttk.Label(grid, text=label, width=16).grid(row=index // 3,
+                                                       column=(index % 3) * 2,
+                                                       sticky="w", pady=2)
+            value = held.get(face)
+            var = tk.StringVar(value="" if value is None else str(value))
+            self.boundary_vars[face] = var
+            ttk.Entry(grid, textvariable=var, width=9).grid(
+                row=index // 3, column=(index % 3) * 2 + 1, sticky="w",
+                padx=(0, 12))
+        ttk.Label(self, text="Kelvin. These override whatever the connection "
+                             "file says, and a face nobody holds carries no "
+                             "heat across it.",
+                  style="Muted.TLabel", wraplength=460,
+                  justify="left").pack(anchor="w", padx=14, pady=(2, 0))
+
+    @staticmethod
+    def _meshes(use):
+        """Whether this engine builds its own mesh, and so has named faces."""
+        try:
+            import g4engine
+            adapter = g4engine.make_adapter(use.engine, "probe", {})
+        except Exception:
+            return False
+        return "boundary" in getattr(adapter, "REQUIRED", ())
+
+    def _read_boundaries(self):
+        """What the face boxes say, or None if none of them says anything."""
+        held = {}
+        for face, var in getattr(self, "boundary_vars", {}).items():
+            text = var.get().strip()
+            if not text:
+                continue
+            value = float(text)
+            if not value > 0:
+                raise ValueError(
+                    f"{face}: a held temperature is in kelvin and must be "
+                    f"above zero. Leave it blank to insulate the face.")
+            held[face] = value
+        return held or None
+
     def _save(self):
+        try:
+            held = self._read_boundaries()
+        except ValueError as error:
+            messagebox.showerror("Boundary temperature", str(error), parent=self)
+            return
+        if held is not None:
+            self.params["boundary"] = held
+        elif getattr(self, "boundary_vars", None):
+            self.params.pop("boundary", None)
         path = self.config_var.get().strip()
         if path:
             try:

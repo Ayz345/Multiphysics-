@@ -1,13 +1,15 @@
 # Native solver integrations
 
-Five native bridges are implemented in `g4native.py`: Cantera, OpenMC,
-CalculiX (`fem`), OpenFOAM (`cfd`) and pycalphad (`thermo`). They prepare native
-input, invoke the solver and read native output; they do not require a
-user-written JSON wrapper. The existing generic command/table/formula overrides
-remain compatible.
+Six native bridges are implemented in `g4native.py`: Cantera, OpenMC,
+CalculiX (`fem`), OpenFOAM (`cfd`), pycalphad (`thermo`) and `meshfem`. They
+prepare native input, invoke the solver and read native output; they do not
+require a user-written JSON wrapper. The existing generic command/table/formula
+overrides remain compatible.
 
-Implementation is not the same as installation or physical validation. All five
-are now installed on this machine and all five have been run for real.
+Implementation is not the same as installation or physical validation. All six
+are installed on this machine and all six have been run for real. Five are
+handed a case somebody wrote; `meshfem` is the one that builds its own from
+the app's geometry, which is why it appears separately below.
 
 | bridge | installed here | real solver run | checked against |
 |---|---|---|---|
@@ -16,6 +18,7 @@ are now installed on this machine and all five have been run for real.
 | pycalphad (`thermo`) | 0.11.2, `.venv-engines` | yes | the lever rule, and two SGTE melting points |
 | OpenMC | 0.16.0, WSL Ubuntu 24.04 | yes | the Godiva criticality benchmark |
 | OpenFOAM (`cfd`) | 2506, WSL Ubuntu 24.04 | yes | the exact Couette solution |
+| `meshfem` | gmsh 4.15.2 + CalculiX 2.23 | yes | the heated-cylinder profile, and a 1-D solve of the same body |
 
 Serpent is not implemented. "Verified" above means the bridge drives the solver
 and reports its answer without distorting it — never that a given case is a

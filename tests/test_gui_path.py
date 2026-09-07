@@ -325,6 +325,28 @@ check("what the field set is what the solver is given",
       "; ".join(solver_plan.problems[:1]) or "rtol and age both arrived")
 
 flow._write_solver_hint()
+# The page splits into two groups, each with its own hint beside it. A reader
+# looking up one box should not have to read about seven others to find it.
+check("coupling has its own hint, not a paragraph bolted onto the accuracy one",
+      flow.coupling_hint.cget("text") != flow.solver_hint.cget("text")
+      and "Jacobian" not in flow.coupling_hint.cget("text"))
+check("and with no engine it says so once instead of explaining at length",
+      "no external engines" in flow.coupling_hint.cget("text"),
+      flow.coupling_hint.cget("text")[:60])
+_kept = list(flow.study.engine_uses)
+flow.study.engine_uses.append(g4study.EngineUse("openmc"))
+flow._write_solver_hint()
+# Whichever way the tickboxes are set by now, the text must describe the
+# setting rather than excuse itself - the wording differs between on and off,
+# so what is checked is that it says something substantial about coupling.
+check("and describes itself once there is an engine to couple",
+      "no external engines" not in flow.coupling_hint.cget("text")
+      and len(flow.coupling_hint.cget("text")) > 200
+      and "macro step" in flow.coupling_hint.cget("text"),
+      flow.coupling_hint.cget("text")[:70])
+flow.study.engine_uses[:] = _kept
+flow._write_solver_hint()
+
 check("and the page says what the setting costs",
       len(flow.solver_hint.cget("text")) > 60)
 
@@ -367,6 +389,59 @@ with tempfile.TemporaryDirectory() as engine_folder:
           "missing" not in detail and "Expecting" not in detail
           and len(detail) > 10, detail[:90])
     ready.destroy()
+
+# ---------------------------------------------------------------------------
+# Holding a face at a temperature, for an engine that builds its own mesh.
+#
+# The faces come from each body's shape, so this works with no mesher
+# installed - and it offers the names the solver will really use rather than
+# asking somebody to remember them.
+# ---------------------------------------------------------------------------
+mesh_use = g4study.EngineUse("meshfem", produces=["temperature"])
+mesh_dialog = g4interview.UsageDialog(root, mesh_use, spec)
+check("a meshing engine offers a box per face of the body",
+      set(mesh_dialog.boundary_vars) == {"x-", "x+", "y-", "y+", "z-", "z+"},
+      str(sorted(mesh_dialog.boundary_vars)))
+check("and they start empty, because an unheld face is insulated",
+      all(v.get() == "" for v in mesh_dialog.boundary_vars.values()))
+mesh_dialog.boundary_vars["x-"].set("850")
+mesh_dialog._save()
+check("a held face reaches the engine's own settings",
+      mesh_dialog.params.get("boundary") == {"x-": 850.0},
+      repr(mesh_dialog.params.get("boundary")))
+
+again = g4interview.UsageDialog(root, mesh_use, spec)
+again.params = dict(mesh_use.params, boundary={"x-": 850.0})
+reopened = g4interview.UsageDialog(
+    root, g4study.EngineUse("meshfem", produces=["temperature"],
+                            params={"boundary": {"z+": 700.0}}), spec)
+check("and an already-held face comes back filled in",
+      reopened.boundary_vars["z+"].get() == "700.0",
+      reopened.boundary_vars["z+"].get())
+
+blanked = g4interview.UsageDialog(
+    root, g4study.EngineUse("meshfem", produces=["temperature"],
+                            params={"boundary": {"z+": 700.0}}), spec)
+blanked.boundary_vars["z+"].set("")
+blanked._save()
+check("clearing every face takes the setting off rather than holding zero",
+      "boundary" not in blanked.params)
+
+refused = g4interview.UsageDialog(
+    root, g4study.EngineUse("meshfem", produces=["temperature"]), spec)
+refused.boundary_vars["x-"].set("-5")
+try:
+    refused._read_boundaries()
+    ok = False
+except ValueError as error:
+    ok = "above zero" in str(error)
+check("a face held below absolute zero is refused, not accepted", ok)
+
+plain = g4interview.UsageDialog(root, g4study.EngineUse("openmc"), spec)
+check("an engine that is handed a case offers no faces to hold",
+      plain.boundary_vars == {})
+for dialog in (mesh_dialog, again, reopened, blanked, refused, plain):
+    dialog.destroy()
 
 root.destroy()
 

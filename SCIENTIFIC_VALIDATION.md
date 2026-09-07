@@ -301,6 +301,11 @@ Re-run on 2026-09-07, after iterated engine coupling was added:
   `physical_contract` (16 checks) and `thermal_geometry` (22 checks). The 21
   scenarios and their 147 checks pass throughout; neither the changed
   temperature reduction nor the curved geometry moved a scenario's verdict.
+- And after stage 3: **28 groups**, adding `volmesh` (21 checks, skipped where
+  gmsh is absent). 14 saved engine examples open and compile; 21 scenarios and
+  147 checks pass. The counts above are dated records of what was true when
+  each line was written, not claims about the present - the current figure is
+  this one.
 - The expensive native cases were not all re-run; their earlier results stand
   as earlier results and must not be read as fresh verification here.
 
@@ -388,7 +393,7 @@ the decay half has a closed form; the burnup half is checked against a balance
 — the uranium destroyed against the fissions the released energy requires —
 which is a consistency argument, not a benchmark.
 
-All five bridges now have a real solver run. What each establishes is that the
+All six bridges now have a real solver run. What each establishes is that the
 bridge drives its solver and reports the answer without distorting it. None of
 them validates a case as a model of anything: the pin cell's absolute
 eigenvalue is deliberately not checked, the Al-Zn database is not evidence for
