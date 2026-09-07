@@ -1,0 +1,7 @@
+# Volume meshing for g4volmesh. Optional: nothing else in the app needs it,
+# and it is imported only when a mesh is actually wanted.
+#
+#     .venv-engines/Scripts/python.exe -m pip install -r requirements-mesh.txt
+#
+# The wheel carries its own binaries, so there is no separate gmsh install.
+gmsh==4.15.2

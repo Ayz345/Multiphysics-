@@ -1,0 +1,370 @@
+"""
+g4volmesh.py - a volume mesh, and named faces, from the app's own geometry.
+
+Stage 3 of the roadmap begins here. Until now a spatial solve meant a case
+somebody wrote by hand beside the app: the app had a body, the solver had a
+mesh, and nothing checked that the two described the same object. Any drift
+between them was invisible, because neither half could see the other.
+
+This closes that. A body already described in the geometry - its shape, its
+dimensions, its units - is meshed directly, and the mesh's boundary surfaces
+are given names derived from the geometry rather than from the mesher's
+internal numbering:
+
+    box       x-  x+  y-  y+  z-  z+
+    tube      side (or inner and outer, hollow), z- and z+ for the ends
+    sphere    surface (or inner and outer, hollow)
+
+Those names are what a boundary condition attaches to, and they are stable:
+re-meshing at a different resolution, or on another machine, produces the same
+names for the same faces, because each one is classified by where it is and
+which way it faces rather than by the tag it happened to get.
+
+    body = Body.from_volume(geometry["volumes"][0])
+    body.mesh(size=0.001)
+    body.faces()                      # {"side": [...], "z-": [...], ...}
+    deck = body.heat_deck(conductivity=3.0, ...)
+
+Gmsh does the meshing and is an optional dependency, imported only when a mesh
+is actually wanted - the rest of the app runs without it, as it did before.
+CalculiX solves the result, which is the bridge that already exists rather than
+a new one: it is installed, it is verified, and it does conduction.
+
+What this is not: a general CAD workflow. Three primitive shapes are handled,
+because those are the three the geometry can describe exactly. An imported
+STL is a surface mesh and stays `g4mesh`'s business until something can fill
+one with tetrahedra.
+"""
+
+import re
+
+import g4regions
+
+# Every face name this can produce. A boundary condition names one of these,
+# so the set is written down rather than left to be discovered from output.
+BOX_FACES = ("x-", "x+", "y-", "y+", "z-", "z+")
+CURVED_FACES = ("inner", "outer", "side", "surface", "z-", "z+")
+
+
+class MeshError(Exception):
+    """Raised when a body cannot be meshed, or is meshed into nonsense."""
+
+
+def _gmsh():
+    """Import gmsh, and say what to do about it if it is not there."""
+    try:
+        import gmsh
+    except ImportError as error:
+        raise MeshError(
+            "meshing a body needs gmsh, which is not installed in this "
+            "interpreter. `pip install gmsh` brings its own binaries; see "
+            "ENGINE_INTEGRATIONS.md. Nothing else in the app needs it."
+        ) from error
+    return gmsh
+
+
+def _degenerate(low, high, tolerance):
+    return abs(high - low) <= tolerance
+
+
+class Body:
+    """One body from the geometry, ready to be meshed and named."""
+
+    def __init__(self, name, shape, params, scale):
+        self.name = name
+        self.shape = shape
+        self.params = dict(params)
+        self.scale = float(scale)
+        self.nodes = {}          # id -> (x, y, z) in metres
+        self.elements = []       # (id, [node ids]) tetrahedra
+        self.face_nodes = {}     # face name -> sorted node ids
+        self.face_area = {}      # face name -> m2
+        self.volume_m3 = 0.0
+        self.quality = None      # worst element shape, signed; 1 is perfect
+
+    # -- construction --------------------------------------------------------
+    @classmethod
+    def from_volume(cls, volume):
+        """Read one entry from the geometry's volume list."""
+        shape = volume.get("shape")
+        if shape not in ("box", "tube", "sphere"):
+            raise MeshError(
+                f"{volume.get('name')}: {shape!r} cannot be meshed here. Only "
+                f"a box, a tube or a sphere is described exactly enough by the "
+                f"geometry to build without guessing; an imported mesh is a "
+                f"surface and has no interior to fill.")
+        return cls(volume.get("name", "body"), shape, volume.get("params") or {},
+                   g4regions._scale(volume))
+
+    def _dimensions(self):
+        """This body's defining lengths, in metres."""
+        p, s = self.params, self.scale
+        if self.shape == "box":
+            return {axis: float(p[f"half_{axis}"]) * s for axis in "xyz"}
+        inner = float(p.get("rmin", 0.0)) * s
+        outer = float(p["rmax"]) * s
+        if not outer > inner >= 0:
+            raise MeshError(f"{self.name}: rmax must exceed rmin")
+        sizes = {"inner": inner, "outer": outer}
+        if self.shape == "tube":
+            sizes["half_z"] = float(p["half_z"]) * s
+        return sizes
+
+    def _build(self, gmsh):
+        """Put the solid into gmsh's kernel and return its 3D tag."""
+        d = self._dimensions()
+        if self.shape == "box":
+            return gmsh.model.occ.addBox(-d["x"], -d["y"], -d["z"],
+                                         2 * d["x"], 2 * d["y"], 2 * d["z"])
+        if self.shape == "tube":
+            height, half = 2 * d["half_z"], d["half_z"]
+            outer = gmsh.model.occ.addCylinder(0, 0, -half, 0, 0, height,
+                                               d["outer"])
+            if d["inner"] <= 0:
+                return outer
+            inner = gmsh.model.occ.addCylinder(0, 0, -half, 0, 0, height,
+                                               d["inner"])
+            cut, _ = gmsh.model.occ.cut([(3, outer)], [(3, inner)])
+            return cut[0][1]
+        outer = gmsh.model.occ.addSphere(0, 0, 0, d["outer"])
+        if d["inner"] <= 0:
+            return outer
+        inner = gmsh.model.occ.addSphere(0, 0, 0, d["inner"])
+        cut, _ = gmsh.model.occ.cut([(3, outer)], [(3, inner)])
+        return cut[0][1]
+
+    # -- naming --------------------------------------------------------------
+    def _name_faces(self, gmsh):
+        """
+        A stable name for every boundary surface, from where it is.
+
+        Classified by its own extent and position, never by the tag gmsh gave
+        it: tags depend on the order operations happened in, so a name taken
+        from one would move when the build changed and a boundary condition
+        would silently land on a different face.
+        """
+        d = self._dimensions()
+        span = max([d[k] for k in d] + [1e-9])
+        # gmsh pads a bounding box by a small absolute amount - a flat face on
+        # a 6 mm body came back 0.2 micron thick - so "flat" is judged against
+        # the body's own size rather than against zero. A thousandth of the
+        # largest dimension is far above that padding and far below any real
+        # thickness, but only while the body is not extreme, so say when it is
+        # rather than misclassify a face on a foil.
+        tolerance = 1e-3 * span
+        thin = [k for k, v in d.items() if 0 < v < 10 * tolerance]
+        if thin:
+            raise MeshError(
+                f"{self.name}: {', '.join(sorted(thin))} is under a hundredth "
+                f"of the body's largest dimension. Face naming works by "
+                f"telling a flat surface from a curved one, and at that "
+                f"aspect ratio the two are not distinguishable here.")
+        named = {}
+        for dim, tag in gmsh.model.getEntities(2):
+            low_x, low_y, low_z, high_x, high_y, high_z = \
+                gmsh.model.getBoundingBox(dim, tag)
+            flat = [_degenerate(low_x, high_x, tolerance),
+                    _degenerate(low_y, high_y, tolerance),
+                    _degenerate(low_z, high_z, tolerance)]
+            if sum(flat) == 1:
+                axis = "xyz"[flat.index(True)]
+                middle = (low_x, low_y, low_z)["xyz".index(axis)]
+                name = f"{axis}{'-' if middle < 0 else '+'}"
+            else:
+                # A curved surface. Which one it is follows from its radius:
+                # the outer skin of a shell reaches further from the axis than
+                # its bore does, and a solid body has only the one.
+                reach = max(abs(low_x), abs(high_x), abs(low_y), abs(high_y))
+                name = ("outer" if d["inner"] > 0 and
+                        reach > 0.5 * (d["inner"] + d["outer"]) else
+                        "inner" if d["inner"] > 0 else
+                        "side" if self.shape == "tube" else "surface")
+            if name in named:
+                raise MeshError(
+                    f"{self.name}: two surfaces both classify as {name!r}. "
+                    f"The naming rule does not describe this body, so a "
+                    f"boundary condition on it would be ambiguous.")
+            named[name] = tag
+            self.face_area[name] = float(gmsh.model.occ.getMass(dim, tag))
+        return named
+
+    # -- meshing -------------------------------------------------------------
+    def mesh(self, size, order=1, min_quality=0.05):
+        """Fill the body with tetrahedra no larger than `size` metres.
+
+        Linear tetrahedra only. Second-order ones were tried and refused:
+        gmsh's ten-node ordering is not CalculiX's, and the elements it wrote
+        came back as `nonpositive jacobian determinant` from the solver rather
+        than as a better answer. Reordering them is a real piece of work and
+        an unverified reordering is worse than none, so the door is shut
+        rather than left ajar.
+
+        `min_quality` is the worst element shape tolerated, as gmsh's signed
+        inverse condition number: 1 is perfect, 0 is flat, and negative is
+        inside out. A mesh below it is refused here rather than at the
+        solver, where a sliver surfaces as an arithmetic error naming an
+        element number and nothing else.
+        """
+        gmsh = _gmsh()
+        if size <= 0:
+            raise MeshError(f"{self.name}: a mesh size must be positive")
+        if int(order) != 1:
+            raise MeshError(
+                f"{self.name}: only linear tetrahedra are written. gmsh's "
+                f"second-order node ordering differs from CalculiX's, and the "
+                f"deck that results is rejected by the solver as having "
+                f"inverted elements. Refine the mesh instead.")
+        gmsh.initialize()
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.model.add(self.name)
+            solid = self._build(gmsh)
+            gmsh.model.occ.synchronize()
+            named = self._name_faces(gmsh)
+            # Physical groups are what survive into the written mesh as named
+            # sets, which is how a boundary condition finds its face again.
+            for face, tag in named.items():
+                group = gmsh.model.addPhysicalGroup(2, [tag])
+                gmsh.model.setPhysicalName(2, group, face)
+            group = gmsh.model.addPhysicalGroup(3, [solid])
+            gmsh.model.setPhysicalName(3, group, "body")
+            gmsh.option.setNumber("Mesh.MeshSizeMax", size)
+            gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)
+            gmsh.option.setNumber("Mesh.ElementOrder", 1)
+            gmsh.model.mesh.generate(3)
+            self._check_quality(gmsh, solid, min_quality)
+            self._read(gmsh, named, solid)
+        finally:
+            gmsh.finalize()
+        return self
+
+    def _read(self, gmsh, named, solid):
+        tags, coordinates, _ = gmsh.model.mesh.getNodes()
+        self.nodes = {int(tag): tuple(coordinates[3 * i:3 * i + 3])
+                      for i, tag in enumerate(tags)}
+        self.elements = []
+        kinds, element_tags, node_tags = gmsh.model.mesh.getElements(3)
+        for kind, ids, connectivity in zip(kinds, element_tags, node_tags):
+            per = {4: 4, 11: 10}.get(int(kind))
+            if per is None:
+                raise MeshError(f"{self.name}: unexpected element type {kind}")
+            for index, ident in enumerate(ids):
+                self.elements.append(
+                    (int(ident), [int(n) for n in
+                                  connectivity[per * index:per * (index + 1)]]))
+        if not self.elements:
+            raise MeshError(f"{self.name}: meshing produced no elements")
+        self.face_nodes = {}
+        for face, tag in named.items():
+            face_tags, _c, _p = gmsh.model.mesh.getNodes(2, tag,
+                                                         includeBoundary=True)
+            self.face_nodes[face] = sorted({int(t) for t in face_tags})
+        self.volume_m3 = float(gmsh.model.occ.getMass(3, solid))
+
+    def _check_quality(self, gmsh, solid, floor):
+        """Refuse a mesh with elements too misshapen to solve on."""
+        kinds, tags, _n = gmsh.model.mesh.getElements(3)
+        worst, where = 1.0, None
+        for ids in tags:
+            if not len(ids):
+                continue
+            quality = gmsh.model.mesh.getElementQualities(
+                [int(t) for t in ids], "minSICN")
+            for tag, value in zip(ids, quality):
+                if value < worst:
+                    worst, where = float(value), int(tag)
+        self.quality = worst
+        if where is not None and worst < floor:
+            raise MeshError(
+                f"{self.name}: element {where} has a shape quality of "
+                f"{worst:.4g}, under the {floor:g} floor. "
+                + ("It is inside out." if worst <= 0 else "It is a sliver.")
+                + " Solving on it would give an answer whose error is the "
+                  "mesh rather than the physics; change the size and remesh.")
+
+    def faces(self):
+        return dict(self.face_nodes)
+
+    def report(self):
+        return (f"{self.name}: {len(self.nodes)} nodes, "
+                f"{len(self.elements)} elements, {self.volume_m3:.6g} m3, "
+                f"worst element {self.quality:.3f}, "
+                f"faces " + ", ".join(sorted(self.face_nodes)))
+
+    # -- writing -------------------------------------------------------------
+    def heat_deck(self, conductivity, boundary, source=0.0, initial=293.15,
+                  film=None):
+        """
+        A self-contained CalculiX deck for steady conduction in this body.
+
+        `boundary` maps a face name to a held temperature, `film` maps one to
+        (coefficient, surrounding temperature). A face named in neither is
+        adiabatic, which is CalculiX's own default and is stated here so that
+        nobody has to infer it.
+
+        Self-contained on purpose: the bridge refuses a deck with *INCLUDE,
+        because a deck that reads a file the bridge did not write is a deck
+        whose contents nobody checked.
+        """
+        for face in list(boundary) + list(film or {}):
+            if face not in self.face_nodes:
+                raise MeshError(
+                    f"{self.name}: no face called {face!r}. It has "
+                    f"{', '.join(sorted(self.face_nodes))}.")
+        if conductivity <= 0:
+            raise MeshError(f"{self.name}: conductivity must be positive")
+        kind = "C3D4" if len(self.elements[0][1]) == 4 else "C3D10"
+        out = ["*HEADING", f" {self.name}, meshed from the app geometry", "*NODE"]
+        for ident in sorted(self.nodes):
+            x, y, z = self.nodes[ident]
+            out.append(f"{ident}, {x:.10g}, {y:.10g}, {z:.10g}")
+        out.append(f"*ELEMENT, TYPE={kind}, ELSET=EALL")
+        for ident, connectivity in self.elements:
+            out.append(f"{ident}, " + ", ".join(str(n) for n in connectivity))
+        out.append("*NSET, NSET=NALL, GENERATE")
+        out.append(f"{min(self.nodes)}, {max(self.nodes)}, 1")
+        for face in sorted(self.face_nodes):
+            out.append(f"*NSET, NSET=F_{face.replace('-', 'M').replace('+', 'P')}")
+            ids = self.face_nodes[face]
+            for start in range(0, len(ids), 8):
+                out.append(", ".join(str(n) for n in ids[start:start + 8]))
+        out += ["*MATERIAL, NAME=BODY", "*CONDUCTIVITY", f"{conductivity:.10g}",
+                "*SOLID SECTION, ELSET=EALL, MATERIAL=BODY",
+                "*INITIAL CONDITIONS, TYPE=TEMPERATURE", f"NALL, {initial:.10g}",
+                "*STEP", "*HEAT TRANSFER, STEADY STATE"]
+        if boundary:
+            out.append("*BOUNDARY")
+            for face, value in sorted(boundary.items()):
+                out.append(f"F_{_set(face)}, 11, 11, {float(value):.10g}")
+        if source:
+            out += ["*DFLUX", f"EALL, BF, {float(source):.10g}"]
+        out += ["*NODE PRINT, NSET=NALL", "NT", "*END STEP", ""]
+        return "\n".join(out)
+
+
+def _set(face):
+    return face.replace("-", "M").replace("+", "P")
+
+
+def read_field(dat_text, nodes):
+    """Nodal temperatures out of a CalculiX .dat, as {node id: kelvin}."""
+    field, reading = {}, False
+    for line in dat_text.splitlines():
+        if re.search(r"temperatures.*for set", line, re.I):
+            reading = True
+            continue
+        parts = line.split()
+        if not parts:
+            continue
+        if reading and re.fullmatch(r"\d+", parts[0]) and len(parts) >= 2:
+            field[int(parts[0])] = float(parts[1].replace("D", "E"))
+        elif reading and not re.fullmatch(r"\d+", parts[0]):
+            reading = False
+    missing = set(nodes) - set(field)
+    if missing:
+        raise MeshError(
+            f"CalculiX reported no temperature for {len(missing)} of "
+            f"{len(nodes)} nodes. A partial field cannot be reduced or "
+            f"compared, so it is refused rather than averaged over what "
+            f"happens to be there.")
+    return field

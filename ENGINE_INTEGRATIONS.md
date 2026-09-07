@@ -416,6 +416,39 @@ it is not validated physics: the decay constant is the chain file's, and this
 checks only that the inventory crosses the boundary without gaining or losing
 anything.
 
+## Meshing a body the app already describes
+
+`g4volmesh` turns a body in the geometry into a volume mesh with named
+boundary faces, and writes a self-contained CalculiX heat deck against those
+names. It needs **gmsh**, which is optional and brings its own binaries:
+
+```powershell
+.venv-engines/Scripts/python.exe -m pip install gmsh
+```
+
+Nothing else in the app needs it, and it is imported only when a mesh is
+actually wanted.
+
+```python
+body = g4volmesh.Body.from_volume(geometry["volumes"][0])
+body.mesh(size=0.0011)               # metres; refuses slivers
+body.faces()                          # {"side": [...], "z+": [...], "z-": [...]}
+deck = body.heat_deck(conductivity=3.0, boundary={"side": 600.0},
+                      source=q_per_m3)
+```
+
+Why CalculiX rather than a new solver: it is already installed, already
+bridged, already verified against an analytic case, and it does conduction.
+The roadmap lists DOLFINx and preCICE as alternatives; both are considerably
+larger dependencies — PETSc and MPI in one case, a C++ coupling layer in the
+other — and neither buys anything this route does not until the problems get
+harder than one body at a time.
+
+Faces are named from where they are, so a boundary condition survives a change
+of resolution. `tests/check_meshed_heat.py` is the verification; see
+[Scientific validation](SCIENTIFIC_VALIDATION.md) for the numbers and for the
+three limits that come with it.
+
 ## Cantera chemistry and thermal evolution
 
 Select **Chemistry → Cantera closed gas reactor at every solver stage** and set

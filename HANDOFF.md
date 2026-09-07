@@ -382,13 +382,28 @@ answer, and says which parameter answers it. Resistances are series: half-cell
 to each surface, plus `gap_conductance` if stated. Checked against the
 fuel-rod formula - pellet, gap and clad - to 1.16 K on a 680 K rise.
 
-**Stage 3 is next**: stable region and face identifiers, a volume-mesh
-workflow, boundary editors and a spatial heat backend. Its completion
-condition is a user-defined 2D or 3D body running without a separately
-hand-maintained solver geometry. That is where the roadmap names Gmsh,
-DOLFINx and preCICE as things to evaluate - real dependencies with real
-install cost, and a decision worth making deliberately rather than by
-drifting into one.
+**Stage 3, geometry and meshes — begun.** `g4volmesh` meshes a body straight
+from the geometry that already describes it and names its boundary faces from
+where they are, so a spatial solve no longer needs a second geometry kept in
+step by hand. A pin-cell pellet meshed, solved and compared against the
+analytical profile converges to 8 K on a 526 K rise, with the meshed volume
+matching the geometry's own to 1e-9.
+
+The backend question the roadmap raises was settled by taking the cheapest
+route that works: **gmsh** for meshing (pip, brings its own binaries) and
+**CalculiX** for the solve, because it is already installed, already bridged
+and already verified, and it does conduction. DOLFINx would mean PETSc and MPI
+and preCICE a C++ coupling layer; neither earns its cost until the problems
+are harder than one body at a time. That choice is reversible - the deck
+writer is thirty lines and the mesh is generic.
+
+**What is left of stage 3**: boundary editors in the GUI, a mesh workflow
+reachable from a study rather than from a script, and the join between a
+meshed field and the rest of the model - at present `g4volmesh` produces a
+field and nothing consumes it. Two limits are recorded rather than hidden:
+only box, tube and sphere are meshed, and only linear tetrahedra are written
+(second-order ones were tried and CalculiX rejected them as inverted, because
+gmsh's ten-node ordering is not CalculiX's).
 
 ---
 

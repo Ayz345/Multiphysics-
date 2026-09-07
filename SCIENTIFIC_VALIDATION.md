@@ -121,6 +121,48 @@ through one body: face contacts between components, gap conductance and
 mesh-to-mesh transfer do not exist, so a multilayer assembly cannot yet be
 resolved as one.
 
+## A body meshed from the geometry it is already described by
+
+A spatial solve used to need a second geometry. A CalculiX case was a deck
+somebody wrote beside the app: the app had a pellet, the solver had a mesh,
+and nothing checked the two described the same object — any drift between them
+was invisible, because neither half could see the other.
+
+`g4volmesh` meshes a body straight from the geometry that already describes
+it, and names the boundary surfaces from where they are rather than from the
+mesher's numbering: `x-`…`z+` for a box, `side` or `inner`/`outer` plus `z-`
+and `z+` for a tube, `surface` for a sphere. A boundary condition attaches to
+a name, and the names are stable — remeshing at a different resolution
+produces the same names for the same faces, which is what stops a condition
+quietly moving to another surface when the mesh changes.
+
+`tests/check_meshed_heat.py` meshes the pin-cell pellet, fixes `side`, leaves
+the caps adiabatic and solves conduction with uniform generation, against
+
+```
+T(r) = T_s + q'(R² - r²)/4k        centreline rise 526.31 K
+```
+
+| mesh size | nodes | elements | centreline | worst error |
+|---|---|---|---|---|
+| 1.60 mm | 299 | 985 | 1153.38 K | 28.07 K |
+| 1.10 mm | 692 | 2669 | 1136.09 K | 15.25 K |
+| 0.80 mm | 1524 | 6612 | 1132.46 K | 8.08 K |
+
+The meshed volume matches the geometry's own to 1e-9 at every resolution, and
+the error falls steadily — 1.8 to 1.9 per refinement, consistent with the
+linear tetrahedra used. The finest sits 1.5% from the analytical profile.
+
+Three limits, all deliberate. Only a box, a tube and a sphere are meshed,
+because those are the shapes the geometry describes exactly; an imported STL
+is a surface and has no interior to fill. Only linear tetrahedra are written:
+second-order ones were tried and CalculiX rejected them as having inverted
+elements, because gmsh's ten-node ordering is not CalculiX's, and an
+unverified reordering would be worse than none. And a mesh whose worst element
+falls below a stated shape quality is refused here rather than at the solver,
+where a sliver surfaces as an arithmetic error naming an element number and
+nothing else.
+
 ## Accuracy changes
 
 - Adaptive RK45 and ROS2 reject steps that fail their error tolerances. A minimum
