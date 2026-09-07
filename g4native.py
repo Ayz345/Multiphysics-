@@ -610,6 +610,40 @@ class CalculixAdapter(NativeAdapter):
     REFERENCE_CASE = True
 
 
+class MeshedHeatAdapter(NativeAdapter):
+    """Conduction on a mesh built from the app's own geometry.
+
+    Every other bridge here is handed a case somebody wrote: the app has a
+    body, the solver has a mesh, and nothing checks the two describe the same
+    object. This one has no case. It reads the body out of the request's own
+    geometry, meshes it, names the boundary surfaces from where they are, and
+    writes the deck itself - so there is no second geometry to keep in step,
+    and `fixed_geometry` is not required because there is nothing to drift
+    away from.
+
+    A boundary condition names a face rather than a node set: `side`, `outer`,
+    `z+` and so on, which are the names `g4volmesh` gives. Its value may be a
+    number or another quantity the model already has, so a wall held at the
+    coolant's temperature is stated as one.
+    """
+
+    ID, LABEL = "meshfem", "CalculiX on a mesh built from the geometry"
+    PRODUCES = ("temperature",)
+    NEEDS = ("heat_source",)
+    REQUIRED = ("mesh_size", "conductivity", "boundary")
+    EXECUTABLE = "ccx"
+    # No REFERENCE_CASE: the geometry *is* the case, so a change in it is a
+    # remesh rather than a mismatch to refuse.
+
+    def check(self, options, container):
+        if float(options.get("mesh_size", 0) or 0) <= 0:
+            return False, "meshfem needs a positive mesh_size in metres"
+        if not isinstance(options.get("boundary"), dict) or not options["boundary"]:
+            return False, ("meshfem needs at least one boundary face held at a "
+                           "temperature; a body with none has no steady answer")
+        return True, ""
+
+
 class OpenFOAMAdapter(NativeAdapter):
     ID, LABEL = "openfoam", "OpenFOAM reference case"
     ALIASES = ("cfd",)
@@ -1113,6 +1147,88 @@ def solve_openmc(request, options, folder):
     if fields:
         answer["fields"] = fields
     return answer
+
+
+@solver(MeshedHeatAdapter)
+def solve_meshfem(request, options, folder):
+    """Mesh the body the request describes, and solve conduction on it."""
+    import g4volmesh
+
+    wanted = [(w["quantity"], w["region"]) for w in request["wants"]]
+    volumes = {v["name"]: v for v in request["geometry"].get("volumes", [])}
+    values, fields, notes = {}, {}, []
+    for quantity, region in wanted:
+        if quantity != "temperature":
+            raise ValueError(f"meshfem answers for temperature, not {quantity}")
+        if region not in volumes:
+            raise ValueError(
+                f"the geometry has no body called {region}; meshfem builds its "
+                f"mesh from the geometry, so a body it cannot find is not a "
+                f"body it can mesh")
+        body = g4volmesh.Body.from_volume(volumes[region])
+        body.mesh(size=positive(options["mesh_size"]),
+                  min_quality=finite(options.get("min_quality", 0.05)))
+
+        held = {}
+        for face, setting in options["boundary"].items():
+            held[face] = _boundary_value(setting, request, region, face)
+        # Heat is what the model already computed for this body, spread over
+        # the mesh's own volume rather than the geometry's - they differ by
+        # the faceting of a curved surface, and using the wrong one would put
+        # in more power than the elements can carry out.
+        power = 0.0
+        source = request.get("inputs", {}).get("heat_source")
+        if isinstance(source, dict):
+            power = finite(source.get(region, 0.0))
+        elif source is not None:
+            power = finite(source)
+        meshed = math.fsum(g4volmesh._tetra_volume(
+            [body.nodes[n] for n in connectivity[:4]])
+            for _i, connectivity in body.elements)
+        if meshed <= 0:
+            raise ValueError("the mesh encloses no volume")
+
+        deck = body.heat_deck(
+            conductivity=positive(options["conductivity"]),
+            boundary=held, source=power / meshed,
+            initial=region_value(request, "temperature", region))
+        (folder / "job.inp").write_text(deck, encoding="utf-8")
+        output = run_command([options.get("executable", "ccx"), "-i", "job"],
+                             folder, options.get("solver_timeout", 540))
+        if "*ERROR" in output.upper():
+            raise ValueError("CalculiX reported *ERROR; see solver.log")
+        field = g4volmesh.read_field(
+            (folder / "job.dat").read_text(), body.nodes)
+
+        profile = g4volmesh.to_field(
+            body, field, axis=str(options.get("axis", "r")),
+            cells=int(options.get("cells", 8)))
+        values.setdefault(quantity, {})[region] = profile.reduce()
+        fields.setdefault(quantity, {})[region] = profile.to_dict()
+        notes.append(
+            f"{region}: {len(body.nodes)} nodes, {len(body.elements)} "
+            f"elements, worst element {body.quality:.3f}, mesh volume "
+            f"{meshed:.6g} m3 against the geometry's {body.volume_m3:.6g}; "
+            f"faces " + ", ".join(sorted(body.faces())))
+    answer = {"values": values,
+              "log": ["CalculiX on a mesh built from the app geometry; "
+                      "temperature in K, volume averaged"] + notes}
+    if fields:
+        answer["fields"] = fields
+    return answer
+
+
+def _boundary_value(setting, request, region, face):
+    """A held face temperature: a number, or a quantity the model has."""
+    if isinstance(setting, dict):
+        quantity = setting.get("input")
+        if not quantity:
+            raise ValueError(
+                f"boundary {face}: state a number, or an `input` naming a "
+                f"quantity the model already has")
+        return positive(region_value(request, quantity,
+                                     setting.get("region", region)))
+    return positive(setting)
 
 
 def parse_ccx(text):

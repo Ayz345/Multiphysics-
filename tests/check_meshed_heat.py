@@ -136,8 +136,89 @@ def main():
     assert previous < 0.02 * rise, (previous, rise)
     print(f"PASS: the finest mesh sits {previous:.2f} K from the analytical "
           f"profile, under 2% of a {rise:.0f} K rise")
+    two_discretisations()
     print("\nA body described once, in the app, meshed and solved without a "
           "second geometry\nkept in step by hand.")
+
+
+def two_discretisations():
+    """The same pellet solved two ways that share no code.
+
+    One-dimensional radial shells and three-dimensional tetrahedra are
+    separate implementations of the same physics: different meshes, different
+    assembly, different solvers - the shells are integrated in-process and the
+    tetrahedra go out to CalculiX. Agreement between them is worth more than
+    either agreeing with itself at a finer resolution.
+    """
+    import json
+
+    import g4compile
+    import g4gen
+    import g4molecule
+    import g4regions
+    import g4study
+
+    # Read the held temperature out of the connection rather than restating
+    # it: two copies of one boundary condition is exactly the kind of drift
+    # this whole stage exists to remove.
+    connection = json.loads(
+        (ROOT / "examples/engines/meshfem.json").read_text(encoding="utf-8"))
+    surface = float(connection["boundary"]["side"])
+    conductivity = float(connection["conductivity"])
+
+    def spec():
+        config = g4gen.default_config()
+        config["volumes"] = [{
+            "name": "Fuel", "shape": "tube", "mother": "World", "unit": "m",
+            "params": {"rmin": 0.0, "rmax": RADIUS, "half_z": HALF_HEIGHT},
+            "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "m",
+            "material": "G4_WATER", "sensitive": True}]
+        built = g4regions.SystemSpec.from_config(config)
+        built.regions["Fuel"].mixture = g4molecule.Mixture(
+            [(g4molecule.lookup("UO2"), 1)], density=10.4)
+        built.regions["Fuel"].temperature = surface
+        return built
+
+    def run(domains, engines, **schedule):
+        study = g4study.Study("cross check")
+        study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+        study.domains, study.engine_uses = domains, engines
+        study.open.append(g4study.Open(quantity="heat_source", where="Fuel",
+                                       answer=POWER))
+        study.schedule.update(**schedule)
+        plan = g4compile.compile_study(study, spec())
+        assert plan.wired(), plan.problems
+        return plan, plan.run()
+
+    _p, shells = run([g4study.Domain(
+        "heat", "stack_1d", where=["Fuel"],
+        params={"nodes": 40, "right_temperature": surface,
+                "k_of_T": str(conductivity)})], [],
+        t_end=400.0, dt=100.0, integrator="ros2", rtol=1e-9, atol=1e-5)
+    one_d = shells.final("model.temperature@Fuel")
+
+    plan, meshed = run([], [g4study.EngineUse(
+        "meshfem", usage="per_step", produces=["temperature"],
+        params={"config": "examples/engines/meshfem.json",
+                "workdir": "tests/meshfem_runs"})], t_end=1, dt=1)
+    block = next(iter(plan.engines.values()))
+    three_d = meshed.final(block.name + ".temperature@Fuel")
+
+    volume = math.pi * RADIUS ** 2 * 2 * HALF_HEIGHT
+    exact = surface + (POWER / volume) * RADIUS ** 2 / (8 * conductivity)
+    rise = exact - surface
+    print()
+    print(f"      analytic volume mean : {exact:.2f} K")
+    print(f"      1-D radial shells    : {one_d:.2f} K "
+          f"({(one_d - exact) / rise * 100:+.2f}% of the rise)")
+    print(f"      3-D tetrahedra       : {three_d:.2f} K "
+          f"({(three_d - exact) / rise * 100:+.2f}% of the rise)")
+    assert abs(one_d - exact) < 0.01 * rise, (one_d, exact)
+    assert abs(three_d - exact) < 0.04 * rise, (three_d, exact)
+    print(f"PASS: two discretisations sharing no code agree to "
+          f"{abs(one_d - three_d) / rise * 100:.2f}% of the rise, and each "
+          f"sits within a few per cent of the closed form")
+
 
 
 if __name__ == "__main__":

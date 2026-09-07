@@ -177,6 +177,30 @@ The meshed volume matches the geometry's own to 1e-9 at every resolution, and
 the error falls steadily — 1.8 to 1.9 per refinement, consistent with the
 linear tetrahedra used. The finest sits 1.5% from the analytical profile.
 
+That solve is now reachable from a study rather than only from a script. The
+`meshfem` bridge is the only one here with no case to supply: it reads the
+body out of the request's own geometry, meshes it, names the boundary faces
+and writes the deck. A boundary condition names a face - `side`, `outer`,
+`z+` - and may be held at a number or at another quantity the model already
+has, so a wall held at the coolant's temperature is stated as one.
+`examples/engines/meshfem_study.json` opens and runs it.
+
+Which makes the strongest check here possible: the same pellet solved twice by
+routes sharing no code. One-dimensional radial shells integrated in process,
+and three-dimensional tetrahedra solved by CalculiX — different meshes,
+different assembly, different solvers.
+
+| | |
+|---|---|
+| analytic volume mean | 1163.15 K |
+| 1-D radial shells | 1163.43 K, +0.10% of the rise |
+| 3-D tetrahedra | 1158.61 K, −1.72% of the rise |
+
+They agree to 1.83% of the rise and each sits within a few per cent of the
+closed form. Two independent implementations agreeing is worth more than
+either agreeing with itself at a finer resolution, which is why it is the
+check the file closes on.
+
 Three limits, all deliberate. Only a box, a tube and a sphere are meshed,
 because those are the shapes the geometry describes exactly; an imported STL
 is a surface and has no interior to fill. Only linear tetrahedra are written:

@@ -118,6 +118,7 @@ reopens, compiles and describes the same body its connection does:
 | `gradient_study.json` | A power shape crossing to an engine that re-cells it | nothing |
 | `pellet_study.json` | A pellet solved as a cylinder, heated where the power is | nothing |
 | `fuelrod_study.json` | Pellet, gas gap and cladding in contact | nothing |
+| `meshfem_study.json` | The same pellet meshed in 3D and solved by CalculiX | gmsh + CalculiX |
 
 The last four run anywhere with nothing installed. `coupled_study.json` is the
 shortest demonstration of iterated coupling below; `fuelrod_study.json` is the
@@ -443,6 +444,19 @@ The roadmap lists DOLFINx and preCICE as alternatives; both are considerably
 larger dependencies — PETSc and MPI in one case, a C++ coupling layer in the
 other — and neither buys anything this route does not until the problems get
 harder than one body at a time.
+
+From a study, the `meshfem` engine does all of that itself:
+
+```json
+{"mesh_size": 0.0009, "conductivity": 3.0, "where": ["Fuel"],
+ "boundary": {"side": 900.0}, "axis": "r", "cells": 8}
+```
+
+It is the only bridge with no `case` to supply, and it does not want
+`fixed_geometry`: the geometry *is* the case, so a change in it is a remesh
+rather than a mismatch to refuse. A boundary value may also name a quantity
+the model already has - `{"side": {"input": "temperature", "region": "Clad"}}`
+holds a face at the cladding's temperature. Anything not named is adiabatic.
 
 Faces are named from where they are, so a boundary condition survives a change
 of resolution. `tests/check_meshed_heat.py` is the verification; see

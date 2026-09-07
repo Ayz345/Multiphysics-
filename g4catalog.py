@@ -2359,6 +2359,18 @@ ENGINES = [
            note="Usually worth running once to fit a heat transfer "
                 "coefficient rather than every step."),
 
+    Engine("meshfem", "CalculiX on a mesh built from the geometry",
+           modes={"per_step": ["temperature"],
+                  "precompute": ["temperature"]},
+           needs=["a body the geometry describes exactly", "gmsh"],
+           cost="seconds to minutes per invocation",
+           note="The only bridge with no case to supply: it meshes the body "
+                "out of the geometry itself, names the boundary faces from "
+                "where they are - side, outer, z+ - and writes the deck. A "
+                "boundary condition names a face and may be held at a number "
+                "or at another quantity the model already has. It answers with "
+                "a volume-averaged temperature and the profile behind it."),
+
     Engine("cantera", "Cantera - gas reaction rates and heat",
            modes={"per_step": ["heat_source"], "precompute": ["heat_source"]},
            needs=["a mechanism file"], cost="seconds per invocation",

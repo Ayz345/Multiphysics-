@@ -45,6 +45,7 @@ tests/native_validation/
 tests/calphad_validation/
 tests/openfoam_validation/
 tests/openmc_wsl/
+tests/meshfem_runs/
 
 # Default workdir for any engine whose connection does not name one.
 engine_runs/

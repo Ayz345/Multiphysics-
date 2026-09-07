@@ -411,8 +411,17 @@ cells holding most of its material - 1278.98 K where the volume-weighted
 answer is 1159.32 K. A field without measures keeps the old behaviour, so the
 normalised line stays a supported special case.
 
-**What is left of stage 3**: boundary editors in the GUI, and a mesh workflow
-reachable from a study rather than from a script. Two limits are recorded rather than hidden:
+**It is reachable from a study too.** The `meshfem` bridge has no case to
+supply - it meshes the body out of the request's geometry, names the boundary
+faces and writes the deck - so a study selects it like any other engine and
+`examples/engines/meshfem_study.json` runs it. That makes the strongest check
+in the repository possible: the same pellet solved by 1-D radial shells and by
+3-D tetrahedra, sharing no code, agreeing to 1.83% of the rise and each within
+a few per cent of the closed form.
+
+**What is left of stage 3**: boundary editors in the GUI. A face is named in
+the connection JSON today; nothing on the method review lets a person pick one
+and hold it at a temperature. Two limits are recorded rather than hidden:
 only box, tube and sphere are meshed, and only linear tetrahedra are written
 (second-order ones were tried and CalculiX rejected them as inverted, because
 gmsh's ten-node ordering is not CalculiX's).

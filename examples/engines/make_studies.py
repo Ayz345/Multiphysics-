@@ -343,8 +343,40 @@ def fuel_rod():
     return "fuelrod_study.json", study, spec
 
 
+def meshed_pellet():
+    """The same pellet, meshed in three dimensions and solved by CalculiX.
+
+    The only engine here with no case to supply. It reads the body out of the
+    geometry, meshes it, names the boundary faces from where they are and
+    writes the deck itself, so there is no second geometry to keep in step.
+    `side` is the rim; the flat ends are left adiabatic by saying nothing
+    about them.
+
+    Worth opening beside `pellet_study.json`, which is the same body solved as
+    one-dimensional radial shells. The two share no code and land within about
+    two per cent of each other, and of the closed form.
+
+    Needs gmsh and CalculiX; see ENGINE_INTEGRATIONS.md.
+    """
+    spec = spec_for("Fuel", "tube", {"rmax": 0.41, "half_z": 0.63},
+                    uranium_dioxide(), 900.0)
+    study = g4study.Study("A pellet meshed in 3D and solved by CalculiX")
+    study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+    study.open = [g4study.Open(quantity="heat_source", where="Fuel",
+                               answer=250.0)]
+    study.engine_uses = [g4study.EngineUse(
+        "meshfem", usage="per_step", produces=["temperature"],
+        params={"config": "examples/engines/meshfem.json",
+                "workdir": "tests/meshfem_runs"},
+        why="Meshes the pellet out of this study's own geometry, holds the "
+            "rim at 900 K and leaves the ends adiabatic. Answers with the "
+            "volume-averaged temperature and the radial profile behind it.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "meshfem_study.json", study, spec
+
+
 BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
-            pellet, fuel_rod)
+            pellet, fuel_rod, meshed_pellet)
 
 
 def volume_disagreement(study, region, volume_m3):
