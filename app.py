@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
 """
-Geant4 Project Builder - a desktop app that walks you through configuring a
-Geant4 simulation and generates a complete, ready-to-compile C++ project.
+Multiphysics System Simulator - a desktop app for describing a physical system
+and evolving it in time, with the couplings between domains made explicit.
+
+The System workspace is the app: a geometry filled with real matter, evolving
+heat, chemistry, flow, mechanics, transport, damage and the rest on one clock,
+solved in-process or handed to a native solver. The Geant4 project and NAA
+workspaces are the tooling this grew out of; particle transport is one domain
+here and Geant4 one engine among several.
 
 Run with:
     python app.py
 
-Requires only the Python standard library (tkinter). This app does NOT require
-Geant4 itself - it only writes the C++/CMake project. You need a Geant4 install
-to build and run the result (see the README.md inside each generated project).
+Requires only the Python standard library (tkinter). Every solver is optional
+and needed only by the studies that call it: generating a Geant4 C++ project
+needs no Geant4 install, building and running the result does (see the
+README.md inside each generated project).
 """
 
 import copy
@@ -1182,7 +1189,7 @@ class App(tk.Tk):
 
     def __init__(self):
         super().__init__()
-        self.title("Geant4 Project Builder")
+        self.title("Multiphysics System Simulator")
         self.geometry("1200x900")
         self.minsize(1020, 820)
         self._set_app_icon()

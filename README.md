@@ -1,28 +1,53 @@
-# Geant4 Project Builder
+# Multiphysics System Simulator
 
-A desktop app that configures a Geant4 simulation through a GUI, generates a
-complete C++ project, and then builds and runs it for you.
+A desktop app for describing a physical system and evolving it in time. Fill a
+geometry with real matter, say what you want to know, and it works out which
+physics has to run and how the pieces feed one another - heat, chemistry, fluid
+flow, mechanics, radiation transport, corrosion, phase change, control loops,
+reliability and cost advancing together on one clock.
 
-You do NOT need Geant4 installed to generate projects. You do need it (plus
-CMake and a C++ compiler) to build and run them.
+The catalog carries **46 capabilities across 72 methods**, spanning mechanics,
+fluids, chemistry, materials, nuclear, electrical, environment, biology and the
+non-physics half - control, reliability, economics and waste.
+
+*What kind of question this is* is its own axis, because most questions are not
+a forward run. **14 study types**: watch it happen (transient), find where it
+settles (steady state), when it crosses a line (event), how long it lasts
+(lifetime), the value that works (design point), the best one (optimise), map a
+range, what matters (sensitivity), how sure we are (uncertainty), match
+measurements (calibrate), compare two, the worst case (bound), what to include
+(screen), and check nothing moved (regression).
+
+Simple physics is solved in-process. Where a problem needs a real solver the app
+drives one natively - **Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad** and a
+built-in mesh FEM path - preparing native input, invoking the solver and reading
+its output back onto the same timeline.
+
+**Geant4 is one engine among those, not the frame around the app.** It is also
+where the app started, and that tooling is still here in full: it generates,
+builds and runs complete Geant4 C++ projects, and a neutron-activation workspace
+turns an irradiated sample into a synthetic HPGe spectrum. You need Geant4
+installed (plus CMake and a C++ compiler) only to build and run generated
+projects - not to describe a system, and not to generate a project.
 
 For coupled-system accuracy controls, analytical checks, transport verification
 and remaining scientific limits, see [Scientific validation](SCIENTIFIC_VALIDATION.md).
 Passing the software checks does not establish physical validity for an arbitrary study.
 For the current capability audit, repaired app/backend connections and prioritized
 remaining work, see [Simulation review](SIMULATION_REVIEW.md).
-Native Cantera, OpenMC, CalculiX and OpenFOAM connections, setup and verification
-status are documented in [Engine integrations](ENGINE_INTEGRATIONS.md).
+The six native solver bridges - Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad
+and `meshfem` - with their connections, setup and verification status, are
+documented in [Engine integrations](ENGINE_INTEGRATIONS.md).
 
 ## First-time setup (Windows)
 
+Only the first step is required. The app runs, describes systems and solves its
+in-process physics with nothing but Python; each engine is needed only by the
+studies that call it.
+
 1. **Install Python** from https://python.org/downloads - tick
    *"Add python.exe to PATH"* during install.
-2. **Install Geant4** (once, takes 30-90 min):
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\install_geant4_windows.ps1
-   ```
-3. **Make the app launchable** - creates Desktop and Start Menu shortcuts:
+2. **Make the app launchable** - creates Desktop and Start Menu shortcuts:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\create_shortcut.ps1
    ```
@@ -30,9 +55,28 @@ status are documented in [Engine integrations](ENGINE_INTEGRATIONS.md).
 After that, launch it like any other program from the Desktop or Start Menu.
 No terminal needed.
 
+### Engines, as you need them
+
+| you want to | install |
+|---|---|
+| build and run generated Geant4 projects | Geant4, once, 30-90 min: `powershell -ExecutionPolicy Bypass -File .\install_geant4_windows.ps1` (plus CMake and a C++ compiler) |
+| run chemical kinetics, neutronics or CALPHAD equilibrium | `pip install -r requirements-engines.txt` and `-r requirements-thermo.txt` |
+| run structural or thermal FEM, or CFD | CalculiX and OpenFOAM - see [Engine integrations](ENGINE_INTEGRATIONS.md) |
+
+Generating a Geant4 C++ project needs no Geant4 install; building and running
+one does.
+
 ## Using it
 
-The app has three workspaces, switched from the header:
+The app has three workspaces, switched from the header. **System model** is the
+main one; the other two are the Geant4-specific tooling it grew out of, kept
+because they still do their job.
+
+**System model** - fill a geometry with molecules and watch what it becomes:
+transport, chemistry, heat, flow, mechanics, diffusion and lattice damage
+evolving together on one clock. It works differently from the other two - a
+guided sequence of questions rather than a rail of pages - and has its own
+section below.
 
 **Geant4 project** - build and run a Geant4 simulation:
 
@@ -104,19 +148,16 @@ The Geant4 install box is auto-detected. The app sets `PATH` and all the
 `G4...DATA` dataset variables itself, so you don't have to configure the
 environment in each terminal session.
 
-**System model** - fill that same geometry with molecules and watch what it
-becomes: transport, chemistry, heat, diffusion and lattice damage evolving
-together on one clock. It works differently from the other two - a guided
-sequence rather than a set of pages - and has its own section below.
-
 ## System model
 
-The Geant4 pages answer "what does the radiation do here". This workspace
-answers a different question: **what does this system become over time.**
+This is the core of the app: **what does this system become over time.** The
+Geant4 pages answer the narrower question of what the radiation does here, and
+feed this one.
 
-Geant4 has no notion of a chemical bond. It sees so much hydrogen and so much
-oxygen, and whether those atoms are arranged as water or as loose gas makes no
-difference to a photon crossing them. For transport that is exactly right. For
+Radiation transport is an input to that question, not the frame around it. A
+transport code has no notion of a chemical bond: it sees so much hydrogen and so
+much oxygen, and whether those atoms are arranged as water or as loose gas makes
+no difference to a photon crossing them. For transport that is exactly right. For
 everything that happens next it is useless - a bond cannot break if the model
 does not know a bond exists.
 

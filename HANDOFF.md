@@ -22,12 +22,21 @@ found by a scenario refusing to produce a sensible number.
 ## What it is
 
 A desktop app (Tkinter, no third-party packages) for describing a physical
-system and evolving it. Three workspaces:
+system and evolving it. A general multi-domain simulator - 46 capabilities over
+72 methods, 14 study types - in which particle transport is one domain and
+Geant4 one engine. Three workspaces:
 
+- **System model** — the app. Fill a geometry with molecules and evolve
+  transport, chemistry, heat, flow, mechanics, diffusion, damage and neutronics
+  on one clock, in-process or through the six native solver bridges.
 - **Geant4 project** — configure a Geant4 simulation, generate C++, build, run.
 - **NAA simulation** — activation physics and synthetic HPGe spectra.
-- **System model** — the large one. Fill a geometry with molecules and evolve
-  transport, chemistry, heat, diffusion, damage and neutronics on one clock.
+
+The last two are the Geant4-specific tooling the app grew out of. Do not let
+that origin bound the design: the scope is the whole engineering-simulation
+space, including the non-physics half - control, reliability, economics,
+compliance - and "what kind of question is this" is its own axis, most of whose
+answers are not a forward run.
 
 ~39 000 lines across 38 modules, plus 3 600 lines of worked scenarios and
 1 650 of checks. The System workspace is a guided sequence, not a set of pages;
