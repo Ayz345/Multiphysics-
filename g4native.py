@@ -741,13 +741,21 @@ def solve_cantera(request, options, folder):
 _model_notes = []
 
 
-def incoming_field(request, quantity, region):
+def incoming_field(request, quantity, region, axis=None):
     """The distribution behind an input, when the model sent one.
 
     A worker sees fields as plain JSON, the same as everything else it is
     handed. Rebuilding one here rather than reading its lists directly keeps
     the remap - and the conservation that goes with it - in the one place it
     is defined.
+
+    `axis` is the direction the consumer's own cells run along. A field is a
+    single line through a body, so two fields with the same number of cells
+    can describe completely different lines - a radial profile and an axial
+    one both arrive as eight numbers, and remapping one onto the other is
+    arithmetic that works and means nothing. Being valid is not the same as
+    being compatible, so where the consumer knows its own direction, the two
+    are compared before anything is assigned.
     """
     entry = ((request.get("fields") or {}).get(quantity) or {}).get(region)
     if not entry:
@@ -757,6 +765,20 @@ def incoming_field(request, quantity, region):
     problems = field.problems(f"{quantity}@{region}")
     if problems:
         raise ValueError("; ".join(problems))
+    if field.body is not None and str(field.body) != str(region):
+        raise ValueError(
+            f"the {quantity} profile offered for {region} describes "
+            f"{field.body!r} instead. A distribution belongs to the body it "
+            f"was measured in; laying one body's shape over another's cells "
+            f"would produce a number for every cell and a meaning for none.")
+    if axis and field.axis is not None and str(field.axis) != str(axis):
+        raise ValueError(
+            f"the {quantity} profile for {region} runs along {field.axis!r}, "
+            f"but the cells it would be written into run along {axis!r}. Both "
+            f"are lines through the same body and they are not the same line, "
+            f"so remapping one onto the other would assign every value to the "
+            f"wrong place while summing correctly. Send a profile along "
+            f"{axis!r}, or say which transformation between the two is meant.")
     return field
 
 
@@ -794,14 +816,30 @@ def openmc_model(request, options, folder, warm=None):
             temperature += finite(warm)
         material.temperature = temperature
         material.set_density("g/cm3", positive(body["density"]))
-        # Explicit nuclear composition is required: molecular names cannot specify enrichment.
-        nuclides = entry["nuclides"]
-        if not nuclides or abs(sum(finite(v) for v in nuclides.values()) - 1) > 1e-8:
-            raise ValueError("OpenMC nuclide atom fractions must sum to one")
+        # What the model currently agrees this body is made of, if anything
+        # has burned it. This takes precedence over the connection's own
+        # fractions, which describe the fuel the study was written with and
+        # stop being true the moment a depletion advances it. Without this the
+        # transport would go on seeing fresh fuel for the whole run while the
+        # inventory evolved beside it, and every k_eff would be a number for a
+        # reactor that no longer exists.
+        burned = body.get("nuclides") or {}
         for name in list(material.get_nuclides()):
             material.remove_nuclide(name)
-        for name, fraction in nuclides.items():
-            material.add_nuclide(name, positive(fraction), "ao")
+        if burned:
+            # Absolute atom densities, so the density follows the composition
+            # rather than being stated separately: transmutation changes how
+            # many atoms there are, not only which ones.
+            for name, density in burned.items():
+                material.add_nuclide(str(name), positive(density))
+            material.set_density("sum")
+        else:
+            # Explicit nuclear composition is required: molecular names cannot specify enrichment.
+            nuclides = entry["nuclides"]
+            if not nuclides or abs(sum(finite(v) for v in nuclides.values()) - 1) > 1e-8:
+                raise ValueError("OpenMC nuclide atom fractions must sum to one")
+            for name, fraction in nuclides.items():
+                material.add_nuclide(name, positive(fraction), "ao")
         # Cell temperatures override material temperatures in OpenMC.
         cells = model.geometry.get_all_cells()
         for cell in cells.values():
@@ -815,7 +853,13 @@ def openmc_model(request, options, folder, warm=None):
         # everywhere.
         segmented = [int(c) for c in (entry.get("cells") or [])]
         if segmented:
-            profile = incoming_field(request, "temperature", body["name"])
+            # The cells this connection names run along the axis it declares,
+            # which is the same axis the profiles it sends back are stamped
+            # with. A temperature arriving along any other line is refused
+            # rather than remapped.
+            profile = incoming_field(request, "temperature", body["name"],
+                                     axis=entry.get("axis",
+                                                    options.get("axis", "z")))
             missing = [c for c in segmented if c not in cells]
             if missing:
                 raise ValueError(
@@ -1061,8 +1105,17 @@ def deplete_openmc(request, options, folder):
         # the working directory - which this worker has already left, and
         # which held the fresh composition rather than the burned one.
         last = results[-1]
-        leaving = {"regions": {}, "seconds": finite(
-            (request.get("state") or {}).get("seconds", 0.0)) + steps[0]}
+        was = request.get("state") or {}
+        # Where this engine believes it is, from its own arithmetic rather
+        # than from what it was asked for: the moment the first call started,
+        # plus every second it has actually burned since. The system compares
+        # that against the step boundary after each accepted step, so a burn
+        # taken twice and reported once shows up as a clock two steps ahead
+        # instead of as a quietly over-burned fuel.
+        leaving = {"regions": {},
+                   "seconds": finite(was.get("seconds", 0.0)) + steps[0],
+                   "since": finite(was.get("since", request["t0"]))}
+        leaving["at"] = leaving["since"] + leaving["seconds"]
         for body in request["regions"]:
             material = last.get_material(
                 str(int(options["regions"][body["name"]]["material_id"])))

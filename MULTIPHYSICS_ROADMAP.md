@@ -108,7 +108,9 @@ Depletion power/source settings also need an explicit connection to the evolving
 
 **Fix:** establish a shared material-state update contract, with nuclide inventories, density, composition conversions, and agreed update times.
 
-Evidence: `g4native.py`, `deplete_openmc`; `g4compile.py`, `_live_snapshots`.
+**Done in stage 5**, for the inventory half. `System.materials` holds each body's composition with the time it describes and the block that wrote it; a depletion publishes there rather than only into its own carried state, and anything else reads from there - on each region snapshot as `nuclides`, and on the request as `materials` for a bridge that sees only JSON, with the OpenMC model builder preferring it over the connection's own fractions. (Publishing landed first and consuming did not, so for a while the registry was written and never read; a review caught it.) One writer per body, claimed before the run, because two engines burning the same body is a study that counts the same burn twice. A body nobody wrote reads as unknown rather than unchanged. Density and composition *conversions* are not done: what is published is the shape the engine reported, since deciding what a composition is does not belong in the registry.
+
+Evidence: `g4system.py`, `MaterialState`; `g4engine.py`, `EngineBlock._publish_composition`; `g4native.py`, `deplete_openmc`.
 
 ### 11. Results and engineering criteria still emphasize scalar histories
 
@@ -153,11 +155,11 @@ The app needs stable geometry identifiers, volume meshing, named boundaries, mes
 
 ### Solver continuation and implicit coupling are not yet compatible in general
 
-The current code deliberately refuses to iterate state-carrying engines. End-of-step coupling can reintegrate the internal state, but it cannot generally restore arbitrary external solver state.
+**Done in stage 5.** The lifecycle is now `checkpoint` before the first attempt at a step, `restore` before every attempt after it and if the step is abandoned, and `commit(t0, t1)` once it is accepted — with the rule that no advance a block makes is kept unless the step is committed. A state-carrying engine is iterated by being put back rather than by being re-asked, so a thrown-away sweep leaves no trace in the inventory, the shared composition, the step counter that decides when an engine next fires, or the surrogate fitted between calls.
 
-The missing lifecycle is: initialize, checkpoint, attempt a step, exchange, restore if necessary, and commit only after acceptance. This must cover physical state, relevant solver history, fields, and reproducible random state.
+What is still refused is an engine holding something outside this process — a case directory it will reopen, a restart file already written. Such a bridge answers `False` to `Adapter.recoverable()` and stays out of iterated steps, because restoring the block would leave the file it wrote still saying otherwise. Reproducible random state is not yet part of a checkpoint; a bridge whose answer depends on a seed it advances itself is in that same excluded class.
 
-Evidence: `g4system.py`, `System._check_repeatable` and `System._macro_step`.
+Evidence: `g4system.py`, `Block.checkpoint`/`rewind`/`restore`/`commit`, `System._snapshot_blocks`, `System._macro_step`; `tests/test_stateful_coupling.py`, `tests/test_review_stage5.py`.
 
 ### Conservation needs to become a system-wide contract
 
@@ -201,11 +203,11 @@ Implement the roadmap in this order. Each stage has an observable completion con
 
 | Stage | Work | Completion condition |
 |---|---|---|
-| **1. Repair physical ambiguities** | Fix heat-flow units; make temperature reductions explicit; validate profile geometry; include fields in coupling residuals; reconcile catalog and documentation | Non-unit-area and changing-profile examples cannot silently report incorrect units or convergence |
-| **2. Complete spatial 1D coupling** | Connect internal domains to fields; add face contacts, local properties, radial geometry, and field histories | A multilayer heated wall or cylindrical pellet conserves energy and converges to an independent reference under refinement |
-| **3. Establish geometry, meshes, and boundaries** | Introduce stable region/face IDs, a volume-mesh workflow, boundary editors, and a spatial heat backend | A user-defined 2D/3D body runs without separately hand-maintaining a mismatched solver geometry; its temperature field passes refinement checks |
-| **4. Complete one spatial engine pairing** | Couple deposited radiation power to heat, including temperature feedback where supported | Spatial power and temperature survive every transfer; integrated power balances and coupled observables converge |
-| **5. Support stateful strong coupling** | Add checkpoint/restore/commit, shared material updates, consistent solver clocks, and recoverable step rejection | Rejected iterations do not advance inventories; restart matches uninterrupted execution; depletion participates without duplicate advancement |
+| **1. Repair physical ambiguities** *(done)* | Fix heat-flow units; make temperature reductions explicit; validate profile geometry; include fields in coupling residuals; reconcile catalog and documentation | Non-unit-area and changing-profile examples cannot silently report incorrect units or convergence |
+| **2. Complete spatial 1D coupling** *(done)* | Connect internal domains to fields; add face contacts, local properties, radial geometry, and field histories | A multilayer heated wall or cylindrical pellet conserves energy and converges to an independent reference under refinement |
+| **3. Establish geometry, meshes, and boundaries** *(done)* | Introduce stable region/face IDs, a volume-mesh workflow, boundary editors, and a spatial heat backend | A user-defined 2D/3D body runs without separately hand-maintaining a mismatched solver geometry; its temperature field passes refinement checks |
+| **4. Complete one spatial engine pairing** *(done)* | Couple deposited radiation power to heat, including temperature feedback where supported | Spatial power and temperature survive every transfer; integrated power balances and coupled observables converge |
+| **5. Support stateful strong coupling** *(done)* | Add checkpoint/restore/commit, shared material updates, consistent solver clocks, and recoverable step rejection | Rejected iterations do not advance inventories; restart matches uninterrupted execution; depletion participates without duplicate advancement |
 | **6. Add cooling and mechanical feedback** | Solid–fluid heat transfer, spatial thermoelasticity, gap/contact updates; then local chemistry | A heated, cooled component predicts temperature and deformation together while satisfying interface balances |
 | **7. Qualify and expand supported scenarios** | Automated validation studies, provenance, uncertainty, performance, and targeted new physics | Every advertised workflow has documented assumptions, benchmark evidence, numerical convergence, and reproducible results |
 

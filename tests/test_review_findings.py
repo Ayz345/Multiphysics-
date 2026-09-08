@@ -9,7 +9,9 @@ tell the difference.
 
   heating dropped a source     a spatial profile was taken as the whole of
                                `q_in`, so a dose arriving on the same port
-                               vanished
+                               vanished. The guard added alongside that fix
+                               was itself wrong and has since been replaced -
+                               see `HeatingKeepsEverySource`
   a fold erased a gradient     `abs(x)` mapped both halves of a body onto one
                                coordinate, turning a 350-450 K ramp into 400 K
                                everywhere
@@ -40,10 +42,11 @@ REGION = "Core"
 class HeatingKeepsEverySource(unittest.TestCase):
     """A profile says where its own power went, not where all of it went."""
 
-    def bar(self, cells=2):
-        made = g4system.make_block("thermal_bar", "P", {
-            "n_nodes": cells, "length": 0.01, "geometry": "planar",
-            "area": 1e-4})
+    def bar(self, cells=2, **params):
+        settings = {"n_nodes": cells, "length": 0.01, "geometry": "planar",
+                    "area": 1e-4}
+        settings.update(params)
+        made = g4system.make_block("thermal_bar", "P", settings)
         made.configure()
         return made
 
@@ -64,13 +67,44 @@ class HeatingKeepsEverySource(unittest.TestCase):
         bar.field_in = lambda port: field if port == "q_in" else None
         self.assertEqual(bar.heating({"q_in": 10.0}), [3.0, 7.0])
 
-    def test_a_profile_claiming_more_than_it_was_given_is_refused(self):
+    def test_a_profile_larger_than_the_net_is_cooling_not_an_error(self):
+        """This rule was pinned the other way round, and was wrong.
+
+        A profile carrying 100 W against a net of 10 W is a profile wrong by
+        a factor of ten, or a body losing 90 W to its coolant. The two
+        numbers do not say which, so refusing the second to catch the first
+        refused real cooling and caught nothing a wrong profile could not
+        also produce with the opposite sign. What the block does now is place
+        the difference, of either sign, where it is told to.
+        """
         bar = self.bar()
         field = g4engine.Field.uniform([30.0, 70.0], "total")
         bar.field_in = lambda port: field if port == "q_in" else None
-        with self.assertRaises(g4system.SystemError) as caught:
-            bar.heating({"q_in": 10.0})
-        self.assertIn("cannot deliver more", str(caught.exception))
+        shares = bar.heating({"q_in": 10.0})
+        self.assertAlmostEqual(math.fsum(shares), 10.0, places=9)
+        # 90 W taken out by volume, over two equal cells of a slab.
+        self.assertAlmostEqual(shares[0], 30.0 - 45.0, places=9)
+        self.assertAlmostEqual(shares[1], 70.0 - 45.0, places=9)
+
+    def test_heating_and_cooling_combine_to_the_net(self):
+        """The case the old rule refused: 10 W in, 2 W out."""
+        bar = self.bar()
+        field = g4engine.Field.uniform([3.0, 7.0], "total")
+        bar.field_in = lambda port: field if port == "q_in" else None
+        shares = bar.heating({"q_in": 8.0})
+        self.assertAlmostEqual(math.fsum(shares), 8.0, places=9)
+        self.assertAlmostEqual(shares[0], 2.0, places=9)
+        self.assertAlmostEqual(shares[1], 6.0, places=9)
+
+    def test_where_the_difference_goes_is_stated_not_assumed(self):
+        """Convection leaves a surface; decay heat is made in a volume."""
+        bar = self.bar(heat_remainder="surface")
+        field = g4engine.Field.uniform([3.0, 7.0], "total")
+        bar.field_in = lambda port: field if port == "q_in" else None
+        shares = bar.heating({"q_in": 8.0})
+        self.assertAlmostEqual(math.fsum(shares), 8.0, places=9)
+        self.assertAlmostEqual(shares[0], 3.0, places=9)
+        self.assertAlmostEqual(shares[1], 5.0, places=9)
 
 
 class RelaxationKeepsTheFieldItRelaxes(unittest.TestCase):

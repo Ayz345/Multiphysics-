@@ -410,6 +410,29 @@ class Noise(Block):
     def outputs(self, t, y, u):
         return {"out": getattr(self, "_value", self.p("mean"))}
 
+    # -- what it carries ----------------------------------------------------
+    #
+    # The generator's position in its own sequence, which is the only reason a
+    # seeded run is repeatable at all. Two things need it. A resumed run has to
+    # continue the sequence rather than restart it, or the same seed gives a
+    # different history depending on where somebody stopped. And a coupling
+    # sweep has to be handed the *same* draw each time: a fresh number per
+    # sweep is a moving target, and the loop would be chasing noise it was
+    # generating itself.
+
+    def carries_state(self):
+        return True
+
+    def recoverable(self):
+        return True
+
+    def checkpoint(self):
+        return {"rng": self._rng.getstate(), "value": self._value}
+
+    def restore(self, snapshot):
+        self._rng.setstate(snapshot["rng"])
+        self._value = snapshot["value"]
+
 
 # ===========================================================================
 # Maths and logic
@@ -792,6 +815,26 @@ class Delay(Block):
     def outputs(self, t, y, u):
         return {"out": self._buffer[0] if self._buffer else self.p("initial")}
 
+    # -- what it carries ----------------------------------------------------
+    #
+    # The buffer is the whole block. Without these it is invisible twice over:
+    # a resumed run starts with a buffer full of `initial` and replays the
+    # delay from nothing, and a coupling sweep pushes a value through it per
+    # sweep rather than per step, so the signal comes out early by however
+    # many times the loop iterated.
+
+    def carries_state(self):
+        return True
+
+    def recoverable(self):
+        return True
+
+    def checkpoint(self):
+        return list(self._buffer)
+
+    def restore(self, snapshot):
+        self._buffer = list(snapshot)
+
 
 @register
 class CustomODE(Block):
@@ -1106,6 +1149,17 @@ class ThermalBar(Block):
               help="Used by convective boundaries."),
         Param("distribute_heat", kind="bool", default=True,
               help="Spread q_in evenly over all nodes instead of the first one."),
+        Param("heat_remainder", "Where the rest of q_in goes", kind="choice",
+              default="volume", choices=["volume", "surface"],
+              help="When a heating profile arrives on q_in, it describes one "
+                   "contribution and q_in is the net of all of them. This says "
+                   "where the difference is put - which matters most when it "
+                   "is negative, because that difference is cooling. "
+                   "'volume' spreads it through the body by how much material "
+                   "each cell holds, which is what decay heat or ambient "
+                   "radiation from a transparent body does. 'surface' puts it "
+                   "all in the outermost cell, which is what convection to a "
+                   "coolant does."),
         Param("geometry", "Shape", kind="choice", default="planar",
               choices=["planar", "cylindrical", "spherical"],
               help="How the cells grow with depth. A slab's cells are all the "
@@ -1318,23 +1372,42 @@ class ThermalBar(Block):
                 shares = list(moved.values)
             else:
                 shares = [v * w for v, w in zip(moved.values, self._volumes)]
-            # The field says where *its* power went. `q_in` is everything
-            # heating this body, which can be more: a deposited dose arrives
-            # on the same port and no transport profile describes it. Taking
-            # the field as the whole answer dropped that quietly, so what is
-            # left over is spread by volume and the total stays what it was.
+            # The field says where *its* power went. `q_in` is the net of
+            # everything crossing into this body, which is not the same
+            # number: a deposited dose arrives on the same port with no
+            # transport profile describing it, and convection and ambient
+            # radiation arrive on it negative. Taking the field as the whole
+            # answer dropped all of that quietly.
+            #
+            # So the remainder is whatever `q_in` is that the profile did not
+            # account for, of either sign, and it is placed where this block
+            # is told to place it. Its sign is not checked, because it cannot
+            # be: a profile carrying 100 W against a net of 10 W is a profile
+            # that is wrong by a factor of ten, or a body losing 90 W to its
+            # coolant, and these two numbers do not say which. Refusing the
+            # second to catch the first refused real cooling and caught
+            # nothing that a wrong profile could not also produce with the
+            # opposite sign.
             delivered = math.fsum(shares)
             remainder = q_in - delivered
-            if remainder < -1e-9 * max(abs(q_in), abs(delivered), 1.0):
-                raise SystemError(
-                    f"{self.name}: the heating profile carries {delivered:g} W "
-                    f"but only {q_in:g} W is being put into this body. A "
-                    f"profile cannot deliver more than its own source.")
-            volume = math.fsum(self._volumes)
-            return [s + remainder * v / volume
-                    for s, v in zip(shares, self._volumes)]
+            return [s + r for s, r in
+                    zip(shares, self._allocate(remainder))]
         total = math.fsum(self._volumes)
         return [q_in * v / total for v in self._volumes]
+
+    def _allocate(self, power):
+        """
+        Split one signed power across the cells, the way this block is told to.
+
+        By volume, or all of it into the outermost cell. The choice matters
+        because the two are physically different processes and give different
+        answers: heat generated through a body and heat leaving its surface
+        reach the same total and do not produce the same profile.
+        """
+        if str(self.p("heat_remainder", "volume")) == "surface":
+            return [0.0] * (self._n - 1) + [power]
+        volume = math.fsum(self._volumes)
+        return [power * v / volume for v in self._volumes]
 
     def _edges(self):
         """This bar's cells as a field's normalised coordinate, 0 to 1."""
@@ -1573,3 +1646,36 @@ class Probe(Block):
         return {"out": value, "mean": mean,
                 "min": self._min if self._min < float("inf") else value,
                 "max": self._max if self._max > float("-inf") else value}
+
+    # -- what it carries ----------------------------------------------------
+    #
+    # The running extremes and the moment the mean is measured from. A resumed
+    # run without them reports the minimum since the restart and calls it the
+    # minimum of the run, which is the kind of wrong that reads as a result.
+    #
+    # `rewind` is deliberately not overridden away from doing nothing here: a
+    # coupling sweep that was thrown away still evaluated a state, and this
+    # block's stated purpose is to record every state the solver looked at,
+    # rejected substeps included. `restore` does put them back, because an
+    # abandoned step and a restart are both cases where the run is being told
+    # a stretch of time did not happen.
+
+    def carries_state(self):
+        return True
+
+    def recoverable(self):
+        return True
+
+    def rewind(self, snapshot):
+        """A peak the solver looked at is a peak, sweep or no sweep."""
+
+    def checkpoint(self):
+        # None rather than the infinities, so a record stays ordinary JSON.
+        return {"min": None if self._min == float("inf") else self._min,
+                "max": None if self._max == float("-inf") else self._max,
+                "t0": self._t0}
+
+    def restore(self, snapshot):
+        self._min = float("inf") if snapshot["min"] is None else snapshot["min"]
+        self._max = float("-inf") if snapshot["max"] is None else snapshot["max"]
+        self._t0 = snapshot["t0"]

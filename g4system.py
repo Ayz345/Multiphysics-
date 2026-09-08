@@ -361,8 +361,113 @@ class Block:
         False for a macro block by default. A black box that steps itself is
         exactly the shape of thing that tends to hold state, so this is asked
         rather than assumed, and a block that can be iterated says so.
+
+        Saying False is no longer the end of it. A block that carries state can
+        still be iterated if it can be put back where the step found it - see
+        `recoverable` below.
         """
         return not self.is_macro()
+
+    # -- carrying state across a step ---------------------------------------
+    #
+    # `repeatable` is one way for a block to survive being asked twice: carry
+    # nothing, recompute from the inputs, and the second answer is the first.
+    # Plenty of real engines cannot work that way. A depletion holds an
+    # inventory; a solver restarts from its own last written time; a surrogate
+    # is fitted to the calls it has seen. Asking one of those twice used to be
+    # refused outright, which meant the engines that most want implicit
+    # coupling were the ones that could not have it.
+    #
+    # The other way is to be put back. A block that can hand over a copy of
+    # everything it carries, and later be returned to exactly that, can be
+    # asked as many times as a sweep needs: every attempt starts from the
+    # state the step started from, and only the accepted one is kept.
+    #
+    #   checkpoint()          before the first attempt
+    #   rewind(snapshot)      before every attempt after that
+    #   restore(snapshot)     if the step is abandoned, and on a restart
+    #   commit(t0, t1)        once, after the step is accepted
+    #
+    # The rule the whole thing rests on: no advance a block makes is kept
+    # unless the step is committed. A sweep that is thrown away leaves no
+    # trace - not in what it carries, not in the shared composition, not in
+    # the counters that decide when it next runs.
+    #
+    # `rewind` and `restore` differ, and the difference is the whole reason a
+    # sweep converges. What a block *carries* has to go back before every
+    # attempt, so each one starts from the same physical state. What a block
+    # last *answered* must not: that is the iterate, and a loop converges by
+    # comparing each sweep against the one before it. Put the answer back too
+    # and every sweep is measured against the start of the step instead, so a
+    # field that is settling looks like a field that is still moving, and the
+    # loop runs out of sweeps a hair away from its own fixed point.
+
+    def carries_state(self):
+        """Whether anything survives from one `advance` to the next."""
+        return False
+
+    def recoverable(self):
+        """
+        Whether an iterated step can put this block back and ask it again.
+
+        Default: true for a block that carries nothing, because there is
+        nothing to put back. A block that does carry something says so here
+        only once `checkpoint` and `restore` between them cover all of it -
+        the partial answer is the dangerous one, since what is missed is
+        restored to whatever the abandoned sweep left it at.
+        """
+        return not self.carries_state()
+
+    def checkpoint(self):
+        """
+        Everything this block carries, copied deeply enough to outlive the
+        calls that follow. None means there is nothing to keep.
+        """
+        return None
+
+    def restore(self, snapshot):
+        """Put the block back exactly where `checkpoint` found it."""
+
+    def rewind(self, snapshot):
+        """
+        Put back what this block carries, and leave its last answer alone.
+
+        The default is `restore`, which is right for a block whose answer is
+        recomputed from its inputs every call - there is nothing to leave
+        alone. A block that holds its answer between calls, and whose answer
+        a coupling loop is iterating on, overrides this.
+        """
+        self.restore(snapshot)
+
+    def commit(self, t0, t1):
+        """
+        The step across [t0, t1) is accepted; what is carried now describes t1.
+
+        Called once per accepted step, after the sweeps have finished. This is
+        the only place a block's own clock is allowed to move.
+        """
+
+    def state_time(self):
+        """
+        The time the carried state actually describes, or None if it does not
+        track one.
+
+        A block that answers this is checked against the step boundary after
+        every commit, which is what catches an engine that advanced twice and
+        reported once.
+        """
+        return None
+
+    def owns_composition(self):
+        """
+        The bodies whose matter this block advances, if any.
+
+        Declared before the run so two engines that would both burn the same
+        body are caught while it is still a wiring mistake, rather than at the
+        second write, by which time the composition has been advanced twice
+        and the first advance is gone.
+        """
+        return ()
 
     # -- introspection -------------------------------------------------------
     def feedthrough_outputs(self):
@@ -469,14 +574,234 @@ class Connection:
 # Run context: what a block can talk to while the clock is running
 # ---------------------------------------------------------------------------
 
+def _packed(value):
+    """
+    JSON for a checkpoint, tuple keys and all.
+
+    A block's checkpoint is whatever that block carries, and plenty of it is
+    keyed by (quantity, region) pairs or holds a Field. Between sweeps that
+    never leaves memory and none of this is needed. A restart record is
+    different: it is meant to be written to a file and read back next week, so
+    it has to survive JSON exactly - not approximately, because a tuple key
+    silently becoming the string "('heat', 'Core')" would reload into a
+    surrogate that has never heard of that input and quietly refit itself.
+
+    So the shapes JSON cannot hold are named rather than flattened, and
+    `_unpacked` puts them back as they were.
+
+    Only the types in `_PACKABLE` are named this way. A record is a file, and
+    a file can have been edited or arrived from somewhere - so what it may ask
+    to be rebuilt is a fixed list here rather than whatever module name it
+    happens to contain.
+    """
+    if not _PACKABLE_LEARNED:
+        _learn_packable()
+    kind = _PACKABLE_BY_TYPE.get(type(value))
+    if kind is not None:
+        return {"~kind": kind, "~value": _packed(value.to_dict())}
+    if isinstance(value, dict):
+        if all(isinstance(key, str) for key in value):
+            return {key: _packed(item) for key, item in value.items()}
+        return {"~map": [[_packed(key), _packed(item)]
+                         for key, item in value.items()]}
+    if isinstance(value, tuple):
+        return {"~tuple": [_packed(item) for item in value]}
+    if isinstance(value, list):
+        return [_packed(item) for item in value]
+    return value
+
+
+def _unpacked(value):
+    """The inverse of `_packed`."""
+    if isinstance(value, list):
+        return [_unpacked(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if set(value) == {"~tuple"}:
+        return tuple(_unpacked(item) for item in value["~tuple"])
+    if set(value) == {"~map"}:
+        out = {}
+        for key, item in value["~map"]:
+            key = _unpacked(key)
+            out[tuple(key) if isinstance(key, list) else key] = _unpacked(item)
+        return out
+    if set(value) == {"~kind", "~value"}:
+        built = _packable(value["~kind"])
+        if built is None:
+            raise SystemError(
+                f"a restart record asks for a {value['~kind']!r} to be "
+                f"rebuilt, which is not something a record may contain. Only "
+                f"{', '.join(sorted(_PACKABLE))} are, and a record naming "
+                f"anything else has been edited or was not written by this "
+                f"app.")
+        return built.from_dict(_unpacked(value["~value"]))
+    return {key: _unpacked(item) for key, item in value.items()}
+
+
+# The only non-JSON types a restart record may name. Kept as strings and
+# resolved on use, because g4engine imports this module and cannot be imported
+# from it at the top.
+_PACKABLE = {"g4engine.Field"}
+_PACKABLE_BY_TYPE = {}
+_PACKABLE_LEARNED = False
+
+
+def _packable(kind):
+    """The class behind a name in `_PACKABLE`, or None if it is not one."""
+    if kind not in _PACKABLE:
+        return None
+    module, _, name = kind.rpartition(".")
+    import importlib
+    built = getattr(importlib.import_module(module), name)
+    _PACKABLE_BY_TYPE[built] = kind
+    return built
+
+
+def _learn_packable():
+    """
+    Fill the type lookup once, so `_packed` does not import per value.
+
+    Late rather than at import, because `g4engine` imports this module and
+    cannot be imported from it at the top. A name that will not resolve is
+    left out rather than raised on: `_packed` then treats such a value as
+    ordinary data and JSON refuses it by itself, which is a clearer failure
+    than an import error from a helper.
+    """
+    global _PACKABLE_LEARNED
+    for kind in _PACKABLE:
+        try:
+            _packable(kind)
+        except Exception:
+            pass
+    _PACKABLE_LEARNED = True
+
+
+class MaterialState:
+    """
+    What every participant agrees the matter in each body currently is.
+
+    A depletion carries nuclide densities from one of its own calls to the
+    next, privately. That is enough for it to burn correctly and not enough
+    for anybody else: a transport run, a property lookup or a chemistry step
+    goes on reading the composition the study was written with, while the
+    fuel changes underneath it. Two engines then describe the same body
+    differently and neither is wrong about its own arithmetic.
+
+    So an inventory is published here instead, with the time it describes and
+    the name of the block that owns it, and read from here by anyone who needs
+    to know what a body is made of now.
+
+    Two rules make it worth having rather than merely convenient.
+
+    One writer per body. Two engines that both advance the composition of the
+    same body are advancing it twice, and the second write would look like an
+    update rather than the duplication it is. The claim is made before the run
+    and the collision is refused there, where it can still be fixed.
+
+    Nothing is agreed until the step is. Everything written here is part of
+    what a rejected sweep puts back, so a composition never describes an
+    attempt that was thrown away.
+    """
+
+    def __init__(self):
+        self._by_region = {}      # region -> composition dict
+        self._at = {}             # region -> the time that composition is for
+        self._owner = {}          # region -> the block that publishes it
+        self._claims = {}         # region -> the block that claimed it
+
+    # -- before the run ------------------------------------------------------
+    def claim(self, block, regions):
+        """Register one block as the writer for these bodies."""
+        for region in regions:
+            held = self._claims.get(region)
+            if held is not None and held != block:
+                raise SystemError(
+                    f"{block} and {held} both advance the composition of "
+                    f"{region}. Two engines burning the same body advance it "
+                    f"twice per step, and the second write would look like an "
+                    f"ordinary update. Give each body one owner - the other "
+                    f"engine can read the composition instead of writing it.")
+            self._claims[region] = block
+
+    def owner_of(self, region):
+        return self._claims.get(region)
+
+    # -- during the run ------------------------------------------------------
+    def update(self, block, t, regions):
+        """
+        Publish what `block` says these bodies are made of, as of time `t`.
+
+        `regions` is {region: composition}, where a composition is whatever
+        the engine reports - `atom_densities` today, and whatever a later
+        engine needs beside it. Kept as given, because converting it here
+        would make this the place that decides what a composition is, and it
+        is not.
+        """
+        for region, composition in regions.items():
+            held = self._claims.get(region)
+            if held is not None and held != block:
+                raise SystemError(
+                    f"{block} published the composition of {region}, which "
+                    f"{held} owns. A body's matter is advanced by one engine "
+                    f"or the answer counts the same burn twice.")
+            self._claims.setdefault(region, block)
+            self._by_region[region] = dict(composition)
+            self._at[region] = float(t)
+            self._owner[region] = block
+
+    def composition(self, region):
+        """What this body is made of now, or None if nobody has said."""
+        found = self._by_region.get(region)
+        return dict(found) if found is not None else None
+
+    def as_of(self, region):
+        """The time the composition for this body describes."""
+        return self._at.get(region)
+
+    def published_by(self, region):
+        return self._owner.get(region)
+
+    def regions(self):
+        return sorted(self._by_region)
+
+    def summary(self):
+        """One line per body, for a result to carry out of the run."""
+        lines = []
+        for region in self.regions():
+            composition = self._by_region[region]
+            densities = composition.get("atom_densities") or {}
+            lines.append(
+                f"{region}: {len(densities)} nuclides from "
+                f"{self._owner.get(region, 'somewhere')}, as of "
+                f"t = {self._at.get(region, float('nan')):g} s")
+        return lines
+
+    # -- putting it back -----------------------------------------------------
+    def checkpoint(self):
+        return ({r: dict(c) for r, c in self._by_region.items()},
+                dict(self._at), dict(self._owner))
+
+    def restore(self, snapshot):
+        by_region, at, owner = snapshot
+        self._by_region = {r: dict(c) for r, c in by_region.items()}
+        self._at = dict(at)
+        self._owner = dict(owner)
+
+
+
 class RunContext:
     """Logging, cancellation and scratch space handed to blocks during a run."""
 
-    def __init__(self, log=None, cancel=None, workdir=None):
+    def __init__(self, log=None, cancel=None, workdir=None, materials=None):
         self._log = log
         self._cancel = cancel
         self.workdir = workdir
         self.scratch = {}        # blocks may stash anything here
+        # What the bodies are made of, shared between every block in the run.
+        # A block that changes a composition publishes it here; a block that
+        # depends on one reads it here, rather than from the study's own
+        # starting values, which stop being true the moment anything burns.
+        self.materials = materials if materials is not None else MaterialState()
         self.t = 0.0
         self.step = 0
 
@@ -522,6 +847,12 @@ class Result:
         # signal name -> [(time, Field)]. Recorded beside the scalars, so a
         # body solved as a profile can still be asked where and for how long.
         self.fields = {}
+        # Where the run got to, in enough detail to carry on from: the state
+        # vector, the held engine responses, every carried inventory and the
+        # shared compositions. Written for every run that reached a first
+        # accepted step, including a cancelled one - which is the case it is
+        # most worth having, since that is the run somebody wants to resume.
+        self.restart = None
 
     def note_coupling(self, t, iterations, residual):
         self.coupling.append((t, iterations, residual))
@@ -742,6 +1073,11 @@ class System:
         self.description = ""
         self.blocks = {}
         self.connections = []
+        # What the bodies are made of, as the run currently understands it.
+        # Lives on the system rather than the run context so it survives
+        # between runs of the same model for inspection, and is emptied at the
+        # start of every run so the second run of a study is the first one.
+        self.materials = MaterialState()
         self.solver = {
             "integrator": "rk45",
             "dt": 1.0,             # macro step: the reporting and hold interval
@@ -1079,13 +1415,16 @@ class System:
 
     def _check_repeatable(self, groups):
         """
-        Refuse to iterate a block that cannot be asked twice.
+        Refuse to iterate a block that can be neither re-asked nor put back.
 
         Solving a loop means calling every engine in it several times for one
-        interval. A block that carries state forward would treat those calls
-        as successive steps and return an answer for the wrong amount of time
-        - and it would look completely ordinary. Better to stop here and say
-        so than to converge confidently on the wrong number.
+        interval. There are two honest ways for a block to survive that. It
+        can carry nothing and recompute from its inputs, so the second answer
+        is the first - `repeatable`. Or it can carry something and be able to
+        hand it over and take it back, so every sweep starts where the step
+        started - `recoverable`. What is refused is neither: a block that
+        would treat the sweeps as successive steps and return an answer for
+        the wrong amount of time, looking completely ordinary while it did.
         """
         # An implicit macro step re-solves the whole interval, so every
         # external block is asked more than once - not just the ones caught in
@@ -1095,7 +1434,8 @@ class System:
             if not every and len(group) == 1 and not self._self_coupled(group[0]):
                 continue
             refusing = [name for name in group
-                        if not self.blocks[name].repeatable()]
+                        if not (self.blocks[name].repeatable() or
+                                self.blocks[name].recoverable())]
             if refusing:
                 why = ("An implicit macro step re-solves the interval"
                        if every and len(group) == 1 and
@@ -1106,9 +1446,201 @@ class System:
                     why + ", but " + ", ".join(refusing) + " cannot answer "
                     "for the same interval twice - it carries state forward, "
                     "so repeating the call would advance it again rather than "
-                    "re-solve it. Put a physical state between these engines, "
-                    "use one that re-solves from its inputs, or set "
-                    "coupling_time back to 'start'.")
+                    "re-solve it, and it cannot be put back between sweeps "
+                    "either. Put a physical state between these engines, use "
+                    "one that re-solves from its inputs, or set coupling_time "
+                    "back to 'start'.")
+
+    # -- stopping and continuing --------------------------------------------
+
+    def _fingerprint(self):
+        """
+        What a restart record has to agree with to be usable.
+
+        Not the whole model: parameters are allowed to differ, because
+        continuing a study with a changed power or a longer end time is the
+        ordinary reason to restart one. What may not differ is the shape the
+        state vector has, which is the thing the saved numbers are positions
+        in. Reading a saved state into a different layout would put a
+        temperature where a concentration was, finitely and plausibly.
+        """
+        return {"states": list(self._state_labels),
+                "blocks": sorted(f"{n}:{self.blocks[n].TYPE}" for n in self.blocks)}
+
+    def _restart_record(self, t, y, held):
+        """
+        Everything needed to carry on from here in a later run.
+
+        Every block, not only the ones that carry state across a step. A
+        precompute engine carries nothing between steps and still holds the
+        answer it was asked for once at the beginning; a probe carries nothing
+        and still holds the extremes of the whole run. Both are part of where
+        the run got to, and a record without them resumes into a model that
+        has quietly forgotten things it knew.
+        """
+        return {
+            "protocol": "g4restart/1",
+            "fingerprint": self._fingerprint(),
+            "t": float(t),
+            "state": [float(v) for v in y],
+            "held": {k: float(v) for k, v in held.items()},
+            "carried": _packed({name: kept for name, kept in
+                                ((n, self.blocks[n].checkpoint())
+                                 for n in sorted(self.blocks))
+                                if kept is not None}),
+            "matter": _packed(self.materials.checkpoint()),
+        }
+
+    def _apply_restart(self, record, held):
+        """
+        Put the model back where a restart record left it, and say where that is.
+
+        Every part of it or none. A restart that loaded the state vector and
+        skipped the inventories would run, converge, and be wrong from the
+        first step - the fuel fresh again while the flux remembers it was not.
+        """
+        if not isinstance(record, dict) or record.get("protocol") != "g4restart/1":
+            raise SystemError(
+                "that is not a restart record. A run is continued from what "
+                "`Result.restart` carried out of the previous one.")
+        mine, theirs = self._fingerprint(), record.get("fingerprint") or {}
+        if mine != theirs:
+            missing = sorted(set(theirs.get("blocks") or ()) - set(mine["blocks"]))
+            extra = sorted(set(mine["blocks"]) - set(theirs.get("blocks") or ()))
+            difference = []
+            if missing:
+                difference.append("it has no " + ", ".join(missing))
+            if extra:
+                difference.append("it adds " + ", ".join(extra))
+            if mine["states"] != (theirs.get("states") or []):
+                difference.append(
+                    f"its state vector is {len(mine['states'])} long where "
+                    f"that one was {len(theirs.get('states', []))}")
+            raise SystemError(
+                "this restart record was written by a different model: " +
+                ("; ".join(difference) or "the two do not line up") + ". The "
+                "saved state is a list of numbers whose meaning is the layout "
+                "it was written against, so reading it here would put one "
+                "quantity where another was - finitely, and plausibly. "
+                "Continue the model that wrote it, or start from the "
+                "beginning.")
+        y = [float(v) for v in record["state"]]
+        _finite(y, "restarted state")
+        held.clear()
+        held.update({k: float(v) for k, v in (record.get("held") or {}).items()})
+        for name, snapshot in (_unpacked(record.get("carried")) or {}).items():
+            block = self.blocks.get(name)
+            if block is None:
+                raise SystemError(
+                    f"the restart record carries state for {name}, which this "
+                    f"model does not have.")
+            block.restore(snapshot)
+        self.materials.restore(_unpacked(record["matter"]))
+        return float(record["t"]), y
+
+    def _claim_materials(self):
+        """
+        Settle who advances which body's matter, before anything runs.
+
+        A collision here is a study that would count the same burn twice. It
+        is refused at the point where it can still be fixed by rewiring,
+        rather than mid-run when half the inventory has already moved.
+        """
+        for name in sorted(self.blocks):
+            owned = self.blocks[name].owns_composition() or ()
+            if owned:
+                self.materials.claim(name, owned)
+
+    # -- putting the engines back between sweeps ----------------------------
+    #
+    # An iterated step asks the same interval several times. Everything the
+    # ODE state carries is rewound for free, because the integrator is handed
+    # `start` each sweep. Everything a block carries privately is not, and
+    # that is what these three do.
+
+    def _snapshot_blocks(self, names, held=None):
+        """
+        Everything carried privately by `names`, plus the shared composition.
+
+        Blocks that carry nothing are left out rather than snapshotted as
+        None, so the rewind below can tell "nothing to put back" from "put
+        back nothing", which are not the same instruction. The shared matter
+        is always taken: it belongs to no single block, and a sweep that
+        rewrote a body's inventory and was then thrown away has to lose that
+        write like any other.
+        """
+        kept = {}
+        for name in names:
+            block = self.blocks.get(name)
+            if block is None or not block.carries_state():
+                continue
+            kept[name] = block.checkpoint()
+        return {"blocks": kept, "matter": self.materials.checkpoint(),
+                "held": dict(held) if held is not None else None}
+
+    def _rewind_blocks(self, snapshot):
+        """
+        Between sweeps: put back what the blocks carry, not what they answered.
+
+        The shared matter goes back with the physical state, because a
+        composition is something a body *is* rather than something an engine
+        is currently guessing - a sweep that is thrown away must not leave the
+        fuel burned.
+        """
+        for name, kept in snapshot["blocks"].items():
+            self.blocks[name].rewind(kept)
+        self.materials.restore(snapshot["matter"])
+
+    def _restore_blocks(self, snapshot, held=None):
+        """
+        The step is abandoned: put everything back, answers included.
+
+        Nothing of the attempt survives, so the last recorded state, what the
+        engines carry and what they last said all describe the same accepted
+        moment. That is what makes the restart record written on the way out
+        of a cancelled run usable rather than a mixture of two times.
+        """
+        for name, kept in snapshot["blocks"].items():
+            self.blocks[name].restore(kept)
+        self.materials.restore(snapshot["matter"])
+        if held is not None and snapshot.get("held") is not None:
+            held.clear()
+            held.update(snapshot["held"])
+
+    def _commit_blocks(self, names, t0, t1):
+        """
+        Accept the step: what each block carries now describes t1.
+
+        The clock check afterwards is the point. An engine that stepped itself
+        twice and reported once - the exact failure a rewound sweep exists to
+        prevent - has a state at t0 + 2*dt while the system believes t1. It
+        would otherwise be invisible: the numbers are all finite, the residual
+        converged, and every later step inherits the drift.
+        """
+        for name in names:
+            block = self.blocks.get(name)
+            if block is None:
+                continue
+            # An initial or post block is asked at a moment rather than across
+            # an interval - `initialize` and `postprocess` both get (t, t). Its
+            # state describes that moment, and checking it against the far end
+            # of a step it never spanned would accuse it of a drift that is
+            # only the length of the step.
+            reaches = t0 if (block.is_initial() or block.is_post()) else t1
+            block.commit(t0, reaches)
+            at = block.state_time()
+            if at is None:
+                continue
+            slack = max(abs(t1 - t0), abs(reaches), 1.0) * 1e-9
+            if abs(at - reaches) > slack:
+                raise SystemError(
+                    f"{name} finished the step from t = {t0:g} to {reaches:g}, "
+                    f"but what it carries describes t = {at:g}. The state and "
+                    f"the clock have come apart by {at - reaches:+.6g} s, "
+                    f"which means the engine advanced by a different amount "
+                    f"than it was asked for - most often a step taken twice "
+                    f"and reported once. Every later step would inherit this, "
+                    f"so it is stopped here.")
 
     def _self_coupled(self, name):
         """Whether a single block's own output comes back to its own input."""
@@ -1171,8 +1703,10 @@ class System:
         best values its neighbours have produced so far, and the sweep repeats
         until nothing moves. What makes this legitimate rather than a
         plausible-looking average is that every member re-solves the same
-        interval from the same starting state each sweep - which is what
-        `repeatable()` is asked about before the run begins.
+        interval from the same starting state each sweep - either because it
+        carries nothing and recomputes, or because it is put back to where the
+        step began before each sweep. That is what `repeatable()` and
+        `recoverable()` are asked about before the run begins.
 
         The residual is measured on the raw answer against the value held
         before it, so relaxation changes how fast the loop converges and never
@@ -1180,8 +1714,14 @@ class System:
         """
         tol = self.solver["coupling_tol"]
         weight = self.solver["coupling_relax"]
+        # Where the members were when the step began. Anything one of them
+        # carries privately is put back to here before every sweep after the
+        # first, so a sweep that is thrown away leaves nothing behind it.
+        at_entry = self._snapshot_blocks(group)
         for iteration in range(1, self.solver["coupling_iters"] + 1):
             ctx.check_cancel()
+            if iteration > 1:
+                self._rewind_blocks(at_entry)
             worst, where = 0.0, ""
             for name in group:
                 before = self._fields_of([name])
@@ -1243,19 +1783,31 @@ class System:
         they describe the trajectory that was kept. The sweeps it took to get
         there are reported separately, through `Result.coupling`.
         """
+        every = [name for group in groups for name in group]
         if self.solver["coupling_time"] != "end":
             sweeps, residual = self._exchange(groups, t, t_next, y, order,
                                               loop, held, ctx)
             y_next, acc, rej, hit_min = self._integrate(
                 t, t_next, y, order, loop, held, ctx)
+            # One pass, so nothing was thrown away and the answer stands. A
+            # loop inside a group may still have iterated and rewound itself;
+            # this is where that settles.
+            self._commit_blocks(every, t, t_next)
             return y_next, sweeps, residual, acc, rej, hit_min
 
         tol = self.solver["coupling_tol"]
         start = list(y)
         guess = list(y)
         y_next, acc, rej, hit_min = start, 0, 0, False
+        # The whole interval is re-solved from here every sweep, so everything
+        # the engines carry has to come back here too. Without this an
+        # inventory would burn once per sweep and be reported once, and the
+        # answer would look like an ordinary converged step.
+        at_entry = self._snapshot_blocks(every)
         for sweep in range(1, self.solver["coupling_iters"] + 1):
             ctx.check_cancel()
+            if sweep > 1:
+                self._rewind_blocks(at_entry)
             before = dict(held)
             before_fields = self._fields_of(
                 [name for group in groups for name in group])
@@ -1288,6 +1840,7 @@ class System:
                     residual = max(residual, abs(now - was) /
                                    max(abs(was), abs(now), 1e-12))
             if residual < tol:
+                self._commit_blocks(every, t, t_next)
                 return y_next, sweep, residual, acc, rej, hit_min
             # Damping belongs on the guess, which is the only thing this loop
             # controls: a single engine's answer is written straight through
@@ -1296,6 +1849,11 @@ class System:
             # raw step, so relaxation changes the path and not the fixed point.
             weight = self.solver["coupling_relax"]
             guess = [g + weight * (n - g) for g, n in zip(guess, y_next)]
+        # Nothing was accepted, so nothing may be kept. The run loop restores
+        # the answers as well, from its own snapshot; this puts back what the
+        # engines carry, which is what a caller catching this and shortening
+        # dt would otherwise find several sweeps further on.
+        self._rewind_blocks(at_entry)
         raise ConvergenceError(
             f"the macro step at t = {t:g} would not close on itself after "
             f"{self.solver['coupling_iters']} sweeps: the engines and the "
@@ -1913,7 +2471,7 @@ class System:
                 raise SystemError(f"atol_by_state[{name!r}] must be finite and positive")
 
     def run(self, t_end=None, dt=None, t_start=None, log=None, cancel=None,
-            on_step=None, workdir=None, record=None):
+            on_step=None, workdir=None, record=None, resume=None):
         """
         Advance the whole system and return a Result.
 
@@ -1935,11 +2493,26 @@ class System:
         self._validate_solver()
 
         t0 = self.solver["t_start"]
+        if resume is not None:
+            # A continued run starts where the last one stopped, whatever
+            # t_start says. Setting both would be two answers to the same
+            # question, and the record is the one that knows.
+            #
+            # Only the protocol is checked here, because the rest of the
+            # record is checked against a state layout that does not exist
+            # yet. The interval is checked after that, so a record from
+            # another model is told which it is rather than being turned away
+            # for ending at the wrong time.
+            if not isinstance(resume, dict) or                     resume.get("protocol") != "g4restart/1":
+                raise SystemError(
+                    "that is not a restart record. A run is continued from "
+                    "what `Result.restart` carried out of the previous one.")
+            t0 = float(resume["t"])
         t_final = self.solver["t_end"]
         step = self.solver["dt"]
         if step <= 0:
             raise SystemError("the macro step dt must be greater than zero.")
-        if t_final <= t0:
+        if resume is None and t_final <= t0:
             raise SystemError("the end time must be after the start time.")
 
         errors = self.errors()
@@ -1947,7 +2520,12 @@ class System:
             raise SystemError("This system cannot run yet:\n  - " +
                               "\n  - ".join(errors))
 
-        ctx = RunContext(log=log, cancel=cancel, workdir=workdir)
+        # Emptied first, then handed to the context: a second run of the same
+        # study starts from the study's own compositions, not from wherever
+        # the first run's burn left them.
+        self.materials = MaterialState()
+        ctx = RunContext(log=log, cancel=cancel, workdir=workdir,
+                         materials=self.materials)
         order, loop = self._schedule()
         self._layout_state()
         self._layout_feedthrough()
@@ -1970,8 +2548,25 @@ class System:
         macro_groups = self._exchange_groups(macro_blocks)
         post_groups = self._exchange_groups(post_blocks)
         self._check_repeatable(initial_groups + macro_groups + post_groups)
+        self._claim_materials()
         held = {f"{n}.{p.name}": p.default for n in macro_blocks + initial_blocks + post_blocks
                 for p in self.blocks[n].output_specs()}
+        if resume is not None:
+            # After configure(), which empties every inventory, and after
+            # `held` exists, because a held response is part of where the run
+            # was: an engine asked every third step must not be re-asked on
+            # the first step after a restart merely because nothing was held.
+            t0, y = self._apply_restart(resume, held)
+            if t_final <= t0:
+                raise SystemError(
+                    f"this run would end at t = {t_final:g}, but the restart "
+                    f"record it continues already reached t = {t0:g}. Raise "
+                    f"t_end past there, or the run has nothing left to do.")
+            result.messages.append(
+                f"Continued from a restart record at t = {t0:g} s. The state, "
+                f"the held engine responses, the carried inventories and the "
+                f"shared compositions all came from it, so this run is the "
+                f"tail of the one that wrote it and not a fresh study.")
         looped = sorted({name for group in initial_groups + macro_groups + post_groups
                          if len(group) > 1 or self._self_coupled(group[0])
                          for name in group})
@@ -2004,16 +2599,40 @@ class System:
                 # the next segment starts with the new source value.
                 self._left_endpoint = event
                 y_before = list(y)
-                y, used, worst, acc, rej, hit_min = self._macro_step(
-                    t, t_next, y, initial_groups if index == 0 else macro_groups,
-                    order, loop, held, ctx)
+                # A step is all-or-nothing. If it is abandoned part way -
+                # cancelled, or refused by a solver - the engines go back to
+                # where it found them, so the last recorded state and what
+                # they carry still describe the same moment.
+                # A resumed run has already been initialised - by the run
+                # that wrote the record. Asking the precompute engines again
+                # would re-evaluate them at the restart time and overwrite the
+                # answers the record restored, and an engine whose answer
+                # depends on when it was asked would quietly give a different
+                # one. Initialisation happens once per study, not once per
+                # sitting.
+                first = index == 0 and resume is None
+                stepping = (initial_groups if first else macro_groups)
+                at_entry = self._snapshot_blocks(
+                    [name for group in stepping for name in group], held)
+                try:
+                    reached, used, worst, acc, rej, hit_min = self._macro_step(
+                        t, t_next, y, stepping, order, loop, held, ctx)
+                    # Inside the rewind, because a state that came back
+                    # non-finite is a step that did not happen. Leaving the
+                    # engines at t_next while the last good state is still at
+                    # t would put the two out of step in the restart record
+                    # written on the way out.
+                    _finite(reached, f"accepted state at t={t_next:g}")
+                except BaseException:
+                    self._restore_blocks(at_entry, held)
+                    raise
+                y = reached
                 result.note_coupling(t, used, worst)
                 # Recorded at the start of the step, from the state the step
                 # started at and the exchange it settled on.
                 out, _ = self._evaluate(t, y_before, order, loop, held)
                 self._record(result, t, out, y_before)
                 self._left_endpoint = None
-                _finite(y, f"accepted state at t={t_next:g}")
                 result.steps += acc
                 result.rejected += rej
                 if hit_min:
@@ -2031,6 +2650,7 @@ class System:
             ctx.t, ctx.step = t, index
             used, worst = self._exchange(post_groups, t, t, y, order, loop,
                                          held, ctx)
+            self._commit_blocks([n for g in post_groups for n in g], t, t)
             result.note_coupling(t, used, worst)
             out, _ = self._evaluate(t, y, order, loop, held)
             self._record(result, t, out, y)
@@ -2040,6 +2660,15 @@ class System:
             result.messages.append(f"Cancelled at t = {t:.6g} s.")
         finally:
             self._left_endpoint = None
+            # Before `finish`, which is where a bridge lets go of whatever it
+            # was holding. Written from the last *accepted* step: an abandoned
+            # one has already put the engines back, so t, y and the
+            # inventories describe the same moment.
+            try:
+                result.restart = self._restart_record(t, y, held)
+            except Exception as e:
+                result.messages.append(
+                    f"This run cannot be continued from: {e}")
             for name in sorted(self.blocks):
                 try:
                     self.blocks[name].finish(ctx)
@@ -2053,6 +2682,14 @@ class System:
                 f"Coupling converged: at worst {sweeps} sweeps in one macro "
                 f"step, leaving a relative residual of {residual:.3g} against "
                 f"a tolerance of {self.solver['coupling_tol']:g}.")
+
+        matter = self.materials.summary()
+        if matter:
+            result.messages.append(
+                "Shared composition at the end of the run: " +
+                "; ".join(matter) + ". Every block reading a composition read "
+                "these, so the transport, properties and chemistry all saw "
+                "the same matter the depletion produced.")
 
         if result.invalid_signals:
             result.messages.append("Undefined/non-finite reported quantities: " +

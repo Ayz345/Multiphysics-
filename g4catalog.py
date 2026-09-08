@@ -760,7 +760,7 @@ CAPABILITIES = [
     Capability(
         "embrittlement", "Embrittlement", "mechanics",
         "Does irradiation or ageing make it brittle?",
-        provides=["dbtt_shift", "yield_strength"], requires=["dpa"],
+        provides=["dbtt_shift", "yield_strength", "swelling"], requires=["dpa"],
         applies_when="metal",
         off_means="the material stays as tough as it started",
         keywords=["embrittle", "brittle", "dbtt", "toughness"],
@@ -923,7 +923,11 @@ CAPABILITIES = [
     Capability(
         "defect_kinetics", "Defect evolution", "materials",
         "Do the defects recombine, cluster or anneal out?",
-        provides=["defect_conc", "swelling"], requires=["dpa", "temperature"],
+        # Not `swelling`: rate theory here follows defect populations, and the
+        # volume change they produce is computed from dose by the swelling
+        # backend, under `embrittlement`. Advertising it in both places let a
+        # goal for swelling resolve to a method that cannot answer it.
+        provides=["defect_conc"], requires=["dpa", "temperature"],
         applies_when="solid",
         off_means="damage accumulates linearly and never heals",
         keywords=["defect", "vacancy", "anneal", "swell", "void"],
@@ -2009,6 +2013,17 @@ METHOD_PARAMS = {
                 "one constant value chosen for the whole range gets the pace "
                 "of a transient wrong even where the steady answer is right. "
                 "Example: 296.7 + 0.0243 * T"),
+        _P("heat_remainder", "Where the rest of the heat goes", "volume",
+           kind="choice", choices=["volume", "surface"],
+           help="When a heating profile arrives for this body, it describes "
+                "one contribution and the body's net heat input is the sum of "
+                "all of them. This says where the difference goes - which "
+                "matters most when it is negative, because then it is "
+                "cooling. 'volume' spreads it by how much material each cell "
+                "holds, which is what decay heat or ambient radiation from a "
+                "transparent body does. 'surface' puts all of it in the "
+                "outermost cell, which is what convection to a coolant does. "
+                "The two reach the same total and give different profiles."),
         _P("contact_face", "The face that touches a neighbour", "auto",
            kind="choice", choices=["auto", "front", "back"],
            help="'auto' reads it from the geometry, which works when the "

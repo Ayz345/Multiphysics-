@@ -14,8 +14,11 @@ deliberately narrow:
                           an engine returning state without saying so is an
                           error rather than a convenience.
   it gives up repeating   a carrying engine cannot be asked twice for one
-                          interval, so it is refused by name in a coupling
-                          loop and in an implicit macro step.
+                          interval and simply answer again. It can still take
+                          part in one, by being put back to where the step
+                          found it between sweeps - see `test_stateful_coupling`.
+                          A bridge that keeps something this process cannot put
+                          back says so, and is refused by name as before.
   it cannot go quiet      a carrying engine that answers without state would
                           silently restart from the beginning next call, so
                           that is refused too.
@@ -164,6 +167,12 @@ class EachCallContinuesTheLast(unittest.TestCase):
 
 
 class ItCannotBeAskedTwice(unittest.TestCase):
+    """Not repeatable, which is a different thing from not usable.
+
+    Stage 5 split the two. Being asked twice and answering the same is one way
+    to survive a sweep; being put back to the start of the step and asked
+    again is the other. What is refused now is a bridge that can do neither.
+    """
 
     def test_a_carrying_engine_is_not_repeatable(self):
         self.assertFalse(Counter("counter").repeatable())
@@ -190,12 +199,21 @@ class ItCannotBeAskedTwice(unittest.TestCase):
         self.assertEqual(self.loop()._exchange_groups(["counter", "reader"]),
                          [["counter", "reader"]])
 
-    def test_it_is_refused_in_a_coupling_loop_by_name(self):
+    def test_a_loop_is_refused_when_the_engine_cannot_be_put_back(self):
+        model = self.loop()
+        model.blocks["counter"].adapter.recoverable = lambda: False
         with self.assertRaises(g4system.SystemError) as caught:
-            self.loop().run()
+            model.run()
         message = str(caught.exception)
         self.assertIn("counter", message)
         self.assertIn("carries state forward", message)
+        self.assertIn("cannot be put back", message)
+
+    def test_the_same_loop_runs_when_it_can_be(self):
+        """Which is the default, and is what stage 5 was for."""
+        model = self.loop()
+        self.assertTrue(model.blocks["counter"].recoverable())
+        model.run()          # no refusal
 
     def test_the_same_loop_runs_once_the_carry_is_off(self):
         model = self.loop()
@@ -205,8 +223,10 @@ class ItCannotBeAskedTwice(unittest.TestCase):
                 {(q, r): 1.0 for q, r in request.wants}))
         model.run()          # no refusal
 
-    def test_it_is_refused_in_an_implicit_step_by_name(self):
-        model = model_with(Counter("counter"), coupling_time="end")
+    def test_an_implicit_step_is_refused_when_it_cannot_be_put_back(self):
+        adapter = Counter("counter")
+        adapter.recoverable = lambda: False
+        model = model_with(adapter, coupling_time="end")
         with self.assertRaises(g4system.SystemError) as caught:
             model.run()
         message = str(caught.exception)

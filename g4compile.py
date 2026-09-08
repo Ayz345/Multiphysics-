@@ -88,12 +88,25 @@ class RunPlan:
             lines.append(f"{port} held at {value:g}")
         return lines
 
-    def run(self, log=None, cancel=None):
+    def run(self, log=None, cancel=None, resume=None):
+        """
+        Run the study, optionally continuing one that was stopped.
+
+        `resume` is what a previous `Result.restart` carried out: the state
+        vector, the held engine responses, every carried inventory and the
+        shared compositions. Passing it makes this run the tail of that one
+        rather than a fresh study - which is the difference between resuming
+        a burn and starting it again with the clock moved forward.
+        """
         if not self.ready():
             raise SystemError("this study cannot run yet: "
                               + "; ".join(self.problems + self.unavailable))
-        self.result = self.model.run(log=log, cancel=cancel)
+        self.result = self.model.run(log=log, cancel=cancel, resume=resume)
         return self.result
+
+    def restart(self):
+        """Where the last run of this plan got to, or None if it has not run."""
+        return self.result.restart if self.result is not None else None
 
 
 # ===========================================================================
@@ -373,9 +386,11 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
                 "so it answers at the end of a run and must use post mode. To "
                 "burn along the study's own clock instead, set carry_state on "
                 "the connection: each macro step then continues the inventory "
-                "the last one left. That engine cannot sit in a coupling loop "
-                "or an implicit step, because it can no longer be asked twice "
-                "for the same interval.")
+                "the last one left, and the composition it produces is "
+                "published where the rest of the model can read it. Such an "
+                "engine can still sit in a coupling loop or an implicit step - "
+                "it is put back to the start of the step between sweeps, so "
+                "the sweeps that are thrown away burn nothing.")
         selected = options.get("where")
         if selected:
             if not isinstance(selected, list) or set(selected) - set(regions):

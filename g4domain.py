@@ -847,13 +847,15 @@ WRAPPED = [
 
     _block_domain("embrittlement.hardening", "embrittlement", "hardening",
                   "swelling", "hardening",
-                  provides=["swelling", "yield_strength"],
+                  provides=["swelling", "yield_strength", "dbtt_shift"],
                   requires=["dpa", "defect_conc"],
-                  publishes=["swelling", "yield_strength"],
+                  publishes=["swelling", "yield_strength", "dbtt_shift"],
                   inputs={"dpa": "dpa", "defect_density": "defect_conc"},
                   outputs={"swelling": "swelling",
-                           "yield_strength": "yield_strength"},
-                  # per cent -> fraction, MPa -> Pa
+                           "yield_strength": "yield_strength",
+                           "dbtt_shift": "dbtt_shift"},
+                  # per cent -> fraction, MPa -> Pa. The transition shift is
+                  # already in the kelvin the catalog asks for.
                   scale={"swelling": 0.01, "yield_strength": 1e6}),
 
     # The activity is *contributed* as well as published. Publishing alone puts
@@ -1030,7 +1032,8 @@ class HeatStack1D(MaterialBlockDomain):
                              else "insulated",
                   "right_bc": "fixed" if self._fixed_face("right_temperature")
                               else "insulated",
-                  "n_nodes": int(self.p("nodes", 10))}
+                  "n_nodes": int(self.p("nodes", 10)),
+                  "heat_remainder": str(self.p("heat_remainder", "volume"))}
         params.update(self._shape_of(region))
         for knob in ("k_of_T", "cp_of_T"):
             expression = str(self.p(knob, "") or "").strip()

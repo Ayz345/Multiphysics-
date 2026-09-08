@@ -294,6 +294,150 @@ falls below a stated shape quality is refused here rather than at the solver,
 where a sliver surfaces as an arithmetic error naming an element number and
 nothing else.
 
+## An inventory that survives being asked several times
+
+An implicit macro step re-solves the same interval until the engines and the
+state they are asked about agree with each other. For an engine that rebuilds
+from its request that is a re-solve. For one that carries an inventory it
+would be a *second step*, and then a third — and the result would look
+completely ordinary: finite numbers, a converged residual, a smooth curve,
+and a fuel burned four times over.
+
+`tests/check_stateful_restart.py` separates the two halves so this is
+checkable rather than arguable. A decaying inventory advances by its own
+closed form,
+
+```
+dN/dt = -λN        ⇒        N(t) = N₀ exp(-λt)
+```
+
+so what it should be is known exactly and depends on nothing but time. The
+power it *reports* depends on the temperature it is told, and the temperature
+depends on that power — so the loop genuinely has to iterate. The inventory
+has an exact answer that no amount of sweeping may disturb, and the sweeps
+really happen:
+
+| dt | steps | engine calls | sweeps per step | N at t = 20 s | relative to the closed form |
+|---:|---:|---:|---:|---:|---:|
+| 4 s | 5 | 48 | 9.6 | 3.678794412e+23 | 1.8e-16 |
+| 2 s | 10 | 95 | 9.5 | 3.678794412e+23 | 7.3e-16 |
+| 1 s | 20 | 184 | 9.2 | 3.678794412e+23 | 0 |
+| 0.5 s | 40 | 359 | 9.0 | 3.678794412e+23 | 1.8e-15 |
+
+Closed form: N₀ exp(-λt) = 3.678794412e+23 atoms, for N₀ = 1e24 and
+λ = 0.05 s⁻¹. Every row is at machine precision, and every row was arrived at
+by asking the engine roughly nine times per step.
+
+**What it would have been otherwise.** Remove the checkpoint — one line, the
+block reporting that it carries nothing — and the same model does not converge
+at all: each sweep answers about a fuel the last sweep already spent, so the
+answer moves every time it is asked. By the time the loop gives up, N has
+fallen to 4.54e+19, a factor of **8.1 × 10³** below the right answer.
+
+That failure is the lucky one. The same defect in a slower-burning engine
+converges perfectly well onto a number wrong by however many sweeps it took,
+and nothing in the run says so. Which is why the engine's own clock is checked
+rather than trusted: the native depletion reports where it believes it is —
+when it started, plus every second it has really burned — and after every
+accepted step that is compared with the step boundary:
+
+```
+decay finished the step from t = 0 to 1, but what it carries describes t = 2.
+The state and the clock have come apart by +1 s, which means the engine
+advanced by a different amount than it was asked for - most often a step taken
+twice and reported once. Every later step would inherit this, so it is stopped
+here.
+```
+
+**A restart is the same run, continued.** Running 0 → 20 s uninterrupted, and
+running 0 → 10 s, writing `Result.restart` to a 764-byte JSON file, and
+resuming from it to 20 s, give bit-identical results:
+
+| | final power | inventory |
+|---|---|---|
+| uninterrupted | 373.37370151794374 W | 3.678794412e+23 |
+| stopped at 10 s, resumed | 373.37370151794374 W | 3.678794412e+23 |
+
+Identical, not close. That is only possible because the record carries the
+held engine responses and the carried inventories as well as the state vector,
+and because it is packed so tuple keys and `Field` objects survive JSON
+exactly — a `(quantity, region)` key flattened to a string would reload into a
+surrogate that had never heard of that input and would quietly refit itself.
+
+**What is not covered.** A bridge holding something outside this process — a
+case directory it will reopen, a restart file already written, a random seed
+it advances itself — cannot be put back by copying a dictionary. Such an
+adapter answers `False` to `recoverable()` and is refused from an iterated
+step, which is the honest result rather than a silent one.
+
+## What a review of stages 1 to 5 found, and what it changed
+
+A review on 8 September 2026 reproduced seven defects across the first five
+stages. Two of them were introduced by the stage-5 work itself, which is worth
+recording as such: a lifecycle added to a system and not pushed all the way
+through it leaves exactly this kind of debris.
+
+| | what it did | how it shows |
+|---|---|---|
+| the inventory was published and never read | every burned composition reached the registry and nothing consumed one | a reader engine saw `{'fresh_fuel': 1.0}` for the whole run while the fuel burned |
+| the rewind rewound too much | a block's last *answer* was put back between sweeps, so each sweep compared against the start of the step | a one-step run converged; a two-step run stopped at residual 1.0e-2 against a 1.0e-4 tolerance |
+| a restart re-initialised | precompute engines were asked again at the restart time | 4 uninterrupted, 8 split — the source answered 1 then 3 |
+| a restart forgot history | `Delay`, `Noise` and `Probe` kept history in private attributes | 6 uninterrupted, 3 split |
+| a profile was remapped unchecked | a radial temperature was accepted onto axial cells | eight values, 600–1300 K, assigned to cells 100–107 along z |
+| cooling was refused | the guard could not tell an overstated profile from a body losing heat | 10 W of heating plus 2 W of cooling raised instead of giving 8 W |
+| the catalog advertised what nothing produced | two capabilities offered quantities no method of theirs computed | a goal for `dbtt_shift` resolved to a method that cannot answer it |
+
+Three of these deserve their numbers written out, because the fix is only
+meaningful against them.
+
+**The rewind.** A carrying engine emitting a two-cell heat-source profile,
+against a partner returning `T = 300 + heat_source`, has a closed-form fixed
+point: `v = (100 - s) / (1 - 10⁻⁴(100 - s))`. Separating the physical rollback
+from the answer being iterated, the loop now lands on it at every step count
+tried, and the inventory still advances exactly once per accepted step:
+
+| run | converges | seconds burned | final value | closed form |
+|---|---|---:|---:|---:|
+| 1 step | yes | 1.0 | — | — |
+| 2 steps | was a `ConvergenceError` | 2.0 | — | — |
+| 4 steps | yes | 4.0 | 96.930533 | 96.930533 |
+
+**Cooling.** The guard that was removed refused a negative remainder between a
+spatial heating profile and the net scalar input. That remainder is cooling.
+The two numbers cannot distinguish an overstated profile from a body losing
+heat — a 100 W profile against a 10 W net is a profile wrong by a factor of
+ten, or 90 W going to a coolant — so refusing the second to catch the first
+refused real physics and caught nothing a wrong profile could not also produce
+with the opposite sign. What replaces it is a stated allocation:
+
+| profile | net `q_in` | allocation | cells | sum |
+|---|---:|---|---|---:|
+| [3, 7] W | 10 W | — | [3.0, 7.0] | 10 W |
+| [3, 7] W | 8 W | volume | [2.0, 6.0] | 8 W |
+| [3, 7] W | 8 W | surface | [3.0, 5.0] | 8 W |
+| [3, 7] W | 30 W | volume | [13.0, 17.0] | 30 W |
+
+`heat_remainder` says which: `volume` spreads the difference by how much
+material each cell holds, which is what decay heat or ambient radiation from a
+transparent body does; `surface` puts all of it in the outermost cell, which
+is what convection to a coolant does. They reach the same total and give
+different profiles, which is the point of asking.
+
+**The transition shift.** `dbtt_shift` was advertised and not computed. It is
+now the standard hardening–embrittlement correlation, ΔT = C·Δσy, with C
+defaulting to 0.45 K/MPa — reported values for ferritic pressure-vessel steels
+sit between about 0.4 and 0.7. **This is a fitted proportionality for
+hardening-dominated embrittlement only.** It says nothing about non-hardening
+mechanisms such as phosphorus segregation to grain boundaries, which shift the
+transition with no change in yield strength at all, and it returns zero shift
+for zero hardening as an assumption rather than a result.
+
+The axis check is a refusal rather than a number: a profile declaring an axis
+that differs from the direction the consumer's cells run along is now refused
+by name, and so is one declaring a different body. A profile that declares
+neither is still accepted — saying nothing is not the same as saying something
+wrong — so this catches mismatches, not silence.
+
 ## Accuracy changes
 
 - Adaptive RK45 and ROS2 reject steps that fail their error tolerances. A minimum
@@ -389,6 +533,16 @@ Re-run on 2026-09-07, after iterated engine coupling was added:
   147 checks pass. The counts above are dated records of what was true when
   each line was written, not claims about the present - the current figure is
   this one.
+- And after stage 5: **30 groups**, adding `review_findings` (19 checks
+  pinning the defects the first review found) and `stateful_coupling` (45
+  checks on checkpoint/rewind/commit, restart equality, the packing under a
+  restart record, and shared compositions). The 21 scenarios and their 147
+  checks pass in 816 s; putting a checkpoint around every macro step moved no
+  scenario's verdict.
+- After the stages 1-5 review and its seven fixes: **31 groups**, adding
+  `review_stage5` (42 checks). Every group passes, `method_contracts`
+  included - the capability-advertisement failure that had been open through
+  this work was one of the seven.
 - The expensive native cases were not all re-run; their earlier results stand
   as earlier results and must not be read as fresh verification here.
 
@@ -399,6 +553,7 @@ $env:PYTHONPATH=(Get-Location).Path
 python tests/run_all.py
 python scenarios/run_all.py
 python tests/check_geant4_transport.py tests/transport_validation
+python tests/check_stateful_restart.py
 ```
 
 The real-solver checks are separate, need the interpreter that has each solver,
@@ -518,12 +673,17 @@ specified lumped recombination equation, not to a complete quantum device.
 - An inventory can now be carried across macro steps, so a depletion may run
   along the study's own clock rather than as one schedule inside a single
   invocation. It is declared per connection (`carry_state`), never inferred,
-  and an engine that carries state gives up being re-askable: it is refused in
-  a coupling loop and in an implicit macro step, by name. What that buys is
-  burnup coupled to an evolving state; what it does not buy is any check on
-  the chain, the yields or the cross sections that burnup was computed with,
-  and it costs one depletion per macro step. The carried state does not
-  outlive a run.
+  and an engine that carries state gives up being re-askable - but not, since
+  stage 5, being iterated: it takes part in a coupling loop by being put back
+  to the start of the step between sweeps. What is still refused by name is a
+  bridge holding something this process cannot restore, such as a case
+  directory it will reopen, a restart file already written, or a random seed
+  it advances itself. What the carry buys is burnup coupled to an evolving
+  state, now published where the rest of the model reads it; what it does not
+  buy is any check on the chain, the yields or the cross sections that burnup
+  was computed with, and it costs one depletion per macro step. The carried
+  state does not outlive a run, though `Result.restart` will carry it into the
+  next one deliberately.
 - A body may now carry a distribution as well as a value: a `Field` is one
   direction through it, in cells, exchanged conservatively so that two engines
   dividing a body differently neither gain nor lose what it describes. That is

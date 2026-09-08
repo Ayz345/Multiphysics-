@@ -67,6 +67,7 @@ arrives as a bare number.
 Write that and your code is a first-class part of the model.
 """
 
+import copy
 import json
 import math
 import os
@@ -93,7 +94,7 @@ class Request:
 
     def __init__(self, wants, regions, geometry=None, inputs=None,
                  t0=0.0, t1=0.0, usage="per_step", params=None, fields=None,
-                 state=None):
+                 state=None, materials=None):
         self.wants = list(wants)        # [(quantity, region or None)]
         self.regions = list(regions)    # [RegionSnapshot]
         self.geometry = geometry or {}  # the volume list, moved to t0
@@ -107,6 +108,13 @@ class Request:
         # one of the few that is allowed to leave anything. Empty otherwise,
         # and empty on the first call of every run.
         self.state = dict(state or {})
+        # What the *model* currently agrees each body is made of, which is a
+        # different thing: `state` is this engine's own, and this is everyone
+        # else's. {region: {"atom_densities": {...}, "as_of": t, "by": block}}.
+        # Empty until something publishes a composition, so an engine that
+        # never asks is unaffected and one that does can tell "nobody has said"
+        # from "unchanged".
+        self.materials = dict(materials or {})
         self.t0 = float(t0)
         self.t1 = float(t1)
         self.usage = usage
@@ -132,6 +140,9 @@ class Request:
                        for quantity, per_region in self.fields.items()},
             "state": self.state,
             "params": self.params,
+            # Only when something has published one, so an ordinary request is
+            # byte for byte the request it always was.
+            **({"materials": self.materials} if self.materials else {}),
         }
 
 
@@ -143,7 +154,8 @@ class RegionSnapshot:
 
     def __init__(self, name, volume_m3=0.0, mass_kg=0.0, density=0.0,
                  temperature=293.15, composition=None, elements=None,
-                 material=None, phase="solid"):
+                 material=None, phase="solid", nuclides=None,
+                 nuclides_as_of=None, nuclides_from=None):
         self.name = name
         self.volume_m3 = volume_m3
         self.mass_kg = mass_kg
@@ -153,13 +165,35 @@ class RegionSnapshot:
         self.elements = dict(elements or {})         # symbol -> mass fraction
         self.material = material                     # a g4gen material entry
         self.phase = phase
+        # What this body is made of *now*, when an engine has burned it and
+        # published the result: nuclide -> absolute atom density, in whatever
+        # unit the engine that produced it reports (atoms/barn-cm for OpenMC).
+        #
+        # Absolute rather than fractional, and beside `composition` rather than
+        # instead of it, for the same reason the depletion carries it that way:
+        # transmutation moves atoms between nuclides and changes how many there
+        # are, so a fraction plus a density cannot say what happened without
+        # also being told the new density. And `composition` still describes
+        # the molecules the study was written with, which is what builds the
+        # geometry's material entry - it is the *nuclear* composition that has
+        # moved on, and saying so separately keeps the two from being confused.
+        self.nuclides = dict(nuclides or {})
+        self.nuclides_as_of = nuclides_as_of      # the time that describes
+        self.nuclides_from = nuclides_from        # the block that published it
 
     def to_dict(self):
-        return {"name": self.name, "volume_m3": self.volume_m3,
-                "mass_kg": self.mass_kg, "density": self.density,
-                "temperature": self.temperature,
-                "composition": self.composition, "elements": self.elements,
-                "material": self.material, "phase": self.phase}
+        out = {"name": self.name, "volume_m3": self.volume_m3,
+               "mass_kg": self.mass_kg, "density": self.density,
+               "temperature": self.temperature,
+               "composition": self.composition, "elements": self.elements,
+               "material": self.material, "phase": self.phase}
+        # Left out when nobody has burned this body, so a snapshot for an
+        # ordinary study travels as exactly the JSON it always did.
+        if self.nuclides:
+            out["nuclides"] = self.nuclides
+            out["nuclides_as_of"] = self.nuclides_as_of
+            out["nuclides_from"] = self.nuclides_from
+        return out
 
     @classmethod
     def from_region(cls, region, temperature=None):
@@ -589,6 +623,25 @@ class Adapter:
         depends on re-asking refuses such an engine by name.
         """
         return False
+
+    def recoverable(self):
+        """
+        Whether the state this bridge carries lives entirely in what it hands
+        back, so putting that back puts the engine back.
+
+        An adapter that returns its state as a `Response.state` and reads it
+        from `Request.state` is recoverable by construction: the block holds
+        the only copy, and restoring the copy restores the engine. That is the
+        common case and the default.
+
+        An adapter that also leaves something outside this process - a case
+        directory it will reopen, a restart file already written, a running
+        subprocess with its own history - is not, because putting the block
+        back would leave that other copy still saying otherwise. Such a bridge
+        answers False and stays out of iterated steps, which is the honest
+        result rather than a silent one.
+        """
+        return True
 
     def evaluate(self, request, ctx=None):
         raise NotImplementedError
@@ -1169,6 +1222,34 @@ class Surrogate:
         self.extrapolations = 0
         self.clamped = 0
 
+    # -- putting it back ---------------------------------------------------
+    #
+    # A surrogate is fitted to the calls it has seen, so a sweep that is
+    # thrown away must not leave it fitted to that sweep. Everything below is
+    # plain numbers in plain containers; the copies are shallow one level
+    # down because the values inside are floats.
+
+    def checkpoint(self):
+        return {"basis": dict(self.basis), "values": dict(self.values),
+                "slopes": dict(self.slopes),
+                "last_span": dict(self.last_span),
+                "input_span": dict(self.input_span),
+                "history": [(dict(i), dict(o)) for i, o in self.history],
+                "samples": self.samples,
+                "extrapolations": self.extrapolations,
+                "clamped": self.clamped}
+
+    def restore(self, snapshot):
+        self.basis = dict(snapshot["basis"])
+        self.values = dict(snapshot["values"])
+        self.slopes = dict(snapshot["slopes"])
+        self.last_span = dict(snapshot["last_span"])
+        self.input_span = dict(snapshot["input_span"])
+        self.history = [(dict(i), dict(o)) for i, o in snapshot["history"]]
+        self.samples = snapshot["samples"]
+        self.extrapolations = snapshot["extrapolations"]
+        self.clamped = snapshot["clamped"]
+
     # -- learning ---------------------------------------------------------
     HISTORY = 12          # calls kept for the fit; older ones stop being true
 
@@ -1376,6 +1457,7 @@ class EngineBlock(Block):
         self.field_out = {}         # output port -> Field, when one was sent
         self.field_in = None        # installed by the compiler; port -> Field
         self.carried = {}           # what the adapter left at its last call
+        self._state_time = None     # the time that carried state describes
         self._step = 0
         self._counted_at = None     # macro step this engine has already counted
         self.log_lines = []
@@ -1435,6 +1517,7 @@ class EngineBlock(Block):
         # inheriting the first one's inventory would be the worst kind of
         # wrong: reproducible only until somebody ran the study twice.
         self.carried = {}
+        self._state_time = None
         self._step = 0
         self._counted_at = None
         self._last_inputs = {}
@@ -1473,10 +1556,151 @@ class EngineBlock(Block):
         means the same thing as the first: `on_trigger` decides whether to
         fire by counting steps and watching its inputs drift, so repeating a
         sweep would change what it decides, not just what it answers.
+
+        An engine that answers False here can still be iterated - see
+        `recoverable` - it just cannot be iterated by being asked again with
+        nothing done in between.
         """
         if self.usage == "on_trigger":
             return False
         return self.adapter is not None and self.adapter.repeatable()
+
+    # -- carrying state across a step ---------------------------------------
+    def carries_state(self):
+        """
+        Whether anything here survives one call to the next.
+
+        Two things do, and both matter. The inventory the adapter hands back
+        when the connection says `carry_state` - a burned composition, a
+        solver's own restart point. And the bookkeeping this block keeps for
+        `on_trigger`: the step count, the inputs the last real call was made
+        at, and the surrogate fitted to them. The second is easy to forget
+        because it is not physics, and forgetting it is exactly as wrong: a
+        rewound sweep that leaves the step counter advanced changes which
+        later steps fire.
+        """
+        return (self.usage == "on_trigger"
+                or (self.adapter is not None and self.adapter.carries_state()))
+
+    def recoverable(self):
+        """
+        Whether an iterated step can put this engine back and ask it again.
+
+        Everything this block holds is a plain structure of numbers, so
+        putting that back is a copy. The question is whether that is all of
+        it, and there are two ways for it not to be.
+
+        The adapter may keep something this block never sees. A bridge that
+        neither re-solves from its request nor hands its state back is holding
+        the difference privately, and restoring this block would restore none
+        of it - the engine would answer the next sweep from wherever the last
+        one left it, which is the failure the whole lifecycle exists to
+        prevent. So one of the two has to be true.
+
+        Or the adapter may keep something outside this process entirely: a
+        restart file already written, a mesh solver holding an open case. That
+        cannot be put back by copying anything, and such a bridge says so by
+        answering False to `adapter.recoverable()`.
+        """
+        if self.adapter is None or not self.adapter.recoverable():
+            return False
+        return self.adapter.repeatable() or self.adapter.carries_state()
+
+    def checkpoint(self):
+        """
+        Everything carried, copied deeply enough to outlive the sweep.
+
+        `log_lines` is deliberately absent. A rewound sweep did happen - the
+        solver really ran - and the log is the record of what was run, not of
+        what was kept. Putting it back would make a run that took forty engine
+        calls read as though it took four, which is the opposite of what a log
+        is for.
+        """
+        return {
+            # What the block carries into the next call. Put back before every
+            # attempt at a step, so each one starts from the same place.
+            "carried": copy.deepcopy(self.carried),
+            "step": self._step,
+            "counted_at": self._counted_at,
+            "last_inputs": dict(self._last_inputs),
+            "surrogate": (self.surrogate.checkpoint()
+                          if self.surrogate is not None else None),
+            "state_time": self._state_time,
+            # What the block last answered. This is the iterate a coupling
+            # loop is converging, so it is deliberately *not* part of a
+            # between-sweeps rewind - see `rewind` below.
+            "held": dict(self._held),
+            "fields": dict(self.field_out),
+        }
+
+    def rewind(self, snapshot):
+        """
+        Put back what is carried, and leave the last answer where it is.
+
+        A sweep is a better answer for the same interval. It has to start from
+        the physical state the step started from - the inventory, the step
+        count, the fit - or it is a second step wearing a sweep's clothes. It
+        must *not* start from the answer the step started with, because the
+        residual and the relaxation are both measured against the previous
+        sweep. Putting the answer back too makes every sweep look like the
+        first one, and a field that is converging never reads as converged.
+        """
+        self.carried = copy.deepcopy(snapshot["carried"])
+        self._step = snapshot["step"]
+        self._counted_at = snapshot["counted_at"]
+        self._last_inputs = dict(snapshot["last_inputs"])
+        self._state_time = snapshot["state_time"]
+        if self.surrogate is not None and snapshot["surrogate"] is not None:
+            self.surrogate.restore(snapshot["surrogate"])
+
+    def restore(self, snapshot):
+        """Everything, answers included: the step is abandoned, or resumed."""
+        self.rewind(snapshot)
+        self._held = dict(snapshot["held"])
+        self.field_out = dict(snapshot["fields"])
+
+    def commit(self, t0, t1):
+        """
+        The step is accepted, so what is carried now describes t1.
+
+        Only moved here. If the adapter burned twice and reported once, the
+        inventory is at t0 + 2*dt while this says t1, and the system's clock
+        check finds the difference. Moving it inside `advance` instead would
+        make the two agree by construction and the check would prove nothing.
+        """
+        self._state_time = float(t1)
+
+    def state_time(self):
+        """
+        Where the carried state actually is, as best this block can tell.
+
+        An adapter that tracks its own clock says so in what it hands back,
+        under `at`. That is the answer worth having, because it comes from
+        the engine's own arithmetic - how many seconds it has really burned,
+        added to when it started - rather than from the system's expectation.
+        The two disagreeing is the whole point of asking.
+
+        Without it, the answer is whatever the last accepted commit wrote,
+        which cannot disagree with anything. That is reported honestly rather
+        than dressed up as a passing check.
+        """
+        if isinstance(self.carried, dict) and "at" in self.carried:
+            try:
+                return float(self.carried["at"])
+            except (TypeError, ValueError):
+                pass
+        return self._state_time
+
+    def owns_composition(self):
+        """
+        The bodies this engine burns, when it is one that carries an inventory.
+
+        A depletion advancing several bodies owns all of them, so a second
+        depletion over any one of them is refused before the run.
+        """
+        if self.adapter is None or not self.adapter.carries_state():
+            return ()
+        return tuple(self.regions)
 
     def advance(self, t0, t1, u, ctx):
         # One macro step is one step, however many times a coupling loop has
@@ -1554,6 +1778,18 @@ class EngineBlock(Block):
         snapshots = []
         if self.snapshot_at is not None:
             snapshots = self.snapshot_at(t0, u)
+        shared = self._shared_compositions(ctx)
+        # Attached here rather than where the snapshots are built, because
+        # this is where the run context is in hand - so a hand-built system
+        # gets the same treatment as one the compiler assembled, and a
+        # snapshot provider does not have to know the registry exists.
+        for snapshot in snapshots:
+            entry = shared.get(snapshot.name)
+            if not entry:
+                continue
+            snapshot.nuclides = dict(entry.get("atom_densities") or {})
+            snapshot.nuclides_as_of = entry.get("as_of")
+            snapshot.nuclides_from = entry.get("by")
         geometry = self.geometry_at(t0) if self.geometry_at else {}
         inputs = {}
         for quantity in (self.adapter.needs() if self.adapter else []):
@@ -1569,7 +1805,7 @@ class EngineBlock(Block):
         request = Request(self.wants, snapshots, geometry, inputs,
                           t0=t0, t1=t1, usage=self.usage,
                           params=dict(self.params), fields=self._incoming_fields(),
-                          state=self.carried)
+                          state=self.carried, materials=shared)
         response = self.adapter.evaluate(request, ctx)
         if not isinstance(response, Response):
             raise SystemError(f"{self.name}: adapter must return a Response")
@@ -1608,6 +1844,7 @@ class EngineBlock(Block):
                     f"from the beginning, so this is refused rather than "
                     f"quietly restarted.")
             self.carried = dict(response.state)
+            self._publish_composition(t1, ctx)
         elif response.state is not None:
             raise SystemError(
                 f"{self.name} returned state to carry, but its connection "
@@ -1618,6 +1855,60 @@ class EngineBlock(Block):
             # Coefficients go straight into the model, where a domain can
             # integrate them at whatever resolution the solver is using.
             self.coefficient_sink.coefficients.update(response.coefficients)
+
+    def _shared_compositions(self, ctx):
+        """
+        What the model currently agrees each of this engine's bodies is made of.
+
+        Read fresh on every call, including every sweep of an iterated step,
+        because that is the point: an engine asked again after its neighbour
+        burned the fuel should be told about the burn. A rejected sweep's write
+        is rewound before the next one, so what arrives here is always the
+        composition of an attempt that is still standing.
+
+        A body this engine owns is left out. It already has that composition in
+        its own carried state, and handing an engine its own inventory back
+        under a second name invites it to be read twice.
+        """
+        shared = getattr(ctx, "materials", None) if ctx is not None else None
+        if shared is None:
+            return {}
+        out = {}
+        for region in self.regions:
+            composition = shared.composition(region)
+            if not composition or shared.published_by(region) == self.name:
+                continue
+            out[region] = dict(composition,
+                               as_of=shared.as_of(region),
+                               by=shared.published_by(region))
+        return out
+
+    def _publish_composition(self, t, ctx):
+        """
+        Put the inventory this engine just produced where everybody can read it.
+
+        The state an adapter hands back is its own private business - a
+        restart point, a solver's history, and, when the engine burns matter,
+        the composition of the bodies it burned. Only the last of those means
+        anything to another block, so only that is republished, under the body
+        names the state itself uses.
+
+        A depletion that reports nothing per body publishes nothing, and every
+        other block goes on reading the study's compositions. That is the
+        right outcome: an engine that will not say what a body is now made of
+        should not be taken to have said it is unchanged.
+        """
+        regions = (self.carried or {}).get("regions")
+        if not isinstance(regions, dict) or ctx is None:
+            return
+        shared = getattr(ctx, "materials", None)
+        if shared is None:
+            return
+        publishing = {name: composition
+                      for name, composition in regions.items()
+                      if isinstance(composition, dict)}
+        if publishing:
+            shared.update(self.name, t, publishing)
 
 
 def _port_name(quantity, region):

@@ -414,14 +414,134 @@ explicit:
 | | |
 |---|---|
 | it is declared | never inferred. An engine returning state without saying so is an error, not a convenience |
-| it stops being repeatable | it cannot be asked twice for one interval, so it is refused **by name** in a coupling loop and in an implicit macro step |
+| it stops being repeatable | it cannot be asked twice for one interval and simply answer again. It can still take part in one — see *Iterating an engine that carries state* below |
 | it cannot go quiet | a carrying engine that answers without state would silently restart next call, so that is refused too |
 | it does not outlive the run | the carried state is emptied at every configure. A second run inheriting the first one's inventory would be wrong in the worst way available — reproducible until somebody ran the study twice |
+| it publishes what it burned | the composition it produces is shared, not private. See *One body, one owner* below |
 
 What travels is a small JSON object on the exchange protocol: the request
 carries `state` (what the last call left), the response may return `state`
 (what this one leaves). Every number in it is checked finite, like everything
 else that crosses.
+
+### Iterating an engine that carries state
+
+An implicit macro step re-solves the same interval until the engines and the
+state they are asked about agree. That means calling each one several times
+for one interval — a re-solve for a bridge that rebuilds, a *second step* for
+one that carries an inventory. The second used to be refused outright, which
+left the engines that most want implicit coupling as the ones that could not
+have it.
+
+They are put back instead:
+
+```
+checkpoint()        before the first attempt at a step
+rewind(snapshot)    before every attempt after the first
+restore(snapshot)   if the step is abandoned, and on a restart
+commit(t0, t1)      once, after the step is accepted
+```
+
+`rewind` and `restore` are not the same operation, and the difference is the
+whole reason a sweep converges. What a block *carries* has to go back before
+every attempt, so each starts from the same physical state. What a block last
+*answered* must not: that is the iterate, and a loop converges by comparing
+each sweep against the one before it. Put the answer back too and every sweep
+is measured against the start of the step instead — a field that is settling
+reads as still moving, and the loop runs out of sweeps a hair from its own
+fixed point.
+
+The rule that makes this legitimate rather than plausible-looking is that
+**no advance a block makes is kept unless the step is committed**. A sweep
+that is thrown away leaves no trace — not in the inventory, not in the shared
+composition, not in the step counter that decides when an `on_trigger` engine
+next fires, not in the surrogate fitted between calls.
+
+That last one is why an `on_trigger` engine can now sit in a coupling loop at
+all. Nothing about it is physics — the adapter behind it rebuilds from its
+request like any other — but the *block* keeps bookkeeping that `_fires` reads,
+and a sweep that left it advanced would turn `every N steps` into `every N
+sweeps`.
+
+What is *not* claimed is anything outside this process. A bridge holding a
+case directory it will reopen, or a restart file already written, cannot be
+put back by copying a dictionary, and says so by answering `False` to
+`Adapter.recoverable()`. It is then refused from an iterated step exactly as
+before, which is the honest result: restoring the block would leave the file
+it wrote still saying otherwise.
+
+**The clock is checked.** A block that knows where its own state is answers
+`state_time()`, and after every accepted step that is compared with the step
+boundary. The native depletion answers from its own arithmetic — when it
+started, plus every second it has really burned — so an engine that advanced
+twice and reported once is caught by name rather than absorbed into a
+plausible number. Without the check it would be invisible: finite numbers,
+converged residuals, and every later step inheriting the drift.
+
+### Stopping and continuing
+
+`Result.restart` is everything needed to carry on: the state vector, the held
+engine responses, every carried inventory, and the shared compositions. It is
+packed so it survives JSON exactly — tuple keys and `Field` objects included,
+because a `(quantity, region)` key flattened to a string would reload into a
+surrogate that has never heard of that input and would quietly refit itself.
+
+```python
+first = model.run(t_end=2.0)
+json.dump(first.restart, open("halfway.json", "w"))
+...
+rest = model.run(t_end=4.0, resume=json.load(open("halfway.json")))
+```
+
+A compiled study takes the same argument, so this is reachable without
+building a system by hand:
+
+```python
+plan = g4compile.compile_study(study, spec)
+plan.run(resume=json.load(open("halfway.json")))
+plan.restart()          # where this plan's last run got to
+```
+
+Stopping at t = 2 and continuing to t = 4 gives bit-identical numbers to never
+stopping. A record written by a different model is refused with the difference
+named, because the saved state is a list of numbers whose meaning is the
+layout it was written against. A cancelled run leaves a usable record too —
+written from the last *accepted* step, since an abandoned one has already put
+the engines back.
+
+### One body, one owner
+
+A carried inventory used to belong to the engine that produced it. That is
+enough to burn correctly and not enough for anybody else: a transport run, a
+property lookup or a chemistry step went on reading the composition the study
+was written with, while the fuel changed underneath it.
+
+`System.materials` is where a composition is published and read:
+
+```python
+model.materials.composition("Fuel")     # {"atom_densities": {...}}
+model.materials.as_of("Fuel")           # the time it describes
+model.materials.published_by("Fuel")    # which block wrote it
+```
+
+Two engines claiming the same body is refused **before the run**, where it is
+still a wiring mistake rather than a burn counted twice. And a body nobody
+wrote reads as unknown rather than unchanged — an engine that will not say
+what a body is now made of should not be taken to have said it is the same.
+
+**And it is read, not only written.** Every engine call carries what the model
+currently agrees each body is made of: on each `RegionSnapshot` as `nuclides`
+(with `nuclides_as_of` and `nuclides_from`), and on the request as
+`materials`, so a bridge that sees only JSON gets it too. Absolute atom
+densities rather than fractions, for the same reason the depletion carries
+them that way — transmutation changes how many atoms there are, not only which
+ones. The OpenMC model builder prefers them over the connection's own
+`nuclides` fractions, which describe the fuel the study was written with and
+stop being true the moment anything burns.
+
+An engine is never handed its own inventory back. It already has that in its
+carried state, and the same composition arriving twice under two names invites
+it to be counted twice.
 
 ### Depletion along the study's clock
 

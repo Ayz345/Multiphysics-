@@ -3,7 +3,7 @@
 Orientation for picking this up cold. `README.md` documents the app for whoever
 uses it; this is for whoever works on it.
 
-**Verify changes with `python tests/run_all.py`** — 28 regression groups,
+**Verify changes with `python tests/run_all.py`** — 31 regression groups,
 including analytical unit tests, coupling contracts and GUI/save-load checks.
 See [Scientific validation](SCIENTIFIC_VALIDATION.md) for accuracy controls,
 real Geant4 verification and limits that these checks do not establish.
@@ -253,21 +253,103 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    `tests/test_autofill.py` scripts a model that tries anyway and compares the
    spec before and after.
 
-18. **An engine may only be iterated if it can be asked twice.** Solving a
-   feedback loop between engines means calling each one several times for the
-   same interval, which is a re-solve for a bridge that rebuilds its case from
-   the request and a *second step* for one that carries state forward. The
-   second kind would answer plausibly for the wrong span of time, and nothing
-   about the number would look wrong. So `Block.repeatable()` is asked before
-   the run and a loop containing a block that says no is refused by name —
-   the same shape as invariant 5, and for the same reason. Native bridges
-   answer yes because each invocation copies the reference case into a fresh
-   directory and starts at time zero; a `command` engine answers with whatever
-   its connection declares, defaulting to no. Depletion is the case that keeps
-   this honest: it burns a schedule and reports where it ended, which is why
-   the compiler already restricts it to post mode.
+18. **An engine may only be iterated if it can be asked twice, or put back.**
+   Solving a feedback loop between engines means calling each one several
+   times for the same interval, which is a re-solve for a bridge that rebuilds
+   its case from the request and a *second step* for one that carries state
+   forward. The second kind would answer plausibly for the wrong span of time,
+   and nothing about the number would look wrong.
 
-19. **A converged coupling reports its residual.** A coupled answer without one
+   There are two honest ways through. `Block.repeatable()` — carry nothing and
+   recompute, so the second answer is the first. Native bridges answer yes
+   because each invocation copies the reference case into a fresh directory
+   and starts at time zero. Or `Block.recoverable()` — carry something and be
+   able to hand it over and take it back, so every sweep starts where the step
+   started. Both are asked before the run, and a loop containing a block that
+   answers no to both is refused by name, the same shape as invariant 5.
+
+   The lifecycle underneath the second is `checkpoint()` before the first
+   attempt, `rewind()` before every attempt after it, `restore()` if the step
+   is abandoned or a run is resumed, and `commit(t0, t1)` once it is accepted
+   — and the rule that makes it mean anything: **no advance a block makes is
+   kept unless the step is committed**. A thrown-away sweep leaves no trace in
+   the inventory, the shared composition, the step counter that decides when
+   an engine next fires, or the surrogate fitted between calls.
+
+   **`rewind` and `restore` differ on purpose**, and getting that wrong is
+   what a later review caught. What a block *carries* goes back before every
+   attempt, so each starts from the same physical state. What a block last
+   *answered* must not: that is the iterate, and a loop converges by comparing
+   each sweep against the one before it. Rewinding the answer too measured
+   every sweep against the start of the step, so a field that was settling
+   read as still moving — a one-step run converged and a two-step run ran out
+   of sweeps a hair from its own fixed point.
+
+   The built-in blocks that hold history say so too: `Delay`'s buffer,
+   `Noise`'s generator, `Probe`'s extremes. Before they did, a `Delay` in an
+   iterated step shifted its buffer once per *sweep* and delivered its signal
+   early by however many times the loop went round.
+
+   Depletion is the case that made this worth building. It burns a schedule
+   and reports where it ended, so it can never be repeatable; with
+   `carry_state` it is now recoverable instead, and can sit inside an implicit
+   step. `tests/test_stateful_coupling.py` runs a burner through a loop that
+   sweeps a dozen times per step and checks it burned four seconds in four
+   steps, and shows the counterfactual: with the checkpoint removed the same
+   loop does not converge at all, because each sweep answers about a fuel the
+   last sweep already spent.
+
+19. **A block's own clock is checked against the step it just took.** A block
+   that tracks where its state actually is answers `state_time()`, and after
+   every accepted step that is compared with the step boundary. An engine that
+   advanced twice and reported once has a state at `t0 + 2·dt` while the
+   system believes `t1`, and every later step would inherit the drift while
+   every number stayed finite and every residual stayed converged. The native
+   depletion answers it from its own arithmetic — when it started plus every
+   second it has really burned — rather than by echoing what it was asked for,
+   so the check can actually fail.
+
+20. **A restart is the same run continued, not an approximation of it.**
+   `Result.restart` carries the state vector, the held engine responses, every
+   carried inventory and the shared compositions, packed so it survives JSON
+   exactly — tuple keys and `Field` objects included, because a
+   `(quantity, region)` key flattened to a string would reload into a
+   surrogate that has never heard of that input and quietly refit itself.
+   `System.run(resume=record)` continues from it, and a record written by a
+   different model is refused with the difference named. Stopping at t = 2 and
+   continuing to t = 4 gives bit-identical numbers to never stopping. A
+   cancelled run leaves a usable record too, which is the case most worth
+   having.
+
+   Two things a review found missing from that, both since fixed. The record
+   checkpoints *every* block, not only the ones that carry state across a
+   step — a precompute engine carries nothing between steps and still holds
+   the answer it was asked for once at the beginning. And a resumed run does
+   not re-initialise: asking the precompute engines again at the restart time
+   re-evaluated them there, so a time-sensitive one answered differently than
+   it had, and the split run reached twice the right number.
+
+21. **A body's matter has one owner, and it is shared.** A carried inventory
+   used to belong to the engine that produced it, so the transport, the
+   property lookups and the chemistry went on reading the study's fresh fuel
+   while the fuel burned. `System.materials` is where a composition is
+   published — with the time it describes and the block that wrote it — and
+   read. Two engines claiming the same body is refused before the run, because
+   that is a study that would count the same burn twice. A body nobody wrote
+   reads as unknown rather than as unchanged: silence is not a claim that
+   nothing happened.
+
+   Publishing was only half of it, and for a while the only half built: every
+   burned composition arrived in the registry and nothing consumed one, so the
+   transport went on describing fresh fuel for the whole run. Now every engine
+   call carries what the model agrees each body is made of — on the region
+   snapshot as `nuclides`, and on the request as `materials` for a bridge that
+   sees only JSON — and the OpenMC model builder prefers it over the
+   connection's own fractions, which describe the fuel the study was written
+   with. An engine is not handed its own inventory back: it has that in its
+   carried state, and twice is once too many.
+
+22. **A converged coupling reports its residual.** A coupled answer without one
    is an assertion. `Result.coupling` records the sweeps and the residual left
    at every boundary, and a loop that runs out of sweeps raises rather than
    returning the last guess — the number a diverging iteration is sitting on
@@ -276,7 +358,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    a loop fails on sweeps rather than converging, and that is the correct
    behaviour rather than something to paper over.
 
-20. **A field says whether it is a total or a local value, and is never
+23. **A field says whether it is a total or a local value, and is never
    guessed.** The app's own quantities disagree: `heat_source` is a total in
    watts, `temperature` is a temperature. So `Field.kind` has no default, a
    field that does not say is refused, and the two are remapped differently —
@@ -290,15 +372,18 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    proves it against a real transport run, where eight mesh bins sum to the
    cell tally exactly.
 
-21. **An engine that carries state declares it, and gives up being repeatable
+24. **An engine that carries state declares it, and gives up being repeatable
    to get it.** Every bridge rebuilds from its request, which is what makes
    "previous run files are never reused as new results" enforceable and what
    lets an implicit coupling re-ask it. A depletion cannot: an inventory is
    the answer to everything before it. So `carry_state` on the connection is
    the one deliberate exception, `Adapter.carries_state()` is asked rather
-   than guessed, and `repeatable()` derives from it - which is what makes
-   invariant 17 refuse such an engine in a loop or an implicit step by name,
-   with no extra code anywhere. Two silences are errors rather than
+   than guessed, and `repeatable()` derives from it. What that no longer
+   costs is the loop: since stage 5 such an engine takes part by being put
+   back between sweeps, and what invariant 18 still refuses by name is a
+   bridge that can be neither re-asked nor restored - one holding a case
+   directory, a written restart file, or a seed it advances itself, which
+   says so through `Adapter.recoverable()`. Two silences are errors rather than
    conveniences: an engine that carries state and answers without any would
    restart from the beginning next call, and one that returns state without
    declaring it would have that state computed and thrown away. The carry is
@@ -308,7 +393,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    both silences and the second run; `check_openmc_carry.py` shows five
    carried two-year steps landing bit-identically on one ten-year schedule.
 
-22. **A quantity's name and unit are a contract, and a body with a profile has
+25. **A quantity's name and unit are a contract, and a body with a profile has
    to say which number it means.** Two failures of the same kind, both found by
    reading rather than by anything going wrong. `HeatStack1D` published the
    watts leaving its face straight into `heat_flux`, which the catalog defines
@@ -375,10 +460,10 @@ incorrect units or convergence.
 
 | | |
 |---|---|
-| heat-flow units | `heat_flux` is now the face power divided by the face area, with `face_power` published beside it. Checked on a 0.27 m2 slab where the old code was out by 3.7x (invariant 21) |
-| temperature reductions | A profiled body answers a scalar question by a named reduction, `mean` by default, and publishes its whole profile as a field (invariant 21) |
+| heat-flow units | `heat_flux` is now the face power divided by the face area, with `face_power` published beside it. Checked on a 0.27 m2 slab where the old code was out by 3.7x (invariant 25) |
+| temperature reductions | A profiled body answers a scalar question by a named reduction, `mean` by default, and publishes its whole profile as a field (invariant 25) |
 | profile geometry | An OpenMC profile tally must be one regular mesh filter dividing exactly one axis; an energy filter flattens to the same shape and would be read as a power shape |
-| fields in residuals | Picard and the implicit step both measure and relax cell values, so a profile that reverses end to end is no longer converged (invariant 19) |
+| fields in residuals | Picard and the implicit step both measure and relax cell values, so a profile that reverses end to end is no longer converged (invariant 22) |
 | catalog and docs | `reduction` is a catalog choice, so it is settable from the app rather than only from a script. The stack's own description and its applicability rule were reconciled last: both still said radial geometry and automatic contacts were unsupported, and the rule *hid the method entirely* from any body touching another - so a working capability was unreachable from the interview for exactly the geometry it was built for |
 
 **Stage 2, complete spatial 1D coupling — done.** Its completion
@@ -487,10 +572,25 @@ without its measures or direction. `Field.axis` existed for the first; nothing
 was checking it where fields are consumed. Both now are, with regressions in
 `tests/test_fields.py`.
 
-**Stages 5 to 7 are not started**, and each is a body of work rather than a
-gap: checkpoint, restore and commit for stateful strong coupling; solid-fluid
-heat transfer and spatial thermoelasticity; and the automated validation
-studies that would let any of it be called qualified. Two limits are recorded rather than hidden:
+**Stage 5, stateful strong coupling - done.** `checkpoint`, `restore` and
+`commit` replace the flat refusal to iterate a state-carrying engine: it is
+put back to where the step found it between sweeps, so a thrown-away sweep
+leaves no trace in the inventory, the shared composition, the step counter or
+the fitted surrogate. A decaying inventory swept about nine times per step and
+landed on `N0 exp(-lambda t)` to the last bit at four step sizes; remove the
+checkpoint and the same model does not converge at all, ending 8.1e3 below the
+right answer. `Result.restart` carries the state vector, the held responses,
+the inventories and the compositions, packed so tuple keys and fields survive
+JSON exactly - stopping at 10 s and resuming to 20 s is bit-identical to never
+stopping. A block that knows where its state is answers `state_time()`, and an
+engine that advanced twice and reported once is caught by name rather than
+absorbed. And a burned composition stops being private: `System.materials`
+publishes it with its time and its author, one owner per body, claimed before
+the run.
+
+**Stages 6 and 7 are not started**, and each is a body of work rather than a
+gap: solid-fluid heat transfer and spatial thermoelasticity; and the automated
+validation studies that would let any of it be called qualified. Two limits are recorded rather than hidden:
 only box, tube and sphere are meshed, and only linear tetrahedra are written
 (second-order ones were tried and CalculiX rejected them as inverted, because
 gmsh's ten-node ordering is not CalculiX's).

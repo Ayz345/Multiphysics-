@@ -711,6 +711,7 @@ class Swelling(Block):
         Port("linear_strain", "fraction", ""),
         Port("hardening", "stress", "MPa"),
         Port("yield_strength", "stress", "MPa"),
+        Port("dbtt_shift", "temperature shift", "K"),
     )
     PARAMS = (
         Param("rate", "Swelling rate", default=1.0, unit="%/dpa", minimum=0.0),
@@ -721,6 +722,17 @@ class Swelling(Block):
         Param("burgers", default=2.5e-10, unit="m", minimum=0.0),
         Param("defect_size", default=2e-9, unit="m", minimum=0.0),
         Param("yield0", "Unirradiated yield strength", default=250.0, unit="MPa"),
+        Param("dbtt_per_mpa", "Transition shift per MPa of hardening",
+              default=0.45, unit="K/MPa", minimum=0.0,
+              help="The hardening-embrittlement correlation: the ductile-to-"
+                   "brittle transition moves up in proportion to the yield "
+                   "strength increase. Reported values for ferritic pressure-"
+                   "vessel steels sit between about 0.4 and 0.7 K/MPa. It is "
+                   "a fitted proportionality for hardening-dominated "
+                   "embrittlement and says nothing about non-hardening "
+                   "mechanisms such as phosphorus segregation to grain "
+                   "boundaries, which shift the transition with no change in "
+                   "yield strength at all."),
     )
 
     def outputs(self, t, y, u):
@@ -737,6 +749,12 @@ class Swelling(Block):
             "linear_strain": (1.0 + swelling / 100.0) ** (1.0 / 3.0) - 1.0,
             "hardening": hardening,
             "yield_strength": self.p("yield0") + hardening,
+            # Hardening-dominated embrittlement: the transition temperature
+            # moves up with the yield strength, which is the correlation the
+            # surveillance-capsule literature is built on. Zero hardening is
+            # zero shift here, which is the assumption rather than a result -
+            # a steel can embrittle without hardening at all.
+            "dbtt_shift": self.p("dbtt_per_mpa") * hardening,
         }
 
 
