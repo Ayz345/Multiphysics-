@@ -88,22 +88,30 @@ NUMBER_WORDS = {
 # are deliberately limited to the loads in g4catalog. A narrow conversion that
 # refuses an unfamiliar spelling is safer than a general unit parser silently
 # attaching a number to the wrong physical quantity.
+# Written in the capitalisation the symbol actually has, and matched that way
+# first, because in SI the case *is* the prefix: `mW` and `MW` differ by a
+# factor of a thousand million. Folded together they were, and `5 mW` came back
+# as five megawatts. Where a spelling is unambiguous once folded (`bar`, `kw`)
+# a case-blind match is still accepted; where it is not, the value is refused
+# rather than guessed - see `stated_load_value`.
 LOAD_UNITS = {
-    "ambient_pressure": (("pa", 1.0), ("kpa", 1e3), ("mpa", 1e6),
-                         ("bar", 1e5), ("atm", 101325.0)),
-    "heat_load": (("w", 1.0), ("kw", 1e3), ("mw", 1e6), ("gw", 1e9)),
-    "dose_rate": (("gy/s", 1.0), ("gy/h", 1.0 / 3600.0),
-                  ("gy/hr", 1.0 / 3600.0)),
-    "niel_rate": (("gy/s", 1.0), ("gy/h", 1.0 / 3600.0),
-                  ("gy/hr", 1.0 / 3600.0)),
-    "applied_stress": (("pa", 1.0), ("kpa", 1e3), ("mpa", 1e6),
-                       ("gpa", 1e9)),
-    "applied_force": (("n", 1.0), ("kn", 1e3), ("mn", 1e6)),
+    "ambient_pressure": (("Pa", 1.0), ("hPa", 1e2), ("kPa", 1e3),
+                         ("MPa", 1e6), ("GPa", 1e9), ("mPa", 1e-3),
+                         ("bar", 1e5), ("mbar", 1e2), ("atm", 101325.0)),
+    "heat_load": (("W", 1.0), ("kW", 1e3), ("MW", 1e6), ("GW", 1e9),
+                  ("mW", 1e-3)),
+    "dose_rate": (("Gy/s", 1.0), ("mGy/s", 1e-3), ("kGy/s", 1e3),
+                  ("Gy/h", 1.0 / 3600.0), ("Gy/hr", 1.0 / 3600.0)),
+    "niel_rate": (("Gy/s", 1.0), ("mGy/s", 1e-3), ("kGy/s", 1e3),
+                  ("Gy/h", 1.0 / 3600.0), ("Gy/hr", 1.0 / 3600.0)),
+    "applied_stress": (("Pa", 1.0), ("kPa", 1e3), ("MPa", 1e6),
+                       ("GPa", 1e9), ("mPa", 1e-3)),
+    "applied_force": (("N", 1.0), ("kN", 1e3), ("MN", 1e6), ("mN", 1e-3)),
     "strain_rate": (("1/s", 1.0), ("s^-1", 1.0), ("/s", 1.0)),
     "neutron_flux": (("n/cm2/s", 1.0), ("n/cm^2/s", 1.0),
                      ("neutrons/cm2/s", 1.0),
                      ("neutrons/cm^2/s", 1.0)),
-    "current": (("a", 1.0), ("ma", 1e-3), ("ka", 1e3)),
+    "current": (("A", 1.0), ("mA", 1e-3), ("kA", 1e3), ("MA", 1e6)),
 }
 
 PARAM_UNIT_GROUPS = {
@@ -161,9 +169,14 @@ def _number(value, default=None):
     if not match:
         return default
     try:
-        return float(match.group(0))
+        number = float(match.group(0))
     except ValueError:
         return default
+    # `float("1e999")` is `inf`, and `inf` parses, compares and stores like any
+    # other number - it would reach the Study as a load or a run length and
+    # only surface as a solver that never converges. The numeric branch above
+    # already refuses it; the text branch has to as well.
+    return number if math.isfinite(number) else default
 
 
 def duration_seconds(value, default=None):
@@ -189,7 +202,7 @@ def duration_seconds(value, default=None):
 
 def duration_in_request(note, description):
     """A duration quoted from the request, including simple number words."""
-    if not note or _squash(note) not in _squash(description):
+    if not note or not quoted_in(note, description):
         return None
     lowered = note.lower().replace("-", " ")
     number_words = "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
@@ -219,7 +232,59 @@ def duration_in_request(note, description):
 
 
 def _squash(text):
+    """
+    A name reduced to what identifies it, for comparing *names*.
+
+    Punctuation-blind on purpose: `n/cm^2/s` and `n cm2 s` are one unit, and
+    `Wall (tube)` is still `Wall`. Never use it to decide whether a quote is
+    really in the request - it throws away the decimal point and the minus
+    sign, which is exactly the difference the quote is being checked for.
+    """
     return re.sub(r"[^a-z0-9]", "", str(text or "").lower())
+
+
+# Kept when checking a quote against the source: the characters that change
+# what a number *is*. Whitespace and the punctuation around a phrase still go,
+# so a quote survives being re-spaced or re-punctuated by the model.
+_NUMERIC = set("0123456789.+-")
+
+
+def _normalise_quote(text):
+    return re.sub(r"[^a-z0-9.+\-]", "", str(text or "").lower())
+
+
+def quoted_in(quote, source):
+    """
+    Whether `quote` really appears in `source`, as the number it claims.
+
+    Substring matching on a punctuation-stripped string is not enough, and the
+    failure is silent and expensive: `1.5 bar` and `15 bar` reduce to the same
+    thing once the decimal point is gone, so a misread quote passes the check
+    that exists to catch misreads and its number then *overrides* the model's.
+    Ten times the pressure, reported as a correction.
+
+    So the decimal point and sign are kept, and a match must not begin or end
+    in the middle of a number: `5 bar` is a substring of `-5 bar` and of
+    `15 bar` character by character, and is neither of them.
+    """
+    if not quote:
+        return False
+    needle = _normalise_quote(quote)
+    hay = _normalise_quote(source)
+    if not needle or needle not in hay:
+        return False
+    start = 0
+    while True:
+        at = hay.find(needle, start)
+        if at < 0:
+            return False
+        before = hay[at - 1] if at else ""
+        after = hay[at + len(needle)] if at + len(needle) < len(hay) else ""
+        head_ok = not (needle[0] in _NUMERIC and before in _NUMERIC and before)
+        tail_ok = not (needle[-1] in _NUMERIC and after in _NUMERIC and after)
+        if head_ok and tail_ok:
+            return True
+        start = at + 1
 
 
 def _close(a, b):
@@ -246,7 +311,7 @@ def stated_in_request(entry, note, description):
     """
     if not note or not entry or not entry.unit:
         return None
-    if _squash(note) not in _squash(description):
+    if not quoted_in(note, description):
         return None                     # not really a quote; nothing to check
     unit = _squash(entry.unit)
     if not unit:
@@ -261,25 +326,59 @@ def stated_in_request(entry, note, description):
     return None
 
 
+def _unit_pattern(unit):
+    # The caret is optional, so `n/cm^2/s` and `n/cm2/s` are one alias. It has
+    # to stay escaped: a bare `^` is a start-of-string anchor and would make
+    # every alias containing one impossible to match.
+    escaped = re.escape(unit).replace(r"\^", r"\^?")
+    return (r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*" + escaped
+            + r"(?![A-Za-z0-9/^])")
+
+
 def stated_load_value(load_id, note, description):
-    """A load value quoted by the user, converted to the catalog unit."""
-    if not note or _squash(note) not in _squash(description):
+    """
+    A load value quoted by the user, converted to the catalog unit.
+
+    Case-sensitive first, because in SI the case is the prefix: `mW` and `MW`
+    are a factor of 1e9 apart, and folding them together turned five
+    milliwatts into five megawatts with no complaint. A case-blind match is
+    still tried afterwards, since people do write `155 bar` as `155 BAR` - but
+    only when the folded spelling belongs to one alias. Where two aliases of
+    the same load fold together the reading is genuinely ambiguous, and the
+    answer is to refuse: the caller then treats the load as unevidenced and
+    drops it, which is recoverable, where a wrong factor is not.
+    """
+    if not note or not quoted_in(note, description):
         return None
     aliases = LOAD_UNITS.get(load_id, ())
     # Longer aliases first prevents `A` from matching the tail of `mA` and Pa.
-    for unit, factor in sorted(aliases, key=lambda pair: -len(pair[0])):
-        # The caret is optional, so `n/cm^2/s` and `n/cm2/s` are one alias.
-        # It has to stay escaped: a bare `^` is a start-of-string anchor and
-        # would make every alias containing one impossible to match.
-        escaped = re.escape(unit).replace(r"\^", r"\^?")
-        match = re.search(
-            r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*" + escaped
-            + r"(?![A-Za-z0-9/^])", note, re.IGNORECASE)
+    ordered = sorted(aliases, key=lambda pair: -len(pair[0]))
+
+    for unit, factor in ordered:
+        match = re.search(_unit_pattern(unit), note)
         if match:
             try:
                 return float(match.group(1)) * factor
             except ValueError:
                 pass
+
+    for unit, factor in ordered:
+        match = re.search(_unit_pattern(unit), note, re.IGNORECASE)
+        if not match:
+            continue
+        rival = {round(other_factor, 12) for other, other_factor in aliases
+                 if other.lower() == unit.lower()}
+        if len(rival) > 1:
+            return None            # `mW` or `MW`? the text does not say
+        written = match.group(0)
+        folds = {round(other_factor, 12) for other, other_factor in aliases
+                 if re.search(_unit_pattern(other), written, re.IGNORECASE)}
+        if len(folds) > 1:
+            return None
+        try:
+            return float(match.group(1)) * factor
+        except ValueError:
+            pass
     return None
 
 
@@ -287,7 +386,7 @@ def load_has_evidence(load_id, note, description):
     """Whether the request actually states or plainly names this condition."""
     if stated_load_value(load_id, note, description) is not None:
         return True
-    if not note or _squash(note) not in _squash(description):
+    if not note or not quoted_in(note, description):
         return False
     lowered = note.lower()
     if load_id == "ambient_pressure":
@@ -298,7 +397,7 @@ def load_has_evidence(load_id, note, description):
 
 def stated_param_value(param, quote, description):
     """A numeric method setting converted from its exact source quote."""
-    if (not quote or _squash(quote) not in _squash(description)
+    if (not quote or not quoted_in(quote, description)
             or param.kind not in ("float", "int")):
         return None
     if param.unit == "K":
@@ -378,14 +477,24 @@ def quantity_list():
     all. Ask for it about a fuel pin and a Jensen wake lands in the study,
     resolved, compiled and wrong. Naming the owner beside the quantity is the
     only warning available at the moment of choosing, and it costs a clause.
+
+    Asked through `providers_of`, never off `Capability.provides` directly.
+    A backend merges what it reports into the capability when it registers,
+    and registration is lazy - so reading the list too early describes a
+    catalog that has not finished assembling itself. Done that way,
+    `temperature_max` and `face_power` had no owner at all and `heat_flux`
+    named only the radiative model rather than the conduction one that
+    actually publishes it, which is worse than saying nothing.
     """
     lines = []
     for name, quantity in sorted(g4catalog.QUANTITIES.items()):
         if quantity.kind not in ("state", "derived", "source"):
             continue
         unit = f" [{quantity.unit}]" if quantity.unit else ""
-        owners = [cap.label for cap in g4catalog.CAPABILITIES
-                  if name in cap.provides]
+        owners = []
+        for cap, _method in g4catalog.providers_of(name):
+            if cap.label not in owners:
+                owners.append(cap.label)
         from_what = ""
         if owners:
             shown = ", ".join(owners[:2])
@@ -473,17 +582,71 @@ def body_names(spec):
         return []
 
 
+def _method_applies(cap, method, region, view):
+    """Whether one method of one capability could run on one body."""
+    if not g4catalog.applies(cap.applies_when, region, view):
+        return False
+    return (method.applies_when is None
+            or g4catalog.applies(method.applies_when, region, view))
+
+
 def applicable_bodies(quantity, spec):
-    """Bodies where at least one catalog capability can provide a quantity."""
-    view = g4catalog.SystemView(spec)
-    providers = [cap for cap in g4catalog.CAPABILITIES
-                 if quantity in cap.provides]
+    """
+    Bodies where some method that provides this quantity could actually run.
+
+    Method-aware, and that is the whole point. `temperature_max` is provided by
+    exactly one method - the layered stack - which applies only to a body with
+    a thermal profile to resolve. The capability it belongs to applies to
+    everything, so a capability-level check says every body can answer "how hot
+    does it get at its hottest", the resolver then finds no owner, and the study
+    is unrunnable with one blocking question and no domains at all.
+
+    Read through `providers_of`, which forces backend registration: what a
+    method reports is merged in when it registers, so anything read off the
+    catalog before that describes a list still being assembled.
+    """
+    providers = g4catalog.providers_of(quantity)
     if not providers:
         return None
+    view = g4catalog.SystemView(spec)
     names = set()
-    for cap in providers:
-        names.update(region.name for region in view.applicable(cap))
+    for region in view.regions:
+        if any(_method_applies(cap, method, region, view)
+               for cap, method in providers):
+            names.add(region.name)
     return names
+
+
+def obtainable_instead(quantity, names, spec):
+    """
+    What could be asked instead, where the wanted quantity cannot be had here.
+
+    Only from the same capabilities - the physics the user's own words already
+    pointed at - and only when exactly one candidate survives. "How hot does
+    the wall get" wanting `temperature_max` on a body with no stack becomes
+    `temperature`, because the applicable method of the same capability offers
+    that and nothing else. Anything less clear-cut is left alone and reported.
+    """
+    providers = g4catalog.providers_of(quantity)
+    if not providers:
+        return ""
+    view = g4catalog.SystemView(spec)
+    wanted = [region for region in view.regions
+              if not names or region.name in names]
+    if not wanted:
+        return ""
+    caps = {cap.id: cap for cap, _method in providers}
+    offered = None
+    for region in wanted:
+        here = set()
+        for cap in caps.values():
+            for method in cap.methods:
+                if _method_applies(cap, method, region, view):
+                    here.update(method.provides)
+        here.discard(quantity)
+        offered = here if offered is None else (offered & here)
+    candidates = sorted(offered or ())
+    return candidates[0] if len(candidates) == 1 else ""
 
 
 def provider_capabilities(quantity):
@@ -543,7 +706,7 @@ def recover_goal_evidence(evidence, ask, description):
     for raw in (evidence, ask):
         candidate = _text(raw, 160).strip(" ,.;:")
         while candidate:
-            if _squash(candidate) and _squash(candidate) in _squash(description):
+            if quoted_in(candidate, description):
                 return candidate
             shorter = re.sub(
                 r"^(?:find|determine|show|calculate|report|give|tell me|whether)\s+",
@@ -1009,6 +1172,27 @@ Rules for this pass:
                     continue
 
             applicable = applicable_bodies(quantity, self.spec)
+
+            # Nowhere in this model can answer it. Left alone this is the
+            # quietest possible failure: the resolver raises one blocking
+            # question, adopts nothing, and the study will not run - for a
+            # question as ordinary as "how hot does the wall get".
+            if applicable is not None and not applicable:
+                instead = obtainable_instead(quantity, where, self.spec)
+                if instead and instead in legal:
+                    draft.repairs.append(
+                        f"Goal {quantity}: nothing in this model can work that "
+                        f"out - the only method that produces it does not "
+                        f"apply to these bodies. Asking for {instead} instead.")
+                    quantity = instead
+                    applicable = applicable_bodies(quantity, self.spec)
+                else:
+                    draft.warnings.append(
+                        f"Goal {quantity}: no method in this model can produce "
+                        f"it, so the study cannot run as it stands. Give the "
+                        f"body the shape that method needs, or ask for "
+                        f"something else.")
+
             invalid = [name for name in where
                        if applicable is not None and name not in applicable]
             if invalid:
@@ -1477,7 +1661,7 @@ Rules for this pass:
             choice = _text(entry.get("choice"), 80)
             evidence = _text(entry.get("evidence"), 160)
             quoted = bool(evidence and
-                          _squash(evidence) in _squash(description))
+                          quoted_in(evidence, description))
             answer = None
             if choice:
                 legal = ["none"] + [f"{c}/{m}" for c, m, _ in hole.options]
@@ -1533,7 +1717,7 @@ Rules for this pass:
                     "has no such setting.")
                 continue
             quote = _text(evidence.get(raw_name, evidence.get(name, "")), 160)
-            quoted = bool(quote and _squash(quote) in _squash(description))
+            quoted = bool(quote and quoted_in(quote, description))
             param = offered[name]
             numeric = param.kind in ("float", "int")
             if not quoted or (numeric and not re.search(r"\d", quote)):
@@ -1570,7 +1754,7 @@ Rules for this pass:
                     f"Check {choice}.{name}={raw_value!r} {param.unit}: its "
                     "source quote is real, but that unit conversion is not one "
                     "the validator knows how to verify.")
-            elif not numeric and _squash(raw_value) not in _squash(quote):
+            elif not numeric and not quoted_in(raw_value, quote):
                 draft.repairs.append(
                     f"Dropped {choice}.{name}={raw_value!r}: the claimed value "
                     "does not appear in its source quote.")
@@ -1807,7 +1991,7 @@ type, material, power class, or geometry.
         for notes in draft.parameter_notes.values():
             evidence.extend(notes.values())
         uncovered = [phrase for phrase in measurement_phrases(description)
-                     if not any(_squash(phrase) in _squash(source)
+                     if not any(quoted_in(phrase, source)
                                 for source in evidence if source)]
         if uncovered:
             draft.warnings.append(

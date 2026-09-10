@@ -1883,6 +1883,14 @@ class System:
         a constant to every cell of a total invents that constant once per
         cell.
         """
+        # Which of a block's inputs are wired to something. A block cannot see
+        # the graph, and for some of them the difference between "nobody is
+        # supplying this" and "somebody is supplying zero" is the difference
+        # between a default and a pump that has stopped.
+        for name, block in self.blocks.items():
+            block.connected_inputs = frozenset(
+                spec.name for spec in block.input_specs()
+                if self.connection_into(name, spec.name) is not None)
         for name, block in self.blocks.items():
             if not hasattr(block, "field_in"):
                 continue

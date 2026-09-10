@@ -3,7 +3,7 @@
 Orientation for picking this up cold. `README.md` documents the app for whoever
 uses it; this is for whoever works on it.
 
-**Verify changes with `python tests/run_all.py`** — 31 regression groups,
+**Verify changes with `python tests/run_all.py`** — 34 regression groups,
 including analytical unit tests, coupling contracts and GUI/save-load checks.
 See [Scientific validation](SCIENTIFIC_VALIDATION.md) for accuracy controls,
 real Geant4 verification and limits that these checks do not establish.
@@ -22,8 +22,8 @@ found by a scenario refusing to produce a sensible number.
 ## What it is
 
 A desktop app (Tkinter, no third-party packages) for describing a physical
-system and evolving it. A general multi-domain simulator - 46 capabilities over
-72 methods, 14 study types - in which particle transport is one domain and
+system and evolving it. A general multi-domain simulator - 49 capabilities over
+80 methods, 14 study types - in which particle transport is one domain and
 Geant4 one engine. Three workspaces:
 
 - **System model** — the app. Fill a geometry with molecules and evolve
@@ -349,7 +349,89 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    with. An engine is not handed its own inventory back: it has that in its
    carried state, and twice is once too many.
 
-22. **A converged coupling reports its residual.** A coupled answer without one
+22. **A body's own gradient is a load, and a lumped body cannot carry it.**
+   `constrained_1d` computes what a body's *mean* temperature does against an
+   outside restraint. `gradient_1d` computes what its *profile* does against
+   itself, which needs no restraint at all: the hot part wants to be bigger
+   than the cold part and they are the same piece of metal. That stress is
+   self-equilibrating - it integrates to zero force over the section, and it
+   vanishes for a uniform temperature however hot. The two superpose; neither
+   is the other. A body solved as one number is refused by name rather than
+   given a gradient of zero, because zero is a number and looks like an
+   answer.
+
+23. **One expansion, read by everything that needs it.** A gap narrowing and a
+   body growing are the same movement, and `face_movement` is the single
+   function both read - the mechanics to report a displacement, the contact to
+   know whether it has closed. Computing it twice would put two numbers for one
+   movement in front of the user and they would drift the first time either was
+   touched. The elastic constants are absent from it, and that is a result
+   rather than an approximation: for a solid cylinder in plane stress the
+   `(1+nu)` from the strain and the `(1-nu)` from the free-surface condition
+   cancel exactly.
+
+   **Sharing the function is not the same as agreeing.** A review caught this:
+   both callers pass their own expansion coefficient and their own reference
+   temperature, so one shared helper can still return two different movements
+   for one body. A study that sets them differently is describing the same
+   metal growing two ways, and the gap that closes would not be the
+   displacement that is reported - so the mismatch is refused before the run.
+
+24. **An average of an exponential is not the exponential of the average.**
+   A reaction rate is exponential in temperature, so a body solved as a
+   profile does not react at the rate its mean gives - it reacts faster, by a
+   factor that depends on the activation energy and the spread and is
+   routinely a hundred. `chemistry.local_kinetics` sums the rate law over the
+   cells the heat method is already solving; `chemistry.kinetics` is the same
+   law at one temperature and is right only for a body that really is one.
+   Neither is a refinement of the other. The heat a step releases goes into
+   the cell that released it for the same reason: spreading it by volume would
+   put most of it where it was not made. What stays uniform in that method is
+   the *composition*, which is an assumption rather than a result - and where
+   it is not good enough, `species_field.cell_inventory` holds an amount per
+   species per cell and `chemistry.cell_kinetics` consumes what is in front of
+   it. Those are the two ends of one range: raise the diffusivity on
+   `species_field.transport_1d` and the local answer walks back onto the
+   well-mixed one.
+
+25. **One interface, one area, one power - and a diagnostic measured on both
+   sides.** A stream and a wall exchange over one surface. When the stream
+   carried its own wetted area and the wall used its face, the two exchanged
+   different powers while the residual - reconstructed twice over from the
+   stream's own numbers - reported zero either way. A diagnostic that cannot
+   be nonzero is not a check. So the wall side is now read off the wall's own
+   boundary term, and an area the boundary cannot represent is refused before
+   the run rather than averaged over.
+
+26. **A supplied zero is not a missing value.** A stated default is for when
+   nothing supplies a quantity, and "nothing supplies it" is a different fact
+   from "something supplies zero". A pump that trips reports zero flow, and
+   falling back to the stated flow left forced cooling running through the
+   trip. `CoupledModel.supplies` answers the question the arithmetic cannot:
+   the System tells each block which of its inputs are wired, because a block
+   cannot see the graph.
+
+27. **What is assumed reaches whoever reads the answer.** A limit in a
+   docstring is read by whoever edits the code. `Domain.assumptions(model)`
+   puts it on the study instead, and only where the study leans on it - a wall
+   of every possible caveat is how a real one gets missed. Local chemistry
+   says it holds one composition per body; a modelled gap says its floor is
+   not contact - and where a contact model *is* solving what happens past the
+   floor, that second note is not printed, because printing it would be
+   telling the reader the opposite of what is true. Neither is a defect; both
+   decide whether an answer means anything.
+
+28. **Both sides of an interface describe the same two points.** A stream
+   against a wall exchanges with the wall's *surface*, not its mean and not its
+   outermost cell centre - those are three different temperatures and the
+   difference between the last two is the half-cell drop, which is tens of
+   kelvin on a coarse mesh. And the fluid temperature the wall is handed is
+   *defined* as the one that makes the wall's loss equal the stream's gain, so
+   `interface_balance` is a residual at rounding rather than a tolerance to
+   pass. When a balance can be made an identity, make it one: a check that can
+   drift is a check that will.
+
+29. **A converged coupling reports its residual.** A coupled answer without one
    is an assertion. `Result.coupling` records the sweeps and the residual left
    at every boundary, and a loop that runs out of sweeps raises rather than
    returning the last guess — the number a diverging iteration is sitting on
@@ -358,7 +440,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    a loop fails on sweeps rather than converging, and that is the correct
    behaviour rather than something to paper over.
 
-23. **A field says whether it is a total or a local value, and is never
+30. **A field says whether it is a total or a local value, and is never
    guessed.** The app's own quantities disagree: `heat_source` is a total in
    watts, `temperature` is a temperature. So `Field.kind` has no default, a
    field that does not say is refused, and the two are remapped differently —
@@ -372,7 +454,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    proves it against a real transport run, where eight mesh bins sum to the
    cell tally exactly.
 
-24. **An engine that carries state declares it, and gives up being repeatable
+31. **An engine that carries state declares it, and gives up being repeatable
    to get it.** Every bridge rebuilds from its request, which is what makes
    "previous run files are never reused as new results" enforceable and what
    lets an implicit coupling re-ask it. A depletion cannot: an inventory is
@@ -393,7 +475,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    both silences and the second run; `check_openmc_carry.py` shows five
    carried two-year steps landing bit-identically on one ten-year schedule.
 
-25. **A quantity's name and unit are a contract, and a body with a profile has
+32. **A quantity's name and unit are a contract, and a body with a profile has
    to say which number it means.** Two failures of the same kind, both found by
    reading rather than by anything going wrong. `HeatStack1D` published the
    watts leaving its face straight into `heat_flux`, which the catalog defines
@@ -412,20 +494,77 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    deliberately non-unit-area slab, where the old code could not have been
    caught by any test that assumed one.
 
+33. **A body's amount of something is one state, whatever shape it has.** An
+   inventory can be held per species for the whole body or per species per
+   *cell*, and from a base index the two are indistinguishable: a spatial
+   inventory's first slots look exactly like a body-wide one. Nothing fails if
+   a domain reads them that way - the run completes and the reaction consumes
+   an eighth of the material it should have.
+
+   So every consumer goes through `CoupledModel.body_moles` / `cell_moles` /
+   `spread_moles` rather than through `find` plus an index, the body-wide total
+   is a *sum over the cells* and never a second state, and a domain that has
+   not been read for this is refused rather than adapted: the default is
+   `CELL_MOLES = False` and `_check_cell_inventories` stops the study with the
+   alternative named. A domain written next year is refused, which is the
+   direction that error should point.
+
+34. **Transport is a flux across a face, evaluated once.** Every internal face
+   gets one number, taken out of one neighbour and added to the other, so a
+   closed body's inventory cannot move and an open one changes by exactly what
+   crossed its two surfaces. Written that way rather than as a divergence per
+   cell because a scheme that leaks slowly is indistinguishable from chemistry
+   that is running slowly, and only one of those is a bug you would go looking
+   for.
+
+35. **A reaction stops as a whole, or not at all.** A cell that runs out of a
+   reactant gets an extent of zero for every step needing it, rather than
+   having the negative species clipped and its partners left running. Clipping
+   one slot of a stoichiometric balance is a repair that breaks the thing it
+   is repairing: `tests/test_local_composition.py` checks consumed against
+   produced to 1e-12 of the amount, which is the assertion that would have
+   caught it.
+
+36. **One event, one number: the gap that closed and the pressure behind it.**
+   `HeatStack1D.free_gap` hands out the free-expansion width, and
+   `contact.elastic_1d` turns exactly that overlap into a pressure. Neither
+   recomputes the other's arithmetic, so `gap_closed` reading 1 and a contact
+   pressure appearing are the same instant rather than two thresholds free to
+   drift apart. The same rule put the traction into the stress through the
+   contact domain rather than letting the mechanics work out its own.
+
+37. **A table that states how something *changes* may not be quoted in
+   absolute units.** `material_state.local_mixture` reads a molar heat
+   capacity table as a ratio - the body's own material sets how many joules
+   per kelvin a cell has, the table says how that moves as the cell turns into
+   something else - and everything in it is a multiplier for that reason.
+   Kirchhoff's law then carried the reaction enthalpy to the cell's
+   temperature using the table's *absolute* joules, which is a different unit
+   from the capacity the temperature equation was using beside it.
+
+   Nothing failed. Every species balanced, every stoichiometric invariant
+   held, and an insulated closed body quietly drifted 0.63% in total enthalpy
+   because two consistent statements about heat capacity were not the same
+   statement. It is only visible in a conservation check made of *energy* -
+   `tests/test_local_composition.py`'s adiabatic body, which now holds to
+   1.1e-7 with the scaling and to 1.6e-16 in the constant-property limit.
+   `MaterialLocal.enthalpy_scale` is that ratio, handed out so the next caller
+   does not have to rediscover it.
+
 ---
 
 ## Where it stands
 
 ```
-catalog        46 capabilities, 72 methods, 108 quantities, 6 engines,
+catalog        49 capabilities, 80 methods, 125 quantities, 7 engines,
                9 external loads, 16 criteria
 native bridges 5 of 6 engines            <- thermo is pycalphad now; only
                                             Geant4 still goes through g4field
-buildable      58 of 72 methods          <- the honest number
+buildable      70 of 80 methods          <- the honest number
 study types    14 of 14 execute
-domains        55 registered (43 native, 12 wrapping existing blocks)
+domains        64 registered (54 native, 10 wrapping existing blocks)
 materials      68 molecules, 44 ready-made materials, isotope-aware
-tests          19 groups in tests/, 21 systems and 147 checks in scenarios/
+tests          36 groups in tests/, 21 systems and 147 checks in scenarios/
 real solvers   all six verified against real runs on this machine
 runtimes       native, docker, wsl
 studies        26 openable study files, each carrying its own model
@@ -460,10 +599,10 @@ incorrect units or convergence.
 
 | | |
 |---|---|
-| heat-flow units | `heat_flux` is now the face power divided by the face area, with `face_power` published beside it. Checked on a 0.27 m2 slab where the old code was out by 3.7x (invariant 25) |
-| temperature reductions | A profiled body answers a scalar question by a named reduction, `mean` by default, and publishes its whole profile as a field (invariant 25) |
+| heat-flow units | `heat_flux` is now the face power divided by the face area, with `face_power` published beside it. Checked on a 0.27 m2 slab where the old code was out by 3.7x (invariant 32) |
+| temperature reductions | A profiled body answers a scalar question by a named reduction, `mean` by default, and publishes its whole profile as a field (invariant 32) |
 | profile geometry | An OpenMC profile tally must be one regular mesh filter dividing exactly one axis; an energy filter flattens to the same shape and would be read as a power shape |
-| fields in residuals | Picard and the implicit step both measure and relax cell values, so a profile that reverses end to end is no longer converged (invariant 22) |
+| fields in residuals | Picard and the implicit step both measure and relax cell values, so a profile that reverses end to end is no longer converged (invariant 29) |
 | catalog and docs | `reduction` is a catalog choice, so it is settable from the app rather than only from a script. The stack's own description and its applicability rule were reconciled last: both still said radial geometry and automatic contacts were unsupported, and the rule *hid the method entirely* from any body touching another - so a working capability was unreachable from the interview for exactly the geometry it was built for |
 
 **Stage 2, complete spatial 1D coupling — done.** Its completion
@@ -588,9 +727,86 @@ absorbed. And a burned composition stops being private: `System.materials`
 publishes it with its time and its author, one owner per body, claimed before
 the run.
 
-**Stages 6 and 7 are not started**, and each is a body of work rather than a
-gap: solid-fluid heat transfer and spatial thermoelasticity; and the automated
-validation studies that would let any of it be called qualified. Two limits are recorded rather than hidden:
+**Stage 6, cooling and mechanical feedback - its completion condition is met.**
+A free body whose temperature varies through it is now stressed by that
+variation: `thermal_stress.gradient_1d` integrates the profile into the
+self-equilibrating stress, in the closed forms for a slab, a cylinder and a
+sphere, matching the exact answer for a parabolic profile to 0.02% at forty
+cells and converging at second order. A contact can be given a *width* instead
+of a conductance, and then the gap narrows as the metal grows into it - a
+pellet at 400 W runs 220 K cooler than the same pellet against a conductance
+frozen at its cold value. And a stream now drives the wall's own convective
+face rather than removing heat from its mean by volume, with the fluid
+temperature defined as the one that makes the wall's loss and the stream's gain
+equal identically: the residual sits at 1e-16 across the whole range of flow
+and film. And a reaction now runs at each cell's own temperature rather than
+the body's mean, which for an Arrhenius rate is not a refinement: over a 600 K
+spread at Ea = 150 kJ/mol the body reacts 190 times faster than its mean
+temperature says, and by Jensen's inequality a lumped model of a body with a
+gradient always under-reacts. Reaction enthalpy did not exist at all before -
+`dH=` on a step states it now, and the local method puts the heat in the cell
+that released it, which is the runaway a lumped model cannot see.
+
+That work found two defects in what was already there. The convective boundary
+treated the outermost cell centre as the surface, leaving out the half-cell
+conduction resistance the held boundary beside it had always included - 27 K on
+a ten-cell plate carrying 4 kW, and indistinguishable from a converged answer.
+And there was no way to read a wetted surface temperature: the nearest number
+was `temperature_back`, which is the last cell centre and is not it.
+
+A review of the result then found seven more, all fixed and pinned in
+`tests/test_review_stage6.py`, and four capability boundaries. Three of those
+four were the review's own items D and E, and they are now built rather than
+declared.
+
+*Composition inside a body.* `species_field.cell_inventory` holds an amount per
+species per **cell**, on the mesh the heat method already made, and the body's
+total is a sum over it rather than a second state.
+`chemistry.cell_kinetics` gives each cell one reaction extent from its own
+concentrations and its own temperature, used for both the stoichiometry and the
+heat - so a hot cell exhausts itself and stops, which no body-wide inventory
+can do. `species_field.transport_1d` moves material as fluxes across faces,
+each evaluated once and applied equal and opposite: diffusion first, then
+upwind advection at a stated velocity, with closed, stated-concentration or
+stated-flux surfaces. And `material_state.local_mixture` lets conductivity and
+heat capacity follow what each cell now holds, which closes the loop back onto
+the temperature that drove the reaction in the first place.
+
+The two ends of the range are what makes it checkable. With no transport a test
+body stops with 43% of its reactant still sitting in cells too cold to use it;
+raising the diffusivity walks monotonically back onto the number
+`chemistry.local_kinetics` gives, to 0.1% - a model that could not reproduce
+the old one in the old one's own regime would be a different model rather than
+a more general one. A cosine decays at the analytic `D(pi/L)^2`, second order
+in the mesh; consumed and produced agree to 2e-16; a stated boundary flux
+delivers what it says to eleven figures.
+
+*Contact past first touch.* `contact.elastic_1d` turns the free-expansion
+overlap the gap already computes into the pressure that makes the two bodies
+fit - the interference-fit closed form, matched to an independent evaluation to
+twelve figures - adds its Lame traction to both stress fields with its sign,
+and conducts through the asperities by Cooper-Mikic-Yovanovich in parallel with
+the gas. `gap_closed` reading 1 and a pressure appearing are the same instant,
+because both come from one number.
+
+What is left of the fourth boundary is that `rate_ratio` measures the
+temperature spread and nothing else. `composition_spread` is the number that
+says how far from well mixed a body actually is, and unlike a rate ratio it is
+made of the composition itself.
+
+And then all of it in one body, because each piece was checked on its own and
+that is how a defect is found rather than how a model is qualified: 9 kW into
+a plate cooled by a stream, with 40% ethanol decomposing exothermically cell by
+cell, diffusing between cells, changing the conductivity from 15 to 34.5
+W/m/K as it goes, and stressed by the profile it is left with. The interface
+residual is still 0.0 W, the species accounting still closes to 8.9e-16 mol,
+and the whole state - temperature, composition in every cell, properties and
+stress - restarts from a saved record to 1e-6 of itself. An identity does not
+stop being one because something else is running beside it, but nothing
+establishes that except running them together.
+
+**Stage 7 is not started**: the automated validation studies, provenance and
+uncertainty work that would let any of this be called qualified. Two limits are recorded rather than hidden:
 only box, tube and sphere are meshed, and only linear tetrahedra are written
 (second-order ones were tried and CalculiX rejected them as inverted, because
 gmsh's ten-node ordering is not CalculiX's).

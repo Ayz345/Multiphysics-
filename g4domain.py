@@ -17,6 +17,7 @@ What changes is who fills it. A domain *claims* a named group of slots, and any
 other domain can find that group by name and add to it:
 
     SpeciesInventory    claims "moles"           one slot per species per body
+    SpeciesCells        claims "moles"           one slot per species per cell
     HeatLumped          claims "temperature"     one slot per body
     ChemistryKinetics   finds  "moles"           adds reaction terms
     RadiolysisG         finds  "moles"           adds production terms
@@ -51,7 +52,7 @@ from g4system import Block, Port, SystemError
 _FIELD = None
 
 
-def _profile_field(values, measures=None, body=None):
+def _profile_field(values, measures=None, body=None, axis="depth"):
     """A solved profile as a `Field`, so it can leave the model.
 
     `g4engine` is imported here rather than at the top: this module is the one
@@ -64,12 +65,18 @@ def _profile_field(values, measures=None, body=None):
     unequal for a pellet, where the outer cell holds hundreds of times the
     material of the centre. Averaging without it would be averaging by depth
     rather than by substance.
+
+    `axis` is which direction those steps run along, and it comes from the
+    owner rather than being assumed. Every profile used to leave here labelled
+    "depth", a pellet's radial one included - so a radial temperature could
+    not be handed to a consumer that correctly required `r`, and the guard
+    that exists to catch a mismatched direction had nothing true to compare.
     """
     global _FIELD
     if _FIELD is None:
         from g4engine import Field
         _FIELD = Field
-    return _FIELD.uniform(values, "local", measures=measures, axis="depth",
+    return _FIELD.uniform(values, "local", measures=measures, axis=axis,
                           body=body)
 
 MODULE_VERSION = 4
@@ -154,6 +161,18 @@ class Domain:
     # place ordering is allowed to matter - everything else adds into `dy` and
     # is order independent by construction.
     LATE = False
+    # Whether this domain can cope with a body whose inventory is held cell by
+    # cell rather than as one number per species.
+    #
+    # The default is no, and that is the point. Almost every domain that
+    # touches `moles` was written when a body had one composition, and reads
+    # the group's first slots as if they were the body's total - which, once
+    # some other domain is holding an amount per cell, is the first cell read
+    # as the whole body. That is silently wrong rather than loudly wrong, so
+    # the model refuses the combination unless the domain says here that it
+    # knows the difference. Saying it means: use `model.body_moles` or the
+    # per-cell accessors, never `find` plus an index.
+    CELL_MOLES = False
     # Quantities this domain writes in `publish` without owning state for them.
     # They need ports of their own: output_specs only declares what is backed
     # by the state vector, so a derived value would otherwise be computed and
@@ -186,6 +205,16 @@ class Domain:
     def claim(self, model):
         """Take the state slots this domain owns. Optional."""
 
+    def claim_late(self, model):
+        """Take state whose *shape* another domain decides. Optional.
+
+        An inventory held cell by cell needs to know how many cells there
+        are, and that is the heat method's mesh - which does not exist until
+        that domain has claimed. Ordering the domain list would work until two
+        of them needed opposite orders, so there are simply two passes: what a
+        domain owns by itself, then what it owns on somebody else's mesh.
+        """
+
     def initial(self, model, y):
         """Write starting values into the slots this domain claimed."""
 
@@ -209,6 +238,30 @@ class Domain:
     def next_discontinuity(self, model, t, t_end):
         """Next known source jump or slope change in (t, t_end], if any."""
         return None
+
+    def check(self, model):
+        """
+        Refuse anything unanswerable, once every domain has claimed its state.
+
+        Separate from `claim` because what a domain needs is often owned by a
+        different one: a stress computed from a gradient needs the body to be
+        solved as a profile, and whether it is depends on which heat method
+        claimed it. Asking during `claim` would make the answer depend on the
+        order the domains happen to sit in.
+        """
+
+    def assumptions(self, model):
+        """
+        What this domain is taking for granted, in the user's words.
+
+        A limit written in a docstring is read by whoever is editing the code.
+        A limit that decides whether an answer means anything has to reach
+        whoever is reading the answer, so these are collected onto the study
+        and shown with it. Only say things that are true of *this* study - a
+        list of every caveat the method could ever carry is noise, and noise
+        is how a real one gets missed.
+        """
+        return ()
 
     def publishes(self, model, region):
         """
@@ -240,20 +293,106 @@ class SpeciesInventory(Domain):
 
     ID = "species_inventory"
     PROVIDES = ("moles",)
+    CELL_MOLES = True           # by leaving those bodies to whoever owns them
 
     def claim(self, model):
         for region in self.regions(model):
+            # A body whose inventory is already held cell by cell has an
+            # owner. Claiming it again would be two states for one amount -
+            # and the one nobody wrote to would read as an empty body.
+            if model.find("moles", region.name) is not None:
+                continue
+            if region.name in getattr(model, "_cell_moles_regions", ()):
+                continue        # claimed in the late pass, on somebody's mesh
             model.claim(self, "moles", region.name, model.species,
                         _initial_moles(region, model.species))
 
 
+def _mass_action(reaction, orders, conc, temperature):
+    """mol/L/s for one elementary step at one temperature and composition.
+
+    The one place the rate law lives, because there are now two callers - a
+    body evaluated at its own single temperature, and a body evaluated cell by
+    cell - and two copies of a rate law is two rate laws the moment either is
+    touched.
+    """
+    rate = reaction.rate_constant(temperature)
+    if rate == 0.0:
+        return 0.0
+    for index, order in orders:
+        c = conc[index]
+        if order == 1.0:
+            rate *= c
+        elif order == 2.0:
+            rate *= c * c
+        else:
+            rate = rate * (c ** order) if c > 0 else 0.0
+        if rate == 0.0:
+            return 0.0
+    return rate
+
+
 class ChemistryKinetics(Domain):
-    """Mass-action kinetics on the molecules in each body."""
+    """
+    Mass-action kinetics on the molecules in each body, at one temperature.
+
+    The body is taken to be well mixed and all of one temperature, which is
+    what `heat.lumped` says it is. Where it is not - where the heat method is
+    solving a profile through it - `chemistry.local_kinetics` evaluates the
+    same rate law cell by cell instead, and the two are not interchangeable:
+    an Arrhenius rate averaged over a temperature spread is not the rate at
+    the average temperature.
+
+    Reaction heat is released where `dH` is stated on the step, in the sign
+    convention chemistry uses - negative is exothermic. It arrives as an
+    ordinary `heat_source` contribution, so a body warming itself by reacting
+    is the same kind of thing to the heat balance as a body warmed from
+    outside.
+    """
 
     ID = "chemistry.kinetics"
     CAPABILITY, METHOD = "chemistry", "kinetics"
     PROVIDES = ("moles",)
     REQUIRES = ("temperature",)
+    PUBLISHES = ("reaction_heat",)
+
+    def publishes(self, model, region):
+        # Only where some step says what it releases; a port declared and
+        # never written comes back as NaN.
+        if not any(r.dh for r in model.reactions):
+            return ()
+        return self.PUBLISHES
+
+    def _heat(self, model, t, y, u, region):
+        """Watts this body's reactions are releasing, at its one temperature."""
+        stoich = model.stoichiometry()
+        base = model.find("moles", region.name)
+        volume_l = region.volume_litres()
+        if not stoich or base is None or volume_l <= 0:
+            return 0.0
+        temperature = max(model.temperature(y, region.name), 1.0)
+        conc = [max(y[base + k], 0.0) / volume_l
+                for k in range(len(model.species))]
+        total = 0.0
+        for reaction, (orders, _delta) in zip(model.reactions, stoich):
+            if not reaction.dh:
+                continue
+            rate = _mass_action(reaction, orders, conc, temperature)
+            total += rate * volume_l * reaction.heat_release()
+        return total
+
+    def sources(self, model, t, y, u):
+        if not any(r.dh for r in model.reactions):
+            return
+        for region in self.regions(model):
+            model.contribute("heat_source", region.name,
+                             self._heat(model, t, y, u, region))
+
+    def publish(self, model, t, y, u, out):
+        if not any(r.dh for r in model.reactions):
+            return
+        for region in self.regions(model):
+            out[port_name("reaction_heat", region.name)] =                 self._heat(model, t, y, u, region)
 
     # Contributes to the inventory rather than owning it: see SpeciesInventory.
     def derivatives(self, model, t, y, dy, u):
@@ -271,19 +410,7 @@ class ChemistryKinetics(Domain):
             conc = [max(y[base + k], 0.0) / volume_l
                     for k in range(len(model.species))]
             for reaction, (orders, delta) in zip(model.reactions, stoich):
-                rate = reaction.rate_constant(temperature)
-                if rate == 0.0:
-                    continue
-                for index, order in orders:
-                    c = conc[index]
-                    if order == 1.0:
-                        rate *= c
-                    elif order == 2.0:
-                        rate *= c * c
-                    else:
-                        rate = rate * (c ** order) if c > 0 else 0.0
-                    if rate == 0.0:
-                        break
+                rate = _mass_action(reaction, orders, conc, temperature)
                 if rate == 0.0:
                     continue
                 flow = rate * volume_l              # mol/L/s -> mol/s
@@ -291,13 +418,254 @@ class ChemistryKinetics(Domain):
                     dy[base + index] += d * flow
 
 
+class ChemistryLocal(Domain):
+    """
+    The same rate law, evaluated at each cell's own temperature.
+
+    A body solved as a profile is not one temperature, and an Arrhenius rate
+    is exponential in it, so the rate at the mean temperature is not the mean
+    rate:
+
+        <k(T)>  !=  k(<T>)
+
+    and by Jensen's inequality the true rate is always the larger of the two.
+    How much larger is not a correction factor - it depends on the activation
+    energy and on how wide the spread is - and it is routinely a factor of
+    several. A fuel pellet at 1250 K in the middle and 700 K at the rim,
+    running a step with Ea = 150 kJ/mol, reacts about forty times faster than
+    its mean temperature says it does. That is not an accuracy problem; it is
+    a different answer.
+
+    So this integrates the rate over the body instead of evaluating it once:
+
+        d(moles)/dt = sum over cells of  k(T_cell) * prod(c^order) * V_cell
+
+    and the heat each step releases goes into the cell that released it,
+    rather than being spread through a body that is not uniformly reacting.
+    The hot middle of a body running an exothermic step heats itself further,
+    which is the runaway this cannot see when it is lumped.
+
+    **`rate_ratio` measures the temperature spread and nothing else.** It is
+    the rate this integral gives over the rate the mean temperature would have
+    given, and it is worth reporting because it says how much solving the
+    chemistry locally changed the answer. It is *not* a test of whether the
+    uniform-composition assumption below is safe: multiply `A` by a million
+    and the reaction becomes a million times faster while this number does not
+    move at all. Judging mixing needs a mixing timescale to compare against a
+    consumption timescale, and neither is in here.
+
+    It is also not bounded below by one. Jensen's inequality applies where the
+    rate is convex in temperature, and `A exp(-Ea/RT)` is convex only below
+    `T = Ea/2R` - above that a spread makes a body react *slower* than its
+    mean says. A temperature exponent moves that boundary again. So the ratio
+    is reported as it comes out, in either direction.
+
+    What stays uniform is the *composition*. Species amounts are held per body,
+    not per cell, so this is the regime where the reacting species mixes fast
+    compared with how fast heat spreads - a gas or a liquid in a vessel with a
+    temperature gradient across it. A species that does not mix would deplete
+    in the hot cells and this would go on consuming it there, drawing material
+    from colder cells that nothing is actually transporting. Per-cell
+    inventories are not built; this is a named approximation, not a resolved
+    one.
+
+    Not trustworthy where: the composition varies through the body as much as
+    the temperature does (see above), the reaction is fast enough that it is
+    limited by mixing rather than by kinetics, or the profile is coarse enough
+    that a few cells are standing in for a steep exponential - the integral is
+    a midpoint sum over the cells the heat method chose, and it is only as
+    resolved as they are.
+    """
+
+    ID = "chemistry.local_kinetics"
+    CAPABILITY, METHOD = "chemistry", "local_kinetics"
+    PROVIDES = ("moles",)
+    REQUIRES = ("temperature",)
+    PUBLISHES = ("reaction_heat", "rate_ratio")
+
+    def assumptions(self, model):
+        bodies = ", ".join(r.name for r in self.regions(model))
+        return (
+            f"Local chemistry in {bodies} evaluates reaction rates at each "
+            f"cell's own temperature but holds one composition for the whole "
+            f"body. That is a well-mixed approximation: it assumes the "
+            f"reacting species is resupplied across the body faster than the "
+            f"reaction consumes it locally. Nothing here checks that - "
+            f"rate_ratio measures the temperature spread only - so a species "
+            f"that cannot move (a reacting solid, a diffusion-limited step, a "
+            f"depletion front) is outside what this models.",)
+
+    def check(self, model):
+        """A cell-by-cell rate needs cells to be evaluated in."""
+        for region in self.regions(model):
+            if self._cells(model, region.name) is None:
+                raise SystemError(
+                    f"{self.ID} in {region.name}: this evaluates reaction "
+                    f"rates at each cell's own temperature, and {region.name} "
+                    f"is solved as one temperature, which has one cell. Solve "
+                    f"it with heat.stack_1d, or use chemistry.kinetics, which "
+                    f"is the same rate law at the body's single temperature.")
+
+    def _cells(self, model, region_name):
+        """(owner, geometry, base, width) for a body solved as a profile."""
+        owner = model._owner.get(("temperature", region_name))
+        geometry = getattr(owner, "stack_geometry", lambda _n: None)(region_name)
+        if geometry is None:
+            return None
+        entry = owner._blocks.get(region_name)
+        if entry is None:
+            return None
+        block, base, width = entry
+        if base is None or width < 2:
+            return None
+        return owner, geometry, block, base, width
+
+    def _shares(self, geometry, volume_l):
+        """Each cell's share of the body's volume, in litres.
+
+        Taken as a fraction of the stack's own cells rather than from the
+        stack's absolute shell volumes, so this and the lumped method are
+        integrating over exactly the same amount of matter. The stack is an
+        *equivalent* geometry - its shells need not sum to the body's stated
+        volume - and a chemistry that quietly used a different volume from the
+        heat balance beside it would be the worst kind of disagreement.
+        """
+        volumes = geometry["volumes"]
+        total = math.fsum(volumes)
+        if total <= 0:
+            return None
+        return [volume_l * v / total for v in volumes]
+
+    def _work(self, model, y, region):
+        """
+        Per-reaction extent and heat, cell by cell.
+
+        Returns (per-reaction mol/s summed over cells, per-cell watts, the
+        ratio of this rate to the one the mean temperature would have given).
+        """
+        found = self._cells(model, region.name)
+        stoich = model.stoichiometry()
+        base = model.find("moles", region.name)
+        volume_l = region.volume_litres()
+        if found is None or not stoich or base is None or volume_l <= 0:
+            return None
+        _owner, geometry, _block, temp_base, width = found
+        shares = self._shares(geometry, volume_l)
+        if shares is None:
+            return None
+        conc = [max(y[base + k], 0.0) / volume_l
+                for k in range(len(model.species))]
+        temperatures = [max(y[temp_base + i], 1.0) for i in range(width)]
+        mean = math.fsum(t * v for t, v in zip(temperatures, shares)) / volume_l
+
+        flows, heat = [], [0.0] * width
+        ratio = 1.0
+        for reaction, (orders, _delta) in zip(model.reactions, stoich):
+            release = reaction.heat_release()
+            flow = 0.0
+            for index in range(width):
+                rate = _mass_action(reaction, orders, conc,
+                                    temperatures[index])
+                if rate == 0.0:
+                    continue
+                moved = rate * shares[index]        # mol/L/s * L -> mol/s
+                flow += moved
+                if release:
+                    heat[index] += moved * release
+            flows.append(flow)
+            # How much the temperature spread is worth for this step, from the
+            # rate constants alone. The concentration factor is the same in
+            # every cell - that is the assumption this method is built on - so
+            # it cancels out of the ratio exactly, which makes this a
+            # statement about the profile rather than about how far the
+            # reaction has run. It is also defined before anything has
+            # reacted, when a ratio built from the rates themselves would be
+            # zero over zero.
+            lumped = reaction.rate_constant(mean)
+            if lumped > 0:
+                spread = math.fsum(reaction.rate_constant(temperatures[i])
+                                   * shares[i] for i in range(width))
+                found = spread / (lumped * volume_l)
+                # The step furthest from one, in whichever direction - not
+                # the largest. `A exp(-Ea/RT)` is convex only below
+                # `T = Ea/2R`, so above that a spread makes a body react
+                # *slower* than its mean temperature says, and taking a
+                # maximum against one hid every such case behind a number
+                # that looked like agreement.
+                if found > 0 and abs(math.log(found)) > abs(math.log(ratio)):
+                    ratio = found
+        return {"flows": flows, "heat": heat, "ratio": ratio,
+                "temp_base": temp_base, "width": width, "mean": mean}
+
+    def derivatives(self, model, t, y, dy, u):
+        stoich = model.stoichiometry()
+        if not stoich:
+            return
+        for region in self.regions(model):
+            found = self._work(model, y, region)
+            if found is None:
+                continue
+            base = model.find("moles", region.name)
+            for flow, (_orders, delta) in zip(found["flows"], stoich):
+                if flow == 0.0:
+                    continue
+                for index, d in delta:
+                    dy[base + index] += d * flow
+            # The heat goes into the cell that made it, rather than being
+            # contributed as a `heat_source`. A scalar source is spread
+            # through the body by volume, which for a reaction running a
+            # hundred times faster in the middle than at the rim would put
+            # most of the heat where it was not released - and the whole point
+            # of evaluating this cell by cell is where it happens.
+            owner = model._owner.get(("temperature", region.name))
+            owner.add_cell_heat(model, y, dy, region.name, found["heat"])
+
+    def publishes(self, model, region):
+        declared = ["rate_ratio"]
+        if any(r.dh for r in model.reactions):
+            declared.insert(0, "reaction_heat")
+        return tuple(declared)
+
+    def publish(self, model, t, y, u, out):
+        for region in self.regions(model):
+            found = self._work(model, y, region)
+            if found is None:
+                continue
+            # How much the body's real rate differs from the rate at its mean
+            # temperature. Published because it says whether solving this
+            # locally changed the answer - and for no other purpose: it says
+            # nothing about whether the uniform-composition assumption holds,
+            # which needs transport information this does not have.
+            out[port_name("rate_ratio", region.name)] = found["ratio"]
+            if any(r.dh for r in model.reactions):
+                out[port_name("reaction_heat", region.name)] = \
+                    math.fsum(found["heat"])
+
+
 class RadiolysisG(Domain):
     """Dose creates radicals at their G values. Contributes; owns nothing."""
 
     ID = "radiolysis.g_values"
+    # Dose arrives as one rate for the body, so the production it drives is
+    # spread through the body by volume - which is what a uniform dose does,
+    # and is stated in `assumptions` rather than assumed silently.
+    CELL_MOLES = True
     CAPABILITY, METHOD = "radiolysis", "g_values"
     PROVIDES = ("moles",)
     REQUIRES = ("dose_rate",)
+
+    def assumptions(self, model):
+        said = []
+        for region in self.regions(model):
+            if model.moles_cells(region.name) > 1:
+                said.append(
+                    f"Radiolysis in {region.name} is driven by one dose rate "
+                    f"for the whole body, so the radicals it makes are spread "
+                    f"through the cells by volume. The inventory there is "
+                    f"resolved cell by cell but its production is not: a "
+                    f"self-shielding body really absorbs more where the "
+                    f"radiation enters, and nothing here represents that.")
+        return tuple(said)
 
     def derivatives(self, model, t, y, dy, u):
         yields = model.g_values_indexed()
@@ -308,12 +676,17 @@ class RadiolysisG(Domain):
             if base is None:
                 continue
             dose = max(model.input(u, "dose_rate", region.name), 0.0)
+            # The dose is one rate for the body, so the radicals it makes are
+            # spread through the body by volume. Where the inventory is held
+            # cell by cell that is a statement, not a formality: a shielded
+            # body absorbs more dose at the face it is irradiated through,
+            # and this puts the same production everywhere.
             if dose <= 0:
                 continue
             # G [mol/J] * dose [J/kg/s] * mass [kg] = mol/s
             factor = dose * region.mass_kg()
             for index, g_mol in yields:
-                dy[base + index] += g_mol * factor
+                model.spread_moles(dy, region.name, index, g_mol * factor)
 
 
 class SpeciesInterface(Domain):
@@ -628,9 +1001,975 @@ class PointKinetics(Domain):
                 self.reactivity(model, y, region, t) * 1e5   # pcm
 
 
+# ===========================================================================
+# Composition that varies inside a body
+#
+# Everything above holds one composition per body. That is right for a stirred
+# vessel and wrong for almost anything solid: a reaction running in the hot
+# middle of a pellet draws its reactant from the cold rim, which nothing is
+# transporting, and the answer is a body that goes on reacting long after the
+# material where it is reacting has run out.
+#
+# What follows resolves it. The inventory gets a slot per species *per cell*,
+# on the mesh the heat method already made, so a cell's temperature and a
+# cell's composition are the same cell by construction. Reactions consume what
+# is in front of them; diffusion and flow move material between neighbours,
+# one face at a time and equal and opposite; and the properties that the heat
+# balance uses can follow what each cell is currently made of.
+#
+# The body-wide total is a sum over the cells and never a second state. Two
+# numbers for one amount drift apart the first time anything moves, and then
+# the plot and the total are describing different bodies.
+# ===========================================================================
+
+
+def _by_species(text, species, what, where, default=0.0, required=False):
+    """A per-species table, written as `H2: 1e-9, O2: 2e-9`, as a list.
+
+    One species per entry, named rather than positional: a list of bare
+    numbers would silently mean something different the moment a species was
+    added to the study, and the numbers here are measurements for a particular
+    substance in a particular material.
+    """
+    import g4blocks
+    values = [float(default)] * len(species)
+    given = set()
+    # Commas and colons are what somebody types into a one-line field; the
+    # app's own tables are lines of "name value". Both reach the same parser
+    # rather than a second one written here.
+    text = str(text or "").replace(";", "\n").replace(",", "\n")
+    try:
+        pairs = g4blocks.parse_pairs(text.replace(":", " = "), "species")
+    except SystemError as problem:
+        raise SystemError(f"{where}: {what} - {problem}") from None
+    for name, value in pairs:
+        if name not in species:
+            raise SystemError(
+                f"{where}: {what} names {name!r}, which is not a species in "
+                f"this study. It has "
+                f"{', '.join(species) if species else 'none'}.")
+        values[species.index(name)] = value
+        given.add(name)
+    if required:
+        missing = [n for n in species if n not in given]
+        if missing:
+            raise SystemError(
+                f"{where}: {what} is missing {', '.join(missing)}. Every "
+                f"species in the study needs one, because this treats what "
+                f"the inventory holds as what the material *is* - a mixture "
+                f"law with a hole in it would quietly describe a different "
+                f"material from the one being solved for.")
+    return values
+
+
+class SpeciesCells(Domain):
+    """
+    An inventory in every cell, rather than one for the whole body.
+
+    The answer to the limit written on `chemistry.local_kinetics` - "the
+    composition stays uniform through the body" - rather than a restatement of
+    it. Amounts are held per species per cell, on the mesh `heat.stack_1d`
+    already built, so a cell's temperature and a cell's composition are the
+    same cell and no remapping stands between them.
+
+    It owns the amounts and runs no physics, for the same reason
+    `SpeciesInventory` does: switching the reactions off inside a body should
+    stop the reactions, not make the body stop holding material. Reactions are
+    `chemistry.cell_kinetics`; movement between cells is
+    `species_field.transport_1d`; with neither, this is simply a body whose
+    contents are described where they are.
+
+    The body's total is the sum over its cells. Nothing keeps a second copy of
+    it, so a plot of the profile and the reported total cannot disagree.
+
+    Starting amounts come from the body's mixture, distributed so that every
+    cell starts at the same *concentration* - which is what "this body is made
+    of that" means. `initial_profile` states a different shape, as an
+    expression in `x` from 0 at the first face to 1 at the last; it is
+    renormalised so the body still starts with exactly the amount its mixture
+    says, because a shape is a statement about where the material is and not
+    about how much of it there is.
+
+    Not trustworthy where: the mesh is too coarse for the front that develops
+    in it - a depletion front is a moving discontinuity, and a profile is only
+    as resolved as its cells - or where the body is genuinely stirred, in
+    which case this is a more expensive way to compute what the body-wide
+    inventory already gets right.
+    """
+
+    ID = "species_field.cell_inventory"
+    CAPABILITY, METHOD = "species_field", "cell_inventory"
+    PROVIDES = ("moles",)
+    REQUIRES = ("temperature",)
+    PUBLISHES = ("composition_spread",)
+    CELL_MOLES = True
+
+    def claim_late(self, model):
+        for region in self.regions(model):
+            volumes = self._volumes(model, region)
+            weights = self._weights(model, region, volumes)
+            totals = _initial_moles(region, model.species)
+            scale = math.fsum(w * v for w, v in zip(weights, volumes))
+            names, initial = [], []
+            for index, volume in enumerate(volumes):
+                share = weights[index] * volume / scale if scale > 0 else 0.0
+                for amount, species in zip(totals, model.species):
+                    names.append(f"{species}#{index + 1}")
+                    initial.append(amount * share)
+            model.claim(self, "moles", region.name, names, initial)
+
+    def _volumes(self, model, region):
+        volumes = model.cell_volumes(region.name)
+        if volumes is None or len(volumes) < 2:
+            raise SystemError(
+                f"{self.ID} in {region.name}: an inventory per cell needs "
+                f"cells to hold it, and {region.name} is solved as one "
+                f"temperature. Solve it with heat.stack_1d, or leave its "
+                f"inventory body-wide - one composition for a body that has "
+                f"one temperature is not an approximation, it is the same "
+                f"statement twice.")
+        return volumes
+
+    def _weights(self, model, region, volumes):
+        """Relative starting concentration in each cell."""
+        text = str(self.p("initial_profile", "") or "").strip()
+        if not text:
+            return [1.0] * len(volumes)
+        import g4blocks
+        code = g4blocks.compile_expr(text, {"x", "r"},
+                                     where=f"{self.ID}.initial_profile")
+        geometry = model.mesh_of(region.name)
+        faces = geometry["faces"]
+        span = faces[-1] - faces[0]
+        out = []
+        for centre in geometry["centres"]:
+            x = (centre - faces[0]) / span if span > 0 else 0.0
+            value = g4blocks.eval_expr(code, {"x": x, "r": centre})
+            if not math.isfinite(value) or value < 0:
+                raise SystemError(
+                    f"{self.ID} in {region.name}: initial_profile came out "
+                    f"{value!r} at x={x:g}. A concentration shape has to stay "
+                    f"finite and nonnegative everywhere in the body.")
+            out.append(float(value))
+        if math.fsum(out) <= 0:
+            raise SystemError(
+                f"{self.ID} in {region.name}: initial_profile is zero in "
+                f"every cell, which would start the body empty however much "
+                f"its mixture says is in it.")
+        return out
+
+    def check(self, model):
+        """The species mesh and the heat mesh must be the same body."""
+        for region in self.regions(model):
+            geometry = model.mesh_of(region.name)
+            if geometry is None:
+                self._volumes(model, region)        # raises with the reason
+                continue
+            mesh = math.fsum(geometry.get("volumes") or [])
+            stated = region.volume_m3()
+            if mesh <= 0 or stated <= 0:
+                raise SystemError(
+                    f"{self.ID} in {region.name}: the body has no volume to "
+                    f"hold anything in ({stated!r} m3).")
+            if abs(mesh - stated) > 1e-6 * max(mesh, stated):
+                raise SystemError(
+                    f"{self.ID} in {region.name}: the mesh the temperature is "
+                    f"solved on holds {mesh:g} m3 and the body says it is "
+                    f"{stated:g} m3. Those are two different amounts of "
+                    f"matter, and scaling the chemistry onto the heat mesh "
+                    f"would hide the disagreement rather than settle it - a "
+                    f"concentration would then be computed in one volume "
+                    f"while the temperature beside it was solved in another.")
+
+    def assumptions(self, model):
+        said = []
+        for region in self.regions(model):
+            said.append(
+                f"{region.name} holds its inventory in each of its "
+                f"{model.moles_cells(region.name)} cells, so where a species "
+                f"is inside the body is solved rather than assumed. Nothing "
+                f"moves material between those cells unless "
+                f"species_field.transport_1d says so: with no transport, each "
+                f"cell reacts with what it started with and stops when that "
+                f"runs out, which is the diffusion-limited end of the range "
+                f"exactly as the well-mixed inventory is the other end.")
+        return tuple(said)
+
+    def spread_of(self, model, y, name):
+        """How far from well mixed this body is now: 0 uniform, 2 empty-to-double.
+
+        The peak-to-trough concentration difference over the mean, worst
+        species. Reported because it is the number that says whether holding
+        one composition for the body would have been an approximation or a
+        mistake - and unlike a rate ratio it is made of the composition
+        itself, so it moves when the mixing does.
+
+        It is a statement about *now*, not a trend. Speeding the reaction up
+        does not raise it monotonically: past a point the cold cells deplete
+        too, and a body that has burned out everywhere is uniform again. So it
+        answers "how unevenly is this body's material sitting at this
+        instant", and reading it as "how much worse is this getting" would be
+        `rate_ratio`'s mistake wearing different clothes.
+        """
+        cells = model.moles_cells(name)
+        volumes = model.cell_volumes(name)
+        if cells <= 1 or not volumes:
+            return None
+        whole = math.fsum(volumes)
+        worst = 0.0
+        for index in range(len(model.species)):
+            amounts = [y[model.moles_slot(name, i, index)]
+                       for i in range(cells)]
+            total = math.fsum(amounts)
+            if total <= 0 or whole <= 0:
+                continue
+            mean = total / whole
+            values = [a / v if v > 0 else 0.0 for a, v in zip(amounts, volumes)]
+            worst = max(worst, (max(values) - min(values)) / mean)
+        return worst
+
+    def publish(self, model, t, y, u, out):
+        for region in self.regions(model):
+            spread = self.spread_of(model, y, region.name)
+            if spread is not None:
+                out[port_name("composition_spread", region.name)] = spread
+
+
+class ChemistryCells(Domain):
+    """
+    The rate law evaluated in each cell, on that cell's own material.
+
+    `chemistry.local_kinetics` evaluates the rate at each cell's temperature
+    and then takes the material out of one shared pot. This takes it out of
+    the cell that reacted. The difference is the whole of what a well-mixed
+    assumption was standing in for: with a reactant that cannot move, the hot
+    middle of a body exhausts itself and stops while the cold rim still holds
+    everything it started with, and the body's rate collapses at a time no
+    lumped model has any way to predict.
+
+    One extent per reaction per cell, used for both the stoichiometry and the
+    heat, so the material that disappeared and the energy that appeared are
+    the same event. The extent is bounded by what the cell has: a cell that is
+    out of a reactant has an extent of zero for every reaction needing it,
+    which stops the reaction as a whole rather than clipping the species that
+    went negative and leaving its partners to carry on - that is how a
+    conservation law gets broken by a repair.
+
+    Reaction heat goes into the cell that released it, through the heat
+    method's own interface. Where the material domain supplies molar heat
+    capacities, the enthalpy of reaction is carried to the cell's temperature
+    by Kirchhoff's law rather than held at its reference value, so the
+    sensible heat of turning one substance into another is counted once.
+
+    Not trustworthy where: the mesh is too coarse for the front - the extent
+    is a midpoint value for the whole cell, and a front thinner than a cell is
+    a front this smears over one - or where the reaction is fast enough that
+    it is limited by how quickly material reaches the cell rather than by the
+    kinetics, which is a statement about the transport beside it and not about
+    this.
+    """
+
+    ID = "chemistry.cell_kinetics"
+    CAPABILITY, METHOD = "chemistry", "cell_kinetics"
+    PROVIDES = ("moles",)
+    REQUIRES = ("temperature",)
+    PUBLISHES = ("reaction_heat", "reaction_rate")
+    CELL_MOLES = True
+
+    def check(self, model):
+        for region in self.regions(model):
+            if model.moles_cells(region.name) <= 1:
+                raise SystemError(
+                    f"{self.ID} in {region.name}: this consumes the material "
+                    f"in each cell, and {region.name} holds one amount for "
+                    f"the whole body. Add species_field.cell_inventory there, "
+                    f"or use chemistry.local_kinetics, which is the same rate "
+                    f"law cell by cell out of one shared inventory.")
+            owner = model._owner.get(("temperature", region.name))
+            if not hasattr(owner, "add_cell_heat"):
+                # The heat has to go into the cell that made it, and only
+                # whoever owns the profile can put it there. A heat method
+                # with cells but no way to be handed one cell's watts would
+                # leave every reaction here releasing nothing, silently.
+                raise SystemError(
+                    f"{self.ID} in {region.name}: the reaction heat has to go "
+                    f"into the cell that released it, and "
+                    f"{type(owner).__name__} offers no way to put it there. "
+                    f"Solve {region.name} with heat.stack_1d.")
+
+    def _release(self, model, reader, scale, reaction, delta, temperature):
+        """Heat released per mole of extent, at the cell's own temperature.
+
+        `dH` is stated at a reference temperature. Where the material is being
+        followed by molar heat capacities, the enthalpy of reaction at another
+        temperature is that value plus the difference in sensible heat between
+        products and reactants - Kirchhoff's law. Without it, a run that turns
+        one substance into another at 900 K would release the heat of doing it
+        at 298 K while the mixture heat capacity beside it had already
+        changed, and the two would be accounting for the same energy twice.
+        """
+        release = reaction.heat_release()
+        if release == 0.0:
+            return 0.0
+        if reader is None:
+            return release
+        capacities = reader.molar_cp()
+        if not capacities:
+            return release
+        # In the heat capacity the temperature equation actually uses, which
+        # is the body's own moved by how far the mixture has moved - not the
+        # table's absolute joules. Getting this wrong does not look wrong: the
+        # run completes and an adiabatic closed body slowly gains or loses
+        # enthalpy that nothing put there.
+        change = scale * math.fsum(d * capacities[i] for i, d in delta)
+        reference = float(self.p("enthalpy_reference", 298.15))
+        return release - change * (temperature - reference)
+
+    def _work(self, model, y, region):
+        """Per-cell extents and heat, or None where this body has no cells."""
+        name = region.name
+        cells = model.moles_cells(name)
+        stoich = model.stoichiometry()
+        volumes = model.cell_volumes(name)
+        if cells <= 1 or not stoich or not volumes:
+            return None
+        owner = model._owner.get(("temperature", name))
+        span = model.span("temperature", name)
+        if owner is None or span is None or span[1] < cells:
+            return None
+        temp_base = span[0]
+        count = len(model.species)
+        # Whatever is following this body's composition, found once. Asking
+        # per cell per reaction would walk the domain list a few thousand
+        # times an evaluation for an answer that cannot change inside one.
+        reader = model.material_reader(name)
+        extents, heat = [], [0.0] * cells
+        for index in range(cells):
+            base = model.moles_slot(name, index, 0)
+            litres = volumes[index] * 1000.0
+            temperature = max(y[temp_base + index], 1.0)
+            scale = (reader.enthalpy_scale(name, index)
+                     if reader is not None else 1.0)
+            # mol/L, the unit every rate constant in the study is written in.
+            conc = [max(y[base + k], 0.0) / litres for k in range(count)]
+            row = []
+            for reaction, (orders, delta) in zip(model.reactions, stoich):
+                rate = _mass_action(reaction, orders, conc, temperature)
+                extent = rate * litres              # mol/L/s * L -> mol/s
+                if extent > 0 and any(y[base + i] <= 0.0 for i, _o in orders):
+                    # Out of a reactant. The whole step stops, not the species
+                    # that went first: zeroing one slot and leaving its
+                    # partners running is how a stoichiometric balance breaks.
+                    extent = 0.0
+                row.append(extent)
+                if extent:
+                    heat[index] += extent * self._release(
+                        model, reader, scale, reaction, delta, temperature)
+            extents.append(row)
+        return {"extents": extents, "heat": heat, "cells": cells}
+
+    def derivatives(self, model, t, y, dy, u):
+        stoich = model.stoichiometry()
+        if not stoich:
+            return
+        for region in self.regions(model):
+            found = self._work(model, y, region)
+            if found is None:
+                continue
+            name = region.name
+            for index in range(found["cells"]):
+                base = model.moles_slot(name, index, 0)
+                for extent, (_orders, delta) in zip(found["extents"][index],
+                                                    stoich):
+                    if extent == 0.0:
+                        continue
+                    for species, d in delta:
+                        dy[base + species] += d * extent
+            owner = model._owner.get(("temperature", name))
+            if any(found["heat"]):
+                owner.add_cell_heat(model, y, dy, name, found["heat"])
+
+    def publishes(self, model, region):
+        declared = ["reaction_rate"]
+        if any(r.dh for r in model.reactions):
+            declared.insert(0, "reaction_heat")
+        return tuple(declared)
+
+    def publish(self, model, t, y, u, out):
+        heating = any(r.dh for r in model.reactions)
+        for region in self.regions(model):
+            found = self._work(model, y, region)
+            if found is None:
+                continue
+            name = region.name
+            # How fast the body is reacting, summed over its cells and over
+            # its steps - and the profile behind it, because a body reacting
+            # at one rate everywhere and a body reacting entirely in one cell
+            # are the same number and not the same body.
+            rates = [math.fsum(row) for row in found["extents"]]
+            out[port_name("reaction_rate", name)] = math.fsum(rates)
+            self._as_field(model, name, "reaction_rate", rates)
+            if not heating:
+                continue
+            out[port_name("reaction_heat", name)] = math.fsum(found["heat"])
+            # And where in the body it was released, on the same mesh as the
+            # temperature it is heating. The scalar is the sum of this, so the
+            # plot and the total are one answer - and "where does it run away"
+            # is a question the result can answer rather than one it reduces
+            # away.
+            self._as_field(model, name, "reaction_heat", found["heat"])
+
+    @staticmethod
+    def _as_field(model, name, quantity, values):
+        """One of these per-cell answers, on the mesh that produced it."""
+        fields = getattr(model, "field_out", None)
+        if fields is None:
+            return
+        owner = model._owner.get(("temperature", name))
+        fields[port_name(quantity, name)] = _profile_field(
+            list(values),
+            getattr(owner, "cell_measures", lambda _r: None)(name),
+            name,
+            getattr(owner, "cell_axis", lambda _r: "depth")(name))
+
+
+class SpeciesCellTransport(Domain):
+    """
+    Material moving from one cell to the next, conservatively.
+
+    Written as fluxes across faces rather than as a divergence per cell: each
+    interior face is evaluated once and the same number is taken out of one
+    neighbour and put into the other, so the body's total inventory changes by
+    exactly what crossed its two outer surfaces and by nothing else. That is
+    not an accuracy property, it is an identity - and it is the one worth
+    having, because a transport scheme that leaks slowly is indistinguishable
+    from chemistry that is running slowly.
+
+    Diffusion first: Fick's law across the mesh's real face areas and real
+    centre-to-centre distances, so a pellet's inner cells exchange across the
+    small area they actually have. `diffusivity` may follow temperature
+    through an activation energy, evaluated at the face - which is where the
+    material crosses.
+
+    Then advection, for a body the study says is flowing: an upwind flux at a
+    stated velocity along the same axis, with the inlet concentration stated
+    and the outlet carrying whatever reaches it. A mass flow rate on a stream
+    is not a velocity field inside a body, so this is stated rather than
+    inferred from anything.
+
+    The two outer faces are closed unless something says otherwise: a stated
+    concentration outside (which the surface then equilibrates with) or a
+    stated flux in. A closed body is the default because it is the one whose
+    accounting can be checked.
+
+    Not trustworthy where: the concentration is high enough that the species
+    interact - Fick with a constant diffusivity is the dilute limit, and a
+    concentrated mixture needs a mixture law this does not have - or where
+    the flow is fast enough that one cell per step is a coarse description of
+    where the material went.
+    """
+
+    ID = "species_field.transport_1d"
+    CAPABILITY, METHOD = "species_field", "transport_1d"
+    PROVIDES = ("moles",)
+    REQUIRES = ("moles", "temperature")
+    PUBLISHES = ("species_flux",)
+    CELL_MOLES = True
+
+    BOUNDARIES = ("closed", "concentration", "flux")
+
+    def check(self, model):
+        # Every stated table, parsed here and kept. `check` runs once when the
+        # study is compiled and `derivatives` runs at every stage of every
+        # step, so anything read from text belongs on this side of that line -
+        # and a refusal belongs here too, where it stops the study rather than
+        # arriving in the middle of an integration.
+        self._settings = {}
+        for region in self.regions(model):
+            if model.moles_cells(region.name) <= 1:
+                raise SystemError(
+                    f"{self.ID} in {region.name}: this moves material from "
+                    f"one cell to the next, and {region.name} has one "
+                    f"inventory for the whole body - there is nowhere for "
+                    f"anything to move to. Add species_field.cell_inventory "
+                    f"there, or use species_transport.interface, which moves "
+                    f"material between whole bodies.")
+            self._diffusivities(model, region)
+            self._inlet(model, region)
+            for face in ("left", "right"):
+                self._boundary(model, region, face)
+                # Everything stated, including what the chosen boundary does
+                # not use. A concentration table typed in beside a face that
+                # was left closed is somebody expecting it to do something,
+                # and a table that is only checked when it is read would let a
+                # misspelt species sit there being ignored.
+                for kind in ("concentration", "flux"):
+                    text = str(self.p(f"{face}_{kind}", "") or "").strip()
+                    if text:
+                        _by_species(text, model.species, f"{face}_{kind}",
+                                    f"{self.ID} in {region.name}")
+            self._settings[region.name] = {
+                "diffusivity": self._diffusivities(model, region),
+                "inlet": self._inlet(model, region),
+                "left": self._boundary(model, region, "left"),
+                "right": self._boundary(model, region, "right")}
+            velocity = float(self.p("velocity", 0.0) or 0.0)
+            if velocity:
+                inlet = "left" if velocity > 0 else "right"
+                if self._boundary(model, region, inlet)[0] != "closed":
+                    raise SystemError(
+                        f"{self.ID} in {region.name}: the flow enters through "
+                        f"the {inlet} face at {velocity:g} m/s, and that face "
+                        f"also states a {self._boundary(model, region, inlet)[0]} "
+                        f"boundary condition. What arrives with the flow is "
+                        f"inlet_concentration; a surface condition on the "
+                        f"same face would be a second answer for the same "
+                        f"material.")
+
+    def _diffusivities(self, model, region):
+        where = f"{self.ID} in {region.name}"
+        base = float(self.p("diffusivity", 0.0) or 0.0)
+        values = _by_species(self.p("diffusivity_by_species", ""),
+                             model.species, "diffusivity_by_species", where,
+                             default=base)
+        for value in values:
+            if value < 0:
+                raise SystemError(
+                    f"{where}: a diffusivity cannot be negative. A negative "
+                    f"one would move material up its own gradient and grow "
+                    f"whatever difference it started with.")
+        return values
+
+    def _inlet(self, model, region):
+        """What the flow brings in, in mol/m3 - stated in mol/L."""
+        return [v * 1000.0 for v in
+                _by_species(self.p("inlet_concentration", ""), model.species,
+                            "inlet_concentration",
+                            f"{self.ID} in {region.name}")]
+
+    def _boundary(self, model, region, face):
+        """(kind, per-species value) for one outer surface."""
+        where = f"{self.ID} in {region.name}"
+        kind = str(self.p(f"{face}_boundary", "closed") or "closed")
+        if kind not in self.BOUNDARIES:
+            raise SystemError(
+                f"{where}: {face}_boundary must be one of "
+                f"{', '.join(self.BOUNDARIES)}, not {kind!r}.")
+        if kind == "closed":
+            return kind, [0.0] * len(model.species)
+        what = ("concentration outside" if kind == "concentration"
+                else "flux in")
+        values = _by_species(self.p(f"{face}_{kind}", ""), model.species,
+                             f"{face}_{kind} ({what})", where)
+        if kind == "concentration":
+            # Stated in mol/L, like every concentration a reaction is written
+            # in; the mesh is in metres. The conversion is here, once.
+            values = [v * 1000.0 for v in values]
+        return kind, values
+
+    def _energy(self):
+        if not hasattr(self, "_energy_value"):
+            self._energy_value = float(self.p("diffusion_Q", 0.0) or 0.0)
+        return self._energy_value
+
+    def _diffusivity_at(self, base, temperature):
+        """m2/s where the material is crossing, from D0 and an activation
+        energy. Evaluated at the face temperature, because that is where the
+        jump happens - taking either cell's would make the flux depend on
+        which neighbour was asked first."""
+        energy = self._energy()
+        if energy <= 0 or base <= 0:
+            return base
+        return base * math.exp(-energy / (g4physics.GAS_CONSTANT * max(temperature, 1.0)))
+
+    def _temperatures(self, model, y, name, cells):
+        span = model.span("temperature", name)
+        if span is None or span[1] < cells:
+            return None
+        return [y[span[0] + i] for i in range(cells)]
+
+    def _flows(self, model, y, region):
+        """Every flux, in mol/s, positive towards the last face.
+
+        Returns (interior, into_left, into_right): one number per face per
+        species, and what crosses the two outer surfaces into the body.
+        """
+        name = region.name
+        cells = model.moles_cells(name)
+        volumes = model.cell_volumes(name)
+        geometry = model.mesh_of(name)
+        if cells <= 1 or not volumes or geometry is None:
+            return None
+        temperatures = self._temperatures(model, y, name, cells)
+        if temperatures is None:
+            return None
+        areas = geometry.get("areas") or []
+        centres = geometry["centres"]
+        faces = geometry["faces"]
+        if len(areas) != cells + 1:
+            return None
+        species = model.species
+        stated = getattr(self, "_settings", {}).get(name)
+        if stated is None:                      # asked before `check` ran
+            stated = {"diffusivity": self._diffusivities(model, region),
+                      "inlet": self._inlet(model, region),
+                      "left": self._boundary(model, region, "left"),
+                      "right": self._boundary(model, region, "right")}
+        diffusivity = stated["diffusivity"]
+        inlet = stated["inlet"]
+        conditions = {face: stated[face] for face in ("left", "right")}
+        velocity = float(self.p("velocity", 0.0) or 0.0)
+        interior = []
+        into = {"left": [0.0] * len(species), "right": [0.0] * len(species)}
+        for index in range(cells - 1):
+            area = areas[index + 1]
+            distance = centres[index + 1] - centres[index]
+            row = [0.0] * len(species)
+            if area > 0 and distance > 0:
+                temperature = 0.5 * (temperatures[index] + temperatures[index + 1])
+                for k in range(len(species)):
+                    here = model.moles_slot(name, index, k)
+                    there = model.moles_slot(name, index + 1, k)
+                    # mol/m3 on both sides. The inventory is in moles and the
+                    # mesh is in metres, so this conversion is written out
+                    # rather than folded into a constant somewhere.
+                    left = y[here] / volumes[index]
+                    right = y[there] / volumes[index + 1]
+                    d = self._diffusivity_at(diffusivity[k], temperature)
+                    flow = d * area * (left - right) / distance
+                    if velocity:
+                        # Upwind: what crosses is what is on the side the flow
+                        # is coming from. Central differencing here would
+                        # oscillate on any front worth resolving.
+                        flow += velocity * area * (left if velocity > 0
+                                                   else right)
+                    row[k] = flow
+            interior.append(row)
+        for face, index in (("left", 0), ("right", cells - 1)):
+            area = areas[0] if face == "left" else areas[-1]
+            half = (centres[0] - faces[0]) if face == "left" \
+                else (faces[-1] - centres[-1])
+            kind, values = conditions[face]
+            for k in range(len(species)):
+                slot = model.moles_slot(name, index, k)
+                if kind == "concentration" and area > 0 and half > 0:
+                    d = self._diffusivity_at(diffusivity[k],
+                                             temperatures[index])
+                    into[face][k] += d * area * (
+                        values[k] - y[slot] / volumes[index]) / half
+                elif kind == "flux":
+                    into[face][k] += values[k] * area
+            if velocity and area > 0:
+                entering = (face == "left") == (velocity > 0)
+                for k in range(len(species)):
+                    slot = model.moles_slot(name, index, k)
+                    speed = abs(velocity) * area
+                    into[face][k] += (speed * inlet[k] if entering
+                                      else -speed * y[slot] / volumes[index])
+        return interior, into["left"], into["right"]
+
+    def derivatives(self, model, t, y, dy, u):
+        for region in self.regions(model):
+            found = self._flows(model, y, region)
+            if found is None:
+                continue
+            interior, left, right = found
+            name = region.name
+            cells = model.moles_cells(name)
+            for index, row in enumerate(interior):
+                for k, flow in enumerate(row):
+                    if flow == 0.0:
+                        continue
+                    # One face, one number, both ways. Whatever leaves the
+                    # cell on one side arrives in the cell on the other, and
+                    # the body's total cannot move because of it.
+                    dy[model.moles_slot(name, index, k)] -= flow
+                    dy[model.moles_slot(name, index + 1, k)] += flow
+            for k, flow in enumerate(left):
+                if flow:
+                    dy[model.moles_slot(name, 0, k)] += flow
+            for k, flow in enumerate(right):
+                if flow:
+                    dy[model.moles_slot(name, cells - 1, k)] += flow
+
+    def publishes(self, model, region):
+        return ("species_flux",)
+
+    def publish(self, model, t, y, u, out):
+        for region in self.regions(model):
+            found = self._flows(model, y, region)
+            if found is None:
+                continue
+            _interior, left, right = found
+            # What the body is gaining through its two surfaces, in mol/s.
+            # Everything else this domain does is internal and sums to zero,
+            # so this is the whole of the body's transport accounting.
+            out[port_name("species_flux", region.name)] = \
+                math.fsum(left) + math.fsum(right)
+
+    def assumptions(self, model):
+        said = []
+        velocity = float(self.p("velocity", 0.0) or 0.0)
+        for region in self.regions(model):
+            closed = all(self._boundary(model, region, f)[0] == "closed"
+                         for f in ("left", "right")) and not velocity
+            if closed:
+                said.append(
+                    f"Transport in {region.name} is closed at both surfaces, "
+                    f"so its total inventory changes only by reaction. That "
+                    f"is checkable and it is a choice: a body that really "
+                    f"exchanges with what is around it needs a boundary "
+                    f"condition stating so.")
+            if velocity:
+                said.append(
+                    f"Material in {region.name} is carried along its cells at "
+                    f"a stated {velocity:g} m/s. That velocity is a statement, "
+                    f"not a solved flow field - nothing here relates it to a "
+                    f"pressure drop, a stream's mass flow or the body's shape, "
+                    f"and the profile it produces is only as good as it is.")
+        return tuple(said)
+
+
+class MaterialLocal(Domain):
+    """
+    Thermal properties that follow what each cell is currently made of.
+
+    The last piece of the loop. Without it a body can react cell by cell,
+    deplete at one end and heat unevenly while conducting exactly as well as
+    it did when it was made of something else - the composition is solved for
+    and then not used for anything but the composition.
+
+    The mixture laws are the Wiener forms - `parallel` the weighted average,
+    `series` the weighted harmonic one - with **mole** fractions where Wiener
+    uses volume fractions. That substitution is exact only where the species
+    take up the same room per mole, so these are the bounds' arithmetic rather
+    than the bounds' guarantee: for a mixture whose components differ greatly
+    in molar volume, the true value can sit outside both. What survives the
+    substitution is the ordering - series never exceeds parallel - and the two
+    limits, since a pure cell gives that species' own value either way. A real
+    microstructure lies between them, and where two components differ by a
+    factor of ten so do the two answers - so a study that depends on which is
+    chosen has an answer this cannot give it.
+
+    Heat capacity needs no law: it is additive in moles, so a cell holding
+    `n_k` of each species has `sum(n_k * cp_k)` joules per kelvin in it. What
+    the block gets is the ratio of that to what the same cell started with,
+    which is exactly one for a body whose composition never changes.
+
+    So the table is read as a statement about *change*, not about absolute
+    size: the body's own material sets how many joules per kelvin a cell has,
+    and this says how that moves as the cell turns into something else. Where
+    the two disagree about the starting value, the ratio is still right and
+    the absolute number is the body's. `enthalpy_scale` carries the same ratio
+    to anything else that wants to quote the table in joules - the reaction
+    enthalpy's temperature correction is the one that needs it.
+
+    The inventory is taken to *be* the material, so every species needs a
+    value - a mixture law with a hole in it describes a different material
+    from the one being solved for. That is also why this is not a general
+    constitutive model: a trace species in a matrix that is not in the
+    inventory is outside it.
+
+    It changes conductivity and heat capacity, and nothing else. Density,
+    stiffness and expansion stay the body's own, which is why the closed-form
+    gradient-stress solver beside it is still solving a constant-property
+    problem - it is exact for one, and there is no version of it that is exact
+    for a body whose stiffness varies with depth.
+    """
+
+    ID = "material_state.local_mixture"
+    CAPABILITY, METHOD = "material_state", "local_mixture"
+    REQUIRES = ("moles", "temperature")
+    PUBLISHES = ("conductivity",)
+    CELL_MOLES = True
+
+    LAWS = ("parallel", "series")
+
+    def _law(self):
+        stated = getattr(self, "_law_name", None)
+        if stated is not None:
+            return stated
+        stated = str(self.p("mixture_law", "parallel") or "parallel")
+        if stated not in self.LAWS:
+            raise SystemError(
+                f"{self.ID}: mixture_law must be 'parallel' (a mole-fraction "
+                f"average, the Wiener upper form) or 'series' (the harmonic "
+                f"one, the lower), not {stated!r}.")
+        self._law_name = stated
+        return stated
+
+    def molar_cp(self):
+        """J/mol/K for each species, or () where none were given."""
+        return self._capacities
+
+    def enthalpy_scale(self, region, cell=0):
+        """How much of a joule per kelvin one table joule per kelvin is worth.
+
+        The table says how the heat capacity *changes* with composition; the
+        body's own material says how big it is. Everything here is a ratio for
+        that reason - a cell's capacity is its base value times how far the
+        mixture has moved - so anything else quoting the table in joules has
+        to be scaled the same way or the two are in different units.
+
+        The case that forced this is Kirchhoff's law. The enthalpy of reaction
+        at a cell's temperature is its value at the reference plus the change
+        in sensible heat between products and reactants, and that change has
+        to be measured with the heat capacity the temperature equation is
+        really using. Without this factor the correction is the table's
+        `sum(nu*cp)` while the capacity beside it is the body's, and the two
+        no longer describe one substance: an adiabatic closed body then drifts
+        in total enthalpy at a rate proportional to how far apart they are.
+        """
+        found = self._scale.get(region)
+        if not found or cell >= len(found):
+            return 1.0
+        return found[cell]
+
+    def claim_late(self, model):
+        # Nothing is claimed. This runs in the late pass because it needs the
+        # cell inventory to exist before it can say whether it has one.
+        self._capacities = ()
+        self._conductivities = ()
+        self._reference = {}
+        self._scale = {}
+        self._law_name = None
+
+    def check(self, model):
+        species = model.species
+        for region in self.regions(model):
+            where = f"{self.ID} in {region.name}"
+            if model.moles_cells(region.name) <= 1:
+                raise SystemError(
+                    f"{where}: this reads what each cell is made of, and "
+                    f"{region.name} holds one composition for the whole body. "
+                    f"Add species_field.cell_inventory there, or leave the "
+                    f"properties to the body's own material.")
+            self._law()
+            self._conductivities = _by_species(
+                self.p("conductivity_by_species", ""), species,
+                "conductivity_by_species", where, required=True)
+            self._capacities = _by_species(
+                self.p("heat_capacity_by_species", ""), species,
+                "heat_capacity_by_species", where, required=True)
+            for values, what in ((self._conductivities, "conductivity"),
+                                 (self._capacities, "heat capacity")):
+                if any(v <= 0 for v in values):
+                    raise SystemError(
+                        f"{where}: every species needs a positive {what}. A "
+                        f"zero would make a cell made only of that species "
+                        f"store or carry no heat at all.")
+            self._install(model, region)
+
+    def _install(self, model, region):
+        """Hand the heat block a way to ask what its cells are made of."""
+        owner = model._owner.get(("temperature", region.name))
+        entry = getattr(owner, "_blocks", {}).get(region.name)
+        if entry is None:
+            return
+        block = entry[0]
+        name = region.name
+        cells = model.moles_cells(name)
+        # What each cell actually started as - read off the starting state
+        # rather than worked out again from the body's mixture, because a
+        # stated `initial_profile` means those are not the same distribution.
+        # Everything below is relative to this, so a body whose composition
+        # never moves gets exactly the numbers it always did, whatever shape
+        # it began in.
+        first = model.initial_state()
+        start = [model.cell_moles(first, name, index) or []
+                 for index in range(cells)]
+        capacities = [self._capacity(row) for row in start]
+        self._reference[name] = ([self._conductivity(row) for row in start],
+                                 capacities)
+        # What one joule per kelvin of the table is worth in the body's own
+        # terms, cell by cell. One where the table describes exactly the
+        # material the block was built from, and it says so in the notes when
+        # it does not.
+        self._scale[name] = [
+            (block._cell_c[index] / capacities[index])
+            if index < len(block._cell_c) and capacities[index] > 0 else 1.0
+            for index in range(cells)]
+        block.k_scale = lambda index, _t, n=name: self._multiplier(model, n,
+                                                                   index, 0)
+        block.c_scale = lambda index, _t, n=name: self._multiplier(model, n,
+                                                                   index, 1)
+
+    def _conductivity(self, amounts):
+        total = math.fsum(amounts)
+        if total <= 0:
+            return 0.0
+        fractions = [a / total for a in amounts]
+        if self._law() == "series":
+            below = math.fsum(f / k for f, k in zip(fractions,
+                                                    self._conductivities) if k)
+            return 1.0 / below if below > 0 else 0.0
+        return math.fsum(f * k for f, k in zip(fractions,
+                                               self._conductivities))
+
+    def _capacity(self, amounts):
+        return math.fsum(a * c for a, c in zip(amounts, self._capacities))
+
+    def _multiplier(self, model, name, index, which):
+        """How much this cell's property differs from the one it started at."""
+        state = getattr(model, "last_state", None)
+        reference = self._reference.get(name)
+        if state is None or reference is None:
+            return 1.0
+        amounts = model.cell_moles(state, name, index)
+        if amounts is None:
+            return 1.0
+        amounts = [max(a, 0.0) for a in amounts]
+        now = (self._conductivity(amounts) if which == 0
+               else self._capacity(amounts))
+        was = reference[which][index]
+        if was <= 0:
+            return 1.0
+        return now / was
+
+    def publishes(self, model, region):
+        return ("conductivity",)
+
+    def publish(self, model, t, y, u, out):
+        for region in self.regions(model):
+            name = region.name
+            cells = model.moles_cells(name)
+            volumes = model.cell_volumes(name)
+            owner = model._owner.get(("temperature", name))
+            entry = getattr(owner, "_blocks", {}).get(name)
+            if cells <= 1 or not volumes or entry is None:
+                continue
+            base = float(entry[0].p("k", 0.0))
+            whole = math.fsum(volumes)
+            if base <= 0 or whole <= 0:
+                continue
+            # The body's conductivity as it now is, averaged over its own
+            # material. Published because a run where this has moved a long
+            # way is a run whose thermal answer is being set by the chemistry.
+            out[port_name("conductivity", name)] = base * math.fsum(
+                self._multiplier(model, name, i, 0) * volumes[i]
+                for i in range(cells)) / whole
+
+    def assumptions(self, model):
+        said = []
+        for region in self.regions(model):
+            said.append(
+                f"Conductivity in {region.name} follows what each cell "
+                f"currently holds, through a {self._law()} mixture law: the "
+                f"Wiener arithmetic with mole fractions standing in for "
+                f"volume fractions, which is a bound only where the species "
+                f"take up the same room per mole. It is not a microstructure "
+                f"model. Heat capacity needs no law - it is additive in moles "
+                f"- but density, stiffness and thermal expansion do not "
+                f"follow composition at all: they stay the body's own, so a "
+                f"stress solved beside this is still a constant-property "
+                f"solution.")
+        return tuple(said)
+
+
 DOMAINS = {cls.ID: cls for cls in (
-    SpeciesInventory, ChemistryKinetics, RadiolysisG, SpeciesInterface,
-    HeatLumped, DamageNRT, DefectRateTheory, PointKinetics)}
+    SpeciesInventory, ChemistryKinetics, ChemistryLocal, RadiolysisG,
+    SpeciesInterface, SpeciesCells, ChemistryCells, SpeciesCellTransport,
+    MaterialLocal, HeatLumped, DamageNRT, DefectRateTheory, PointKinetics)}
 
 
 # ===========================================================================
@@ -935,6 +2274,39 @@ class MaterialBlockDomain(BlockDomain):
         return read
 
 
+def face_movement(geometry, delta_mean, alpha, face):
+    """
+    How far one face of a freely expanding body moves, in metres.
+
+    Positive is outward - away from the centre for a curved body, along the
+    thickness for a slab. `delta_mean` is how much hotter the body is than
+    wherever it was measured, averaged over its own material.
+
+    One function, two callers, on purpose. A gap needs this to know whether it
+    has closed, and the mechanics needs it to report a displacement. Computing
+    it twice would put two numbers for one movement in front of the user, and
+    they would drift the first time either was touched.
+
+    The elastic constants are absent, and that is the result rather than an
+    approximation: for a solid cylinder in plane stress the `(1+nu)` from the
+    strain and the `(1-nu)` from the free-surface condition cancel exactly,
+    leaving `alpha * R * T_bar`. The same cancellation happens in the slab and
+    the sphere. What is approximate is applying it to a body whose gradient is
+    steep enough that `alpha` itself varies across it.
+    """
+    if not alpha or not delta_mean:
+        return 0.0
+    faces = geometry["faces"]
+    if geometry["shape"] == "planar":
+        # A slab has a thickness, not a radius. Its outer face moves away from
+        # its inner one by the thickness change; nothing here says where the
+        # slab sits, so nothing here may claim the inner face moved.
+        if face == "inner":
+            return 0.0
+        return alpha * (faces[-1] - faces[0]) * delta_mean
+    return alpha * (faces[0] if face == "inner" else faces[-1]) * delta_mean
+
+
 def _region_shape(region):
     """(shape, (inner, outer)) for a body, in metres, or planar if unclear."""
     volume = getattr(region, "volume", None)
@@ -979,10 +2351,12 @@ class HeatStack1D(MaterialBlockDomain):
     # dose_rate for the same reason `heat.lumped` declares it: deposited dose
     # is a heating power, and a heat method that reads only `heat_source` turns
     # every irradiation into a body that never warms up. Declaring it is what
-    # creates the port for it to arrive on.
-    REQUIRES = ("heat_source", "dose_rate")
+    # creates the port for it to arrive on. htc and coolant_temperature are
+    # there for the same reason, and a face that is not cooled reads them and
+    # ignores them.
+    REQUIRES = ("heat_source", "dose_rate", "htc", "coolant_temperature")
     PUBLISHES = ("temperature_max", "temperature_back", "heat_flux",
-                 "face_power")
+                 "face_power", "gap_width", "gap_conductance", "gap_closed")
     INPUTS = {"q_in": "heat_source"}
     PARAM_INPUTS = {"T_left": "left_temperature", "T_right": "right_temperature"}
     # `q_right` is the power leaving the right face, in watts. It answers for
@@ -993,6 +2367,120 @@ class HeatStack1D(MaterialBlockDomain):
     # looking entirely like a heat flux.
     OUTPUTS = {"T_max": "temperature_max", "T_last": "temperature_back",
                "q_right": ("heat_flux", "face_power")}
+
+    def _face_condition(self, face):
+        """What one end of the stack is doing: cooled, held, or nothing.
+
+        Cooled wins, and a face that is both cooled and held is refused rather
+        than resolved: those are two different boundary conditions on one
+        surface, and picking either quietly would make the answer depend on
+        which line of the settings happened to be read last.
+        """
+        stated = self._fixed_face(f"{face}_temperature")
+        if self.cooled_face() == face:
+            if stated:
+                raise SystemError(
+                    f"{self.ID}: the {face} face is both cooled by a stream "
+                    f"and held at {face}_temperature. A surface has one "
+                    f"boundary condition; clear the held temperature, or cool "
+                    f"the other face.")
+            return "convective"
+        return "fixed" if stated else "insulated"
+
+    def assumptions(self, model):
+        said = []
+        for region in self.regions(model):
+            if not self._has_live_gap(model, region.name):
+                continue
+            if self._contact_on(model, region.name):
+                # Something is solving what happens after they touch, and it
+                # states its own limits. Repeating the pre-contact caveat here
+                # would be telling the reader the opposite of what is true.
+                continue
+            said.append(
+                f"The gap against {region.name} follows free thermal "
+                f"expansion and conducts through the gas in it, with a "
+                f"roughness floor below which it stops narrowing. That floor "
+                f"prevents an unbounded conductance; it is not contact. Once "
+                f"gap_closed reads 1 there is no contact pressure, no "
+                f"solid-to-solid conduction and no change to the stress, so "
+                f"anything past first touch is outside this.")
+        return tuple(said)
+
+    def _contact_on(self, model, region_name):
+        """Whether anything is solving contact for a gap on this body."""
+        for pair in getattr(model, "contact_models", {}):
+            if region_name in pair:
+                return True
+        return False
+
+    def cooled_face(self):
+        """Which face a fluid is against: 'left', 'right' or None.
+
+        Said rather than inferred. A face could be handed a film coefficient
+        by something in the model at any point in a run, and a boundary
+        condition that appeared and disappeared with a number would make one
+        model two different problems depending on when it was asked.
+        """
+        stated = str(self.p("cooled_face", "none") or "none")
+        if stated in ("none", ""):
+            return None
+        if stated == "front":
+            return "left"
+        if stated == "back":
+            return "right"
+        raise SystemError(
+            f"{self.ID}: cooled_face must be 'none', 'front' or 'back', "
+            f"not {stated!r}")
+
+    def publishes(self, model, region):
+        """The gap ports exist only where there is a gap to report.
+
+        Declared conditionally rather than always, because a port that is
+        declared and never written comes back as NaN - a silent zero that has
+        learned to look like an error.
+        """
+        declared = tuple(self.PUBLISHES)
+        if not self._has_live_gap(model, region.name):
+            declared = tuple(q for q in declared
+                             if q not in ("gap_width", "gap_conductance",
+                                          "gap_closed"))
+        return declared
+
+    def _has_live_gap(self, model, region_name):
+        """Whether some interface on this body states a width rather than a
+        conductance. Cheap enough to ask before the run, and asked there."""
+        if not getattr(model, "conduction", True):
+            return False
+        for name_a, name_b, area, _distance in getattr(model, "interfaces", ()):
+            if area <= 0 or region_name not in (name_a, name_b):
+                continue
+            for name in (name_a, name_b):
+                owner = model._owner.get(("temperature", name))
+                if isinstance(owner, HeatStack1D) and                         float(owner.p("gap_width", 0.0) or 0.0) > 0:
+                    return True
+        return False
+
+    def publish(self, model, t, y, u, out):
+        super().publish(model, t, y, u, out)
+        for region in self.regions(model):
+            found = self.gap_at(model, y, region.name)
+            if found is None:
+                continue
+            width, conductance = found
+            out[port_name("gap_width", region.name)] = width
+            out[port_name("gap_conductance", region.name)] = conductance
+            # Whether the surfaces have met. Published rather than left to be
+            # inferred from the width, because past this point the width stops
+            # being a physical gap and becomes the roughness floor - and what
+            # happens after two surfaces touch is contact mechanics, which
+            # this does not solve.
+            floor = float(self.p("gap_min_width", 0.0) or 0.0)
+            out[port_name("gap_closed", region.name)] = (
+                1.0 if floor > 0 and width <= floor * (1.0 + 1e-9) else 0.0)
+            # Which is also exactly when a contact model, if there is one,
+            # starts reporting a pressure: the two answers are the same event
+            # rather than two thresholds that can drift apart.
 
     def convert_output(self, port, quantity, value, region):
         if quantity != "heat_flux":
@@ -1028,10 +2516,8 @@ class HeatStack1D(MaterialBlockDomain):
                   "cp": max(region.heat_capacity(temperature)
                             / max(region.mass_kg(), 1e-12), 1.0),
                   "T0": temperature,
-                  "left_bc": "fixed" if self._fixed_face("left_temperature")
-                             else "insulated",
-                  "right_bc": "fixed" if self._fixed_face("right_temperature")
-                              else "insulated",
+                  "left_bc": self._face_condition("left"),
+                  "right_bc": self._face_condition("right"),
                   "n_nodes": int(self.p("nodes", 10)),
                   "heat_remainder": str(self.p("heat_remainder", "volume"))}
         params.update(self._shape_of(region))
@@ -1079,7 +2565,7 @@ class HeatStack1D(MaterialBlockDomain):
             if len(sides) != 2:
                 continue
             (slot_a, res_a, cap_a, fixed_a), (slot_b, res_b, cap_b, fixed_b) = sides
-            gap = self._gap_resistance(model, name_a, name_b, area)
+            gap = self._gap_resistance(model, y, name_a, name_b, area)
             total = res_a + res_b + gap
             if total <= 0:
                 continue
@@ -1089,14 +2575,25 @@ class HeatStack1D(MaterialBlockDomain):
             if not fixed_b and cap_b > 0:
                 dy[slot_b] += flow / cap_b
 
-    def _gap_resistance(self, model, name_a, name_b, area):
+    def _gap_resistance(self, model, y, name_a, name_b, area):
         """K/W of an imperfect contact, from whichever side stated one.
 
         One interface has one conductance. If both bodies state one and they
         differ, that is two answers to a single physical question and there is
         no defensible way to pick - so it is refused rather than resolved by
         whichever happens to be larger.
+
+        Two ways to state it. A fixed `gap_conductance` is a number somebody
+        measured or assumed, and it does not change as the component heats. A
+        `gap_width` is the cold gap, and then the conductance is computed from
+        the gap the metal currently leaves - which is the point: a fuel pellet
+        expands into its cladding, the gap narrows, the conductance rises, the
+        pellet runs cooler, and it expands less. That loop is a real one and a
+        fixed conductance cannot represent it in either direction.
         """
+        live = self._live_gap(model, y, name_a, name_b)
+        if live is not None:
+            return 1.0 / (live[1] * area)
         stated = {}
         for name in (name_a, name_b):
             owner = model._owner.get(("temperature", name))
@@ -1116,6 +2613,111 @@ class HeatStack1D(MaterialBlockDomain):
         if not stated:
             return 0.0
         return 1.0 / (next(iter(stated.values())) * area)
+
+    def free_gap(self, model, y, name_a, name_b):
+        """(the width free expansion leaves, the roughness floor), or None.
+
+        The half of `_live_gap` that is about where the metal is rather than
+        about what crosses it. Handed out because the contact mechanics needs
+        exactly this number: how far past each other the two bodies would have
+        grown is what sets the pressure, and computing it a second time inside
+        the mechanics would be two answers to one question the first time
+        either side's reference moved.
+        """
+        found = self._live_gap(model, y, name_a, name_b, wanted="free")
+        return found
+
+    def _live_gap(self, model, y, name_a, name_b, wanted="gap"):
+        """
+        (width in metres, W/m2/K) across a gap that follows the metal, or None
+        if nobody stated a width.
+
+        The gap closes by however much the body on the inside grew outward,
+        and opens by however much the body on the outside grew away from it.
+        Both movements are read from the same `face_movement` the mechanics
+        reports a displacement with, so a narrowing gap and a growing pellet
+        cannot disagree about the same expansion.
+
+        Below `gap_min_width` the surfaces are touching and the width stops
+        meaning anything: real surfaces are rough, and what conducts then is
+        the contact between asperities rather than the gas between them. That
+        floor is the roughness, and it is stated rather than zero because a
+        zero-width gap has infinite conductance and no metal does.
+        """
+        widths, conductivities, floors = {}, {}, {}
+        for name in (name_a, name_b):
+            owner = model._owner.get(("temperature", name))
+            if not isinstance(owner, HeatStack1D):
+                continue
+            width = float(owner.p("gap_width", 0.0) or 0.0)
+            if width < 0:
+                raise SystemError(f"{name}: a gap width cannot be negative")
+            if width > 0:
+                widths[name] = width
+                conductivities[name] = float(
+                    owner.p("gap_gas_conductivity", 0.0) or 0.0)
+                floors[name] = float(owner.p("gap_min_width", 0.0) or 0.0)
+        if not widths:
+            return None
+        if len(set(widths.values())) > 1:
+            raise SystemError(
+                f"Contact {name_a} / {name_b}: " +
+                " and ".join(f"{n} says a {v:g} m gap" for n, v in widths.items())
+                + ". One interface has one gap; state it on one side, or state "
+                  "the same width on both.")
+        for name in widths:
+            if float(model._owner[("temperature", name)].p(
+                    "gap_conductance", 0.0) or 0.0) > 0:
+                raise SystemError(
+                    f"{name} states both a gap width and a gap conductance. "
+                    f"The width computes the conductance as the component "
+                    f"heats, so stating both is two answers to one question - "
+                    f"keep the width, or keep the conductance and accept that "
+                    f"it will not change.")
+        cold = next(iter(widths.values()))
+        conductivity = max(conductivities.values())
+        if conductivity <= 0 and not wanted:
+            conductivity = 1.0          # the caller wants the width, not heat
+        if conductivity <= 0 and wanted != "free":
+            raise SystemError(
+                f"Contact {name_a} / {name_b}: a gap width needs the "
+                f"conductivity of whatever is in the gap. Helium is about "
+                f"0.15 W/m/K at 500 K, air about 0.04; state "
+                f"gap_gas_conductivity.")
+        floor = max(floors.values())
+        # Which body is inside decides the sign: the inner one closes the gap
+        # by growing, the outer one opens it.
+        # (`change` is filled in below and is the same for both callers.)
+        change = 0.0
+        for name, other in ((name_a, name_b), (name_b, name_a)):
+            owner = model._owner.get(("temperature", name))
+            if not isinstance(owner, HeatStack1D):
+                continue
+            face = model.face_of(name, other)
+            if face is None:
+                continue
+            geometry = owner.stack_geometry(name)
+            if geometry is None:
+                continue
+            outermost = len(geometry["centres"]) - 1
+            side = "outer" if face == outermost else "inner"
+            moved = owner.face_movement_of(model, y, name, side)
+            # A body touching through its outer face is the inner one, and its
+            # growth eats the gap; one touching through its inner face is the
+            # outer one, and its growth makes room.
+            change += moved if side == "inner" else -moved
+        free = cold + change
+        if wanted == "free":
+            return free, floor
+        # Past first touch the width is no longer a gap and what conducts is
+        # no longer only the gas. Whether anything is solving for that is the
+        # contact model's business, so it is asked rather than assumed.
+        contact = model.contact_between(name_a, name_b)
+        if contact is not None:
+            return contact.gap(model, y, name_a, name_b, free, floor,
+                               conductivity)
+        width = max(free, floor if floor > 0 else 1e-9)
+        return width, conductivity / width
 
     def _side(self, model, y, near, far, owner, area):
         """(slot, resistance to the surface, capacity, fixed) for one side."""
@@ -1183,6 +2785,103 @@ class HeatStack1D(MaterialBlockDomain):
             return 0                 # my inner surface is their outer one
         return None
 
+    def gap_at(self, model, y, region_name):
+        """
+        (width, conductance) of the gap this body sits against, or None.
+
+        Reported rather than recomputed by whoever wants it: this is the same
+        call the conduction makes, so the gap in the answer and the gap in the
+        result are one number. Recomputing it outside would be two, and they
+        would drift the first time the floor or the reference moved.
+        """
+        if not model.conduction:
+            return None
+        for name_a, name_b, area, _distance in model.interfaces:
+            if area <= 0 or region_name not in (name_a, name_b):
+                continue
+            found = self._live_gap(model, y, name_a, name_b)
+            if found is not None:
+                return found
+        return None
+
+    def add_cell_heat(self, model, y, dy, region_name, powers):
+        """Watts released in each cell, into that cell's own temperature.
+
+        The supported way for another domain to heat one cell rather than the
+        body. It has to go through whoever owns the profile, because only that
+        domain knows where this body's temperatures sit in the state vector
+        and what each cell's heat capacity currently is - a caller working
+        that out from the block's internals is right until the next time the
+        layout changes, and then it is heating whatever now lives at those
+        offsets.
+
+        A scalar `heat_source` is the alternative and it is a different
+        statement: that is spread through the body by volume, which for a
+        reaction running a hundred times faster in the middle than at the rim
+        would put most of the heat where it was not released.
+        """
+        entry = self._blocks.get(region_name)
+        if entry is None:
+            return False
+        block, base, width = entry
+        for index in range(min(width, len(powers))):
+            power = powers[index]
+            if power == 0.0:
+                continue
+            capacity = block.capacity_of(index, y[base + index])
+            if capacity > 0:
+                dy[base + index] += power / capacity
+        return True
+
+    def cell_axis(self, region_name):
+        """Which direction this body's cells run along, from its own shape."""
+        entry = self._blocks.get(region_name)
+        return entry[0].axis() if entry else "depth"
+
+    def stack_geometry(self, region_name):
+        """Where this body's cells are, in metres, or None if it has none."""
+        entry = self._blocks.get(region_name)
+        return entry[0].cell_geometry() if entry else None
+
+    def mean_temperature(self, y, region_name):
+        """This body's temperature averaged over its own material."""
+        entry = self._blocks.get(region_name)
+        geometry = self.stack_geometry(region_name)
+        if entry is None or geometry is None:
+            return None
+        _block, base, width = entry
+        volumes = geometry["volumes"]
+        total = math.fsum(volumes)
+        if total <= 0:
+            return None
+        return math.fsum(y[base + i] * volumes[i]
+                         for i in range(width)) / total
+
+    def face_movement_of(self, model, y, region_name, face):
+        """
+        How far one of this body's faces has moved since the gap was measured.
+
+        The reference is `gap_reference_temperature` rather than the stress-free
+        temperature: a gap is a dimension somebody measured at assembly, and
+        what matters to it is how much the metal has grown since then. That is
+        a different question from how much stress the same growth causes, and
+        conflating them would make a gap depend on a mechanics setting it has
+        nothing to do with.
+        """
+        geometry = self.stack_geometry(region_name)
+        mean = self.mean_temperature(y, region_name)
+        if geometry is None or mean is None:
+            return 0.0
+        region = model.region(region_name)
+        if region is None:
+            return 0.0
+        reference = self.p("gap_reference_temperature", None)
+        reference = float(reference) if reference is not None \
+            else float(region.temperature)
+        alpha = float(self.p("expansion",
+                             material_value(region, "expansion", mean, 0.0)))
+        return face_movement(geometry, mean - reference, alpha, face)
+
     def cell_measures(self, region_name):
         """How much body each cell of this profile is, in cubic metres."""
         entry = self._blocks.get(region_name)
@@ -1210,7 +2909,10 @@ class HeatStack1D(MaterialBlockDomain):
         if params.get("geometry") in (None, "", "auto"):
             params.pop("geometry", None)
         params.pop("contact_face", None)
-        params.pop("gap_conductance", None)
+        for knob in ("gap_conductance", "gap_width", "gap_gas_conductivity",
+                     "gap_min_width", "gap_reference_temperature",
+                     "cooled_face"):
+            params.pop(knob, None)
         for knob in ("k_of_T", "cp_of_T"):
             if not str(params.get(knob, "") or "").strip():
                 params.pop(knob, None)
@@ -1280,6 +2982,16 @@ class HeatStack1D(MaterialBlockDomain):
                             ("T_right", "right_temperature")):
             if not self._fixed_face(param):
                 values[port] = region.temperature
+        # A cooled face is last, because on it the stated temperature is not a
+        # fallback: there is no number to fall back to, and a face held at one
+        # temperature while a stream at another flows over it is two boundary
+        # conditions on one surface. The film coefficient comes the same way,
+        # because a correlation that depends on the flow cannot be a setting.
+        face = self.cooled_face()
+        if face is not None:
+            values[f"T_{face}"] = model.input(u, "coolant_temperature",
+                                              region.name)
+            values[f"h_{face}"] = model.input(u, "htc", region.name)
         values["q_in"] = values.get("q_in", 0.0) + model.dose_heating(u, region)
         return values
 
@@ -1318,8 +3030,291 @@ class SpeciesProfile1D(MaterialBlockDomain):
                 "n_nodes": int(self.p("nodes", 20))}
 
 
+class ConvectionWallFilm(Domain):
+    """
+    A stream taking heat off a wall, with both sides of the interface agreeing.
+
+    The existing `correlation` method computes a film coefficient and subtracts
+    the heat it implies from the body's `heat_source`. Two things are wrong
+    with that as soon as the wall is solved as a profile. The temperature it
+    uses is the body's *reduction* - its mean - and a coolant does not touch a
+    body's mean, it touches its surface, which on a heated wall is the coldest
+    part of it. And the heat comes off by volume, so a wall cooled on one face
+    loses heat evenly through its thickness, which is the one thing convection
+    does not do.
+
+    This drives the wall's convective face instead. It computes the film
+    coefficient, works out what the stream does, and hands that face a fluid
+    temperature and a coefficient; the wall's own boundary term then takes the
+    heat off at the surface, where it belongs.
+
+    **Three temperatures, and they are not the same one.** `T_node` is the
+    outermost cell's centre, which is where the wall's state actually lives.
+    The surface is colder than that by the half-cell conduction drop. And the
+    fluid is colder again by the film drop. So the resistance between the wall
+    and the stream is the two in series,
+
+        R = 1/(h*A) + R_half
+
+    and both sides of the interface have to be using it, or agreement between
+    them is a coincidence rather than a balance.
+
+    **The balance is an identity, not a check that happens to pass.** A stream
+    that warms as it passes is at neither its inlet nor its outlet temperature,
+    so using either at the wall puts the interface power out by roughly the
+    amount the fluid rose. What is used instead is the temperature that makes
+    the two sides equal by construction:
+
+        NTU = 1 / (R*m_dot*cp)             how much wall the stream sees
+        eps = 1 - exp(-NTU)                how far it gets towards the wall
+        q   = m_dot*cp*eps*(T_node - T_in) what the stream actually picks up
+        T_f = T_node - q*R                 what the wall exchanges against
+
+    Substituting the last into `(T_node - T_f)/R` gives back `q` exactly. `T_f`
+    is the log-mean temperature difference written the other way round, and
+    the identity is why `interface_balance` is reported as a residual rather
+    than checked against a tolerance: it should be zero to rounding, and if it
+    ever is not, something has changed that should not have.
+
+    With no flow at all the stream cannot carry anything away, so it sits at
+    the wall and the interface passes no power. That is the correct limit and
+    it is worth stating, because the naive form - `h*A*(T_s - T_in)` with a
+    stationary fluid - goes on removing heat forever from a stream that is not
+    going anywhere.
+
+    Not trustworthy where: the stream boils (use `two_phase` for the crisis),
+    the flow reverses, the film coefficient depends on the wall temperature
+    strongly enough to need solving for rather than evaluating, or the channel
+    is long enough that the fluid property changes along it matter.
+    """
+
+    ID = "convection.wall_film"
+    CAPABILITY, METHOD = "convection", "wall_film"
+    PROVIDES = ("htc", "coolant_temperature")
+    REQUIRES = ("temperature", "mass_flow")
+    PUBLISHES = ("htc", "coolant_temperature", "coolant_outlet",
+                 "interface_power", "interface_balance", "wall_surface")
+    # Every one of these follows from the wall temperature and the flow, both
+    # of which arrive from outside this domain.
+    FEEDTHROUGH = ("htc", "coolant_temperature", "coolant_outlet",
+                   "interface_power", "interface_balance", "wall_surface")
+
+    def check(self, model):
+        """The wall has to have a face for this to be against, of one size."""
+        for region in self.regions(model):
+            owner = model._owner.get(("temperature", region.name))
+            face = getattr(owner, "cooled_face", lambda: None)()
+            if face is None and hasattr(owner, "stack_geometry"):
+                raise SystemError(
+                    f"{self.ID} in {region.name}: {region.name} is solved as a "
+                    f"profile, so a stream flowing over it has to be told "
+                    f"which face it flows over. Set cooled_face on that "
+                    f"body's heat method to 'front' or 'back'.")
+            stated = float(self.p("area", 0.0) or 0.0)
+            if face is None or stated <= 0:
+                continue
+            block = owner._blocks[region.name][0]
+            actual = block.surface_area(face)
+            if abs(stated - actual) > 1e-9 * max(actual, 1.0):
+                raise SystemError(
+                    f"{self.ID} in {region.name}: the stream says it wets "
+                    f"{stated:g} m2 and the face it flows over is {actual:g} "
+                    f"m2. The wall's boundary term can only exchange over the "
+                    f"whole face, so a different area would have the stream "
+                    f"gaining one power while the wall lost another - and the "
+                    f"two would not be the same number. Leave the area unset "
+                    f"to use the face, or resize the body. Partial wetting is "
+                    f"not modelled.")
+
+    # -- the wall's own surface ---------------------------------------------
+    def _surface(self, model, y, region):
+        """
+        (node temperature, wetted area, K/W from that node to the surface).
+
+        The node rather than the surface, with the resistance between them
+        alongside, because that is what the wall's own boundary term uses: an
+        outermost cell centre is not a surface, and the heat conducts across
+        the half cell before the film gets it. Both sides of an interface have
+        to be talking about the same two points, or agreement between them is
+        a coincidence rather than a balance.
+        """
+        name = region.name
+        owner = model._owner.get(("temperature", name))
+        geometry = getattr(owner, "stack_geometry", lambda _n: None)(name)
+        area = float(self.p("area", 0.0) or 0.0)
+        if geometry is not None:
+            entry = owner._blocks.get(name)
+            face = owner.cooled_face()
+            if entry is not None and face is not None:
+                block, base, width = entry
+                index = 0 if face == "left" else width - 1
+                node = y[base + index]
+                if area <= 0:
+                    area = block.surface_area(face)
+                return node, area, block.face_resistance(face, node)
+        # A lumped body has no surface distinct from itself, and saying so is
+        # better than pretending its mean is one. The half-cell comes back as
+        # None rather than zero, which is how the caller tells the two kinds
+        # of body apart.
+        if area <= 0:
+            area = outer_area(region)
+        return model.at_temperature(y, name), area, None
+
+    def _film(self, model, t, y, u, region, surface, flow):
+        """W/m2/K at the wall. A stated value wins; otherwise Dittus-Boelter.
+
+        The correlation is the textbook one for fully developed turbulent flow
+        in a smooth tube, `Nu = 0.023 Re^0.8 Pr^0.4`, which needs a hydraulic
+        diameter and the fluid's own properties. Below Re = 2300 it is not
+        turbulent and the correlation does not apply, so the laminar value
+        `Nu = 4.36` is used instead - constant heat flux, round tube - and the
+        transition between them is a step, because the real one is a range
+        this does not resolve.
+        """
+        stated = float(self.p("h", 0.0) or 0.0)
+        if stated > 0:
+            return stated
+        diameter = float(self.p("hydraulic_diameter", 0.0) or 0.0)
+        conductivity = float(self.p("fluid_conductivity", 0.0) or 0.0)
+        if diameter <= 0 or conductivity <= 0:
+            raise SystemError(
+                f"{self.ID} in {region.name}: with no stated film coefficient "
+                f"this needs a hydraulic diameter and the fluid's "
+                f"conductivity to work one out. State h, or state both.")
+        viscosity = float(self.p("viscosity", 0.0) or 0.0)
+        cp = float(self.p("cp", 4182.0) or 4182.0)
+        section = float(self.p("flow_area", 0.0) or 0.0)
+        if viscosity <= 0 or section <= 0:
+            raise SystemError(
+                f"{self.ID} in {region.name}: the correlation needs the "
+                f"fluid's viscosity and the channel's flow area to know "
+                f"whether the flow is turbulent at all.")
+        reynolds = abs(flow) * diameter / (section * viscosity)
+        prandtl = cp * viscosity / conductivity
+        if reynolds >= 2300.0:
+            nusselt = 0.023 * reynolds ** 0.8 * prandtl ** 0.4
+        else:
+            nusselt = 4.36
+        return nusselt * conductivity / diameter
+
+    def _state(self, model, t, y, u, region):
+        """Everything about this interface, computed once and used by all."""
+        node, area, half_cell = self._surface(model, y, region)
+        # A supplied flow wins, zero included: a pump that has stopped is not
+        # the same as no pump being connected, and falling back to a stated
+        # default on a live zero leaves forced cooling running through a trip.
+        if model.supplies("mass_flow", region.name):
+            flow = model.input(u, "mass_flow", region.name)
+        else:
+            flow = float(self.p("mass_flow", 0.0) or 0.0)
+        if flow < 0:
+            raise SystemError(
+                f"{self.ID} in {region.name}: the flow is {flow:g} kg/s. "
+                f"Reverse flow is outside this model - the stream is taken to "
+                f"enter at T_in and warm along the wall, which a backwards "
+                f"stream does not do. Substituting the forward value would "
+                f"hide the case rather than solve it.")
+        cp = float(self.p("cp", 4182.0) or 4182.0)
+        inlet = float(self.p("T_in", 293.15))
+        film = self._film(model, t, y, u, region, node, flow)
+        # Film and half-cell in series, which is the resistance the wall's own
+        # boundary term uses. The film alone here against the series there
+        # would leave the two sides solving different problems and calling the
+        # difference a coupling.
+        resistance = 0.0 if half_cell is None else half_cell
+        resistance += (1.0 / (film * area) if film > 0 and area > 0
+                       else float("inf"))
+        found = {"node": node, "area": area, "htc": film, "flow": flow,
+                 "cp": cp, "inlet": inlet, "resistance": resistance,
+                 "surface": node, "lumped": half_cell is None}
+        if flow <= 0 or cp <= 0 or not math.isfinite(resistance) \
+                or resistance <= 0:
+            # Nothing is flowing, so nothing is carried away. The stream sits
+            # at the wall and the interface passes no power - the right limit,
+            # and not what h*A*(T_node - T_in) would say about a fluid that is
+            # not going anywhere.
+            found.update(fluid=node, outlet=inlet, power=0.0)
+            return found
+        ntu = 1.0 / (resistance * flow * cp)
+        effectiveness = 1.0 - math.exp(-ntu)
+        power = flow * cp * effectiveness * (node - inlet)
+        found.update(
+            # The temperature that makes (T_node - T_f)/R equal the power the
+            # stream really picked up. See the class docstring.
+            fluid=node - power * resistance,
+            outlet=inlet + effectiveness * (node - inlet),
+            power=power,
+            # The wall's own surface, which is neither the node nor the fluid.
+            surface=node - power * (half_cell or 0.0))
+        return found
+
+    # -- what the rest of the model reads ------------------------------------
+    def sources(self, model, t, y, u):
+        for region in self.regions(model):
+            found = self._state(model, t, y, u, region)
+            model.contribute("htc", region.name, found["htc"])
+            model.contribute("coolant_temperature", region.name,
+                             found["fluid"])
+            if found["lumped"]:
+                # A stack takes the heat off through its own convective face,
+                # which is where convection happens. A lumped body has no
+                # face, so the only way to make it lose what the stream gains
+                # is a negative heat source - and without this it lost
+                # nothing at all while the stream went on reporting a gain.
+                model.contribute("heat_source", region.name, -found["power"])
+
+    def _wall_loss(self, model, y, region, found):
+        """What the wall really loses, asked of the wall rather than assumed.
+
+        The whole point of a balance is that it is measured on both
+        participants. Reconstructing the wall side from the stream's own
+        resistance would agree with the stream by construction and would have
+        agreed just as well while the two were exchanging over different
+        areas.
+        """
+        if found["lumped"]:
+            # It is the contributed source, which is this same number - so the
+            # honest thing is to say so rather than to dress it up as an
+            # independent measurement.
+            return found["power"]
+        owner = model._owner.get(("temperature", region.name))
+        entry = owner._blocks.get(region.name)
+        face = owner.cooled_face()
+        if entry is None or face is None:
+            return found["power"]
+        block, base, width = entry
+        index = 0 if face == "left" else width - 1
+        return -block._boundary_flux(face, y[base + index], found["fluid"],
+                                     found["htc"])
+
+    def publish(self, model, t, y, u, out):
+        for region in self.regions(model):
+            found = self._state(model, t, y, u, region)
+            name = region.name
+            out[port_name("htc", name)] = found["htc"]
+            out[port_name("coolant_temperature", name)] = found["fluid"]
+            out[port_name("coolant_outlet", name)] = found["outlet"]
+            out[port_name("interface_power", name)] = found["power"]
+            # The wetted surface, which is not the outermost cell's centre and
+            # not the fluid. Published because otherwise the nearest number to
+            # hand is `temperature_back`, and reading a cell centre as a
+            # surface is out by the half-cell drop - 13 K on this plate, and
+            # it looks exactly like an answer.
+            out[port_name("wall_surface", name)] = found["surface"]
+            # Both sides of the interface, differenced. The wall loses
+            # h*A*(T_s - T_f); the stream gains m_dot*cp*(T_out - T_in). They
+            # are the same number by construction, and this is what says so
+            # rather than leaving it to be believed.
+            wall = self._wall_loss(model, y, region, found)
+            stream = found["flow"] * found["cp"] * \
+                (found["outlet"] - found["inlet"])
+            scale = max(abs(wall), abs(stream), 1.0)
+            out[port_name("interface_balance", name)] = (wall - stream) / scale
+
+
 DOMAINS[HeatStack1D.ID] = HeatStack1D
 DOMAINS[SpeciesProfile1D.ID] = SpeciesProfile1D
+DOMAINS[ConvectionWallFilm.ID] = ConvectionWallFilm
 
 
 # ---------------------------------------------------------------------------
@@ -1590,6 +3585,10 @@ class CoupledModel(Block):
         self.interfaces = []
         # (near, far) -> which cell of `near`'s profile touches `far`.
         self.contact_faces = {}
+        # (a, b) -> whatever is solving for what happens after they touch.
+        # Empty means nothing is, and a closed gap stops at its roughness
+        # floor with no pressure behind it.
+        self.contact_models = {}
         self.reactions = []
         self.conduction = True
         # Material properties follow the temperature the model reaches. Turn
@@ -1613,6 +3612,9 @@ class CoupledModel(Block):
         self._motion_names = None
         self._motion_tags = []
         self._motion_cache = None
+        # Bodies whose inventory is held cell by cell. Filled in by
+        # `configure`; empty means every body has one composition.
+        self._cell_moles_regions = set()
         self._layout = {}          # (group, region) -> base index
         self._widths = {}          # (group, region) -> how many slots
         self._owner = {}           # (group, region) -> domain
@@ -1646,6 +3648,7 @@ class CoupledModel(Block):
 
         self._live_names = {r.name for r in self.regions}
         self.interfaces = self._contacts_at(0.0)
+        self.contact_models = {}
         # Contact geometry must describe the current RHS state even during a
         # rejected step or numerical-Jacobian probe. Cache geometry, not time:
         # a clock-based cache can leave a future contact in a retried old step.
@@ -1662,17 +3665,78 @@ class CoupledModel(Block):
                  if type(d).claim is not Domain.claim and not getattr(d, "OWNS_NO_STATE", False)}
         touched = {q for d in self.domains
                    for q in tuple(d.PROVIDES) + tuple(d.REQUIRES)}
+        # Which bodies hold their inventory cell by cell. Known before
+        # anything claims, so the body-wide inventory can leave them alone
+        # without depending on which order the domains happen to sit in.
+        self._cell_moles_regions = {
+            region.name for domain in self.domains
+            if isinstance(domain, SpeciesCells)
+            for region in domain.regions(self)}
+
         if "moles" in touched and "moles" not in owned:
             self.domains.insert(0, SpeciesInventory())
 
         # Domains that read dy go last. See Domain.LATE.
         self.domains.sort(key=lambda d: 1 if getattr(d, "LATE", False) else 0)
 
+        if "moles" in touched and self._cell_moles_regions and not any(
+                isinstance(d, SpeciesInventory) for d in self.domains):
+            # Some bodies hold an inventory per cell; the rest still hold
+            # matter and species can still reach it. This one goes on the end
+            # so it claims after everything, taking only what is left.
+            self.domains.append(SpeciesInventory())
+
         self._layout, self._owner, self._names, self._initial = {}, {}, [], []
         for domain in self.domains:
             domain.claim(self)
+        # Then whatever needed one of those meshes to exist first.
+        for domain in self.domains:
+            domain.claim_late(self)
+        # After every claim, so a domain can ask what another one owns.
+        self._check_cell_inventories()
+        for domain in self.domains:
+            domain.check(self)
         self._check_stack_contacts()
         self._prepared = True
+
+    def contact_between(self, name_a, name_b):
+        """Whatever is solving contact for this pair, in either order."""
+        models = getattr(self, "contact_models", None) or {}
+        return models.get((name_a, name_b)) or models.get((name_b, name_a))
+
+    def _check_cell_inventories(self):
+        """Refuse a domain that would read the first cell as the whole body.
+
+        Every domain written before inventories had cells reads `moles` at a
+        base index, and a spatial inventory's base index is its first cell.
+        Nothing about that fails: the run completes, the reaction consumes a
+        tenth of the material it should have, and the answer is wrong by the
+        number of cells in the mesh with no sign of it anywhere.
+
+        So the default is a refusal and a domain opts in by declaring
+        `CELL_MOLES`, which means it has been read and uses the accessors.
+        That way a domain written next year is refused rather than quietly
+        wrong, which is the direction this error should point.
+        """
+        for domain in self.domains:
+            if getattr(domain, "CELL_MOLES", False):
+                continue
+            if "moles" not in tuple(domain.PROVIDES) + tuple(domain.REQUIRES):
+                continue
+            for region in domain.regions(self):
+                cells = self.moles_cells(region.name)
+                if cells <= 1:
+                    continue
+                raise SystemError(
+                    f"{getattr(domain, 'ID', type(domain).__name__)} in "
+                    f"{region.name}: this reads one composition for the whole "
+                    f"body, and {region.name} holds its own inventory in each "
+                    f"of {cells} cells. Reading the first cell as if it were "
+                    f"the body would understate the contents by roughly that "
+                    f"factor and look entirely normal. Use "
+                    f"chemistry.cell_kinetics for reactions there and "
+                    f"species_field.transport_1d to move material between "
+                    f"cells, or take the cell inventory off {region.name}.")
 
     def _check_stack_contacts(self):
         """Every contact touching a profile must know which face it touches.
@@ -1779,6 +3843,176 @@ class CoupledModel(Block):
             return None
         return base, self._widths.get((group, region), 1)
 
+    # -- inventories ---------------------------------------------------------
+    #
+    # A body's amounts live in the "moles" group, and there are two shapes it
+    # can have: one slot per species, or one slot per species per cell. Every
+    # consumer goes through these rather than through `find` plus an index,
+    # because the two shapes are indistinguishable from a base pointer - the
+    # first cell of a spatial inventory looks exactly like a body-wide one,
+    # and reading it as the body would understate a wall's contents by the
+    # number of cells in it without anything going wrong anywhere.
+
+    def moles_cells(self, region):
+        """How many cells this body's inventory is held in.
+
+        1 for a body-wide inventory, 0 where nothing owns one.
+        """
+        found = self.span("moles", region)
+        if found is None:
+            return 0
+        return max(1, found[1] // max(1, len(self.species)))
+
+    def moles_slot(self, region, cell, index):
+        """Where one species of one cell sits, or None if nothing owns it."""
+        base = self._layout.get(("moles", region))
+        if base is None:
+            return None
+        return base + cell * max(1, len(self.species)) + index
+
+    def cell_moles(self, y, region, cell):
+        """What one cell holds, species by species, in moles."""
+        base = self.moles_slot(region, cell, 0)
+        if base is None:
+            return None
+        return list(y[base:base + max(1, len(self.species))])
+
+    def body_moles(self, y, region):
+        """What the whole body holds, species by species, in moles.
+
+        A sum over the cells where the inventory has them. The body-wide
+        amount is deliberately not a state of its own: two numbers for one
+        quantity drift apart the moment anything moves material between
+        cells, and then the profile and the total describe different bodies.
+        """
+        found = self.span("moles", region)
+        if found is None:
+            return None
+        base, width = found
+        count = max(1, len(self.species))
+        cells = max(1, width // count)
+        if cells == 1:
+            return list(y[base:base + count])
+        return [math.fsum(y[base + i * count + k] for i in range(cells))
+                for k in range(count)]
+
+    def whole_body_moles(self, region, who=""):
+        """The base index of a body-wide inventory, or a refusal.
+
+        For the domains that read one composition per body. Where the body
+        holds one per cell there is no such number to hand out, and handing
+        out the first cell instead is the failure this exists to prevent.
+        """
+        cells = self.moles_cells(region)
+        if cells > 1:
+            raise SystemError(
+                f"{who or 'this domain'} reads one composition for all of "
+                f"{region}, which holds an inventory in each of its {cells} "
+                f"cells.")
+        return self._layout.get(("moles", region))
+
+    def mesh_of(self, region):
+        """The cell mesh this body is solved on, or None if it has none.
+
+        Whoever owns the temperature owns the mesh. Chemistry and transport
+        use the same one rather than making their own, which is what keeps a
+        cell's reaction heat and a cell's temperature the same cell.
+        """
+        owner = self._owner.get(("temperature", region))
+        if owner is None:
+            return None
+        return getattr(owner, "stack_geometry", lambda _n: None)(region)
+
+    def cell_volumes(self, region):
+        """Each cell's share of the body, in m3, or None if it has no cells.
+
+        The body's stated volume divided in the mesh's proportions, rather
+        than the mesh's own absolute shells. The stack is an *equivalent*
+        geometry - its shells need not sum to the body's volume - and an
+        inventory sitting in a different amount of matter from the heat
+        balance beside it would be the worst kind of disagreement: both
+        answers self-consistent, neither about the same body.
+        """
+        geometry = self.mesh_of(region)
+        body = self.region(region)
+        if geometry is None or body is None:
+            return None
+        volumes = geometry.get("volumes") or []
+        total = math.fsum(volumes)
+        if total <= 0:
+            return None
+        whole = body.volume_m3()
+        return [whole * v / total for v in volumes]
+
+    def spread_moles(self, dy, region, index, rate, shares=None):
+        """Add a body-wide molar rate, spread over whatever cells there are.
+
+        `shares` are fractions that sum to one; by volume when nothing says
+        otherwise, which is what a uniform source does. A domain calling this
+        is making a statement about where its material goes, and it should be
+        able to say why that is the right place.
+        """
+        found = self.span("moles", region)
+        if found is None:
+            return
+        base, width = found
+        count = max(1, len(self.species))
+        cells = max(1, width // count)
+        if cells == 1:
+            dy[base + index] += rate
+            return
+        if shares is None:
+            volumes = self.cell_volumes(region)
+            total = math.fsum(volumes) if volumes else 0.0
+            if not volumes or total <= 0:
+                return
+            shares = [v / total for v in volumes]
+        for i in range(cells):
+            dy[base + i * count + index] += rate * shares[i]
+
+    def material_at(self, y, region, cell=0):
+        """What one cell of one body is made of, and how hot it is.
+
+        The reader the constitutive laws are meant to consume: a body's
+        initial mixture answers what it was made of at t=0, and after a
+        reaction has run in one end of it that is no longer a description of
+        anywhere in particular. Amounts, fractions, volume and temperature
+        come back together because a property law needs all four and reading
+        them from four places is how they end up describing four instants.
+        """
+        amounts = self.cell_moles(y, region, cell) if self.moles_cells(region) \
+            else None
+        if amounts is None:
+            amounts = self.body_moles(y, region) or []
+        volumes = self.cell_volumes(region)
+        body = self.region(region)
+        volume = (volumes[cell] if volumes and cell < len(volumes)
+                  else (body.volume_m3() if body else 0.0))
+        total = math.fsum(amounts)
+        base = self.find("temperature", region)
+        width = self._widths.get(("temperature", region), 1)
+        if base is None:
+            temperature = body.temperature if body else 0.0
+        elif width > 1:
+            temperature = y[base + min(cell, width - 1)]
+        else:
+            temperature = y[base]
+        return {"region": region, "cell": cell, "temperature": temperature,
+                "moles": list(amounts), "volume_m3": volume,
+                "volume_litres": volume * 1000.0,
+                "fractions": [a / total if total > 0 else 0.0
+                              for a in amounts],
+                "species": list(self.species)}
+
+    def material_reader(self, region):
+        """Whatever is following this body's local composition, or None."""
+        for domain in self.domains:
+            if not hasattr(domain, "molar_cp"):
+                continue
+            if any(r.name == region for r in domain.regions(self)):
+                return domain
+        return None
+
     def domain_of(self, group):
         for (owned_group, _region), domain in self._owner.items():
             if owned_group == group:
@@ -1798,6 +4032,21 @@ class CoupledModel(Block):
     def open_inputs(self):
         """Quantities no domain here provides - the model's boundary."""
         return sorted(self.required() - self.provided())
+
+    def supplies(self, quantity, region):
+        """
+        Whether anything is actually supplying this quantity for this body.
+
+        Not the same question as "is it zero". A flow of zero from a pump that
+        has stopped is a fact about the system; a flow of zero because nothing
+        is connected is the absence of one, and a domain that falls back to a
+        stated default has to be able to tell them apart. Without this, a
+        stated flow keeps cooling a wall after the pump trips.
+        """
+        if quantity in self.provided():
+            return True
+        return port_name(quantity, region) in getattr(
+            self, "connected_inputs", frozenset())
 
     def input_names(self):
         """Port names on the boundary, for whoever is wiring them up."""
@@ -2018,11 +4267,11 @@ class CoupledModel(Block):
                 slot = self.find("dpa", name)
                 if slot is not None:
                     env["dpa_" + tag] = y[slot]
-                slot = self.find("moles", name)
-                if slot is not None:
+                amounts = self.body_moles(y, name)
+                if amounts is not None:
                     for index, species in enumerate(self.species):
                         env["n_" + tag + "_" + g4motion._ident(species)] = \
-                            y[slot + index]
+                            amounts[index]
         else:
             for name, tag in self._motion_tags:
                 env["T_" + tag] = self.region(name).temperature
@@ -2200,8 +4449,13 @@ class CoupledModel(Block):
         return list(self._initial)
 
     def nonnegative_state_indices(self):
-        return [base + index for (group, _region), base in self._layout.items()
-                if group == "moles" for index in range(len(self.species))]
+        # Every slot of the group, which for a spatial inventory is every
+        # species in every cell rather than the first cell's worth.
+        return [base + index
+                for (group, region), base in self._layout.items()
+                if group == "moles"
+                for index in range(self._widths.get((group, region),
+                                                    len(self.species)))]
 
     def next_discontinuity(self, t, t_end):
         events = [domain.next_discontinuity(self, t, t_end)
@@ -2227,10 +4481,11 @@ class CoupledModel(Block):
         # Stop outward rates at an empty inventory. The integrator separately
         # rejects accepted states below the allowed absolute error tolerance.
         for region in self.regions:
-            base = self.find("moles", region.name)
-            if base is None:
+            found = self.span("moles", region.name)
+            if found is None:
                 continue
-            for k in range(len(self.species)):
+            base, width = found
+            for k in range(width):
                 if y[base + k] <= 0.0 and dy[base + k] < 0.0:
                     dy[base + k] = 0.0
         return dy
@@ -2256,8 +4511,13 @@ class CoupledModel(Block):
         self.field_out = {}
         for (group, region), base in self._layout.items():
             if group == "moles":
+                # The body's total, which is a sum over its cells where it
+                # has them - the same number `output_specs` declares a port
+                # for, whichever shape the inventory has.
+                amounts = self.body_moles(y, region)
                 for k, name in enumerate(self.species):
-                    out[port_name(f"moles.{name}", region)] = y[base + k]
+                    out[port_name(f"moles.{name}", region)] = amounts[k]
+                self._publish_cell_moles(y, region)
                 continue
             width = self._widths.get((group, region), 1)
             if group == "temperature":
@@ -2275,13 +4535,46 @@ class CoupledModel(Block):
                 # number when the reduction is the mean.
                 owner = self._owner.get((group, region))
                 measures = getattr(owner, "cell_measures", lambda _r: None)(region)
+                axis = getattr(owner, "cell_axis", lambda _r: "depth")(region)
                 self.field_out[port_name(group, region)] = _profile_field(
-                    list(y[base:base + width]), measures, region)
+                    list(y[base:base + width]), measures, region, axis)
         # Domains publish afterwards, so one that has a better answer for its
         # own group than the first slot can say so.
         for domain in self.domains:
             domain.publish(self, t, y, u, out)
         return out
+
+    def _publish_cell_moles(self, y, region):
+        """Where each species is inside the body, not only how much of it.
+
+        A spatial inventory whose only output was a total would be solving
+        for a depletion front and then reporting the one number that cannot
+        show one. Published on the same mesh, with the same axis and the same
+        cell measures as the temperature, so a plot of where the reactant went
+        and a plot of where the body is hot are the same picture.
+        """
+        cells = self.moles_cells(region)
+        if cells <= 1:
+            return
+        fields = getattr(self, "field_out", None)
+        if fields is None:
+            return
+        owner = self._owner.get(("temperature", region))
+        measures = getattr(owner, "cell_measures", lambda _r: None)(region)
+        axis = getattr(owner, "cell_axis", lambda _r: "depth")(region)
+        volumes = self.cell_volumes(region)
+        for k, name in enumerate(self.species):
+            values = [y[self.moles_slot(region, i, k)] for i in range(cells)]
+            fields[port_name(f"moles.{name}", region)] = _profile_field(
+                values, measures, region, axis)
+            if volumes:
+                # And as a concentration, in mol/m3, which is what a rate law
+                # and a diffusion coefficient are both written in terms of.
+                fields[port_name(f"concentration.{name}", region)] = \
+                    _profile_field([v / w if w > 0 else 0.0
+                                    for v, w in zip(values, volumes)],
+                                   measures, region, axis)
+        return
 
 
 def _unit(quantity):

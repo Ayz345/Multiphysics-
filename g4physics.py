@@ -81,7 +81,8 @@ def _parse_options(text, lineno):
 class Reaction:
     """One elementary step, with mass-action kinetics and an optional Arrhenius k."""
 
-    __slots__ = ("reactants", "products", "k", "a_factor", "ea", "t_exp", "text")
+    __slots__ = ("reactants", "products", "k", "a_factor", "ea", "t_exp",
+                 "dh", "text")
 
     def __init__(self, reactants, products, options, lineno, text):
         self.reactants = reactants
@@ -91,12 +92,22 @@ class Reaction:
         self.a_factor = options.get("A")
         self.ea = options.get("Ea", 0.0)          # kJ/mol
         self.t_exp = options.get("n", 0.0)
+        # Reaction enthalpy, kJ per mole of reaction as written, in the sign
+        # convention chemistry uses: negative is exothermic. Absent means the
+        # step releases nothing, which is what every reaction in this app did
+        # before there was anywhere to say otherwise - so an existing model
+        # keeps the answer it had.
+        self.dh = options.get("dH", 0.0)
         if self.k is None and self.a_factor is None:
             raise SystemError(
                 f"line {lineno}: give this reaction a rate - either 'k=...' for a "
                 "fixed constant, or 'A=... Ea=...' for an Arrhenius form.")
         if self.k is not None and self.k < 0:
             raise SystemError(f"line {lineno}: a rate constant cannot be negative")
+
+    def heat_release(self):
+        """Joules released per mole of reaction. Positive warms the body."""
+        return -self.dh * 1000.0
 
     def rate_constant(self, temperature, t_ref=298.15):
         if self.a_factor is None:
@@ -147,6 +158,11 @@ def parse_reactions(text):
             forward["k"] = options.get("kf", options.get("k"))
             reverse = dict(options)
             reverse["k"] = options.get("kr")
+            # Running the same step backwards absorbs what it released. A
+            # reversible pair that warmed the body in both directions would
+            # make heat out of an equilibrium sitting still.
+            if "dH" in options:
+                reverse["dH"] = -float(options["dH"])
             if reverse["k"] is None:
                 raise SystemError(f"line {lineno}: missing 'kr=' for the reverse "
                                   "direction")

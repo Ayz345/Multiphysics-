@@ -254,6 +254,41 @@ check("common engineering units are converted from a real quote",
           "ambient_pressure", "sitting at 155 bar", REQUEST) == 1.55e7
       and g4autofill.stated_load_value(
           "heat_load", "decay heat is 18 MW", "decay heat is 18 MW") == 18e6)
+# -- the evidence check must be harder to fool than the model ---------------
+#
+# From the LLM integration review: the two defects below both let a *wrong*
+# number through the check whose entire job is to catch wrong numbers, and a
+# safeguard that installs a wrong value is worse than no safeguard.
+check("SI prefixes are read by case, not folded together",
+      g4autofill.stated_load_value("heat_load", "5 mW", "5 mW") == 0.005
+      and g4autofill.stated_load_value("heat_load", "5 MW", "5 MW") == 5e6
+      and g4autofill.stated_load_value("current", "5 mA", "5 mA") == 0.005
+      and g4autofill.stated_load_value("current", "5 MA", "5 MA") == 5e6,
+      [g4autofill.stated_load_value("heat_load", "5 mW", "5 mW"),
+       g4autofill.stated_load_value("heat_load", "5 MW", "5 MW")])
+check("a spelling that folds onto two prefixes is refused, not guessed",
+      g4autofill.stated_load_value("heat_load", "5 mw", "5 mw") is None,
+      g4autofill.stated_load_value("heat_load", "5 mw", "5 mw"))
+check("a case-blind spelling with only one meaning is still read",
+      g4autofill.stated_load_value(
+          "ambient_pressure", "155 BAR", "held at 155 BAR") == 1.55e7)
+check("a quote may not lose the decimal point on its way to the source",
+      g4autofill.stated_load_value(
+          "ambient_pressure", "15 bar", "1.5 bar") is None,
+      g4autofill.stated_load_value("ambient_pressure", "15 bar", "1.5 bar"))
+check("nor the minus sign",
+      g4autofill.stated_load_value(
+          "ambient_pressure", "5 bar", "-5 bar") is None)
+check("while a quote that is genuinely there still counts",
+      g4autofill.stated_load_value(
+          "ambient_pressure", "1.5 bar", "held at 1.5 bar, hot") == 1.5e5
+      and g4autofill.quoted_in("about 1e14 n/cm2/s",
+                               "flux, about 1e14 n/cm2/s."))
+check("a number too large to be one is not a number",
+      g4autofill._number("1e999") is None
+      and g4autofill._number("-3.5e2") == -350.0,
+      g4autofill._number("1e999"))
+
 check("a number with an unrelated unit is not load evidence",
       g4autofill.stated_load_value(
           "neutron_flux", "over 40 years", "over 40 years") is None)
@@ -471,6 +506,61 @@ check("a body name quoted back with its gloss still finds the body",
 check("stripping a gloss does not rescue a name that is really wrong",
       g4autofill._snap("Atlantis (tube)", ["Coolant", "Wall"]) == ""
       and g4autofill._snap("Wall (tube)", ["Coolant", "Wall"]) == "Wall")
+
+
+# -- a quantity nothing in *this* model can produce --------------------------
+#
+# Applicability is per method, not per capability. `temperature_max` comes only
+# from the layered stack, which needs a body with a profile to resolve; the
+# capability it belongs to applies to everything. Checked loosely, "how hot
+# does the wall get at its hottest" resolves to no domains and one blocking
+# question - a study that cannot run, from an entirely ordinary question.
+check("a quantity an applicable method produces is available",
+      g4autofill.applicable_bodies("temperature", spec) == {"Coolant", "Wall"},
+      g4autofill.applicable_bodies("temperature", spec))
+
+# The restriction is imposed here rather than read off the catalog. Which
+# methods are fenced by an `applies_when` is a physics decision that moves -
+# `heat/stack_1d` was fenced when this was written and is not any more - and a
+# test that asserts today's fencing tests the catalog, not this code.
+_STACK = g4catalog.capability("heat").method("stack_1d")
+_WAS = _STACK.applies_when
+try:
+    _STACK.applies_when = "is_mesh"          # nothing here is a mesh
+    check("a quantity only a non-applicable method produces is unavailable",
+          g4autofill.applicable_bodies("temperature_max", spec) == set(),
+          g4autofill.applicable_bodies("temperature_max", spec))
+    check("the substitute comes from the same capability and is unambiguous",
+          g4autofill.obtainable_instead("temperature_max", ["Wall"], spec)
+          == "temperature",
+          g4autofill.obtainable_instead("temperature_max", ["Wall"], spec))
+    check("a still-reachable quantity is not substituted away",
+          g4autofill.applicable_bodies("temperature", spec) == {"Coolant", "Wall"})
+finally:
+    _STACK.applies_when = _WAS
+
+check("a quantity nothing provides at all offers no substitute",
+      g4autofill.applicable_bodies("gobbledegook", spec) is None
+      and g4autofill.obtainable_instead("gobbledegook", [], spec) == "")
+
+# Provenance is read through providers_of, which forces backend registration.
+# Read off `Capability.provides` directly it is half-assembled: temperature_max
+# and face_power looked ownerless and heat_flux named only the radiative model.
+QUANTITY_LINES = g4autofill.quantity_list().splitlines()
+check("every quantity a backend produces names its owner",
+      all(any(line.strip().startswith(name + " ")
+              or line.strip().startswith(name + " [")
+              for line in QUANTITY_LINES if "computed by" in line)
+          for name in ("temperature_max", "temperature_back", "face_power",
+                       "heat_flux")),
+      [n for n in ("temperature_max", "temperature_back", "face_power",
+                   "heat_flux")
+       if not any(l.strip().startswith(n + " ") and "computed by" in l
+                  for l in QUANTITY_LINES)])
+check("and the owner named is the one that really produces it",
+      any("heat_flux" in line and "Temperature" in line
+          for line in QUANTITY_LINES),
+      [l for l in QUANTITY_LINES if "heat_flux" in l])
 check("a limit belonging to another quantity is dropped, and the goal kept",
       all(g.against != "yield_ss316" for g in draft.goals)
       and "yield_ss316" in repairs)

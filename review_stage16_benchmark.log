@@ -1,0 +1,115 @@
+1. The stress a temperature gradient causes
+============================================================================
+   A solid cylinder, R = 5 mm, with a parabolic profile
+   400 K from centre to rim. E*alpha/(1-nu)*dT = 1371.4 MPa.
+
+      r/R             radial (MPa)             hoop (MPa)            axial (MPa)
+               model / closed form    model / closed form    model / closed form
+    0.013     -342.643 /  -342.804   -342.643 /  -342.696   -685.286 /  -685.500
+    0.237     -323.251 /  -323.518   -284.892 /  -284.839   -608.143 /  -608.357
+    0.487     -261.107 /  -261.375    -98.464 /   -98.411   -359.571 /  -359.786
+    0.737     -156.107 /  -156.375    216.536 /   216.589     60.429 /    60.214
+    0.988       -8.250 /    -8.518    660.107 /   660.161    651.857 /   651.643
+
+   worst difference over the section, as the mesh refines
+   ------------------------------------------------------------------------
+       5 cells :   1.2378% of E*alpha*dT/(1-nu)
+      10 cells :   0.3118% of E*alpha*dT/(1-nu)   (3.97x)
+      20 cells :   0.0781% of E*alpha*dT/(1-nu)   (3.99x)
+      40 cells :   0.0195% of E*alpha*dT/(1-nu)   (4.00x)
+      80 cells :   0.0049% of E*alpha*dT/(1-nu)   (4.00x)
+     second order, which says it is discretising the right integral
+
+   the three things the closed forms have to satisfy
+   ------------------------------------------------------------------------
+     radial traction at the free surface     0.1241% (half a cell in)
+     radial and hoop equal at the centre   -342.849 vs -342.849 MPa
+     a uniform 600 K, however hot        7.80e-13 MPa
+
+2. A heated plate cooled by a stream
+============================================================================
+   100 x 100 mm, 20 mm thick, k = 15 W/m/K, 4 kW generated through
+   it. Front face insulated; back face cooled by 0.02 kg/s of water
+   entering at 300 K with h = 3000 W/m2/K.
+
+                                           model   hand solve   difference
+   ------------------------------------------------------------------------
+   insulated face                        725.209      725.338      -0.1292 K
+   wetted surface                        458.543      458.672      -0.1292 K
+   fluid the wall exchanges with         325.209      325.338      -0.1292 K
+   stream outlet                         347.824      347.824      +0.0000 K
+   power into the stream                4000.000     4000.000      +0.0000 W
+
+   the interface balance, over the whole range of flow and film
+   ------------------------------------------------------------------------
+         flow        h     T hot  T surface     T out         q     residual
+        0.002     3000    1050.7      784.0     778.2    4000.0    2.274e-16
+        0.020     3000     725.2      458.5     347.8    4000.0    1.137e-16
+        0.200     3000     702.4      435.7     304.8    4000.0   -5.457e-15
+        0.020      500    1390.8     1124.1     347.8    4000.0   -4.547e-16
+        0.020    20000     616.1      349.4     347.8    4000.0    5.684e-16
+        0.000     3000   22853.6    22853.6     300.0       0.0    0.000e+00
+     the residual is zero by construction, not by tolerance - the
+     fluid temperature handed to the wall is defined as the one
+     that makes the two sides equal.
+
+   and the deformation, off the same profile
+   ------------------------------------------------------------------------
+     grown 114.42 um through its thickness
+     in-plane stress: faces +178.1 MPa, mid-plane -103.1 MPa
+     net force over the section 2.94e-15 of what it carries
+
+3. A pellet expanding into its cladding
+============================================================================
+   UO2 pellet r = 4.1 mm in 12 radial cells, clad held at 560 K,
+   80 um cold helium gap, 2 um roughness floor, alpha = 1e-5 /K.
+
+     power   T centre     growth        gap      h_gap    peak hoop
+   ------------------------------------------------------------------------
+        50      689.1      4.37um     75.63um       1983        71.5MPa
+       100      812.8      8.47um     71.53um       2097       144.7MPa
+       200     1042.6     15.86um     64.14um       2339       293.7MPa
+       300     1252.2     22.33um     57.67um       2601       444.5MPa
+       400     1444.7     28.02um     51.98um       2885       596.7MPa
+
+   what the loop is worth, against a conductance that cannot narrow
+   ------------------------------------------------------------------------
+       100 W : gap follows the metal    812.8 K, held at its cold value    828.8 K  (  -16.0 K)
+       250 W : gap follows the metal   1149.7 K, held at its cold value   1241.9 K  (  -92.2 K)
+       400 W : gap follows the metal   1444.7 K, held at its cold value   1665.2 K  ( -220.5 K)
+
+   the stress field, which is why fuel cracks radially
+   ------------------------------------------------------------------------
+     hoop:   centre   -195.7 MPa   rim   +444.5 MPa
+     radial: centre   -195.7 MPa   rim    -18.5 MPa
+     compression at the centre, tension at the rim - a radial crack
+     starts on the outside and runs in.
+
+4. Reactions where the body is hot
+============================================================================
+   A first-order step, A = 1e6 /s and Ea = 150 kJ/mol, in a cylinder with a
+   parabolic profile from a held 400 K surface. An Arrhenius rate is
+   exponential in temperature, so <k(T)> is not k(<T>).
+
+    spread (K)  exact ratio          16        32        64       128  cells
+   ------------------------------------------------------------------------
+            50        2.251       2.244     2.249     2.251     2.251
+           200       38.329      37.925    38.228    38.304    38.323
+           400      150.282     147.962   149.697   150.135   150.245
+           600      190.459     187.130   189.620   190.249   190.407
+          1000      121.905     119.697   121.349   121.766   121.870
+
+   the summed value converges on the quadrature at second order
+   ------------------------------------------------------------------------
+     spread 200 K :  16:1.0542%  32:0.2650% (4.0x)  64:0.0664% (4.0x)  128:0.0166% (4.0x)
+     spread 600 K :  16:1.7483%  32:0.4407% (4.0x)  64:0.1104% (4.0x)  128:0.0276% (4.0x)
+
+   the ratio at a 600 K spread is 190 - not a correction, a different
+   answer. And by Jensen's inequality it is never below one, so a
+   lumped model of a body with a gradient always under-reacts.
+
+PASS: the gradient stress matches the closed form and converges at
+      second order; the cooled plate matches a hand solve to better
+      than half a kelvin with an interface residual at rounding;
+      the pellet's gap, temperature and stress move together; and
+      the local reaction rate converges on its quadrature.

@@ -50,6 +50,9 @@ tests/meshfem_runs/
 # Default workdir for any engine whose connection does not name one.
 engine_runs/
 
+# Where g4field writes the Geant4 project it generates, build tree and all.
+system_field/
+
 # --- Stray OpenMC run output written to the repo root ---
 # OpenMC exports its model and results into the process CWD. The curated
 # example models under examples/engines/ are tracked; these root copies are not.

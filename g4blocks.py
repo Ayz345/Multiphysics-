@@ -1127,6 +1127,12 @@ class ThermalBar(Block):
                                         "'distribute heat' is on."),
         Port("T_left", "temperature", "K", default=293.15),
         Port("T_right", "temperature", "K", default=293.15),
+        # A film coefficient the model works out, rather than one stated once.
+        # Zero means "use the `h` parameter", so a bar with nothing connected
+        # behaves exactly as it did. A correlation that depends on the flow -
+        # and every one of them does - cannot be a constant set before the run.
+        Port("h_left", "coefficient", "W/m2/K", default=0.0),
+        Port("h_right", "coefficient", "W/m2/K", default=0.0),
     )
     OUTPUTS = (
         Port("T_first", "temperature", "K"), Port("T_mid", "temperature", "K"),
@@ -1160,6 +1166,13 @@ class ThermalBar(Block):
                    "radiation from a transparent body does. 'surface' puts it "
                    "all in the outermost cell, which is what convection to a "
                    "coolant does."),
+        Param("orientation", "Which way a slab's thickness runs", kind="text",
+              default="",
+              help="Only for a planar stack, and only where something else "
+                   "has to know: a curved body takes its direction from its "
+                   "shape. An equivalent slab has a thickness and no "
+                   "orientation, so its profiles are labelled 'depth' until "
+                   "this says 'x', 'y' or 'z'."),
         Param("geometry", "Shape", kind="choice", default="planar",
               choices=["planar", "cylindrical", "spherical"],
               help="How the cells grow with depth. A slab's cells are all the "
@@ -1192,11 +1205,30 @@ class ThermalBar(Block):
     # from one face to the other, or from the centre outward - which is not
     # the same direction as along a pin, and a profile that disagrees is
     # refused rather than reinterpreted.
+    # What a stack's cells run along when its shape does not say. A slab has a
+    # thickness and no orientation - the model knows a box is 20 mm through
+    # and not which way round it sits - so "depth" is the honest label until
+    # somebody states one. A curved body has no such ambiguity: its cells run
+    # along a radius, and calling that "depth" too threw away the one piece of
+    # spatial identity a consumer needs to check compatibility.
     AXIS = "depth"
+    SHAPE_AXIS = {"cylindrical": "r", "spherical": "radius"}
     # Set by System._wire_fields when something upstream publishes a shape for
     # one of these ports. None means nothing did, and the scalar is the whole
     # answer - which is what every model did before fields existed.
     field_in = None
+    # How much the local material multiplies the constant conductivity and the
+    # constant volumetric heat capacity, cell by cell. Set by whatever is
+    # solving for composition; None means nothing is, and every cell is the
+    # mixture the body started as.
+    #
+    # A callable rather than a list because the composition moves inside a
+    # step: a table filled once per step would be describing the state at the
+    # top of it while the temperatures beside it are the ones at this substage,
+    # and the whole reason the state vector is shared is that those two are not
+    # allowed to differ.
+    k_scale = None
+    c_scale = None
 
     def configure(self):
         n = int(self.p("n_nodes"))
@@ -1302,13 +1334,60 @@ class ThermalBar(Block):
 
     def capacity_at(self, y):
         """Each cell's thermal capacity in J/K at the temperatures it holds."""
-        if self._cp_code is None:
+        if self._cp_code is None and self.c_scale is None:
             return list(self._cell_c)
-        return [c * self._cp_at(t) for c, t in zip(self._cell_c, y)]
+        return [self.capacity_of(i, t) for i, t in enumerate(y)]
 
     def capacity_of(self, index, temperature):
-        """One cell's thermal capacity in J/K, where it is this hot."""
-        return self._cell_c[index] * self._cp_at(temperature)
+        """One cell's thermal capacity in J/K, as it currently is.
+
+        Temperature first, then composition. Both are multipliers on the
+        constant the block was built with, so a body whose composition never
+        changes gets exactly the number it always did.
+        """
+        value = self._cell_c[index] * self._cp_at(temperature)
+        if self.c_scale is not None:
+            value *= self._scaled(self.c_scale, index, temperature,
+                                  "heat capacity")
+        return value
+
+    def _scaled(self, hook, index, temperature, what):
+        """One multiplier from a composition hook, refused if it is not one."""
+        value = float(hook(index, temperature))
+        if not math.isfinite(value) or value <= 0:
+            raise SystemError(
+                f"{self.name}: the local composition put the {what} of cell "
+                f"{index + 1} at {value!r} times its base value. A material "
+                f"property has to stay finite and positive; a mixture law "
+                f"that reaches zero is describing a cell made of nothing.")
+        return value
+
+    def k_at_end(self, which, temperature):
+        """Conductivity in the cell against one outer surface, relative to
+        the constant. The same multiplier the interior faces carry, applied to
+        the one cell that half-shell actually crosses."""
+        value = self._k_at(temperature)
+        if self.k_scale is None:
+            return value
+        index = 0 if which == "left" else self._n - 1
+        return value * self._scaled(self.k_scale, index, temperature,
+                                    "conductivity")
+
+    def k_at_face(self, index, temperature):
+        """Conductivity at an interior face, relative to the constant.
+
+        `index` is the face between cell `index` and cell `index + 1`. The
+        composition multiplier is the harmonic mean of the two cells', which
+        is the series-resistance answer and the one that keeps a face between
+        an insulator and a conductor conducting like the insulator.
+        """
+        value = self._k_at(temperature)
+        if self.k_scale is None:
+            return value
+        left = self._scaled(self.k_scale, index, temperature, "conductivity")
+        right = self._scaled(self.k_scale, index + 1, temperature,
+                             "conductivity")
+        return value * 2.0 * left * right / (left + right)
 
     def surface_area(self, which):
         """The area of one end face, in m2, for whichever shape this is."""
@@ -1322,7 +1401,7 @@ class ThermalBar(Block):
             return 2.0 * math.pi * radius * self.p("length_z", 1.0)
         return 4.0 * math.pi * radius * radius
 
-    def _boundary_flux(self, which, t_node, t_env):
+    def _boundary_flux(self, which, t_node, t_env, film=0.0):
         """Heat into the end node from outside. Positive means heating."""
         bc = self.p("left_bc" if which == "left" else "right_bc")
         if bc == "insulated":
@@ -1332,8 +1411,21 @@ class ThermalBar(Block):
             # the surface it is held against.
             conductance = (self._left_cond if which == "left"
                            else self._right_cond)
-            return conductance * self._k_at(t_node) * (t_env - t_node)
-        return self.p("h") * self._surface_area(which) * (t_env - t_node)
+            return conductance * self.k_at_end(which, t_node) * (t_env - t_node)
+        # Film and half-cell in series. `t_node` is a cell *centre*, and the
+        # heat has to conduct from there to the surface before the film can
+        # take it: leaving that out treats the outermost node as if it were
+        # the surface, which puts every temperature in the body low by the
+        # half-cell drop. That is q*dx/(2*k*A), which on a coarse mesh is not
+        # small - 27 K on a ten-cell steel plate carrying 4 kW - and it looks
+        # exactly like a well-converged answer.
+        coefficient = film if film > 0 else self.p("h")
+        area = self._surface_area(which)
+        if coefficient <= 0 or area <= 0:
+            return 0.0
+        resistance = 1.0 / (coefficient * area) + self.face_resistance(which,
+                                                                      t_node)
+        return (t_env - t_node) / resistance
 
     def heating(self, u):
         """Power into each cell, in watts.
@@ -1360,10 +1452,10 @@ class ThermalBar(Block):
             # means something entirely different, and remapping it would put
             # the power at the wrong depths without a word.
             axis = getattr(field, "axis", None)
-            if axis is not None and axis != self.AXIS:
+            if axis is not None and axis != self.axis():
                 raise SystemError(
                     f"{self.name}: the heating profile runs along {axis!r} and "
-                    f"this stack solves along {self.AXIS!r}. They divide the "
+                    f"this stack solves along {self.axis()!r}. They divide the "
                     f"body in different directions, so one cannot be read as "
                     f"the other. Solve along the same direction, or hand it "
                     f"the total instead of the shape.")
@@ -1409,6 +1501,61 @@ class ThermalBar(Block):
         volume = math.fsum(self._volumes)
         return [power * v / volume for v in self._volumes]
 
+    def face_resistance(self, which, t_node):
+        """K/W from the outermost cell's centre to the surface it faces.
+
+        The exact conductance of that half shell, which the block already
+        computes for a held face. Handed out as a resistance because anything
+        exchanging with this surface needs it: a film coefficient describes
+        the fluid side only, and the two are in series.
+        """
+        conductance = (self._left_cond if which == "left"
+                       else self._right_cond) * self.k_at_end(which, t_node)
+        return 1.0 / conductance if conductance > 0 else 0.0
+
+    def axis(self):
+        """The direction this stack's cells actually run along.
+
+        A curved body answers from its shape. A slab answers `orientation` if
+        one was stated and "depth" otherwise, because an equivalent slab
+        genuinely has no orientation in the model and inventing one would let
+        an axial profile be read as a through-thickness one without a word.
+        """
+        found = self.SHAPE_AXIS.get(self._shape)
+        if found is not None:
+            return found
+        stated = str(self.p("orientation", "") or "").strip()
+        return stated or self.AXIS
+
+    def cell_geometry(self):
+        """
+        Where this bar's cells actually are, in metres.
+
+        Handed out rather than reached into, because anything that wants to
+        integrate over this body - a thermal stress, an expansion - needs the
+        real radii and the real shell volumes, not the 0-to-1 coordinate a
+        field travels in. Copies, so a consumer cannot reshape the bar it is
+        reading.
+        """
+        return {"shape": self._shape,
+                "faces": list(self._faces),
+                "centres": list(self._centres),
+                "volumes": list(self._volumes),
+                # The area of every face, the two outer surfaces included.
+                # Conduction never needed these - it uses the exact shell
+                # conductance instead - but anything moving *substance* across
+                # a face does, and a consumer deriving them from the volumes
+                # would be a second opinion about the same mesh.
+                "areas": [self._face_area(r) for r in self._faces]}
+
+    def _face_area(self, radius):
+        """The area of the surface at this depth, in m2."""
+        if self._shape == "planar":
+            return self.p("area")
+        if self._shape == "cylindrical":
+            return 2.0 * math.pi * radius * self.p("length_z", 1.0)
+        return 4.0 * math.pi * radius * radius
+
     def _edges(self):
         """This bar's cells as a field's normalised coordinate, 0 to 1."""
         span = self._faces[-1] - self._faces[0]
@@ -1419,12 +1566,14 @@ class ThermalBar(Block):
         flux_in = [0.0] * n
         for i in range(n - 1):
             # Conductivity at the face, which is where the heat crosses.
-            scale = self._k_at(0.5 * (y[i] + y[i + 1]))
+            scale = self.k_at_face(i, 0.5 * (y[i] + y[i + 1]))
             q = self._faces_cond[i] * scale * (y[i] - y[i + 1])
             flux_in[i] -= q
             flux_in[i + 1] += q
-        flux_in[0] += self._boundary_flux("left", y[0], u["T_left"])
-        flux_in[-1] += self._boundary_flux("right", y[-1], u["T_right"])
+        flux_in[0] += self._boundary_flux("left", y[0], u["T_left"],
+                                          u.get("h_left", 0.0))
+        flux_in[-1] += self._boundary_flux("right", y[-1], u["T_right"],
+                                           u.get("h_right", 0.0))
         for i, share in enumerate(self.heating(u)):
             flux_in[i] += share
         # dT/dt = q / (rho*cp(T)*V), each cell at its own temperature. This is
@@ -1441,8 +1590,10 @@ class ThermalBar(Block):
             "T_mid": y[len(y) // 2],
             "T_last": y[-1],
             "T_max": max(y),
-            "q_left": -self._boundary_flux("left", y[0], u["T_left"]),
-            "q_right": -self._boundary_flux("right", y[-1], u["T_right"]),
+            "q_left": -self._boundary_flux("left", y[0], u["T_left"],
+                                           u.get("h_left", 0.0)),
+            "q_right": -self._boundary_flux("right", y[-1], u["T_right"],
+                                            u.get("h_right", 0.0)),
         }
 
 

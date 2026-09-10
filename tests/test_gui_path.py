@@ -79,10 +79,14 @@ for cap in g4catalog.CAPABILITIES:
 check("every buildable method's settings render and coerce", not broken,
       "; ".join(broken[:3]) or "checked every one")
 # The ones with nothing to set are the ones that genuinely have nothing: a
-# lumped heat balance, a motion whose formula lives on the body, and the three
+# lumped heat balance, a motion whose formula lives on the body, and the four
 # that read the reaction set instead - which has its own editor.
+# `chemistry.local_kinetics` is there for the same reason as `kinetics`: it
+# takes the rate law from the reaction set and the temperatures from whatever
+# heat method is solving the body, and has no third thing to be told.
 check("the only methods with no settings are the ones that need none",
-      set(bare) <= {"heat.lumped", "chemistry.kinetics", "radiolysis.g_values",
+      set(bare) <= {"heat.lumped", "chemistry.kinetics",
+                    "chemistry.local_kinetics", "radiolysis.g_values",
                     "species_transport.interface", "motion.scheduled",
                     "motion.feedback"},
       ", ".join(sorted(bare)))

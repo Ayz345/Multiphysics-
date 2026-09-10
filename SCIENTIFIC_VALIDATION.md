@@ -438,6 +438,499 @@ by name, and so is one declaring a different body. A profile that declares
 neither is still accepted — saying nothing is not the same as saying something
 wrong — so this catches mismatches, not silence.
 
+## A heated, cooled component, deforming while the balance holds
+
+Stage 6 needed three things that did not exist, and each was checked against an
+answer worked out without the model. `tests/check_cooled_component.py` runs all
+three; none of them needs an external solver.
+
+### The stress a temperature gradient causes
+
+A free body whose temperature varies through it is stressed by nothing outside
+it: the hot part wants to be bigger than the cold part and they are the same
+piece of metal. `thermal_stress.gradient_1d` integrates the profile into that
+stress, in the closed forms for a slab, a cylinder and a sphere (Timoshenko and
+Goodier). A solid cylinder with a parabolic profile has an exact answer, and
+the model reproduces it:
+
+| r/R | radial (MPa) | | hoop (MPa) | | axial (MPa) | |
+|---:|---:|---:|---:|---:|---:|---:|
+| | model | exact | model | exact | model | exact |
+| 0.013 | −342.64 | −342.80 | −342.64 | −342.70 | −685.29 | −685.50 |
+| 0.487 | −261.11 | −261.38 | −98.46 | −98.41 | −359.57 | −359.79 |
+| 0.988 | −8.25 | −8.52 | +660.11 | +660.16 | +651.86 | +651.64 |
+
+For E = 200 GPa, α = 1.2e-5 /K, ν = 0.3, R = 5 mm and a 400 K centre-to-rim
+rise, so Eα∆T/(1−ν) = 1371 MPa. The worst difference over the whole section
+converges at **second order**:
+
+| cells | worst error, as a share of Eα∆T/(1−ν) | |
+|---:|---:|---|
+| 5 | 1.2378 % | |
+| 10 | 0.3118 % | 3.97× |
+| 20 | 0.0781 % | 3.99× |
+| 40 | 0.0195 % | 4.00× |
+| 80 | 0.0049 % | 4.00× |
+
+Three structural facts hold whatever the profile is: the radial traction goes
+to zero at a free surface (approached from inside, first order, because the
+outermost value is reported half a cell in); the radial and hoop stresses are
+equal at the centre, which axisymmetry requires; and a uniform temperature
+produces no stress at all — 7.8e-13 MPa at 600 K, which is rounding.
+
+### A wall and a stream that agree about the interface
+
+`convection.wall_film` drives the wall's convective face rather than removing
+heat from the body's mean by volume. A 100 × 100 mm plate 20 mm thick,
+k = 15 W/m/K, 4 kW generated through it, front face insulated, back face cooled
+by 0.02 kg/s of water at 300 K with h = 3000 W/m²/K:
+
+| | model | hand solve | difference |
+|---|---:|---:|---:|
+| insulated face | 725.209 K | 725.338 K | −0.129 K |
+| wetted surface | 458.543 K | 458.672 K | −0.129 K |
+| fluid the wall exchanges with | 325.209 K | 325.338 K | −0.129 K |
+| stream outlet | 347.824 K | 347.824 K | 0.000 K |
+| power into the stream | 4000.000 W | 4000.000 W | 0.000 W |
+
+**The interface residual is zero by construction, not by tolerance.** A stream
+that warms as it passes is at neither its inlet nor its outlet temperature, so
+using either at the wall puts the power out by roughly the fluid's rise. What
+the wall is handed instead is the temperature that makes the two sides equal
+identically — `T_f = T_node − qR`, so `(T_node − T_f)/R` is `q` again. Across
+the whole range of flow and film the residual stays at rounding:
+
+| flow (kg/s) | h (W/m²/K) | hot face (K) | surface (K) | outlet (K) | q (W) | residual |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.002 | 3000 | 1050.7 | 784.0 | 778.2 | 4000.0 | 2.3e-16 |
+| 0.02 | 3000 | 725.2 | 458.5 | 347.8 | 4000.0 | 1.1e-16 |
+| 0.2 | 3000 | 702.4 | 435.7 | 304.8 | 4000.0 | −5.5e-15 |
+| 0.02 | 500 | 1390.8 | 1124.1 | 347.8 | 4000.0 | −4.5e-16 |
+| 0.02 | 20000 | 616.1 | 349.4 | 347.8 | 4000.0 | 5.7e-16 |
+| 0 | 3000 | 22853.6 | 22853.6 | 300.0 | 0.0 | 0 |
+
+The last row is the limit worth stating: a stream that is not moving carries
+nothing away, and the plate runs away, which is correct. The naive form
+`hA(T_s − T_in)` would go on removing heat forever from a fluid that is not
+going anywhere.
+
+**Two defects this found.** The convective boundary treated the outermost cell
+*centre* as the surface, leaving out the half-cell conduction resistance that
+the held boundary beside it had always included. That is `q·∆x/(2kA)` — 13.3 K
+on this plate at twenty cells, 26.7 K at ten — and it looks exactly like a
+converged answer. And there was no way to read the wetted surface at all: the
+nearest number to hand was `temperature_back`, which is the last cell centre
+and not the surface. Both are fixed, and `wall_surface` is now its own
+quantity.
+
+The plate's peak converges at **first order**, not second: the outermost cell's
+resistance to its own surface is the linear conduction across that half cell,
+and the heat generated *inside* the half cell is not in it. 0.41 K at five
+cells, 0.035 K at eighty, against a 425 K rise.
+
+### A gap that follows the metal
+
+A UO₂ pellet, r = 4.1 mm in twelve radial cells, cladding held at 560 K, an
+80 µm cold helium gap with a 2 µm roughness floor, α = 1e-5 /K:
+
+| power (W) | centre (K) | growth (µm) | gap (µm) | h_gap (W/m²/K) | peak hoop (MPa) |
+|---:|---:|---:|---:|---:|---:|
+| 50 | 689.1 | 4.37 | 75.63 | 1983 | 71.5 |
+| 100 | 812.8 | 8.47 | 71.53 | 2097 | 144.7 |
+| 200 | 1042.6 | 15.86 | 64.14 | 2339 | 293.7 |
+| 300 | 1252.2 | 22.33 | 57.67 | 2601 | 444.5 |
+| 400 | 1444.7 | 28.02 | 51.98 | 2885 | 596.7 |
+
+The loop is worth having: against a conductance frozen at its cold value the
+pellet runs 16 K cooler at 100 W, 92 K at 250 W and **220 K** at 400 W. A fixed
+number cannot represent that in either direction.
+
+The stress field is the classic one, and it is why fuel cracks radially: at
+300 W the hoop stress is −196 MPa at the centre and +445 MPa at the rim, so a
+crack starts on the outside and runs in. The radial stress is −196 MPa at the
+centre and approaches zero at the free surface.
+
+### Reactions where the body is hot
+
+An Arrhenius rate is exponential in temperature, so a body solved as a profile
+does not react at the rate its mean temperature gives. By Jensen's inequality
+the real rate is always the larger, and how much larger is not a correction
+factor — it depends on the activation energy and on how wide the spread is.
+`chemistry.local_kinetics` evaluates the same rate law cell by cell and sums
+it. Against a brute-force quadrature of the same parabolic profile, for a step
+with A = 1e6 /s and Ea = 150 kJ/mol from a 400 K surface:
+
+| centre-to-rim spread | exact ⟨k⟩/k(⟨T⟩) | 16 cells | 32 | 64 | 128 |
+|---:|---:|---:|---:|---:|---:|
+| 50 K | 2.251 | 2.244 | 2.249 | 2.251 | 2.251 |
+| 200 K | 38.329 | 37.925 | 38.228 | 38.304 | 38.323 |
+| 400 K | 150.282 | 147.962 | 149.697 | 150.135 | 150.245 |
+| 600 K | 190.459 | 187.130 | 189.620 | 190.249 | 190.407 |
+| 1000 K | 121.905 | 119.697 | 121.349 | 121.766 | 121.870 |
+
+Converging at second order: the relative error at a 600 K spread is 1.75 % on
+16 cells and 0.028 % on 128, quartering at each halving. A factor of 190 is not
+an accuracy problem — a lumped model of that body is answering a different
+question.
+
+**Reaction enthalpy did not exist at all** before this: no reaction in the app
+released or absorbed anything. `dH=` on a step states it in the chemical sign
+convention (negative is exothermic), a reversible pair absorbs what it released
+so an equilibrium sitting still makes no heat, and the local method puts the
+heat in the cell that made it rather than spreading it through a body that is
+not uniformly reacting. That is the runaway a lumped model cannot see: the rate
+is exponential in temperature, so far more of the heat is made in the middle,
+and putting it back in the middle raises the peak more than it raises the mean.
+
+### What this does not establish
+
+The thermoelasticity is elastic, one direction through the body, and with
+constant properties across the range; past yield it keeps rising and the real
+stress does not. The gap model is a gas conduction gap with a roughness floor —
+no contact pressure, no solid-to-solid conduction once the surfaces meet, and
+no fission-gas release changing what is in the gap. The film correlation is
+Dittus–Boelter above Re 2300 with the laminar constant below it and a step
+between them, single phase, with constant fluid properties. None of these has
+been checked against an experiment or a reference code; what is checked is that
+each reproduces the closed form it claims to implement.
+
+The local chemistry integrates the rate over the temperature profile and no
+further: the **composition stays uniform through the body**, so it describes
+the regime where the reacting species mixes faster than heat spreads — a fluid
+in a vessel with a gradient across it. A species that does not mix would
+deplete where it is hot, and this would go on consuming it there. Per-cell
+inventories are not built. `rate_ratio` is published partly so a run leaning
+hard on that assumption is visible rather than implied. Material properties do
+not follow the local composition either.
+
+## What a review of stages 1 to 6 found, and what it changed
+
+A review on 9 September 2026 reproduced seven defects in the stage-6 work and
+named four capability boundaries. Every one of the seven was in code that
+looked finished, and the shape repeats: a quantity computed twice inside one
+participant and called an agreement; a default that could not tell absence
+from zero; a closed form applied outside the geometry it was derived for;
+magnitudes added where signs were needed; a diagnostic clamped to the side of
+one it was expected to be on.
+
+| | what it did | the number |
+|---|---|---|
+| a wetted area nobody owned | the stream exchanged over its own area, the wall over its face, and the residual reconstructed both from the stream | 6257 W left the wall, 3575 W reached the stream, residual reported 0 |
+| a stopped pump kept cooling | a supplied zero read as "nothing supplied" | flow 0 in, 0.02 kg/s used |
+| a lumped body cooled on paper | the film contributed `htc` that no lumped heat balance consumes | 7563 W reported carried away, dT/dt exactly 0 |
+| a tube treated as a rod | the solid-cylinder integral leaves a traction on the bore | −53.0 → −55.3 → −55.5 MPa at 20/200/2000 cells — refinement converges *to* it |
+| loads added as magnitudes | `abs(thermal) + abs(applied)` | +100 and −100 MPa both gave 224.99 MPa, field said 124.99 |
+| profiles that would not say which way they ran | every profile stamped `axis="depth"` | a pellet's radial temperature refused by a consumer correctly requiring `r` |
+| a ratio clamped at one | `max(ratio, …)` starting from 1.0 | true 0.98606, reported 1.0 |
+
+Three were fixed by **generalising**, two by **refusing**, two by correcting
+arithmetic.
+
+**The hollow-body stress solutions.** The solid-cylinder and solid-sphere
+integrals now carry the bore through, and the bore is released:
+
+| cells | cylinder bore traction | sphere bore traction |
+|---:|---:|---:|
+| 20 | −2.556 MPa | −5.540 MPa |
+| 200 | −0.276 MPa | −0.602 MPa |
+| 2000 | −0.028 MPa | −0.061 MPa |
+
+It now converges *to zero* rather than to −55 MPa. Setting the bore to zero
+gives the solid forms back exactly — radial and hoop equal at the centre — so
+this removed a restriction rather than adding one. A free-ended tube carries
+no net axial force (1.2e-15 of what it carries), and a uniform hollow body is
+unstressed to 4.6e-13 MPa.
+
+**Signed load combination.** An applied stress is now added component by
+component, with its sign, before any von Mises is taken — which needs a
+direction, so `applied_direction` says (`axial`, `hoop`, `biaxial`, `all`).
+The scalar is derived from the same field:
+
+| direction | 0 | +100 MPa | −100 MPa |
+|---|---:|---:|---:|
+| axial | 115.73 | 186.99 | 166.83 |
+| biaxial | 115.73 | 215.73 | 192.59 |
+| all (hydrostatic) | 115.73 | 115.73 | 115.73 |
+
+Tension and compression now differ, and a hydrostatic load leaves von Mises
+**exactly** unchanged — which is what the invariant means, and what a
+magnitude sum can never show. Scalar and field agree to nine places in every
+case.
+
+**The physical axis.** A cylindrical stack publishes `axis="r"` and reaches a
+consumer configured along `r`; an axial one is still refused. A planar slab
+stays honestly `"depth"` — a box's equivalent slab has no orientation in the
+model — until `orientation` states one.
+
+**The ratio, unclamped.** `A exp(-Ea/RT)` has `k'' = k·a·(a − 2T)/T⁴` with
+`a = Ea/R`, so it is convex only below `T = Ea/2R`. With Ea = 150 kJ/mol that
+boundary is 9020 K and every spread speeds the reaction up; with Ea = 1 kJ/mol
+it is 60 K, and a 400–800 K spread gives a ratio of **0.983** — a body
+reacting *slower* than its mean says. Every such case used to be reported as
+exactly 1.0.
+
+### What is refused rather than approximated
+
+A wetted area the wall's boundary cannot exchange over is refused before the
+run — partial wetting is not modelled — and reverse flow is refused rather
+than turned around. A mechanics expansion coefficient or reference temperature
+that differs from the gap's is refused: the two share `face_movement`, which
+makes the arithmetic common and does *not* make the answers agree, so a study
+setting them differently is describing one body growing two ways.
+
+### What was said rather than fixed, and has since been fixed
+
+Four capability boundaries were left standing when the seven defects were
+closed, each reaching the study's own notes rather than living only in a
+docstring. Three of them were the review's items D and E, and they are now
+built — the sections below are their evidence. What remains of the fourth is
+that `rate_ratio` still measures the temperature spread and nothing else: it
+is not a test of whether a body is well mixed, because multiplying `A` by a
+million makes the reaction a million times faster and leaves the ratio
+untouched. `composition_spread` is the number that answers that question, and
+it is made of the composition itself.
+
+## Composition that varies inside a body
+
+The review's item D. Until this, every body held one composition: a reaction
+running in the hot middle of a pellet took its reactant out of a pot the cold
+rim was also in, so the middle went on reacting long after the material where
+it was reacting had run out. `species_field.cell_inventory` holds an amount per
+species **per cell**, on the mesh `heat.stack_1d` already built;
+`chemistry.cell_kinetics` consumes what is in front of it;
+`species_field.transport_1d` moves material between cells; and
+`material_state.local_mixture` lets the properties follow what each cell now
+holds.
+
+### Diffusion, against the analytic answer
+
+A cosine is an eigenfunction of the diffusion operator on a closed slab, so its
+amplitude decays exponentially at a rate the continuum equation fixes exactly,
+and a cell-centred finite volume mesh has its own exact eigenvalue,
+`(4D/Δx²)·sin²(πΔx/2L)`. A 20 mm slab at `D = 1e-7 m²/s` should decay at
+`D(π/L)² = 2.4674011e-3 s⁻¹`:
+
+| cells | measured rate (1/s) | vs the exact discrete value | vs the continuum value |
+|---|---:|---:|---:|
+| 10 | 2.44717716e-3 | 1.2e-6 | 8.196e-3 |
+| 20 | 2.46233488e-3 | 1.2e-6 | 2.053e-3 |
+| 40 | 2.46613602e-3 | 1.2e-6 | 5.127e-4 |
+| 80 | 2.46708705e-3 | 1.2e-6 | 1.273e-4 |
+
+The scheme sits on its own discrete eigenvalue to the integrator's tolerance
+at every refinement, and converges on the continuum rate at second order —
+the last column falls by a factor of 4.00 each time the mesh doubles.
+
+### Conservation, which is an identity rather than a tolerance
+
+Each interior face is evaluated once and the same number is taken out of one
+neighbour and added to the other, so a closed body's inventory cannot move
+because of transport. Measured on a reacting, diffusing 8-cell vessel:
+
+- consumed **0.322756858985 mol**, produced **0.322756858985 mol**, difference
+  **−2.2e-16** — one extent per reaction per cell, used for both the
+  stoichiometry and the heat;
+- a species taking no part in any reaction ends the run with what it started
+  with, to twelve places;
+- a stated boundary flux of 1e-6 mol/s/m² over 0.01 m² for 500 s delivers
+  5.000000e-6 mol, in error by **1.6e-11** of itself;
+- two stated outside concentrations give the exact linear steady profile
+  (1950, 1850, … 50 mol/m³ at the cell centres of a 20-cell mesh) with a net
+  boundary flux of **4.6e-18 mol/s**: what goes in comes out.
+
+### Both ends of the mixing range
+
+The body-wide inventory was never wrong so much as always at one end of a
+range. A vessel heated to a 700 K spread, run for 300 s:
+
+| transport | ethanol left (mol) | distance from the well-mixed answer | `composition_spread` |
+|---|---:|---:|---:|
+| none | 0.264116 | 2.03e-2 | 4.42 |
+| D = 1e-8 | 0.263930 | 2.01e-2 | 4.39 |
+| D = 1e-7 | 0.262429 | 1.86e-2 | 4.10 |
+| D = 1e-6 | 0.254645 | 1.09e-2 | 2.28 |
+| D = 1e-5 | 0.245891 | 2.10e-3 | 0.41 |
+| D = 1e-4 | 0.244022 | 2.32e-4 | 0.044 |
+| well mixed (`chemistry.local_kinetics`) | 0.243789 | — | — |
+
+Monotone, in both columns, onto the answer the body-wide inventory gives. That
+is the check that matters: a model that could not reproduce the old one in the
+old one's own regime would be a different model rather than a more general one.
+At the other end, with no transport at all, a 1500 W run leaves **43 %** of the
+reactant sitting in cells too cold to use it while the well-mixed inventory
+consumes all of it.
+
+### Refined three ways, because they fail three ways
+
+The macro step is not a physics step — the integrator subdivides it
+adaptively — so changing it must not change the answer, and it does not: the
+same reacting, diffusing run at a 100 s macro step and at 10 s agree to
+**6.5e-11 mol** of 0.2546. The mesh is a physics choice and the answer does
+move with it, so what is asked there is that it settles:
+
+| cells | ethanol left (mol) | change |
+|---:|---:|---:|
+| 6 | 0.254018079 | — |
+| 12 | 0.255112140 | 1.09e-3 |
+| 24 | 0.255400470 | 2.88e-4 |
+| 48 | 0.255473499 | 7.30e-5 |
+
+Each halving of the cell size cuts the change by about four. A depletion front
+is a real feature of the solution and it needs resolving; that is a cost of
+using this, not a defect in it.
+
+### Properties that follow the mixture
+
+A slab converting a reactant into a product that conducts ten times better:
+the body's conductivity rises from **15.00 to 19.22 W/m/K**, the multipliers
+running 1.92 in the fully converted cells down to 1.00 in the untouched ones;
+the peak temperature falls from **800.0 K to 772.8 K**; and less reactant is
+consumed, because the cooler body reacts more slowly. With every species given
+the same conductivity the multipliers are exactly one and the answer is the
+old one to nine places, which is the property worth having.
+
+The two mixture laws are the Wiener forms — parallel above, series below —
+with **mole** fractions where Wiener uses volume fractions. That is the bounds'
+arithmetic and not their guarantee: it is exact only where the species take up
+the same room per mole, and the documentation says so rather than claiming a
+bracket the app cannot supply without molar volumes. What does survive is the
+ordering and the pure limits. Every species needs a value, because this treats
+what the inventory holds as what the material *is*. Density, stiffness and
+expansion do not follow composition, so the closed-form gradient-stress solver
+beside it is still solving a constant-property problem; that restriction is
+retained explicitly rather than quietly violated.
+
+### Energy, where it has nowhere to go
+
+The check the review asked for twice — "integrated reaction heat matches
+reaction extent", and "correct constant-property limits". An insulated closed
+body with an exothermic step running in it has one invariant: total enthalpy,
+sensible plus the heat of formation carried by whatever has been made. Nothing
+can enter or leave, so this is an identity rather than a tolerance.
+
+- **constant properties: 1.6e-16** of itself, over a run that converts 2.7 mol;
+- **with a heat capacity that follows the composition: 1.1e-7**, the
+  integrator's own tolerance.
+
+The second number found a real inconsistency. A molar `cp` table says how the
+heat capacity *changes* with composition; the body's own material says how big
+it is, and everything in `material_state.local_mixture` is a ratio for exactly
+that reason. Kirchhoff's law — carrying the reaction enthalpy from its
+reference temperature to the cell's — has to be measured in the same units, so
+it is scaled by the same ratio. The scale is 0.71 to 1.73 across the cells of
+the test body, and without it the adiabatic body drifts **2343 J in 370 kJ,
+0.63%**, while every species and every stoichiometric invariant still balances
+exactly. That is the kind of error that survives every conservation check made
+of *material* and is only visible in one made of *energy*.
+
+### The two diagnostics measure different things
+
+The review's own test, run as it asked: multiply the pre-exponential factor by
+a hundred and hold the temperature profile fixed (`dH = 0`, so the chemistry
+cannot move it).
+
+| | A = 1e6 | A = 1e8 |
+|---|---:|---:|
+| `rate_ratio` | 36.234576752733 | 36.234576610514 |
+| ethanol left (mol) | 0.264116 | 0.139154 |
+| `composition_spread` | 4.42 | 2.33 |
+
+`rate_ratio` does not move — eight identical figures — while the body consumes
+nearly twice as much. That is the design gap: it is made of rate constants, and
+`A` cancels out of a ratio of them.
+
+`composition_spread` does move, and the direction is worth stating because it
+is not the obvious one. It **falls**, because past a point the cold cells
+deplete too and a body that has burned out everywhere is uniform again. It
+answers "how unevenly is this body's material sitting now", which is the
+question; read as "how much worse is this getting" it would be `rate_ratio`'s
+mistake wearing different clothes. Both the number and that limit are pinned.
+
+### Temperature and composition act separately
+
+Two multipliers on one constant, and the failure worth guarding against is the
+second quietly absorbing the first. The face conductivity is checked cell by
+cell to be exactly `k_of_T(T_face)` times the harmonic mean of the two cells'
+mixture multipliers, **to twelve places**, on a body caught part way through
+its conversion so those multipliers are both away from one (1.08) and
+different from each other. At the other limit a table with equal values per
+species gives a composition multiplier of exactly one, and the whole study
+then reproduces one with no material domain at all — the temperature law
+acting alone, unchanged.
+
+### All of it at once
+
+Each piece above was checked on its own, which is how a defect is found and
+not how a model is qualified. One wall does all of it: 9 kW into a 20 mm
+plate, cooled by a 0.02 kg/s stream on its back face, with 40 % ethanol
+decomposing exothermically cell by cell, diffusing between cells, changing the
+conductivity as it goes, and stressed by the profile it is left with.
+
+| | |
+|---|---:|
+| peak temperature | 931.90 K |
+| coolant outlet | 407.72 K |
+| power across the wetted face | 9009.71 W |
+| **interface residual** | **0.000e+00 W** |
+| conductivity, from 15.00 | 34.53 W/m/K |
+| `composition_spread` | 4.59 |
+| peak von Mises | 184.66 MPa |
+| ethanol consumed / product made | 2.49197282652 / 2.49197282652 mol |
+| difference | 8.9e-16 mol |
+
+The interface is still an identity with everything else running beside it,
+the species accounting still closes to rounding, and the whole thing —
+temperature, composition in every cell, properties and stress — restarts from
+a saved record to 1e-6 of itself. That is the check the single-physics files
+cannot make: an identity does not stop being one because something else is
+running, but nothing establishes that except running them together.
+
+## Contact, past first touch
+
+The review's item E. A gap that followed free expansion stopped at a numerical
+floor, and past that there was no contact pressure, no solid-to-solid
+conduction and no change to the stress. `contact.elastic_1d` solves the
+interference fit instead: the two bodies press on each other exactly hard
+enough to fit, which for these shapes is a closed form.
+
+**The pressure.** For a solid pellet of radius `b` in a tube out to `c`,
+`δ = p·b·[((c²+b²)/(c²−b²) + ν_out)/E_out + ((b²+a²)/(b²−a²) − ν_in)/E_in]`.
+Checked against an independent evaluation of that expression, fed the same
+interference the model is working from: at 1000 W the pellet overlaps its
+cladding by **8.958 µm** and both give **27.536518 MPa**, agreeing to twelve
+figures. It is exactly zero before the surfaces meet, and comes up from zero
+continuously through first touch rather than appearing at a finite value.
+
+**The stress.** The traction is added component by component, before any von
+Mises. A solid pellet under external pressure gains a uniform `−p` in both
+radial and hoop — checked cell by cell to 1 Pa — and the cladding gains the
+Lamé field of an internal pressure, `σ_r = pb²/(c²−b²)·(1 − c²/r²)` and
+`σ_θ = pb²/(c²−b²)·(1 + c²/r²)`, also cell by cell. At the bore that is
+**188.5 MPa** of hoop tension for 27.5 MPa of contact, and it is zero at the
+cladding's free outer surface. Before the gap closes, a model with a contact
+method gives the same numbers to nine places as one without.
+
+**The conduction.** Cooper–Mikic–Yovanovich, `1.25·k·(m/σ)·(P/H)^0.95` with
+`k` the harmonic mean conductivity, added *in parallel* with the gas rather
+than replacing it — so at low pressure the gas is still most of the answer.
+A harder surface conducts less, and the pellet runs cooler than the same run
+with the floor and no contact.
+
+**Unloading.** There is no history to keep - the pressure is a function of
+how far past each other the two bodies have grown and of nothing else - so
+what is checked is that nothing has quietly acquired one. Two independently
+built models, one that has only ever been cool and one that has only ever been
+far hotter, are handed the *same* state vector and asked what the bodies are
+pressing with: the answers are equal to the last bit. End to end, taking the
+power off reopens the gap, `gap_closed` goes back to 0 and the pressure to
+exactly zero.
+
+**And the caveats change with it.** The note saying nothing happens past first
+touch is not printed when something is solving what happens past first touch;
+what is printed instead says there is no plasticity, no friction and no
+history, so a pressure past either body's yield is one this keeps computing
+and the metal does not, and unloading retraces loading exactly.
+
 ## Accuracy changes
 
 - Adaptive RK45 and ROS2 reject steps that fail their error tolerances. A minimum
@@ -539,10 +1032,29 @@ Re-run on 2026-09-07, after iterated engine coupling was added:
   restart record, and shared compositions). The 21 scenarios and their 147
   checks pass in 816 s; putting a checkpoint around every macro step moved no
   scenario's verdict.
+- After the stages 1-6 review and its seven fixes: **34 groups**, adding
+  `review_stage6` (46 checks). Every group passes.
+- After stage 6: **33 groups**, adding `thermomechanics` (45 checks on
+  gradient stress, gap feedback and the interface balance) and
+  `local_chemistry` (28 checks on the rate integral, reaction heat and where
+  it lands). The convective boundary fix it found moves every model with a
+  `convective` face, so the scenarios were re-run in full.
 - After the stages 1-5 review and its seven fixes: **31 groups**, adding
   `review_stage5` (42 checks). Every group passes, `method_contracts`
   included - the capability-advertisement failure that had been open through
   this work was one of the seven.
+- After the review's items D and E - composition inside a body, and contact
+  past first touch: **36 groups**, adding `local_composition` (62 checks on
+  the inventory's shape, local depletion, conservative transport against its
+  analytic answer, the two mixing limits, composition-dependent properties,
+  refinement in three separate directions, restart, and one wall doing all of
+  it at once) and `contact` (26 checks on the interference pressure against
+  its closed form, the traction reaching both stress fields cell by cell, the
+  conductance correlation, and what is refused). Every group passes:
+  **619 unittest checks over 36 groups**, alongside 157 checks over 26 study
+  files, 54 across 14 engine examples and 103 on the autofill guard. The 21
+  scenarios and their 147 checks pass in 454 s - none of this work moved a
+  scenario's verdict, which is what an opt-in capability should do.
 - The expensive native cases were not all re-run; their earlier results stand
   as earlier results and must not be read as fresh verification here.
 
@@ -554,6 +1066,7 @@ python tests/run_all.py
 python scenarios/run_all.py
 python tests/check_geant4_transport.py tests/transport_validation
 python tests/check_stateful_restart.py
+python tests/check_cooled_component.py
 ```
 
 The real-solver checks are separate, need the interpreter that has each solver,
@@ -737,5 +1250,50 @@ specified lumped recombination equation, not to a complete quantum device.
   establishes that it drives pycalphad correctly and does not distort the
   result; it establishes nothing about a thermodynamic database applied outside
   the system that database was assessed for.
+- A composition that varies inside a body varies along **one** direction: the
+  cells the heat method already made, in the shape that method is solving. The
+  transport is Fick's law with a stated diffusivity, which is the dilute
+  limit - a concentrated mixture where the species interact needs a mixture
+  law this does not have - and the flow term is a stated velocity rather than
+  a solved field, since a stream's mass flow rate does not determine a
+  velocity inside a body. A depletion front is only as resolved as the mesh
+  under it: the reaction extent is a midpoint value for a whole cell, and a
+  front thinner than one cell is smeared over one. Mesh refinement is
+  therefore part of using it, not an optional check.
+- Composition changes conductivity and heat capacity and nothing else. Density,
+  stiffness and expansion stay the body's own, which is why the closed-form
+  gradient stress remains a constant-property solution - it is exact for one,
+  and there is no version of it that is exact for a body whose stiffness
+  varies with depth. The mixture laws offered are the Wiener forms with mole
+  fractions in place of volume fractions - a true bracket only where the
+  species take up the same room per mole - and not a microstructure model.
+  Where two components differ by a factor of ten so do the two answers.
+- Contact is elastic and conforming. There is no plasticity, so a pressure
+  past either body's yield is one this keeps computing and the metal does not;
+  no friction, so nothing resists sliding; and no history, so unloading
+  retraces loading exactly. The conductance correlation is for conforming
+  rough surfaces, and partial or tilted contact is outside it.
+- An inventory per cell multiplies the state vector by the number of cells,
+  and the implicit integrator still assembles a **dense** Jacobian and solves
+  it densely (`g4system._jacobian`, `_integrate_ros2`). Correctness came
+  first, and what that costs was measured rather than guessed - a 300 s
+  reacting, diffusing vessel with three species:
+
+  | cells | states | seconds | vs 4 cells |
+  |---:|---:|---:|---|
+  | 4 | 16 | 1.20 | — |
+  | 8 | 32 | 2.14 | 2.0× states, 1.8× time |
+  | 16 | 64 | 5.40 | 4.0× states, 4.5× time |
+  | 24 | 96 | 10.25 | 6.0× states, 8.5× time |
+  | 32 | 128 | 17.37 | 8.0× states, 14.4× time |
+
+  Eight times the states for fourteen times the time - superlinear and not yet
+  cubic, because at these sizes the step count and the Jacobian rebuilds cost
+  more than the solves do. Memory is not the constraint: peak allocation over
+  the same runs goes 0.29, 0.25, 0.60, 1.88 MiB for 16 to 128 states, which is
+  the dense Jacobian growing as the square of a small number. Time is. That is the range these were verified in: 8 to 48
+  cells with 2 to 3 species. A study an order of magnitude larger will meet
+  the dense solve properly and needs sparse assembly first; nothing here
+  establishes a supported problem size beyond what was measured.
 - Application-specific experimental benchmarks and published reference cases
   remain necessary before using results as scientific evidence.

@@ -214,6 +214,68 @@ _q("stress_relaxation", "Pa", "region", "derived",
 _q("thermal_strain", "", "region", "derived", "Strain from expansion alone")
 _q("stress_signed", "Pa", "region", "source",
    "Stress with its sign kept - compression closes a crack, tension opens it")
+# The three principal directions of a gradient stress, reported as the worst
+# cell's magnitude in each. Separate from `stress_vm` because they are what
+# says *how* a body fails: a pellet cracks radially because its hoop stress is
+# tensile at the rim, and a von Mises number cannot tell that from an axial
+# one of the same size.
+# A gap that a component's own expansion is closing. Reported because it is
+# the thing the answer turns on: a fuel pin's centre temperature is decided
+# more by how wide its gap currently is than by anything else about it, and a
+# result that shows the temperature without the gap shows the effect without
+# the cause.
+# What a wall and the fluid against it exchange. `coolant_temperature` is the
+# temperature the wall's convective face actually sees, which is neither the
+# inlet nor the outlet: a stream that warms as it passes is somewhere between
+# the two, and using either end puts the interface power out by the amount the
+# fluid rose. `interface_power` is that exchange, published so the balance
+# between the two sides can be checked rather than assumed.
+_q("coolant_temperature", "K", "region", "derived",
+   "The fluid temperature the wall's cooled face is exchanging against")
+_q("wall_surface", "K", "region", "derived",
+   "The wetted surface itself, which is not the outermost cell's centre")
+_q("coolant_outlet", "K", "region", "derived",
+   "What the stream leaves at, having picked the heat up")
+_q("interface_power", "W", "region", "derived",
+   "Power crossing from the solid into the fluid")
+# What a reaction set does to the body it runs in, beyond changing what is in
+# it. `reaction_heat` is the power an exothermic step is putting into the body;
+# `rate_ratio` is how much faster the body really reacts than its own mean
+# temperature says it does, which is the number that decides whether solving
+# the chemistry locally was worth doing.
+_q("reaction_heat", "W", "region", "derived",
+   "Power the reactions are releasing - negative if they are absorbing it")
+_q("composition_spread", "", "region", "derived",
+   "Peak-to-trough concentration difference over the mean, worst species - 0 "
+   "where the body is uniform, and the number that says whether holding one "
+   "composition for it would have been an approximation or a mistake. A "
+   "statement about this instant rather than a trend: a body that has "
+   "depleted everywhere is uniform again, so it does not rise monotonically "
+   "as the reaction gets faster")
+_q("species_flux", "mol/s", "region", "derived",
+   "Net material crossing the body's outer surfaces, summed over species")
+_q("contact_pressure", "Pa", "interface", "derived",
+   "What two surfaces press on each other with, once they have met")
+_q("rate_ratio", "", "region", "derived",
+   "The body's real reaction rate over the rate at its mean temperature - a "
+   "temperature-spread diagnostic only, and not a test of whether the "
+   "uniform-composition assumption holds")
+_q("interface_balance", "", "region", "derived",
+   "What the two sides of that interface disagree by, relative to what "
+   "crosses it - zero by construction, and reported so that stays checkable")
+_q("gap_width", "m", "region", "derived",
+   "How wide the gap against this body currently is")
+_q("gap_conductance", "W/m2/K", "region", "derived",
+   "What that gap currently conducts")
+_q("gap_closed", "", "region", "derived",
+   "1 once the surfaces have met and the width is the roughness floor - past "
+   "which this models no contact pressure and no solid-to-solid conduction")
+_q("stress_radial", "Pa", "region", "derived",
+   "Peak stress through the thickness, zero at a free surface")
+_q("stress_hoop", "Pa", "region", "derived",
+   "Peak stress around the body - what opens a radial crack")
+_q("stress_axial", "Pa", "region", "derived",
+   "Peak stress along the body")
 _q("stress_intensity", "Pa.m0.5", "region", "derived",
    "Stress intensity range at the crack tip")
 _q("toughness", "Pa.m0.5", "region", "derived",
@@ -648,6 +710,14 @@ CAPABILITIES = [
         off_means="surfaces exchange heat only by conduction and radiation",
         keywords=["cooling", "coolant", "convection", "forced", "natural"],
         methods=[
+            Method("wall_film", "A stream against a wall's cooled face",
+                   "working", "free", backend="convection.wall_film",
+                   limits="Single phase, one direction, and the correlation "
+                          "is Dittus-Boelter above Re 2300 with the laminar "
+                          "constant below it - the transition is a step, not "
+                          "a range. Fluid properties are constants, so a "
+                          "channel long enough for them to change along it is "
+                          "outside this. Boiling is two_phase, not this."),
             Method("correlation", "Standard correlation for the flow regime",
                    "working", "free", backend="coolant", 
                    limits="Correlations hold inside their Reynolds and Prandtl "
@@ -694,6 +764,14 @@ CAPABILITIES = [
         off_means="nothing deforms, and no mechanical limit can be checked",
         keywords=["stress", "strain", "expansion", "deform", "bend"],
         methods=[
+            Method("gradient_1d", "Stress from the temperature profile itself",
+                   "working", "free", backend="thermal_stress.gradient_1d",
+                   limits="Needs the body solved as a profile by heat.stack_1d "
+                          "- a lumped body has no gradient to be stressed by. "
+                          "The gradient term only: a body also held from "
+                          "outside needs constrained_1d added, and the two "
+                          "superpose. Elastic, and one direction through the "
+                          "body."),
             Method("free_expansion", "Free thermal expansion, no restraint",
                    "screening", "free",
                    limits="Zero stress by construction - use it for movement, "
@@ -704,6 +782,30 @@ CAPABILITIES = [
             Method("fem", "Finite element stress solve",
                    "reference", "minutes", engine="fem", applies_when="is_mesh",
                    limits="Needs a mesh and an external solver."),
+        ]),
+
+    Capability(
+        "contact", "Contact between touching bodies", "mechanics",
+        "What happens after two surfaces meet?",
+        provides=["contact_pressure"], requires=["temperature"],
+        applies_when="touches_something",
+        off_means="a closing gap stops narrowing at its roughness and nothing "
+                  "presses on anything: no contact pressure, no "
+                  "solid-to-solid conduction, no change to the stress",
+        keywords=["contact", "touch", "interference", "press", "gap closure",
+                  "shrink fit", "pellet clad"],
+        methods=[
+            Method("elastic_1d", "Elastic interference fit, with its stress "
+                                 "and its conductance",
+                   "working", "free", backend="contact.elastic_1d",
+                   limits="Both bodies must be solved as profiles by "
+                          "heat.stack_1d, and one must be inside the other. "
+                          "Elastic only: a pressure past either body's yield "
+                          "is one this keeps computing and the metal does "
+                          "not. No friction, and no history - unloading "
+                          "retraces loading exactly. The conductance is the "
+                          "Cooper-Mikic-Yovanovich correlation for conforming "
+                          "rough surfaces, added in parallel with the gas."),
         ]),
 
     Capability(
@@ -827,8 +929,33 @@ CAPABILITIES = [
         methods=[
             Method("kinetics", "Mass-action kinetics on your reaction set",
                    "working", "free", backend="region_field",
-                   limits="Homogeneous - no spur chemistry, no gradients inside "
-                          "a body."),
+                   limits="One temperature and one composition per body - no "
+                          "spur chemistry, and no gradients inside a body. "
+                          "Where the heat method is solving a profile, "
+                          "local_kinetics is the same rate law evaluated cell "
+                          "by cell, and it is not the same answer."),
+            Method("local_kinetics",
+                   "The same rate law, at each cell's own temperature",
+                   "working", "free", backend="chemistry.local_kinetics",
+                   limits="Needs the body solved as a profile by heat.stack_1d. "
+                          "The composition stays uniform through the body - "
+                          "only the temperature varies - so this is the regime "
+                          "where the reacting species mixes faster than heat "
+                          "spreads. A species that does not mix would deplete "
+                          "where it is hot and this would go on consuming it "
+                          "there."),
+            Method("cell_kinetics",
+                   "The rate law on each cell's own material",
+                   "working", "free", backend="chemistry.cell_kinetics",
+                   requires=["temperature"],
+                   limits="Needs species_field.cell_inventory on the body, "
+                          "which needs heat.stack_1d. Each cell reacts with "
+                          "what it holds and stops when that runs out, so "
+                          "with no transport beside it this is the "
+                          "diffusion-limited end of the range rather than a "
+                          "general answer. The extent is a midpoint value for "
+                          "a whole cell: a front thinner than one cell is a "
+                          "front this smears over one."),
             Method("equilibrium", "Equilibrium speciation by energy minimisation",
                    "working", "seconds", engine="thermo", usage="per_step",
                    limits="Says where it ends up, never how long it takes."),
@@ -902,6 +1029,64 @@ CAPABILITIES = [
             Method("profile_1d", "Resolved one-dimensional concentration profile",
                    "reference", "seconds", backend="diffusion1d",
                    limits="One direction only."),
+        ]),
+
+    Capability(
+        "species_field", "Composition inside a body", "materials",
+        "Does it matter where inside a body each substance is?",
+        provides=["moles"], requires=["temperature"],
+        applies_when="has_matter",
+        off_means="each body holds one composition, mixed instantly "
+                  "throughout itself",
+        keywords=["depletion", "front", "profile", "local", "cell",
+                  "diffusion", "gradient", "composition"],
+        methods=[
+            Method("cell_inventory",
+                   "An inventory in every cell of the temperature mesh",
+                   "working", "free", backend="species_field.cell_inventory",
+                   limits="Needs the body solved as a profile by "
+                          "heat.stack_1d, and shares that mesh. Holds the "
+                          "amounts; reactions are chemistry.cell_kinetics and "
+                          "movement between cells is transport_1d. A "
+                          "depletion front is only as resolved as the mesh "
+                          "under it."),
+            Method("transport_1d",
+                   "Conservative diffusion and flow between those cells",
+                   "working", "free", backend="species_field.transport_1d",
+                   limits="One direction, along the same cells the heat uses. "
+                          "Fick's law with a stated diffusivity, which is the "
+                          "dilute limit - a concentrated mixture where the "
+                          "species interact needs a mixture law this does not "
+                          "have. Flow is a stated velocity, not a solved "
+                          "field: a stream's mass flow rate does not "
+                          "determine a velocity inside a body."),
+        ]),
+
+    Capability(
+        "material_state", "Properties that follow composition", "materials",
+        "Do the material's properties change as it reacts?",
+        provides=["conductivity"], requires=["moles", "temperature"],
+        applies_when="has_matter",
+        off_means="properties stay those of the mixture the body was made of, "
+                  "however much of it has since turned into something else",
+        keywords=["property", "mixture", "conductivity", "composition",
+                  "constitutive"],
+        methods=[
+            Method("local_mixture",
+                   "Conductivity and heat capacity from each cell's mixture",
+                   "working", "free", backend="material_state.local_mixture",
+                   limits="Needs species_field.cell_inventory on the body. "
+                          "The mixture laws are the Wiener forms with mole "
+                          "fractions standing in for volume fractions, which "
+                          "is a bound only where the species take up the same "
+                          "room per mole, and neither is a microstructure "
+                          "model. Every species needs a value - "
+                          "the inventory is taken to be the material, so a "
+                          "trace species in a matrix that is not in the "
+                          "inventory is outside this. Density, stiffness and "
+                          "expansion do not follow composition, so a stress "
+                          "solved beside it is still a constant-property "
+                          "solution."),
         ]),
 
     Capability(
@@ -1456,6 +1641,22 @@ def _arrhenius(prefactor, pre_default, pre_unit, q_default, pre_help="",
 METHOD_PARAMS = {
 
     # -- mechanics ---------------------------------------------------------
+    "contact.elastic_1d": [
+        _P("roughness", "Surface roughness (RMS)", 1e-6, "m", minimum=0.0,
+           help="The two surfaces combined. A machined surface is around a "
+                "micron, a ground one a tenth of that. This is also the width "
+                "the gap stops narrowing at, so it is what 'closed' means."),
+        _P("asperity_slope", "Effective asperity slope", 0.1, "", minimum=0.0,
+           help="How steep the peaks are, between about 0.05 and 0.15 for "
+                "most machined surfaces. It sets how many of them touch at a "
+                "given pressure."),
+        _P("microhardness", "Microhardness of the softer surface", 0.0, "Pa",
+           minimum=0.0,
+           help="Roughly three times the yield strength. The contact "
+                "conductance scales as (P/H)^0.95, so this is what says how "
+                "much pressure it takes to flatten the asperities."),
+    ],
+
     "thermal_stress.free_expansion": [
         _P("stress_free_temperature", "Stress-free temperature", 293.15, "K",
            "The temperature it was at when it carried no stress. A weld is "
@@ -1474,6 +1675,28 @@ METHOD_PARAMS = {
         _P("youngs_modulus", "Young's modulus", 0.0, "Pa", minimum=0.0,
            help="Overrides the material's own value. Zero uses the table."),
     ],
+    "thermal_stress.gradient_1d": [
+        _P("stress_free_temperature", "Stress-free temperature", 293.15, "K",
+           "The temperature it was at when it carried no stress."),
+        _P("applied_direction", "Which way an applied load acts", "axial",
+           kind="choice", choices=["axial", "hoop", "biaxial", "all"],
+           help="An applied stress is added to the gradient stress component "
+                "by component, with its sign, so it has to act along "
+                "something. 'axial' is a rod pulled along its length, 'hoop' "
+                "a ring under internal pressure, 'biaxial' both - a vessel "
+                "wall - and 'all' is hydrostatic, which changes no von Mises "
+                "at all because von Mises does not see it."),
+        _P("expansion", "Expansion coefficient", 0.0, "1/K", minimum=0.0,
+           help="Zero takes the material's own value at the body's mean "
+                "temperature."),
+        _P("youngs_modulus", "Young's modulus", 0.0, "Pa", minimum=0.0,
+           help="Zero takes the material's own."),
+        _P("poisson_ratio", "Poisson ratio", 0.0, "", minimum=0.0, maximum=0.95,
+           help="Zero takes the material's own, defaulting to 0.3."),
+        _P("section_area", "Section area", 0.0, "m2", minimum=0.0),
+        _P("yield_strength", "Yield strength", 0.0, "Pa", minimum=0.0,
+           help="For the reported margin. Zero uses the material's own."),
+    ],
     "thermal_stress.constrained_1d": [
         _P("stress_free_temperature", "Stress-free temperature", 293.15, "K",
            "The temperature it was at when it carried no stress."),
@@ -1489,6 +1712,29 @@ METHOD_PARAMS = {
            help="Set this and corrosion raises the stress on what is left."),
         _P("yield_strength", "Yield strength", 0.0, "Pa", minimum=0.0,
            help="For the reported margin. Zero uses the material's own."),
+    ],
+    "convection.wall_film": [
+        _P("T_in", "Inlet temperature", 293.15, "K",
+           "What the stream arrives at."),
+        _P("mass_flow", "Mass flow", 0.0, "kg/s", minimum=0.0,
+           help="Used where nothing in the model supplies one. Zero flow "
+                "carries nothing away, which is the correct limit rather than "
+                "an error."),
+        _P("cp", "Fluid specific heat", 4182.0, "J/kg/K", minimum=1e-9),
+        _P("area", "Wetted area", 0.0, "m2", minimum=0.0,
+           help="Zero takes the area of the face the stream is against, from "
+                "the geometry."),
+        _P("h", "Film coefficient", 0.0, "W/m2/K", minimum=0.0,
+           help="State this to skip the correlation. Zero works one out from "
+                "the flow, which needs the four settings below."),
+        _P("hydraulic_diameter", "Hydraulic diameter", 0.0, "m", minimum=0.0),
+        _P("flow_area", "Channel flow area", 0.0, "m2", minimum=0.0),
+        _P("fluid_conductivity", "Fluid conductivity", 0.0, "W/m/K",
+           minimum=0.0,
+           help="About 0.6 W/m/K for water at 300 K, 0.56 at 560 K, 0.03 for "
+                "air."),
+        _P("viscosity", "Dynamic viscosity", 0.0, "Pa.s", minimum=0.0,
+           help="About 8.9e-4 Pa.s for water at 300 K and 9e-5 at 560 K."),
     ],
     "creep.norton": [
         _P("A", "Norton coefficient", 1e-10, "1/s", minimum=0.0,
@@ -2031,8 +2277,43 @@ METHOD_PARAMS = {
                 "orientation in the model, so it has to be said: heat "
                 "crossing into the wrong face enters at the far side of the "
                 "body and has the whole thickness to cross."),
+        _P("orientation", "Which way a slab's thickness runs", "", kind="text",
+           help="Only for a planar body, and only where something else has to "
+                "know which direction its profile runs along: a curved body "
+                "takes that from its shape. An equivalent slab has a "
+                "thickness and no orientation in the model, so its profiles "
+                "are labelled 'depth' until this says 'x', 'y' or 'z'."),
+        _P("cooled_face", "The face a fluid flows against", "none",
+           kind="choice", choices=["none", "front", "back"],
+           help="Turns that face into a convective boundary that takes its "
+                "film coefficient and its fluid temperature from the model, "
+                "so a coolant which warms as it passes and a correlation "
+                "which depends on the flow both reach the surface they are "
+                "about. The face may not also be held at a temperature - that "
+                "is two boundary conditions on one surface."),
+        _P("gap_width", "Cold gap width", 0.0, "m", minimum=0.0,
+           help="The gap as measured at gap_reference_temperature. State this "
+                "instead of a conductance and the gap follows the metal: the "
+                "inner body's expansion closes it, the outer body's opens it, "
+                "and the conductance rises as it narrows. That loop is why a "
+                "fuel pellet runs cooler once it has grown into its cladding, "
+                "and a fixed conductance cannot represent it."),
+        _P("gap_gas_conductivity", "Conductivity of what is in the gap", 0.0,
+           "W/m/K", minimum=0.0,
+           help="Needed by gap_width. Helium is about 0.15 W/m/K at 500 K, "
+                "air about 0.04, argon about 0.02."),
+        _P("gap_min_width", "Roughness floor", 0.0, "m", minimum=0.0,
+           help="How close the surfaces get before they are touching. Below "
+                "this the gas gap stops meaning anything and what conducts is "
+                "the contact between asperities. A few micrometres for "
+                "machined metal. Zero lets the gap close to nothing, which "
+                "gives an unbounded conductance no real surface has."),
+        _P("gap_reference_temperature", "Where the gap was measured", None, "K",
+           help="The temperature the cold gap was measured at. Empty uses the "
+                "body's own starting temperature."),
         _P("gap_conductance", "Contact conductance", 0.0, "W/m2/K", minimum=0.0,
-           help="Zero is perfect contact. A real gap - a fuel-clad gap, a "
+           help="A fixed conductance, which does not change as the component "
+                "heats. Zero is perfect contact. A real gap - a fuel-clad gap, a "
                 "bolted joint - adds a temperature step across the interface "
                 "of q/h, which for a fresh fuel rod is a few hundred kelvin."),
         _P("reduction", "One temperature for this body means", "mean",
@@ -2044,6 +2325,89 @@ METHOD_PARAMS = {
                 "usually means; 'max' is the conservative choice against a "
                 "limit, and 'front' is the near face."),
     ],
+    "species_field.cell_inventory": [
+        _P("initial_profile", "Starting shape through the body", "",
+           kind="text",
+           help="Empty starts every cell at the same concentration, which is "
+                "what a body made of a mixture means. Otherwise an expression "
+                "in x, running 0 at the near face to 1 at the far one (r is "
+                "the radius in metres). It is a shape, not an amount: it is "
+                "renormalised so the body still starts with exactly what its "
+                "mixture says. Example: exp(-5 * x)"),
+    ],
+
+    "chemistry.cell_kinetics": [
+        _P("enthalpy_reference", "Reaction enthalpy stated at", 298.15, "K",
+           minimum=0.0,
+           help="The temperature your dH values are for. Where "
+                "material_state.local_mixture is supplying molar heat "
+                "capacities, the enthalpy is carried from here to each cell's "
+                "own temperature by Kirchhoff's law, so the sensible heat of "
+                "turning one substance into another is counted once."),
+    ],
+
+    "species_field.transport_1d": [
+        _P("diffusivity", "Diffusivity", 0.0, "m2/s", minimum=0.0,
+           help="One value for every species. Zero leaves the cells isolated, "
+                "which is the diffusion-limited limit and a legitimate thing "
+                "to ask for."),
+        _P("diffusivity_by_species", "Diffusivity per species", "",
+           kind="text",
+           help="Overrides the single value for the species named. Written as "
+                "'H2: 1e-9, O2: 3e-10', in m2/s."),
+        _P("diffusion_Q", "Activation energy for diffusion", 0.0, "J/mol",
+           minimum=0.0,
+           help="Zero holds the diffusivity constant. Otherwise D is "
+                "D0*exp(-Q/RT) at the face temperature, which is where the "
+                "material crosses."),
+        _P("velocity", "Flow along the cells", 0.0, "m/s",
+           help="Positive carries material from the near face towards the far "
+                "one. A statement, not a solved flow: nothing here relates it "
+                "to a pressure drop or to a stream's mass flow."),
+        _P("inlet_concentration", "What the flow brings in", "", kind="text",
+           help="Per species, in mol/L, as 'H2O: 55.5'. Only used where a "
+                "velocity is set; unnamed species arrive at zero."),
+        _P("left_boundary", "Near surface", "closed", kind="choice",
+           choices=["closed", "concentration", "flux"],
+           help="'closed' lets nothing across, which is the case whose "
+                "accounting can be checked. 'concentration' equilibrates the "
+                "surface with a stated outside concentration; 'flux' drives a "
+                "stated amount in."),
+        _P("left_concentration", "Concentration outside the near face", "",
+           kind="text", help="Per species, in mol/L, as 'H2: 0.001'."),
+        _P("left_flux", "Flux into the near face", "", kind="text",
+           help="Per species, in mol/s per m2 of that surface. Positive goes "
+                "into the body."),
+        _P("right_boundary", "Far surface", "closed", kind="choice",
+           choices=["closed", "concentration", "flux"]),
+        _P("right_concentration", "Concentration outside the far face", "",
+           kind="text", help="Per species, in mol/L."),
+        _P("right_flux", "Flux into the far face", "", kind="text",
+           help="Per species, in mol/s per m2. Positive goes into the body."),
+    ],
+
+    "material_state.local_mixture": [
+        _P("conductivity_by_species", "Conductivity of each species", "",
+           kind="text",
+           help="In W/m/K, as 'UO2: 3.2, He: 0.15'. Every species in the "
+                "study needs one: this treats what the inventory holds as "
+                "what the material is."),
+        _P("heat_capacity_by_species", "Molar heat capacity of each species",
+           "", kind="text",
+           help="In J/mol/K, as 'UO2: 63.6, He: 20.8'. Every species needs "
+                "one. Heat capacity is additive in moles, so no mixture law "
+                "is involved in this one."),
+        _P("mixture_law", "Conductivity mixture law", "parallel",
+           kind="choice", choices=["parallel", "series"],
+           help="The Wiener forms, with mole fractions where they use volume "
+                "fractions - the same arithmetic, and a true bound only where "
+                "the species take up the same room per mole. 'parallel' is "
+                "the average and 'series' the harmonic one; series never "
+                "exceeds parallel, a real microstructure is somewhere between "
+                "them, and where the components differ by a factor of ten so "
+                "do the two answers."),
+    ],
+
     "species_transport.profile_1d": [
         _P("nodes", "Nodes", 20, kind="int", minimum=3, maximum=200),
         _P("D0", "Diffusivity prefactor", 1e-7, "m2/s", minimum=0.0),

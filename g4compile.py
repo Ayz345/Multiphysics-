@@ -224,6 +224,14 @@ def _build(plan, runtime_config):
         else:
             plan.problems.append(problem)
     plan.notes.extend(spec.motion_problems())
+    # What the physics is taking for granted, in front of whoever reads the
+    # answer rather than only in the source. Asked of each domain, so a caveat
+    # appears when the study actually leans on it and not otherwise.
+    for domain in getattr(coupled, "domains", ()):
+        try:
+            plan.notes.extend(domain.assumptions(coupled))
+        except Exception:
+            continue
 
 
 def _connect_constant(plan, name, port, value):
@@ -443,12 +451,21 @@ def _live_snapshots(coupled, t, u, solver=None):
         base = coupled.find("moles", region.name)
         mass = region.mass_kg()
         if base is not None and state is not None:
+            # What the body holds, which is a sum over its cells where its
+            # inventory has them. An engine is handed a body, not a cell.
+            amounts = coupled.body_moles(state, region.name)
             components = []
             mass = 0.0
             for index, name in enumerate(coupled.species):
-                amount = float(state[base + index])
+                amount = float(amounts[index])
                 key = f"{coupled.name}:{coupled._names[base + index]}"
-                tolerance = float(tolerances.get(key, atol))
+                # The tolerance is stated per state, and a body-wide amount
+                # held cell by cell is a sum of that many states - so what it
+                # is allowed to be negative by is that many tolerances, not
+                # one. Otherwise a wall resolved finely enough is refused for
+                # rounding that every cell was individually allowed.
+                tolerance = float(tolerances.get(key, atol)) * max(
+                    1, coupled.moles_cells(region.name))
                 if not math.isfinite(amount) or amount < -tolerance:
                     raise SystemError(f"{region.name}: invalid inventory of {name}: {amount} mol")
                 if amount <= 0:

@@ -172,5 +172,44 @@ class ThermalStack(unittest.TestCase):
         self.assertTrue(result.t)
 
 
+class AdvertisedQuantities(unittest.TestCase):
+    """A capability may not advertise what none of its methods produces.
+
+    `providers_of` uses a method's registered `provides` where it has one and
+    falls back to the capability's own list otherwise. The fallback is there
+    for capabilities nothing has registered against yet. Where backends *have*
+    registered and none of them produces the quantity, the fallback hands the
+    resolver a method that cannot answer the goal - so the study resolves,
+    compiles, runs, and the quantity the user asked about is simply not among
+    the recorded signals. Nothing fails; there is just no answer.
+
+    This is invariant 5 - asked, never declared - applied to `provides`.
+    `register_backend` merges what a backend produces into the capability, and
+    a merge is a union: it can add a truth but it cannot retract a stale claim.
+    """
+
+    def test_no_capability_advertises_what_nothing_produces(self):
+        catalog._ensure_registered()
+        stale = {}
+        for cap in catalog.CAPABILITIES:
+            if not any(method.provides for method in cap.methods):
+                continue          # nothing registered; the loose list is all there is
+            produced = set()
+            for method in cap.methods:
+                produced.update(method.provides)
+            missing = sorted(set(cap.provides) - produced)
+            if missing:
+                stale[cap.id] = (missing, sorted(produced))
+        self.assertEqual(
+            stale, {},
+            "these capabilities advertise a quantity no method of theirs "
+            "produces, so a goal asking for it resolves to a method that "
+            "cannot answer it: "
+            + "; ".join(
+                "%s advertises %s but its methods produce %s"
+                % (cap_id, ", ".join(missing), ", ".join(produced))
+                for cap_id, (missing, produced) in sorted(stale.items())))
+
+
 if __name__ == '__main__':
     unittest.main()

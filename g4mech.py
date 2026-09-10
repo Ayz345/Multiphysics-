@@ -40,8 +40,8 @@ Where this stops being trustworthy is written on each class.
 
 import math
 
-from g4domain import (Domain, GAS_CONSTANT, characteristic_length,
-                      material_value, outer_area, port_name)
+from g4domain import (Domain, GAS_CONSTANT, SystemError, characteristic_length,
+                      face_movement, material_value, outer_area, port_name)
 
 
 def _stress_state(model, y, region, u):
@@ -206,6 +206,854 @@ class ThermalStressConstrained(ThermalStressFree):
                 stress = out.get(port_name("stress_vm", region.name), 0.0)
                 out[port_name("yield_margin", region.name)] = \
                     yield_strength / max(abs(stress), 1.0)
+
+
+class ThermalStressGradient(ThermalStressFree):
+    """
+    The stress a body's own temperature gradient puts it under.
+
+    This is the limit written on `constrained_1d` - "a gradient inside the body
+    is the load, and a lumped body has no thickness to have a gradient across"
+    - answered rather than restated. It needs the body solved as a profile by
+    `heat.stack_1d`, and it reads that profile and integrates it.
+
+    Nothing restrains the body from outside. The stress is there because the
+    hot part of it wants to be bigger than the cold part and they are the same
+    piece of metal, so it is self-equilibrating: compressive where the body is
+    hotter than its own mean, tensile where it is cooler, zero at a free
+    surface in the direction normal to it, and zero everywhere if the
+    temperature is uniform however hot that uniform temperature is. That is
+    the stress that cracks a pellet and a quenched vessel, and a lumped model
+    cannot see it at all.
+
+    The closed forms are exact for a free body whose temperature varies only
+    through the thickness (Timoshenko and Goodier, *Theory of Elasticity*).
+    With `C = E*alpha/(1 - nu)`, `T_bar` the volume-weighted mean over the whole
+    body, and `T_in(r)` the volume-weighted mean of everything inside radius r:
+
+      slab, free faces     sigma_in_plane = C * (T_bar + slope*z - T(z))
+                           sigma_through  = 0
+      cylinder, bore a     sigma_r     = C/2 * s * (T_bar - T_in(r))
+                           sigma_theta = C   * ((r^2+a^2)/(2r^2) * T_bar
+                                                + s/2 * T_in(r) - T(r))
+                           sigma_z     = C   * (T_bar - T(r))
+      sphere, bore a       sigma_r     = 2C/3 * s * (T_bar - T_in(r))
+                           sigma_theta = C    * ((2r^3+a^3)/(3r^3) * T_bar
+                                                 + s/3 * T_in(r) - T(r))
+
+    where `s` is `(r^2 - a^2)/r^2` for the cylinder and `(r^3 - a^3)/r^3` for
+    the sphere. A solid body has `a = 0`, `s = 1`, and these are the familiar
+    rod and ball forms; a tube or a shell needs the bore terms, and without
+    them the bore is left carrying a radial traction that refinement does not
+    remove.
+
+    Three checks worth keeping in mind, because they are what these are tested
+    against. At either free surface `s` or `(T_bar - T_in)` vanishes, so the
+    radial stress is exactly zero - a free surface carries no traction, and a
+    tube has two of them. At the centre of a solid body the radial and hoop
+    stresses are equal, which axisymmetry requires.
+
+    The `slope` in the slab form is the first moment of T about the mid-plane
+    divided by the second moment of the section. It is what makes one-sided
+    heating bow a plate rather than only compress its hot face, and dropping it
+    would overstate the stress in exactly the case a heat shield is in.
+
+    The surface displacement is `alpha * thickness * (T_bar - T_ref)`. The
+    elastic constants cancel out of a free expansion entirely - for a solid
+    cylinder in plane stress the `(1+nu)` from the strain and the `(1-nu)` from
+    the free-surface condition combine to leave `alpha * R * T_bar` exactly -
+    so this needs neither E nor nu, only how much hotter the body is than it
+    was stress-free, averaged over its own material. That is the number a gap
+    reads.
+
+    An applied load is added to the gradient stress **component by component,
+    with its sign**, before any von Mises is taken - which needs to know which
+    way it acts, so `applied_direction` says. A magnitude added to a magnitude
+    cannot tell a load that relieves a stress from one that adds to it, and
+    gives the same answer for a compression and a tension.
+
+    Not trustworthy where: the body is restrained from outside (this is the
+    gradient term only - add `constrained_1d` for the restraint term, and the
+    two superpose *as signed components*, not as von Mises numbers), the
+    temperature varies along the body as well as through it, `alpha` changes
+    strongly across the range in play, or the stress runs past yield, where
+    this keeps rising and the real one does not. The applied load is a single
+    stress along stated directions rather than a general tensor, so a shear
+    load or an off-axis one is outside this.
+    """
+
+    ID = "thermal_stress.gradient_1d"
+    CAPABILITY, METHOD = "thermal_stress", "gradient_1d"
+    PROVIDES = ("stress_vm", "strain")
+    REQUIRES = ("temperature", "applied_stress")
+    PUBLISHES = ("stress_vm", "strain", "thermal_strain", "yield_margin",
+                 "stress_hoop", "stress_radial", "stress_axial", "displacement")
+    FEEDTHROUGH = ("stress_vm", "yield_margin")
+    CONSTRAINT = 0.0
+
+    # -- what it needs in order to mean anything -----------------------------
+    def check(self, model):
+        """A gradient needs somewhere to be a gradient in, and one expansion."""
+        for region in self.regions(model):
+            self._one_expansion(model, region)
+            if self._geometry(model, region.name) is None:
+                raise SystemError(
+                    f"{self.ID} in {region.name}: this is the stress a "
+                    f"temperature gradient through a body causes, and "
+                    f"{region.name} is solved as one temperature, which has no "
+                    f"gradient to cause it. Solve it with heat.stack_1d, or "
+                    f"use thermal_stress.constrained_1d, which is the right "
+                    f"model for a lumped body held against its own expansion.")
+
+    def _one_expansion(self, model, region):
+        """A body grows by one amount, not by one per domain that asks.
+
+        The gap reads `face_movement` and so does this, which makes the
+        arithmetic shared - but each caller states its own expansion
+        coefficient and its own reference temperature, so sharing the function
+        does not make the answers agree. A study that sets them differently is
+        describing one body growing two ways, and the gap it closes will not
+        be the displacement it reports.
+        """
+        owner = model._owner.get(("temperature", region.name))
+        if not hasattr(owner, "face_movement_of"):
+            return
+        for knob, mine, theirs in (
+                ("expansion", self.p("expansion", None),
+                 owner.p("expansion", None)),
+                ("reference temperature",
+                 self.p("stress_free_temperature", None),
+                 owner.p("gap_reference_temperature", None))):
+            if mine is None or theirs is None:
+                continue
+            if abs(float(mine) - float(theirs)) > 1e-12 * max(
+                    abs(float(mine)), abs(float(theirs)), 1.0):
+                raise SystemError(
+                    f"{self.ID} in {region.name}: the mechanics uses a {knob} "
+                    f"of {float(mine):g} and the gap on this body's heat "
+                    f"method uses {float(theirs):g}. They are describing the "
+                    f"same metal growing, so the gap that closes and the "
+                    f"displacement that is reported would not be the same "
+                    f"movement. Set them to the same value, or leave one "
+                    f"unset to take the material's own.")
+
+    def _geometry(self, model, name):
+        owner = model._owner.get(("temperature", name))
+        reader = getattr(owner, "stack_geometry", None)
+        return reader(name) if reader is not None else None
+
+    def _cells(self, model, y, name):
+        """(geometry, this body's cell temperatures) or None if it has none."""
+        geometry = self._geometry(model, name)
+        if geometry is None:
+            return None
+        owner = model._owner.get(("temperature", name))
+        entry = owner._blocks.get(name)
+        if entry is None:
+            return None
+        _block, base, width = entry
+        return geometry, list(y[base:base + width])
+
+    # -- the integrals -------------------------------------------------------
+    @staticmethod
+    def _mean(values, weights):
+        total = math.fsum(weights)
+        if total <= 0:
+            return 0.0
+        return math.fsum(v * w for v, w in zip(values, weights)) / total
+
+    @staticmethod
+    def _mean_inside(temperatures, volumes):
+        """
+        The mean temperature inside each cell's centre, cell by cell.
+
+        Evaluated at the centre rather than at the outer face, because that is
+        where the stress is being reported: every whole cell further in, plus
+        half of this one. Marched outward in one pass, so a hundred cells cost
+        one traversal rather than a hundred integrals.
+        """
+        out, carried, weight = [], 0.0, 0.0
+        for temperature, volume in zip(temperatures, volumes):
+            half = 0.5 * volume
+            total = weight + half
+            out.append((carried + temperature * half) / total
+                       if total > 0 else temperature)
+            carried += temperature * volume
+            weight += volume
+        return out
+
+    def _stress_cells(self, geometry, temperatures, coefficient):
+        """
+        (radial, hoop, axial) stress in each cell, in Pa.
+
+        Each shape gets the closed form for that shape rather than a slab's
+        form with the volumes swapped. A pellet's centre is in compression and
+        its rim in tension by amounts that depend on how the material is
+        distributed with radius, and the equivalent slab gets both the shape of
+        the profile and the peak wrong.
+        """
+        shape = geometry["shape"]
+        volumes = geometry["volumes"]
+        centres = geometry["centres"]
+        faces = geometry["faces"]
+        if not temperatures or coefficient == 0.0:
+            return [(0.0, 0.0, 0.0)] * len(temperatures)
+        mean = self._mean(temperatures, volumes)
+
+        if shape == "planar":
+            middle = 0.5 * (faces[0] + faces[-1])
+            offsets = [c - middle for c in centres]
+            second = math.fsum(o * o * v for o, v in zip(offsets, volumes))
+            first = math.fsum(t * o * v
+                              for t, o, v in zip(temperatures, offsets, volumes))
+            slope = first / second if second > 0 else 0.0
+            out = []
+            for temperature, offset in zip(temperatures, offsets):
+                in_plane = coefficient * (mean + slope * offset - temperature)
+                # Both faces are free, and a slab is thin in that direction, so
+                # it carries nothing through the thickness.
+                out.append((0.0, in_plane, in_plane))
+            return out
+
+        inside = self._mean_inside(temperatures, volumes)
+        # The bore, which is zero for a solid body and is what turns these
+        # into the annulus and shell forms. It enters only through the two
+        # geometric weights below, and setting it to zero gives back the solid
+        # expressions exactly - which is the check worth remembering, because
+        # the solid form applied to a tube leaves a nonzero traction on the
+        # bore and no amount of refinement removes it.
+        bore = faces[0]
+        out = []
+        for radius, temperature, enclosed in zip(centres, temperatures, inside):
+            if radius <= 0:
+                out.append((0.0, 0.0, 0.0))
+                continue
+            if shape == "spherical":
+                cubed, bore_cubed = radius ** 3, bore ** 3
+                shell = (cubed - bore_cubed) / cubed
+                radial = (2.0 / 3.0) * coefficient * shell * (mean - enclosed)
+                hoop = coefficient * (
+                    (2.0 * cubed + bore_cubed) * mean / (3.0 * cubed)
+                    + shell * enclosed / 3.0 - temperature)
+                out.append((radial, hoop, hoop))
+            else:
+                squared, bore_squared = radius * radius, bore * bore
+                shell = (squared - bore_squared) / squared
+                radial = 0.5 * coefficient * shell * (mean - enclosed)
+                hoop = coefficient * (
+                    (squared + bore_squared) * mean / (2.0 * squared)
+                    + shell * enclosed / 2.0 - temperature)
+                # A free-ended tube carries the same axial term as a rod: the
+                # bore takes no axial traction either way.
+                axial = coefficient * (mean - temperature)
+                out.append((radial, hoop, axial))
+        return out
+
+    @staticmethod
+    def _von_mises(principals):
+        a, b, c = principals
+        return math.sqrt(0.5 * ((a - b) ** 2 + (b - c) ** 2 + (c - a) ** 2))
+
+    # -- the model's view ----------------------------------------------------
+    def _profile(self, model, t, y, u, region):
+        """Everything this domain knows about one body, computed in one place."""
+        found = self._cells(model, y, region.name)
+        if found is None:
+            return None
+        geometry, temperatures = found
+        volumes = geometry["volumes"]
+        mean = self._mean(temperatures, volumes)
+        reference = self.reference(region)
+        alpha = float(self.p("expansion",
+                             material_value(region, "expansion", mean, 0.0)))
+        modulus = float(self.p("youngs_modulus",
+                               material_value(region, "youngs_modulus",
+                                              mean, 0.0)))
+        nu = float(self.p("poisson_ratio",
+                          material_value(region, "poisson_ratio", mean, 0.3)))
+        coefficient = modulus * alpha / (1.0 - nu) if nu < 0.95 else 0.0
+        cells = self._stress_cells(geometry, temperatures, coefficient)
+        # The load, added component by component with its sign, before any
+        # von Mises is taken. Doing it the other way round - a von Mises of
+        # the gradient plus the magnitude of the load - cannot represent a
+        # load that relieves a stress, and gives the same answer for a
+        # compressive and a tensile one.
+        applied = self._applied(model, u, region)
+        weights = self._direction()
+        combined = [tuple(value + applied * weight
+                          for value, weight in zip(cell, weights))
+                    for cell in cells]
+        # And whatever a neighbour is pressing on it with. Also signed, and
+        # also before any von Mises: a contact pressure on the outside of a
+        # pellet relieves the tension its own gradient put its rim under, and
+        # a magnitude added to a magnitude would report it as making things
+        # worse.
+        contact = self._contact(model, y, region)
+        if contact is not None:
+            combined = [tuple(a + b for a, b in zip(cell, extra))
+                        for cell, extra in zip(combined, contact)]
+        return {
+            "geometry": geometry,
+            "temperatures": temperatures,
+            "mean": mean,
+            "applied": applied,
+            "combined": combined,
+            "strain": alpha * (mean - reference),
+            # The same function a gap reads, so a body that has grown and a
+            # gap that has narrowed cannot disagree about the same expansion.
+            "displacement": face_movement(geometry, mean - reference, alpha,
+                                          "outer"),
+            "cells": cells,
+            "von_mises": [self._von_mises(c) for c in combined],
+        }
+
+    def _contact(self, model, y, region):
+        """The traction a touching neighbour puts on this body, cell by cell.
+
+        Asked of whatever is solving the contact rather than computed here:
+        the pressure and the gap it closed are one event, and a mechanics that
+        worked out its own would be free to disagree with the conduction about
+        whether the bodies are touching at all.
+        """
+        for domain in getattr(model, "contact_models", {}).values():
+            found = domain.traction(model, y, region.name)
+            if found is not None:
+                return found
+        return None
+
+    APPLIED_DIRECTIONS = {
+        # Which principal directions an applied load acts along. (radial,
+        # hoop, axial), as multipliers on the stated stress.
+        "axial": (0.0, 0.0, 1.0),
+        "hoop": (0.0, 1.0, 0.0),
+        "biaxial": (0.0, 1.0, 1.0),
+        "all": (1.0, 1.0, 1.0),
+    }
+
+    def _applied(self, model, u, region):
+        """The stated load, as a stress, before it is given a direction."""
+        applied = model.input(u, "applied_stress", region.name)
+        force = model.input(u, "force", region.name)
+        if force:
+            section = float(self.p("section_area", 0.0)) or \
+                (0.5 * outer_area(region))
+            if section > 0:
+                applied += force / section
+        return applied
+
+    def _direction(self):
+        stated = str(self.p("applied_direction", "axial") or "axial")
+        found = self.APPLIED_DIRECTIONS.get(stated)
+        if found is None:
+            raise SystemError(
+                f"{self.ID}: applied_direction must be one of "
+                f"{', '.join(sorted(self.APPLIED_DIRECTIONS))}, not "
+                f"{stated!r}. A load has to act along something before it can "
+                f"be added to a stress that already does.")
+        return found
+
+    def _terms(self, model, t, y, u, region):
+        """(thermal strain, combined peak von Mises, the load that went in).
+
+        The stress reported is the worst cell's *combined* stress, not the
+        worst gradient stress plus the size of the load. A mean over a
+        self-equilibrating field is zero by construction, so averaging would
+        say every gradient is harmless; and adding magnitudes would say a
+        compressive load and a tensile one do the same thing to a body that is
+        already in tension, which is the opposite of true.
+        """
+        profile = self._profile(model, t, y, u, region)
+        if profile is None:
+            return super()._terms(model, t, y, u, region)
+        peak = max(profile["von_mises"]) if profile["von_mises"] else 0.0
+        return profile["strain"], peak, self._applied(model, u, region)
+
+    def sources(self, model, t, y, u):
+        for region in self.regions(model):
+            strain, peak, _applied = self._terms(model, t, y, u, region)
+            # The peak of the combined field, which is what `publish` reports
+            # as the field's maximum. One number, arrived at once.
+            model.contribute("stress_vm", region.name, peak)
+            model.contribute("strain", region.name, strain)
+            model.contribute("stress_signed", region.name,
+                             self._signed_peak(model, t, y, u, region))
+
+    def _signed_peak(self, model, t, y, u, region):
+        """The most extreme principal stress anywhere, with its sign kept.
+
+        Crack growth reads this and only cares about the tensile part, so what
+        it needs is the largest tension - or, if the body is nowhere in
+        tension, the largest compression.
+        """
+        profile = self._profile(model, t, y, u, region)
+        if profile is None:
+            return 0.0
+        values = [v for cell in profile["combined"] for v in cell]
+        if not values:
+            return 0.0
+        return max(values, key=abs) if max(values) <= 0 else max(values)
+
+    def publish(self, model, t, y, u, out):
+        for region in self.regions(model):
+            profile = self._profile(model, t, y, u, region)
+            if profile is None:
+                continue
+            name = region.name
+            cells = profile["combined"]
+            out[port_name("stress_vm", name)] = \
+                max(model.input(u, "stress_vm", name), 0.0)
+            out[port_name("strain", name)] = profile["strain"]
+            out[port_name("thermal_strain", name)] = profile["strain"]
+            out[port_name("displacement", name)] = profile["displacement"]
+            out[port_name("stress_radial", name)] = max(abs(c[0]) for c in cells)
+            out[port_name("stress_hoop", name)] = max(abs(c[1]) for c in cells)
+            out[port_name("stress_axial", name)] = max(abs(c[2]) for c in cells)
+            yield_strength = float(
+                self.p("yield_strength",
+                       material_value(region, "yield_strength",
+                                      profile["mean"], 0.0)))
+            if yield_strength > 0:
+                stress = out.get(port_name("stress_vm", name), 0.0)
+                out[port_name("yield_margin", name)] = \
+                    yield_strength / max(abs(stress), 1.0)
+            # The shape as well as its peak, so "where would it crack" is a
+            # question the result can answer rather than one it reduces away.
+            self._publish_fields(model, name, profile)
+
+    @staticmethod
+    def _publish_fields(model, name, profile):
+        fields = getattr(model, "field_out", None)
+        if fields is None:
+            return
+        import g4engine
+        geometry = profile["geometry"]
+        faces = geometry["faces"]
+        span = faces[-1] - faces[0]
+        if span <= 0:
+            return
+        edges = [(face - faces[0]) / span for face in faces]
+        measures = list(geometry["volumes"])
+        axis = {"planar": "x", "cylindrical": "r",
+                "spherical": "radius"}.get(geometry["shape"], "x")
+        cells = profile["combined"]
+        for quantity, values in (
+                ("stress_vm", profile["von_mises"]),
+                ("stress_radial", [c[0] for c in cells]),
+                ("stress_hoop", [c[1] for c in cells]),
+                ("stress_axial", [c[2] for c in cells])):
+            fields[port_name(quantity, name)] = g4engine.Field(
+                edges, list(values), "local", measures=measures,
+                axis=axis, body=name)
+
+
+# ===========================================================================
+# What happens after two surfaces meet
+# ===========================================================================
+
+class ContactElastic1D(Domain):
+    """
+    The pressure two bodies press on each other with, once the gap has closed.
+
+    The limit written on the gap: "once gap_closed reads 1 there is no contact
+    pressure, no solid-to-solid conduction and no change to the stress, so
+    anything past first touch is outside this." This is that, answered.
+
+    A gap that follows free expansion narrows until the surfaces touch, and
+    then the free-expansion answer becomes impossible - the two bodies would
+    have to occupy the same metal. What actually happens is that they push on
+    each other hard enough to fit, which is an interference fit, and the
+    classical elasticity for one is exact for the shapes this already solves
+    (Timoshenko and Goodier again, or any machine-design text). With `b` the
+    radius they meet at, `a` the inner body's bore and `c` the outer body's
+    outside:
+
+        delta = p * b * (C_out / E_out + C_in / E_in)
+
+        cylinder  C_out = (c^2 + b^2)/(c^2 - b^2) + nu_out
+                  C_in  = (b^2 + a^2)/(b^2 - a^2) - nu_in
+        sphere    C_out = (1 - nu_out)(2b^3 + c^3)/(2(c^3 - b^3)) + nu_out
+                  C_in  = (1 - nu_in)(2a^3 + b^3)... see `_compliance`
+
+    and for two slabs pressed face to face it is two springs in series,
+    `delta = p (L_in/E_in + L_out/E_out)`, with no radius in it at all.
+
+    `delta` is how far past each other the two bodies would have grown if
+    nothing had stopped them, which is exactly what the gap already computes -
+    so the gap that closes and the pressure that follows are the same
+    movement, and a study cannot end up with one without the other.
+
+    Three things follow from that pressure, and all three are here:
+
+      the gap conducts       through the gas *and* through the asperities
+      more than gas          actually touching, by the Cooper-Mikic-Yovanovich
+                             correlation `1.25 k m (P/H)^0.95 / sigma`
+      the stress changes     the inner body sees an external pressure on its
+                             outside and the outer body an internal one on its
+                             bore, both added to the gradient stress as signed
+                             Lame fields rather than as magnitudes
+      it is reported         `contact_pressure` is published, so "did it touch,
+                             and how hard" is a question the result answers
+
+    Not trustworthy where: the pressure runs past the yield of either body,
+    where the real contact flattens and this keeps rising; the surfaces slide,
+    since there is no friction here and nothing resists rotation; the contact
+    is partial, because this presses two whole surfaces together evenly; or
+    the bodies separate again having been plastically deformed, which needs a
+    history this does not keep - unloading here retraces the loading curve
+    exactly.
+    """
+
+    ID = "contact.elastic_1d"
+    CAPABILITY, METHOD = "contact", "elastic_1d"
+    REQUIRES = ("temperature",)
+    PUBLISHES = ("contact_pressure",)
+
+    # -- who this is responsible for -----------------------------------------
+    def pairs(self, model):
+        """The interfaces this domain speaks for."""
+        wanted = {r.name for r in self.regions(model)}
+        out = []
+        for name_a, name_b, area, _distance in getattr(model, "interfaces", ()):
+            if area > 0 and name_a in wanted and name_b in wanted:
+                out.append((name_a, name_b))
+        return out
+
+    def check(self, model):
+        found = self.pairs(model)
+        if not found:
+            raise SystemError(
+                f"{self.ID}: contact is between two bodies that touch, and "
+                f"the bodies this was asked for "
+                f"({', '.join(r.name for r in self.regions(model)) or 'none'}) "
+                f"have no interface between them. Add the contact on the "
+                f"geometry step, or name both bodies here.")
+        for name_a, name_b in found:
+            self._sides(model, name_a, name_b)       # raises with the reason
+            self._surface(name_a, name_b)
+            model.contact_models[(name_a, name_b)] = self
+
+    def claim(self, model):
+        # Nothing is claimed - the pressure follows from the temperatures. The
+        # registration happens in `check`, after every mesh exists.
+        model.contact_models = getattr(model, "contact_models", {})
+
+    # -- the geometry of the pair -------------------------------------------
+    def _sides(self, model, name_a, name_b):
+        """(inner, outer) by which face each body touches through.
+
+        A body touching through its outermost cell is the one on the inside:
+        its growth eats the gap. That is the same test the gap itself makes,
+        and it is made here rather than assumed from the order the two bodies
+        happen to be named in.
+        """
+        sides = {}
+        for near, far in ((name_a, name_b), (name_b, name_a)):
+            owner = model._owner.get(("temperature", near))
+            geometry = getattr(owner, "stack_geometry", lambda _n: None)(near)
+            if geometry is None:
+                raise SystemError(
+                    f"{self.ID}: {near} is solved as one temperature, so it "
+                    f"has no thickness for a contact pressure to act through. "
+                    f"Solve both bodies with heat.stack_1d.")
+            # Asked of the body's own heat method rather than of the model's
+            # table, because that table is filled in after every domain has
+            # been checked - and this is one of the checks.
+            face = owner.contact_face(model, near, far)
+            if face is None:
+                raise SystemError(
+                    f"{self.ID}: nothing says which face of {near} touches "
+                    f"{far}, so there is no surface to press on. State "
+                    f"contact_face on {near}'s heat method.")
+            outermost = len(geometry["centres"]) - 1
+            sides["inner" if face == outermost else "outer"] = (near, geometry)
+        if len(sides) != 2:
+            raise SystemError(
+                f"{self.ID}: {name_a} and {name_b} both touch through the "
+                f"same kind of face, so neither is inside the other. A "
+                f"contact pressure needs one body pressing outward and one "
+                f"pressing back.")
+        return sides["inner"], sides["outer"]
+
+    def _surface(self, name_a, name_b):
+        """The knobs a conducting contact needs, or a refusal naming them."""
+        roughness = float(self.p("roughness", 0.0) or 0.0)
+        hardness = float(self.p("microhardness", 0.0) or 0.0)
+        slope = float(self.p("asperity_slope", 0.0) or 0.0)
+        if roughness <= 0 or hardness <= 0 or slope <= 0:
+            raise SystemError(
+                f"{self.ID} on {name_a} / {name_b}: a contact conducts "
+                f"through the asperities that are actually touching, and how "
+                f"many those are is a surface property. State roughness (RMS, "
+                f"in metres - a machined surface is about 1e-6), "
+                f"asperity_slope (about 0.05 to 0.15) and microhardness (Pa - "
+                f"roughly three times the yield strength). Without them there "
+                f"is no contact conductance to compute, only a gas gap.")
+        return roughness, slope, hardness
+
+    def _properties(self, model, name, geometry, temperature):
+        """(E, nu, k) for one side of the contact, where it currently is."""
+        region = model.region(name)
+        owner = model._owner.get(("temperature", name))
+        stated = {}
+        for domain in model.domains:
+            if getattr(domain, "CAPABILITY", "") != "thermal_stress":
+                continue
+            if any(r.name == name for r in domain.regions(model)):
+                stated = domain.params
+                break
+        modulus = float(stated.get("youngs_modulus", 0.0) or 0.0) or \
+            float(material_value(region, "youngs_modulus", temperature, 0.0))
+        nu = float(stated.get("poisson_ratio", 0.0) or 0.0) or \
+            float(material_value(region, "poisson_ratio", temperature, 0.3))
+        if modulus <= 0:
+            raise SystemError(
+                f"{self.ID}: {name} has no Young's modulus, so there is "
+                f"nothing to say how hard it pushes back. State it on the "
+                f"mechanics method for that body, or give the material one.")
+        entry = getattr(owner, "_blocks", {}).get(name)
+        conductivity = float(entry[0].p("k", 0.0)) if entry else 0.0
+        return modulus, nu, max(conductivity, 1e-9)
+
+    def _compliance(self, shape, radius, bore, outside, modulus_in, nu_in,
+                    modulus_out, nu_out, length_in, length_out):
+        """How much interference one pascal of contact pressure absorbs.
+
+        Metres of interference per pascal. The pressure is the interference
+        divided by this, so everything shape-dependent is in one place and the
+        three shapes are three lines rather than three code paths.
+        """
+        if shape == "planar":
+            # Two slabs pressed face to face: springs in series, and the
+            # radius does not enter at all.
+            return length_in / modulus_in + length_out / modulus_out
+        if radius <= 0:
+            raise SystemError(
+                f"{self.ID}: the two bodies meet at a radius of {radius!r}, "
+                f"which is not a surface anything can press on.")
+        if shape == "spherical":
+            inner = ((1.0 - nu_in) * (2.0 * radius ** 3 + bore ** 3)
+                     / (2.0 * (radius ** 3 - bore ** 3)) - nu_in) \
+                if radius ** 3 > bore ** 3 else (1.0 - 2.0 * nu_in)
+            outer = ((1.0 - nu_out) * (2.0 * radius ** 3 + outside ** 3)
+                     / (2.0 * (outside ** 3 - radius ** 3)) + nu_out)
+        else:
+            inner = ((radius * radius + bore * bore)
+                     / (radius * radius - bore * bore) - nu_in) \
+                if radius > bore else (1.0 - nu_in)
+            outer = ((outside * outside + radius * radius)
+                     / (outside * outside - radius * radius) + nu_out)
+        return radius * (inner / modulus_in + outer / modulus_out)
+
+    # -- what the gap asks it ------------------------------------------------
+    def gap(self, model, y, name_a, name_b, free, floor, gas_k):
+        """(width, conductance) for a gap that may have closed.
+
+        Called by the heat method instead of its own free-expansion answer, so
+        there is one width and one conductance rather than a thermal opinion
+        and a mechanical one. Above the roughness this is the gas gap it
+        always was; at and below it the surfaces are touching, the width stops
+        narrowing, and what the asperities conduct is added to what the gas
+        between them does.
+        """
+        floor = floor if floor > 0 else float(self.p("roughness", 0.0) or 0.0)
+        if free > floor:
+            return free, gas_k / free
+        width = floor if floor > 0 else 1e-9
+        pressure = self.pressure_at(model, y, name_a, name_b, free, floor)
+        return width, gas_k / width + self.conductance(model, y, name_a,
+                                                       name_b, pressure)
+
+    def pressure_at(self, model, y, name_a, name_b, free, floor):
+        """Pa, from how far past each other the two bodies would have grown.
+
+        Zero until they meet, and continuous through first touch - a pressure
+        that appeared as a step would be a discontinuity in the middle of an
+        implicit step, which is a different kind of wrong from being slightly
+        early.
+        """
+        interference = (floor if floor > 0 else 0.0) - free
+        if interference <= 0:
+            return 0.0
+        (inner, inner_mesh), (outer, outer_mesh) = self._sides(model, name_a,
+                                                               name_b)
+        shape = inner_mesh["shape"]
+        if shape != outer_mesh["shape"]:
+            raise SystemError(
+                f"{self.ID}: {inner} is solved as a {shape} body and {outer} "
+                f"as a {outer_mesh['shape']} one. Two bodies in contact have "
+                f"one interface, and it cannot be flat from one side and "
+                f"curved from the other.")
+        warm_in = self._temperature(model, y, inner)
+        warm_out = self._temperature(model, y, outer)
+        modulus_in, nu_in, _k = self._properties(model, inner, inner_mesh,
+                                                 warm_in)
+        modulus_out, nu_out, _k2 = self._properties(model, outer, outer_mesh,
+                                                    warm_out)
+        compliance = self._compliance(
+            shape, inner_mesh["faces"][-1], inner_mesh["faces"][0],
+            outer_mesh["faces"][-1], modulus_in, nu_in, modulus_out, nu_out,
+            inner_mesh["faces"][-1] - inner_mesh["faces"][0],
+            outer_mesh["faces"][-1] - outer_mesh["faces"][0])
+        if compliance <= 0:
+            return 0.0
+        return interference / compliance
+
+    def _temperature(self, model, y, name):
+        owner = model._owner.get(("temperature", name))
+        found = getattr(owner, "mean_temperature", lambda *_a: None)(y, name)
+        if found is not None:
+            return found
+        return model.at_temperature(y, name)
+
+    def conductance(self, model, y, name_a, name_b, pressure):
+        """W/m2/K through the asperities that are actually touching.
+
+        Cooper, Mikic and Yovanovich: `h = 1.25 k (m/sigma) (P/H)^0.95`, with
+        `k` the harmonic mean of the two conductivities, `m` the effective
+        asperity slope, `sigma` the effective RMS roughness and `H` the
+        microhardness of the softer surface. It is a correlation for
+        conforming rough surfaces in a vacuum, so this adds it to the gas term
+        rather than replacing it - the two paths are in parallel, and at low
+        pressure the gas is most of the answer.
+        """
+        if pressure <= 0:
+            return 0.0
+        roughness, slope, hardness = self._surface(name_a, name_b)
+        (inner, inner_mesh), (outer, outer_mesh) = self._sides(model, name_a,
+                                                               name_b)
+        _e, _nu, k_in = self._properties(model, inner, inner_mesh,
+                                         self._temperature(model, y, inner))
+        _e2, _nu2, k_out = self._properties(model, outer, outer_mesh,
+                                            self._temperature(model, y, outer))
+        harmonic = 2.0 * k_in * k_out / (k_in + k_out)
+        ratio = min(pressure / hardness, 1.0)     # fully flattened at H
+        return 1.25 * harmonic * (slope / roughness) * (ratio ** 0.95)
+
+    # -- what the mechanics asks it -----------------------------------------
+    def traction(self, model, y, name):
+        """(radial, hoop, axial) Pa in each cell of `name` from the contact.
+
+        The Lame field of the pressure on the surface it acts on, signed:
+        compressive at the contact, falling off the way the shape says it
+        does. Added to the gradient stress component by component, which is
+        the only way a load that relieves a stress can be told from one that
+        adds to it.
+        """
+        for (name_a, name_b), domain in getattr(model, "contact_models",
+                                                {}).items():
+            if domain is not self or name not in (name_a, name_b):
+                continue
+            found = self._live(model, y, name_a, name_b)
+            if found is None:
+                continue
+            pressure, inner, inner_mesh, outer_mesh = found
+            if pressure <= 0:
+                continue
+            mine = inner_mesh if name == inner else outer_mesh
+            return self._lame(mine["shape"], mine, pressure,
+                              inside=(name == inner),
+                              radius=inner_mesh["faces"][-1])
+        return None
+
+    def _live(self, model, y, name_a, name_b):
+        """The pressure right now, and the two meshes, or None."""
+        owner = model._owner.get(("temperature", name_a))
+        if owner is None:
+            return None
+        found = getattr(owner, "free_gap", lambda *_a: None)(model, y, name_a,
+                                                             name_b)
+        if found is None:
+            return None
+        free, floor = found
+        (inner, inner_mesh), (_outer, outer_mesh) = self._sides(model, name_a,
+                                                                name_b)
+        pressure = self.pressure_at(model, y, name_a, name_b, free, floor)
+        return pressure, inner, inner_mesh, outer_mesh
+
+    @staticmethod
+    def _lame(shape, mesh, pressure, inside, radius):
+        """The stress field of a pressure on one surface of one body."""
+        centres = mesh["centres"]
+        faces = mesh["faces"]
+        out = []
+        if shape == "planar":
+            # Pressed face to face: the through-thickness direction carries
+            # all of it and the body is free to bulge sideways.
+            return [(-pressure, 0.0, 0.0)] * len(centres)
+        if inside:
+            bore = faces[0]
+            for r in centres:
+                if r <= 0:
+                    out.append((-pressure, -pressure, 0.0))
+                    continue
+                if shape == "spherical":
+                    span = radius ** 3 - bore ** 3
+                    if span <= 0:
+                        out.append((-pressure, -pressure, 0.0))
+                        continue
+                    scale = radius ** 3 / (r ** 3 * span)
+                    out.append((-pressure * scale * (r ** 3 - bore ** 3),
+                                -pressure * scale
+                                * (2.0 * r ** 3 + bore ** 3) / 2.0, 0.0))
+                else:
+                    span = radius * radius - bore * bore
+                    if span <= 0:
+                        out.append((-pressure, -pressure, 0.0))
+                        continue
+                    scale = radius * radius / (r * r * span)
+                    out.append((-pressure * scale * (r * r - bore * bore),
+                                -pressure * scale * (r * r + bore * bore),
+                                0.0))
+            return out
+        outside = faces[-1]
+        for r in centres:
+            if r <= 0:
+                out.append((0.0, 0.0, 0.0))
+                continue
+            if shape == "spherical":
+                span = outside ** 3 - radius ** 3
+                if span <= 0:
+                    out.append((-pressure, pressure, 0.0))
+                    continue
+                scale = pressure * radius ** 3 / span
+                out.append((scale * (1.0 - outside ** 3 / r ** 3),
+                            scale * (1.0 + outside ** 3 / (2.0 * r ** 3)),
+                            0.0))
+            else:
+                span = outside * outside - radius * radius
+                if span <= 0:
+                    out.append((-pressure, pressure, 0.0))
+                    continue
+                scale = pressure * radius * radius / span
+                out.append((scale * (1.0 - outside * outside / (r * r)),
+                            scale * (1.0 + outside * outside / (r * r)), 0.0))
+        return out
+
+    # -- reporting -----------------------------------------------------------
+    def publishes(self, model, region):
+        return ("contact_pressure",)
+
+    def publish(self, model, t, y, u, out):
+        for name_a, name_b in self.pairs(model):
+            found = self._live(model, y, name_a, name_b)
+            pressure = found[0] if found is not None else 0.0
+            for name in (name_a, name_b):
+                out[port_name("contact_pressure", name)] = pressure
+
+    def assumptions(self, model):
+        said = []
+        for name_a, name_b in self.pairs(model):
+            said.append(
+                f"Contact between {name_a} and {name_b} is solved as an "
+                f"elastic interference fit: the pressure is whatever makes "
+                f"the two bodies fit, and it conducts by the "
+                f"Cooper-Mikic-Yovanovich correlation for conforming rough "
+                f"surfaces. There is no plasticity in it, so a pressure past "
+                f"either body's yield is a number this keeps computing and "
+                f"the metal does not; no friction, so nothing resists "
+                f"sliding; and no history, so unloading retraces loading "
+                f"exactly.")
+        return tuple(said)
 
 
 # ===========================================================================
@@ -578,7 +1426,8 @@ class CrackParis(Domain):
                 toughness / max(dk, 1.0)
 
 
-DOMAINS = [ThermalStressFree, ThermalStressConstrained, CreepNorton,
+DOMAINS = [ContactElastic1D, ThermalStressFree, ThermalStressConstrained, ThermalStressGradient,
+           CreepNorton,
            CreepLarsonMiller, FatigueMiner, CrackParis]
 
 # Joining the registry from this end too, so importing this module directly

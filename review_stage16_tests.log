@@ -1,0 +1,1997 @@
+========================================================================
+method_contracts - engine adoption, lifecycle and thermal-stack conservation
+========================================================================
+
+...............
+----------------------------------------------------------------------
+Ran 15 tests in 0.076s
+
+OK
+
+========================================================================
+backend_connections - GUI runtime and boundary values reach the backend
+========================================================================
+
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 0.004s
+
+OK
+
+========================================================================
+native_engines - native solver formats, units and failure contracts
+========================================================================
+
+Matplotlib is building the font cache; this may take a moment.
+Could not save font_manager cache [Errno 13] Permission denied: 'C:\\Users\\Casper\\AppData\\Local\\matplotlib\\fontlist-v3.11.0.json.matplotlib-lock'
+..C:\dev\Geant4app\.venv-engines\Lib\site-packages\pycalphad\core\calculate.py:290: DeprecationWarning: Setting the shape on a NumPy array has been deprecated in NumPy 2.5.
+As an alternative, you can create a new view using np.reshape (with copy=False if needed).
+  phase_output.shape = points.shape[:-1]
+C:\dev\Geant4app\.venv-engines\Lib\site-packages\pycalphad\core\calculate.py:294: DeprecationWarning: Setting the shape on a NumPy array has been deprecated in NumPy 2.5.
+As an alternative, you can create a new view using np.reshape (with copy=False if needed).
+  phase_compositions.shape = points.shape[:-1] + (len(pure_elements),)
+.......................................................
+----------------------------------------------------------------------
+Ran 57 tests in 36.640s
+
+OK
+
+========================================================================
+numerical_accuracy - analytical solutions, pulse energy and engine exchange
+========================================================================
+
+...............
+----------------------------------------------------------------------
+Ran 15 tests in 0.125s
+
+OK
+
+========================================================================
+domain_accuracy - live state, reactivity and deposited energy
+========================================================================
+
+...............
+----------------------------------------------------------------------
+Ran 15 tests in 0.005s
+
+OK
+
+========================================================================
+transport_contract - transport contracts, generation and invalid-result rejection
+========================================================================
+
+............
+----------------------------------------------------------------------
+Ran 12 tests in 0.018s
+
+OK
+
+========================================================================
+uncertainty_accuracy - ensemble coverage and quantitative statistics
+========================================================================
+
+.................
+----------------------------------------------------------------------
+Ran 17 tests in 0.002s
+
+OK
+
+========================================================================
+equiv - domains reproduce the old monolith exactly
+========================================================================
+                                        monolith         domains   rel diff
+Core T                             4.5405993e+02   4.5405993e+02   0.00e+00
+Clad T                             8.7806727e+02   8.7806727e+02   0.00e+00
+Clad dpa                           1.7363779e-05   1.7363779e-05   0.00e+00
+Clad Cv                            2.5106664e-10   2.5106664e-10   0.00e+00
+Clad Ci                            4.3527156e-14   4.3527156e-14   0.00e+00
+n Water@Core                       8.4768081e+01   8.4768081e+01   0.00e+00
+n Water@Clad                       1.0930887e-01   1.0930887e-01   0.00e+00
+n Hydrogen peroxide@Core           1.7634858e+00   1.7634858e+00   0.00e+00
+n Hydrogen peroxide@Clad           4.5024832e-03   4.5024832e-03   0.00e+00
+n Iron@Core                        0.0000000e+00   0.0000000e+00   0.00e+00
+n Iron@Clad                        2.7684775e+02   2.7684775e+02   0.00e+00
+
+worst relative difference: 0.000e+00 -> EQUIVALENT
+
+========================================================================
+cadence - engines step at macro boundaries, domains every substep
+========================================================================
+run: t_end = 300 s, macro dt = 30 s
+  macro steps the clock takes         : 10
+  times the ENGINE was invoked        : 10
+  times the DOMAINS were evaluated    : 103
+  ratio, domain evals per engine call : 10.3
+
+what the engine saw, per invocation (t0, t1, temperature it was given):
+   t0=    0.0  t1=   30.0   T= 293.150
+   t0=   30.0  t1=   60.0   T= 310.499
+   t0=   60.0  t1=   90.0   T= 327.601
+   t0=   90.0  t1=  120.0   T= 344.432
+   t0=  120.0  t1=  150.0   T= 360.981
+   t0=  150.0  t1=  180.0   T= 377.236
+   t0=  180.0  t1=  210.0   T= 393.243
+   t0=  210.0  t1=  240.0   T= 409.022
+   t0=  240.0  t1=  270.0   T= 424.575
+   t0=  270.0  t1=  300.0   T= 439.907
+
+the engine's output as the model saw it (held flat between calls):
+   t=    0.0   heat_source= 2413.700   T= 293.150
+   t=   30.0   heat_source= 2379.002   T= 310.499
+   t=   60.0   heat_source= 2344.798   T= 327.601
+   t=   90.0   heat_source= 2311.136   T= 344.432
+   t=  120.0   heat_source= 2278.038   T= 360.981
+   t=  150.0   heat_source= 2245.528   T= 377.236
+   t=  180.0   heat_source= 2213.514   T= 393.243
+   t=  210.0   heat_source= 2181.957   T= 409.022
+   t=  240.0   heat_source= 2150.849   T= 424.575
+   t=  270.0   heat_source= 2120.185   T= 439.907
+   t=  300.0   heat_source= 2120.185   T= 455.021
+
+========================================================================
+resolution - the surrogate buys resolution at the same engine cost
+========================================================================
+reference: engine called every second
+   600 engine calls -> final T = 534.3661 K
+
+dt       coupling          calls      final T        error
+60       held flat            10     542.0172       7.6511
+60       surrogate            10     535.1028       0.7368
+30       held flat            20     538.0682       3.7021
+30       surrogate            20     534.4419       0.0759
+10       held flat            60     535.5027       1.1366
+10       surrogate            60     534.2619       0.1041
+
+error cut, at identical engine cost:
+   dt=   60 s        10 calls both ways   7.6511 K -> 0.7368 K   (10x better)
+   dt=   30 s        20 calls both ways   3.7021 K -> 0.0759 K   (49x better)
+   dt=   10 s        60 calls both ways   1.1366 K -> 0.1041 K   (11x better)
+
+src: 1 response slopes from 20 calls, evaluated continuously between them.
+
+========================================================================
+engine_feedback - a foreign program in a closed loop
+========================================================================
+== what the resolver decided ==
+   Temperature - Finite difference through a body's thickness <- goal g1
+   Displacement damage - NRT displacements from the non-ionising dose <- goal g2
+   A heating power - A power that follows a schedule          <- Temperature needs it
+   Radiation reaching each body - Geant4 once, tabulated for the whole run <- Displacement damage needs it
+   Geant4 - Monte Carlo particle transport - once, before the clock starts <- Radiation reaching each body - Displacement damage needs it
+== questions it raised ==
+   [choice] What is heating it in Core?
+   [choice] What is knocking atoms off their lattice sites in Clad?
+
+== the plan ==
+   3 domains sharing 21 state variables
+   engine:openmc:per_step: Another program (per_step)
+   temperature@Clad held at 293.15
+   problems: none
+   notes: ['coolant_temperature in Core has nothing feeding it, so it is zero.', 'coolant_temperature in Clad has nothing feeding it, so it is zero.', 'htc in Core has nothing feeding it, so it is zero.', 'htc in Clad has nothing feeding it, so it is zero.']
+
+== it ran ==
+   model.temperature@Core 349.793
+   model:Clad:dpa         2.27202e-05
+   engine invocations logged: 10
+
+   the loop closed - the engine saw the model's temperature:
+      t=     0s   T= 293.150 K   -> dose_rate= 400.0000 Gy/s
+      t=   180s   T= 310.284 K   -> dose_rate= 397.2586 Gy/s
+      t=   420s   T= 332.938 K   -> dose_rate= 393.6339 Gy/s
+      t=   600s   T= 349.793 K   -> dose_rate= 391.8340 Gy/s
+
+========================================================================
+engine_chain - one engine feeding another, neither aware
+========================================================================
+== plan ==
+   1 domains sharing 1 state variables
+   engine:openmc:precompute: A table worked out earlier (precompute)
+   engine:openmc:per_step: Another program (per_step)
+   engine:fem:per_step: Another program (per_step)
+   problems: none
+   notes: ['dose_rate in Core has nothing feeding it, so it is zero.']
+
+== connections the compiler made ==
+   engine_fem_per_step.heat_source@Core -> model.heat_source@Core
+   engine_openmc_precompute.k_eff     -> engine_openmc_per_step.k_eff
+   engine_openmc_per_step.neutron_flux@Core -> engine_fem_per_step.neutron_flux@Core
+
+== it ran ==
+          t                        k_eff           neutron_flux@Core            heat_source@Core                model:Core:T
+          0                         1.02                    1.02e+13                       326.4                      293.15
+        150                         1.02                    1.02e+13                       326.4                      304.88
+        300                         1.02                    1.02e+13                       326.4                      316.61
+
+========================================================================
+implicit_coupling - two engines that each need the other's answer
+========================================================================
+
+test_an_engine_outside_the_loop_is_not_dragged_into_it (__main__.ACycleIsNotAnOrder.test_an_engine_outside_the_loop_is_not_dragged_into_it)
+A reader of a loop's answer costs one call, not one per sweep. ... ok
+test_explicit_coupling_still_refuses_a_loop (__main__.ACycleIsNotAnOrder.test_explicit_coupling_still_refuses_a_loop) ... ok
+test_the_loop_is_found_whichever_way_round_it_is_named (__main__.ACycleIsNotAnOrder.test_the_loop_is_found_whichever_way_round_it_is_named) ... ok
+test_and_the_per_body_form_is_how_you_say_which (__main__.AGlobalAnswerFromPerBodyInputs.test_and_the_per_body_form_is_how_you_say_which) ... ok
+test_one_body_reaches_a_global_formula (__main__.AGlobalAnswerFromPerBodyInputs.test_one_body_reaches_a_global_formula) ... ok
+test_several_bodies_fail_by_name_rather_than_reading_zero (__main__.AGlobalAnswerFromPerBodyInputs.test_several_bodies_fail_by_name_rather_than_reading_zero) ... ok
+test_a_divergent_loop_says_so (__main__.ItFailsRatherThanSettles.test_a_divergent_loop_says_so) ... ok
+test_relaxation_rescues_a_loop_that_oscillates (__main__.ItFailsRatherThanSettles.test_relaxation_rescues_a_loop_that_oscillates)
+Damping is not cosmetic: it changes divergent into convergent. ... ok
+test_running_out_of_sweeps_is_a_failure_not_a_result (__main__.ItFailsRatherThanSettles.test_running_out_of_sweeps_is_a_failure_not_a_result) ... ok
+test_a_contracting_loop_lands_on_the_arithmetic (__main__.ItFindsTheFixedPoint.test_a_contracting_loop_lands_on_the_arithmetic) ... ok
+test_a_tighter_tolerance_costs_more_sweeps (__main__.ItFindsTheFixedPoint.test_a_tighter_tolerance_costs_more_sweeps) ... ok
+test_the_residual_is_reported_and_is_under_the_tolerance (__main__.ItFindsTheFixedPoint.test_the_residual_is_reported_and_is_under_the_tolerance) ... ok
+test_it_converges_from_either_starting_guess (__main__.NeutronicsAgainstHeat.test_it_converges_from_either_starting_guess)
+A fixed point does not depend on where the sweep began. ... ok
+test_one_sweep_would_have_been_wrong_by_ten_per_cent (__main__.NeutronicsAgainstHeat.test_one_sweep_would_have_been_wrong_by_ten_per_cent)
+What the app used to do, measured against what it now does. ... ok
+test_the_coupled_steady_state_is_the_analytical_one (__main__.NeutronicsAgainstHeat.test_the_coupled_steady_state_is_the_analytical_one) ... ok
+test_a_stateful_engine_is_refused_before_anything_runs (__main__.OnlyWhatCanBeAskedTwice.test_a_stateful_engine_is_refused_before_anything_runs) ... ok
+test_a_stateful_engine_outside_a_loop_is_left_alone (__main__.OnlyWhatCanBeAskedTwice.test_a_stateful_engine_outside_a_loop_is_left_alone)
+Only the iterated blocks have to answer twice. ... ok
+test_a_sweep_is_not_a_step (__main__.OnlyWhatCanBeAskedTwice.test_a_sweep_is_not_a_step)
+`every N steps` must count macro steps, not coupling iterations. ... ok
+test_native_bridges_can_be_iterated_and_a_bare_adapter_cannot (__main__.OnlyWhatCanBeAskedTwice.test_native_bridges_can_be_iterated_and_a_bare_adapter_cannot) ... ok
+test_an_unknown_coupling_is_refused (__main__.SettingsAreChecked.test_an_unknown_coupling_is_refused) ... ok
+test_relaxation_must_be_positive_and_not_absurd (__main__.SettingsAreChecked.test_relaxation_must_be_positive_and_not_absurd) ... ok
+test_the_defaults_leave_existing_models_exactly_as_they_were (__main__.SettingsAreChecked.test_the_defaults_leave_existing_models_exactly_as_they_were) ... ok
+test_tolerance_and_iterations_must_be_usable (__main__.SettingsAreChecked.test_tolerance_and_iterations_must_be_usable) ... ok
+test_a_step_that_will_not_close_stops_the_run (__main__.TheStepItselfCanBeImplicit.test_a_step_that_will_not_close_stops_the_run) ... ok
+test_and_it_is_the_one_nearer_the_true_answer (__main__.TheStepItselfCanBeImplicit.test_and_it_is_the_one_nearer_the_true_answer) ... ok
+test_closing_the_step_on_itself_is_stable (__main__.TheStepItselfCanBeImplicit.test_closing_the_step_on_itself_is_stable) ... ok
+test_every_engine_must_be_repeatable_not_only_looped_ones (__main__.TheStepItselfCanBeImplicit.test_every_engine_must_be_repeatable_not_only_looped_ones) ... ok
+test_holding_the_answer_across_the_step_goes_unstable (__main__.TheStepItselfCanBeImplicit.test_holding_the_answer_across_the_step_goes_unstable)
+a*h = 5, so the explicit factor is (1 - 5) = -4 per step. ... ok
+test_the_error_halves_when_the_step_halves (__main__.TheStepItselfCanBeImplicit.test_the_error_halves_when_the_step_halves)
+Consistency, and the order of it: first order in dt, as claimed. ... ok
+test_the_sweeps_it_took_are_reported (__main__.TheStepItselfCanBeImplicit.test_the_sweeps_it_took_are_reported) ... ok
+
+----------------------------------------------------------------------
+Ran 30 tests in 1.288s
+
+OK
+
+========================================================================
+fields - a body that is not one number, exchanged without loss
+========================================================================
+
+test_a_field_that_does_not_say_agrees_with_anything (__main__.AFieldKnowsWhichWayItRuns.test_a_field_that_does_not_say_agrees_with_anything) ... ok
+test_a_total_and_a_local_are_never_compatible (__main__.AFieldKnowsWhichWayItRuns.test_a_total_and_a_local_are_never_compatible) ... ok
+test_the_axis_and_body_survive_a_remap_and_a_scale (__main__.AFieldKnowsWhichWayItRuns.test_the_axis_and_body_survive_a_remap_and_a_scale) ... ok
+test_two_fields_along_different_axes_are_refused (__main__.AFieldKnowsWhichWayItRuns.test_two_fields_along_different_axes_are_refused) ... ok
+test_two_fields_on_different_bodies_are_refused (__main__.AFieldKnowsWhichWayItRuns.test_two_fields_on_different_bodies_are_refused) ... ok
+test_a_shape_defines_its_quantity_and_its_total (__main__.AFormulaCanHaveAShape.test_a_shape_defines_its_quantity_and_its_total) ... ok
+test_a_shape_with_no_cells_is_refused (__main__.AFormulaCanHaveAShape.test_a_shape_with_no_cells_is_refused) ... ok
+test_declaring_a_value_and_a_shape_for_one_quantity_is_refused (__main__.AFormulaCanHaveAShape.test_declaring_a_value_and_a_shape_for_one_quantity_is_refused) ... ok
+test_a_profile_along_its_own_direction_is_used (__main__.AProfileMustRunTheWayTheReaderExpects.test_a_profile_along_its_own_direction_is_used) ... ok
+test_a_profile_that_does_not_say_is_taken_as_given (__main__.AProfileMustRunTheWayTheReaderExpects.test_a_profile_that_does_not_say_is_taken_as_given)
+The normalised line stays usable; only a stated clash is refused. ... ok
+test_a_shape_engine_refuses_an_input_from_another_direction (__main__.AProfileMustRunTheWayTheReaderExpects.test_a_shape_engine_refuses_an_input_from_another_direction) ... ok
+test_a_stack_refuses_a_profile_from_another_direction (__main__.AProfileMustRunTheWayTheReaderExpects.test_a_stack_refuses_a_profile_from_another_direction) ... ok
+test_and_declares_the_direction_of_what_it_produces (__main__.AProfileMustRunTheWayTheReaderExpects.test_and_declares_the_direction_of_what_it_produces) ... ok
+test_a_cell_holding_nothing_is_refused (__main__.CellsThatKnowHowMuchBodyTheyAre.test_a_cell_holding_nothing_is_refused) ... ok
+test_a_remap_preserves_the_measure_weighted_average (__main__.CellsThatKnowHowMuchBodyTheyAre.test_a_remap_preserves_the_measure_weighted_average) ... ok
+test_a_total_still_survives_a_remap_across_uneven_cells (__main__.CellsThatKnowHowMuchBodyTheyAre.test_a_total_still_survives_a_remap_across_uneven_cells) ... ok
+test_measures_must_fit_the_cells (__main__.CellsThatKnowHowMuchBodyTheyAre.test_measures_must_fit_the_cells) ... ok
+test_the_measures_are_what_it_averages_over (__main__.CellsThatKnowHowMuchBodyTheyAre.test_the_measures_are_what_it_averages_over) ... ok
+test_without_measures_it_is_the_length_average_as_before (__main__.CellsThatKnowHowMuchBodyTheyAre.test_without_measures_it_is_the_length_average_as_before) ... ok
+test_and_so_do_the_cell_measures (__main__.RelaxingAFieldKeepsWhatItIs.test_and_so_do_the_cell_measures) ... ok
+test_the_direction_survives_every_sweep (__main__.RelaxingAFieldKeepsWhatItIs.test_the_direction_survives_every_sweep) ... ok
+test_a_local_value_keeps_its_mean (__main__.RemappingKeepsWhatItDescribes.test_a_local_value_keeps_its_mean) ... ok
+test_a_round_trip_through_coarser_cells_loses_shape_not_substance (__main__.RemappingKeepsWhatItDescribes.test_a_round_trip_through_coarser_cells_loses_shape_not_substance)
+Honest about what a remap costs: detail, never the total. ... ok
+test_a_total_survives_being_divided_differently (__main__.RemappingKeepsWhatItDescribes.test_a_total_survives_being_divided_differently) ... ok
+test_remapping_onto_nonsense_cells_raises (__main__.RemappingKeepsWhatItDescribes.test_remapping_onto_nonsense_cells_raises) ... ok
+test_the_arithmetic_is_the_obvious_one (__main__.RemappingKeepsWhatItDescribes.test_the_arithmetic_is_the_obvious_one) ... ok
+test_a_field_and_a_value_that_agree_are_kept (__main__.TheProtocolCarriesThem.test_a_field_and_a_value_that_agree_are_kept) ... ok
+test_a_field_and_a_value_that_disagree_are_refused (__main__.TheProtocolCarriesThem.test_a_field_and_a_value_that_disagree_are_refused)
+The unit mistake this is really guarding against. ... ok
+test_a_field_arrives_and_brings_its_own_scalar (__main__.TheProtocolCarriesThem.test_a_field_arrives_and_brings_its_own_scalar) ... ok
+test_a_field_with_nothing_to_add_travels_as_it_always_did (__main__.TheProtocolCarriesThem.test_a_field_with_nothing_to_add_travels_as_it_always_did)
+The normalised line stays a supported special case. ... ok
+test_a_malformed_field_is_named_not_ignored (__main__.TheProtocolCarriesThem.test_a_malformed_field_is_named_not_ignored) ... ok
+test_a_request_carries_fields_through_json (__main__.TheProtocolCarriesThem.test_a_request_carries_fields_through_json) ... ok
+test_measures_and_direction_survive_the_journey (__main__.TheProtocolCarriesThem.test_measures_and_direction_survive_the_journey) ... ok
+test_a_field_reaches_the_next_engine_through_a_compiled_study (__main__.ThroughTheCompiler.test_a_field_reaches_the_next_engine_through_a_compiled_study) ... ok
+test_the_far_end_comes_out_hotter (__main__.TwoEnginesExchangingAShape.test_the_far_end_comes_out_hotter) ... ok
+test_the_scalar_port_still_carries_the_body_average (__main__.TwoEnginesExchangingAShape.test_the_scalar_port_still_carries_the_body_average)
+An engine that knows nothing of fields loses nothing. ... ok
+test_the_shape_survives_a_change_of_cell_count (__main__.TwoEnginesExchangingAShape.test_the_shape_survives_a_change_of_cell_count)
+Different discretisations, same total, same hot end. ... ok
+test_without_a_shape_the_lumped_answer_is_what_arrives (__main__.TwoEnginesExchangingAShape.test_without_a_shape_the_lumped_answer_is_what_arrives)
+No producer field: every cell sees the body's one number. ... ok
+test_a_field_that_does_not_say_what_it_is_is_refused (__main__.WhatAFieldMustBe.test_a_field_that_does_not_say_what_it_is_is_refused) ... ok
+test_a_total_sums_and_a_local_averages (__main__.WhatAFieldMustBe.test_a_total_sums_and_a_local_averages) ... ok
+test_edges_must_increase_and_span_the_body (__main__.WhatAFieldMustBe.test_edges_must_increase_and_span_the_body) ... ok
+test_values_must_fit_the_cells_and_be_finite (__main__.WhatAFieldMustBe.test_values_must_fit_the_cells_and_be_finite) ... ok
+
+----------------------------------------------------------------------
+Ran 42 tests in 0.030s
+
+OK
+
+========================================================================
+engine_state - an engine that continues from where it left off
+========================================================================
+
+test_a_second_run_does_not_inherit_the_first (__main__.EachCallContinuesTheLast.test_a_second_run_does_not_inherit_the_first)
+The failure that would only appear the second time anyone ran it. ... ok
+test_the_inventory_accumulates_across_macro_steps (__main__.EachCallContinuesTheLast.test_the_inventory_accumulates_across_macro_steps) ... ok
+test_a_carrying_engine_is_not_repeatable (__main__.ItCannotBeAskedTwice.test_a_carrying_engine_is_not_repeatable) ... ok
+test_a_loop_is_refused_when_the_engine_cannot_be_put_back (__main__.ItCannotBeAskedTwice.test_a_loop_is_refused_when_the_engine_cannot_be_put_back) ... ok
+test_an_implicit_step_is_refused_when_it_cannot_be_put_back (__main__.ItCannotBeAskedTwice.test_an_implicit_step_is_refused_when_it_cannot_be_put_back) ... ok
+test_the_loop_is_a_loop (__main__.ItCannotBeAskedTwice.test_the_loop_is_a_loop) ... ok
+test_the_same_loop_runs_once_the_carry_is_off (__main__.ItCannotBeAskedTwice.test_the_same_loop_runs_once_the_carry_is_off) ... ok
+test_the_same_loop_runs_when_it_can_be (__main__.ItCannotBeAskedTwice.test_the_same_loop_runs_when_it_can_be)
+Which is the default, and is what stage 5 was for. ... ok
+test_turning_the_carry_off_makes_it_usable_again (__main__.ItCannotBeAskedTwice.test_turning_the_carry_off_makes_it_usable_again) ... ok
+test_a_command_engine_says_so_in_its_connection (__main__.ItIsDeclaredNotInferred.test_a_command_engine_says_so_in_its_connection) ... ok
+test_an_ordinary_adapter_carries_nothing (__main__.ItIsDeclaredNotInferred.test_an_ordinary_adapter_carries_nothing) ... ok
+test_declaring_it_and_answering_without_it_is_an_error (__main__.ItIsDeclaredNotInferred.test_declaring_it_and_answering_without_it_is_an_error) ... ok
+test_it_travels_as_json_both_ways (__main__.ItIsDeclaredNotInferred.test_it_travels_as_json_both_ways) ... ok
+test_state_must_be_numbers_that_survive_json (__main__.ItIsDeclaredNotInferred.test_state_must_be_numbers_that_survive_json) ... ok
+test_state_returned_without_declaring_it_is_an_error (__main__.ItIsDeclaredNotInferred.test_state_returned_without_declaring_it_is_an_error) ... ok
+test_per_step_depletion_with_a_carry_is_allowed (__main__.ThroughTheCompiler.test_per_step_depletion_with_a_carry_is_allowed) ... ok
+test_per_step_depletion_without_a_carry_is_refused_with_a_way_out (__main__.ThroughTheCompiler.test_per_step_depletion_without_a_carry_is_refused_with_a_way_out) ... ok
+test_post_depletion_is_unchanged (__main__.ThroughTheCompiler.test_post_depletion_is_unchanged) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.220s
+
+OK
+
+========================================================================
+stateful_coupling - an inventory inside a step that may be attempted more than once
+========================================================================
+
+test_a_field_comes_back_a_field_and_not_a_dictionary (__main__.ACheckpointSurvivesAFileExactly.test_a_field_comes_back_a_field_and_not_a_dictionary) ... ok
+test_a_record_may_not_name_an_arbitrary_class_to_build (__main__.ACheckpointSurvivesAFileExactly.test_a_record_may_not_name_an_arbitrary_class_to_build)
+A record is a file, and a file can have been edited. ... ok
+test_a_surrogate_keyed_by_pairs_of_pairs_comes_back_whole (__main__.ACheckpointSurvivesAFileExactly.test_a_surrogate_keyed_by_pairs_of_pairs_comes_back_whole) ... ok
+test_a_tuple_key_comes_back_a_tuple_key (__main__.ACheckpointSurvivesAFileExactly.test_a_tuple_key_comes_back_a_tuple_key) ... ok
+test_plain_json_is_left_plain (__main__.ACheckpointSurvivesAFileExactly.test_plain_json_is_left_plain)
+Nothing is wrapped that did not need wrapping. ... ok
+test_a_coupling_loop_asks_many_times_and_burns_once (__main__.ARejectedSweepAdvancesNothing.test_a_coupling_loop_asks_many_times_and_burns_once) ... ok
+test_a_step_counter_is_not_advanced_by_sweeps (__main__.ARejectedSweepAdvancesNothing.test_a_step_counter_is_not_advanced_by_sweeps)
+`every N steps` must not quietly become `every N sweeps`. ... ok
+test_an_abandoned_step_puts_the_engine_back (__main__.ARejectedSweepAdvancesNothing.test_an_abandoned_step_puts_the_engine_back) ... ok
+test_an_implicit_macro_step_asks_many_times_and_burns_once (__main__.ARejectedSweepAdvancesNothing.test_an_implicit_macro_step_asks_many_times_and_burns_once) ... ok
+test_an_implicit_step_iterates_a_lone_engine_too (__main__.ARejectedSweepAdvancesNothing.test_an_implicit_step_iterates_a_lone_engine_too)
+`coupling_time = 'end'` re-solves the interval for every engine. ... ok
+test_how_hard_the_loop_worked_does_not_change_what_it_burned (__main__.ARejectedSweepAdvancesNothing.test_how_hard_the_loop_worked_does_not_change_what_it_burned) ... ok
+test_the_shared_composition_is_the_accepted_sweep_not_the_last (__main__.ARejectedSweepAdvancesNothing.test_the_shared_composition_is_the_accepted_sweep_not_the_last) ... ok
+test_without_the_rewind_it_would_have_been_wrong (__main__.ARejectedSweepAdvancesNothing.test_without_the_rewind_it_would_have_been_wrong)
+What this file defends against, made to happen on purpose. ... ok
+test_a_cancelled_run_still_leaves_something_to_continue_from (__main__.ARestartIsTheSameRunContinued.test_a_cancelled_run_still_leaves_something_to_continue_from) ... ok
+test_a_record_already_past_the_end_says_so (__main__.ARestartIsTheSameRunContinued.test_a_record_already_past_the_end_says_so) ... ok
+test_a_record_from_a_different_model_is_refused (__main__.ARestartIsTheSameRunContinued.test_a_record_from_a_different_model_is_refused) ... ok
+test_it_survives_being_written_to_a_file_exactly (__main__.ARestartIsTheSameRunContinued.test_it_survives_being_written_to_a_file_exactly) ... ok
+test_something_that_is_not_a_record_is_refused (__main__.ARestartIsTheSameRunContinued.test_something_that_is_not_a_record_is_refused) ... ok
+test_the_continued_run_starts_where_the_first_stopped (__main__.ARestartIsTheSameRunContinued.test_the_continued_run_starts_where_the_first_stopped) ... ok
+test_the_inventory_comes_back_and_not_only_the_state_vector (__main__.ARestartIsTheSameRunContinued.test_the_inventory_comes_back_and_not_only_the_state_vector) ... ok
+test_the_numbers_are_the_same_to_the_last_bit (__main__.ARestartIsTheSameRunContinued.test_the_numbers_are_the_same_to_the_last_bit) ... ok
+test_the_shared_composition_comes_back_too (__main__.ARestartIsTheSameRunContinued.test_the_shared_composition_comes_back_too) ... ok
+test_it_runs_at_all (__main__.ATriggeredEngineCanBeInALoop.test_it_runs_at_all) ... ok
+test_the_bookkeeping_is_what_makes_it_carry_state (__main__.ATriggeredEngineCanBeInALoop.test_the_bookkeeping_is_what_makes_it_carry_state) ... ok
+test_the_cadence_is_the_one_that_was_asked_for (__main__.ATriggeredEngineCanBeInALoop.test_the_cadence_is_the_one_that_was_asked_for) ... ok
+test_the_counter_counts_steps_and_not_sweeps (__main__.ATriggeredEngineCanBeInALoop.test_the_counter_counts_steps_and_not_sweeps) ... ok
+test_a_precompute_engine_is_not_accused_of_the_step_length (__main__.AnEngineAndTheClockMustAgree.test_a_precompute_engine_is_not_accused_of_the_step_length)
+`initialize` is asked at a moment, not across the first step. ... ok
+test_a_state_with_no_clock_is_not_falsely_accused (__main__.AnEngineAndTheClockMustAgree.test_a_state_with_no_clock_is_not_falsely_accused)
+Most carried state has no clock, and silence is not a failure. ... ok
+test_an_engine_keeping_its_own_time_correctly_is_not_accused (__main__.AnEngineAndTheClockMustAgree.test_an_engine_keeping_its_own_time_correctly_is_not_accused) ... ok
+test_an_engine_that_burns_twice_and_reports_once_is_caught (__main__.AnEngineAndTheClockMustAgree.test_an_engine_that_burns_twice_and_reports_once_is_caught) ... ok
+test_only_a_commit_moves_the_clock (__main__.AnEngineAndTheClockMustAgree.test_only_a_commit_moves_the_clock) ... ok
+test_the_message_says_which_way_and_by_how_much (__main__.AnEngineAndTheClockMustAgree.test_the_message_says_which_way_and_by_how_much) ... ok
+test_a_body_nobody_burned_is_unknown_rather_than_unchanged (__main__.OneBodyHasOneOwner.test_a_body_nobody_burned_is_unknown_rather_than_unchanged)
+Silence must not be read as 'still what the study said'. ... ok
+test_a_second_run_does_not_inherit_the_first_run_composition (__main__.OneBodyHasOneOwner.test_a_second_run_does_not_inherit_the_first_run_composition) ... ok
+test_one_owner_is_fine (__main__.OneBodyHasOneOwner.test_one_owner_is_fine) ... ok
+test_the_composition_carries_its_time_and_its_author (__main__.OneBodyHasOneOwner.test_the_composition_carries_its_time_and_its_author) ... ok
+test_the_result_says_what_the_matter_ended_as (__main__.OneBodyHasOneOwner.test_the_result_says_what_the_matter_ended_as) ... ok
+test_two_engines_burning_one_body_are_refused_before_the_run (__main__.OneBodyHasOneOwner.test_two_engines_burning_one_body_are_refused_before_the_run) ... ok
+test_a_plan_that_has_not_run_has_nothing_to_continue (__main__.ThroughAStudy.test_a_plan_that_has_not_run_has_nothing_to_continue) ... ok
+test_a_study_can_be_continued_from_one (__main__.ThroughAStudy.test_a_study_can_be_continued_from_one) ... ok
+test_a_study_run_carries_a_restart_record_out (__main__.ThroughAStudy.test_a_study_run_carries_a_restart_record_out) ... ok
+test_the_continued_run_says_it_is_one (__main__.ThroughAStudy.test_the_continued_run_says_it_is_one) ... ok
+test_a_block_carrying_nothing_needs_no_checkpoint (__main__.WhatCannotBePutBackIsStillRefused.test_a_block_carrying_nothing_needs_no_checkpoint) ... ok
+test_an_engine_holding_something_outside_this_process_is_refused (__main__.WhatCannotBePutBackIsStillRefused.test_an_engine_holding_something_outside_this_process_is_refused) ... ok
+test_the_default_is_that_it_can_be (__main__.WhatCannotBePutBackIsStillRefused.test_the_default_is_that_it_can_be) ... ok
+
+----------------------------------------------------------------------
+Ran 45 tests in 0.046s
+
+OK
+
+========================================================================
+physical_contract - units and shapes that used to be quietly ambiguous
+========================================================================
+
+test_a_settling_shape_still_converges (__main__.AReversingProfileIsNotConverged.test_a_settling_shape_still_converges)
+The residual must not have become impossible to satisfy. ... ok
+test_relaxation_reaches_the_cells_as_well_as_the_scalar (__main__.AReversingProfileIsNotConverged.test_relaxation_reaches_the_cells_as_well_as_the_scalar)
+A field and its own scalar must not be damped differently. ... ok
+test_the_loop_refuses_to_settle_on_a_moving_shape (__main__.AReversingProfileIsNotConverged.test_the_loop_refuses_to_settle_on_a_moving_shape) ... ok
+test_the_mean_alone_would_have_called_it_converged (__main__.AReversingProfileIsNotConverged.test_the_mean_alone_would_have_called_it_converged)
+Establishes that the scalar really is unchanging, so the test bites. ... ok
+test_a_narrower_face_carries_the_same_power_at_a_higher_flux (__main__.HeatFluxIsPerUnitArea.test_a_narrower_face_carries_the_same_power_at_a_higher_flux)
+The property the old code could not have: a flux that knows its area. ... ok
+test_a_stack_with_no_face_area_refuses_rather_than_dividing (__main__.HeatFluxIsPerUnitArea.test_a_stack_with_no_face_area_refuses_rather_than_dividing) ... ok
+test_all_the_power_leaves_through_the_face (__main__.HeatFluxIsPerUnitArea.test_all_the_power_leaves_through_the_face)
+Steady state, so what goes in must come out. That fixes the watts. ... ok
+test_the_catalog_still_disagrees_with_nobody (__main__.HeatFluxIsPerUnitArea.test_the_catalog_still_disagrees_with_nobody) ... ok
+test_the_flux_is_that_power_divided_by_the_area (__main__.HeatFluxIsPerUnitArea.test_the_flux_is_that_power_divided_by_the_area) ... ok
+test_a_lumped_body_has_nothing_to_reduce (__main__.OneTemperatureForABodyThatHasSeveral.test_a_lumped_body_has_nothing_to_reduce)
+One temperature is one temperature; no choice is being hidden. ... ok
+test_an_unknown_reduction_is_refused_by_name (__main__.OneTemperatureForABodyThatHasSeveral.test_an_unknown_reduction_is_refused_by_name) ... ok
+test_each_reduction_returns_the_node_it_names (__main__.OneTemperatureForABodyThatHasSeveral.test_each_reduction_returns_the_node_it_names) ... ok
+test_the_default_is_the_average_not_a_face (__main__.OneTemperatureForABodyThatHasSeveral.test_the_default_is_the_average_not_a_face)
+The change: 'the temperature of this body' now means its average. ... ok
+test_the_published_port_is_what_the_physics_reads (__main__.OneTemperatureForABodyThatHasSeveral.test_the_published_port_is_what_the_physics_reads)
+Two answers to one question in front of the user would be worse. ... ok
+test_the_whole_profile_leaves_as_a_field (__main__.OneTemperatureForABodyThatHasSeveral.test_the_whole_profile_leaves_as_a_field) ... ok
+test_there_really_is_a_gradient_to_disagree_about (__main__.OneTemperatureForABodyThatHasSeveral.test_there_really_is_a_gradient_to_disagree_about) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.870s
+
+OK
+
+========================================================================
+thermal_geometry - a stack that knows what shape the body is
+========================================================================
+
+test_a_perfect_contact_has_no_step (__main__.AFuelRodIsThreeResistancesInSeries.test_a_perfect_contact_has_no_step) ... ok
+test_all_the_power_still_leaves_the_outer_surface (__main__.AFuelRodIsThreeResistancesInSeries.test_all_the_power_still_leaves_the_outer_surface) ... ok
+test_nothing_had_to_say_which_faces_touch (__main__.AFuelRodIsThreeResistancesInSeries.test_nothing_had_to_say_which_faces_touch)
+Nested bodies: the shared radius names both faces at once. ... ok
+test_refining_both_bodies_closes_on_it (__main__.AFuelRodIsThreeResistancesInSeries.test_refining_both_bodies_closes_on_it) ... ok
+test_the_centreline_matches_the_series_resistance (__main__.AFuelRodIsThreeResistancesInSeries.test_the_centreline_matches_the_series_resistance) ... ok
+test_the_gap_is_the_step_it_is_supposed_to_be (__main__.AFuelRodIsThreeResistancesInSeries.test_the_gap_is_the_step_it_is_supposed_to_be)
+Halving the conductance doubles the temperature step across it. ... ok
+test_the_same_value_on_both_sides_is_fine (__main__.AFuelRodIsThreeResistancesInSeries.test_the_same_value_on_both_sides_is_fine) ... ok
+test_two_bodies_disagreeing_about_the_gap_is_refused (__main__.AFuelRodIsThreeResistancesInSeries.test_two_bodies_disagreeing_about_the_gap_is_refused)
+One interface has one conductance; there is no way to pick. ... ok
+test_asking_for_a_field_nothing_recorded_says_what_there_is (__main__.AProfileHasAHistory.test_asking_for_a_field_nothing_recorded_says_what_there_is) ... ok
+test_it_says_how_long_it_stood_over_a_limit (__main__.AProfileHasAHistory.test_it_says_how_long_it_stood_over_a_limit) ... ok
+test_it_says_how_much_of_the_body_is_over_a_limit (__main__.AProfileHasAHistory.test_it_says_how_much_of_the_body_is_over_a_limit) ... ok
+test_it_says_where_and_when_the_maximum_was (__main__.AProfileHasAHistory.test_it_says_where_and_when_the_maximum_was) ... ok
+test_the_whole_profile_is_kept_at_every_step (__main__.AProfileHasAHistory.test_the_whole_profile_is_kept_at_every_step) ... ok
+test_a_curved_stack_needs_a_radius (__main__.ATubeIsNotAPellet.test_a_curved_stack_needs_a_radius)
+A zero thickness is refused by the parameter, before configure. ... ok
+test_a_thin_shell_approaches_the_slab_it_almost_is (__main__.ATubeIsNotAPellet.test_a_thin_shell_approaches_the_slab_it_almost_is) ... ok
+test_a_conductivity_that_goes_nonpositive_is_refused (__main__.ConductivityThatFollowsTemperature.test_a_conductivity_that_goes_nonpositive_is_refused) ... ok
+test_a_constant_expression_reproduces_the_constant (__main__.ConductivityThatFollowsTemperature.test_a_constant_expression_reproduces_the_constant)
+The new path must not move an answer that has not changed. ... ok
+test_conductivity_rising_with_temperature_flattens_the_profile (__main__.ConductivityThatFollowsTemperature.test_conductivity_rising_with_temperature_flattens_the_profile) ... ok
+test_the_centre_matches_the_kirchhoff_solution (__main__.ConductivityThatFollowsTemperature.test_the_centre_matches_the_kirchhoff_solution) ... ok
+test_a_pellet_heats_its_outer_cells_hardest (__main__.PowerIsSpreadByVolume.test_a_pellet_heats_its_outer_cells_hardest)
+Equal shares per node would cook the centreline cell. ... ok
+test_a_slab_still_shares_equally (__main__.PowerIsSpreadByVolume.test_a_slab_still_shares_equally) ... ok
+test_undistributed_heat_still_lands_on_the_first_cell (__main__.PowerIsSpreadByVolume.test_undistributed_heat_still_lands_on_the_first_cell) ... ok
+test_a_coarser_engine_mesh_still_delivers_every_watt (__main__.SpatialDepositionReachesTheCells.test_a_coarser_engine_mesh_still_delivers_every_watt)
+Three engine cells into eight stack cells, conservatively. ... ok
+test_a_uniform_shape_is_the_same_answer_as_no_shape (__main__.SpatialDepositionReachesTheCells.test_a_uniform_shape_is_the_same_answer_as_no_shape)
+The field path must not move an answer that has not changed. ... ok
+test_where_the_power_landed_changes_the_profile (__main__.SpatialDepositionReachesTheCells.test_where_the_power_landed_changes_the_profile) ... ok
+test_a_constant_specific_heat_is_unchanged (__main__.SpecificHeatVariesWithTemperature.test_a_constant_specific_heat_is_unchanged) ... ok
+test_a_rising_specific_heat_matches_the_enthalpy_integral (__main__.SpecificHeatVariesWithTemperature.test_a_rising_specific_heat_matches_the_enthalpy_integral) ... ok
+test_a_specific_heat_that_goes_negative_is_refused (__main__.SpecificHeatVariesWithTemperature.test_a_specific_heat_that_goes_negative_is_refused) ... ok
+test_an_empty_expression_means_the_constant (__main__.SpecificHeatVariesWithTemperature.test_an_empty_expression_means_the_constant) ... ok
+test_it_arrives_from_a_study_and_not_only_from_a_script (__main__.SpecificHeatVariesWithTemperature.test_it_arrives_from_a_study_and_not_only_from_a_script)
+Settable on the method page, and it reaches the block that uses it. ... ok
+test_the_capacity_is_each_cell_s_own (__main__.SpecificHeatVariesWithTemperature.test_the_capacity_is_each_cell_s_own) ... ok
+test_a_pellet_is_not_a_slab (__main__.UniformGenerationHasAKnownProfile.test_a_pellet_is_not_a_slab)
+The whole reason for the shape: the same body, two answers. ... ok
+test_every_shape_lands_on_its_analytical_profile (__main__.UniformGenerationHasAKnownProfile.test_every_shape_lands_on_its_analytical_profile) ... ok
+test_halving_the_cell_quarters_the_error (__main__.UniformGenerationHasAKnownProfile.test_halving_the_cell_quarters_the_error)
+Second order, which says it is discretising the right equation. ... ok
+test_stored_energy_rises_at_exactly_what_is_left_over (__main__.UniformGenerationHasAKnownProfile.test_stored_energy_rises_at_exactly_what_is_left_over)
+The conservation statement that is exact, at any state and mesh. ... ok
+test_the_power_leaving_approaches_the_power_going_in (__main__.UniformGenerationHasAKnownProfile.test_the_power_leaving_approaches_the_power_going_in)
+At steady state the surface must carry all of it, at any mesh. ... ok
+
+----------------------------------------------------------------------
+Ran 36 tests in 208.616s
+
+OK
+
+========================================================================
+volmesh - a volume mesh, and named faces, from the app's own geometry
+========================================================================
+
+test_a_cell_that_caught_nothing_is_refused (__main__.ReducingAMeshOntoAField.test_a_cell_that_caught_nothing_is_refused) ... ok
+test_a_uniform_field_reduces_to_itself (__main__.ReducingAMeshOntoAField.test_a_uniform_field_reduces_to_itself) ... ok
+test_an_unknown_axis_is_refused (__main__.ReducingAMeshOntoAField.test_an_unknown_axis_is_refused) ... ok
+test_it_says_which_direction_and_whose_body (__main__.ReducingAMeshOntoAField.test_it_says_which_direction_and_whose_body) ... ok
+test_the_cells_carry_the_volume_they_cover (__main__.ReducingAMeshOntoAField.test_the_cells_carry_the_volume_they_cover) ... ok
+test_the_reduction_survives_a_remap (__main__.ReducingAMeshOntoAField.test_the_reduction_survives_a_remap) ... ok
+test_the_same_mesh_along_two_axes_is_two_answers (__main__.ReducingAMeshOntoAField.test_the_same_mesh_along_two_axes_is_two_answers) ... ok
+test_a_complete_field_reads_back (__main__.TheDeckNamesFacesNotTags.test_a_complete_field_reads_back) ... ok
+test_a_condition_on_a_face_that_does_not_exist_is_refused (__main__.TheDeckNamesFacesNotTags.test_a_condition_on_a_face_that_does_not_exist_is_refused) ... ok
+test_a_face_left_out_is_adiabatic_and_says_nothing (__main__.TheDeckNamesFacesNotTags.test_a_face_left_out_is_adiabatic_and_says_nothing) ... ok
+test_a_nonpositive_conductivity_is_refused (__main__.TheDeckNamesFacesNotTags.test_a_nonpositive_conductivity_is_refused) ... ok
+test_a_partial_field_is_refused_rather_than_averaged (__main__.TheDeckNamesFacesNotTags.test_a_partial_field_is_refused_rather_than_averaged) ... ok
+test_the_deck_carries_the_mesh_and_the_named_sets (__main__.TheDeckNamesFacesNotTags.test_the_deck_carries_the_mesh_and_the_named_sets) ... ok
+test_a_sliver_mesh_is_refused_before_the_solver_sees_it (__main__.TheMeshIsTheBody.test_a_sliver_mesh_is_refused_before_the_solver_sees_it) ... ok
+test_faces_are_named_for_where_they_are (__main__.TheMeshIsTheBody.test_faces_are_named_for_where_they_are) ... ok
+test_it_encloses_the_volume_the_geometry_states (__main__.TheMeshIsTheBody.test_it_encloses_the_volume_the_geometry_states) ... ok
+test_second_order_elements_are_refused_rather_than_written_wrong (__main__.TheMeshIsTheBody.test_second_order_elements_are_refused_rather_than_written_wrong) ... ok
+test_the_names_survive_a_change_of_resolution (__main__.TheMeshIsTheBody.test_the_names_survive_a_change_of_resolution)
+A boundary condition must not move when the mesh is refined. ... ok
+test_a_node_the_solver_did_not_report_is_not_invented (__main__.TheNodalFieldIsKept.test_a_node_the_solver_did_not_report_is_not_invented)
+NaN, which a reader shows as a hole. Zero would show as very cold. ... ok
+test_a_solve_that_reported_nothing_says_so (__main__.TheNodalFieldIsKept.test_a_solve_that_reported_nothing_says_so) ... ok
+test_every_cell_is_a_tetrahedron (__main__.TheNodalFieldIsKept.test_every_cell_is_a_tetrahedron) ... ok
+test_it_holds_every_node_and_every_element (__main__.TheNodalFieldIsKept.test_it_holds_every_node_and_every_element) ... ok
+test_the_peak_is_the_mesh_s_own_and_not_a_cell_average (__main__.TheNodalFieldIsKept.test_the_peak_is_the_mesh_s_own_and_not_a_cell_average) ... ok
+test_a_shell_must_have_room_between_its_radii (__main__.WhatCanBeMeshed.test_a_shell_must_have_room_between_its_radii) ... ok
+test_an_imported_mesh_is_refused_for_what_it_is (__main__.WhatCanBeMeshed.test_an_imported_mesh_is_refused_for_what_it_is) ... ok
+test_units_are_read_from_the_geometry (__main__.WhatCanBeMeshed.test_units_are_read_from_the_geometry) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 1.698s
+
+OK
+
+========================================================================
+thermomechanics - a heated, cooled component that deforms while the balance holds
+========================================================================
+
+test_a_live_film_coefficient_overrides_the_stated_one (__main__.ACooledFaceIsNotTheOutermostNode.test_a_live_film_coefficient_overrides_the_stated_one) ... ok
+test_leaving_it_out_would_be_worth_tens_of_kelvin (__main__.ACooledFaceIsNotTheOutermostNode.test_leaving_it_out_would_be_worth_tens_of_kelvin)
+The size of the error, so the fix is not mistaken for a detail. ... ok
+test_the_half_cell_is_in_series_with_the_film (__main__.ACooledFaceIsNotTheOutermostNode.test_the_half_cell_is_in_series_with_the_film) ... ok
+test_the_wetted_surface_is_reported_separately (__main__.ACooledFaceIsNotTheOutermostNode.test_the_wetted_surface_is_reported_separately) ... ok
+test_a_face_cannot_be_both_cooled_and_held (__main__.ACooledFaceIsSaidNotGuessed.test_a_face_cannot_be_both_cooled_and_held) ... ok
+test_a_profile_with_no_cooled_face_named_is_refused (__main__.ACooledFaceIsSaidNotGuessed.test_a_profile_with_no_cooled_face_named_is_refused) ... ok
+test_an_unknown_face_says_what_the_choices_are (__main__.ACooledFaceIsSaidNotGuessed.test_an_unknown_face_says_what_the_choices_are) ... ok
+test_a_cold_pellet_leaves_the_gap_where_it_was_measured (__main__.AGapFollowsTheMetal.test_a_cold_pellet_leaves_the_gap_where_it_was_measured) ... ok
+test_a_narrowing_gap_makes_the_pellet_cooler_than_a_frozen_one (__main__.AGapFollowsTheMetal.test_a_narrowing_gap_makes_the_pellet_cooler_than_a_frozen_one)
+The loop, and the size of it. ... ok
+test_a_width_with_nothing_in_the_gap_is_refused (__main__.AGapFollowsTheMetal.test_a_width_with_nothing_in_the_gap_is_refused) ... ok
+test_and_the_conductance_rises_as_it_does (__main__.AGapFollowsTheMetal.test_and_the_conductance_rises_as_it_does) ... ok
+test_it_stops_at_the_roughness_rather_than_closing_to_nothing (__main__.AGapFollowsTheMetal.test_it_stops_at_the_roughness_rather_than_closing_to_nothing) ... ok
+test_stating_both_a_width_and_a_conductance_is_refused (__main__.AGapFollowsTheMetal.test_stating_both_a_width_and_a_conductance_is_refused) ... ok
+test_the_gap_and_the_growth_are_the_same_expansion (__main__.AGapFollowsTheMetal.test_the_gap_and_the_growth_are_the_same_expansion) ... ok
+test_the_gap_narrows_as_the_pellet_heats (__main__.AGapFollowsTheMetal.test_the_gap_narrows_as_the_pellet_heats) ... ok
+test_a_free_surface_carries_no_radial_traction (__main__.AGradientStressesABodyOnItsOwn.test_a_free_surface_carries_no_radial_traction)
+Approached from inside: the outermost centre is half a cell in. ... ok
+test_a_slab_carries_nothing_through_its_thickness (__main__.AGradientStressesABodyOnItsOwn.test_a_slab_carries_nothing_through_its_thickness) ... ok
+test_a_uniform_body_is_unstressed_however_hot_it_is (__main__.AGradientStressesABodyOnItsOwn.test_a_uniform_body_is_unstressed_however_hot_it_is) ... ok
+test_and_converges_on_it_at_second_order (__main__.AGradientStressesABodyOnItsOwn.test_and_converges_on_it_at_second_order) ... ok
+test_every_shape_releases_its_own_free_surface (__main__.AGradientStressesABodyOnItsOwn.test_every_shape_releases_its_own_free_surface) ... ok
+test_it_matches_the_closed_form (__main__.AGradientStressesABodyOnItsOwn.test_it_matches_the_closed_form) ... ok
+test_radial_and_hoop_are_equal_at_the_centre (__main__.AGradientStressesABodyOnItsOwn.test_radial_and_hoop_are_equal_at_the_centre) ... ok
+test_every_quantity_they_advertise_has_a_method_behind_it (__main__.TheCatalogOffersAllOfIt.test_every_quantity_they_advertise_has_a_method_behind_it) ... ok
+test_the_gap_ports_exist_only_where_there_is_a_gap (__main__.TheCatalogOffersAllOfIt.test_the_gap_ports_exist_only_where_there_is_a_gap) ... ok
+test_the_new_quantities_are_defined_with_units (__main__.TheCatalogOffersAllOfIt.test_the_new_quantities_are_defined_with_units) ... ok
+test_the_settings_are_on_their_method_pages (__main__.TheCatalogOffersAllOfIt.test_the_settings_are_on_their_method_pages) ... ok
+test_the_three_new_methods_are_buildable (__main__.TheCatalogOffersAllOfIt.test_the_three_new_methods_are_buildable) ... ok
+test_a_stated_coefficient_skips_the_correlation (__main__.TheFilmCoefficientCanBeWorkedOut.test_a_stated_coefficient_skips_the_correlation) ... ok
+test_below_the_transition_it_uses_the_laminar_constant (__main__.TheFilmCoefficientCanBeWorkedOut.test_below_the_transition_it_uses_the_laminar_constant) ... ok
+test_it_rises_with_the_flow (__main__.TheFilmCoefficientCanBeWorkedOut.test_it_rises_with_the_flow) ... ok
+test_turbulent_flow_uses_dittus_boelter (__main__.TheFilmCoefficientCanBeWorkedOut.test_turbulent_flow_uses_dittus_boelter) ... ok
+test_with_neither_a_coefficient_nor_a_geometry_it_says_so (__main__.TheFilmCoefficientCanBeWorkedOut.test_with_neither_a_coefficient_nor_a_geometry_it_says_so) ... ok
+test_a_cooled_plate_carries_no_net_in_plane_force (__main__.TheGradientStressIsSelfEquilibrating.test_a_cooled_plate_carries_no_net_in_plane_force) ... ok
+test_a_parabolic_profile_is_tensile_at_both_faces (__main__.TheGradientStressIsSelfEquilibrating.test_a_parabolic_profile_is_tensile_at_both_faces)
+The bending term removes the linear part, so what is left is even. ... ok
+test_a_pellet_is_compressed_at_its_centre_and_pulled_at_its_rim (__main__.TheGradientStressIsSelfEquilibrating.test_a_pellet_is_compressed_at_its_centre_and_pulled_at_its_rim)
+Which is why fuel cracks radially, from the outside in. ... ok
+test_it_refuses_a_body_that_has_no_gradient (__main__.TheGradientStressIsSelfEquilibrating.test_it_refuses_a_body_that_has_no_gradient) ... ok
+test_a_stream_that_is_not_moving_carries_nothing (__main__.TheInterfaceBalancesExactly.test_a_stream_that_is_not_moving_carries_nothing)
+And does not remove heat forever from a fluid going nowhere. ... ok
+test_all_the_power_generated_reaches_the_stream (__main__.TheInterfaceBalancesExactly.test_all_the_power_generated_reaches_the_stream) ... ok
+test_and_converges_on_it_as_the_wall_is_refined (__main__.TheInterfaceBalancesExactly.test_and_converges_on_it_as_the_wall_is_refined)
+First order, and small - which is worth stating rather than hoping. ... ok
+test_the_steady_state_matches_a_hand_solve (__main__.TheInterfaceBalancesExactly.test_the_steady_state_matches_a_hand_solve) ... ok
+test_the_two_sides_agree_to_rounding (__main__.TheInterfaceBalancesExactly.test_the_two_sides_agree_to_rounding) ... ok
+test_a_curved_body_scales_about_its_own_axis (__main__.WhatAFaceMovesBy.test_a_curved_body_scales_about_its_own_axis) ... ok
+test_a_slab_grows_by_its_thickness_and_its_inner_face_stays (__main__.WhatAFaceMovesBy.test_a_slab_grows_by_its_thickness_and_its_inner_face_stays) ... ok
+test_an_inner_radius_moves_outward_too (__main__.WhatAFaceMovesBy.test_an_inner_radius_moves_outward_too) ... ok
+test_nothing_moves_without_a_temperature_change (__main__.WhatAFaceMovesBy.test_nothing_moves_without_a_temperature_change) ... ok
+
+----------------------------------------------------------------------
+Ran 45 tests in 60.353s
+
+OK
+
+========================================================================
+local_chemistry - reactions where the body is hot, and the heat they leave there
+========================================================================
+
+test_a_reversible_pair_absorbs_what_it_released (__main__.AStepCanReleaseOrAbsorbHeat.test_a_reversible_pair_absorbs_what_it_released)
+Otherwise an equilibrium sitting still would make heat. ... ok
+test_a_step_that_says_nothing_releases_nothing (__main__.AStepCanReleaseOrAbsorbHeat.test_a_step_that_says_nothing_releases_nothing) ... ok
+test_an_endothermic_step_cools_rather_than_warms (__main__.AStepCanReleaseOrAbsorbHeat.test_an_endothermic_step_cools_rather_than_warms) ... ok
+test_and_a_profiled_one_cell_by_cell (__main__.AStepCanReleaseOrAbsorbHeat.test_and_a_profiled_one_cell_by_cell) ... ok
+test_it_reaches_a_lumped_body_as_an_ordinary_heat_source (__main__.AStepCanReleaseOrAbsorbHeat.test_it_reaches_a_lumped_body_as_an_ordinary_heat_source) ... ok
+test_the_heat_is_what_the_moles_consumed_paid_for (__main__.AStepCanReleaseOrAbsorbHeat.test_the_heat_is_what_the_moles_consumed_paid_for)
+Energy in, energy out: the release rate is the reaction rate times ... ok
+test_the_ports_exist_only_where_a_step_says_what_it_releases (__main__.AStepCanReleaseOrAbsorbHeat.test_the_ports_exist_only_where_a_step_says_what_it_releases) ... ok
+test_the_sign_convention_is_the_chemical_one (__main__.AStepCanReleaseOrAbsorbHeat.test_the_sign_convention_is_the_chemical_one) ... ok
+test_a_lumped_body_is_refused_with_somewhere_to_go (__main__.ItNeedsCellsToBeLocalIn.test_a_lumped_body_is_refused_with_somewhere_to_go) ... ok
+test_both_methods_integrate_the_same_amount_of_matter (__main__.ItNeedsCellsToBeLocalIn.test_both_methods_integrate_the_same_amount_of_matter)
+The stack is an equivalent geometry, so its shells need not sum to ... ok
+test_and_they_agree_when_there_is_no_gradient (__main__.LocalAndLumpedAreNotTheSameAnswer.test_and_they_agree_when_there_is_no_gradient) ... ok
+test_the_gap_widens_with_the_gradient (__main__.LocalAndLumpedAreNotTheSameAnswer.test_the_gap_widens_with_the_gradient) ... ok
+test_the_local_one_consumes_more (__main__.LocalAndLumpedAreNotTheSameAnswer.test_the_local_one_consumes_more) ... ok
+test_everything_chemistry_advertises_has_a_method_behind_it (__main__.TheCatalogOffersIt.test_everything_chemistry_advertises_has_a_method_behind_it) ... ok
+test_the_lumped_method_says_where_the_other_one_is (__main__.TheCatalogOffersIt.test_the_lumped_method_says_where_the_other_one_is) ... ok
+test_the_method_is_buildable (__main__.TheCatalogOffersIt.test_the_method_is_buildable) ... ok
+test_the_new_quantities_are_defined (__main__.TheCatalogOffersIt.test_the_new_quantities_are_defined) ... ok
+test_an_exothermic_step_sharpens_the_profile (__main__.TheHeatLandsWhereItWasReleased.test_an_exothermic_step_sharpens_the_profile)
+By volume it would flatten it; where it happens, it steepens it. ... ok
+test_the_cells_that_get_the_heat_are_the_hot_ones (__main__.TheHeatLandsWhereItWasReleased.test_the_cells_that_get_the_heat_are_the_hot_ones) ... ok
+test_a_flat_body_reports_one (__main__.TheModelReportsThatRatio.test_a_flat_body_reports_one) ... ok
+test_it_is_defined_before_anything_has_reacted (__main__.TheModelReportsThatRatio.test_it_is_defined_before_anything_has_reacted)
+The concentration cancels out of it, so it is a fact about the ... ok
+test_it_rises_with_the_power (__main__.TheModelReportsThatRatio.test_it_rises_with_the_power) ... ok
+test_what_it_publishes_is_what_its_own_profile_gives (__main__.TheModelReportsThatRatio.test_what_it_publishes_is_what_its_own_profile_gives) ... ok
+test_a_uniform_body_reacts_at_its_own_temperature (__main__.TheRateIsIntegratedOverTheProfile.test_a_uniform_body_reacts_at_its_own_temperature)
+No spread, no correction - the ratio is exactly one. ... ok
+test_and_it_grows_with_the_spread (__main__.TheRateIsIntegratedOverTheProfile.test_and_it_grows_with_the_spread) ... ok
+test_it_converges_on_the_quadrature_at_second_order (__main__.TheRateIsIntegratedOverTheProfile.test_it_converges_on_the_quadrature_at_second_order) ... ok
+test_the_size_of_it_is_the_point (__main__.TheRateIsIntegratedOverTheProfile.test_the_size_of_it_is_the_point)
+Not a few per cent - factors. ... ok
+test_the_spread_always_helps_never_hinders (__main__.TheRateIsIntegratedOverTheProfile.test_the_spread_always_helps_never_hinders)
+Jensen: an exponential averaged is above the exponential of the ... ok
+
+----------------------------------------------------------------------
+Ran 28 tests in 34.279s
+
+OK
+
+========================================================================
+review_findings - the defects a review found, each pinned so it stays fixed
+========================================================================
+
+test_a_bare_map_still_covers_the_single_body_it_was_written_for (__main__.ABoundaryBelongsToABody.test_a_bare_map_still_covers_the_single_body_it_was_written_for) ... ok
+test_a_body_with_no_held_face_is_refused_by_the_adapter (__main__.ABoundaryBelongsToABody.test_a_body_with_no_held_face_is_refused_by_the_adapter) ... ok
+test_a_map_naming_its_bodies_is_read_per_body (__main__.ABoundaryBelongsToABody.test_a_map_naming_its_bodies_is_read_per_body) ... ok
+test_a_value_that_names_a_quantity_is_not_mistaken_for_a_body (__main__.ABoundaryBelongsToABody.test_a_value_that_names_a_quantity_is_not_mistaken_for_a_body) ... ok
+test_mixing_the_two_shapes_is_refused (__main__.ABoundaryBelongsToABody.test_mixing_the_two_shapes_is_refused) ... ok
+test_a_pellet_is_not_its_equivalent_slab (__main__.ACurvedFaceHasItsOwnArea.test_a_pellet_is_not_its_equivalent_slab)
+The two differed by half, which is what made this worth a test. ... ok
+test_each_shape_reports_the_surface_it_has (__main__.ACurvedFaceHasItsOwnArea.test_each_shape_reports_the_surface_it_has) ... ok
+test_a_ramp_across_a_body_survives_the_reduction (__main__.AReductionKeepsBothSidesApart.test_a_ramp_across_a_body_survives_the_reduction) ... ok
+test_an_unknown_axis_says_what_there_is (__main__.AReductionKeepsBothSidesApart.test_an_unknown_axis_says_what_there_is) ... ok
+test_the_two_radii_are_different_measurements (__main__.AReductionKeepsBothSidesApart.test_the_two_radii_are_different_measurements) ... ok
+test_the_ends_are_still_none_and_all (__main__.AThresholdFractionWeighsByVolume.test_the_ends_are_still_none_and_all) ... ok
+test_the_hot_cell_counts_for_the_volume_it_is (__main__.AThresholdFractionWeighsByVolume.test_the_hot_cell_counts_for_the_volume_it_is) ... ok
+test_without_measures_it_is_the_share_of_the_coordinate (__main__.AThresholdFractionWeighsByVolume.test_without_measures_it_is_the_share_of_the_coordinate) ... ok
+test_a_profile_larger_than_the_net_is_cooling_not_an_error (__main__.HeatingKeepsEverySource.test_a_profile_larger_than_the_net_is_cooling_not_an_error)
+This rule was pinned the other way round, and was wrong. ... ok
+test_a_profile_plus_a_scalar_delivers_both (__main__.HeatingKeepsEverySource.test_a_profile_plus_a_scalar_delivers_both) ... ok
+test_a_profile_that_is_the_whole_source_is_unchanged (__main__.HeatingKeepsEverySource.test_a_profile_that_is_the_whole_source_is_unchanged) ... ok
+test_heating_and_cooling_combine_to_the_net (__main__.HeatingKeepsEverySource.test_heating_and_cooling_combine_to_the_net)
+The case the old rule refused: 10 W in, 2 W out. ... ok
+test_where_the_difference_goes_is_stated_not_assumed (__main__.HeatingKeepsEverySource.test_where_the_difference_goes_is_stated_not_assumed)
+Convection leaves a surface; decay heat is made in a volume. ... ok
+test_an_unchanged_field_keeps_its_mean_and_its_identity (__main__.RelaxationKeepsTheFieldItRelaxes.test_an_unchanged_field_keeps_its_mean_and_its_identity) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 0.380s
+
+OK
+
+========================================================================
+review_stage5 - what a review of stages 1 to 5 found still open, pinned shut
+========================================================================
+
+test_a_matching_profile_is_used (__main__.AProfileIsCheckedBeforeItIsRemapped.test_a_matching_profile_is_used) ... ok
+test_a_profile_that_does_not_say_is_still_accepted (__main__.AProfileIsCheckedBeforeItIsRemapped.test_a_profile_that_does_not_say_is_still_accepted)
+Saying nothing is not the same as saying something wrong. ... ok
+test_a_radial_profile_onto_axial_cells_is_refused (__main__.AProfileIsCheckedBeforeItIsRemapped.test_a_radial_profile_onto_axial_cells_is_refused) ... ok
+test_another_body_s_profile_is_refused (__main__.AProfileIsCheckedBeforeItIsRemapped.test_another_body_s_profile_is_refused) ... ok
+test_no_axis_asked_for_means_no_axis_check (__main__.AProfileIsCheckedBeforeItIsRemapped.test_no_axis_asked_for_means_no_axis_check) ... ok
+test_a_fresh_run_still_initialises (__main__.ARestartDoesNotReInitialise.test_a_fresh_run_still_initialises)
+The skip must be about resuming, not about the first step. ... ok
+test_a_split_run_matches_an_uninterrupted_one (__main__.ARestartDoesNotReInitialise.test_a_split_run_matches_an_uninterrupted_one) ... ok
+test_it_holds_wherever_the_split_falls (__main__.ARestartDoesNotReInitialise.test_it_holds_wherever_the_split_falls) ... ok
+test_the_precomputed_answer_itself_comes_back (__main__.ARestartDoesNotReInitialise.test_the_precomputed_answer_itself_comes_back) ... ok
+test_the_precomputed_field_comes_back_as_well_as_the_number (__main__.ARestartDoesNotReInitialise.test_the_precomputed_field_comes_back_as_well_as_the_number) ... ok
+test_an_implicit_step_reaches_the_same_place (__main__.ARewindKeepsTheAnswerItIsConverging.test_an_implicit_step_reaches_the_same_place) ... ok
+test_it_converges_over_more_than_one_step (__main__.ARewindKeepsTheAnswerItIsConverging.test_it_converges_over_more_than_one_step) ... ok
+test_it_lands_on_the_closed_form_fixed_point (__main__.ARewindKeepsTheAnswerItIsConverging.test_it_lands_on_the_closed_form_fixed_point) ... ok
+test_the_inventory_still_advances_once_per_step (__main__.ARewindKeepsTheAnswerItIsConverging.test_the_inventory_still_advances_once_per_step)
+The other half of the rule, which the fix must not have undone. ... ok
+test_the_shape_is_the_one_that_belongs_to_that_answer (__main__.ARewindKeepsTheAnswerItIsConverging.test_the_shape_is_the_one_that_belongs_to_that_answer) ... ok
+test_a_body_nobody_burned_is_absent_rather_than_fresh (__main__.ASharedInventoryReachesTheNextEngine.test_a_body_nobody_burned_is_absent_rather_than_fresh) ... ok
+test_a_rejected_sweep_does_not_leave_its_composition_behind (__main__.ASharedInventoryReachesTheNextEngine.test_a_rejected_sweep_does_not_leave_its_composition_behind)
+The reader must see the sweep that was kept, not the one before it. ... ok
+test_an_engine_is_not_handed_its_own_inventory_back (__main__.ASharedInventoryReachesTheNextEngine.test_an_engine_is_not_handed_its_own_inventory_back)
+It already has that in its own carried state; twice is once too many. ... ok
+test_it_says_when_and_who (__main__.ASharedInventoryReachesTheNextEngine.test_it_says_when_and_who) ... ok
+test_it_survives_a_restart (__main__.ASharedInventoryReachesTheNextEngine.test_it_survives_a_restart) ... ok
+test_the_request_carries_it_too_for_an_engine_with_no_snapshots (__main__.ASharedInventoryReachesTheNextEngine.test_the_request_carries_it_too_for_an_engine_with_no_snapshots)
+A bridge in a subprocess sees JSON, not objects. ... ok
+test_the_snapshot_says_what_the_body_is_made_of_now (__main__.ASharedInventoryReachesTheNextEngine.test_the_snapshot_says_what_the_body_is_made_of_now) ... ok
+test_a_delay_buffer_survives_a_restart (__main__.BuiltInHistorySurvives.test_a_delay_buffer_survives_a_restart) ... ok
+test_a_delay_in_an_iterated_step_shifts_once_per_step (__main__.BuiltInHistorySurvives.test_a_delay_in_an_iterated_step_shifts_once_per_step)
+Not once per sweep, which is what it did. ... ok
+test_a_probe_keeps_the_extremes_of_the_whole_run (__main__.BuiltInHistorySurvives.test_a_probe_keeps_the_extremes_of_the_whole_run) ... ok
+test_a_seeded_sequence_survives_a_restart (__main__.BuiltInHistorySurvives.test_a_seeded_sequence_survives_a_restart) ... ok
+test_an_iterated_step_is_handed_the_same_draw_every_sweep (__main__.BuiltInHistorySurvives.test_an_iterated_step_is_handed_the_same_draw_every_sweep) ... ok
+test_and_nothing_else_in_the_catalog_quietly_holds_history (__main__.BuiltInHistorySurvives.test_and_nothing_else_in_the_catalog_quietly_holds_history)
+The audit, kept runnable rather than written down once. ... ok
+test_and_the_same_is_true_of_a_coupling_loop (__main__.BuiltInHistorySurvives.test_and_the_same_is_true_of_a_coupling_loop) ... ok
+test_at_several_split_times_including_before_the_buffer_fills (__main__.BuiltInHistorySurvives.test_at_several_split_times_including_before_the_buffer_fills) ... ok
+test_the_ones_that_hold_history_say_so (__main__.BuiltInHistorySurvives.test_the_ones_that_hold_history_say_so) ... ok
+test_a_body_cooled_harder_than_it_is_heated_ends_up_cooling (__main__.HeatingCombinesWithCooling.test_a_body_cooled_harder_than_it_is_heated_ends_up_cooling) ... ok
+test_a_positive_remainder_is_unchanged_by_any_of_this (__main__.HeatingCombinesWithCooling.test_a_positive_remainder_is_unchanged_by_any_of_this) ... ok
+test_it_reaches_the_block_from_a_study_and_not_only_a_script (__main__.HeatingCombinesWithCooling.test_it_reaches_the_block_from_a_study_and_not_only_a_script) ... ok
+test_ten_watts_of_profile_against_eight_watts_net (__main__.HeatingCombinesWithCooling.test_ten_watts_of_profile_against_eight_watts_net)
+The case the old guard refused: 10 W generated, 2 W lost. ... ok
+test_the_axis_check_still_refuses_a_shape_from_another_direction (__main__.HeatingCombinesWithCooling.test_the_axis_check_still_refuses_a_shape_from_another_direction)
+What was dropped is the magnitude rule, not the geometry one. ... ok
+test_where_the_difference_goes_is_a_stated_choice (__main__.HeatingCombinesWithCooling.test_where_the_difference_goes_is_a_stated_choice) ... ok
+test_a_transition_shift_resolves_to_something_that_computes_one (__main__.WhatIsAdvertisedIsProduced.test_a_transition_shift_resolves_to_something_that_computes_one) ... ok
+test_defect_kinetics_no_longer_claims_swelling (__main__.WhatIsAdvertisedIsProduced.test_defect_kinetics_no_longer_claims_swelling) ... ok
+test_every_advertised_quantity_has_a_method_behind_it (__main__.WhatIsAdvertisedIsProduced.test_every_advertised_quantity_has_a_method_behind_it) ... ok
+test_swelling_resolves_to_the_backend_that_computes_it (__main__.WhatIsAdvertisedIsProduced.test_swelling_resolves_to_the_backend_that_computes_it) ... ok
+test_the_transition_shift_follows_the_hardening (__main__.WhatIsAdvertisedIsProduced.test_the_transition_shift_follows_the_hardening)
+It is a correlation, and it has to behave like one. ... ok
+
+----------------------------------------------------------------------
+Ran 42 tests in 0.059s
+
+OK
+
+========================================================================
+excursion - point kinetics follows a reactivity insertion
+========================================================================
+rod worth +200 pcm inserted over 2 s, Doppler -2.5 pcm/K, rated 50 kW
+transport supplies coefficients only; kinetics is in the state vector
+
+macro step 2 s   -> transport called 10 times, solver recorded 11 samples
+      t (s) power (x rated)        T (K)    rho (pcm)
+      0.000         1.0000       293.15        200.0
+      2.000         1.4064       328.99        110.4
+      4.000         1.2384       361.69         28.6
+      6.000         1.0704       390.17        -42.5
+      8.000         0.9234       414.74       -104.0
+     10.000         0.7995       435.97       -157.0
+     12.000         0.6966       454.40       -203.1
+     14.000         0.6113       470.52       -243.4
+     16.000         0.5404       484.71       -278.9
+     18.000         0.4812       497.30       -310.4
+     20.000         0.4314       508.56       -338.5
+   peak power 1.4064 x rated, final 0.4314
+
+macro step 1 s   -> transport called 20 times, solver recorded 21 samples
+      t (s) power (x rated)        T (K)    rho (pcm)
+      0.000         1.0000       293.15        100.0
+      2.000         1.3740       324.78        120.9
+      4.000         1.2311       357.06         40.2
+      6.000         1.0723       385.48        -30.8
+      8.000         0.9291       410.15        -92.5
+     10.000         0.8066       431.54       -146.0
+     12.000         0.7039       450.15       -192.5
+     14.000         0.6184       466.45       -233.2
+     16.000         0.5470       480.81       -269.1
+     18.000         0.4871       493.56       -301.0
+     20.000         0.4367       504.95       -329.5
+   peak power 1.3740 x rated, final 0.4367
+
+========================================================================
+prompt - a rod ramp resolved while transport runs rarely
+========================================================================
+rod: 40 cm out over 2 s, worth 5 pcm/cm = +200 pcm total
+Doppler -2.5 pcm/K, rated 50 kW, generation time 2e-5 s
+
+solver step 0.05 s, transport asked every 40th step
+   transport calls: 10, at t = [0.05, 2.05, 4.05, 6.05, 8.05] ...
+   model samples  : 401
+
+      t (s)  rho (pcm) power (x rated)      T (K)
+       0.00        0.0         1.0000     293.15
+       0.25       17.2         1.0280     296.28
+       0.50       34.1         1.0600     299.50
+       1.00       67.2         1.1349     306.27
+       1.50       99.0         1.2254     313.55
+       2.00      129.3         1.3336     321.44
+       3.00       88.7         1.2895     337.68
+       5.00       13.3         1.1466     367.81
+      10.00     -136.5         0.8121     427.73
+      20.00     -321.7         0.4413     501.82
+
+   peak power 1.3336 x rated at t = 2.00 s
+   the rod ramp is resolved in 41 samples, not 2
+
+========================================================================
+coupling_fixes - couplings that used to be silently missing
+========================================================================
+1. a rod driven by feedback contributes reactivity
+   core reached 462.3 K, rod followed to -6.16 cm
+   reactivity ranged -253.8 to 0.0 pcm
+   -> the rod is in the loop
+
+2. a surrogate separates two inputs that move together
+   fitted d/dT_A = -0.5000 (true -0.5), d/dT_B = 0.2000 (true +0.2)
+   -> both recovered
+
+3. the contact map follows a body that moves
+   at t=0  : 1 contact(s)
+   at t=20 : 0 contact(s) after the shell slid 60 cm away
+   -> the map is re-measured
+
+========================================================================
+wrapped_blocks - existing blocks reachable from a study
+========================================================================
+how many methods a study can actually ask for:
+   65 of 75
+
+1. a trip watching the temperature (threshold block)
+   temperature reached 724.4 K
+   trip fired at t = 60.0 s, T = 336.3 K
+   -> it fired at the level
+
+2. radiative loss to a cold ambient (thermal_link block)
+   without the loss: 724.4 K
+   with it         : 691.2 K
+   -> heat is leaving
+
+3. a PID holding a setpoint (pid block)
+   temperature 293.1 -> 724.4 K, controller output 26.850 -> -6068.108
+   -> the controller responds to the error
+
+========================================================================
+study_types - a study is a tree of runs, not one run
+========================================================================
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+== map, five heating powers ==
+   5 runs over heat_load.
+   temperature ranged 364.921 (heat_load=500) to 863.91 (heat_load=4000).
+   5 runs
+
+== sensitivity, which input moves the answer ==
+   Baseline temperature = 578.778. Taking each input to each end of its range:
+      loads.heat_load: -142.566 at the bottom, +285.133 at the top
+      schedule.t_end: +0 at the bottom, +47.5221 at the top
+   Most influential: loads.heat_load.
+   One at a time, so it says nothing about two moving together.
+   5 runs
+
+== uncertainty, 24 samples of an uncertain heater ==
+   Latin hypercube: 24 requested trials; seed 20260901.
+   How hot does the core get?: mean 578.908, sample standard deviation 47.58; empirical 5th-95th percentiles 509.132 to 650.179 (24/24 trials).
+      24 samples provides little information about the tails. Check larger sample counts and independent seeds before using the percentile estimates.
+   These describe the sampled model outputs, not confidence intervals or a verified error bound. A single Latin hypercube does not establish the sampling error of these estimates.
+   Inputs are sampled independently; correlations are not modelled. Only declared input variation is covered; model discrepancy, numerical error and external solver statistical uncertainty need separate assessment.
+   24 runs
+
+== design point, what power reaches the limit ==
+   loads.heat_load = 9864.59 puts temperature at the limit of 1700.
+   A secant search, so it wants a response that moves monotonically with the thing being varied.
+   3 runs
+
+== event, when does it cross ==
+   Melting point: no crossing in the recorded samples through 600 s. Refine the recording and integration steps to check short excursions.
+   1 runs
+
+== bound, the corners ==
+   2 corners of the input ranges.
+   temperature: worst 863.91 at heat_load=4000.
+   Corners only. A worst case inside the box would be missed.
+   2 runs
+
+== compare, A against B ==
+   temperature: A: heat_load=1000 -> 436.211, B: heat_load=3000 -> 721.344  (+285.1, +65.37%)
+   A difference is not a significant difference: with a Monte Carlo engine in the model, check it against the noise.
+   2 runs
+
+== steady state, where it settles ==
+   temperature in Core: 578.778, still moving (28.5 over the last sample).
+   Run forward until it stops changing, rather than solved for directly - so a slow drift can look settled. Lengthen the clock if it matters.
+   1 runs
+
+study types with an executor: 14 of 14
+
+========================================================================
+new_domains - every domain added in the build-out moves
+========================================================================
+smoke test of the domains added in the build-out
+
+   ok   thermal stress rises with temperature      model.stress_vm@Part spans 6.546e+08, ends 2.76966e+09
+   ok   creep strain accumulates                   model:Part:eps_cr spans 0.03967, ends 0.0396748
+   ok   creep life is consumed                     model:Part:life spans 2.562e+06, ends 2.56198e+06
+   ok   fatigue usage accumulates                  model:Part:usage spans 0.01838, ends 0.0183761
+   ok   a crack grows                              model:Part:a spans 9.079e-06, ends 0.00100908
+   ok   stress intensity is reported               model.stress_intensity@Part spans 4.265e+04, ends 9.45903e+06
+   ok   an oxide grows                             model:Part:x spans 4.447e-07, ends 4.4467e-07
+   ok   wall is lost under it                      model:Part:loss spans 2.779e-07, ends 2.77918e-07
+   ok   a phase transforms                         model:Part:X spans 1, ends 1
+   ok   grains coarsen                             model:Part:d spans 6.673e-05, ends 8.67263e-05
+   ok   it melts                                   model.melt_fraction@Part spans 1, ends 1
+   ok   gas is made                                model:Part:generated spans 0.0036, ends 0.0036
+   ok   some of it gets out                        model:Part:released spans 1.642e-08, ends 1.64217e-08
+   ok   it raises a pressure                       model.gas_pressure@Part spans 11.99, ends 11.99
+   ok   buoyancy drives a flow                     model.mass_flow@Part spans 8.592, ends 14.9697
+   ok   a CHF margin is reported                   model.chf_ratio@Part spans 0, ends 37.7643
+   ok   a current heats it                         model.temperature@Part spans 0.01836, ends 305.018
+   ok   resistance follows temperature             model.resistance@Part spans 1.371e-12, ends 1.95528e-08
+   ok   a cell fades                               model:Part:fade spans 0.12, ends 0.120004
+   ok   survival falls as damage accumulates       model:Part:S spans 1, ends -4.06259e-13
+   ok   decay heat falls with time                 model.decay_heat@Part spans 55.08, ends 13.76
+   ok   and it warms the body                      model.temperature@Part spans 460.2, ends 339.828
+   ok   a pulse arrives and stops                  model.heat_source@Part spans 5000, ends 0
+   ok   dose accumulates                           model:Part:D spans 64, ends 64
+   ok   survival falls                             model.survival_fraction@Part spans 1, ends 9.87896e-11
+   ok   tumour control rises                       model.tcp@Part spans 0.999, ends 0.999013
+   ok   a stated head drives a flow                model.mass_flow@Part spans 0, ends 128.97
+   ok   and a velocity with it                     model.velocity@Part spans 0, ends 6.46144
+   ok   a species works through a wall             model.concentration@Part spans 3.162e-09, ends 3.16166e-09
+   ok   and comes out the far side                 model.permeation_flux@Part spans 6.418e-24, ends 6.41823e-24
+   ok   an inventory makes heat                    model.decay_heat@Part spans 43.97, ends 16.1289
+   ok   and a dose to somebody standing there      model.ambient_dose@Part spans 10.67, ends 3.9149
+   ok   both fall as it decays                     model.activity@Part spans 1.22e+14, ends 4.47417e+13
+   ok   a flux ramps up and holds                  model.neutron_flux@Part spans 5e+13, ends 5e+13
+   ok   a current cycles                           model.current@Part spans 12, ends 12
+   ok   the fluence it delivers ages a semiconductor model.carrier_lifetime@Part spans 0.0001, ends 2.22222e-11
+   ok   and the current charges a cell             model:Part:soc spans 0.15, ends 0.64999
+   ok   a rate-limited drive travels toward its demand model:Part:pos spans 40, ends 40
+   ok   and arrives without overshooting the demand 0 -> 40.00 of a 40 demand, in 300 s at 0.5 /s
+   ok   creep strain accumulates under Norton      model:Part:eps_cr spans 0.0004271, ends 0.000427128
+   ok   and relaxes the stress that drove it       model.stress_relaxation@Part spans 8.244e+07, ends 8.24357e+07
+   ok   so the stress comes down rather than only up peaks 1.26e+08 Pa, ends 7.2e+07 Pa
+   ok   every capability is in a field the interview can label 12 fields
+   ok   every quantity a capability names is in the vocabulary 121 quantities
+   ok   every quantity a domain names is in the vocabulary too all of them
+   ok   every criterion measures something that exists 16 criteria
+   ok   no backend produces a quantity its capability hides checked 59 domains
+   ok   nothing registered a backend the catalog does not offer none
+
+   65 of 75 catalog methods can be built
+   59 domains registered
+
+ALL MOVED
+
+========================================================================
+gui_path - what a person can set, not just a script
+========================================================================
+
+Traceback (most recent call last):
+  File "C:\dev\Geant4app\tests\test_gui_path.py", line 50, in <module>
+    root = tk.Tk()
+           ^^^^^^^
+  File "C:\Users\Casper\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\tkinter\__init__.py", line 2346, in __init__
+    self.tk = _tkinter.create(screenName, baseName, className, interactive, wantobjects, useTk, sync, use)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_tkinter.TclError: Can't find a usable init.tcl in the following directories: 
+    {C:\Users\Casper\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\tcl\tcl8.6}
+
+
+
+This probably means that Tcl wasn't installed properly.
+
+========================================================================
+study_files - every study file opens, keeps everything, and runs
+========================================================================
+every study file, opened the way the app opens them
+
+   157 checks, 26 files opened, compiled and ran
+
+ALL OPEN AND RUN
+
+========================================================================
+example_studies - every engine example opens and compiles from the app
+========================================================================
+every engine example, opened the way the app opens it
+
+   54 checks across 14 example studies
+
+   where each one stands on this machine:
+   calculix_study.json            calculix  runnable here
+   calphad_study.json             thermo    runnable here
+   cantera_study.json             no engine runnable here
+   couette_study.json                       not runnable here: engine_cfd_per_step: WSL reported no installed dist
+   coupled_study.json             analytic, analytic runnable here
+   decay_study.json                         not runnable here: engine_openmc_post: WSL reported no installed distr
+   fuelrod_study.json             no engine runnable here
+   godiva_study.json                        not runnable here: engine_openmc_precompute: WSL reported no installed
+   gradient_study.json            analytic, analytic runnable here
+   meshfem_study.json             meshfem   runnable here
+   openmc_study.json                        not runnable here: engine_openmc_per_step: WSL reported no installed d
+   pellet_study.json              analytic  runnable here
+   pincell_burn_study.json                  not runnable here: engine_openmc_post: WSL reported no installed distr
+   pincell_study.json                       not runnable here: engine_openmc_precompute: WSL reported no installed
+
+ALL WIRED
+
+========================================================================
+autofill - a language model proposes; nothing invented gets through
+========================================================================
+what a model says, and what the app believes of it
+
+   103 checks, 3 goals kept, 11 repairs reported, geometry untouched
+
+NOTHING INVENTED SURVIVES
+
+========================================================================
+FAILED  gui_path             it raised

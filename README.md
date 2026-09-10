@@ -6,7 +6,7 @@ physics has to run and how the pieces feed one another - heat, chemistry, fluid
 flow, mechanics, radiation transport, corrosion, phase change, control loops,
 reliability and cost advancing together on one clock.
 
-The catalog carries **46 capabilities across 72 methods**, spanning mechanics,
+The catalog carries **49 capabilities across 80 methods**, spanning mechanics,
 fluids, chemistry, materials, nuclear, electrical, environment, biology and the
 non-physics half - control, reliability, economics and waste.
 
@@ -838,12 +838,17 @@ Two things to know before quoting a number:
 
 ### What a region is not
 
-Each region is one well-mixed box: no gradient inside it, no transport within
-it. Splitting a body into layers is how you resolve a gradient, and *Add layered
-shape* on the Geometry page exists for exactly that. The chemistry is
-homogeneous, so spur chemistry - the first microsecond, while radicals are still
-in tracks - is not modelled, which is precisely what G values quoted at one
-microsecond already absorb.
+A region is one well-mixed box *by default*: no gradient inside it, no
+transport within it. Splitting a body into layers is one way to resolve a
+gradient, and *Add layered shape* on the Geometry page exists for that; solving
+it as a profile with `heat.stack_1d` is the other, and once it is a profile the
+composition can follow - `species_field.cell_inventory` holds an amount per
+species per cell, `chemistry.cell_kinetics` lets each cell react with what it
+holds until it runs out, and `species_field.transport_1d` moves material
+between them. The chemistry is still homogeneous *within a cell*, so spur
+chemistry - the first microsecond, while radicals are still in tracks - is not
+modelled, which is precisely what G values quoted at one microsecond already
+absorb.
 
 ### Choosing an integrator
 
