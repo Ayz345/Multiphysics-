@@ -627,6 +627,27 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    silently dropped back to independence, which would answer a question nobody
    asked.
 
+45. **A distribution of an amount is not a distribution of a value.** Watts
+   spread over cells is the watts *in each cell* and its scalar is their sum;
+   a temperature spread over cells is the temperature *there* and its scalar is
+   their average. Declaring one and shaping the other is wrong by however many
+   cells the body happens to have, and it survives every check made of the
+   physics: the profile has the right shape, the catalog still reads W, and the
+   number is simply too big. A `heat_source` shaped as a local value published
+   a mean in W/m3 onto a port meaning watts and took a body to 10578 K instead
+   of 460. The catalog declares which quantities are amounts and a field whose
+   kind contradicts its quantity is refused, in both directions.
+
+46. **A benchmark can be manufactured when one cannot be found.** Choose the
+   answer first, substitute it into the governing equation, and the source that
+   would have produced it falls out. Then the code has to give that answer back,
+   and the error - the real one, not a Richardson estimate - has to fall at the
+   scheme's formal order. It needs no experiment, works in any geometry, and is
+   the only way this app has of saying its solver is right rather than
+   self-consistent. It is *verification* and never validation: it says the
+   equations are solved correctly and nothing at all about whether they
+   describe a fuel pellet.
+
 ---
 
 ## Where it stands
@@ -1031,20 +1052,62 @@ limit was never reached". `test_study_files.py` passed them for months because
 it asked whether *something* moved. The compiler refuses such a goal now,
 naming the species that are there.
 
-**The fourth clause, and why it is not code.** Stage 7's condition asks each
-advertised workflow for documented assumptions, benchmark evidence, numerical
-convergence and reproducible results. Three of those are now measured per file
-across all 27. The fourth is different in kind: *benchmark evidence* means an
-answer checked against a reference from outside the app, and no amount of
-machinery produces one. Thirteen checks in `tests/` do have such a reference -
-Godiva against HEU-MET-FAST-001, Couette against its exact solution, CalculiX
-and Cantera and the meshed conduction against closed forms, pycalphad against
-SGTE unary melting points, the cooled plate and the radial pellet against hand
-solves - and they cover the *engines* and the reduced models. They do not cover
-a fed-batch bioreactor or a reentry heat shield, because a reference for those
-is an experiment or a published case, and writing one here would be inventing
-data rather than validating against it. That gap is real, it is named, and
-closing it is a matter of obtaining references, not of writing code.
+**The fourth clause: benchmark evidence, made rather than found.** Stage 7 asks
+each advertised workflow for documented assumptions, benchmark evidence,
+numerical convergence and reproducible results. Three are measured per file
+across all 27. The fourth looked like a data problem - a bioreactor has no
+closed form, so a reference has to come from outside - and that reading was
+half right. It is right about *validation*, whether the equations describe the
+world. It is wrong about *verification*, whether the code solves the equations
+it claims to, because for that a benchmark can be **manufactured** for any
+solver whatever its geometry.
+
+`tests/check_manufactured.py` does that. Choose a temperature field - any
+field, it need not be physical, only smooth - substitute it into the governing
+equation, and read off the source that would have produced it. Feed the code
+that source and the answer must be the field you chose, to a discretisation
+error that then has to fall at the scheme's formal order. Nothing is fitted and
+the exact answer is known in advance, so this measures what the error *is*
+rather than estimating what it probably is.
+
+    chosen:     T(x) = T0 + A cos(pi x / L)      insulated at both ends
+    therefore:  q(x) = k A (pi/L)^2 cos(pi x/L)  and it nets to zero
+
+Three geometries, because the Laplacian is a different operator in each and a
+scheme quietly assuming a slab would be found out: **order 1.997 planar, 1.994
+cylindrical, 2.001 spherical**, measured against the exact answer. And in time,
+where the source varies and the field is uniform so the space discretisation is
+exact - which comes back at order **1**, not 2, and that is the right answer to
+the question actually being asked. The source arrives from an engine, an
+engine's response is *held* between macro steps, and a staircase approximating
+a decaying exponential is first order however good the integrator underneath
+is. The app warns about that in every coupled run's messages; this is the
+warning measured.
+
+The fifth check closes the loop on `g4qualify` itself. It quotes a band without
+ever knowing the true error - here the true error is known, so the band can be
+held against it. The finest run sits 0.0308 K from the manufactured answer, the
+band it quotes is 0.0385 K and contains it at 1.2x rather than vacuously, and
+the extrapolation lands **5.1e-5 K** away - six hundred times closer than the
+run it was built from.
+
+Building it found a defect of exactly the kind stage 1 was about. `heat_source`
+is in watts, an *amount*, so a distribution of it is the watts in each cell and
+its scalar is their sum. Shaped as a *local* value instead, its scalar is the
+cells' mean in W/m3 - and that arrived on a port meaning watts, with nothing
+objecting. A body that should have reached 460 K reached 10578. The catalog
+declares which quantities are amounts now and a field whose kind contradicts
+its quantity is refused in both directions.
+
+**What is still validation and not verification.** None of this compares a
+study against an experiment. A manufactured solution says the equations are
+solved correctly; whether those equations describe a fuel pellet is a different
+question that needs a measurement, and thirteen checks in `tests/` are the only
+place the app touches it - Godiva against HEU-MET-FAST-001, Couette against its
+exact solution, pycalphad against SGTE unary melting points, closed forms for
+the rest. They cover the engines and the reduced models, not a fed-batch
+bioreactor. Writing a reference for that here would be inventing data rather
+than validating against it.
 
 Two meshing limits are recorded rather than hidden: only box, tube and sphere
 are meshed, and only linear tetrahedra are written (second-order ones were

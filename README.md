@@ -725,6 +725,17 @@ residual 4.5e-16, restart agreement 6.1e-14, six assumptions carried. And
 `tests/check_qualified_studies.py` does it over all 27 shipped study files -
 which is how two of them were found to have a goal nothing could read.
 
+Where a workflow has no closed form to be checked against, the benchmark is
+*manufactured*: choose an exact temperature field, substitute it into the
+governing equation, and the source that would have produced it falls out. Feed
+the code that source and the answer must be the field you chose.
+`tests/check_manufactured.py` measures the true error rather than estimating
+it - order 1.997 planar, 1.994 cylindrical, 2.001 spherical - and holds the
+app's own quoted band against it: the finest run sits 0.031 K from the exact
+answer, the band says 0.038 K, and the extrapolation lands 5e-5 K away. That
+is verification. Whether the equations describe a fuel pellet is validation,
+needs an experiment, and is not what any of it claims.
+
 One of these caught something while being written. The uncertainty executor
 seeded its sampler with 12345, whose first two dozen draws happen to come out
 at half the spread they should - a confident answer that was wrong by a factor

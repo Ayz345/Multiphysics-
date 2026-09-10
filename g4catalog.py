@@ -49,7 +49,7 @@ class Quantity:
     """One physical quantity the model can carry."""
 
     __slots__ = ("name", "unit", "scope", "kind", "help", "question",
-                 "balance")
+                 "balance", "extensive")
 
     SCOPES = ("region", "interface", "global")
     # state    - solved for; exactly one owner per region
@@ -59,7 +59,7 @@ class Quantity:
     KINDS = ("state", "source", "property", "derived")
 
     def __init__(self, name, unit, scope="region", kind="state", help="",
-                 question="", balance=False):
+                 question="", balance=False, extensive=None):
         self.name = name
         self.unit = unit
         self.scope = scope
@@ -73,6 +73,16 @@ class Quantity:
         # is open is converged onto the wrong thing, so the two travel out of
         # a run together.
         self.balance = bool(balance)
+        # Whether this is an *amount* rather than a value at a point. It
+        # decides what a `Field` of it means, and the two readings differ by
+        # the number of cells: a distribution of watts is watts *per cell* and
+        # its scalar is their sum, while a distribution of temperature is the
+        # temperature *there* and its scalar is their average. Declaring one
+        # and shaping the other produces a believable answer scaled by
+        # however many cells the body happened to have - which is exactly the
+        # kind of error that survives every check made of the physics.
+        # `None` where it has not been decided, and then nothing is enforced.
+        self.extensive = extensive
         # How a person would ask where this comes from. "What produces
         # heat_source in Core?" is the model's phrasing, not a question anybody
         # would say out loud, and a question nobody would say out loud is one
@@ -105,16 +115,17 @@ QUANTITIES = {}
 
 # -- thermal ---------------------------------------------------------------
 _q("temperature", "K", "region", "state", "How hot each body is",
-   question="What sets the temperature{where}")
+   question="What sets the temperature{where}", extensive=False)
 _q("heat_source", "W", "region", "source", "Power deposited in a body",
-   question="What is heating it{where}")
-_q("heat_flux", "W/m2", "interface", "source", "Power crossing a contact")
+   question="What is heating it{where}", extensive=True)
+_q("heat_flux", "W/m2", "interface", "source", "Power crossing a contact",
+   extensive=False)
 # The same physics as heat_flux, integrated over the face rather than per unit
 # of it. Both exist because conflating them is only invisible when the area
 # happens to be one square metre: a slab a tenth of that reports ten times its
 # real flux, and the number still looks like a heat flux.
 _q("face_power", "W", "interface", "source",
-   "Power crossing a contact, integrated over its area")
+   "Power crossing a contact, integrated over its area", extensive=True)
 _q("conductivity", "W/m/K", "region", "property", "Thermal conductivity",
    question="What sets the thermal conductivity{where}")
 _q("heat_capacity", "J/kg/K", "region", "property", "Specific heat")
@@ -174,7 +185,8 @@ _q("neutron_power", "", "region", "state",
 _q("k_eff", "", "global", "state", "Effective multiplication factor")
 _q("reactivity", "pcm", "global", "source", "Reactivity contributions add",
    question="What is changing the reactivity{where}")
-_q("power_density", "W/m3", "region", "derived", "Fission power per volume")
+_q("power_density", "W/m3", "region", "derived", "Fission power per volume",
+   extensive=False)
 _q("activity", "Bq", "region", "state", "Radionuclide inventory",
    question="What sets the radioactive inventory{where}")
 _q("decay_heat", "W", "region", "source", "Power from decaying inventory")

@@ -420,6 +420,48 @@ class Field:
                 f"reducing to {self.reduce():g}>")
 
 
+def _kind_matches_quantity(quantity, field, label):
+    """Refuse a distribution whose `kind` contradicts what the quantity is.
+
+    An *amount* distributed over cells is watts per cell and its scalar is
+    their sum. A *value* distributed over cells is the value there and its
+    scalar is their average. Declaring one and shaping the other is wrong by
+    however many cells the body happens to have, and it is wrong in a way that
+    survives every check made of the physics: the profile has the right shape,
+    the units in the catalog still read W, and the number is simply too big.
+
+    Found by a manufactured solution, where the exact answer was known: a
+    `heat_source` shaped as a local value published a mean in W/m3 onto a port
+    that means watts, and a body that should have reached 460 K reached 10578.
+
+    Anything the catalog has not decided about is left alone - the check
+    exists to catch a stated contradiction, not to invent a rule for
+    quantities nobody has classified.
+    """
+    try:
+        import g4catalog
+        entry = g4catalog.QUANTITIES.get(str(quantity).split(".", 1)[0])
+    except Exception:
+        return []
+    extensive = getattr(entry, "extensive", None) if entry else None
+    if extensive is None or field.kind not in ("total", "local"):
+        return []
+    if extensive and field.kind != "total":
+        return [f"{label} is an amount in {entry.unit or 'its own units'}, so "
+                f"a distribution of it is how much is in each cell and its "
+                f"kind is 'total'. Shaped as 'local' its scalar is the mean of "
+                f"the cells rather than their sum, which is the same answer "
+                f"divided by however many cells this body has."]
+    if not extensive and field.kind != "local":
+        units = entry.unit or "its own units"
+        return [f"{label} is a value at a place, in {units}, so a "
+                f"distribution of it is the value in each cell and its kind "
+                f"is 'local'. Shaped as 'total' its scalar is the sum of the "
+                f"cells, which is that value multiplied by however many cells "
+                f"this body has."]
+    return []
+
+
 class Response:
     """
     What came back. Values are keyed (quantity, region); region None is global.
@@ -504,6 +546,7 @@ class Response:
             if not isinstance(field, Field):
                 problems.append(f"field {label} is not a field")
                 continue
+            problems.extend(_kind_matches_quantity(key[0], field, label))
             trouble = field.problems(label)
             if trouble:
                 problems.extend(trouble)
