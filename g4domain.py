@@ -428,13 +428,15 @@ class ChemistryLocal(Domain):
 
         <k(T)>  !=  k(<T>)
 
-    and by Jensen's inequality the true rate is always the larger of the two.
-    How much larger is not a correction factor - it depends on the activation
-    energy and on how wide the spread is - and it is routinely a factor of
-    several. A fuel pellet at 1250 K in the middle and 700 K at the rim,
-    running a step with Ea = 150 kJ/mol, reacts about forty times faster than
-    its mean temperature says it does. That is not an accuracy problem; it is
-    a different answer.
+    and where the rate is convex in temperature - which for `A exp(-Ea/RT)`
+    means below `T = Ea/2R`, the regime a solid in a reactor is in, and see
+    below for where it is not - Jensen's inequality makes the true rate the
+    larger of the two. How much larger is not a correction factor - it depends
+    on the activation energy and on how wide the spread is - and it is
+    routinely a factor of several. A fuel pellet at 1250 K in the middle and
+    700 K at the rim, running a step with Ea = 150 kJ/mol, reacts about forty
+    times faster than its mean temperature says it does. That is not an
+    accuracy problem; it is a different answer.
 
     So this integrates the rate over the body instead of evaluating it once:
 

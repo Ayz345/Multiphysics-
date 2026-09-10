@@ -379,9 +379,12 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
 
 24. **An average of an exponential is not the exponential of the average.**
    A reaction rate is exponential in temperature, so a body solved as a
-   profile does not react at the rate its mean gives - it reacts faster, by a
-   factor that depends on the activation energy and the spread and is
-   routinely a hundred. `chemistry.local_kinetics` sums the rate law over the
+   profile does not react at the rate its mean gives - below `Ea/2R`, where
+   the rate is convex, it reacts faster, by a factor that depends on the
+   activation energy and the spread and is routinely a hundred; above it the
+   curvature turns over and the same spread makes it react slower, which is
+   why `rate_ratio` is reported unclipped rather than as a number that is
+   never below one. `chemistry.local_kinetics` sums the rate law over the
    cells the heat method is already solving; `chemistry.kinetics` is the same
    law at one temperature and is right only for a body that really is one.
    Neither is a refinement of the other. The heat a step releases goes into
@@ -743,7 +746,11 @@ and film. And a reaction now runs at each cell's own temperature rather than
 the body's mean, which for an Arrhenius rate is not a refinement: over a 600 K
 spread at Ea = 150 kJ/mol the body reacts 190 times faster than its mean
 temperature says, and by Jensen's inequality a lumped model of a body with a
-gradient always under-reacts. Reaction enthalpy did not exist at all before -
+gradient under-reacts wherever the rate is convex in temperature - below
+`Ea/2R`, where every solid in a reactor is. Above it the inequality turns over
+and a spread makes a body react *slower* than its mean says, which is why
+`rate_ratio` is reported as it comes out rather than clipped to one.
+Reaction enthalpy did not exist at all before -
 `dH=` on a step states it now, and the local method puts the heat in the cell
 that released it, which is the runaway a lumped model cannot see.
 
@@ -815,41 +822,27 @@ gmsh's ten-node ordering is not CalculiX's).
 
 ## What is not done
 
-1. **Two capabilities advertise a quantity none of their methods produces.**
-   `embrittlement` advertises `dbtt_shift` while its backend produces only
-   `swelling` and `yield_strength`; `defect_kinetics` advertises `swelling`
-   while producing `defect_conc`. `providers_of` falls back to a
-   capability's own list when no method claims the quantity precisely, so a
-   goal asking for `dbtt_shift` resolves, compiles and **runs** - and the
-   quantity is simply absent from the recorded signals. Nothing fails and
-   there is no answer, which is the worst shape a defect can take.
-   `tests/test_method_contracts.py::AdvertisedQuantities` fails on both and
-   names them. The fix is a physics decision and was not guessed at: either
-   the hardening backend publishes a transition shift (the usual route is a
-   correlation on the yield-strength increase) or the catalog stops claiming
-   it. Do not "fix" it by deleting the test.
-
-2. **Spatial neutronics.** `PointKinetics` assumes the flux shape holds. Wrong
+1. **Spatial neutronics.** `PointKinetics` assumes the flux shape holds. Wrong
    wherever the shape is the story — a rod worth dollars, a loosely coupled
    core. The shape is what an engine is for. `few_group` is still unbuilt and
    is the largest genuine gap left.
-3. **Everything is lumped.** Mechanics, corrosion, ablation and combustion all
+2. **Everything is lumped.** Mechanics, corrosion, ablation and combustion all
    exist now, and every one of them has one value per body. A stress *field*, a
    char front, a melt pool, a hot spot on a die: none of those can exist in a
    body with one temperature. `heat.stack_1d` and `species_transport.profile_1d`
    resolve one direction through a body and are the cheap way out; a field
    needs a mesh, and a mesh needs an engine.
-4. **Fatigue has no cycle counting.** `fatigue.miner` takes a stated amplitude
+3. **Fatigue has no cycle counting.** `fatigue.miner` takes a stated amplitude
    and rate. Reducing a real load spectrum to those two numbers is where the
    engineering judgement lives, and it happens outside the app.
-5. **Resonance self-shielding.** Cross sections are thermal (2200 m/s) with a
+4. **Resonance self-shielding.** Cross sections are thermal (2200 m/s) with a
    1/sqrt(T) correction, per isotope, resonance absorbers excluded. For U-238
    and Gd that is where most of the absorption actually lives.
-6. **No uncertainty on material properties.** A provenance tier is not an error
+5. **No uncertainty on material properties.** A provenance tier is not an error
    bar.
-7. **Property temperature curves** exist for about ten substances. `properties/`
+6. **Property temperature curves** exist for about ten substances. `properties/`
    takes JSON files that outrank the built-in table.
-8. **Geant4 adapter is untested against a real install** — no Geant4 here. The
+7. **Geant4 adapter is untested against a real install** — no Geant4 here. The
    subprocess and table adapters are exercised; `Geant4Adapter` is not.
    (`tests/check_geant4_transport.py` does pass against a real Geant4 11.4.2,
    but it drives `g4field.Geant4Field`, which is the block rather than the
@@ -911,7 +904,7 @@ gmsh's ten-node ordering is not CalculiX's).
    rule, no disabled network. Its image pulls still die with `EOF` at
    `production.cloudfront.docker.com` while PyPI, GitHub and the IAEA all
    download at full speed, so that is the registry CDN rather than the network.
-9. **"Describe it in words" is verified against one model, on one machine.**
+8. **"Describe it in words" is verified against one model, on one machine.**
    `qwen2.5:7b-instruct` under Ollama, three cases (vessel embrittlement,
    radiolysis in a gamma cell, loss-of-flow heating), 7–10 s each, all
    resolving and compiling. It picks `dbtt_shift` out of 101 quantities from
@@ -956,18 +949,18 @@ gmsh's ten-node ordering is not CalculiX's).
    and `mpa` each pick one of two meanings (mega- or milli-); the common
    engineering reading was taken, and a description using the other converts by
    1e6 or 1e9 without complaint.
-10. **`schedule["output_every"]` is stored, shown and ignored.** The interview
+9. **`schedule["output_every"]` is stored, shown and ignored.** The interview
    has a *Record every (s)* box, `Study.schedule` carries the value, and
    `g4compile` passes only `dt` to the solver — where `dt` is *both* the macro
    step and the recording interval (`g4system.System.run`). So the box does
    nothing, and the two cannot presently be set apart: asking for a finer plot
    also shortens every engine hold. Either wire it through or take the box off
    the page; leaving a control that does nothing is the worse of the three.
-11. **Autofill does not fill in `vary`, or the "what I already have" step.**
+10. **Autofill does not fill in `vary`, or the "what I already have" step.**
    `vary` targets only exist after the resolve, so the draft notes it and the
    review step still asks. `Have` entries point at a file on disk, which is not
    something to guess at.
-12. **What is exchanged is still one line through a body.** `coupling="picard"`
+11. **What is exchanged is still one line through a body.** `coupling="picard"`
    solves a feedback loop between engines, `coupling_time="end"` closes the
    macro step on itself, a `Field` carries a distribution alongside the
    scalar, and `carry_state` lets an inventory cross a macro boundary

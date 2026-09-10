@@ -287,8 +287,11 @@ def local_chemistry():
     print()
     print("   the ratio at a 600 K spread is 190 - not a correction, a "
           "different")
-    print("   answer. And by Jensen's inequality it is never below one, so a")
-    print("   lumped model of a body with a gradient always under-reacts.")
+    print("   answer. Jensen's inequality puts it above one wherever the rate")
+    print("   is convex in temperature - below Ea/2R, which is 9022 K here -")
+    print("   so a lumped model of this body under-reacts. It is not a bound:")
+    print("   past that boundary a spread makes a body react slower than its")
+    print("   mean says, and the reported ratio is not clipped to one.")
     print()
 
 
