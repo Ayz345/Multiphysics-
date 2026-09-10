@@ -114,6 +114,11 @@ def prepared(path, spread=4.0):
     study.study_type = "converge"
     study.vary = entries
     study.samples = 0
+    # Stage 7 asks four things of each workflow and refinement is one. This is
+    # the second: run it whole, then again in two halves through a restart
+    # record, and compare the goals. It costs two more runs per file and it is
+    # the only way "reproducible" is a measurement rather than a hope.
+    study.schedule["check_restart"] = True
     return study, spec, None
 
 
@@ -141,9 +146,9 @@ def sweep(numbers=()):
 
     print(__doc__.strip().split("\n\n")[0])
     print()
-    print(f"{'file':<34} {'goal':<20} {'band':>10}  {'dominant knob':<26} "
-          f"{'balance':>9}  {'s':>5}")
-    print("-" * 116)
+    print(f"{'file':<30} {'goal':<19} {'band':>10} {'balance':>9} "
+          f"{'restart':>9} {'said':>5}  {'s':>5}")
+    print("-" * 100)
 
     rows, skipped, broken = [], [], []
     for name in files:
@@ -175,13 +180,13 @@ def sweep(numbers=()):
 
         band = (f"{estimate.discretisation / abs(estimate.value) * 100:.3g}%"
                 if estimate.value else "-")
-        moving = [l for l in estimate.ladders if not l.flat()]
-        worst = max(moving, key=lambda l: l.band or 0.0) if moving else None
-        which = (worst.knob.label if worst else "nothing moved")
         closed = (f"{max(estimate.balances.values()):.1e}"
                   if estimate.balances else "-")
-        print(f"{name:<34} {estimate.quantity[:20]:<20} {band:>10}  "
-              f"{which[:26]:<26} {closed:>9}  {took:5.1f}{note}")
+        again = ("-" if estimate.restart_difference is None
+                 else f"{estimate.restart_difference:.1e}")
+        print(f"{name:<30} {estimate.quantity[:19]:<19} {band:>10} "
+              f"{closed:>9} {again:>9} {len(estimate.omitted):>5}  "
+              f"{took:5.1f}{note}")
 
     print()
     for name, why in skipped:
@@ -199,12 +204,17 @@ def main(numbers=()):
         return 1
 
     resolved = [r for r in rows if r[1].resolved()]
-    balanced = [r for r in rows if r[1].balanced() is not False]
     unresolved = [r for r in rows if not r[1].resolved()]
+    silent = [r for r in rows if not r[1].omitted]
+    drifted = [r for r in rows if r[1].reproducible() is False]
+    unchecked = [r for r in rows if r[1].reproducible() is None]
 
     print(f"{len(rows)} of {len(rows) + len(skipped) + len(broken)} study "
-          f"files were refined; {len(resolved)} came back with every ladder "
-          f"inside its asymptotic range.")
+          f"files were refined. {len(resolved)} came back with every ladder "
+          f"inside its asymptotic range, {len(rows) - len(silent)} carried "
+          f"their assumptions out with the number, and "
+          f"{len(rows) - len(drifted) - len(unchecked)} gave the same answer "
+          f"after being stopped halfway and continued.")
     if unresolved:
         print()
         print("   Not resolved, and what each one says about itself:")
@@ -234,6 +244,19 @@ def main(numbers=()):
         failures.append(
             f"{len(open_balances)} left a conservation residual open: " +
             ", ".join(r[0] for r in open_balances))
+    if silent:
+        failures.append(
+            f"{len(silent)} produced no stated assumptions, so the number "
+            f"arrived without the conditions it holds under: " +
+            ", ".join(r[0] for r in silent))
+    if drifted:
+        failures.append(
+            f"{len(drifted)} gave a different answer after being stopped and "
+            f"continued: " + ", ".join(r[0] for r in drifted))
+    if unchecked:
+        failures.append(
+            f"{len(unchecked)} could not be checked for reproducibility at "
+            f"all: " + ", ".join(r[0] for r in unchecked))
     if len(rows) < 20:
         failures.append(f"only {len(rows)} files were refined; the sweep is "
                         f"meant to cover the shipped set")
@@ -242,10 +265,15 @@ def main(numbers=()):
         print("FAIL: " + line)
     if failures:
         return 1
-    print("PASS: every shipped study file can be asked what its answer is "
-          "worth, every\n      conservation residual any of them reported "
-          "closed, and the ones that\n      are not yet resolved say which "
-          "knob and why.")
+    for line in (
+            "every shipped study file is resolved on the settings it ships with,",
+            "carries its assumptions out with its number, closed every",
+            "conservation residual it reported, and gives the same answer after",
+            "being stopped halfway and continued. That is three of stage 7's",
+            "four clauses, measured per file. The fourth, independent benchmark",
+            "evidence, needs a reference from outside the app and exists for",
+            "three of these - see check_qualified.py."):
+        print(("PASS: " if line.startswith("every") else "      ") + line)
     return 0
 
 

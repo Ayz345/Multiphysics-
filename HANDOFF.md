@@ -1011,6 +1011,17 @@ back with an order no scheme could achieve - the coarsest rung outside the
 range an extrapolation assumes - it closes the ladder up and asks again, which
 is what a person would do with the same finding.
 
+It checks three of stage 7's four clauses per file rather than one, because
+checking only convergence was checking the clause that happened to be easy.
+All 27 are resolved on the settings they ship with, all 27 carry stated
+assumptions out with their number, all 27 give the same answer after being
+stopped halfway and continued, and every conservation residual any of them
+reported closed. The assumptions column immediately found two more workflows -
+the proton therapy plan and the cardiac model - whose methods had excellent
+limits written in their docstrings and said *nothing* to whoever read the
+answer. A survival fraction and a conduction velocity are exactly the numbers
+somebody acts on, and both arrived bare. They say now.
+
 That sweep immediately found something every other check had missed: two
 shipped study files had a goal on bare `moles`, and a body holding three
 species publishes `moles.Water`, `moles.Ethanol` and `moles.Calcium` and
@@ -1020,14 +1031,27 @@ limit was never reached". `test_study_files.py` passed them for months because
 it asked whether *something* moved. The compiler refuses such a goal now,
 naming the species that are there.
 
-**What stage 7 did not close.** Two meshing limits are recorded rather than
-hidden: only box, tube and sphere are meshed, and only linear tetrahedra are
-written (second-order ones were tried and CalculiX rejected them as inverted,
-because gmsh's ten-node ordering is not CalculiX's). The sweep is numerical
-qualification and not physics validation - nothing in it compares a study
-against an experiment, and a converged wrong model is still wrong. And a
-parametric spread describes the sampled outputs; it is not a confidence
-interval, and a single hypercube does not establish its own sampling error.
+**The fourth clause, and why it is not code.** Stage 7's condition asks each
+advertised workflow for documented assumptions, benchmark evidence, numerical
+convergence and reproducible results. Three of those are now measured per file
+across all 27. The fourth is different in kind: *benchmark evidence* means an
+answer checked against a reference from outside the app, and no amount of
+machinery produces one. Thirteen checks in `tests/` do have such a reference -
+Godiva against HEU-MET-FAST-001, Couette against its exact solution, CalculiX
+and Cantera and the meshed conduction against closed forms, pycalphad against
+SGTE unary melting points, the cooled plate and the radial pellet against hand
+solves - and they cover the *engines* and the reduced models. They do not cover
+a fed-batch bioreactor or a reentry heat shield, because a reference for those
+is an experiment or a published case, and writing one here would be inventing
+data rather than validating against it. That gap is real, it is named, and
+closing it is a matter of obtaining references, not of writing code.
+
+Two meshing limits are recorded rather than hidden: only box, tube and sphere
+are meshed, and only linear tetrahedra are written (second-order ones were
+tried and CalculiX rejected them as inverted, because gmsh's ten-node ordering
+is not CalculiX's). And a parametric spread describes the sampled outputs; it
+is not a confidence interval, and a single hypercube does not establish its own
+sampling error.
 
 ---
 

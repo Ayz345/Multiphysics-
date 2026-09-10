@@ -65,6 +65,31 @@ class LinearQuadratic(Domain):
     REQUIRES = ("dose_rate",)
     PUBLISHES = ("survival_fraction", "tcp", "bed", "ntcp")
 
+    def assumptions(self, model):
+        """What a survival fraction out of here rests on, in the user's words.
+
+        The limits above are written for whoever is editing this file. A
+        survival fraction is a number somebody reads and acts on, and every
+        one of these decides whether it means anything - so they travel with
+        the answer rather than staying in the source.
+        """
+        said = []
+        for region in self.regions(model):
+            alpha = float(self.p("alpha", 0.0) or 0.0)
+            beta = float(self.p("beta", 0.0) or 0.0)
+            ratio = (f"an alpha/beta of {alpha / beta:.3g} Gy"
+                     if beta > 0 else "a purely linear response")
+            said.append(
+                f"{region.name}'s survival is the textbook linear-quadratic "
+                f"model with {ratio}, and sublethal damage repairing at "
+                f"tau = {float(self.p('repair_hours', 1.0) or 1.0):g} h. There "
+                f"is no hypoxia in it, no repopulation between fractions, no "
+                f"cell cycle and no dependence on linear energy transfer - a "
+                f"proton's alpha near the Bragg peak is not a photon's. It "
+                f"carries a computed dose through to a biological endpoint; "
+                f"it does not plan a treatment.")
+        return said
+
     def publishes(self, model, region):
         # No stated tolerance, no complication probability - and no port for
         # one, rather than a port that reads NaN.
@@ -159,6 +184,27 @@ class MitchellSchaeffer(Domain):
     PROVIDES = ("membrane_potential",)
     REQUIRES = ("moles",)
     PUBLISHES = ("activation", "block_fraction", "conduction_velocity")
+
+    def assumptions(self, model):
+        """Two variables are not an ionic model, and the answer should say so.
+
+        Especially here: a conduction velocity in metres per second and a
+        block fraction read like clinical quantities, and somebody reading
+        them has no way to know from the number that `u` is phenomenological
+        and there is no calcium anywhere in it.
+        """
+        said = []
+        for region in self.regions(model):
+            said.append(
+                f"{region.name}'s action potential is Mitchell-Schaeffer: two "
+                f"variables and four time constants. `membrane_potential` is a "
+                f"dimensionless u and not millivolts. There is no calcium, no "
+                f"potassium, no alternans mechanism and no restitution beyond "
+                f"what those four constants happen to give, so this cannot "
+                f"predict proarrhythmia and must not be used to. What it shows "
+                f"honestly is a conduction block appearing as a binding "
+                f"constant changes.")
+        return said
 
     def claim(self, model):
         for region in self.regions(model):
