@@ -1113,6 +1113,12 @@ class TheTwoDiagnosticsMeasureDifferentThings(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 def combined(power=9000.0, t_end=600.0, dt=60.0, flow=0.02, transport=True):
+    """The same body, compiled and ready to run."""
+    return compiled(*combined_study(power, t_end, dt, flow, transport))
+
+
+def combined_study(power=9000.0, t_end=600.0, dt=60.0, flow=0.02,
+                   transport=True):
     """A wall that is heated, cooled, reacting, moving material and deforming.
 
     Everything stage 6 built, in one body, because each piece was checked on
@@ -1157,7 +1163,10 @@ def combined(power=9000.0, t_end=600.0, dt=60.0, flow=0.02, transport=True):
     study.loads.append(g4study.Applied(load="heat_load", value=power,
                                        where=["Wall"]))
     study.schedule.update(t_end=t_end, dt=dt)
-    return compiled(study, spec)
+    # Handed back unbuilt as well as built, because the study is what a
+    # `converge` run needs: it recompiles the thing at every level, and a plan
+    # is already committed to one.
+    return study, spec
 
 
 class EverythingAtOnce(unittest.TestCase):

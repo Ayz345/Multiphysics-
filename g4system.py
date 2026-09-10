@@ -846,6 +846,16 @@ class Result:
         # rather than declared, because a study names the engine it wants and
         # only the engine knows which build answered.
         self.provenance = {}
+        # (quantity, region) -> one standard deviation, in the value's own
+        # units, as the engine that computed it reported. A Monte Carlo answer
+        # without its noise is a number with an unstated number of significant
+        # figures, and refining a mesh underneath it buys nothing.
+        self.noise = {}
+        # signal name -> the worst |residual| it reached over the run, for
+        # every quantity the catalog declares to be a conservation residual.
+        # A converged answer whose interface balance is open is converged onto
+        # the wrong thing, so the two are reported together or not at all.
+        self.balances = {}
         # One entry per coupling boundary: (t, sweeps, residual left). A
         # coupled answer without its residual is an assertion, not a result.
         self.coupling = []
@@ -2704,6 +2714,8 @@ class System:
             recorded = getattr(self.blocks[name], "provenance", None)
             if recorded:
                 result.provenance[name] = dict(recorded)
+        self._collect_noise(result)
+        self._collect_balances(result)
         if result.provenance:
             result.messages.append(
                 "Produced by: " + "; ".join(
@@ -2730,6 +2742,84 @@ class System:
                 "The step size kept collapsing to its floor. That is what a stiff "
                 "system looks like - switch the integrator to ros2.")
         return result
+
+    def _collect_noise(self, result):
+        """The statistical spread each engine reported about its own answer.
+
+        A Monte Carlo answer has an error bar the code itself computed, and it
+        is the one error source no amount of mesh refinement touches. Kept
+        under the same `quantity@region` name the value has, so a reader
+        holding a number can ask for its noise without knowing which engine
+        produced it or how that engine spells uncertainty.
+
+        Read off the coefficient sink because that is where an engine's
+        coefficients land - `monte_carlo_std_dev` by that exact name, which is
+        what the OpenMC bridge writes.
+        """
+        seen = []
+        for name in sorted(self.blocks):
+            sink = getattr(self.blocks[name], "coefficient_sink", None)
+            # Every engine in a compiled study points at the *same* model, so
+            # walking the blocks would read one dictionary once per engine.
+            # Compared by identity rather than value: two sinks holding equal
+            # coefficients are still two sinks.
+            if sink is None or any(sink is other for other in seen):
+                continue
+            seen.append(sink)
+            spread = (getattr(sink, "coefficients", {}) or {}).get(
+                "monte_carlo_std_dev")
+            if not isinstance(spread, dict):
+                continue
+            for quantity, per_region in spread.items():
+                if isinstance(per_region, dict):
+                    for region, value in per_region.items():
+                        try:
+                            result.noise[f"{quantity}@{region}"] = abs(float(value))
+                        except (TypeError, ValueError):
+                            continue
+                else:
+                    try:
+                        result.noise[str(quantity)] = abs(float(per_region))
+                    except (TypeError, ValueError):
+                        continue
+
+    def _collect_balances(self, result):
+        """The worst each declared conservation residual reached, over the run.
+
+        A quantity the catalog marks `balance=True` is one that ought to be
+        zero, and how far from zero it got is how much of the physics the model
+        failed to account for. Collected here rather than left in the recorded
+        series because the question a reader has is "did anything fail to
+        close", and answering it should not require knowing which signals are
+        residuals - that is the catalog's job and it already knows.
+
+        A converged answer whose interface balance is open is converged onto
+        the wrong thing, so this leaves a run beside the convergence evidence
+        rather than instead of it.
+        """
+        try:
+            import g4catalog
+        except Exception:
+            return
+        residuals = {name for name, quantity in g4catalog.QUANTITIES.items()
+                     if getattr(quantity, "balance", False)}
+        if not residuals:
+            return
+        for signal in result.data:
+            quantity = signal.rsplit(".", 1)[-1].split("@", 1)[0]
+            if quantity not in residuals:
+                continue
+            series = [abs(v) for v in result.data[signal]
+                      if isinstance(v, (int, float)) and math.isfinite(v)]
+            if series:
+                result.balances[signal] = max(series)
+        if result.balances:
+            worst = max(result.balances.items(), key=lambda pair: pair[1])
+            result.messages.append(
+                f"Conservation residuals reported: {len(result.balances)}, "
+                f"the worst {worst[1]:.3g} on {worst[0]}. These are relative "
+                f"and should sit at rounding; a converged answer whose "
+                f"balance is open is converged onto the wrong thing.")
 
     def _record(self, result, t, out, state):
         values = dict(out)

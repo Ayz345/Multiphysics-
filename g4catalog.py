@@ -48,7 +48,8 @@ MODULE_VERSION = 6
 class Quantity:
     """One physical quantity the model can carry."""
 
-    __slots__ = ("name", "unit", "scope", "kind", "help", "question")
+    __slots__ = ("name", "unit", "scope", "kind", "help", "question",
+                 "balance")
 
     SCOPES = ("region", "interface", "global")
     # state    - solved for; exactly one owner per region
@@ -58,12 +59,20 @@ class Quantity:
     KINDS = ("state", "source", "property", "derived")
 
     def __init__(self, name, unit, scope="region", kind="state", help="",
-                 question=""):
+                 question="", balance=False):
         self.name = name
         self.unit = unit
         self.scope = scope
         self.kind = kind
         self.help = help
+        # Whether this quantity is a *conservation residual* - something that
+        # ought to be zero, and whose distance from zero says how much the
+        # model failed to account for. Marked rather than matched on the name,
+        # because the run has to know which recorded signals to watch and a
+        # name is not a contract. A converged answer whose interface balance
+        # is open is converged onto the wrong thing, so the two travel out of
+        # a run together.
+        self.balance = bool(balance)
         # How a person would ask where this comes from. "What produces
         # heat_source in Core?" is the model's phrasing, not a question anybody
         # would say out loud, and a question nobody would say out loud is one
@@ -262,7 +271,8 @@ _q("rate_ratio", "", "region", "derived",
    "uniform-composition assumption holds")
 _q("interface_balance", "", "region", "derived",
    "What the two sides of that interface disagree by, relative to what "
-   "crosses it - zero by construction, and reported so that stays checkable")
+   "crosses it - zero by construction, and reported so that stays checkable",
+   balance=True)
 _q("gap_width", "m", "region", "derived",
    "How wide the gap against this body currently is")
 _q("gap_conductance", "W/m2/K", "region", "derived",
@@ -3122,12 +3132,17 @@ STUDY_TYPES = [
               clock=True, runs="many",
               note="List levels for a discretisation setting - `schedule.dt`, "
                    "a method's `nodes` - coarse to fine, as a 'try these "
-                   "values' entry. Each is refined on its own from the study "
-                   "you wrote, and the observed order, the Richardson "
-                   "extrapolation and the band come out of the three answers. "
-                   "It reports discretisation error only; Monte Carlo noise "
-                   "and uncertain inputs are separate questions with their "
-                   "own study types."),
+                   "values' entry, and include the level the study itself "
+                   "runs at. Each is refined on its own, and the observed "
+                   "order, the Richardson extrapolation and the band come out "
+                   "of the answers. A *distribution* on a physical input is "
+                   "the other kind of entry: it is sampled rather than "
+                   "refined, and reported as its own term, because no amount "
+                   "of mesh buys back an input nobody measured. Set "
+                   "`check_restart` in the schedule to have it stop halfway "
+                   "and continue through a restart record, which costs two "
+                   "more runs and is the only way reproducibility is a "
+                   "measurement rather than a hope."),
 ]
 
 STUDY_BY_ID = {s.id: s for s in STUDY_TYPES}

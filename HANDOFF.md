@@ -573,9 +573,30 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    and whose material data is 20% is not improved by a finer mesh. The fourth
    has no magnitude and is never given one: it is the list of assumptions the
    methods stated, and inventing a size for it would be the exact failure the
-   module exists to avoid.
+   module exists to avoid. In a `converge` study the two kinds of `vary` entry
+   are what separate the first from the third: a list of levels on a
+   discretisation setting is a ladder, a distribution on a physical input is
+   sampled at the study's own settings, and refining a mesh underneath an
+   unmeasured film coefficient does nothing about it.
 
-40. **What produced a number travels with it.** Every native bridge returns a
+40. **A difference below the solver's own tolerance is not a difference.** A
+   steady body refined in *time* gives three answers agreeing to nine figures
+   and disagreeing in the tenth, and an order taken from those is arithmetic on
+   the integrator's rounding. `Ladder` carries a floor - the study's `rtol`
+   times the answer - and below it reports the knob resolved and offers **no**
+   order rather than a wrong one, because nothing downstream can read what is
+   not there. Without it the report accused a knob that had simply finished of
+   diverging.
+
+41. **Converged, balanced, and stated - or it is not qualified.** Each alone is
+   a claim somebody could believe too much of. `Estimate.qualified` asks for all
+   three, and for reproducibility where it was measured; where it was not it
+   answers `None` rather than True, because a claim nobody checked is not a weak
+   claim, it is not a claim. Refinement's *price* is reported beside them: 873 s
+   at forty cells growing as h^-1.68 means the next halving costs 2790 s, and
+   that is half of what a person deciding whether to refine needs to know.
+
+42. **What produced a number travels with it.** Every native bridge returns a
    `provenance` object - the solver and its version out of the solver's own
    banner, the data library it read, the seed - and `Result.provenance`
    carries it out of the run. The library belongs there as much as the code:
@@ -843,7 +864,7 @@ stress - restarts from a saved record to 1e-6 of itself. An identity does not
 stop being one because something else is running beside it, but nothing
 establishes that except running them together.
 
-**Stage 7 has started, with its first piece.** Until now the app could produce
+**Stage 7 is done for the family the roadmap named.** Until now the app could produce
 a number and could not say what the number was worth: a ten-cell wall and a
 forty-cell wall both report a peak temperature to seven figures, and nothing
 said which of those figures was the physics. The `converge` study type runs the
@@ -882,14 +903,62 @@ Monte Carlo noise, uncertain inputs, omitted physics - are kept apart rather
 than summed, because a study whose mesh band is 0.01% and whose material data
 is 20% is not made better by a finer mesh, and one number would not say so.
 
-**What stage 7 still needs**: solver and data-library versions recorded with
-the result, uncertain inputs and Monte Carlo noise wired into the same estimate
-rather than only having a place to sit, a conservation ledger that every
-accepted step can produce, and the refinement run across the advertised
-workflows rather than the two bodies here. Two meshing limits are recorded
-rather than hidden: only box, tube and sphere are meshed, and only linear
-tetrahedra are written (second-order ones were tried and CalculiX rejected them
-as inverted, because gmsh's ten-node ordering is not CalculiX's).
+*The other three things a number is worth.* The mesh band is the one this app
+can shrink by working harder, and it is routinely the smallest of them. A
+distribution declared on an input is sampled rather than refined, at the
+study's own settings so the two do not mix: on the cooled plate a ten per cent
+uncertainty in the film coefficient - which is what a convection correlation
+actually is - moves the peak 13.9 K against the mesh's 0.10 K, and the report
+says *parametric dominates* rather than adding them into one number that would
+have said nothing. An engine's own Monte Carlo spread is the third and is
+carried under the same `quantity@region` name the value has. The fourth,
+omitted physics, has no magnitude and is never given one - it is the list of
+assumptions, and six of them travel out of the coupled workflow.
+
+*And whether it is a number at all.* `Result.balances` collects every quantity
+the catalog marks a conservation residual and reports the worst; `Estimate`
+carries them beside the bands, because an answer converged to six figures whose
+interface balance is open is converged onto the wrong thing. `check_restart`
+runs the study whole and again in two halves through a JSON restart record and
+compares the goals - what that catches is state living somewhere the record
+does not reach, which gives an answer right every time you run it start to
+finish and wrong the first time somebody does not. And each level is *timed*,
+so the fitted exponent prices one more halving: on the coupled body, 873 s at
+forty cells growing as h^-1.68, so the next step costs 2790 s. That is half the
+decision and a convergence table says nothing about it.
+
+*The workflow, qualified rather than demonstrated.* Section 5 of
+`tests/check_qualified.py` takes the heated, cooled, reacting, transporting,
+deforming wall stage 6 built and refines it three ways at once: mesh order 2.33
+against a formal 2 with a 0.01% band, the macro step and the coupling tolerance
+both resolved, the conservation residual at 4.5e-16, the restart agreeing to
+6.1e-14, and six assumptions carried out with the number - including that
+density, stiffness and expansion still do not follow composition, so the stress
+beside it is a constant-property solution.
+
+Two defects in this machinery were found by running it rather than by reading
+it, and both are pinned. A ladder whose levels agreed to inside the
+integrator's tolerance was reported as **diverging** - "refining moved it
+further, not less" - about a knob that had simply finished; a ladder carries a
+floor now, and below it offers no order at all rather than a wrong one. And the
+coupled body refined from five cells reported an observed order of 3.2 on a
+second-order scheme, which no scheme does: the app refused the band, and what it
+had detected was the five-cell answer sitting 8.9 K out while ten to twenty
+moves 1.0 K. The ladder starts at ten because of that measurement, not because
+ten looked nicer.
+
+**What stage 7 did not close.** Only `interface_balance` is declared a
+conservation residual, so the *system-wide* conservation contract - stage 2's
+barrier, that every accepted step can explain its energy, mass and species
+balances - is partly met rather than met: the species and energy accounting is
+checked in tests rather than published by the model. The ladders have been run
+over one coupled workflow and two closed forms, not over all 27 study files. A
+parametric spread describes sampled outputs and is not a confidence interval;
+correlations between inputs are not modelled. And two meshing limits are
+recorded rather than hidden: only box, tube and sphere are meshed, and only
+linear tetrahedra are written (second-order ones were tried and CalculiX
+rejected them as inverted, because gmsh's ten-node ordering is not
+CalculiX's).
 
 ---
 

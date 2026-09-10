@@ -10,7 +10,7 @@ The `converge` study type is the first piece of it, and this is the check that
 says the piece works - on two bodies whose right answer is known in closed
 form, so the extrapolation has something to be right about that is not itself.
 
-Four things are demonstrated, in order:
+Five things are demonstrated, in order:
 
   1. The arithmetic recovers an order and a limit it was never told, from
      three samples of a sequence built to have them.
@@ -22,10 +22,16 @@ Four things are demonstrated, in order:
      the band each one quotes has to contain that baseline's real error -
      every time, not on average. A band that is usually right is a band that
      will be believed on the occasion it is not.
+  5. And then the whole thing on the advertised workflow rather than on a
+     body chosen because it has a closed form: the heated, cooled, reacting,
+     transporting, deforming wall that stage 6 built, refined three ways at
+     once, its conservation residuals collected, and stopped halfway and
+     continued to see whether it comes back the same.
 
 None of this makes either body a validation benchmark against an experiment.
 It establishes that when the app says a number is converged to within a band,
-the number is, and the band is the right size.
+the number is, the band is the right size, and the accounting behind it
+closed.
 """
 
 import math
@@ -310,21 +316,100 @@ def honesty():
            f"baselines")
 
 
+# ---------------------------------------------------------------------------
+# 5. The advertised workflow, qualified rather than demonstrated
+# ---------------------------------------------------------------------------
+
+def workflow():
+    heading("5. A heated, cooled, reacting, deforming body - qualified")
+    print("""   The roadmap's first thoroughly supported family is a component
+   under load with cooling, chemistry and a mechanical response. Stage 6
+   built it and checked each piece against what that piece should do.
+   This asks the question that comes after: is the number it produces
+   resolved, does its accounting close, and does it survive being
+   stopped and continued?
+
+   Three ladders, because three settings decide the answer - the cells
+   through the wall, the macro step, and how hard the coupling loop is
+   made to work - and only refining all three says which of them is the
+   one still costing accuracy.
+""")
+    import test_local_composition as lc
+
+    study, spec = lc.combined_study(t_end=300.0, dt=50.0)
+    study.study_type = "converge"
+    study.schedule["check_restart"] = True
+    study.schedule.setdefault("coupling_tol", 1e-5)
+    # The mesh ladder starts at ten rather than five, and that is a result
+    # rather than a preference. Run from five it reported an observed order of
+    # 3.2 on a scheme that is second order, which no scheme does - the app
+    # refused the band and said so, and what it had detected was the five-cell
+    # answer being 8.9 K away while ten to twenty moves 1.0 K. A level that far
+    # out is not on the curve the extrapolation assumes, and including it makes
+    # the other two say something they do not mean.
+    study.vary = [
+        g4study.Vary(target="domains.heat.params.nodes", kind="list",
+                     values=[10, 20, 40]),
+        g4study.Vary(target="schedule.dt", kind="list",
+                     values=[200.0, 100.0, 50.0]),
+        g4study.Vary(target="schedule.coupling_tol", kind="list",
+                     values=[1e-4, 1e-5, 1e-6]),
+    ]
+    out = g4studytypes.run_study(study, spec,
+                                 log=lambda m: print("      | " + m))
+    print()
+    if not out.estimates or out.estimates[0].value is None:
+        for line in out.describe():
+            print("   " + line)
+        report(False, "the coupled workflow produced no estimate")
+        return
+    estimate = out.estimates[0]
+    for line in out.describe():
+        print("   " + line)
+    print()
+
+    report(math.isfinite(estimate.value),
+           f"the coupled body's {estimate.quantity} came back as "
+           f"{estimate.value:.6g} with every level of every ladder run")
+    report(estimate.resolved(),
+           "every ladder was inside its asymptotic range, so the bands are "
+           "evidence rather than arithmetic")
+    report(estimate.balanced() is True,
+           f"the accounting closed: worst conservation residual "
+           f"{max(estimate.balances.values()):.3g} over "
+           f"{len(estimate.balances)} reported")
+    report(estimate.reproducible() is True,
+           f"stopped at the halfway macro boundary and continued through a "
+           f"restart record, the answer agreed to "
+           f"{estimate.restart_difference:.3g}")
+    report(bool(estimate.omitted),
+           f"{len(estimate.omitted)} assumption(s) travelled out with the "
+           f"number, which no amount of refining touches")
+    report(estimate.qualified(),
+           "resolved, balanced, reproducible and with its assumptions stated "
+           "- which is what this app can now say about an answer and could "
+           "not before")
+
+
 def main():
     print(__doc__.strip().split("\n\n")[0])
     manufactured()
     plate()
     pellet()
     honesty()
+    workflow()
     print()
     if FAILURES:
         print(f"FAILED {len(FAILURES)} check(s):")
         for line in FAILURES:
             print("  - " + line)
         return 1
-    print("An answer out of this app can now say how much of itself is the "
-          "model\nand how much is the mesh, and the saying has been checked "
-          "against two\nclosed forms it never sees.")
+    print("An answer out of this app can now say how much of itself is "
+          "the model, how much is the mesh, how much is an input nobody "
+          "measured, and what it assumed while doing it. Checked against "
+          "two closed forms it never sees, and then on the coupled "
+          "workflow itself, where the accounting closed and stopping "
+          "halfway changed nothing.")
     return 0
 
 

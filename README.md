@@ -701,9 +701,26 @@ figures. `converge` runs the study at several resolutions and reads the
 walking onto, and a band around what is left, in `g4qualify`. On the cooled
 plate in `studies/27_converge_plate.json` the study as written sits 0.13 K from
 a closed form it never sees; the extrapolation puts it 0.014 K away and quotes
-0.10 K. Discretisation, Monte Carlo noise, uncertain inputs and missing physics
-are kept apart rather than summed, because a study whose mesh band is 0.01% and
-whose material data is 20% is not improved by a finer mesh.
+0.10 K.
+
+Four error sources are kept apart rather than summed, because a study whose
+mesh band is 0.01% and whose material data is 20% is not improved by a finer
+mesh. A distribution declared on an input is *sampled* rather than refined - on
+that same plate a ten per cent uncertainty in the film coefficient moves the
+answer 13.9 K against the mesh's 0.10 K, and the report names which dominates.
+An engine's Monte Carlo spread is the third. The fourth is the physics the
+methods leave out, which has no magnitude and is never given one: it is the
+list of assumptions, and they travel out with the number.
+
+Beside the bands sit the two questions that decide whether the number is one
+at all. `Result.balances` collects every conservation residual the catalog
+declares and reports the worst, because an answer converged to six figures
+whose interface balance is open is converged onto the wrong thing. And
+`check_restart` runs the study whole and again in two halves through a restart
+record, which is how "reproducible" stops being a hope. `tests/check_qualified.py`
+does all of it on the coupled workflow itself: mesh order 2.33, band 0.01%,
+step and coupling tolerance both resolved, residual 4.5e-16, restart agreement
+6.1e-14, six assumptions carried.
 
 One of these caught something while being written. The uncertainty executor
 seeded its sampler with 12345, whose first two dozen draws happen to come out

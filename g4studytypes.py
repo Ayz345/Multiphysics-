@@ -48,7 +48,7 @@ import g4catalog
 import g4compile
 import g4study
 
-MODULE_VERSION = 2
+MODULE_VERSION = 3
 
 
 # ===========================================================================
@@ -1242,6 +1242,125 @@ def _optimise(runner):
     return StudyResult("optimise", runner.runs, summary, current)
 
 
+def _noise_for(result, goal, regions):
+    """The engine-reported statistical spread on a goal's number, if any.
+
+    Worst over the bodies the goal names rather than the one the goal's value
+    happened to come from: the goal reduces several bodies to one figure, and
+    the honest spread on that figure is the largest of theirs.
+    """
+    spreads = []
+    for region in (goal.where or list(regions or [])):
+        value = getattr(result, "noise", {}).get(f"{goal.quantity}@{region}")
+        if value is not None and math.isfinite(value):
+            spreads.append(abs(value))
+    return max(spreads) if spreads else None
+
+
+def _parametric_spread(runner, goals, regions, uncertain, samples, seed):
+    """How far the answer moves when the uncertain inputs are sampled.
+
+    Run at the study's own settings, so this measures the inputs alone and
+    nothing else: sampling on a coarse mesh would mix the two error sources
+    back together, which is exactly what keeping them apart is for.
+
+    Reported as a sample standard deviation, which is a description of the
+    sampled outputs and not a confidence interval - the same caveat the
+    `uncertainty` study type carries, and for the same reason.
+    """
+    rng = random.Random(seed)
+    draws = latin_hypercube(uncertain, samples, rng)
+    runner.say(f"sampling {samples} draws of "
+               f"{len(uncertain)} uncertain input"
+               f"{'s' if len(uncertain) > 1 else ''}")
+    runs = runner.trials([(f"sample {i + 1}", draw)
+                          for i, draw in enumerate(draws)])
+    spreads, problems = {}, []
+    for index, goal in enumerate(goals):
+        values = [goal_value(r.result, goal, regions) for r in runs if r.ok()]
+        values = [v for v in values if v is not None and math.isfinite(v)]
+        if len(values) != samples:
+            problems.append(
+                f"{goal.quantity}: {len(values)} of {samples} samples came "
+                f"back usable, so no parametric spread is claimed - missing "
+                f"trials bias a distribution rather than widening it")
+            continue
+        spreads[index] = statistics.stdev(values)
+    return spreads, problems
+
+
+def _reproducible(runner, goals, regions):
+    """Does stopping halfway and continuing give the same answer?
+
+    Run the study as written, then run it again in two halves through a
+    restart record that has been through JSON - which is what actually happens
+    when somebody stops a long run and picks it up tomorrow. The two are
+    compared on the goals themselves.
+
+    This is the "reproducible results" half of qualification, and it is a
+    measurement rather than a promise. What it catches is state that lives
+    somewhere the record does not reach: a buffer, a counter, a seed an engine
+    advances itself. Each of those produces an answer that is right every time
+    you run it start to finish and wrong the first time somebody does not.
+
+    Returns (worst relative difference, per-goal detail, problems).
+    """
+    schedule = dict(runner.study.schedule)
+    t0 = float(schedule.get("t_start", 0.0))
+    t1 = float(schedule.get("t_end", 0.0))
+    if not (t1 > t0):
+        return None, {}, ["the clock does not advance, so there is nothing "
+                          "to stop halfway through"]
+    middle = t0 + 0.5 * (t1 - t0)
+    step = float(schedule.get("dt", 0.0) or 0.0)
+    if step > 0:
+        # Land the split on a macro boundary. A restart record is written at
+        # an accepted step, and asking for one between two of them is asking
+        # the run to stop somewhere it never was.
+        steps = max(1, round((middle - t0) / step))
+        middle = t0 + steps * step
+    if not (t0 < middle < t1):
+        return None, {}, ["this run is one macro step long, so it cannot be "
+                          "split into two"]
+
+    whole = runner.trial("uninterrupted")
+    if not whole.ok():
+        return None, {}, [f"the uninterrupted run failed: {whole.error}"]
+
+    first = _copy(runner.study)
+    first.schedule["t_end"] = middle
+    try:
+        plan = g4compile.compile_study(first, runner.spec, runner.runtime)
+        if not plan.ready():
+            return None, {}, ["the first half did not compile: "
+                              + "; ".join(plan.problems)]
+        opening = plan.run(log=None, cancel=runner._cancel)
+        record = json.loads(json.dumps(opening.restart))
+        second = _copy(runner.study)
+        plan = g4compile.compile_study(second, runner.spec, runner.runtime)
+        if not plan.ready():
+            return None, {}, ["the continuation did not compile: "
+                              + "; ".join(plan.problems)]
+        resumed = plan.run(log=None, cancel=runner._cancel, resume=record)
+    except Exception as e:
+        return None, {}, [f"the split run failed: {type(e).__name__}: {e}"]
+
+    worst, detail = 0.0, {}
+    for goal in goals:
+        a = goal_value(whole.result, goal, regions)
+        b = goal_value(resumed, goal, regions)
+        if a is None or b is None:
+            continue
+        scale = max(abs(a), 1e-30)
+        difference = abs(a - b) / scale
+        detail[goal.quantity] = difference
+        worst = max(worst, difference)
+    if not detail:
+        return None, {}, ["neither run reported the goal, so they cannot be "
+                          "compared"]
+    return worst, detail, []
+
+
 def _converge(runner):
     """
     Run the same study at several resolutions and say what the answer is worth.
@@ -1268,7 +1387,14 @@ def _converge(runner):
     """
     import g4qualify
 
+    # Two kinds of `vary` entry mean two different things here, and telling
+    # them apart is the whole design. A list of levels on a discretisation
+    # setting is a refinement ladder. A distribution on a physical input is an
+    # uncertain parameter, and refining a mesh does nothing about it - so it is
+    # sampled instead, and reported as its own term beside the mesh band.
     entries = [e for e in runner.study.vary if e.kind == "list"]
+    uncertain = [e for e in runner.study.vary
+                 if e.kind in ("normal", "uniform")]
     knobs, refused = [], []
     for entry in entries:
         levels = [v for v in entry.values if isinstance(v, (int, float))]
@@ -1321,6 +1447,10 @@ def _converge(runner):
 
     regions = runner.regions()
     ladders = {}                      # (goal index, knob) -> values
+    cost = {}                         # knob -> [seconds per level]
+    size = {}                         # knob -> [state variables per level]
+    noise = {}                        # goal index -> engine-reported spread
+    balances = {}                     # signal -> worst residual seen anywhere
     for knob in knobs:
         runner.say(f"refining {knob.describe()}")
         for level in knob.ordered():
@@ -1330,11 +1460,50 @@ def _converge(runner):
             run = runner.trial(label, {knob.target: level})
             if not run.ok():
                 continue
+            cost.setdefault(knob.target, []).append(
+                float(getattr(run.result, "wall_time", 0.0) or 0.0))
+            size.setdefault(knob.target, []).append(
+                len(getattr(run.result, "names", ()) or ()))
+            for signal, worst in getattr(run.result, "balances", {}).items():
+                balances[signal] = max(balances.get(signal, 0.0), worst)
             for index, goal in enumerate(goals):
                 value = goal_value(run.result, goal, regions)
                 if value is None:
                     continue
                 ladders.setdefault((index, knob.target), []).append(value)
+                # The engine's own error bar on the same number, taken at the
+                # finest level it was reported for - refining the mesh under a
+                # Monte Carlo answer does not make its histories any less
+                # noisy, so the term stands whatever the ladder says.
+                reported = _noise_for(run.result, goal, regions)
+                if reported is not None:
+                    noise[index] = reported
+
+    # And what the *inputs* are worth, which no amount of refining touches.
+    # Sampled at the study's own settings so the two error sources stay apart:
+    # sampling on a coarse mesh would mix them back together, which is exactly
+    # what separating them is for.
+    parametric, sampling_problems = {}, []
+    if uncertain:
+        try:
+            samples = max(int(runner.study.samples), 2)
+            seed = int(runner.study.schedule.get("uncertainty_seed", 20260901))
+        except (TypeError, ValueError, OverflowError):
+            samples, seed = 0, 20260901
+            sampling_problems.append(
+                "Sample count and uncertainty_seed must be finite integers, "
+                "so no parametric spread was measured.")
+        if samples >= 2 and not runner.stopped():
+            parametric, sampling_problems = _parametric_spread(
+                runner, goals, regions, uncertain, samples, seed)
+
+    # And whether stopping halfway and continuing gives the same answer, which
+    # is the other half of what a qualified result claims. Off unless the study
+    # asks, because it costs two more runs and a long one is a long one twice.
+    restart_worst, restart_detail, restart_problems = None, {}, []
+    if runner.study.schedule.get("check_restart") and not runner.stopped():
+        restart_worst, restart_detail, restart_problems = _reproducible(
+            runner, goals, regions)
 
     # Compiled once rather than per goal: the assumptions are a property of
     # the study's methods, not of which number you are asking them for.
@@ -1351,7 +1520,16 @@ def _converge(runner):
                     f"{knob.label}: only {len(values)} of {len(knob.levels)} "
                     f"levels produced a number, so no order was measured")
                 continue
-            ladder = g4qualify.Ladder(knob, values, goal.quantity)
+            # The floor is the solver's own relative tolerance on this
+            # answer. Two levels that agree to inside it agree, and an order
+            # measured on the difference between them is arithmetic on the
+            # integrator's rounding rather than a fact about the mesh.
+            rtol = float(runner.study.schedule.get("rtol", 1e-6) or 1e-6)
+            floor = rtol * max(abs(v) for v in values)
+            ladder = g4qualify.Ladder(knob, values, goal.quantity,
+                                      costs=cost.get(knob.target),
+                                      sizes=size.get(knob.target),
+                                      floor=floor)
             estimate.add_ladder(ladder)
             here = dict(zip(knob.ordered(), values)).get(knob.baseline)
             if here is None:
@@ -1368,18 +1546,42 @@ def _converge(runner):
                 corrections.append(answer - here)
         if at_baseline is not None:
             estimate.value = at_baseline + math.fsum(corrections)
+        estimate.statistical = noise.get(index)
+        estimate.parametric = parametric.get(index)
         estimate.omitted = assumptions
+        estimate.balances = dict(balances)
+        estimate.restart_difference = restart_detail.get(goal.quantity)
         estimates.append(estimate)
 
-    summary = [f"{len(runner.runs)} runs over "
-               f"{len(knobs)} refinement ladder{'s' if len(knobs) > 1 else ''}."]
+    parts = [f"{len(knobs)} refinement ladder"
+             f"{'s' if len(knobs) > 1 else ''}"]
+    if uncertain:
+        parts.append(f"{len(uncertain)} sampled input"
+                     f"{'s' if len(uncertain) > 1 else ''}")
+    if restart_worst is not None:
+        parts.append("a restart check")
+    summary = [f"{len(runner.runs)} runs: " + ", ".join(parts) + "."]
     for estimate in estimates:
         summary.append(estimate.describe())
         for ladder in estimate.ladders:
             summary.append("  " + ladder.describe())
+            price = ladder.next_level_cost()
+            if price is not None and ladder.costs and ladder.costs[-1] > 0:
+                exponent = ladder.cost_exponent()
+                summary.append(
+                    f"    the finest level took {ladder.costs[-1]:.3g} s; "
+                    f"time grows as h^{-exponent:+.2f}, so halving it again "
+                    f"would cost about {price:.3g} s")
         for note in estimate.notes:
             summary.append("  " + note)
     summary.extend(refused)
+    summary.extend(sampling_problems)
+    summary.extend(restart_problems)
+    if restart_worst is not None:
+        summary.append(
+            f"Stopped at the halfway macro boundary, written to a restart "
+            f"record and continued: the goals agreed with the uninterrupted "
+            f"run to {restart_worst:.3g} relative.")
     if estimates and estimates[0].omitted:
         summary.append("Assumptions this answer rests on, which no amount of "
                        "refinement touches:")

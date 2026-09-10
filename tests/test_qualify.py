@@ -35,6 +35,7 @@ reading it:
     result, throwing away the mesh ladder's extrapolation.
 """
 
+import copy
 import math
 import unittest
 
@@ -183,6 +184,60 @@ class WhatThreeNumbersCannotSay(unittest.TestCase):
             g4qualify.Knob("x", [0, 10, 20], finer="up")
         with self.assertRaises(ValueError):
             g4qualify.Knob("x", [1, 2, 3], finer="sideways")
+
+
+class ADifferenceBelowTheSolverIsNotADifference(unittest.TestCase):
+    """A ladder whose levels agree to inside the integrator's own tolerance.
+
+    Found by running the coupled workflow rather than by reading the code. A
+    steady body refined in *time* gives three answers that agree to nine
+    figures and disagree in the tenth, and an order taken from those
+    differences is arithmetic on the solver's rounding. It came out as
+    `refining moved it further, not less - this is not converging`, which is a
+    serious-sounding accusation about a knob that had simply finished.
+
+    So a ladder carries a floor, and below it the answers are the same answer.
+    """
+
+    KNOB = g4qualify.Knob("dt", [240.0, 120.0, 60.0], finer="down",
+                          formal_order=2.0)
+    # Agreeing at 1e-7 absolute on ~932: far below any solver tolerance, far
+    # above the 1e-12 relative that machine rounding would need.
+    VALUES = [931.90412345, 931.90412352, 931.90412340]
+
+    def test_without_a_floor_the_rounding_reads_as_divergence(self):
+        """Pinned so the fix cannot be quietly removed."""
+        rung = g4qualify.Ladder(self.KNOB, self.VALUES)
+        self.assertTrue(rung.diverging())
+        self.assertIn("not converging", rung.describe())
+
+    def test_with_one_the_knob_is_simply_resolved(self):
+        rung = g4qualify.Ladder(self.KNOB, self.VALUES, floor=1e-6 * 932.0)
+        self.assertTrue(rung.flat())
+        self.assertTrue(rung.asymptotic())
+        self.assertIn("did not move", rung.describe())
+
+    def test_and_no_order_is_offered_for_it_at_all(self):
+        """Not a wrong order - none. Nothing downstream can read what is not
+        there, and an order measured on noise is worse than a missing one."""
+        rung = g4qualify.Ladder(self.KNOB, self.VALUES, floor=1e-6 * 932.0)
+        self.assertIsNone(rung.order)
+        self.assertIsNone(rung.ratio)
+
+    def test_a_real_difference_still_gets_through_the_floor(self):
+        """The floor must not swallow a knob that is genuinely moving."""
+        rung = g4qualify.Ladder(self.KNOB, [940.0, 932.0, 930.0],
+                                floor=1e-6 * 932.0)
+        self.assertFalse(rung.flat())
+        self.assertIsNotNone(rung.order)
+
+    def test_the_floor_comes_from_the_study_own_tolerance(self):
+        """Not a constant here: a study solved loosely has a wider floor, and
+        it is the same number the solver was told to hit."""
+        study, spec = cooled_wall(levels=(5, 10, 20), steps=())
+        study.schedule["rtol"] = 1e-2       # far looser than the mesh effect
+        out = g4studytypes.run_study(study, spec)
+        self.assertTrue(out.estimates[0].ladders[0].flat())
 
 
 class AKnobKnowsWhichWayItRuns(unittest.TestCase):
@@ -403,6 +458,125 @@ class WhatTheStudyRefuses(unittest.TestCase):
         self.assertEqual(len(out.runs), 0)
         self.assertTrue(any("Nothing to refine" in line
                             for line in out.summary))
+
+
+class FourThingsAnAnswerIsWorth(unittest.TestCase):
+    """Discretisation, noise, uncertain inputs, and what nobody accounted for.
+
+    The mesh band is the one this app can shrink by working harder, and it is
+    routinely the smallest of them. On this plate a ten per cent uncertainty in
+    a film coefficient - which is what a convection correlation actually is -
+    moves the peak by a hundred times what the mesh does. A report that added
+    them would say the answer is uncertain; keeping them apart says *go and
+    measure the film coefficient*, which is the sentence worth having.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        study, spec = cooled_wall(levels=(5, 10, 20, 40), steps=())
+        study.samples = 3
+        study.schedule["workers"] = 1
+        study.vary.append(g4study.Vary(
+            target="domains.convection.params.h",
+            kind="normal", mean=3000.0, sd=300.0))
+        cls.result = g4studytypes.run_study(study, spec)
+        cls.estimate = cls.result.estimates[0]
+
+    def test_the_uncertain_input_is_sampled_not_refined(self):
+        """A distribution is not a ladder, and refining a mesh does nothing
+        about a film coefficient nobody measured."""
+        self.assertIsNotNone(self.estimate.parametric)
+        self.assertEqual(len(self.estimate.ladders), 1)
+
+    def test_and_it_is_what_actually_costs_the_accuracy_here(self):
+        self.assertGreater(self.estimate.parametric,
+                           10 * self.estimate.discretisation)
+        self.assertEqual(self.estimate.dominant(), "parametric")
+
+    def test_the_conservation_residual_travels_with_the_bands(self):
+        """Converged is not the same claim as balanced, so both are made."""
+        self.assertTrue(self.estimate.balances)
+        self.assertTrue(self.estimate.balanced())
+
+    def test_an_open_balance_disqualifies_a_converged_answer(self):
+        """Converged onto the wrong thing is still the wrong thing.
+
+        Checked on a copy: the shared estimate is what every other test here
+        reads, and a test that leaves a residual open behind it would fail
+        whichever of its neighbours ran next.
+        """
+        self.assertTrue(self.estimate.qualified())
+        spoiled = copy.copy(self.estimate)
+        spoiled.balances = {"model.interface_balance@Wall": 0.02}
+        self.assertFalse(spoiled.balanced())
+        self.assertFalse(spoiled.qualified())
+
+    def test_a_balance_nobody_reported_is_not_a_balance_that_closed(self):
+        blank = g4qualify.Estimate("temperature", 1.0)
+        self.assertIsNone(blank.balanced())
+        self.assertFalse(blank.qualified())
+
+
+class StoppingHalfwayChangesNothing(unittest.TestCase):
+    """The reproducibility half of qualification, measured rather than hoped.
+
+    What it catches is state living somewhere the restart record does not
+    reach - a buffer, a counter, a seed an engine advances itself. Each of
+    those gives an answer that is right every time you run it start to finish
+    and wrong the first time somebody does not.
+    """
+
+    def test_it_is_not_claimed_unless_it_was_checked(self):
+        """`None`, not True. A claim nobody measured is not a weak claim."""
+        study, spec = cooled_wall(levels=(5, 10, 20), steps=())
+        out = g4studytypes.run_study(study, spec)
+        self.assertIsNone(out.estimates[0].restart_difference)
+        self.assertIsNone(out.estimates[0].reproducible())
+        self.assertTrue(out.estimates[0].qualified())
+
+    def test_and_when_it_is_the_two_runs_agree_exactly(self):
+        study, spec = cooled_wall(levels=(5, 10, 20), steps=())
+        study.schedule["check_restart"] = True
+        out = g4studytypes.run_study(study, spec)
+        estimate = out.estimates[0]
+        self.assertIsNotNone(estimate.restart_difference)
+        self.assertLess(estimate.restart_difference, 1e-9)
+        self.assertTrue(estimate.reproducible())
+        self.assertTrue(any("continued" in line for line in out.summary))
+
+
+class RefiningHasAPrice(unittest.TestCase):
+    """A band of 0.01% that would take four hours to halve is a different
+    answer from one that would take four seconds, and a convergence table says
+    nothing about which."""
+
+    def test_the_exponent_is_fitted_through_the_levels(self):
+        knob = g4qualify.Knob("n", [10, 20, 40], finer="up", formal_order=2.0)
+        linear = g4qualify.Ladder(knob, [1.0, 1.02, 1.03],
+                                  costs=[1.0, 2.0, 4.0])
+        square = g4qualify.Ladder(knob, [1.0, 1.02, 1.03],
+                                  costs=[1.0, 4.0, 16.0])
+        self.assertAlmostEqual(linear.cost_exponent(), 1.0, places=9)
+        self.assertAlmostEqual(square.cost_exponent(), 2.0, places=9)
+
+    def test_and_it_says_what_one_more_halving_would_cost(self):
+        knob = g4qualify.Knob("n", [10, 20, 40], finer="up")
+        rung = g4qualify.Ladder(knob, [1.0, 1.02, 1.03], costs=[1.0, 2.0, 4.0])
+        self.assertAlmostEqual(rung.next_level_cost(), 8.0, places=6)
+
+    def test_a_ladder_that_was_not_timed_predicts_nothing(self):
+        knob = g4qualify.Knob("n", [10, 20, 40], finer="up")
+        rung = g4qualify.Ladder(knob, [1.0, 1.02, 1.03])
+        self.assertIsNone(rung.cost_exponent())
+        self.assertIsNone(rung.next_level_cost())
+
+    def test_a_real_run_is_timed(self):
+        study, spec = cooled_wall(levels=(5, 10, 20), steps=())
+        out = g4studytypes.run_study(study, spec)
+        rung = out.estimates[0].ladders[0]
+        self.assertEqual(len(rung.costs), 3)
+        self.assertTrue(all(c >= 0 for c in rung.costs))
+        self.assertEqual(rung.sizes, sorted(rung.sizes))
 
 
 class WhatMadeThisNumber(unittest.TestCase):

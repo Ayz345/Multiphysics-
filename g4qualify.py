@@ -41,12 +41,37 @@ R = (f3 - f2)/(f2 - f1) separates the three cases that look alike in a table:
 approached), and |R| >= 1 is divergence, where refining made things worse and
 no extrapolation is honest.
 
-**A band is not an uncertainty.** What comes out of here is the discretisation
-error alone. Monte Carlo noise, uncertain material data, and physics the model
-leaves out entirely are three other things, and adding them into one number
-destroys the only information that would tell a user which one to go and fix.
-`Estimate` keeps them apart and `Estimate.dominant` says which one is in
-charge.
+**A band is not an uncertainty.** What comes out of the ladder is the
+discretisation error alone. Monte Carlo noise, uncertain material data, and
+physics the model leaves out entirely are three other things, and adding them
+into one number destroys the only information that would tell a user which one
+to go and fix. `Estimate` keeps all four apart and `Estimate.dominant` says
+which is in charge - which on a cooled plate is not the mesh: a ten per cent
+uncertainty in the film coefficient, which is what a convection correlation
+actually is, moves the answer a hundred times further than the mesh does.
+
+**A difference below the solver's tolerance is not a difference.** A steady
+body refined in *time* gives three answers agreeing to nine figures and
+disagreeing in the tenth, and an order taken from those differences is
+arithmetic on the integrator's rounding. `Ladder` carries a floor for that
+reason, and below it reports the knob as resolved and offers no order at all -
+not a wrong one, none, because nothing downstream can read what is not there.
+
+**Converged is not the only claim.** `Estimate.qualified` asks for three
+things at once, because each alone is one somebody could believe too much of:
+an answer converged to six figures whose conservation residual is open is
+converged onto the wrong thing; one whose accounting closes on a mesh too
+coarse to resolve the gradient is adding up the wrong numbers correctly; and
+either without its assumptions is a number without the conditions it holds
+under. Reproducibility joins them where it was measured - and `None` where it
+was not, because a claim nobody checked is not a weak claim, it is not a claim.
+
+**Refinement has a price, and it is half the decision.** A band of 0.01% that
+would take four hours to halve is a different answer from one that would take
+four seconds, and a convergence table says nothing about which. `cost_exponent`
+fits the growth through the levels that were timed and `next_level_cost` prices
+one more halving - one, and no further, because an exponent over four points
+predicts the fifth reasonably and the tenth not at all.
 
 References: P. J. Roache, *Verification and Validation in Computational
 Science and Engineering* (1998), and the ASME V&V 20 procedure, which is where
@@ -392,13 +417,35 @@ class Ladder:
     a report and a test cannot disagree about what the same ladder means.
     """
 
-    def __init__(self, knob, values, quantity=""):
+    def __init__(self, knob, values, quantity="", costs=None, sizes=None,
+                 floor=0.0):
         self.knob = knob
         self.quantity = quantity
         self.values = [float(v) for v in values]
+        # The smallest difference between two of these that means anything.
+        # Below it the answers are the same answer and the differences are the
+        # solver's own tolerance talking - and reading an order out of them
+        # produces a number with no content that the report then presents as a
+        # finding. A steady problem refined in time is exactly this case: the
+        # three answers agree to nine figures and disagree in the tenth, and
+        # without a floor that reads as *divergence*.
+        self.floor = abs(float(floor))
+        # What each level cost in seconds, and how many state variables it
+        # solved. Refinement is not free and the price is the other half of
+        # the decision: a band of 0.01% that would take four hours to halve is
+        # a different answer from one that would take four seconds, and
+        # nothing in a convergence table says which.
+        self.costs = [float(c) for c in (costs or [])]
+        self.sizes = [int(n) for n in (sizes or [])]
         self.ratios = knob.ratios()[-(len(self.values) - 1):] if len(self.values) > 1 else []
-        self.order = observed_order(self.values, self.ratios)
-        self.ratio = convergence_ratio(self.values)
+        if self.flat():
+            # Measured on differences that are below the floor, an order is
+            # arithmetic on noise. Refused here rather than computed and then
+            # explained away, so that nothing downstream can read it.
+            self.order, self.ratio = None, None
+        else:
+            self.order = observed_order(self.values, self.ratios)
+            self.ratio = convergence_ratio(self.values)
         used_order, self.assumed_order = self._order_to_use()
         self.used_order = used_order
         safety = SAFE_WITH_ORDER if not self.assumed_order else SAFE_ASSUMED_ORDER
@@ -438,7 +485,7 @@ class Ladder:
             return False
         span = max(self.values) - min(self.values)
         scale = max(abs(v) for v in self.values) or 1.0
-        return span <= 1e-12 * scale
+        return span <= max(1e-12 * scale, self.floor)
 
     def asymptotic(self):
         """
@@ -510,6 +557,42 @@ class Ladder:
             return None
         return self.band * (abs(self.values[-1]) or 1.0)
 
+    def cost_exponent(self):
+        """How the run time grows as this knob is refined: time ~ h^-c.
+
+        Fitted by least squares through the log of both, over whatever levels
+        reported a time. It is a measurement of this machine on this model, not
+        a complexity result - a model small enough to be dominated by its own
+        setup reports an exponent near zero and is telling the truth about
+        itself.
+        """
+        pairs = [(self.knob.size(level), cost)
+                 for level, cost in zip(self.knob.ordered(), self.costs)
+                 if cost > 0]
+        if len(pairs) < 2:
+            return None
+        xs = [-math.log(h) for h, _ in pairs]         # finer is larger
+        ys = [math.log(c) for _, c in pairs]
+        n = len(xs)
+        mean_x, mean_y = math.fsum(xs) / n, math.fsum(ys) / n
+        span = math.fsum((x - mean_x) ** 2 for x in xs)
+        if span <= 0:
+            return None
+        return math.fsum((x - mean_x) * (y - mean_y)
+                         for x, y in zip(xs, ys)) / span
+
+    def next_level_cost(self):
+        """What one more halving of h would cost in seconds, on this evidence.
+
+        None where there is not enough of it. Deliberately not extrapolated
+        further than one step: a fitted exponent over four points predicts the
+        fifth reasonably and the tenth not at all.
+        """
+        exponent = self.cost_exponent()
+        if exponent is None or not self.costs or self.costs[-1] <= 0:
+            return None
+        return self.costs[-1] * (2.0 ** exponent)
+
     def describe(self):
         if len(self.values) < 2:
             return (f"{self.knob.label}: {len(self.values)} of "
@@ -564,6 +647,11 @@ class Estimate:
     `dominant` is the one worth acting on. A study whose discretisation band
     is 0.01% and whose material data is 20% is not made better by a finer
     mesh, and a report that adds them says nothing about that.
+
+    Beside them sits `balances`, which is not an error term at all: it is what
+    the model failed to account for. An answer can be converged to six figures
+    and still be converged onto the wrong thing, so `qualified` asks for all
+    three at once - resolved, balanced, and with its assumptions stated.
     """
 
     def __init__(self, quantity, value, region=None):
@@ -576,6 +664,17 @@ class Estimate:
         self.omitted = []               # stated assumptions, in words
         self.ladders = []
         self.notes = []
+        # signal -> worst |residual| any of the runs behind this reached, for
+        # every quantity the catalog declares to be a conservation residual.
+        # A converged answer whose interface balance is open is converged onto
+        # the wrong thing, so it travels with the bands rather than instead of
+        # them.
+        self.balances = {}
+        # How far a run split in two through a restart record ended from the
+        # uninterrupted one, relatively. `None` where it was not checked, which
+        # is different from zero: a claim of reproducibility that nobody
+        # measured is not a weak claim, it is not a claim.
+        self.restart_difference = None
 
     def add_ladder(self, ladder):
         self.ladders.append(ladder)
@@ -603,6 +702,49 @@ class Estimate:
         """Whether every ladder that ran was in its asymptotic range."""
         return bool(self.ladders) and all(l.asymptotic() for l in self.ladders)
 
+    def balanced(self, tolerance=1e-6):
+        """Whether every conservation residual behind this stayed at rounding.
+
+        `None` where nothing reported one, which is different from zero and
+        has to stay different: a model with no balance to report has not
+        passed a conservation check, it has not taken one.
+        """
+        if not self.balances:
+            return None
+        return max(self.balances.values()) <= tolerance
+
+    def reproducible(self, tolerance=1e-6):
+        """Whether a run stopped and continued gave the same answer.
+
+        `None` where it was not checked. Kept separate from the error terms
+        because it is not one: a run that does not reproduce is not uncertain
+        by that much, it is carrying state somewhere its restart record does
+        not reach, and the size of the difference says nothing useful about
+        how wrong the answer is.
+        """
+        if self.restart_difference is None:
+            return None
+        return self.restart_difference <= tolerance
+
+    def qualified(self, tolerance=1e-6):
+        """Converged, balanced, and with its assumptions stated.
+
+        The three together, because each alone is a claim somebody could
+        believe too much of: a converged answer whose balance is open is
+        converged onto the wrong thing, a balanced one on a mesh too coarse to
+        resolve the gradient is accounting for the wrong numbers correctly,
+        and either without its assumptions is a number without the conditions
+        it holds under.
+
+        Reproducibility joins them when it was measured, and is not held
+        against a study that did not ask for it - the check costs two more
+        runs, and a study whose author declined to pay for it has not failed
+        it.
+        """
+        if not (self.resolved() and self.balanced(tolerance) and self.omitted):
+            return False
+        return self.reproducible(tolerance) is not False
+
     def describe(self):
         where = f"@{self.region}" if self.region else ""
         head = f"{self.quantity}{where} = {self.value:.6g}" \
@@ -621,6 +763,21 @@ class Estimate:
             parts.append(f"{boss} dominates")
         if not self.resolved() and self.ladders:
             parts.append("at least one ladder was outside its asymptotic range")
+        closed = self.balanced()
+        if closed is False:
+            worst = max(self.balances.items(), key=lambda pair: pair[1])
+            parts.append(f"a conservation residual is open: {worst[1]:.3g} on "
+                         f"{worst[0]}")
+        elif closed is None:
+            parts.append("no conservation residual was reported, so nothing "
+                         "here says the accounting closed")
+        if self.restart_difference is not None:
+            parts.append(
+                f"stopping halfway and continuing agreed to "
+                f"{self.restart_difference:.3g}"
+                if self.reproducible() else
+                f"a run split in two ended {self.restart_difference:.3g} away "
+                f"from the uninterrupted one")
         return "; ".join(parts)
 
 
