@@ -11,12 +11,13 @@ fluids, chemistry, materials, nuclear, electrical, environment, biology and the
 non-physics half - control, reliability, economics and waste.
 
 *What kind of question this is* is its own axis, because most questions are not
-a forward run. **14 study types**: watch it happen (transient), find where it
+a forward run. **15 study types**: watch it happen (transient), find where it
 settles (steady state), when it crosses a line (event), how long it lasts
 (lifetime), the value that works (design point), the best one (optimise), map a
 range, what matters (sensitivity), how sure we are (uncertainty), match
 measurements (calibrate), compare two, the worst case (bound), what to include
-(screen), and check nothing moved (regression).
+(screen), check nothing moved (regression), and whether the answer is the
+physics or the mesh (converge).
 
 Simple physics is solved in-process. Where a problem needs a real solver the app
 drives one natively - **Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad** and a
@@ -664,7 +665,7 @@ kinetics. **Save what is shown** and **Save everything** write CSV.
 
 ### A study is a tree of runs
 
-All fourteen kinds of question now execute. `g4studytypes.py` holds one executor
+All fifteen kinds of question now execute. `g4studytypes.py` holds one executor
 each, and every one of them does the same three things in a different order:
 decide what to vary, run the model with those values, and say what the set of
 answers means.
@@ -683,12 +684,26 @@ answers means.
 | screen | leave each phenomenon out and rank what the answer misses |
 | regression | diff every final value against a stored baseline |
 | transient | one run - which is what a study of one run is, not a special case |
+| converge | the same study at several resolutions, and what its answer is worth |
 
 The algorithms are the plain ones and each says so in its own summary: a
 coordinate descent finds a local optimum and does not know it, a corner search
 misses a worst case inside the box, one-at-a-time sensitivity says nothing
 about two inputs moving together. Better search fits behind the same interface
 later without changing a study file that asked for it.
+
+The last of them asks about the answer rather than the system. A number out of
+a discretised model is the physics plus an error that depends on how finely the
+body was cut and how long the steps were, and neither is visible in the number:
+a ten-cell wall and a forty-cell wall both report a peak temperature to seven
+figures. `converge` runs the study at several resolutions and reads the
+*differences* - the order the scheme actually achieved here, the value it is
+walking onto, and a band around what is left, in `g4qualify`. On the cooled
+plate in `studies/27_converge_plate.json` the study as written sits 0.13 K from
+a closed form it never sees; the extrapolation puts it 0.014 K away and quotes
+0.10 K. Discretisation, Monte Carlo noise, uncertain inputs and missing physics
+are kept apart rather than summed, because a study whose mesh band is 0.01% and
+whose material data is 20% is not improved by a finer mesh.
 
 One of these caught something while being written. The uncertainty executor
 seeded its sampler with 12345, whose first two dozen draws happen to come out
@@ -966,7 +981,8 @@ paths - MSBuild refuses to build there.
 | `g4life.py` | Dose response, excitable tissue, a population growing on a substrate |
 | `g4nuc.py` | Decay heat, dose at a distance, and sources that follow a schedule |
 | `g4compile.py` | A study, turned into a runnable graph with its couplings wired |
-| `g4studytypes.py` | The fourteen kinds of question, each as a tree of runs |
+| `g4studytypes.py` | The fifteen kinds of question, each as a tree of runs |
+| `g4qualify.py` | What an answer is worth: refinement ladders, observed order, Richardson extrapolation, the GCI band |
 | `g4regions.py` | Geometry volumes as regions, and their coupled evolution |
 | `g4field.py` | Geant4 transport reporting energy region by region |
 | `g4system.py` | The solver: state, scheduling, integrators (rk45, ros2) |

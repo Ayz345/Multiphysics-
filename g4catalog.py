@@ -3114,6 +3114,20 @@ STUDY_TYPES = [
               "Did my change alter the answer",
               needs=["baseline"], produces="A diff, and where it came from",
               clock=True, runs="many"),
+    StudyType("converge", "Check the answer is resolved",
+              "Is this a physics answer or a mesh answer",
+              needs=["vary"],
+              produces="An extrapolated value, an error band, and which "
+                       "setting is still costing accuracy",
+              clock=True, runs="many",
+              note="List levels for a discretisation setting - `schedule.dt`, "
+                   "a method's `nodes` - coarse to fine, as a 'try these "
+                   "values' entry. Each is refined on its own from the study "
+                   "you wrote, and the observed order, the Richardson "
+                   "extrapolation and the band come out of the three answers. "
+                   "It reports discretisation error only; Monte Carlo noise "
+                   "and uncertain inputs are separate questions with their "
+                   "own study types."),
 ]
 
 STUDY_BY_ID = {s.id: s for s in STUDY_TYPES}

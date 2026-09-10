@@ -93,6 +93,24 @@ def _gmsh():
     return gmsh
 
 
+def gmsh_version():
+    """Which gmsh built the mesh, for the record a result carries out.
+
+    A mesh is part of how an answer was produced, so which mesher made it
+    belongs with the solver that read it. Returns a string either way: a
+    provenance record saying gmsh was absent is information, and one that
+    raises instead is a run that fell over while writing down what it did.
+    """
+    try:
+        return _gmsh().__version__
+    except (MeshError, AttributeError):
+        try:
+            import gmsh
+            return ".".join(str(n) for n in gmsh.GMSH_API_VERSION.split("."))
+        except Exception:
+            return "not installed"
+
+
 def _degenerate(low, high, tolerance):
     return abs(high - low) <= tolerance
 

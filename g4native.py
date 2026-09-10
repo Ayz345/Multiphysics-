@@ -151,6 +151,55 @@ def run_command(argv, cwd, timeout):
     return done.stdout
 
 
+def openmc_provenance(openmc, options):
+    """Which OpenMC, and which nuclear data, produced this answer.
+
+    The data library matters as much as the code version and is easier to get
+    wrong: the same model against ENDF/B-VII.1 and ENDF/B-VIII.0 gives two
+    different eigenvalues, both correct for what they read, and nothing in the
+    answer says which. So the cross-section path travels with the number.
+    """
+    entry = {"solver": f"OpenMC {getattr(openmc, '__version__', 'unknown')}"}
+    library = options.get("cross_sections") or os.environ.get(
+        "OPENMC_CROSS_SECTIONS")
+    if library:
+        entry["nuclear data"] = str(library)
+    if options.get("seed") is not None:
+        entry["seed"] = str(options["seed"])
+    if options.get("runtime"):
+        entry["ran in"] = str(options["runtime"])
+    return entry
+
+
+def openfoam_version(banner):
+    """OpenFOAM's version, out of the box it draws around its own name.
+
+    Its banner puts the build on its own line as `Version:  2506`, which is
+    the number without the name of the thing it is a version of - useless on
+    its own in a record meant to be read a year later. So the name is put back.
+    """
+    found = re.search(r"OpenFOAM-([\w.+-]+)", banner or "")
+    if not found:
+        found = re.search(r"Version:\s*(\S+)", banner or "")
+    return f"OpenFOAM {found.group(1)}" if found else         "OpenFOAM, version not reported"
+
+
+def version_in(text, *patterns, fallback="version not reported"):
+    """The version a solver printed about itself, out of what it printed.
+
+    Asked of the solver's own output rather than of a config file, because a
+    config says which build was *meant* to run and this has to say which one
+    did. A solver that says nothing about itself is recorded as having said
+    nothing - which is a worse provenance record than a version, and a much
+    better one than a guess.
+    """
+    for pattern in patterns:
+        found = re.search(pattern, text or "", re.I)
+        if found:
+            return found.group(0).strip()
+    return fallback
+
+
 def region_value(request, quantity, region):
     value = request.get("inputs", {}).get(quantity)
     if isinstance(value, dict):
@@ -731,6 +780,8 @@ def solve_cantera(request, options, folder):
         for species, rate in rates.items():
             values.setdefault("mole_rate." + species, {})[body["name"]] = rate
     return {"values": values, "coefficients": coefficients,
+            "provenance": {"solver": f"Cantera {ct.__version__}",
+                           "mechanism": Path(options["mechanism"]).name},
             "log": [f"Cantera {ct.__version__}; instantaneous mol/s and W; no hidden inventory advance"]}
 
 
@@ -1093,6 +1144,7 @@ def deplete_openmc(request, options, folder):
         extra["burnup_k_eff"] = [finite(k[0]) for k in keff]
     extra["burnup_times"] = [finite(t) for t in times]
     answer = {"values": values, "coefficients": extra,
+              "provenance": openmc_provenance(openmc, options),
               "log": [f"OpenMC depletion over {len(steps)} steps of {units}; "
                       f"activity in Bq and decay heat in W at the end of the "
                       f"schedule, not at its start"]}
@@ -1272,6 +1324,7 @@ def solve_openmc(request, options, folder):
                      f"and {warm_k:.6f} at +{delta:g} K")
     answer = {"values": values,
               "coefficients": dict(extra, monte_carlo_std_dev=errors),
+              "provenance": openmc_provenance(openmc, options),
               "log": ["OpenMC flux: n/cm2/s; heat: W; power density: W/m3; "
                       "prescribed nuclide composition"] + list(_model_notes)
                      + notes}
@@ -1288,6 +1341,7 @@ def solve_meshfem(request, options, folder):
     wanted = [(w["quantity"], w["region"]) for w in request["wants"]]
     volumes = {v["name"]: v for v in request["geometry"].get("volumes", [])}
     values, fields, notes = {}, {}, []
+    output = ""            # the last solver's own banner, for the record
     for quantity, region in wanted:
         if quantity != "temperature":
             raise ValueError(f"meshfem answers for temperature, not {quantity}")
@@ -1361,6 +1415,11 @@ def solve_meshfem(request, options, folder):
             f"{peak['max_at'][2]:.4g}) m; the whole field and its mesh are in "
             f"{mesh_file.name}")
     answer = {"values": values,
+              "provenance": {"solver": version_in(
+                                 output, r"CalculiX Version [\d.]+",
+                                 fallback="CalculiX, version not reported"),
+                             "mesher": f"gmsh {g4volmesh.gmsh_version()}",
+                             "elements": "linear tetrahedra"},
               "log": ["CalculiX on a mesh built from the app geometry; "
                       "temperature in K, volume averaged"] + notes}
     if fields:
@@ -1458,7 +1517,12 @@ def solve_calculix(request, options, folder):
         reduction = entry.get("reduction", "max")
         value = reduce_values(scalar, reduction)
         values.setdefault(q, {})[r] = value * positive(entry["scale"]) + finite(entry.get("offset", 0))
-    return {"values": values, "log": ["CalculiX reference-mesh solve; explicit SI output conversion"]}
+    return {"values": values,
+            "provenance": {"solver": version_in(output, r"CalculiX Version [\d.]+",
+                                                r"ccx[_ ]?[\d.]+",
+                                                fallback="CalculiX, version not reported"),
+                           "case": source.name},
+            "log": ["CalculiX reference-mesh solve; explicit SI output conversion"]}
 
 
 def reduce_values(values, reduction):
@@ -1482,8 +1546,10 @@ def solve_openfoam(request, options, folder):
     for relative in options.get("templates", []):
         path = inside(folder, relative)
         path.write_text(render(path.read_text(), request), encoding="utf-8")
+    banner = ""
     for argv in options["commands"]:
-        run_command(argv, folder, options.get("solver_timeout", 540))
+        banner += run_command(argv, folder,
+                              options.get("solver_timeout", 540)) or ""
     values = {}
     for wanted in request["wants"]:
         q, r = wanted["quantity"], wanted["region"]
@@ -1505,7 +1571,12 @@ def solve_openfoam(request, options, folder):
         if column < 1:
             raise ValueError("OpenFOAM output column must be >=1")
         values.setdefault(q, {})[r] = rows[-1][column] * finite(entry["scale"]) + finite(entry.get("offset", 0))
-    return {"values": values, "log": ["OpenFOAM reference-case solve; final function-object samples"]}
+    return {"values": values,
+            "provenance": {"solver": openfoam_version(banner),
+                           "case": source.name,
+                           "commands": " then ".join(
+                               " ".join(a) for a in options["commands"])},
+            "log": ["OpenFOAM reference-case solve; final function-object samples"]}
 
 
 SUBLATTICE_ONLY = ("VA", "/-")      # placeholders a database counts, not substances
@@ -1567,6 +1638,7 @@ def thermo_composition(dbf, entry, body):
 @solver(ThermoAdapter)
 def solve_thermo(request, options, folder):
     """One equilibrium per body, at the temperature the model has reached."""
+    import pycalphad
     from pycalphad import Database, equilibrium, variables as v
 
     dbf = Database(options["database"])
@@ -1670,6 +1742,8 @@ def solve_thermo(request, options, folder):
     return {"values": values,
             "coefficients": {"calphad_phase_fraction": amounts,
                              "calphad_phase_composition": compositions},
+            "provenance": {"solver": f"pycalphad {pycalphad.__version__}",
+                           "database": Path(options["database"]).name},
             "log": [f"pycalphad equilibrium on {Path(options['database']).name}; "
                     "phase fractions are mole fractions of the total"] + notes}
 

@@ -47,6 +47,33 @@ through the registry, so a bridge with no solver fails at import rather than at
 run. `g4engine.make_adapter` and the compiler ask the registry too, and no
 module keeps a second list of engine names.
 
+### Saying what produced the answer
+
+A solve function may return a `provenance` object of strings beside its
+`values`, and every bridge here does:
+
+```json
+"provenance": {"solver": "OpenMC 0.16.0",
+               "nuclear data": "/opt/nucdata/hdf5/cross_sections.xml",
+               "seed": "1", "ran in": "wsl"}
+```
+
+It is collected per engine and carried out of the run on `Result.provenance`,
+and named in the result's messages. Separate from `log`, which is prose meant
+to be read once: this is meant to be compared with the next run, because a
+number without the version of the code that made it is not a reproducible
+result whatever else it is.
+
+The data library belongs in it as much as the code version, and is easier to
+get wrong. The same OpenMC model against ENDF/B-VII.1 and ENDF/B-VIII.0 gives
+two different eigenvalues, both correct for what they read, and nothing in the
+answer says which one it read.
+
+What a bridge records it must have been *told by the solver*, not by the
+connection. `version_in` scans the solver's own banner, and a solver that says
+nothing about itself is recorded as having said nothing - which is a worse
+provenance record than a version and a much better one than a guess.
+
 Both halves of what an engine produces are checked against each other.
 `tests/test_native_engines.py` requires that everything an adapter really
 computes is offered by some usage mode in `g4catalog` - otherwise no study can

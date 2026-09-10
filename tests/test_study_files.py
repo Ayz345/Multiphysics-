@@ -75,7 +75,7 @@ def describe_spec(spec):
 
 
 files = sorted(glob.glob(os.path.join(STUDIES, "*.json")))
-check("the study files are there", len(files) == 26,
+check("the study files are there", len(files) == 27,
       "%d files in studies/" % len(files))
 
 rebuilt = 0

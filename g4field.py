@@ -27,6 +27,7 @@ import hashlib
 import math
 import os
 import re
+import shutil
 import subprocess
 import time
 from types import SimpleNamespace
@@ -251,6 +252,7 @@ class Geant4Field(Block):
         project_dir = os.path.join(workdir, self._project_name)
         self._project_dir = project_dir
         build_dir = os.path.join(project_dir, "build")
+        self._discard_foreign_cache(build_dir, project_dir, ctx)
         os.makedirs(build_dir, exist_ok=True)
         env = g4build.build_environment(self._cmake_dir)
 
@@ -288,6 +290,52 @@ class Geant4Field(Block):
                 except OSError as e:
                     raise SystemError(f"cannot read transport mesh {path!r}: {e}") from e
         return digest.hexdigest()
+
+    @staticmethod
+    def _discard_foreign_cache(build_dir, project_dir, ctx=None):
+        """Throw away a build directory that was configured somewhere else.
+
+        A CMake cache records the absolute paths it was made with, and cmake
+        refuses outright when it is asked to reuse one from a different
+        directory - it will not silently build the wrong sources, which is
+        right. But the project this writes is regenerated from the system
+        model every time, so there is nothing in the old build worth keeping,
+        and the failure it produces names CMake's rule rather than the thing
+        that actually happened: the folder was moved, or copied, or the same
+        study was run from a second checkout.
+
+        So the cache is read first and thrown away when it points elsewhere.
+        Only then - a build directory that agrees with where it is stays, and
+        an incremental rebuild is still the fast path.
+        """
+        cache = os.path.join(build_dir, "CMakeCache.txt")
+        if not os.path.isfile(cache):
+            return
+        try:
+            with open(cache, encoding="utf-8", errors="replace") as handle:
+                text = handle.read()
+        except OSError:
+            return
+        recorded = {}
+        for line in text.splitlines():
+            for key in ("CMAKE_HOME_DIRECTORY", "CMAKE_CACHEFILE_DIR"):
+                prefix = key + ":"
+                if line.startswith(prefix):
+                    recorded[key] = line.split("=", 1)[-1].strip()
+        def same(a, b):
+            return os.path.normcase(os.path.normpath(a)) == \
+                   os.path.normcase(os.path.normpath(b))
+        wanted = {"CMAKE_HOME_DIRECTORY": project_dir,
+                  "CMAKE_CACHEFILE_DIR": build_dir}
+        stale = [key for key, value in recorded.items()
+                 if not same(value, wanted[key])]
+        if not stale:
+            return
+        if ctx is not None:
+            ctx.log(f"  [geant4] the build cache in {build_dir} was made at "
+                    f"{recorded.get('CMAKE_HOME_DIRECTORY', 'another path')}; "
+                    f"discarding it and configuring here")
+        shutil.rmtree(build_dir, ignore_errors=True)
 
     def _command(self, command, cwd, env, label):
         try:

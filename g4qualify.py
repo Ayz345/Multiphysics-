@@ -1,0 +1,640 @@
+"""
+Whether a number this app produced is converged, and what it is worth.
+
+Every other module here is about getting an answer. This one is about the
+question that comes immediately after it: *how much of that answer is the
+physics, and how much is the mesh you happened to choose?*
+
+An answer from a discretised model is not one number. It is the exact answer
+plus a discretisation error that depends on how finely the body was cut, how
+long the steps were, and how hard the coupling loop was made to work - and
+none of those three is visible in the answer itself. A ten-cell wall and a
+forty-cell wall both report a peak temperature to seven figures. Only one of
+those figures is usually real.
+
+The classical way to find out is to solve the same problem more than once at
+different resolutions and read the *difference* rather than the values. If the
+scheme is converging at its formal order, the differences shrink by a known
+factor each time, so three levels are enough to say three things at once: what
+order the scheme is actually achieving here (`observed_order`), what the
+answer would be at zero mesh size (`extrapolate`), and how far the finest run
+still is from it (`band`). That is Richardson extrapolation and Roache's Grid
+Convergence Index, and the reason this module implements the general
+non-constant-ratio form rather than the textbook `r = 2` one is that a real
+refinement ladder for a coupled model rarely doubles cleanly: `nodes` is an
+integer, `dt` has to divide the schedule, and a tolerance moves in decades.
+
+Three warnings are built into the types here rather than left to a reader.
+
+**An observed order is a measurement, not a property.** A second-order scheme
+reports p = 2 only inside its asymptotic range. Outside it - too coarse, or so
+fine that round-off and solver tolerance dominate the differences - p comes
+back as anything at all, and an extrapolation built on it is arithmetic
+without meaning. `Ladder.asymptotic` is what says whether the three levels
+were actually in that range, and every number derived from a ladder that was
+not says so.
+
+**Convergence has a direction and can be absent.** The convergence ratio
+R = (f3 - f2)/(f2 - f1) separates the three cases that look alike in a table:
+0 < R < 1 is monotone convergence, -1 < R < 0 is oscillatory convergence
+(where the band has to be widened, because the answer is bracketed rather than
+approached), and |R| >= 1 is divergence, where refining made things worse and
+no extrapolation is honest.
+
+**A band is not an uncertainty.** What comes out of here is the discretisation
+error alone. Monte Carlo noise, uncertain material data, and physics the model
+leaves out entirely are three other things, and adding them into one number
+destroys the only information that would tell a user which one to go and fix.
+`Estimate` keeps them apart and `Estimate.dominant` says which one is in
+charge.
+
+References: P. J. Roache, *Verification and Validation in Computational
+Science and Engineering* (1998), and the ASME V&V 20 procedure, which is where
+the safety factor of 1.25 for three or more levels comes from.
+"""
+
+import math
+
+MODULE_VERSION = 1
+
+# Roache's safety factor. 1.25 where three or more levels establish an
+# observed order; 3.0 where the order had to be assumed because they did not.
+SAFE_WITH_ORDER = 1.25
+SAFE_ASSUMED_ORDER = 3.0
+
+# What an observed order has to be within, relative to the formal one, before
+# the three levels are called asymptotic. Roache's own rule of thumb is that p
+# should be "close to" formal; 30% is the window used here, and it is stated
+# rather than hidden because a reader may reasonably want a tighter one.
+ORDER_WINDOW = 0.30
+
+# Below this, "converging" is not a useful description of what the differences
+# are doing: an order of 0.05 means halving the mesh bought three per cent of
+# the remaining error, and no extrapolation built on it should be presented as
+# an answer.
+LOWEST_USEFUL_ORDER = 0.2
+
+
+class Knob:
+    """One setting that can be refined, and which way makes it finer.
+
+    A refinement ladder needs a representative *size* per level, not just a
+    parameter value, because the whole method is about how the error scales
+    with that size. Cells and steps run opposite ways - forty nodes is finer
+    than ten, a tenth of a second is finer than a second - and getting that
+    backwards silently inverts every ratio, turning convergence into
+    divergence in the report without anything failing.
+
+    So each knob says which way it runs, once, here:
+
+        `finer="up"`    more of it is finer: nodes, cells, batches, particles
+        `finer="down"`  less of it is finer: dt, rtol, a coupling tolerance
+
+    `size` is then a representative h in arbitrary units - only the *ratios*
+    between levels are ever used, so it does not matter that a node count and
+    a timestep are not comparable quantities.
+    """
+
+    def __init__(self, target, levels, finer="up", label=None, formal_order=None):
+        self.target = str(target)
+        self.levels = [float(v) for v in levels]
+        if finer not in ("up", "down"):
+            raise ValueError(f"{target}: `finer` is 'up' or 'down', not {finer!r}")
+        self.finer = finer
+        self.label = label or self.target.split(".")[-1]
+        # What the scheme is supposed to achieve on this knob, where that is
+        # known: the 1D stacks and the transport solve are second order in
+        # space, the ROS2 integrator is second order in time. Left None for a
+        # knob whose formal order is not a stated property - a solver
+        # tolerance has no mesh order at all - and then the observed order is
+        # reported without being judged against anything.
+        self.formal_order = formal_order
+        # The level the study itself runs at, filled in by whoever built the
+        # ladder from a study. It is what every knob's correction is measured
+        # from, so that several ladders can be added together.
+        self.baseline = None
+        if len(self.levels) < 2:
+            raise ValueError(f"{target}: a ladder needs at least two levels")
+        if any(v <= 0 for v in self.levels):
+            raise ValueError(f"{target}: refinement levels must be positive")
+        if len(set(self.levels)) != len(self.levels):
+            raise ValueError(f"{target}: a level is repeated; each must differ")
+
+    def size(self, value):
+        """The representative h for one level, in whatever units suit."""
+        value = float(value)
+        return 1.0 / value if self.finer == "up" else value
+
+    def ordered(self):
+        """The levels coarse to fine, which is the order the method assumes."""
+        return sorted(self.levels, key=self.size, reverse=True)
+
+    def ratios(self):
+        """h_coarse / h_fine between each neighbouring pair, coarse to fine."""
+        sizes = [self.size(v) for v in self.ordered()]
+        return [a / b for a, b in zip(sizes, sizes[1:])]
+
+    def describe(self):
+        levels = ", ".join(f"{v:g}" for v in self.ordered())
+        return f"{self.label}: {levels} ({'finer upward' if self.finer == 'up' else 'finer downward'})"
+
+
+# What the app's own settings are, as refinement knobs. Declared once, here,
+# so that a knob written out by hand in a study file and one this module found
+# on its own cannot disagree about which way it runs or what order to expect.
+#
+# The formal orders are the schemes' own: ROS2 is second order in time, the
+# 1D stacks and the tetrahedral conduction solve are second order in space. A
+# tolerance has no formal order at all - tightening `rtol` does not refine a
+# discretisation, it removes a solver error that was never a truncation term -
+# so those knobs are refined and reported without being judged against one.
+KNOWN_KNOBS = {
+    "schedule.dt": ("down", 2.0, "macro step"),
+    "schedule.max_step": ("down", 2.0, "solver step ceiling"),
+    "schedule.rtol": ("down", None, "solver tolerance"),
+    "schedule.atol": ("down", None, "solver tolerance"),
+    "schedule.coupling_tol": ("down", None, "coupling tolerance"),
+    "schedule.coupling_iters": ("up", None, "coupling sweeps"),
+    "schedule.substeps": ("up", 2.0, "substeps per macro step"),
+}
+
+# Method parameters that are a discretisation rather than a physical input.
+# Matched on the last segment of the dotted path, because the capability in
+# the middle varies - `domains.heat.params.nodes` and
+# `domains.species_field.params.nodes` are the same kind of knob.
+KNOWN_PARAMS = {
+    "nodes": ("up", 2.0, "cells through the body"),
+    "cells": ("up", 2.0, "cells"),
+    "batches": ("up", None, "Monte Carlo batches"),
+    "particles": ("up", None, "histories per batch"),
+    "mesh_size": ("down", 2.0, "mesh size"),
+}
+
+
+def knob_for(target, levels):
+    """A `Knob` for one of the app's own settings, or None if it is not one.
+
+    Returning None rather than guessing is deliberate. A refinement ladder run
+    on something that is not a discretisation - a power, a coolant flow - is
+    not a convergence study at all; it is a parameter sweep wearing one's
+    clothes, and its "observed order" would be a number with no meaning that
+    a reader would nonetheless read.
+    """
+    target = str(target)
+    if target in KNOWN_KNOBS:
+        finer, order, label = KNOWN_KNOBS[target]
+        return Knob(target, levels, finer=finer, label=label, formal_order=order)
+    last = target.split(".")[-1]
+    if last in KNOWN_PARAMS:
+        finer, order, label = KNOWN_PARAMS[last]
+        parts = target.split(".")
+        where = parts[1] if len(parts) > 2 and parts[0] == "domains" else ""
+        full = f"{where} {label}".strip()
+        return Knob(target, levels, finer=finer, label=full, formal_order=order)
+    return None
+
+
+def _sign(x):
+    return -1.0 if x < 0 else 1.0
+
+
+def observed_order(values, ratios, tries=80, tolerance=1e-10):
+    """
+    The order of convergence three solutions actually achieved.
+
+    `values` are the answers coarse to fine and `ratios` the h ratios between
+    them, so three values come with two ratios. The literature indexes the
+    other way - 1 is the *finest* grid in Roache and in ASME V&V 20 - and the
+    translation is done once, here, rather than at every call site:
+
+        eps21 = f_medium - f_fine      r21 = h_medium / h_fine
+        eps32 = f_coarse - f_medium    r32 = h_coarse / h_medium
+
+    With a constant ratio r this reduces to the familiar
+
+        p = ln|eps32 / eps21| / ln(r)
+
+    and with unequal ratios it is the implicit form
+
+        p = |ln|eps32/eps21| + q(p)| / ln(r21),
+        q(p) = ln((r21^p - s) / (r32^p - s)),  s = sign(eps32/eps21)
+
+    which is solved below by bracketing its signed residual rather than by the
+    fixed-point iteration it is usually written for - see `gap` and the note
+    above the search for why that iteration is not good enough here.
+
+    Getting those indices crossed is not a small error and does not announce
+    itself: it returns a plausible order for every equal-ratio ladder, which
+    is most of them, and a quietly wrong one as soon as the levels are uneven.
+
+    Returns None where the order cannot be measured at all rather than a
+    number that would be used as if it could: two identical answers give no
+    difference to take a logarithm of, and a difference that changed sign
+    means the solutions are bracketing rather than approaching, which
+    `convergence_ratio` reports properly instead.
+    """
+    if len(values) < 3 or len(ratios) < 2:
+        return None
+    coarse, medium, fine = values[-3], values[-2], values[-1]
+    r32, r21 = ratios[-2], ratios[-1]
+    eps21, eps32 = medium - fine, coarse - medium
+    if eps21 == 0 or eps32 == 0:
+        return None
+    if r21 <= 1 or r32 <= 1:
+        return None
+    s = _sign(eps32 / eps21)
+    logs = math.log(abs(eps32 / eps21))
+    log21 = math.log(r21)
+
+    def gap(p):
+        """How far `p` is from satisfying the implicit equation, signed.
+
+        Written as `p*ln(r21) - ln|eps32/eps21| - q(p)` rather than as the
+        difference of the two sides of the usual `p = |...|/ln(r21)` form. The
+        absolute value in that form folds the function back on itself, and on
+        a ladder whose two ratios are very different - 100, 10, 9, where the
+        first refinement is tenfold and the second is a tenth of that - the
+        result touches zero at the answer instead of crossing it, so a
+        bracketing search sails straight past a root that is exactly right.
+        This version crosses once, from below, and can be bracketed.
+        """
+        try:
+            q = math.log((r21 ** p - s) / (r32 ** p - s))
+        except (ValueError, ZeroDivisionError, OverflowError):
+            return None
+        value = p * log21 - logs - q
+        return None if not math.isfinite(value) else value
+
+    # Bisection rather than the fixed-point iteration the equation is usually
+    # written for. That iteration is only contractive when the two refinement
+    # ratios are close, and where they are not - a ladder of 4, 2, 1.5, which
+    # is what an integer node count or a step that has to divide the schedule
+    # actually produces - it creeps in at about 0.93 per pass and stops on the
+    # iteration limit rather than on the answer. It looks converged: the order
+    # comes back as 1.997 instead of 2, which reads as discretisation noise
+    # and is entirely the solver.
+    # The bracket is found by walking a grid rather than assuming the ends of
+    # a range work: `gap` is undefined wherever `r^p - s` reaches zero, which
+    # is p -> 0 for an ordinary ladder and somewhere inside the range when the
+    # differences changed sign, so an endpoint is not reliably evaluable.
+    grid = [0.02 * (1.35 ** i) for i in range(28)]        # 0.02 up to ~32
+    previous = None
+    bracket = None
+    for point in grid:
+        here = gap(point)
+        if here is None:
+            previous = None
+            continue
+        if here == 0:
+            return point
+        if previous is not None and previous[1] * here < 0:
+            bracket = (previous[0], point, previous[1])
+            break
+        previous = (point, here)
+    if bracket is not None:
+        low, high, first = bracket
+        for _ in range(200):
+            middle = 0.5 * (low + high)
+            here = gap(middle)
+            if here is None:
+                break
+            if here == 0 or (high - low) < tolerance * max(1.0, middle):
+                return middle
+            if first * here <= 0:
+                high = middle
+            else:
+                low, first = middle, here
+        return 0.5 * (low + high)
+    # No bracket at all - fall back to the fixed-point iteration the equation
+    # is usually written for. It is right whenever it converges, and returning
+    # None when it does not is the point: an order that could not be measured
+    # has to be visible as such rather than arriving as the iteration limit.
+    p = abs(logs / log21)
+    for _ in range(tries):
+        try:
+            q = math.log((r21 ** p - s) / (r32 ** p - s))
+            nxt = abs((logs + q) / log21)
+        except (ValueError, ZeroDivisionError, OverflowError):
+            return None
+        if not math.isfinite(nxt):
+            return None
+        if abs(nxt - p) < tolerance * max(1.0, abs(p)):
+            return nxt
+        p = nxt
+    return None
+
+
+def convergence_ratio(values):
+    """
+    R = (f3 - f2) / (f2 - f1): which of the three behaviours this ladder shows.
+
+    Reported rather than turned into a verdict here, because the verdict
+    depends on it in three different ways and `Ladder` is where that lives.
+    """
+    if len(values) < 3:
+        return None
+    e21 = values[-2] - values[-3]
+    e32 = values[-1] - values[-2]
+    if e21 == 0:
+        return None
+    return e32 / e21
+
+
+def extrapolate(values, ratio, order):
+    """
+    The answer at zero mesh size, by Richardson extrapolation.
+
+        f_exact ~= f_fine + (f_fine - f_coarser) / (r^p - 1)
+
+    Only as good as the order it is handed, which is exactly why nothing here
+    extrapolates without saying where its order came from.
+    """
+    if order is None or len(values) < 2 or ratio is None or ratio <= 1:
+        return None
+    try:
+        denominator = ratio ** order - 1.0
+    except OverflowError:
+        return None
+    if abs(denominator) < 1e-12:
+        return None
+    fine, coarser = values[-1], values[-2]
+    return fine + (fine - coarser) / denominator
+
+
+def band(values, ratio, order, safety=SAFE_WITH_ORDER):
+    """
+    Roache's Grid Convergence Index for the finest solution, as a fraction.
+
+    This is the relative band around the fine answer, so multiplying it by the
+    answer gives the same thing in the answer's own units. It is deliberately
+    a *band* and not an error: the exact answer is not known, and the claim
+    made is the same one the GCI makes - that the true value lies within it
+    with roughly 95% confidence when the ladder is asymptotic.
+    """
+    if order is None or len(values) < 2 or ratio is None or ratio <= 1:
+        return None
+    fine, coarser = values[-1], values[-2]
+    scale = abs(fine) if fine != 0 else max(abs(coarser), 1e-300)
+    try:
+        denominator = ratio ** order - 1.0
+    except OverflowError:
+        return None
+    if abs(denominator) < 1e-12:
+        return None
+    return safety * abs((fine - coarser) / scale) / abs(denominator)
+
+
+class Ladder:
+    """One knob refined, and everything three answers on it can be made to say.
+
+    Built from the knob and the values that came back at each level, coarse to
+    fine. Every derived number is computed once here and then simply read, so
+    a report and a test cannot disagree about what the same ladder means.
+    """
+
+    def __init__(self, knob, values, quantity=""):
+        self.knob = knob
+        self.quantity = quantity
+        self.values = [float(v) for v in values]
+        self.ratios = knob.ratios()[-(len(self.values) - 1):] if len(self.values) > 1 else []
+        self.order = observed_order(self.values, self.ratios)
+        self.ratio = convergence_ratio(self.values)
+        used_order, self.assumed_order = self._order_to_use()
+        self.used_order = used_order
+        safety = SAFE_WITH_ORDER if not self.assumed_order else SAFE_ASSUMED_ORDER
+        last = self.ratios[-1] if self.ratios else None
+        self.extrapolated = extrapolate(self.values, last, used_order)
+        self.band = band(self.values, last, used_order, safety)
+        if self.oscillating() and self.band is not None:
+            # An oscillating sequence brackets its answer rather than walking
+            # onto it, so the fine value is not the best of the three and the
+            # band has to cover the swing itself, not only the last step of it.
+            swing = abs(self.values[-1] - self.values[-2])
+            scale = abs(self.values[-1]) or 1e-300
+            self.band = max(self.band, swing / scale)
+
+    # -- what the three values are doing -------------------------------------
+    def converging(self):
+        """Monotone or oscillatory, but heading somewhere."""
+        return self.ratio is not None and abs(self.ratio) < 1.0
+
+    def oscillating(self):
+        return self.ratio is not None and self.ratio < 0
+
+    def diverging(self):
+        return self.ratio is not None and abs(self.ratio) >= 1.0
+
+    def flat(self):
+        """Nothing moved at all - which is a converged answer, not a failure.
+
+        A ladder on a knob the answer does not depend on is the normal result
+        for, say, refining the timestep of a steady conduction problem, and
+        reporting it as "order could not be measured" would read as a defect.
+        """
+        if len(self.values) < 2:
+            # One answer, or none, is not a ladder that stayed still - it is a
+            # ladder that never ran, and calling it resolved would be the most
+            # flattering possible reading of no evidence.
+            return False
+        span = max(self.values) - min(self.values)
+        scale = max(abs(v) for v in self.values) or 1.0
+        return span <= 1e-12 * scale
+
+    def asymptotic(self):
+        """
+        Whether these levels are in the range the extrapolation assumes.
+
+        Asymptotic means the error is behaving as `C * h^p` with one steady p -
+        not that p came out equal to the scheme's formal order. Those are
+        different claims, and conflating them makes the app call a perfectly
+        clean result unresolved.
+
+        A worked example from this app: `heat.stack_1d` is second order in
+        space, but `temperature_max` reads the hottest *cell centre*, and a
+        cell centre is half a cell away from the face where the peak of an
+        insulated slab actually is. That sampling gap shrinks like h, so the
+        reported maximum converges at first order however good the field
+        underneath it is. First order is this observable's true asymptotic
+        behaviour, and a band built on it is right.
+
+        What is genuinely suspicious is an order *above* formal: no scheme
+        beats its own order, so a p of 5.8 on a second-order method is noise
+        in the differences being read as accuracy, and a band built on it
+        would come out near zero. That is the case this refuses.
+        """
+        if self.flat():
+            return True
+        if not self.converging() or self.order is None:
+            return False
+        if self.order < LOWEST_USEFUL_ORDER:
+            return False
+        formal = self.knob.formal_order
+        return formal is None or self.order <= formal * (1 + ORDER_WINDOW)
+
+    def short_of_formal(self):
+        """Converging cleanly, but slower than the scheme's formal order.
+
+        Worth reporting on its own: it usually means the observable is not the
+        field - a maximum read off cell centres, a value at a boundary - or
+        that something in the model is only first order and is holding the
+        rest back.
+        """
+        formal = self.knob.formal_order
+        return (self.asymptotic() and not self.flat() and formal is not None
+                and self.order is not None
+                and self.order < formal * (1 - ORDER_WINDOW))
+
+    def _order_to_use(self):
+        """The order the band is built on, and whether it had to be assumed."""
+        if self.flat():
+            return (self.knob.formal_order or 1.0), False
+        if self.asymptotic():
+            return self.order, False
+        # Not asymptotic: the measurement is still reported, but the band is
+        # built on the formal order with the wider safety factor, because an
+        # order taken from differences that are not behaving is not evidence.
+        if self.knob.formal_order is not None:
+            return self.knob.formal_order, True
+        return (self.order, True) if self.order else (None, True)
+
+    # -- saying it -----------------------------------------------------------
+    def answer(self):
+        """The number to quote: the extrapolation where it is trustworthy."""
+        if self.asymptotic() and self.extrapolated is not None:
+            return self.extrapolated
+        return self.values[-1] if self.values else None
+
+    def absolute_band(self):
+        """The band in the answer's own units rather than as a fraction."""
+        if self.band is None:
+            return None
+        return self.band * (abs(self.values[-1]) or 1.0)
+
+    def describe(self):
+        if len(self.values) < 2:
+            return (f"{self.knob.label}: {len(self.values)} of "
+                    f"{len(self.knob.levels)} levels produced a number, which "
+                    f"is not enough to compare anything against")
+        if self.flat():
+            return (f"{self.knob.label}: the answer did not move across "
+                    f"{len(self.values)} levels, so it is resolved on this knob")
+        parts = [f"{self.knob.label}: " +
+                 " -> ".join(f"{v:.6g}" for v in self.values)]
+        if self.diverging():
+            parts.append("refining moved it further, not less - this is not "
+                         "converging and no band is claimed")
+            return "; ".join(parts)
+        if self.order is not None:
+            parts.append(f"observed order {self.order:.2f}" +
+                         (f" against a formal {self.knob.formal_order:g}"
+                          if self.knob.formal_order else ""))
+            if self.short_of_formal():
+                parts.append("converging cleanly but below the scheme's own "
+                             "order, which is what an observable read at a "
+                             "point rather than over the field does")
+        else:
+            parts.append("order not measurable from these levels")
+        if self.oscillating():
+            parts.append("oscillating, so the answer is bracketed rather than "
+                         "approached")
+        if self.band is not None:
+            parts.append(f"band {self.band * 100:.3g}%" +
+                         ("" if self.asymptotic() else
+                          " on an assumed order, so read it as an indication"))
+        return "; ".join(parts)
+
+
+class Estimate:
+    """One goal's answer, with the error sources kept apart.
+
+    The four are different in kind and a user fixes them in four different
+    ways, so they are never summed into one number here:
+
+      `discretisation`  how coarse the mesh, the step and the coupling were.
+                        Fixed by refining, and measured by the ladders above.
+      `statistical`     Monte Carlo noise, which an engine reports about its
+                        own answer. Fixed by more histories.
+      `parametric`      how uncertain the inputs were. Fixed by better data,
+                        and measured by an uncertainty study rather than here.
+      `omitted`         physics the chosen methods do not contain. Not a
+                        number at all - it is the list of assumptions - and
+                        pretending otherwise is the failure this whole module
+                        exists to avoid.
+
+    `dominant` is the one worth acting on. A study whose discretisation band
+    is 0.01% and whose material data is 20% is not made better by a finer
+    mesh, and a report that adds them says nothing about that.
+    """
+
+    def __init__(self, quantity, value, region=None):
+        self.quantity = quantity
+        self.region = region
+        self.value = value
+        self.discretisation = None      # absolute, in the value's units
+        self.statistical = None         # absolute
+        self.parametric = None          # absolute
+        self.omitted = []               # stated assumptions, in words
+        self.ladders = []
+        self.notes = []
+
+    def add_ladder(self, ladder):
+        self.ladders.append(ladder)
+        contribution = ladder.absolute_band()
+        if contribution is None:
+            return
+        # Knobs are refined one at a time, so their errors are independent
+        # estimates of different things and combine in quadrature rather than
+        # by addition - the same rule that applies to any set of independent
+        # error sources, and the one ASME V&V 20 uses for the numerical term.
+        current = self.discretisation or 0.0
+        self.discretisation = math.sqrt(current ** 2 + contribution ** 2)
+
+    def dominant(self):
+        """Which source is in charge, as a name, or None if none is known."""
+        named = {"discretisation": self.discretisation,
+                 "statistical": self.statistical,
+                 "parametric": self.parametric}
+        known = {k: v for k, v in named.items() if v is not None}
+        if not known:
+            return None
+        return max(known, key=known.get)
+
+    def resolved(self):
+        """Whether every ladder that ran was in its asymptotic range."""
+        return bool(self.ladders) and all(l.asymptotic() for l in self.ladders)
+
+    def describe(self):
+        where = f"@{self.region}" if self.region else ""
+        head = f"{self.quantity}{where} = {self.value:.6g}" \
+            if self.value is not None else f"{self.quantity}{where}: no value"
+        parts = [head]
+        for name, value in (("discretisation", self.discretisation),
+                            ("Monte Carlo", self.statistical),
+                            ("parameters", self.parametric)):
+            if value is not None:
+                relative = (f" ({value / abs(self.value) * 100:.3g}%)"
+                            if self.value else "")
+                parts.append(f"{name} +/- {value:.3g}{relative}")
+        boss = self.dominant()
+        if boss and len([v for v in (self.discretisation, self.statistical,
+                                     self.parametric) if v is not None]) > 1:
+            parts.append(f"{boss} dominates")
+        if not self.resolved() and self.ladders:
+            parts.append("at least one ladder was outside its asymptotic range")
+        return "; ".join(parts)
+
+
+def combine(estimate):
+    """
+    The three numeric sources added in quadrature, for a reader who wants one.
+
+    Offered as a function rather than an attribute so that taking the single
+    number is a deliberate act with a name attached to it, and the parts stay
+    the primary result. `omitted` is not in here and cannot be: a list of
+    assumptions has no magnitude, and giving it one would be an invention.
+    """
+    parts = [v for v in (estimate.discretisation, estimate.statistical,
+                         estimate.parametric) if v is not None]
+    if not parts:
+        return None
+    return math.sqrt(math.fsum(v * v for v in parts))

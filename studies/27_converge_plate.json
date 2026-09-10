@@ -1,0 +1,226 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Cooled plate: physics answer or mesh answer",
+  "study": {
+    "type": "converge",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How hot does the insulated face get, and how much of that is the mesh?",
+      "quantity": "temperature_max",
+      "where": [
+        "Wall"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [
+    {
+      "load": "heat_load",
+      "where": [
+        "Wall"
+      ],
+      "value": 4000.0,
+      "note": ""
+    }
+  ],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "stack_1d",
+      "where": [
+        "Wall"
+      ],
+      "params": {
+        "nodes": 20,
+        "geometry": "planar",
+        "k": 15.0,
+        "cooled_face": "back",
+        "length": 0.02,
+        "area": 0.010000000000000002
+      },
+      "why": "the peak is inside the plate, and a lumped body has no inside",
+      "pinned": false
+    },
+    {
+      "capability": "convection",
+      "method": "wall_film",
+      "where": [
+        "Wall"
+      ],
+      "params": {
+        "T_in": 300.0,
+        "mass_flow": 0.02,
+        "cp": 4182.0,
+        "h": 3000.0,
+        "area": 0.010000000000000002
+      },
+      "why": "the cooled face is a wetted surface, not a held temperature",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [
+    {
+      "target": "domains.heat.params.nodes",
+      "kind": "list",
+      "low": null,
+      "high": null,
+      "steps": 5,
+      "values": [
+        5,
+        10,
+        20,
+        40
+      ],
+      "mean": 0.0,
+      "sd": 0.0,
+      "source": "the study runs at 20; the ladder brackets it"
+    },
+    {
+      "target": "schedule.dt",
+      "kind": "list",
+      "low": null,
+      "high": null,
+      "steps": 5,
+      "values": [
+        400.0,
+        200.0,
+        100.0
+      ],
+      "mean": 0.0,
+      "sd": 0.0,
+      "source": "steady well before 4000 s, so this should come back flat"
+    }
+  ],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 4000.0,
+    "dt": 100.0,
+    "output_every": 60.0,
+    "phases": []
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 200.0,
+        "half_y": 200.0,
+        "half_z": 200.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Wall",
+          "shape": "box",
+          "params": {
+            "half_x": 5.0,
+            "half_y": 5.0,
+            "half_z": 1.0
+          },
+          "unit": "cm",
+          "material": "G4_STAINLESS-STEEL",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.2 0.5 1 0.5",
+          "sensitive": true
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Wall": {
+        "name": "Wall",
+        "mixture": {
+          "components": [
+            [
+              "Iron",
+              1.0
+            ]
+          ],
+          "density": 7.9,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 300.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

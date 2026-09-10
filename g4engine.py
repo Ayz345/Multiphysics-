@@ -434,9 +434,16 @@ class Response:
     """
 
     def __init__(self, values=None, log=None, errors=None, coefficients=None,
-                 fields=None, state=None):
+                 fields=None, state=None, provenance=None):
         self.values = dict(values or {})
         self.coefficients = dict(coefficients or {})
+        # What produced this answer, as strings: the solver and its version,
+        # the data library it read, the seed where one decides the result.
+        # Separate from `log` because a log is prose written for a person to
+        # read once, and this is meant to be carried out of the run and
+        # compared with the next one - "reproducible results" is a claim
+        # nobody can check about a run that did not record what it was.
+        self.provenance = dict(provenance or {})
         # (quantity, region) -> Field. Optional, and the scalar above is still
         # the answer: a field says how that answer is distributed, never
         # something different from it.
@@ -540,8 +547,13 @@ class Response:
                 for region, entry in per_region.items():
                     key = None if region in ("", "*", "global") else region
                     fields[(quantity, key)] = Field.from_dict(entry)
+            provenance = data.get("provenance") or {}
+            if not isinstance(provenance, dict):
+                raise ValueError("provenance must be an object of strings")
+            provenance = {str(k): str(v) for k, v in provenance.items()}
             response = cls(values, data.get("log"), data.get("errors"),
-                           data.get("coefficients"), fields, data.get("state"))
+                           data.get("coefficients"), fields, data.get("state"),
+                           provenance)
         except (TypeError, ValueError, AttributeError) as e:
             return cls(errors=[f"malformed engine response: {e}"])
         response.errors = response.validate()
@@ -1461,6 +1473,11 @@ class EngineBlock(Block):
         self._step = 0
         self._counted_at = None     # macro step this engine has already counted
         self.log_lines = []
+        # What produced this engine's answers: solver, version, data library.
+        # Collected across the run and carried out on the result, because a
+        # number without the version of the code that made it is not a
+        # reproducible result, whatever else it is.
+        self.provenance = {}
         # The stand-in the coupled model reads between calls. Given to it by
         # the compiler; without one this block behaves exactly as before.
         self.surrogate = None
@@ -1855,6 +1872,19 @@ class EngineBlock(Block):
             # Coefficients go straight into the model, where a domain can
             # integrate them at whatever resolution the solver is using.
             self.coefficient_sink.coefficients.update(response.coefficients)
+        if response.provenance:
+            # Kept per engine and last-write-wins within it. An engine called
+            # thirty times reports the same solver every time, and a run that
+            # somehow saw two versions of one solver has a problem the last
+            # value would hide - so a change is recorded rather than replaced.
+            held = self.provenance
+            for key, value in response.provenance.items():
+                if key in held and held[key] != value:
+                    seen = held[key].split(" | then ")
+                    if value not in seen:
+                        held[key] = held[key] + " | then " + value
+                else:
+                    held[key] = value
 
     def _shared_compositions(self, ctx):
         """

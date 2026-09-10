@@ -16,6 +16,11 @@ values, and say what the collection of answers means.
     run   = one compiled trial, integrated
     study = whatever this file makes of a set of runs
 
+The fifteenth arrived later and asks a different kind of question. `converge`
+is not about the physics at all: it runs the same study at several resolutions
+and reads the differences, so that the answer can say how much of itself is the
+model and how much is the mesh. Its arithmetic lives in `g4qualify`.
+
 What is deliberately simple
 ---------------------------
 The algorithms are the plain ones: a Cartesian grid for a map, one-at-a-time
@@ -72,6 +77,11 @@ class StudyResult:
         self.runs = list(runs or [])
         self.summary = list(summary or [])
         self.answer = answer            # the headline, when there is one
+        # One `g4qualify.Estimate` per goal, where the study type produced
+        # them. A converge study's real result is these rather than any single
+        # number: the value, what the discretisation is still worth, and what
+        # no amount of refining would touch.
+        self.estimates = []
 
     def best(self):
         """The run a reader would look at first."""
@@ -130,6 +140,37 @@ def apply_assignment(study, target, value):
                 return True
         return False
     return False
+
+
+def read_assignment(study, target):
+    """What a study currently has at one dotted path, or None.
+
+    The inverse of `apply_assignment`, and it exists for the same reason that
+    one refuses unknown paths: a refinement ladder has to know which of its
+    levels is the study's own, and guessing at that produces a correction
+    measured from the wrong place.
+    """
+    parts = str(target).split(".")
+    if parts[0] == "schedule" and len(parts) == 2:
+        return study.schedule.get(parts[1])
+    if parts[0] == "study" and len(parts) == 2:
+        return getattr(study, parts[1], None)
+    if parts[0] == "domains" and len(parts) == 4 and parts[2] == "params":
+        for domain in study.domains:
+            if domain.capability == parts[1]:
+                return domain.params.get(parts[3])
+        return None
+    if parts[0] == "loads" and len(parts) == 2:
+        for applied in study.loads:
+            if applied.load == parts[1]:
+                return applied.value
+        return None
+    if parts[0] == "open" and len(parts) == 3:
+        for hole in study.open:
+            if hole.quantity == parts[1] and hole.where == parts[2]:
+                return hole.answer
+        return None
+    return None
 
 
 def _copy(study):
@@ -1201,6 +1242,177 @@ def _optimise(runner):
     return StudyResult("optimise", runner.runs, summary, current)
 
 
+def _converge(runner):
+    """
+    Run the same study at several resolutions and say what the answer is worth.
+
+    Every other executor here answers a question about the physics. This one
+    answers the question that comes after any of them: how much of that number
+    is the model, and how much is the mesh, the step and the coupling loop
+    that were used to get it.
+
+    Each `vary` entry naming one of the app's own discretisation settings
+    becomes a refinement ladder - the values are levels, coarse to fine, and
+    `g4qualify` knows which way each setting runs and what order to expect
+    from it. The ladders are run **one at a time from the study's own
+    baseline**, not as a combined grid: three knobs of three levels is nine
+    runs this way and twenty-seven the other, and the separate bands are what
+    say *which* knob is the one still costing accuracy. That is the number a
+    user acts on.
+
+    Nothing here refines anything by itself. A study says which settings to
+    walk and over what, because only its author knows which of them the answer
+    is allowed to depend on - a coupling tolerance that has to stay loose for
+    an engine that costs an hour a call is a constraint on the study, not a
+    defect in it.
+    """
+    import g4qualify
+
+    entries = [e for e in runner.study.vary if e.kind == "list"]
+    knobs, refused = [], []
+    for entry in entries:
+        levels = [v for v in entry.values if isinstance(v, (int, float))]
+        if len(levels) < 3:
+            refused.append(f"{entry.target}: a ladder needs three levels to "
+                           f"measure an order; this has {len(levels)}")
+            continue
+        try:
+            knob = g4qualify.knob_for(entry.target, levels)
+        except ValueError as e:
+            refused.append(str(e))
+            continue
+        if knob is None:
+            refused.append(f"{entry.target} is not a discretisation setting, "
+                           f"so refining it is a parameter sweep rather than "
+                           f"a convergence check - use a map for that")
+            continue
+        # The study's own level has to be one of the ladder's, because the
+        # ladders are combined by adding each one's correction to the answer
+        # the study itself gives. A correction is `extrapolated - the value at
+        # the setting you wrote`, and without that value in the ladder there
+        # is nothing to measure the correction from - the knobs would each be
+        # reporting an answer for a different model.
+        own = read_assignment(runner.study, entry.target)
+        if own is None:
+            refused.append(f"{entry.target}: this study does not set it, so "
+                           f"there is nothing to refine around")
+            continue
+        if not any(abs(float(own) - level) <= 1e-12 * max(1.0, abs(level))
+                   for level in knob.levels):
+            refused.append(
+                f"{entry.target}: the study runs at {float(own):g}, which is "
+                f"not one of the levels {', '.join(f'{v:g}' for v in knob.levels)}. "
+                f"Include it, so the correction this ladder finds can be "
+                f"applied to the answer the study actually gives.")
+            continue
+        knob.baseline = float(own)
+        knobs.append(knob)
+
+    if not knobs:
+        return StudyResult("converge", [], (refused or [
+            "Nothing to refine. List the levels for a setting like "
+            "`schedule.dt` or a method's `nodes` as a 'try these values' "
+            "entry, coarse to fine."]))
+
+    goals = runner.study.goals
+    if not goals:
+        return StudyResult("converge", [], ["No goal, so there is no number "
+                                            "whose convergence could be checked."])
+
+    regions = runner.regions()
+    ladders = {}                      # (goal index, knob) -> values
+    for knob in knobs:
+        runner.say(f"refining {knob.describe()}")
+        for level in knob.ordered():
+            if runner.stopped():
+                break
+            label = f"{knob.label} = {level:g}"
+            run = runner.trial(label, {knob.target: level})
+            if not run.ok():
+                continue
+            for index, goal in enumerate(goals):
+                value = goal_value(run.result, goal, regions)
+                if value is None:
+                    continue
+                ladders.setdefault((index, knob.target), []).append(value)
+
+    # Compiled once rather than per goal: the assumptions are a property of
+    # the study's methods, not of which number you are asking them for.
+    assumptions = _study_assumptions(runner)
+    estimates = []
+    for index, goal in enumerate(goals):
+        estimate = g4qualify.Estimate(goal.quantity, None,
+                                      goal_body(_last_good(runner), goal, regions))
+        at_baseline, corrections = None, []
+        for knob in knobs:
+            values = ladders.get((index, knob.target)) or []
+            if len(values) != len(knob.levels):
+                estimate.notes.append(
+                    f"{knob.label}: only {len(values)} of {len(knob.levels)} "
+                    f"levels produced a number, so no order was measured")
+                continue
+            ladder = g4qualify.Ladder(knob, values, goal.quantity)
+            estimate.add_ladder(ladder)
+            here = dict(zip(knob.ordered(), values)).get(knob.baseline)
+            if here is None:
+                continue
+            # Every ladder passes through the study's own settings, so they
+            # all report the same number there - and that is the one the study
+            # would have given on its own. Each knob then contributes what
+            # refining *it* alone would have moved that number by, and the
+            # corrections add, which is exactly true while the errors are
+            # separable and is the standard one-at-a-time decomposition.
+            at_baseline = here if at_baseline is None else at_baseline
+            answer = ladder.answer()
+            if answer is not None and ladder.asymptotic():
+                corrections.append(answer - here)
+        if at_baseline is not None:
+            estimate.value = at_baseline + math.fsum(corrections)
+        estimate.omitted = assumptions
+        estimates.append(estimate)
+
+    summary = [f"{len(runner.runs)} runs over "
+               f"{len(knobs)} refinement ladder{'s' if len(knobs) > 1 else ''}."]
+    for estimate in estimates:
+        summary.append(estimate.describe())
+        for ladder in estimate.ladders:
+            summary.append("  " + ladder.describe())
+        for note in estimate.notes:
+            summary.append("  " + note)
+    summary.extend(refused)
+    if estimates and estimates[0].omitted:
+        summary.append("Assumptions this answer rests on, which no amount of "
+                       "refinement touches:")
+        summary.extend("  " + note for note in estimates[0].omitted)
+
+    result = StudyResult("converge", runner.runs, summary,
+                         answer=estimates[0].value if estimates else None)
+    result.estimates = estimates
+    return result
+
+
+def _last_good(runner):
+    for run in reversed(runner.runs):
+        if run.ok():
+            return run.result
+    return None
+
+
+def _study_assumptions(runner):
+    """What the methods in this study said they were taking for granted.
+
+    Read off a compiled plan rather than the catalog, because a method states
+    only the limits that apply to *this* study - and it is the difference
+    between the two lists that makes them worth reading at all.
+    """
+    try:
+        plan = g4compile.compile_study(_copy(runner.study), runner.spec,
+                                       runner.runtime)
+        return list(plan.notes)
+    except Exception:
+        return []
+
+
 def _regression(runner):
     run = runner.trial("the run")
     baseline = next((h for h in runner.study.have if h.kind == "baseline"), None)
@@ -1256,6 +1468,7 @@ EXECUTORS = {
     "calibrate": _calibrate,
     "optimise": _optimise,
     "regression": _regression,
+    "converge": _converge,
 }
 
 

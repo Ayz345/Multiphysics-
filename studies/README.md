@@ -39,6 +39,7 @@ Regenerate them all with `python scenarios/export_studies.py`.
 | 24 | `24_uncertainty_farm.json` | Wind farm: how sure is the life |
 | 25 | `25_bound_farm.json` | Wind farm: the worst corner |
 | 26 | `26_optimise_farm.json` | Wind farm: the gentlest duty that works |
+| 27 | `27_converge_plate.json` | Cooled plate: physics answer or mesh answer |
 
 ## What these are, and are not
 

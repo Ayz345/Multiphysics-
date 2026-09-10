@@ -841,6 +841,11 @@ class Result:
         self.stiff_warning = False
         self.invalid_signals = set()
         self.solver_settings = {}
+        # block name -> {what: which version}. What actually produced the
+        # numbers - the solver, its build, the data library it read. Recorded
+        # rather than declared, because a study names the engine it wants and
+        # only the engine knows which build answered.
+        self.provenance = {}
         # One entry per coupling boundary: (t, sweeps, residual left). A
         # coupled answer without its residual is an assertion, not a result.
         self.coupling = []
@@ -2690,6 +2695,23 @@ class System:
                 f"Coupling converged: at worst {sweeps} sweeps in one macro "
                 f"step, leaving a relative residual of {residual:.3g} against "
                 f"a tolerance of {self.solver['coupling_tol']:g}.")
+
+        # What actually produced the numbers: the solver each engine drove,
+        # its version, and the data library it read. Collected off the blocks
+        # rather than declared by the study, because a study says which engine
+        # it wants and only the engine knows which build answered.
+        for name in sorted(self.blocks):
+            recorded = getattr(self.blocks[name], "provenance", None)
+            if recorded:
+                result.provenance[name] = dict(recorded)
+        if result.provenance:
+            result.messages.append(
+                "Produced by: " + "; ".join(
+                    f"{name} - " + ", ".join(f"{k} {v}" for k, v
+                                             in sorted(entry.items()))
+                    for name, entry in sorted(result.provenance.items())) +
+                ". A number without the version of the code that made it is "
+                "not a reproducible result.")
 
         matter = self.materials.summary()
         if matter:

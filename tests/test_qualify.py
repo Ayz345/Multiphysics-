@@ -1,0 +1,525 @@
+"""
+Whether an answer is the physics or the mesh, and how the app says which.
+
+This is stage 7's first piece: the app could always produce a number, and
+could not say what the number was worth. A ten-cell wall and a forty-cell wall
+both report a peak temperature to seven figures, and until something runs both
+and reads the *difference*, there is no way to know which of those figures
+belongs to the model.
+
+The arithmetic is Richardson extrapolation and Roache's Grid Convergence
+Index, so most of what is checked here is checked against sequences whose
+answer is known by construction - `f = 1 + h^2` has an exact order of 2 and an
+exact limit of 1, and a module that cannot recover those two numbers from
+three samples cannot be trusted with a wall. Manufactured sequences also cover
+the cases a real study rarely reaches on purpose and would be wrecked by:
+ratios that are not 2, a flat ladder, a diverging one, and one that oscillates
+onto its answer instead of walking onto it.
+
+Then the whole thing end to end, on the one model in this repository that has
+an independent closed-form answer to be right about.
+
+Two failures are pinned here because they were found by running this, not by
+reading it:
+
+  * The implicit order equation was being solved by the fixed-point iteration
+    it is usually written as. That iteration is contractive only when the two
+    refinement ratios are close, and on 4, 2, 1.5 - which is what an integer
+    node count actually gives you - it crept in at 0.93 per pass and stopped
+    on the iteration limit. It returned 1.997 for a sequence whose order is
+    exactly 2, which reads as discretisation noise and was entirely the solver.
+
+  * A knob the answer does not depend on was overwriting the answer. Refining
+    the timestep of a steady conduction problem correctly reports "nothing
+    moved"; the executor was then taking that ladder's value as the study's
+    result, throwing away the mesh ladder's extrapolation.
+"""
+
+import math
+import unittest
+
+import g4blocks           # noqa: F401  (registers the block types)
+import g4catalog
+import g4engine
+import g4gen
+import g4molecule
+import g4qualify
+import g4regions
+import g4study
+import g4studytypes
+import g4system
+
+from test_thermomechanics import use, wall_hand_solve
+
+
+# ---------------------------------------------------------------------------
+# Sequences whose answer is known by construction
+# ---------------------------------------------------------------------------
+
+def ladder(levels, finer, f, formal=None):
+    """A ladder over `levels`, with values sampled from `f(h)`."""
+    knob = g4qualify.Knob("x", levels, finer=finer, formal_order=formal)
+    return g4qualify.Ladder(knob, [f(knob.size(v)) for v in knob.ordered()])
+
+
+class TheOrderIsMeasured(unittest.TestCase):
+    """Three samples of `f_exact + a*h^p` have to give back p, and only p.
+
+    Every band this module reports rests on the order, so an order that is
+    approximately right produces a band that is approximately meaningless.
+    These are checked to eight figures rather than to a tolerance, because the
+    sequences are exact and anything less means the solver is stopping early.
+    """
+
+    def test_a_doubling_ladder_gives_its_own_order(self):
+        for order in (1.0, 1.5, 2.0, 3.0, 4.0):
+            with self.subTest(order=order):
+                rung = ladder([4.0, 2.0, 1.0], "down",
+                              lambda h, p=order: 1 + h ** p)
+                self.assertAlmostEqual(rung.order, order, places=8)
+
+    def test_and_so_does_a_ladder_that_does_not_double(self):
+        """4, 2, 1.5 - what an integer node count or a divisible step gives."""
+        rung = ladder([4.0, 2.0, 1.5], "down", lambda h: 1 + h * h)
+        self.assertAlmostEqual(rung.order, 2.0, places=8)
+
+    def test_including_one_whose_two_ratios_are_wildly_different(self):
+        """100, 10, 9: a tenfold refinement then a tenth of one.
+
+        This is the case that made the fixed-point solver visibly wrong. With
+        the absolute value the usual form carries, the residual only *touches*
+        zero at the answer instead of crossing it, so a bracketing search
+        walks straight past a root that is exactly right.
+        """
+        rung = ladder([100.0, 10.0, 9.0], "down", lambda h: 1 + h * h)
+        self.assertAlmostEqual(rung.order, 2.0, places=8)
+
+    def test_a_node_count_runs_the_other_way(self):
+        """More cells is finer, so h is 1/n and the order still comes out."""
+        rung = ladder([10, 20, 40], "up", lambda h: 300 + 7 * h * h)
+        self.assertAlmostEqual(rung.order, 2.0, places=8)
+
+    def test_the_sign_of_the_error_does_not_matter(self):
+        rung = ladder([8.0, 4.0, 2.0], "down", lambda h: 500 - 3 * h * h)
+        self.assertAlmostEqual(rung.order, 2.0, places=8)
+
+    def test_and_the_limit_comes_back_with_it(self):
+        rung = ladder([4.0, 2.0, 1.0], "down", lambda h: 1 + h * h,
+                      formal=2.0)
+        self.assertAlmostEqual(rung.extrapolated, 1.0, places=8)
+        self.assertAlmostEqual(rung.answer(), 1.0, places=8)
+
+
+class WhatThreeNumbersCannotSay(unittest.TestCase):
+    """The cases where an order is not a fact about anything.
+
+    Each of these produces a number if you do the arithmetic anyway, and each
+    of those numbers would be read as evidence. So each is refused by name.
+    """
+
+    def test_a_flat_ladder_is_resolved_rather_than_unmeasurable(self):
+        """A knob the answer does not depend on is the normal result.
+
+        Refining the timestep of a steady conduction problem moves nothing,
+        and reporting that as "order could not be measured" reads as a defect
+        in the model rather than as the answer being resolved.
+        """
+        rung = ladder([4.0, 2.0, 1.0], "down", lambda h: 7.0, formal=2.0)
+        self.assertTrue(rung.flat())
+        self.assertTrue(rung.asymptotic())
+        self.assertEqual(rung.answer(), 7.0)
+        self.assertIn("did not move", rung.describe())
+
+    def test_a_diverging_ladder_claims_nothing(self):
+        knob = g4qualify.Knob("x", [10, 20, 40], finer="up", formal_order=2.0)
+        rung = g4qualify.Ladder(knob, [1.0, 2.0, 5.0])
+        self.assertTrue(rung.diverging())
+        self.assertFalse(rung.asymptotic())
+        self.assertIn("not converging", rung.describe())
+
+    def test_an_oscillating_ladder_widens_its_band_to_the_swing(self):
+        """Bracketed, not approached - so the last step understates the error."""
+        knob = g4qualify.Knob("x", [4.0, 2.0, 1.0], finer="down",
+                              formal_order=2.0)
+        rung = g4qualify.Ladder(knob, [1.0, 3.0, 1.5])
+        self.assertTrue(rung.oscillating())
+        self.assertTrue(rung.converging())
+        swing = abs(1.5 - 3.0) / abs(1.5)
+        self.assertGreaterEqual(rung.band, swing)
+
+    def test_two_identical_answers_give_no_order(self):
+        knob = g4qualify.Knob("x", [4.0, 2.0, 1.0], finer="down")
+        self.assertIsNone(g4qualify.Ladder(knob, [5.0, 5.0, 6.0]).order)
+
+    def test_an_order_above_the_scheme_is_noise_and_is_treated_as_such(self):
+        """No scheme beats its own order, so a p of 5.8 on a second-order
+        method is the differences misbehaving. The band then uses the formal
+        order with the wider safety factor rather than the flattering one."""
+        knob = g4qualify.Knob("x", [4.0, 2.0, 1.0], finer="down",
+                              formal_order=2.0)
+        rung = g4qualify.Ladder(knob, [1.0, 1.5, 1.5 + 0.5 / 2 ** 5.8])
+        self.assertGreater(rung.order, 5.0)
+        self.assertFalse(rung.asymptotic())
+        self.assertTrue(rung.assumed_order)
+        self.assertEqual(rung.used_order, 2.0)
+
+    def test_but_an_order_below_the_scheme_is_a_real_property(self):
+        """A maximum read off cell centres converges at first order however
+        good the field is, because the cell centre is half a cell from the
+        face. That is this observable's asymptotic behaviour, not a failure."""
+        knob = g4qualify.Knob("x", [10, 20, 40], finer="up", formal_order=2.0)
+        rung = g4qualify.Ladder(knob, [1 + 1 / 10.0, 1 + 1 / 20.0, 1 + 1 / 40.0])
+        self.assertAlmostEqual(rung.order, 1.0, places=8)
+        self.assertTrue(rung.asymptotic())
+        self.assertTrue(rung.short_of_formal())
+        self.assertFalse(rung.assumed_order)
+
+    def test_a_ladder_needs_levels_that_differ(self):
+        with self.assertRaises(ValueError):
+            g4qualify.Knob("x", [10, 10, 20], finer="up")
+        with self.assertRaises(ValueError):
+            g4qualify.Knob("x", [10], finer="up")
+        with self.assertRaises(ValueError):
+            g4qualify.Knob("x", [0, 10, 20], finer="up")
+        with self.assertRaises(ValueError):
+            g4qualify.Knob("x", [1, 2, 3], finer="sideways")
+
+
+class AKnobKnowsWhichWayItRuns(unittest.TestCase):
+    """Cells and steps run opposite ways, and getting that backwards inverts
+    every ratio silently - convergence would be reported as divergence with
+    nothing failing."""
+
+    def test_more_cells_is_finer_and_less_time_is_finer(self):
+        self.assertEqual(g4qualify.knob_for("schedule.dt", [4, 2, 1]).finer,
+                         "down")
+        self.assertEqual(
+            g4qualify.knob_for("domains.heat.params.nodes", [5, 10, 20]).finer,
+            "up")
+
+    def test_the_ordering_is_coarse_to_fine_whichever_way_it_was_written(self):
+        for written in ([40, 10, 20], [10, 20, 40], [20, 40, 10]):
+            knob = g4qualify.knob_for("domains.heat.params.nodes", written)
+            self.assertEqual(knob.ordered(), [10.0, 20.0, 40.0])
+
+    def test_a_setting_that_is_not_a_discretisation_is_not_a_knob(self):
+        """Refining a power is a parameter sweep wearing a convergence
+        study's clothes, and its "observed order" would be a number with no
+        meaning that a reader would nonetheless read."""
+        self.assertIsNone(g4qualify.knob_for("loads.heat_load", [1e3, 2e3, 4e3]))
+
+    def test_a_tolerance_is_refined_but_has_no_formal_order(self):
+        """Tightening `rtol` removes a solver error that was never a
+        truncation term, so there is no order to judge the result against."""
+        knob = g4qualify.knob_for("schedule.rtol", [1e-4, 1e-5, 1e-6])
+        self.assertEqual(knob.finer, "down")
+        self.assertIsNone(knob.formal_order)
+
+
+class TheBandIsOneKindOfError(unittest.TestCase):
+    """Discretisation, Monte Carlo noise and uncertain inputs are three
+    different things a user fixes three different ways, and a report that adds
+    them into one number destroys the only information that says which one to
+    go and fix."""
+
+    def test_the_gci_is_roaches_arithmetic(self):
+        values, ratio, order = [1.0, 1.1, 1.15], 2.0, 2.0
+        expected = 1.25 * abs((1.15 - 1.1) / 1.15) / (2.0 ** 2.0 - 1.0)
+        self.assertAlmostEqual(g4qualify.band(values, ratio, order), expected,
+                               places=12)
+
+    def test_knobs_refined_separately_combine_in_quadrature(self):
+        estimate = g4qualify.Estimate("temperature", 500.0)
+        first = ladder([4.0, 2.0, 1.0], "down", lambda h: 1 + h * h, formal=2.0)
+        second = ladder([8.0, 4.0, 2.0], "down", lambda h: 1 + 0.5 * h * h,
+                        formal=2.0)
+        estimate.add_ladder(first)
+        estimate.add_ladder(second)
+        want = math.sqrt(first.absolute_band() ** 2 + second.absolute_band() ** 2)
+        self.assertAlmostEqual(estimate.discretisation, want, places=12)
+
+    def test_the_dominant_source_is_named_not_summed(self):
+        estimate = g4qualify.Estimate("k_eff", 1.0)
+        estimate.discretisation = 0.0001
+        estimate.statistical = 0.0005
+        estimate.parametric = 0.02
+        self.assertEqual(estimate.dominant(), "parametric")
+        self.assertIn("parametric dominates", estimate.describe())
+
+    def test_and_the_single_number_has_to_be_asked_for_by_name(self):
+        estimate = g4qualify.Estimate("k_eff", 1.0)
+        estimate.discretisation, estimate.statistical = 3.0, 4.0
+        self.assertAlmostEqual(g4qualify.combine(estimate), 5.0, places=12)
+
+    def test_omitted_physics_is_not_given_a_magnitude(self):
+        """A list of assumptions has no size, and inventing one for it would
+        be the exact failure this module exists to avoid."""
+        estimate = g4qualify.Estimate("temperature", 500.0)
+        estimate.omitted = ["radiation from the surface is not modelled"]
+        self.assertIsNone(g4qualify.combine(estimate))
+        self.assertIsNone(estimate.dominant())
+
+
+# ---------------------------------------------------------------------------
+# The whole thing, on a model with an independent answer
+# ---------------------------------------------------------------------------
+
+def cooled_wall(nodes=20, dt=100.0, levels=(5, 10, 20, 40),
+                steps=(400.0, 200.0, 100.0)):
+    """The cooled plate from the thermomechanics suite, as a converge study.
+
+    Chosen because `wall_hand_solve` computes its steady peak from the stream
+    balance and the parabola of a slab with uniform generation - arithmetic
+    that shares no code with the solver. So the extrapolation has something to
+    be right about that is not itself.
+    """
+    side, half, t_in, k, power = 0.10, 0.01, 300.0, 15.0, 4000.0
+    area = side * side
+    config = g4gen.default_config()
+    config["volumes"] = [
+        {"name": "Wall", "shape": "box", "mother": "World", "unit": "cm",
+         "params": {"half_x": side * 50, "half_y": side * 50,
+                    "half_z": half * 100},
+         "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "cm",
+         "material": "G4_STAINLESS-STEEL", "sensitive": True}]
+    spec = g4regions.SystemSpec.from_config(config)
+    spec.regions["Wall"].mixture = g4molecule.Mixture(
+        [(g4molecule.lookup("Fe"), 1)], density=7.9)
+    spec.regions["Wall"].temperature = t_in
+
+    study = g4study.Study("a cooled wall, refined")
+    study.study_type = "converge"
+    study.goals = [g4study.Goal(quantity="temperature_max", where=["Wall"])]
+    use(study, "heat", "stack_1d", ["Wall"], nodes=nodes, geometry="planar",
+        k=k, cooled_face="back", length=2 * half, area=area)
+    use(study, "convection", "wall_film", ["Wall"], T_in=t_in, mass_flow=0.02,
+        cp=4182.0, h=3000.0, area=area)
+    study.loads.append(g4study.Applied(load="heat_load", value=power,
+                                       where=["Wall"]))
+    study.schedule.update(t_end=4000, dt=dt)
+    study.vary = []
+    if levels:
+        study.vary.append(g4study.Vary(target="domains.heat.params.nodes",
+                                       kind="list", values=list(levels)))
+    if steps:
+        study.vary.append(g4study.Vary(target="schedule.dt", kind="list",
+                                       values=list(steps)))
+    return study, spec
+
+
+class ACooledWallSaysWhatItsAnswerIsWorth(unittest.TestCase):
+    """One study, refined two ways, against a closed form it never sees."""
+
+    @classmethod
+    def setUpClass(cls):
+        study, spec = cooled_wall()
+        cls.result = g4studytypes.run_study(study, spec)
+        cls.estimate = cls.result.estimates[0]
+        cls.exact = wall_hand_solve()["peak"]
+
+    def test_it_ran_one_trial_per_level_and_no_more(self):
+        """Two ladders of four and three, refined one at a time from the same
+        baseline - seven runs, not the twelve a combined grid would cost."""
+        self.assertEqual(len(self.result.runs), 7)
+        self.assertTrue(all(run.ok() for run in self.result.runs))
+
+    def test_the_extrapolation_lands_on_the_hand_solve(self):
+        """The study's own settings are 0.13 K off the closed form. The
+        extrapolation is what closes that, and it is the whole point."""
+        self.assertLess(abs(self.estimate.value - self.exact), 0.05)
+
+    def test_and_the_band_it_quotes_actually_contains_it(self):
+        """A band that did not contain the right answer would be worse than
+        no band, because it would be believed."""
+        self.assertIsNotNone(self.estimate.discretisation)
+        self.assertLess(abs(self.estimate.value - self.exact),
+                        self.estimate.discretisation)
+
+    def test_the_mesh_is_what_costs_the_accuracy_here_and_it_says_so(self):
+        mesh = [l for l in self.estimate.ladders
+                if "cells" in l.knob.label][0]
+        step = [l for l in self.estimate.ladders
+                if "step" in l.knob.label][0]
+        self.assertFalse(mesh.flat())
+        self.assertTrue(step.flat())
+        self.assertEqual(self.estimate.dominant(), "discretisation")
+
+    def test_a_step_that_changes_nothing_does_not_change_the_answer(self):
+        """The bug this pins: a flat ladder was overwriting the extrapolation
+        with the baseline run, so adding a timestep ladder to a steady problem
+        silently threw the mesh correction away."""
+        study, spec = cooled_wall(steps=())
+        alone = g4studytypes.run_study(study, spec)
+        self.assertAlmostEqual(alone.estimates[0].value, self.estimate.value,
+                               places=6)
+
+    def test_the_peak_converges_at_first_order_and_that_is_reported(self):
+        """`temperature_max` is the hottest cell *centre*, half a cell from
+        the insulated face where the peak is. The field is second order; this
+        observable cannot be, and the report says which."""
+        mesh = [l for l in self.estimate.ladders
+                if "cells" in l.knob.label][0]
+        self.assertLess(mesh.order, 1.3)
+        self.assertGreater(mesh.order, 0.6)
+        self.assertTrue(mesh.short_of_formal())
+        self.assertTrue(mesh.asymptotic())
+
+    def test_the_assumptions_travel_with_the_number(self):
+        """What refinement cannot touch has to arrive beside what it can."""
+        self.assertTrue(self.estimate.omitted)
+        self.assertTrue(any("nothing feeding it" in note
+                            for note in self.estimate.omitted))
+
+
+class WhatTheStudyRefuses(unittest.TestCase):
+    """Refusals with a reason, rather than a number that means nothing."""
+
+    def refuse(self, **kwargs):
+        study, spec = cooled_wall(**kwargs)
+        return g4studytypes.run_study(study, spec)
+
+    def test_two_levels_cannot_measure_an_order(self):
+        out = self.refuse(levels=(10, 20), steps=())
+        self.assertTrue(any("three levels" in line for line in out.summary))
+
+    def test_a_ladder_that_misses_the_study_own_setting_is_refused(self):
+        """Every correction is measured from the answer the study itself
+        gives, so that value has to be in the ladder or the knobs are each
+        reporting for a different model."""
+        out = self.refuse(nodes=12, levels=(10, 20, 40), steps=())
+        self.assertTrue(any("not one of the levels" in line
+                            for line in out.summary), out.summary)
+
+    def test_refining_something_that_is_not_a_discretisation_is_refused(self):
+        study, spec = cooled_wall(steps=())
+        study.vary.append(g4study.Vary(target="loads.heat_load", kind="list",
+                                       values=[1e3, 2e3, 4e3]))
+        out = g4studytypes.run_study(study, spec)
+        self.assertTrue(any("use a map for that" in line
+                            for line in out.summary), out.summary)
+
+    def test_with_nothing_to_refine_it_says_so_rather_than_running(self):
+        out = self.refuse(levels=(), steps=())
+        self.assertEqual(len(out.runs), 0)
+        self.assertTrue(any("Nothing to refine" in line
+                            for line in out.summary))
+
+
+class WhatMadeThisNumber(unittest.TestCase):
+    """A number without the version of the code that made it is not a
+    reproducible result, whatever else it is.
+
+    The version and the data library are what a result has to carry to be
+    comparable with the next one - and the data library matters as much as the
+    code, because the same OpenMC model against ENDF/B-VII.1 and ENDF/B-VIII.0
+    gives two different eigenvalues, both correct for what they read, with
+    nothing in the answer to say which."""
+
+    class Stamped(g4engine.Adapter):
+        """An adapter that says which build answered, and can change it."""
+
+        ID = "stamped"
+
+        def __init__(self, name, versions=("1.0",)):
+            super().__init__(name)
+            self.versions = list(versions)
+            self.calls = 0
+
+        def produces(self):
+            return ["heat_source"]
+
+        def needs(self):
+            return []
+
+        def evaluate(self, request, ctx=None):
+            version = self.versions[min(self.calls, len(self.versions) - 1)]
+            self.calls += 1
+            return g4engine.Response(
+                {key: 1.0 for key in request.wants},
+                provenance={"solver": f"Pretend {version}",
+                            "nuclear data": "ENDF/B-VIII.0"})
+
+    def system(self, versions=("1.0",), t_end=3.0):
+        model = g4system.System("who made this")
+        model.add(g4engine.EngineBlock(
+            "source", self.Stamped("source", versions), "per_step",
+            regions=["Body"], wants=[("heat_source", "Body")]))
+        model.solver.update(dict(t_start=0.0, t_end=t_end, dt=1.0))
+        return model
+
+    def test_it_travels_from_the_engine_to_the_result(self):
+        result = self.system().run()
+        self.assertEqual(result.provenance["source"]["solver"], "Pretend 1.0")
+        self.assertEqual(result.provenance["source"]["nuclear data"],
+                         "ENDF/B-VIII.0")
+
+    def test_and_the_result_says_it_in_words_as_well(self):
+        result = self.system().run()
+        self.assertTrue(any("Produced by:" in m and "Pretend 1.0" in m
+                            for m in result.messages), result.messages)
+
+    def test_a_version_that_changed_mid_run_is_recorded_not_replaced(self):
+        """Last-write-wins would hide exactly the case worth seeing: one run
+        that somehow saw two builds of one solver."""
+        result = self.system(versions=("1.0", "1.0", "2.0")).run()
+        recorded = result.provenance["source"]["solver"]
+        self.assertIn("Pretend 1.0", recorded)
+        self.assertIn("Pretend 2.0", recorded)
+
+    def test_a_bridge_that_sees_only_json_can_send_it(self):
+        response = g4engine.Response.from_dict({
+            "values": {"heat_source": {"Body": 1.0}},
+            "provenance": {"solver": "OpenMC 0.16.0", "seed": 1}})
+        self.assertFalse(response.errors)
+        self.assertEqual(response.provenance,
+                         {"solver": "OpenMC 0.16.0", "seed": "1"})
+
+    def test_and_one_that_sends_nonsense_is_refused(self):
+        response = g4engine.Response.from_dict({
+            "values": {"heat_source": {"Body": 1.0}},
+            "provenance": ["OpenMC"]})
+        self.assertTrue(response.errors)
+
+    def test_an_engine_that_says_nothing_adds_nothing(self):
+        """Silence is recorded as silence rather than as an invented version."""
+        model = g4system.System("quiet")
+        model.add(g4engine.EngineBlock(
+            "quiet", _Quiet("quiet"), "per_step", regions=["Body"],
+            wants=[("heat_source", "Body")]))
+        model.solver.update(dict(t_start=0.0, t_end=2.0, dt=1.0))
+        result = model.run()
+        self.assertEqual(result.provenance, {})
+        self.assertFalse(any("Produced by:" in m for m in result.messages))
+
+
+class _Quiet(g4engine.Adapter):
+    """An adapter that reports no provenance at all."""
+
+    ID = "quiet"
+
+    def produces(self):
+        return ["heat_source"]
+
+    def needs(self):
+        return []
+
+    def evaluate(self, request, ctx=None):
+        return g4engine.Response({key: 1.0 for key in request.wants})
+
+
+class TheCatalogOffersIt(unittest.TestCase):
+    """A study type the app cannot execute must not appear ready on the page
+    that offers it - the same lesson as `Method.ready()`."""
+
+    def test_it_is_declared_and_implemented(self):
+        entry = g4catalog.study_type("converge")
+        self.assertIsNotNone(entry)
+        self.assertTrue(entry.implemented)
+        self.assertIn("converge", g4studytypes.implemented())
+
+    def test_it_says_it_needs_something_to_refine(self):
+        self.assertIn("vary", g4catalog.study_type("converge").needs)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

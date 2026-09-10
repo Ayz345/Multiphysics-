@@ -76,6 +76,11 @@ SYSTEMS = [
      "bound_farm"),
     (26, "s21_study_types", ("optimise",), "Wind farm: the gentlest duty that works",
      "optimise_farm"),
+    # And the fifteenth, which asks about the answer rather than the system:
+    # a plate whose peak temperature has a closed form, refined until the app
+    # can say how much of its own number is the mesh.
+    (27, "s22_converge_plate", (), "Cooled plate: physics answer or mesh answer",
+     "converge_plate"),
 ]
 
 

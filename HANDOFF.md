@@ -23,7 +23,7 @@ found by a scenario refusing to produce a sensible number.
 
 A desktop app (Tkinter, no third-party packages) for describing a physical
 system and evolving it. A general multi-domain simulator - 49 capabilities over
-80 methods, 14 study types - in which particle transport is one domain and
+80 methods, 15 study types - in which particle transport is one domain and
 Geant4 one engine. Three workspaces:
 
 - **System model** — the app. Fill a geometry with molecules and evolve
@@ -63,7 +63,8 @@ what the thing can do, and the place a defect in new physics surfaces first.
 | `g4catalog.py` | **What can be asked**, as data: quantities, capabilities, methods, engines, loads, criteria, study types |
 | `g4study.py` | A study, and the resolver that turns goals into a model |
 | `g4compile.py` | A study → a runnable `g4system` graph, couplings wired |
-| `g4studytypes.py` | The 14 kinds of question, each as a tree of runs |
+| `g4studytypes.py` | The 15 kinds of question, each as a tree of runs |
+| `g4qualify.py` | What an answer is worth: refinement ladders, observed order, Richardson extrapolation, the GCI band, and the four error sources kept apart |
 | `g4domain.py` | Domains sharing one state vector; `CoupledModel` |
 | `g4engine.py` | External codes: adapters, usage modes, surrogates, JSON protocol |
 | `g4native.py` | The six bridges that drive a solver directly — Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad, and `meshfem`, which meshes the app's own geometry instead of being handed a case — and the worker they run in. **One class and one `@solver` function per engine**; everything the shared code needs is declared on the class, and the class joins the registry by existing |
@@ -554,6 +555,36 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    `MaterialLocal.enthalpy_scale` is that ratio, handed out so the next caller
    does not have to rediscover it.
 
+38. **An answer that cannot say what it is worth is not finished.** A number
+   from a discretised model is the physics plus an error that depends on how
+   finely the body was cut, how long the steps were and how hard the coupling
+   loop was made to work - and none of those three is visible in the number.
+   `converge` runs the study at several resolutions and reads the differences,
+   because the differences are where the information is. Three rules keep it
+   from being arithmetic that looks like evidence: an order *above* the
+   scheme's formal one is noise and is refused, an order *below* it is a real
+   property of the observable and is kept (`temperature_max` reads a cell
+   centre, which is half a cell from the face, so it is first order however
+   good the field is), and a ladder that diverges claims nothing at all.
+
+39. **Discretisation, noise, uncertain inputs and missing physics are four
+   things, and one number is none of them.** `g4qualify.Estimate` holds them
+   apart and names which dominates, because a study whose mesh band is 0.01%
+   and whose material data is 20% is not improved by a finer mesh. The fourth
+   has no magnitude and is never given one: it is the list of assumptions the
+   methods stated, and inventing a size for it would be the exact failure the
+   module exists to avoid.
+
+40. **What produced a number travels with it.** Every native bridge returns a
+   `provenance` object - the solver and its version out of the solver's own
+   banner, the data library it read, the seed - and `Result.provenance`
+   carries it out of the run. The library belongs there as much as the code:
+   the same OpenMC model against ENDF/B-VII.1 and ENDF/B-VIII.0 gives two
+   different eigenvalues, both correct for what they read, with nothing in the
+   answer to say which. A solver that says nothing about itself is recorded as
+   having said nothing, which is a worse record than a version and a much
+   better one than a guess.
+
 ---
 
 ## Where it stands
@@ -564,14 +595,14 @@ catalog        49 capabilities, 80 methods, 125 quantities, 7 engines,
 native bridges 5 of 6 engines            <- thermo is pycalphad now; only
                                             Geant4 still goes through g4field
 buildable      70 of 80 methods          <- the honest number
-study types    14 of 14 execute
+study types    15 of 15 execute
 domains        64 registered (54 native, 10 wrapping existing blocks)
 materials      68 molecules, 44 ready-made materials, isotope-aware
-tests          36 groups in tests/, 21 systems and 147 checks in scenarios/
+tests          37 groups in tests/, 22 systems and 153 checks in scenarios/
 real solvers   all six verified against real runs on this machine
 runtimes       native, docker, wsl
-studies        26 openable study files, each carrying its own model
-               (20 forward runs, and six asking the other kinds of question)
+studies        27 openable study files, each carrying its own model
+               (20 forward runs, and seven asking the other kinds of question)
 settings       311 method parameters, all reachable from the interview
 ```
 
@@ -812,11 +843,53 @@ stress - restarts from a saved record to 1e-6 of itself. An identity does not
 stop being one because something else is running beside it, but nothing
 establishes that except running them together.
 
-**Stage 7 is not started**: the automated validation studies, provenance and
-uncertainty work that would let any of this be called qualified. Two limits are recorded rather than hidden:
-only box, tube and sphere are meshed, and only linear tetrahedra are written
-(second-order ones were tried and CalculiX rejected them as inverted, because
-gmsh's ten-node ordering is not CalculiX's).
+**Stage 7 has started, with its first piece.** Until now the app could produce
+a number and could not say what the number was worth: a ten-cell wall and a
+forty-cell wall both report a peak temperature to seven figures, and nothing
+said which of those figures was the physics. The `converge` study type runs the
+same study at several resolutions and reads the *differences* - `g4qualify`
+measures the order the scheme actually achieved, extrapolates to zero mesh size
+and quotes Roache's GCI band around what is left.
+
+Each `vary` entry naming one of the app's own discretisation settings is a
+ladder, and the ladders are refined **one at a time from the study's own
+settings**: three knobs of three levels is nine runs rather than twenty-seven,
+and the separate bands are what say *which* knob is still costing accuracy,
+which is the number a user acts on. The corrections then add, which is exactly
+true while the errors are separable - so every ladder has to contain the level
+the study itself runs at, and one that does not is refused rather than silently
+reporting for a different model. A setting that is not a discretisation is
+refused too: refining a power is a parameter sweep wearing a convergence
+study's clothes, and its "observed order" would be a number with no meaning
+that a reader would nonetheless read.
+
+The evidence is `tests/check_qualified.py`, against two closed forms the app
+never sees. A cooled plate at its written twenty cells sits 0.129 K from the
+hand solve; the extrapolation puts it 0.014 K away, inside a quoted band of
+0.102 K. A pellet solved as radial shells goes from 2.08 K off to 0.02 K off, a
+factor of ninety-three. And the band is checked for honesty rather than
+accuracy: four different baselines, and the band each one quotes has to contain
+that baseline's real error every time, because a band that holds three times in
+four would be believed on the fourth.
+
+Two results from that work are worth keeping in mind. `temperature_max`
+converges at **first** order however good the field is, because it reads the
+hottest cell *centre* and a centre is half a cell from the face where the peak
+of an insulated slab actually is - so an order below formal is a real property
+of an observable and is reported as one, while an order *above* formal is noise
+in the differences and is refused. And the four error sources - discretisation,
+Monte Carlo noise, uncertain inputs, omitted physics - are kept apart rather
+than summed, because a study whose mesh band is 0.01% and whose material data
+is 20% is not made better by a finer mesh, and one number would not say so.
+
+**What stage 7 still needs**: solver and data-library versions recorded with
+the result, uncertain inputs and Monte Carlo noise wired into the same estimate
+rather than only having a place to sit, a conservation ledger that every
+accepted step can produce, and the refinement run across the advertised
+workflows rather than the two bodies here. Two meshing limits are recorded
+rather than hidden: only box, tube and sphere are meshed, and only linear
+tetrahedra are written (second-order ones were tried and CalculiX rejected them
+as inverted, because gmsh's ten-node ordering is not CalculiX's).
 
 ---
 

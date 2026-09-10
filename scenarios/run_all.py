@@ -47,6 +47,7 @@ SCENARIOS = [
     (19, "s19_satellite", "satellite mission life"),
     (20, "s20_ev_crash", "electric vehicle, crash to fire"),
     (21, "s21_study_types", "one system, eight kinds of question"),
+    (22, "s22_converge_plate", "how much of an answer is the mesh"),
 ]
 
 
