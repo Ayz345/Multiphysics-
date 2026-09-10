@@ -338,6 +338,43 @@ def sample_for(entry, rng):
     return rng.uniform(entry.low, entry.high)
 
 
+def normal_quantile(position):
+    """The standard normal quantile, by Acklam's rational approximation.
+
+    Good to about one part in a billion across the range, which is far tighter
+    than anything a sampled study will notice. Pulled out of `sample_at`
+    because inducing a correlation needs the same function on plotting
+    positions rather than on a distribution, and two copies of a rational
+    approximation is two of them the first time either is touched.
+    """
+    position = min(max(float(position), 1e-12), 1.0 - 1e-12)
+    a = (-3.969683028665376e+01, 2.209460984245205e+02,
+         -2.759285104469687e+02, 1.383577518672690e+02,
+         -3.066479806614716e+01, 2.506628277459239e+00)
+    b = (-5.447609879822406e+01, 1.615858368580409e+02,
+         -1.556989798598866e+02, 6.680131188771972e+01,
+         -1.328068155288572e+01)
+    c = (-7.784894002430293e-03, -3.223964580411365e-01,
+         -2.400758277161838e+00, -2.549732539343734e+00,
+         4.374664141464968e+00, 2.938163982698783e+00)
+    d = (7.784695709041462e-03, 3.224671290700398e-01,
+         2.445134137142996e+00, 3.754408661907416e+00)
+    low, high = 0.02425, 1.0 - 0.02425
+    if position < low:
+        q = math.sqrt(-2 * math.log(position))
+        return ((((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q
+                 + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1))
+    if position > high:
+        q = math.sqrt(-2 * math.log(1 - position))
+        return -((((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q
+                  + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1))
+    q = position - 0.5
+    r = q * q
+    return ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r
+             + a[5]) * q
+            / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1))
+
+
 def sample_at(entry, position):
     """
     The draw that sits at `position` through this entry's distribution, where
@@ -349,37 +386,7 @@ def sample_at(entry, position):
     if entry.kind == "normal":
         if entry.sd <= 0:
             return entry.mean
-        # The normal quantile, by Acklam's rational approximation. Good to
-        # about one part in a billion across the range, which is far tighter
-        # than anything a sampled study will notice.
-        a = (-3.969683028665376e+01, 2.209460984245205e+02,
-             -2.759285104469687e+02, 1.383577518672690e+02,
-             -3.066479806614716e+01, 2.506628277459239e+00)
-        b = (-5.447609879822406e+01, 1.615858368580409e+02,
-             -1.556989798598866e+02, 6.680131188771972e+01,
-             -1.328068155288572e+01)
-        c = (-7.784894002430293e-03, -3.223964580411365e-01,
-             -2.400758277161838e+00, -2.549732539343734e+00,
-             4.374664141464968e+00, 2.938163982698783e+00)
-        d = (7.784695709041462e-03, 3.224671290700398e-01,
-             2.445134137142996e+00, 3.754408661907416e+00)
-        low, high = 0.02425, 1.0 - 0.02425
-        if position < low:
-            q = math.sqrt(-2 * math.log(position))
-            z = ((((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q
-                  + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1))
-        elif position > high:
-            q = math.sqrt(-2 * math.log(1 - position))
-            z = -((((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q
-                   + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1))
-        else:
-            q = position - 0.5
-            r = q * q
-            z = ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r
-                  + a[5]) * q
-                 / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r
-                    + 1))
-        return entry.mean + entry.sd * z
+        return entry.mean + entry.sd * normal_quantile(position)
     if entry.kind == "list" and entry.values:
         index = min(int(position * len(entry.values)), len(entry.values) - 1)
         return float(entry.values[index])
@@ -413,6 +420,191 @@ def latin_hypercube(entries, count, rng):
             draw[entry.target] = sample_at(entry, (slot + rng.random()) / count)
         draws.append(draw)
     return draws
+
+
+def correlation_matrix(entries):
+    """The rank correlations the entries declare, as a full symmetric matrix.
+
+    Each entry states at most one partner, which is enough for the cases that
+    come up - two properties from the same fit, a flow and the pressure that
+    drives it - and keeps the thing a user has to fill in to one number per
+    pair rather than a matrix they would have to keep positive definite by
+    hand. Both halves are written, and a pair stated twice with two different
+    numbers is refused rather than silently resolved in favour of whichever
+    was read last.
+    """
+    index = {entry.target: i for i, entry in enumerate(entries)}
+    size = len(entries)
+    matrix = [[1.0 if i == j else 0.0 for j in range(size)]
+              for i in range(size)]
+    stated = {}
+    for entry in entries:
+        partner = getattr(entry, "correlated_with", "") or ""
+        value = float(getattr(entry, "correlation", 0.0) or 0.0)
+        if not partner or value == 0.0:
+            continue
+        if partner not in index:
+            raise ValueError(
+                f"{entry.target} says it is correlated with {partner!r}, "
+                f"which is not one of this study's uncertain inputs. Both "
+                f"halves of a correlation have to be sampled for it to mean "
+                f"anything.")
+        if partner == entry.target:
+            raise ValueError(
+                f"{entry.target} cannot be correlated with itself.")
+        if not -1.0 <= value <= 1.0:
+            raise ValueError(
+                f"{entry.target}: a rank correlation runs from -1 to 1, "
+                f"not {value:g}.")
+        key = tuple(sorted((entry.target, partner)))
+        if key in stated and abs(stated[key] - value) > 1e-12:
+            raise ValueError(
+                f"{key[0]} and {key[1]} are given two different correlations, "
+                f"{stated[key]:g} and {value:g}. One pair, one number.")
+        stated[key] = value
+        i, j = index[entry.target], index[partner]
+        matrix[i][j] = matrix[j][i] = value
+    return matrix
+
+
+def cholesky(matrix):
+    """Lower-triangular `L` with `L Lt = matrix`, or None if it is not one.
+
+    None rather than an exception because a correlation matrix a user typed in
+    can easily fail to be positive definite - three inputs each 0.9 correlated
+    with the next is not a set of correlations anything can have - and the
+    caller turns that into a sentence naming what to change.
+    """
+    size = len(matrix)
+    lower = [[0.0] * size for _ in range(size)]
+    for i in range(size):
+        for j in range(i + 1):
+            total = sum(lower[i][k] * lower[j][k] for k in range(j))
+            if i == j:
+                pivot = matrix[i][i] - total
+                if pivot <= 1e-12:
+                    return None
+                lower[i][j] = math.sqrt(pivot)
+            else:
+                lower[i][j] = (matrix[i][j] - total) / lower[j][j]
+    return lower
+
+
+def _forward_substitute(lower, vector):
+    """Solve `L x = vector` for lower-triangular `L`."""
+    size = len(lower)
+    out = [0.0] * size
+    for i in range(size):
+        total = sum(lower[i][k] * out[k] for k in range(i))
+        out[i] = (vector[i] - total) / lower[i][i]
+    return out
+
+
+def _normal_scores(count):
+    """Van der Waerden scores: the normal quantiles of the plotting positions.
+
+    These stand in for the sample when the correlation is induced, which is
+    what makes the method distribution-free - the marginals are never touched,
+    only the order the existing draws are used in.
+    """
+    return [normal_quantile((i + 1) / (count + 1.0)) for i in range(count)]
+
+
+def induce_correlation(draws, entries, rng):
+    """Reorder the draws so their ranks carry the stated correlations.
+
+    Iman and Conover (1982). The columns are permuted rather than resampled,
+    so every marginal distribution comes out *exactly* as it went in - the
+    Latin hypercube's coverage of each range is untouched - and only the
+    pairing between columns changes. That matters: a method that adjusted the
+    values themselves would trade a correlation the user asked for against
+    marginals they had already specified.
+
+    In outline: build a score matrix whose columns are normal scores in random
+    order, whiten it against its own sample correlation, colour it with the
+    Cholesky factor of the target, and then reorder each column of the real
+    draws to match the ranks of the corresponding column of the result.
+
+    Returns the draws in a new order, and never fails on a matrix it cannot
+    factor - the caller is told instead, because silently sampling something
+    independent when a correlation was asked for is the failure this exists to
+    prevent.
+    """
+    targets = [entry.target for entry in entries]
+    if len(draws) < 2 or len(targets) < 2:
+        return draws, None
+    matrix = correlation_matrix(entries)
+    if all(matrix[i][j] == 0.0 for i in range(len(targets))
+           for j in range(len(targets)) if i != j):
+        return draws, None              # nothing stated: independent, as asked
+    wanted = cholesky(matrix)
+    if wanted is None:
+        return draws, ("those correlations cannot all hold at once - the "
+                       "matrix they describe is not positive definite. Two "
+                       "inputs each strongly tied to a third are also tied to "
+                       "each other, and the numbers have to agree about by "
+                       "how much.")
+
+    count = len(draws)
+    scores = _normal_scores(count)
+    columns = []
+    for _ in targets:
+        column = list(scores)
+        rng.shuffle(column)
+        columns.append(column)
+
+    # The sample correlation of the scores as shuffled, which is near the
+    # identity but not it - and the difference is exactly what would leak into
+    # the answer if it were assumed away.
+    observed = [[_pearson(columns[i], columns[j]) for j in range(len(targets))]
+                for i in range(len(targets))]
+    have = cholesky(observed)
+    if have is None:                    # degenerate shuffle; try nothing clever
+        return draws, None
+
+    coloured = []
+    for row in range(count):
+        raw = [columns[i][row] for i in range(len(targets))]
+        whitened = _forward_substitute(have, raw)
+        coloured.append([sum(wanted[i][k] * whitened[k] for k in range(i + 1))
+                         for i in range(len(targets))])
+
+    order = []
+    for i in range(len(targets)):
+        wanted_ranks = _ranks([coloured[row][i] for row in range(count)])
+        values = sorted(draw[targets[i]] for draw in draws)
+        order.append([values[rank] for rank in wanted_ranks])
+
+    out = []
+    for row in range(count):
+        out.append({target: order[i][row] for i, target in enumerate(targets)})
+    return out, None
+
+
+def _ranks(values):
+    """The rank of each value, 0-based, ties broken by position."""
+    order = sorted(range(len(values)), key=lambda i: (values[i], i))
+    ranks = [0] * len(values)
+    for rank, index in enumerate(order):
+        ranks[index] = rank
+    return ranks
+
+
+def _pearson(a, b):
+    n = len(a)
+    mean_a, mean_b = math.fsum(a) / n, math.fsum(b) / n
+    top = math.fsum((x - mean_a) * (y - mean_b) for x, y in zip(a, b))
+    left = math.fsum((x - mean_a) ** 2 for x in a)
+    right = math.fsum((y - mean_b) ** 2 for y in b)
+    if left <= 0 or right <= 0:
+        return 0.0
+    return top / math.sqrt(left * right)
+
+
+def spearman(a, b):
+    """Rank correlation, which is what the entries state and what is induced."""
+    return _pearson([float(r) for r in _ranks(a)],
+                    [float(r) for r in _ranks(b)])
 
 
 def bounds_for(entry):
@@ -796,9 +988,20 @@ def _uncertainty(runner):
     rng = random.Random(seed)
     runner.say(f"sampling {samples} times")
     draws = latin_hypercube(entries, samples, rng)
+    draws, refused = induce_correlation(draws, entries, rng)
     runner.trials([(f"sample {i + 1}", draw)
                    for i, draw in enumerate(draws)])
     summary = [f"Latin hypercube: {samples} requested trials; seed {seed}."]
+    tied = [e for e in entries
+            if getattr(e, "correlated_with", "") and getattr(e, "correlation", 0.0)]
+    if refused:
+        summary.append("Correlations were asked for and not applied: " + refused)
+    elif tied:
+        summary.append(
+            "Correlated by rank (Iman-Conover), so every marginal is exactly "
+            "the one declared and only the pairing changed: " +
+            "; ".join(f"{e.target} with {e.correlated_with} at "
+                      f"{e.correlation:+g}" for e in tied) + ".")
     reports = []
     regions = runner.regions()
     for goal in runner.study.goals:
@@ -846,10 +1049,15 @@ def _uncertainty(runner):
     summary.append("These describe the sampled model outputs, not confidence "
                    "intervals or a verified error bound. A single Latin hypercube "
                    "does not establish the sampling error of these estimates.")
-    summary.append("Inputs are sampled independently; correlations are not "
-                   "modelled. Only declared input variation is covered; model "
-                   "discrepancy, numerical error and external solver statistical "
-                   "uncertainty need separate assessment.")
+    summary.append(
+        ("Inputs with no stated correlation are sampled independently, which "
+         "is a modelling choice: two properties from one fit move together, "
+         "and sampling them apart understates the spread where they reinforce."
+         if not tied else
+         "Inputs with no stated correlation are sampled independently.") +
+        " Only declared input variation is covered; model discrepancy, "
+        "numerical error and external solver statistical uncertainty need "
+        "separate assessment.")
     answer = {"status": ("complete" if reports and all(r["status"] == "complete"
                                                       for r in reports)
                          else "incomplete"),
@@ -1270,12 +1478,17 @@ def _parametric_spread(runner, goals, regions, uncertain, samples, seed):
     """
     rng = random.Random(seed)
     draws = latin_hypercube(uncertain, samples, rng)
+    draws, refused = induce_correlation(draws, uncertain, rng)
     runner.say(f"sampling {samples} draws of "
                f"{len(uncertain)} uncertain input"
                f"{'s' if len(uncertain) > 1 else ''}")
     runs = runner.trials([(f"sample {i + 1}", draw)
                           for i, draw in enumerate(draws)])
     spreads, problems = {}, []
+    if refused:
+        problems.append("Correlations were asked for and not applied, so the "
+                        "parametric spread below is for independent inputs: "
+                        + refused)
     for index, goal in enumerate(goals):
         values = [goal_value(r.result, goal, regions) for r in runs if r.ok()]
         values = [v for v in values if v is not None and math.isfinite(v)]

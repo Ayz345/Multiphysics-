@@ -90,7 +90,13 @@ class UncertaintyAccuracyTests(unittest.TestCase):
         self.assertAlmostEqual(stats["empirical_q95"], 28.5)
         text = " ".join(answer.summary)
         self.assertIn("not confidence intervals", text)
-        self.assertIn("correlations are not modelled", text)
+        # These inputs state no correlation, so they are sampled apart - and
+        # the summary now says that is a *choice* rather than a limit, because
+        # an entry that states one is sampled with it. The old wording,
+        # "correlations are not modelled", stopped being true when
+        # `induce_correlation` arrived and would have gone on being asserted.
+        self.assertIn("sampled independently", text)
+        self.assertIn("understates the spread", text)
         self.assertIn("model discrepancy", text)
         self.assertNotIn("good to about", text)
 

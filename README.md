@@ -713,14 +713,17 @@ methods leave out, which has no magnitude and is never given one: it is the
 list of assumptions, and they travel out with the number.
 
 Beside the bands sit the two questions that decide whether the number is one
-at all. `Result.balances` collects every conservation residual the catalog
-declares and reports the worst, because an answer converged to six figures
-whose interface balance is open is converged onto the wrong thing. And
-`check_restart` runs the study whole and again in two halves through a restart
-record, which is how "reproducible" stops being a hope. `tests/check_qualified.py`
-does all of it on the coupled workflow itself: mesh order 2.33, band 0.01%,
-step and coupling tolerance both resolved, residual 4.5e-16, restart agreement
-6.1e-14, six assumptions carried.
+at all. `conservation.ledger` integrates what crossed each body's boundary and
+compares it with what the body is holding - on the energy and on every chemical
+element - and `Result.balances` collects that and every other declared residual,
+because an answer converged to six figures whose accounting is open is
+converged onto the wrong thing. And `check_restart` runs the study whole and
+again in two halves through a restart record, which is how "reproducible" stops
+being a hope. `tests/check_qualified.py` does all of it on the coupled workflow
+itself: mesh order 2.33, band 0.01%, step and coupling tolerance both resolved,
+residual 4.5e-16, restart agreement 6.1e-14, six assumptions carried. And
+`tests/check_qualified_studies.py` does it over all 27 shipped study files -
+which is how two of them were found to have a goal nothing could read.
 
 One of these caught something while being written. The uncertainty executor
 seeded its sampler with 12345, whose first two dozen draws happen to come out

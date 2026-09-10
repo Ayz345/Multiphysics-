@@ -80,7 +80,9 @@
       "values": [],
       "mean": 0.0,
       "sd": 0.0,
-      "source": ""
+      "source": "",
+      "correlated_with": "",
+      "correlation": 0.0
     }
   ],
   "open": [],

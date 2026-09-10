@@ -223,6 +223,7 @@ def _build(plan, runtime_config):
             plan.unavailable.append(problem[12:])
         else:
             plan.problems.append(problem)
+    _check_goals_are_readable(plan, study, coupled)
     plan.notes.extend(spec.motion_problems())
     # What the physics is taking for granted, in front of whoever reads the
     # answer rather than only in the source. Asked of each domain, so a caveat
@@ -232,6 +233,39 @@ def _build(plan, runtime_config):
             plan.notes.extend(domain.assumptions(coupled))
         except Exception:
             continue
+
+
+def _check_goals_are_readable(plan, study, coupled):
+    """Refuse a goal that names a quantity the run will not report as one number.
+
+    `moles` is the case: a body holding three species publishes
+    `moles.Water`, `moles.Ethanol` and `moles.Calcium`, and there is no signal
+    called `moles` for a goal to read. Every study type that reduces a goal to
+    a figure - a map's range, a sensitivity ranking, an uncertainty spread, a
+    lifetime's crossing - then quietly produced nothing for it, and "nothing"
+    is indistinguishable from "the study did not reach the limit".
+
+    Two shipped study files had exactly this and had it for months, because
+    every check on them asked whether *something* moved rather than whether
+    the thing they were about could be read. Refused here instead, naming the
+    species that are there, because the fix is one word and the failure is
+    invisible.
+    """
+    per_species = {q.name for q in g4catalog.QUANTITIES.values()
+                   if q.name in ("moles",)}
+    species = list(getattr(coupled, "species", ()) or ())
+    if not species:
+        return
+    for goal in study.goals:
+        if goal.quantity not in per_species:
+            continue
+        plan.problems.append(
+            f"the goal asks for {goal.quantity!r}, and a body holding several "
+            f"species does not have one of those - it has "
+            + ", ".join(f"{goal.quantity}.{name}" for name in species[:6])
+            + (", ..." if len(species) > 6 else "")
+            + ". Name the one this study is about; a goal nothing can read "
+              "reports no answer rather than a wrong one, which is worse.")
 
 
 def _connect_constant(plan, name, port, value):

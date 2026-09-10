@@ -65,6 +65,17 @@ coarse to resolve the gradient is adding up the wrong numbers correctly; and
 either without its assumptions is a number without the conditions it holds
 under. Reproducibility joins them where it was measured - and `None` where it
 was not, because a claim nobody checked is not a weak claim, it is not a claim.
+The residuals themselves come from `conservation.ledger`, which integrates
+what crossed each body's boundary and compares it with what the body is
+holding - a measurement of the run rather than an identity of one piece.
+
+**And uncertain inputs are not automatically independent.** Two properties out
+of one fit move together, and drawing them apart understates the spread where
+they reinforce. A `vary` entry states a rank correlation, and it is induced by
+reordering the draws rather than changing them, so every marginal comes out
+exactly as declared. Where the correlations stated cannot all hold at once the
+sampler says so rather than quietly falling back to independence, which would
+answer a question nobody asked.
 
 **Refinement has a price, and it is half the decision.** A band of 0.01% that
 would take four hours to halve is a different answer from one that would take

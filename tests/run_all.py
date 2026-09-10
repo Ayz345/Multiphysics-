@@ -54,6 +54,8 @@ CHECKS = [
      "what happens after two surfaces meet, and what it changes", None),
     ("qualify",
      "whether an answer is the physics or the mesh, and what it is worth", None),
+    ("conservation",
+     "whether every accepted step accounted for what it was given", None),
     ("review_stage6",
      "what a review of stages 1 to 6 found still open, pinned shut", None),
     ("review_findings", "the defects a review found, each pinned so it stays fixed", None),

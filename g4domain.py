@@ -599,6 +599,24 @@ class ChemistryLocal(Domain):
         return {"flows": flows, "heat": heat, "ratio": ratio,
                 "temp_base": temp_base, "width": width, "mean": mean}
 
+    def released_power(self, model, y, region):
+        """Watts this domain is putting into that body right now.
+
+        Asked by `conservation.ledger`, which has to account for every source
+        a body has and cannot see this one: reaction heat goes in cell by cell
+        through `add_cell_heat`, straight into the temperature derivative,
+        rather than arriving on the `heat_source` port the heat method reads.
+        A ledger that summed only what crossed the boundary would report a
+        reacting body as having produced energy from nowhere - which is the
+        alarm going off about the model working correctly.
+
+        Recomputed from the same `_work` the derivative uses rather than
+        remembered from it, because the ledger is evaluated at the same state
+        and a remembered number is a second copy of one fact.
+        """
+        found = self._work(model, y, region)
+        return math.fsum(found["heat"]) if found else 0.0
+
     def derivatives(self, model, t, y, dy, u):
         stoich = model.stoichiometry()
         if not stoich:
@@ -723,6 +741,36 @@ class SpeciesInterface(Domain):
                 dy[base_b + k] += flow
 
 
+def integrate_capacity(capacity_at, reference, temperature, intervals=40):
+    """The heat it took to bring one cell from `reference` to `temperature`.
+
+    `int C(T) dT`, by Simpson. Where the capacity does not depend on
+    temperature this is exact; where it does, the quadrature is what makes
+    stored energy computable from the *state* rather than from the derivative -
+    and computing it from the state is the whole point. A ledger built on
+    `sum(C dT/dt)` would be an identity, since that is exactly what the heat
+    block divides by to get its derivative in the first place, and it would
+    report zero however badly the run integrated.
+
+    `intervals` is intervals and not points, and it is forced even, because
+    Simpson's rule is derived on pairs of them. Written with an odd count this
+    was wrong by `1/(n+1)` on a capacity it should have integrated exactly -
+    0.8% at forty - and it was the conservation ledger that caught it, which is
+    the argument for the ledger in one line.
+    """
+    span = float(temperature) - float(reference)
+    if span == 0.0:
+        return 0.0
+    count = max(2, int(intervals))
+    if count % 2:
+        count += 1
+    step = span / count
+    total = capacity_at(reference) + capacity_at(temperature)
+    for i in range(1, count):
+        total += (4.0 if i % 2 else 2.0) * capacity_at(reference + i * step)
+    return total * step / 3.0
+
+
 class HeatLumped(Domain):
     """One temperature per body, with conduction across the contacts."""
 
@@ -740,6 +788,43 @@ class HeatLumped(Domain):
         for region in self.regions(model):
             model.claim(self, "temperature", region.name, ["T"],
                         [region.temperature])
+
+    def net_power(self, model, y, u, region):
+        """Everything crossing into this body right now, in watts.
+
+        The same terms `derivatives` uses, read off the same inputs - one
+        implementation, because two statements of what is heating a body drift
+        apart the first time either is touched, and the whole use of this is
+        to be compared against what the body stored.
+        """
+        power = model.input(u, "heat_source", region.name)
+        power += model.dose_heating(u, region)
+        if not model.conduction:
+            return power
+        for name_a, name_b, area, distance in model.interfaces:
+            if region.name not in (name_a, name_b) or distance <= 0:
+                continue
+            a, b = model.region(name_a), model.region(name_b)
+            slot_a = model.find("temperature", name_a)
+            slot_b = model.find("temperature", name_b)
+            if slot_a is None or slot_b is None:
+                continue
+            ka = a.conductivity(model.at_temperature(y, name_a))
+            kb = b.conductivity(model.at_temperature(y, name_b))
+            if ka <= 0 or kb <= 0:
+                continue
+            conductance = area / (0.5 * distance / ka + 0.5 * distance / kb)
+            flow = conductance * (y[slot_a] - y[slot_b])
+            power += -flow if region.name == name_a else flow
+        return power
+
+    def stored_energy(self, model, y, region):
+        """How much heat this body holds above the temperature it started at."""
+        slot = model.find("temperature", region.name)
+        if slot is None:
+            return None
+        return integrate_capacity(region.heat_capacity, region.temperature,
+                                  y[slot])
 
     def derivatives(self, model, t, y, dy, u):
         for region in self.regions(model):
@@ -1370,6 +1455,24 @@ class ChemistryCells(Domain):
             extents.append(row)
         return {"extents": extents, "heat": heat, "cells": cells}
 
+    def released_power(self, model, y, region):
+        """Watts this domain is putting into that body right now.
+
+        Asked by `conservation.ledger`, which has to account for every source
+        a body has and cannot see this one: reaction heat goes in cell by cell
+        through `add_cell_heat`, straight into the temperature derivative,
+        rather than arriving on the `heat_source` port the heat method reads.
+        A ledger that summed only what crossed the boundary would report a
+        reacting body as having produced energy from nowhere - which is the
+        alarm going off about the model working correctly.
+
+        Recomputed from the same `_work` the derivative uses rather than
+        remembered from it, because the ledger is evaluated at the same state
+        and a remembered number is a second copy of one fact.
+        """
+        found = self._work(model, y, region)
+        return math.fsum(found["heat"]) if found else 0.0
+
     def derivatives(self, model, t, y, dy, u):
         stoich = model.stoichiometry()
         if not stoich:
@@ -1479,6 +1582,23 @@ class SpeciesCellTransport(Domain):
     CELL_MOLES = True
 
     BOUNDARIES = ("closed", "concentration", "flux")
+
+    def opens_surfaces(self, model, region):
+        """Whether material crosses this body's outer faces at all.
+
+        Asked by `conservation.ledger`, which counts atoms and would otherwise
+        report a body doing exactly what it was told - passing material through
+        a stated surface - as having lost some. A closed body's element totals
+        are an exact invariant and are worth checking; an open one's are not an
+        invariant at all, and a number that looks like a conservation failure
+        but is not would be worse than no number.
+        """
+        settings = getattr(self, "_settings", {}).get(region.name)
+        if settings is None:
+            return True             # unparsed: assume the worst, claim nothing
+        if float(self.p("velocity", 0.0) or 0.0):
+            return True             # material flows in one face and out the other
+        return any(settings[face][0] != "closed" for face in ("left", "right"))
 
     def check(self, model):
         # Every stated table, parsed here and kept. `check` runs once when the
@@ -2484,6 +2604,49 @@ class HeatStack1D(MaterialBlockDomain):
             # starts reporting a pressure: the two answers are the same event
             # rather than two thresholds that can drift apart.
 
+    def net_power(self, model, y, u, region):
+        """Everything crossing into this body right now, in watts.
+
+        Its own block's terms, asked of the block rather than restated here:
+        the cell heating it was handed, plus what each end face is exchanging
+        with whatever is outside it. The interior conductances cancel pairwise
+        by construction and are not part of a boundary balance.
+        """
+        entry = self._blocks.get(region.name)
+        if entry is None:
+            return 0.0
+        block, base, width = entry
+        if base is None or not width:
+            return 0.0
+        cells = self._slice(y, base, width)
+        values = self._inputs(model, u, region)
+        power = math.fsum(block.heating(values))
+        power += block._boundary_flux("left", cells[0], values["T_left"],
+                                      values.get("h_left", 0.0))
+        power += block._boundary_flux("right", cells[-1], values["T_right"],
+                                      values.get("h_right", 0.0))
+        return power
+
+    def stored_energy(self, model, y, region):
+        """How much heat this body holds above the temperature it started at.
+
+        Cell by cell at each cell's own capacity, because that is what the
+        body is: a pellet's outer shell holds hundreds of times the material
+        of its centre, and a mean temperature times a total capacity is a
+        different number from the sum of the cells.
+        """
+        entry = self._blocks.get(region.name)
+        if entry is None:
+            return None
+        block, base, width = entry
+        if base is None or not width:
+            return None
+        cells = self._slice(y, base, width)
+        return math.fsum(
+            integrate_capacity(lambda T, i=index: block.capacity_of(i, T),
+                               region.temperature, value)
+            for index, value in enumerate(cells))
+
     def convert_output(self, port, quantity, value, region):
         if quantity != "heat_flux":
             return super().convert_output(port, quantity, value, region)
@@ -3328,6 +3491,298 @@ DOMAINS[ConvectionWallFilm.ID] = ConvectionWallFilm
 # drive can only move so fast, and `rate_limit` was stored and never applied.
 # ---------------------------------------------------------------------------
 
+class ConservationLedger(Domain):
+    """
+    What every accepted step did with the energy and the matter it was given.
+
+    A model can be converged to six figures and still be wrong about where the
+    heat went, and nothing in the answer says so. Every other check in this app
+    is local: an interface reports what its two sides disagree by, a stack
+    conserves energy across its own faces, a reaction network balances its own
+    stoichiometry. Each of those is an identity of one piece. None of them says
+    whether the *run* accounted for everything, because that is a statement
+    about the integration - about steps that were rejected and retried, sweeps
+    that were rewound, a restart that had to put the state back - and no single
+    domain can see it.
+
+    So this owns state of its own and integrates the boundary alongside the
+    physics:
+
+        `E_in`   the net power crossing into each body, integrated by the same
+                 solver, over the same accepted steps, with the same rejections
+                 and rewinds as everything else
+
+    and then, at every reported instant, compares that against what the body is
+    actually *holding*, computed from the state:
+
+        energy_balance = (stored(y) - stored(y0) - E_in) / scale
+
+    The important word is `stored(y)`. Computing the left-hand side from the
+    derivative instead would make this an identity - `sum(C dT/dt)` is exactly
+    what the heat block divides by to get that derivative - and it would report
+    zero however badly the run integrated. Read off the state, it is a genuine
+    measurement of the accounting, and it is the one that catches an integrator
+    taking a step it should not have.
+
+    The species half is the same idea on a quantity that cannot be created at
+    all. Reactions move atoms between molecules and never make them: for each
+    chemical element, the total number of atoms in a closed body is invariant
+    whatever the network does. So `species_balance` is the worst element's
+    drift from where it started, relative to how much of it there is - and
+    because the invariant holds exactly rather than approximately, any drift at
+    all is the integrator, the positivity handling, or a stoichiometry that
+    does not balance.
+
+    Not trustworthy where: a body exchanges species across its surfaces without
+    the transport method saying so. A stated-concentration surface passes
+    material this has no term for, and reporting the resulting drift as a
+    conservation failure would be raising an alarm about the model doing what
+    it was told. `species_balance` is published only where the atoms can be
+    counted and nothing is opening a surface; elsewhere it is absent, and
+    `assumptions` says which case a body is in rather than leaving a reader to
+    infer it from a missing signal.
+    """
+
+    ID = "conservation.ledger"
+    CAPABILITY, METHOD = "conservation", "ledger"
+    PROVIDES = ("energy_balance",)
+    REQUIRES = ("temperature", "heat_source", "dose_rate")
+    PUBLISHES = ("energy_balance", "species_balance", "energy_in")
+    # Claimed late, so every other domain has taken its state and this can ask
+    # which of them owns the heat before deciding what it is able to account
+    # for. A ledger that guessed would account for the wrong thing.
+    LATE = True
+
+    def claim_late(self, model):
+        for region in self.regions(model):
+            if self._heat(model, region.name) is None:
+                continue
+            model.claim(self, "energy_in", region.name, ["E_in"], [0.0])
+
+    def check(self, model):
+        for region in self.regions(model):
+            if self._heat(model, region.name) is None:
+                raise SystemError(
+                    f"{self.ID} in {region.name}: a ledger accounts for what "
+                    f"crossed a body's boundary against what it stored, and "
+                    f"{region.name} has no heat method to have stored anything. "
+                    f"Give it one, or leave the ledger off this body.")
+
+    def assumptions(self, model):
+        said = []
+        for region in self.regions(model):
+            if self._elements(model, region.name) is not None:
+                said.append(
+                    f"{region.name} reports a conservation residual for its "
+                    f"energy and for every chemical element in it. Both are "
+                    f"measured against the state rather than against the "
+                    f"derivative, so they say what the run actually did rather "
+                    f"than repeating an identity that would read zero either "
+                    f"way.")
+            else:
+                said.append(
+                    f"{region.name} reports an energy conservation residual "
+                    f"but no residual on its atoms, because "
+                    + self._why_no_atoms(model, region.name))
+        return said
+
+    def _why_no_atoms(self, model, name):
+        """Which of the three reasons applies here, rather than all of them.
+
+        The ledger knows exactly why it declined; offering a reader "either
+        this or that or the other" when the answer is on hand is how a caveat
+        becomes something nobody reads.
+        """
+        if model.find("moles", name) is None:
+            return ("nothing in it evolves - it holds no inventory for a "
+                    "reaction to move around")
+        broken = self.unbalanced_reactions(model)
+        if broken:
+            return ("; ".join(broken) + ". An element balance would be "
+                    "measuring the network as written rather than the run "
+                    "that integrated it")
+        for domain in model.domains:
+            asked = getattr(domain, "opens_surfaces", None)
+            if asked is None:
+                continue
+            for region in domain.regions(model):
+                if region.name == name and asked(model, region):
+                    return (f"one of its surfaces is open - {domain.ID} lets "
+                            f"material cross it, and this ledger has no term "
+                            f"for what leaves")
+        return "its atoms cannot be counted"
+
+    # -- who owns what -------------------------------------------------------
+    def _heat(self, model, name):
+        """The domain solving this body's temperature, if it can be asked."""
+        owner = model._owner.get(("temperature", name))
+        return owner if hasattr(owner, "stored_energy") else None
+
+    def _atoms(self, model):
+        """Atoms per element for each species, or None if any cannot be named."""
+        if not model.species:
+            return None
+        # Imported here rather than at the top: this module is what the
+        # molecule table is built on top of in the other direction, and the
+        # only thing wanted from it is a name lookup for species a mixture did
+        # not already carry.
+        import g4molecule
+        known = dict(getattr(model.spec, "molecules", {}) or {})
+        for region in model.regions:
+            for item in region.mixture.molecules():
+                known.setdefault(getattr(item, "name", ""), item)
+        counts = []
+        for species in model.species:
+            molecule = known.get(species)
+            if molecule is None:
+                # Narrow on purpose. A bare `except` here once turned a
+                # NameError on the import above into "this species has no
+                # elements", which reads as a statement about the chemistry
+                # and was a statement about this file.
+                try:
+                    molecule = g4molecule.lookup(species)
+                except (ValueError, KeyError):
+                    return None      # a species nobody can name the atoms of
+            elements = getattr(molecule, "elements", None)
+            if not elements:
+                return None
+            counts.append({str(element): float(number)
+                           for element, number in dict(elements).items()})
+        return counts
+
+    def unbalanced_reactions(self, model):
+        """Reactions that create or destroy atoms, as complaints in words.
+
+        A conservation residual on the elements is only worth reporting where
+        the invariant holds by construction. Where the *network itself* does
+        not balance - an abstract product standing in for a real one, which is
+        an entirely reasonable thing to write - the residual would be measuring
+        the reaction as typed rather than the run that integrated it, and those
+        are two different findings that must not arrive as one number.
+
+        So this separates them, once, at compile time: a network that does not
+        balance is named here and the species half is declined, while the
+        energy half carries on. It is also a useful thing to be told on its
+        own - `Ethanol -> P` is fine as a stand-in and is not fine as
+        chemistry.
+        """
+        counts = self._atoms(model)
+        if counts is None:
+            return ["the species in this body cannot all be resolved to "
+                    "elements, so their atoms cannot be counted"]
+        complaints = []
+        for index, (_orders, delta) in enumerate(model.stoichiometry()):
+            totals = {}
+            for species, number in delta:
+                for element, per in counts[species].items():
+                    totals[element] = totals.get(element, 0.0) + number * per
+            broken = {e: v for e, v in totals.items() if abs(v) > 1e-9}
+            if not broken:
+                continue
+            written = getattr(model.reactions[index], "text", None) or                 f"reaction {index + 1}"
+            complaints.append(
+                f"{written} does not balance: " + ", ".join(
+                    f"{element} by {value:+g} per event"
+                    for element, value in sorted(broken.items())))
+        return complaints
+
+    def _elements(self, model, name):
+        """Atoms per element for each species, or None if this cannot be checked.
+
+        `None` rather than an empty answer for a body whose surfaces are open:
+        material really does cross them, this has no term for it, and reporting
+        the resulting drift as a conservation failure would be an alarm about
+        the model doing what it was told.
+        """
+        if model.find("moles", name) is None:
+            return None
+        if self.unbalanced_reactions(model):
+            return None
+        for domain in model.domains:
+            asked = getattr(domain, "opens_surfaces", None)
+            if asked is None:
+                continue
+            for region in domain.regions(model):
+                if region.name == name and asked(model, region):
+                    return None
+        return self._atoms(model)
+
+    def _element_totals(self, model, state, name, counts):
+        """Moles of each element in this body, whatever shape its inventory has."""
+        amounts = model.body_moles(state, name)
+        totals = {}
+        for index, per_element in enumerate(counts):
+            amount = float(amounts[index])
+            for element, number in per_element.items():
+                totals[element] = totals.get(element, 0.0) + amount * number
+        return totals
+
+    # -- the accounting ------------------------------------------------------
+    def derivatives(self, model, t, y, dy, u):
+        for region in self.regions(model):
+            slot = model.find("energy_in", region.name)
+            owner = self._heat(model, region.name)
+            if slot is None or owner is None:
+                continue
+            dy[slot] += owner.net_power(model, y, u, region)
+            dy[slot] += self._released(model, y, region)
+
+    def _released(self, model, y, region):
+        """Power put into this body by something other than its boundary.
+
+        Reaction heat goes in cell by cell, straight into the temperature
+        derivative, rather than arriving on the `heat_source` port the heat
+        method reads - so a ledger summing only the boundary would report a
+        reacting body as having made energy from nowhere. Every domain that
+        heats a body this way answers `released_power`; anything that does not
+        is not heating it, and asking costs nothing.
+        """
+        total = 0.0
+        for domain in model.domains:
+            asked = getattr(domain, "released_power", None)
+            if asked is None or domain is self:
+                continue
+            if region.name not in {r.name for r in domain.regions(model)}:
+                continue
+            total += float(asked(model, y, region))
+        return total
+
+    def publish(self, model, t, y, u, out):
+        start = model.initial_state()
+        for region in self.regions(model):
+            name = region.name
+            owner = self._heat(model, name)
+            slot = model.find("energy_in", name)
+            if owner is None or slot is None:
+                continue
+            crossed = float(y[slot])
+            out[port_name("energy_in", name)] = crossed
+            stored = owner.stored_energy(model, y, region)
+            if stored is None:
+                continue
+            was = owner.stored_energy(model, start, region) or 0.0
+            # Relative to whichever is larger of what crossed and what is held,
+            # and never to zero: a body that has neither gained nor stored
+            # anything has a residual of zero over a scale of zero, and
+            # dividing those turns rounding into a percentage.
+            scale = max(abs(crossed), abs(stored - was), 1e-30)
+            out[port_name("energy_balance", name)] = (
+                (stored - was - crossed) / scale)
+
+            counts = self._elements(model, name)
+            if counts is None:
+                continue
+            now = self._element_totals(model, y, name, counts)
+            before = self._element_totals(model, start, name, counts)
+            worst = 0.0
+            for element, amount in now.items():
+                had = before.get(element, 0.0)
+                if abs(had) < 1e-30:
+                    continue
+                worst = max(worst, abs(amount - had) / abs(had))
+            out[port_name("species_balance", name)] = worst
+
+
 class MotionScheduled(Domain):
     """
     Where a body is, from a formula in time.
@@ -3470,7 +3925,8 @@ class MotionRateLimited(Domain):
                 out[port_name("position_demand", region.name)] = target
 
 
-for _cls in (MotionScheduled, MotionFeedback, MotionRateLimited):
+for _cls in (ConservationLedger, MotionScheduled, MotionFeedback,
+             MotionRateLimited):
     DOMAINS[_cls.ID] = _cls
 
 

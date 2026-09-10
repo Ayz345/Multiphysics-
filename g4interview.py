@@ -2745,6 +2745,24 @@ class VaryDialog(tk.Toplevel):
             ttk.Entry(numbers, textvariable=var, width=9,
                       style="Data.TEntry").pack(side="left", padx=(4, 12))
 
+        # Two uncertain inputs that came out of one fit are not independent,
+        # and sampling them apart understates the spread where they reinforce.
+        # Settable here rather than only from a study file, because a default
+        # nobody can change is a default nobody knows they are accepting.
+        self.tied_var = tk.StringVar()
+        self.rho_var = tk.StringVar(value="0")
+        ttk.Label(form, text="Moves with").grid(row=3, column=0, sticky="e",
+                                                pady=3)
+        tied = ttk.Frame(form)
+        tied.grid(row=3, column=1, sticky="w", padx=8, pady=3)
+        ttk.Combobox(tied, textvariable=self.tied_var,
+                     values=[""] + [e.target for e in self.study.vary],
+                     width=32).pack(side="left")
+        ttk.Label(tied, text="rank corr.",
+                  style="Muted.TLabel").pack(side="left", padx=(10, 4))
+        ttk.Entry(tied, textvariable=self.rho_var, width=7,
+                  style="Data.TEntry").pack(side="left")
+
         buttons = ttk.Frame(self)
         buttons.pack(pady=12)
         ttk.Button(buttons, text="Remove selected", style="Small.TButton",
@@ -2771,6 +2789,17 @@ class VaryDialog(tk.Toplevel):
         for entry in self.study.vary:
             self.tree.insert("", "end", text=entry.target,
                              values=(entry.describe(),))
+        # A correlation needs a partner that is already in the list, so the
+        # choices are whatever has been added so far rather than a free text
+        # box where a typo becomes an input nobody is sampling.
+        for child in self.winfo_children():
+            self._retarget(child)
+
+    def _retarget(self, widget):
+        if isinstance(widget, ttk.Combobox) and                 str(widget.cget("textvariable")) == str(self.tied_var):
+            widget.configure(values=[""] + [e.target for e in self.study.vary])
+        for child in widget.winfo_children():
+            self._retarget(child)
 
     def _add(self):
         target = self.target_var.get().strip()
@@ -2791,10 +2820,22 @@ class VaryDialog(tk.Toplevel):
                 "The range needs numbers. Give a low and a high, or a list of "
                 "values separated by commas.", parent=self)
             return
+        tied = self.tied_var.get().strip()
+        try:
+            rho = float(self.rho_var.get() or 0.0)
+        except ValueError:
+            rho = None
+        if tied and (rho is None or not -1.0 <= rho <= 1.0):
+            messagebox.showerror(
+                "What varies",
+                "A rank correlation runs from -1 to 1. Leave 'moves with' "
+                "empty for an input that varies on its own.", parent=self)
+            return
         self.study.vary.append(g4study.Vary(
             target=target, kind=self._kind_map.get(self.kind_var.get(), "range"),
             low=low, high=high, steps=int(steps), mean=(low + high) / 2.0,
-            sd=steps))
+            sd=steps, correlated_with=tied if rho else "",
+            correlation=rho if tied else 0.0))
         self._refresh()
 
     def _remove(self):

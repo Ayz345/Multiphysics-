@@ -47,7 +47,11 @@ def build(cooling=2000.0, starting_substrate=25.0):
                 t_end=36.0 * HOUR, dt=120.0)
     s.schedule["rtol"] = 1e-6
 
-    c.goal(s, "How much biomass, and when?", "moles", ["Broth"])
+    # Named, because a broth holds three species and a goal on bare `moles`
+    # is one nothing can read - every study type that reduces a goal to a
+    # figure produced silence for it. Calcium is what stands in for biomass
+    # here, and it is what the checks below already read.
+    c.goal(s, "How much biomass, and when?", "moles.Calcium", ["Broth"])
     c.goal(s, "How hot does the broth get?", "temperature", ["Broth"],
            against="melt_generic")
 

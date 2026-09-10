@@ -11,7 +11,7 @@
     {
       "id": "g1",
       "ask": "How many quasiparticles does one hit make?",
-      "quantity": "moles",
+      "quantity": "moles.QP",
       "where": [
         "Substrate"
       ]
@@ -19,7 +19,7 @@
     {
       "id": "g2",
       "ask": "How long do they last?",
-      "quantity": "moles",
+      "quantity": "moles.QP",
       "where": [
         "Substrate"
       ]

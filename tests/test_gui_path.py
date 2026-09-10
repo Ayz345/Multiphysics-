@@ -84,11 +84,15 @@ check("every buildable method's settings render and coerce", not broken,
 # `chemistry.local_kinetics` is there for the same reason as `kinetics`: it
 # takes the rate law from the reaction set and the temperatures from whatever
 # heat method is solving the body, and has no third thing to be told.
+# `conservation.ledger` is the same again: it reads whichever heat method owns
+# the body and whatever inventory is there, and reports what it finds. What
+# counts as a residual small enough to accept is the reader's judgement and
+# belongs where the answer is read, not on the domain producing it.
 check("the only methods with no settings are the ones that need none",
       set(bare) <= {"heat.lumped", "chemistry.kinetics",
                     "chemistry.local_kinetics", "radiolysis.g_values",
                     "species_transport.interface", "motion.scheduled",
-                    "motion.feedback"},
+                    "motion.feedback", "conservation.ledger"},
       ", ".join(sorted(bare)))
 
 

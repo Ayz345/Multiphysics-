@@ -66,9 +66,12 @@ def build(deposit_keV=300.0, hit_at=1.0e-3):
         f"model:{body}:{species}": 1e-24
         for body in ("Stage", "Substrate") for species in ("QP", "CP")}
 
-    c.goal(s, "How many quasiparticles does one hit make?", "moles",
+    # `moles.QP` rather than `moles`: the substrate holds quasiparticles
+    # and Cooper pairs, and a goal that does not say which is a goal that
+    # reads back as nothing at all.
+    c.goal(s, "How many quasiparticles does one hit make?", "moles.QP",
            ["Substrate"])
-    c.goal(s, "How long do they last?", "moles", ["Substrate"])
+    c.goal(s, "How long do they last?", "moles.QP", ["Substrate"])
 
     c.use(s, "chemistry", "kinetics", ["Substrate"],
           why="quasiparticle recombination")

@@ -80,7 +80,9 @@
       ],
       "mean": 0.0,
       "sd": 0.0,
-      "source": "the study runs at 20; the ladder brackets it"
+      "source": "the study runs at 20; the ladder brackets it",
+      "correlated_with": "",
+      "correlation": 0.0
     },
     {
       "target": "schedule.dt",
@@ -95,7 +97,9 @@
       ],
       "mean": 0.0,
       "sd": 0.0,
-      "source": "steady well before 4000 s, so this should come back flat"
+      "source": "steady well before 4000 s, so this should come back flat",
+      "correlated_with": "",
+      "correlation": 0.0
     }
   ],
   "open": [],

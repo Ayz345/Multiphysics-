@@ -37,6 +37,7 @@ reading it:
 
 import copy
 import math
+import random
 import unittest
 
 import g4blocks           # noqa: F401  (registers the block types)
@@ -515,6 +516,115 @@ class FourThingsAnAnswerIsWorth(unittest.TestCase):
         blank = g4qualify.Estimate("temperature", 1.0)
         self.assertIsNone(blank.balanced())
         self.assertFalse(blank.qualified())
+
+
+class TwoInputsThatMoveTogether(unittest.TestCase):
+    """Sampling correlated inputs apart is not neutral, and it was the default.
+
+    Two properties out of one fit, a flow and the pressure driving it, a
+    conductivity and a density from the same alloy - drawing them
+    independently understates the spread where they reinforce and overstates
+    it where they oppose, and the answer looks just as confident either way.
+    An entry says a rank correlation now, and Iman-Conover induces it by
+    reordering the draws rather than changing them: every marginal comes out
+    *exactly* as declared and only the pairing moves.
+    """
+
+    def entries(self, correlation=0.8):
+        first = g4study.Vary(target="a", kind="normal", mean=1.0, sd=0.1,
+                             correlated_with="b", correlation=correlation)
+        second = g4study.Vary(target="b", kind="uniform", low=0.0, high=10.0)
+        return [first, second]
+
+    def drawn(self, correlation=0.8, count=200, seed=7):
+        rng = random.Random(seed)
+        entries = self.entries(correlation)
+        draws = g4studytypes.latin_hypercube(entries, count, rng)
+        out, refused = g4studytypes.induce_correlation(draws, entries, rng)
+        return draws, out, refused
+
+    def test_the_stated_correlation_comes_out(self):
+        _before, after, refused = self.drawn(0.8)
+        self.assertIsNone(refused)
+        got = g4studytypes.spearman([d["a"] for d in after],
+                                    [d["b"] for d in after])
+        self.assertAlmostEqual(got, 0.8, delta=0.05)
+
+    def test_including_a_negative_one(self):
+        _before, after, _ = self.drawn(-0.6)
+        got = g4studytypes.spearman([d["a"] for d in after],
+                                    [d["b"] for d in after])
+        self.assertAlmostEqual(got, -0.6, delta=0.05)
+
+    def test_and_every_marginal_is_untouched(self):
+        """The point of reordering rather than resampling: the hypercube's
+        coverage of each range survives exactly."""
+        before, after, _ = self.drawn()
+        for target in ("a", "b"):
+            self.assertEqual(sorted(d[target] for d in before),
+                             sorted(d[target] for d in after))
+
+    def test_stating_nothing_leaves_them_independent(self):
+        rng = random.Random(3)
+        entries = [g4study.Vary(target="a", kind="normal", mean=1.0, sd=0.1),
+                   g4study.Vary(target="b", kind="uniform", low=0.0, high=10.0)]
+        draws = g4studytypes.latin_hypercube(entries, 50, rng)
+        out, refused = g4studytypes.induce_correlation(draws, entries, rng)
+        self.assertIsNone(refused)
+        self.assertIs(out, draws)
+
+    def test_a_partner_that_is_not_sampled_is_refused(self):
+        entry = g4study.Vary(target="a", kind="normal", mean=1.0, sd=0.1,
+                             correlated_with="nowhere", correlation=0.5)
+        with self.assertRaises(ValueError):
+            g4studytypes.correlation_matrix([entry])
+
+    def test_and_so_is_a_pair_given_two_different_numbers(self):
+        first = g4study.Vary(target="a", kind="normal", mean=1.0, sd=0.1,
+                             correlated_with="b", correlation=0.5)
+        second = g4study.Vary(target="b", kind="normal", mean=1.0, sd=0.1,
+                              correlated_with="a", correlation=0.9)
+        with self.assertRaises(ValueError):
+            g4studytypes.correlation_matrix([first, second])
+
+    def test_correlations_that_cannot_all_hold_are_named_not_ignored(self):
+        """Three inputs each 0.95 tied to the next is not a set of
+        correlations anything can have, and quietly sampling them apart would
+        answer a question nobody asked."""
+        entries = [
+            g4study.Vary(target="a", kind="normal", mean=1.0, sd=0.1,
+                         correlated_with="b", correlation=0.95),
+            g4study.Vary(target="b", kind="normal", mean=1.0, sd=0.1,
+                         correlated_with="c", correlation=0.95),
+            g4study.Vary(target="c", kind="normal", mean=1.0, sd=0.1,
+                         correlated_with="a", correlation=-0.95)]
+        rng = random.Random(1)
+        draws = g4studytypes.latin_hypercube(entries, 40, rng)
+        _out, refused = g4studytypes.induce_correlation(draws, entries, rng)
+        self.assertIsNotNone(refused)
+        self.assertIn("positive definite", refused)
+
+    def test_it_changes_the_parametric_spread_it_reports(self):
+        """The whole reason to model them: correlated inputs give a different
+        answer from independent ones, and it is not a small one."""
+        spreads = {}
+        for correlation in (0.0, 0.9):
+            study, spec = cooled_wall(levels=(5, 10, 20), steps=())
+            study.samples = 12
+            study.schedule["workers"] = 1
+            study.vary.append(g4study.Vary(
+                target="domains.convection.params.h", kind="normal",
+                mean=3000.0, sd=300.0,
+                correlated_with="domains.convection.params.mass_flow",
+                correlation=correlation))
+            study.vary.append(g4study.Vary(
+                target="domains.convection.params.mass_flow", kind="normal",
+                mean=0.02, sd=0.004))
+            out = g4studytypes.run_study(study, spec)
+            spreads[correlation] = out.estimates[0].parametric
+        self.assertIsNotNone(spreads[0.0])
+        self.assertIsNotNone(spreads[0.9])
+        self.assertNotAlmostEqual(spreads[0.0], spreads[0.9], places=6)
 
 
 class StoppingHalfwayChangesNothing(unittest.TestCase):

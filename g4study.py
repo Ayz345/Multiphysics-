@@ -377,7 +377,8 @@ class Vary:
              ("free", "Let a fit move it")]
 
     def __init__(self, target="", kind="range", low=0.0, high=1.0, steps=5,
-                 values=None, mean=0.0, sd=0.0, source=""):
+                 values=None, mean=0.0, sd=0.0, source="", correlated_with="",
+                 correlation=0.0):
         self.target = target                # dotted path into the study
         self.kind = kind
         self.low = low
@@ -387,16 +388,29 @@ class Vary:
         self.mean = mean
         self.sd = sd
         self.source = source                # where the range came from
+        # Two uncertain inputs that move together are not two independent
+        # ones, and sampling them as if they were understates the spread when
+        # they reinforce and overstates it when they oppose. `correlation` is
+        # a rank correlation with `correlated_with`, in -1 to 1, and nothing
+        # here is assumed: an entry that says nothing is independent, which is
+        # a modelling choice and is now one somebody made rather than one the
+        # sampler made for them.
+        self.correlated_with = correlated_with
+        self.correlation = float(correlation)
 
     def describe(self):
         if self.kind == "range":
             return f"{self.target}: {self.low:g} to {self.high:g}, {self.steps} steps"
         if self.kind == "list":
             return f"{self.target}: {', '.join(str(v) for v in self.values)}"
+        tied = (f", rank correlation {self.correlation:+g} with "
+                f"{self.correlated_with}"
+                if self.correlated_with and self.correlation else "")
         if self.kind == "normal":
-            return f"{self.target}: normal, mean {self.mean:g}, sd {self.sd:g}"
+            return (f"{self.target}: normal, mean {self.mean:g}, "
+                    f"sd {self.sd:g}{tied}")
         if self.kind == "uniform":
-            return f"{self.target}: uniform {self.low:g} to {self.high:g}"
+            return f"{self.target}: uniform {self.low:g} to {self.high:g}{tied}"
         return f"{self.target}: free parameter"
 
     def run_count(self):
@@ -410,13 +424,16 @@ class Vary:
         return {"target": self.target, "kind": self.kind, "low": self.low,
                 "high": self.high, "steps": self.steps,
                 "values": list(self.values), "mean": self.mean, "sd": self.sd,
-                "source": self.source}
+                "source": self.source,
+                "correlated_with": self.correlated_with,
+                "correlation": self.correlation}
 
     @classmethod
     def from_dict(cls, data):
         return cls(**{k: data.get(k, getattr(cls(), k)) for k in
                       ("target", "kind", "low", "high", "steps", "values",
-                       "mean", "sd", "source")})
+                       "mean", "sd", "source", "correlated_with",
+                       "correlation")})
 
 
 def _short(provider_id):

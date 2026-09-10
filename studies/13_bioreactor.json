@@ -11,7 +11,7 @@
     {
       "id": "g1",
       "ask": "How much biomass, and when?",
-      "quantity": "moles",
+      "quantity": "moles.Calcium",
       "where": [
         "Broth"
       ]

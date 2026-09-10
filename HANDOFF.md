@@ -606,12 +606,33 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    having said nothing, which is a worse record than a version and a much
    better one than a guess.
 
+43. **A local identity is not a conservation check.** Every balance in this
+   app before the ledger was one piece agreeing with itself: an interface's two
+   sides, a stack across its own faces, a network's own stoichiometry. None of
+   them can see the *integration* - the steps that were rejected, the sweeps
+   rewound, the restart that put the state back - because that is a property of
+   the run and not of any domain. `conservation.ledger` integrates the boundary
+   alongside the physics and compares it against what the body *holds*,
+   computed from the state. From the derivative it would be an identity again
+   and would read zero however badly the run went; from the state it is a
+   measurement, and it grows by three orders of magnitude when the integrator
+   is loosened by eight while the answer does not move.
+
+44. **Two uncertain inputs are not independent unless somebody said so.**
+   Drawing correlated inputs apart understates the spread where they reinforce
+   and overstates it where they oppose, and the answer looks equally confident
+   either way. A `vary` entry states a rank correlation and Iman-Conover
+   induces it by *reordering* the draws, so every marginal is exactly the one
+   declared. Correlations that cannot all hold at once are named rather than
+   silently dropped back to independence, which would answer a question nobody
+   asked.
+
 ---
 
 ## Where it stands
 
 ```
-catalog        49 capabilities, 80 methods, 125 quantities, 7 engines,
+catalog        50 capabilities, 81 methods, 128 quantities, 7 engines,
                9 external loads, 16 criteria
 native bridges 5 of 6 engines            <- thermo is pycalphad now; only
                                             Geant4 still goes through g4field
@@ -619,7 +640,7 @@ buildable      70 of 80 methods          <- the honest number
 study types    15 of 15 execute
 domains        64 registered (54 native, 10 wrapping existing blocks)
 materials      68 molecules, 44 ready-made materials, isotope-aware
-tests          37 groups in tests/, 22 systems and 153 checks in scenarios/
+tests          38 groups in tests/, 22 systems and 153 checks in scenarios/
 real solvers   all six verified against real runs on this machine
 runtimes       native, docker, wsl
 studies        27 openable study files, each carrying its own model
@@ -947,18 +968,66 @@ had detected was the five-cell answer sitting 8.9 K out while ten to twenty
 moves 1.0 K. The ladder starts at ten because of that measurement, not because
 ten looked nicer.
 
-**What stage 7 did not close.** Only `interface_balance` is declared a
-conservation residual, so the *system-wide* conservation contract - stage 2's
-barrier, that every accepted step can explain its energy, mass and species
-balances - is partly met rather than met: the species and energy accounting is
-checked in tests rather than published by the model. The ladders have been run
-over one coupled workflow and two closed forms, not over all 27 study files. A
-parametric spread describes sampled outputs and is not a confidence interval;
-correlations between inputs are not modelled. And two meshing limits are
-recorded rather than hidden: only box, tube and sphere are meshed, and only
-linear tetrahedra are written (second-order ones were tried and CalculiX
-rejected them as inverted, because gmsh's ten-node ordering is not
-CalculiX's).
+*Conservation, as a contract rather than a set of local identities.*
+`conservation.ledger` owns one state per body - the net power crossing its
+boundary, integrated by the same solver over the same accepted steps, with the
+same rejections and rewinds - and compares it against what the body is
+*holding*, computed from the state. That last word is the design: computing it
+from the derivative instead makes the whole thing an identity, because
+`sum(C dT/dt)` is exactly what the heat block divides by to get that
+derivative, and it would report zero however badly the run integrated. Loosen
+the integrator by eight decades and the residual grows by three while the
+answer does not move at all, which is the sentence it exists to be able to say.
+
+Atoms get the same treatment on a quantity that cannot be created: for each
+element the total in a closed body is invariant whatever the network does, so
+any drift is the integrator, the positivity handling, or a stoichiometry that
+does not balance. The third is separated from the other two at compile time -
+`Ethanol -> P` is named as destroying 2 C, 6 H and 1 O per event, and the
+species half is declined rather than reporting a network as a lost run. Three
+reasons can decline it and the ledger says which one applies, because a reader
+offered all three reads none of them.
+
+It found two defects in its own machinery on the first run. The Simpson
+quadrature behind `stored` was written with an odd number of *intervals* -
+Simpson is derived on pairs - and was 0.8% wrong on a capacity it should have
+integrated exactly, which is small enough to read as physics. And a bare
+`except` around a species lookup was turning a `NameError` from a missing
+import into "this species has no elements", a statement about the chemistry
+that was a statement about the source file.
+
+*Correlated inputs.* Two properties out of one fit move together, and drawing
+them apart understates the spread where they reinforce. A `vary` entry states a
+rank correlation now - from the app as well as from a file - and Iman-Conover
+induces it by reordering the draws rather than changing them, so every marginal
+comes out exactly as declared and only the pairing moves. Correlations that
+cannot all hold at once are named as such rather than quietly falling back to
+independence.
+
+*And the sweep over the shipped set.* `tests/check_qualified_studies.py` opens
+all 27 study files, cuts each clock to a dozen macro steps, finds whatever
+discretisation settings each one has, and refines them. Where a ladder comes
+back with an order no scheme could achieve - the coarsest rung outside the
+range an extrapolation assumes - it closes the ladder up and asks again, which
+is what a person would do with the same finding.
+
+That sweep immediately found something every other check had missed: two
+shipped study files had a goal on bare `moles`, and a body holding three
+species publishes `moles.Water`, `moles.Ethanol` and `moles.Calcium` and
+nothing called `moles`. Every study type that reduces a goal to a figure had
+been producing silence for them, and silence is indistinguishable from "the
+limit was never reached". `test_study_files.py` passed them for months because
+it asked whether *something* moved. The compiler refuses such a goal now,
+naming the species that are there.
+
+**What stage 7 did not close.** Two meshing limits are recorded rather than
+hidden: only box, tube and sphere are meshed, and only linear tetrahedra are
+written (second-order ones were tried and CalculiX rejected them as inverted,
+because gmsh's ten-node ordering is not CalculiX's). The sweep is numerical
+qualification and not physics validation - nothing in it compares a study
+against an experiment, and a converged wrong model is still wrong. And a
+parametric spread describes the sampled outputs; it is not a confidence
+interval, and a single hypercube does not establish its own sampling error.
 
 ---
 

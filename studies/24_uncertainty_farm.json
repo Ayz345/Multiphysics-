@@ -80,7 +80,9 @@
       "values": [],
       "mean": 0.0,
       "sd": 0.0,
-      "source": ""
+      "source": "",
+      "correlated_with": "",
+      "correlation": 0.0
     },
     {
       "target": "domains.fatigue.params.gust_factor",
@@ -91,7 +93,9 @@
       "values": [],
       "mean": 3.0,
       "sd": 0.4,
-      "source": ""
+      "source": "",
+      "correlated_with": "",
+      "correlation": 0.0
     }
   ],
   "open": [],

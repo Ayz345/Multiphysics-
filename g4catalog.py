@@ -273,6 +273,19 @@ _q("interface_balance", "", "region", "derived",
    "What the two sides of that interface disagree by, relative to what "
    "crosses it - zero by construction, and reported so that stays checkable",
    balance=True)
+_q("energy_balance", "", "region", "derived",
+   "What this body holds against what crossed into it, relative to the larger "
+   "of the two - measured off the state rather than the derivative, so it is "
+   "what the run did and not an identity",
+   balance=True)
+_q("species_balance", "", "region", "derived",
+   "The worst chemical element's drift from the number of atoms this body "
+   "started with, relative to how many that was - exactly zero in a closed "
+   "body, whatever the reactions do",
+   balance=True)
+_q("energy_in", "J", "region", "derived",
+   "Net heat that has crossed into this body since the run began, integrated "
+   "alongside the physics")
 _q("gap_width", "m", "region", "derived",
    "How wide the gap against this body currently is")
 _q("gap_conductance", "W/m2/K", "region", "derived",
@@ -1579,6 +1592,27 @@ CAPABILITIES = [
         ]),
 
     # -- wakes ---------------------------------------------------------------
+
+    Capability(
+        "conservation", "Whether the accounting closed", "reliability",
+        "Did every accepted step account for the energy and matter it moved?",
+        provides=["energy_balance", "species_balance", "energy_in"],
+        requires=["temperature"],
+        applies_when="always",
+        off_means="the answer is reported without anything checking that the "
+                  "run conserved what it was given",
+        keywords=["conservation", "balance", "energy balance", "closure",
+                  "residual", "accounting", "verification"],
+        methods=[
+            Method("ledger", "Integrate the boundary, compare it with what is "
+                             "stored",
+                   "working", "free", backend="conservation.ledger",
+                   limits="Costs one state variable per body. The energy "
+                          "residual needs a heat method to have stored "
+                          "something; the element residual needs the species "
+                          "to be nameable and every surface closed, and is "
+                          "absent rather than wrong where they are not."),
+        ]),
 
     Capability(
         "wake_field", "Wakes between machines", "fluids",
