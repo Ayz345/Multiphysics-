@@ -3,7 +3,7 @@
 Orientation for picking this up cold. `README.md` documents the app for whoever
 uses it; this is for whoever works on it.
 
-**Verify changes with `python tests/run_all.py`** — 34 regression groups,
+**Verify changes with `python tests/run_all.py`** — 40 regression groups,
 including analytical unit tests, coupling contracts and GUI/save-load checks.
 See [Scientific validation](SCIENTIFIC_VALIDATION.md) for accuracy controls,
 real Geant4 verification and limits that these checks do not establish.
@@ -12,18 +12,141 @@ For native Cantera/OpenMC/CalculiX/OpenFOAM work, read
 verification for the new bridges on this machine; do not report synthetic
 parser/normalization tests as real OpenMC or CFD validation.
 
-**And `python scenarios/run_all.py`** — 21 scenarios and 147 checks,
+**And `python scenarios/run_all.py`** — 22 scenarios and 153 checks,
 end to end. Slower, broader, and the place a defect in
 new physics shows up first: nearly every fix listed under *Traps* below was
 found by a scenario refusing to produce a sensible number.
 
 ---
 
+## Where this was left - resume here
+
+*Written 11 September 2026, at the end of the session that took the roadmap
+from stage 6 through stage 8.*
+
+**State.** Roadmap stages 1 to 8 are done and committed; the tree is clean.
+`MULTIPHYSICS_ROADMAP.md` ended at stage 7, so stage 8 was defined from that
+roadmap's own pairing table - the two rows it marked *Next* - and written into
+it. The session's commits, oldest first:
+
+| Commit | What it did |
+|---|---|
+| `3282188` | Stale "rate ratio is never below one" prose corrected; a fixed catalog defect removed from *What is not done* |
+| `b7d9493` | Stage 7 begins: `g4qualify`, the `converge` study type, provenance on every native bridge, a stale CMake cache guard |
+| `8615255` | Stage 7's uncertainty, performance, conservation and reproducibility terms |
+| `691f321` | `conservation.ledger`, correlated inputs (Iman-Conover), the 27-file sweep |
+| `1bafe7a` | The sweep checks all four stage-7 clauses per file, not only convergence |
+| `160c967` | Benchmark evidence by manufactured solutions; the field-kind unit contract |
+| `4d88b3b` | Stage 8: spatial Joule heating, and a depletion told its power by the study |
+
+**What is next, in the order I would take it.**
+
+1. *Per-cell temperatures through a burn* - the one stage-8 sub-item not run.
+   `openmc_model` already writes a temperature per transport cell when the
+   connection names `cells` and a temperature field arrives; the depletion
+   uses the same builder. The work is a segmented pin (`segmented_model.xml`
+   exists) burned with `power_from`, its fuel solved by `heat.stack_1d`, and a
+   check that the per-cell temperatures changed the burn the right way.
+2. *Stage 9, from the roadmap's* Later *pairings*: flow with deforming solids
+   (surface traction to displacement, with mesh motion) and phase change with
+   heat and flow (latent heat, phase-dependent properties, a moving boundary).
+3. *The roadmap's numbered gaps still open*: #7 - the CalculiX and OpenFOAM
+   adapters return scalars only, with no fields and no spatial boundary input;
+   #5 - `Field` is a 1D normalised line of scalars, with no tensor type,
+   absolute coordinates or connectivity; #8 - an OpenMC profile's uncertainty
+   sums bin variances without their covariance; #9 - branched hydraulic
+   networks and rainflow fatigue counting; and charge and momentum have no
+   conservation ledger.
+4. *Scaling.* The dense Jacobian and ROS2 solve (`System._jacobian`,
+   `System._integrate_ros2`) are stage 2's barrier still standing. The
+   `converge` study measured run time growing as h^-1.68 on the coupled body -
+   873 s at forty cells - and cell inventories multiply state size.
+5. *Spatial neutronics* (`few_group`) - still the largest genuine gap in
+   *What is not done*.
+6. *Validation against experiment* - the half of stage 7's benchmark clause
+   that code cannot close. Manufactured solutions verify the solver; whether
+   the equations describe a real pellet needs reference data the user has to
+   supply or choose. Do not write reference values from memory.
+
+**How to verify, all of it.** The first two are the ordinary gate; the rest
+are slower and are run when their area is touched.
+
+```
+python tests/run_all.py                           40 groups, ~25 min
+python scenarios/run_all.py                       22 scenarios, 153 checks, ~7 min
+python tests/check_qualified.py                   closed forms + the coupled workflow, ~15 min
+python tests/check_qualified_studies.py           all 27 study files, four clauses each, ~5 min
+python tests/check_manufactured.py                manufactured solutions, three geometries, ~10 min
+python tests/check_meshed_heat.py                 needs gmsh
+python tests/check_geant4_transport.py tests/transport_validation
+.venv-engines/Scripts/python.exe tests/check_openmc_transport.py      (and _criticality,
+                                                  _depletion, _profile, _carry)
+.venv-engines/Scripts/python.exe tests/check_coupled_transport.py
+.venv-engines/Scripts/python.exe tests/check_coupled_burn.py          nine transport solves
+.venv-engines/Scripts/python.exe tests/check_cantera_integration.py   (and _calphad_,
+                                                  _calculix_integration)
+.venv-engines/Scripts/python.exe tests/check_openfoam_couette.py
+```
+
+A single test file run on its own needs both the repository and `tests/` on
+the path - `run_all.py` sets that up, a direct run needs
+`PYTHONPATH="C:\dev\Geant4app;C:\dev\Geant4app\tests"`, or the test module
+imports fail on `test_thermomechanics` or `g4blocks`.
+
+**The machine, as it was left.**
+
+- WSL `Ubuntu-24.04`: OpenMC 0.16.0 in `/opt/conda/envs/omc`; nuclear data
+  at `/opt/nucdata/hdf5/cross_sections.xml`, which has neutron data for **five
+  nuclides only** - which is why a burned inventory must be filtered through
+  `g4native.transportable` before any transport sees it; the chain at
+  `/opt/nucdata/chain/chain_endfb80_pwr.xml`; OpenFOAM v2506 at
+  `/usr/lib/openfoam`. Reach it from PowerShell, not Git Bash, which rewrites
+  `/opt/...` into a Windows path.
+- `.venv-engines/` on Windows: the OpenMC Python API 0.16.0, Cantera 3.2.0
+  and pycalphad 0.11.2 - the interpreter every native check runs under.
+- The base Python 3.13 had **gmsh 4.15.2** installed with pip in this session;
+  without it 23 volume-mesh tests skip silently rather than fail. Undo with
+  `python -m pip uninstall gmsh`.
+- CalculiX 2.23 is `tools/solvers/calculix/ccx_static.exe`; Geant4 11.4 is in
+  `C:\Program Files\Geant4-11.4`, built with CMake and MinGW g++ from PATH.
+- A desktop and Start-menu shortcut, "Geant4 Project Builder", runs
+  `pythonw.exe Geant4Builder.pyw` from this folder; `create_shortcut.ps1`
+  makes it and deleting the two `.lnk` files undoes it.
+- Codex may be running beside you. Check for `codex.exe` before any bulk file
+  operation.
+
+**Things this session learned that the code does not say on its own.**
+
+- OpenMC 0.16 reads a single-file `model.xml` *in preference to* the separate
+  XML files its depletion operator writes for itself. Anything the app writes
+  as `model.xml` has to be a valid transport input already.
+- A distribution of an *amount* (watts, moles) is `total` and sums; of a
+  *value* (temperature, W/m3) is `local` and averages. The catalog's
+  `extensive` flag enforces it now; shaping `heat_source` as local once took a
+  body to 10578 K instead of 460.
+- For a uniform source the finite-volume stack puts each cell *exactly* on
+  the continuum solution, so a constant-source case cannot measure an order.
+  Use a varying one - a manufactured solution, or a real profile.
+- An engine's held response is first order in the macro step, whatever the
+  integrator underneath does; measured in `check_manufactured.py`.
+- `temperature_max` converges at first order even on a second-order scheme,
+  because it reads a cell centre half a cell from the face.
+- Compare a solver against its *own* counts, not against arithmetic. A
+  starting count 0.051% off the solver's turned a clean burn into a 9% spread.
+- Moving this repository out of OneDrive left CMake caches holding the old
+  absolute path; `g4field` now discards a cache configured somewhere else.
+- When editing files that contain backslashes or `\n` escapes from a shell,
+  a heredoc feeding Python is fragile - the escapes are consumed twice. Write
+  the edit as a script file and replace by index rather than by an exact
+  string that contains escapes.
+
+---
+
 ## What it is
 
 A desktop app (Tkinter, no third-party packages) for describing a physical
-system and evolving it. A general multi-domain simulator - 49 capabilities over
-80 methods, 15 study types - in which particle transport is one domain and
+system and evolving it. A general multi-domain simulator - 50 capabilities over
+82 methods, 15 study types - in which particle transport is one domain and
 Geant4 one engine. Three workspaces:
 
 - **System model** — the app. Fill a geometry with molecules and evolve
@@ -38,8 +161,8 @@ space, including the non-physics half - control, reliability, economics,
 compliance - and "what kind of question is this" is its own axis, most of whose
 answers are not a forward run.
 
-~39 000 lines across 38 modules, plus 3 600 lines of worked scenarios and
-1 650 of checks. The System workspace is a guided sequence, not a set of pages;
+~53 000 lines across 44 modules, plus 4 100 lines of worked scenarios and
+18 500 of tests and checks. The System workspace is a guided sequence, not a set of pages;
 the other two are page-and-rail.
 
 Two folders are the app's own worked examples rather than its machinery.
@@ -653,20 +776,25 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
 ## Where it stands
 
 ```
-catalog        50 capabilities, 81 methods, 128 quantities, 7 engines,
+catalog        50 capabilities, 82 methods, 130 quantities, 7 engines,
                9 external loads, 16 criteria
 native bridges 5 of 6 engines            <- thermo is pycalphad now; only
                                             Geant4 still goes through g4field
-buildable      70 of 80 methods          <- the honest number
-study types    15 of 15 execute
-domains        64 registered (54 native, 10 wrapping existing blocks)
+buildable      72 of 82 methods          <- the honest number
+study types    15 of 15 execute          <- converge is the fifteenth
+domains        66 registered
+conservation   3 declared residuals: interface, energy, element
 materials      68 molecules, 44 ready-made materials, isotope-aware
-tests          38 groups in tests/, 22 systems and 153 checks in scenarios/
-real solvers   all six verified against real runs on this machine
+tests          40 groups in tests/, 20 check scripts, 22 systems and
+               153 checks in scenarios/
+real solvers   all six verified against real runs on this machine, plus
+               Geant4 11.4 and a manufactured-solution benchmark
 runtimes       native, docker, wsl
 studies        27 openable study files, each carrying its own model
-               (20 forward runs, and seven asking the other kinds of question)
-settings       311 method parameters, all reachable from the interview
+               (20 forward runs, and seven asking the other kinds of question);
+               all 27 resolved, reproducible, with stated assumptions
+settings       367 method parameters, all reachable from the interview
+roadmap        stages 1-8 done; see "Where this was left" for what is next
 ```
 
 Buildable means a domain or a stated source exists. The fourteen that are not
