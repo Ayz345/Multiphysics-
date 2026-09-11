@@ -200,6 +200,34 @@ def version_in(text, *patterns, fallback="version not reported"):
     return fallback
 
 
+_TRANSPORTABLE = {}
+
+
+def transportable(cross_sections):
+    """The nuclides this cross-section library can actually transport.
+
+    A depletion chain knows about a thousand nuclides and a transport library
+    usually knows a few hundred - the one on this machine knows five. After a
+    single burn step the fuel holds every fission product the chain produced,
+    most of which have no neutron data at all. OpenMC's own depletion keeps
+    them in its inventory and leaves them out of the transport
+    (`_update_materials` writes only `nuclides_with_data`); anything that builds
+    a transport material from a burned inventory has to do the same, or the
+    first transport after a burn stops on hydrogen-2.
+
+    Read from the library file and cached by its path, since every call in a
+    run asks about the same library.
+    """
+    import openmc.data
+    path = str(cross_sections)
+    if path not in _TRANSPORTABLE:
+        library = openmc.data.DataLibrary.from_xml(path)
+        _TRANSPORTABLE[path] = {
+            name for entry in library.libraries if entry["type"] == "neutron"
+            for name in entry["materials"]}
+    return _TRANSPORTABLE[path]
+
+
 def region_value(request, quantity, region):
     value = request.get("inputs", {}).get(quantity)
     if isinstance(value, dict):
@@ -647,6 +675,20 @@ class OpenMCAdapter(NativeAdapter):
     REFERENCE_CASE = True
     TRACKS_DENSITY = True   # materials are rebuilt from the live density
 
+    def needs(self):
+        """What it reads, including the power a depletion was told to burn at.
+
+        Added here rather than left for the connection to list as well: a
+        depletion that names `power_from` and forgets to also put it in
+        `needs` would have no port for the power to arrive on, read zero, and
+        burn nothing - a decay-only run presented as a burn.
+        """
+        wanted = list(super().needs())
+        source = (self.options().get("depletion") or {}).get("power_from")
+        if source and source not in wanted:
+            wanted.append(source)
+        return wanted
+
 
 class CalculixAdapter(NativeAdapter):
     ID, LABEL = "calculix", "CalculiX reference mesh"
@@ -881,7 +923,20 @@ def openmc_model(request, options, folder, warm=None):
             # Absolute atom densities, so the density follows the composition
             # rather than being stated separately: transmutation changes how
             # many atoms there are, not only which ones.
+            #
+            # Only the nuclides the library can transport. A burned inventory
+            # holds every fission product the chain made and most of them have
+            # no neutron data; OpenMC's own depletion leaves those out of its
+            # transport for exactly this reason, and a material that carried
+            # them would stop the run on the first one - hydrogen-2, as it
+            # happens. They are a trace by number and are not dropped from the
+            # inventory itself, which the registry still holds whole: the
+            # transport simply does not see what it cannot transport.
+            library = options.get("cross_sections")
+            keep = transportable(library) if library else None
             for name, density in burned.items():
+                if keep is not None and str(name) not in keep:
+                    continue
                 material.add_nuclide(str(name), positive(density))
             material.set_density("sum")
         else:
@@ -985,6 +1040,71 @@ def doppler_coefficient(request, options, folder, base_k, base_sigma):
     return alpha, spread, warm_k, delta
 
 
+def depletion_driving(request, options, carry):
+    """What the depletion burns at, as the one keyword OpenMC is given.
+
+    Either a number the connection states - `power`, `power_density` or
+    `source_rate` - or `power_from`, which names a quantity the *study* is
+    running at and burns at that. The second is the point of it. A stated
+    power is right for a study at constant power and wrong for everything
+    else: a load-follow, a startup, a transient whose power the thermal model
+    or a control rod is deciding. A depletion burning at a connection constant
+    while the heat balance beside it runs at a different power is two answers
+    about how much fuel was fissioned, and the inventory it hands the next
+    transport is the wrong one without anything saying so.
+
+    With `power_from` the burn and the heat are driven by one number, stated
+    once: the watts the heat balance receives for these bodies are the watts
+    the depletion fissions at. Point it at a quantity that is the fission
+    power - `heat_source` on a fuel body, which is where point kinetics and a
+    transport code put theirs.
+
+    The value is the one at the start of the step, held across it, which is
+    first order in the macro step like every engine exchange here - measured
+    in `tests/check_manufactured.py` - and shrinks with it.
+    """
+    setting = options["depletion"]
+    stated = [key for key in ("power", "power_density", "source_rate")
+              if key in setting]
+    source = setting.get("power_from")
+    if source:
+        if stated:
+            raise ValueError(
+                f"the depletion is told its power twice: power_from names "
+                f"{source!r} and the connection also states "
+                f"{', '.join(stated)}. One of them would be ignored, and "
+                f"whichever it was, the inventory would say it burned at the "
+                f"other. State one.")
+        if not carry:
+            raise ValueError(
+                f"power_from ties the burn to what the study is running at, "
+                f"step by step - which needs the depletion to follow the "
+                f"study's clock. Turn carry_state on, or state a constant "
+                f"power for a burn over a schedule of its own.")
+        bodies = [body["name"] for body in request.get("regions", [])
+                  if body["name"] in options.get("regions", {})]
+        if not bodies:
+            raise ValueError("the depletion has no body to take a power from")
+        total = math.fsum(region_value(request, source, name) for name in bodies)
+        if total < 0 or not math.isfinite(total):
+            raise ValueError(
+                f"{source} for {', '.join(bodies)} came to {total!r} W, "
+                f"which is not a power anything can burn at.")
+        # Zero is a reactor that is shut down, and it decays - the same thing
+        # a stated zero means. It is not refused.
+        return {"power": total}
+    driving = {}
+    for key in stated:
+        # Zero is meaningful here - it is what makes a run decay only - so
+        # this is the one place a nonpositive rate is accepted.
+        driving[key if key != "source_rate" else "source_rates"] = \
+            finite(setting[key])
+    if len(driving) != 1:
+        raise ValueError("state exactly one of power, power_density or "
+                         "source_rate for the depletion, or name power_from")
+    return driving
+
+
 def deplete_openmc(request, options, folder):
     """
     Burn the fuel over a stated schedule, and say what is left.
@@ -1030,16 +1150,7 @@ def deplete_openmc(request, options, folder):
         if not steps:
             raise ValueError("depletion needs at least one timestep")
         units = str(setting.get("units", "d"))
-    driving = {}
-    for key in ("power", "power_density", "source_rate"):
-        if key in setting:
-            # Zero is meaningful here - it is what makes a run decay only - so
-            # this is the one place a nonpositive rate is accepted.
-            driving[key if key != "source_rate" else "source_rates"] = \
-                finite(setting[key])
-    if len(driving) != 1:
-        raise ValueError("state exactly one of power, power_density or "
-                         "source_rate for the depletion")
+    driving = depletion_driving(request, options, carry)
 
     import openmc
     import openmc.deplete
@@ -1078,7 +1189,24 @@ def deplete_openmc(request, options, folder):
                 next(finite(body["volume_m3"]) * 1e6 for body in request["regions"]
                      if int(options["regions"][body["name"]]["material_id"])
                      == material.id)))
-    model.export_to_model_xml(folder / "model.xml")
+    # The depletion keeps every nuclide it was handed - the Python material
+    # still holds them all, and `CoupledOperator` seeds its inventory from it,
+    # accepting the chain-only ones as decay nuclides. What must not hold them
+    # is the transport input. OpenMC writes its own filtered files for that,
+    # but it reads a single-file `model.xml` in preference to them, so the
+    # record written here has to be filtered the same way or it shadows the
+    # correct one - which is how a carried burn stopped on its second step,
+    # on hydrogen-2, with the fresh first step having nothing to filter.
+    library = options.get("cross_sections")
+    ignored = []
+    if library:
+        keep = transportable(library)
+        ignored = sorted({name for material in model.materials
+                          if material.depletable
+                          for name in material.get_nuclides()
+                          if name not in keep})
+    model.export_to_model_xml(folder / "model.xml",
+                              nuclides_to_ignore=ignored or None)
 
     if any(rate == 0 for rate in driving.values()):
         # Nothing is driving the system, so no transport is run at all. That is

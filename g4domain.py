@@ -599,7 +599,7 @@ class ChemistryLocal(Domain):
         return {"flows": flows, "heat": heat, "ratio": ratio,
                 "temp_base": temp_base, "width": width, "mean": mean}
 
-    def released_power(self, model, y, region):
+    def released_power(self, model, y, u, region):
         """Watts this domain is putting into that body right now.
 
         Asked by `conservation.ledger`, which has to account for every source
@@ -1455,7 +1455,7 @@ class ChemistryCells(Domain):
             extents.append(row)
         return {"extents": extents, "heat": heat, "cells": cells}
 
-    def released_power(self, model, y, region):
+    def released_power(self, model, y, u, region):
         """Watts this domain is putting into that body right now.
 
         Asked by `conservation.ledger`, which has to account for every source
@@ -3725,9 +3725,9 @@ class ConservationLedger(Domain):
             if slot is None or owner is None:
                 continue
             dy[slot] += owner.net_power(model, y, u, region)
-            dy[slot] += self._released(model, y, region)
+            dy[slot] += self._released(model, y, u, region)
 
-    def _released(self, model, y, region):
+    def _released(self, model, y, u, region):
         """Power put into this body by something other than its boundary.
 
         Reaction heat goes in cell by cell, straight into the temperature
@@ -3744,7 +3744,7 @@ class ConservationLedger(Domain):
                 continue
             if region.name not in {r.name for r in domain.regions(model)}:
                 continue
-            total += float(asked(model, y, region))
+            total += float(asked(model, y, u, region))
         return total
 
     def publish(self, model, t, y, u, out):

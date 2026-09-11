@@ -285,6 +285,13 @@ _q("interface_balance", "", "region", "derived",
    "What the two sides of that interface disagree by, relative to what "
    "crosses it - zero by construction, and reported so that stays checkable",
    balance=True)
+_q("joule_heat", "W", "region", "derived",
+   "Electrical power dissipated in a body, summed over its cells",
+   extensive=True)
+_q("current_crowding", "", "region", "derived",
+   "The largest current density in a body over its mean - 1 is an even share, "
+   "and a hot metal core carrying less than its share shows as the cold cells "
+   "going above it")
 _q("energy_balance", "", "region", "derived",
    "What this body holds against what crossed into it, relative to the larger "
    "of the two - measured off the state rather than the derivative, so it is "
@@ -1325,6 +1332,13 @@ CAPABILITIES = [
             Method("resistive", "I squared R into the body",
                    "working", "free", backend="rc_circuit",
                    limits="Resistivity is taken as uniform in each body."),
+            Method("spatial_1d", "The current on the body's own cells, and "
+                                 "the heat it leaves where it went",
+                   "working", "free", backend="joule_heating.spatial_1d",
+                   limits="Needs heat.stack_1d. DC only - no skin effect - "
+                          "and a current running either along the stack or "
+                          "across it; a constriction that bends the current in "
+                          "two dimensions is not representable."),
         ]),
 
     Capability(
@@ -2107,6 +2121,29 @@ METHOD_PARAMS = {
         _P("reference_temperature", "Reference temperature", 293.15, "K"),
         _P("length", "Current path length", 0.0, "m", minimum=0.0),
         _P("section_area", "Section area", 0.0, "m2", minimum=0.0),
+    ],
+    "joule_heating.spatial_1d": [
+        _P("direction", "Current runs", "along", kind="choice",
+           choices=["along", "through"],
+           help="Along the conductor while heat leaves through it - a busbar, "
+                "a wire - puts the cells in parallel, and the current avoids "
+                "the hot core. Through the body puts them in series, and the "
+                "heat concentrates where it is hot."),
+        _P("drive", "Driven by", "current", kind="choice",
+           choices=["current", "voltage"],
+           help="A stated current makes a metal dissipate more as it warms, "
+                "and past a critical current there is no steady state. A "
+                "stated voltage makes it dissipate less, and it settles."),
+        _P("voltage", "Voltage", 0.0, "V", minimum=0.0,
+           help="Across the conductor, when it is voltage-driven."),
+        _P("resistivity", "Resistivity", 0.0, "ohm.m", minimum=0.0,
+           help="Zero uses the material's own."),
+        _P("alpha_resistivity", "Temperature coefficient", 0.0, "1/K",
+           help="Positive in a metal. It is what makes the hot cells matter."),
+        _P("reference_temperature", "Reference temperature", 293.15, "K"),
+        _P("conductor_length", "Conductor length", 0.0, "m", minimum=0.0,
+           help="How far the current runs, when it runs along the body. Zero "
+                "takes a cylinder's own length."),
     ],
     "battery_ageing.empirical_fade": [
         _P("capacity_Ah", "Nameplate capacity", 50.0, "A.h", minimum=1e-6),

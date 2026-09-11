@@ -1116,6 +1116,86 @@ is not CalculiX's). And a parametric spread describes the sampled outputs; it
 is not a confidence interval, and a single hypercube does not establish its own
 sampling error.
 
+
+**Stage 8: the pairings the roadmap marked Next.** The roadmap ended at stage
+7, but its own pairing table had already said what came after it: two
+couplings marked *Next*. Stage 8 is those two.
+
+*Electrical conduction with heat - done.* `joule_heating.resistive` gave a body
+one resistance and so one current density, and its own limits named what that
+could not see: a hot spot, which is where nearly every Joule heating failure
+starts. `joule_heating.spatial_1d` solves the current on the heat method's own
+cells, each at its own temperature, in the two orientations that differ
+physically - *along* the conductor, cells in parallel, where the current avoids
+a hot metal core; and *through* it, cells in series, where the heat goes where
+it is already hot - and under the two drives that differ in stability. A stated
+current makes a metal dissipate more as it warms and gives it a critical
+current; a stated voltage makes it dissipate less and it always settles.
+
+The feedback is checked against closed forms because a feedback checked only
+against itself has not been checked. A thin copper strap lands on
+`theta = I^2 R0 / (h A - alpha I^2 R0)` to within its Biot number - 0.016% at
+half the critical current, 0.028% at four-fifths, where the feedback is most of
+the answer - and settles to 0.01% of the voltage-drive quadratic. A constant-
+resistivity busbar is exact to the last bit, because for a uniform source this
+finite-volume scheme puts each cell on the continuum parabola identically. And
+through a resistive ceramic with a real gradient it runs **16.7 K hotter** than
+one resistance at the mean temperature, which is the hot spot, measured.
+
+Running it past the critical current found that the integrator followed the
+runaway faithfully to 4e30 K, which is not an answer about copper. It stops now
+at twenty times the reference resistivity - several thousand kelvin past any
+metal's melting point - with the sentence that is true: thermal runaway, past
+where the linear law describes a metal, and drive it by voltage if you want it
+to settle. And `g4elec` had never imported the app's own `SystemError`, so its
+refusals were Python's builtin of the same name; the compiler caught those too,
+which is why nothing had noticed, but a caller catching the app's exception by
+name would have sailed past a runaway.
+
+*Depletion with transport and heat - done, for inventory and power.* The
+roadmap named the gap in its own words: depletion power "needs an explicit
+connection to the evolving coupled study, rather than remaining connection
+constants." A burn stated its power in the engine's configuration file while
+the heat balance beside it read the study's, and nothing required them to
+agree - so a load-follow burned fuel at a constant nobody was running at.
+`power_from` names the quantity instead; with `carry_state` the burn fissions
+at the study's own power step by step, and the adapter declares the port from
+the name alone so the power cannot go undelivered and read as zero.
+
+`tests/check_coupled_burn.py` burns one pin three ways in real OpenMC: 250 W,
+500 W, and a load schedule of 500, 500 and then shut down. Every step is handed
+exactly the power the study was running at. Every burning step destroys
+**3.7617e10 U-235 atoms per joule to within 0.08%**, whatever the power and
+however late in the burn; that is 1.205 atoms per fission the energy requires,
+a capture-to-fission ratio of 0.21, which is what thermal U-235 does. The
+shut-down day destroys none - U-235 actually *rises* by 3e10 atoms, which is
+plutonium-239 alpha-decaying back into it, chain physics showing through at
+zero power.
+
+It found a defect of the worst kind: a feature that had never worked. A
+carried burn had never survived its second transport. After one step the fuel
+holds every fission product the chain made - about a thousand nuclides - and
+the transport library here has neutron data for five, so the second transport
+stopped on hydrogen-2. OpenMC's own depletion keeps chain-only nuclides in its
+inventory and out of its transport; the app wrote them into `model.xml`, which
+OpenMC reads in preference to its own filtered files. Nothing had caught it
+because the burnup check ran all its steps inside one invocation and the
+carried check only decayed caesium, and every transport built from a published
+inventory had only ever been handed synthetic ones. `g4native.transportable`
+applies OpenMC's rule in both places now. The inventory is not trimmed - the
+registry holds every nuclide - the transport just does not see what it cannot
+transport.
+
+And the first measurement of it was wrong in a way worth remembering: it
+subtracted each burn from a starting count worked out by arithmetic, got a 9%
+spread in atoms per joule between powers, and one constant offset explained all
+three cases to four figures. The arithmetic count was 0.051% below OpenMC's -
+nothing against the fuel, a sixth of a three-day burn. Measured against the
+solver's own count at each step boundary the spread is 0.08%.
+
+What is not claimed: per-cell temperatures reach a transport (stage 4's coupled
+check) but have not yet been run through a burn - here the pin burns at its
+body temperature.
 ---
 
 ## What is not done

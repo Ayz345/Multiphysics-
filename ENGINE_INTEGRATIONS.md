@@ -613,6 +613,47 @@ it is not validated physics: the decay constant is the chain file's, and this
 checks only that the inventory crosses the boundary without gaining or losing
 anything.
 
+
+### Burning at the study's own power
+
+A depletion used to state its power in the connection file - `power`,
+`power_density` or `source_rate`. That is right for a study at constant power
+and wrong for everything else: a load-follow, a startup, a transient whose power
+the thermal model or a control rod is deciding. The heat balance read its power
+from the model while the burn read its own from the file, and nothing required
+the two to agree.
+
+`power_from` names a quantity the study is running at instead, and with
+`carry_state` the burn follows it step by step:
+
+```json
+"depletion": {"chain": "/opt/nucdata/chain/chain_endfb80_pwr.xml",
+              "volume_cm3": 0.665408, "power_from": "heat_source"}
+```
+
+The burn then fissions at the sum of that quantity over the connection's
+bodies - `heat_source` on a fuel body is the watts point kinetics and a
+transport code already put there - held across each macro step like every
+engine exchange. The adapter declares the port from the name alone, so the
+power cannot go undelivered and read as zero. Stating a power *and* naming one
+is refused, as is naming one on a burn that does not follow the study's clock.
+
+`tests/check_coupled_burn.py` burns one pin three ways: 250 W, 500 W, and a
+load schedule of 500, 500 and then shut down. Every step is handed exactly the
+power the study was running at; the shut-down day destroys no uranium at all;
+and every burning step destroys the same number of U-235 atoms per joule.
+
+**Chain-only nuclides stay out of the transport.** After one burn step the fuel
+holds every fission product the chain made - about a thousand nuclides - while
+a transport library may have data for a few hundred, or five. OpenMC's own
+depletion keeps those in its inventory and leaves them out of its transport. A
+material built from a burned inventory has to do the same, or the next
+transport stops on the first nuclide it has no data for; a carried burn used to
+stop on its second step, on hydrogen-2. `g4native.transportable` reads the
+library's neutron entries, and both the depletion's `model.xml` and any
+transport built from the shared registry keep to it. The inventory itself is
+not trimmed: the registry still holds every nuclide, and the transport simply
+does not see what it cannot transport.
 ## Meshing a body the app already describes
 
 `g4volmesh` turns a body in the geometry into a volume mesh with named
