@@ -1,0 +1,377 @@
+# Roadmap
+
+**Direction set 12 September 2026.** This replaces `MULTIPHYSICS_ROADMAP.md`,
+`problems.md`, `promplems.md` and `SIMULATION_REVIEW.md`, all four deleted in the
+same commit. Those were point-in-time reviews of a direction we are no longer
+taking; every defect they recorded is repaired and pinned in `tests/`, and git
+history holds them if anyone needs to read one again.
+
+There is one road here on purpose. The alternatives were considered and closed.
+
+---
+
+## Where we actually are
+
+Measured on the working tree, not estimated. Re-derive any of it with the
+commands in the appendix rather than trusting this table to stay true.
+
+| | Measured |
+|---|---|
+| Degrees of freedom the solver advances, across all 27 shipped studies | **4 to 41**, median 8 |
+| Largest model in the shipped corpus | 6 bodies |
+| Shipped studies that use an external solver | **0 of 27** |
+| Engine examples that also use an internal domain | 1 of 14 (`pellet_study.json`) |
+| Catalog methods with no engine behind them | **72 of 82** |
+| Cost of the in-process core, 1-D slab, 200 s simulated | 10 cells 0.29 s → 320 cells 24.8 s, and the multiplier is still climbing (3.8× on the last doubling) |
+| Automatic 3-D path | steady conduction, temperature only, constant *k*, three primitive shapes, binned onto ~12 cells along one axis |
+| What a solver hands back | one float per quantity per body |
+| `tests/run_all.py` | 42 of 42 pass, 21 minutes — and it runs none of the 20 `check_*.py` files, which are the ones that drive real solvers |
+
+The app is a very good lumped-parameter system simulator. That is not a
+criticism and it is not the problem. The problem is that eight roadmap stages
+all added depth *inside* a 0-D architecture, and the four layers that would
+have to change were never touched: the scalar port, the 1-D field, the
+pure-Python dense core, and the bridges that reduce a finite-element result to
+a single number on the way out.
+
+---
+
+## What we are building
+
+**A coupling engine.** We keep the orchestrator, the catalogue and the study
+types — they are the asset and nothing here disturbs them. We replace the
+*exchange bus* so it can carry mesh fields, and we let real solvers own every
+PDE.
+
+The test that decides any design question in this document:
+
+> A user asks for the temperature field in a 3-D body. **Who computes it?**
+> The answer must always be: an external solver, or an adopted finite-element
+> library. Never code we wrote.
+
+We are building the thing that makes OpenMC, CalculiX, OpenFOAM and a
+finite-element backend agree about one clock, one geometry and one energy
+balance. Almost nobody does that part properly, and we are already most of the
+way there.
+
+### What we are explicitly not building
+
+- **Our own PDE solver.** No assembly routines, no element libraries, no
+  preconditioners, no mesh data structure we maintain ourselves.
+- **Our own CFD, FEM or transport code.** Those exist, they are better than
+  ours would be, and the bridges to three of them already work.
+- **More reduced-order correlations.** The catalogue is frozen — see below.
+
+### The tripwire
+
+The realistic failure mode is not choosing the wrong road; it is drifting onto
+the other one without noticing. It starts as *"just a small 2-D solver for this
+one case."*
+
+We have already run that strategy once. Seventy-two of our eighty-two catalog
+methods are hand-written implementations of published models, because each time
+the answer was *we need this physics, so we will implement it.* It produced a
+broad catalogue and it hit the ceiling in the table above. Doing it again one
+dimension up is the same decision at a hundred times the cost, against codes
+with thirty-year head starts.
+
+**So: the moment anyone finds themselves hand-writing a stiffness matrix, a
+shape function, or a linear-system preconditioner, stop and reread this
+section.** Adopting `scikit-fem` or DOLFINx is this road. Writing the
+equivalent of them is the other one.
+
+---
+
+## The architecture change, in one picture
+
+Today, a 3-D result loses a dimension at each handoff:
+
+```
+6,612 tetrahedra   --to_field()-->   8 cells on a line   --reduce()-->   1 float
+ g4volmesh.py:416                      g4engine.py:221              g4system.py:125
+```
+
+Everything downstream of that last arrow — every coupling, every goal, every
+criterion — has only ever seen the float.
+
+After stages 2 and 3, a port declares what it carries and the validator refuses
+a mismatch instead of quietly reducing:
+
+```
+Port(rank="scalar")      a number per body            — today's behaviour, still the default
+Port(rank="profile")     today's Field, unchanged     — the right model for a pin or a wall
+Port(rank="mesh_field")  values on a named mesh       — coordinates, connectivity, cell
+                                                       measures, face areas, tensor rank,
+                                                       coordinate frame, geometry id
+```
+
+Reduction stops being something a bridge does on the way out and becomes an
+operator the study asks for by name.
+
+---
+
+## Stages
+
+In dependency order. Each stage states the condition that says it is finished,
+and that condition is something you run, not something you assert.
+
+### Stage 0 — Clear the desk *(this week)*
+
+Three independent items, none of which blocks anything, all of which are cheap
+and stop the repository arguing with itself.
+
+- **The front door.** The window title says "Multiphysics System Simulator", the
+  header label inside says "Geant4 Project Builder", and the app opens on the
+  NAA workspace. Open on System; fix the label; move the Geant4 builder and NAA
+  tools behind a Tools menu. `app.py:1216`, `app.py:1255`.
+- **A second runner tier.** `tests/run_all.py` runs 42 `test_*.py` files and
+  none of the 20 `check_*.py` files — which are exactly the ones that drive
+  OpenMC, OpenFOAM, CalculiX, Cantera, pycalphad and Geant4. Add a tier that
+  skips cleanly when a solver is absent and fails loudly when it is present and
+  broken.
+- **Honest qualification.** `check_qualified_studies.py` refines only
+  `schedule.dt` and `nodes`/`cells`. For a lumped study there is nothing spatial
+  to refine, so it measures time-step error on a non-stiff ODE and reports a
+  band of 1e-11 % in the same column as the plate's 0.0324 %. Say so on the face
+  of the result: *resolved in time; no spatial discretisation to refine; the
+  dominant error in this study is the lumped-body assumption.*
+
+> **Done when** one command reports the state of all six bridges; the first
+> screen a user sees is the System workspace; and the qualification table
+> distinguishes "resolved" from "nothing to resolve" and names the governing
+> assumption.
+
+### Stage 1 — NumPy and SciPy in the core
+
+Lift the stdlib-only rule. It is the single policy that makes the goal
+arithmetically impossible, and both packages are already installed on this
+machine and already used by the engine worker.
+
+- `lu_decompose`/`lu_solve` (`g4system.py:1030`) → `scipy.sparse.linalg`.
+- `_jacobian` (`g4system.py:2330`) builds a **sparse** matrix. The sparsity
+  pattern is not a guess: the block graph already knows which blocks touch which,
+  and each block already declares its own state. Colour the pattern and the
+  *n* full-model evaluations collapse to a handful.
+- `_rhs` returns arrays rather than lists.
+
+The guardrail is `tests/test_equiv.py` — "domains reproduce the old monolith
+exactly." If it stops printing `EQUIVALENT`, the port is wrong.
+
+> **Done when** the 320-cell sweep that takes 24.8 s finishes under 1 s, a
+> 10,000-cell 1-D problem runs at all, and `test_equiv.py` still says
+> `EQUIVALENT`.
+
+### Stage 2 — Make the port polymorphic
+
+The highest-leverage change in the codebase, and the one everything after it
+depends on.
+
+`Port` gains `rank` (`scalar` / `profile` / `mesh_field`), `support` (body,
+face, cell) and `frame`. `System.validate` already checks quantity, unit and
+scope; extend it to check rank, support and frame, and make a mismatch a
+**refusal** rather than a silent reduction. `scalar` is the default, so every
+existing study is unaffected.
+
+> **Done when** a block can declare a temperature *field* output and another
+> block consumes it with no reduction anywhere in between, and all 27 shipped
+> studies produce the same numbers they do today.
+
+### Stage 3 — Give fields a geometry
+
+Keep today's `Field` as `profile` — it is a good abstraction for a pin, a wall
+or a burnup gradient, and it stays a first-class rank. Add `MeshField` beside
+it: real coordinates, a geometry identifier, connectivity, cell measures and
+face areas, tensor rank, and a coordinate frame.
+
+Then the mapping layer, which is the real engineering in this road: two solvers
+will mesh the same body differently and they still have to agree about the same
+watt. Conservative mapping for extensive quantities, consistent interpolation
+for intensive ones. **Evaluate preCICE before writing our own** — it exists for
+exactly this and the adapters would still be ours.
+
+> **Done when** two solvers holding different meshes of one body exchange a heat
+> flux and the integrated power balances to solver tolerance, checked by the
+> conservation ledger that already exists.
+
+### Stage 4 — Stop reducing in the bridges
+
+This was Stage 1 item 7 of the old roadmap. It was correctly diagnosed there,
+prescribed there, and then five further stages were built on top of it while it
+stayed open. It is the cheapest large win on this list.
+
+- `solve_calculix` (`g4native.py:1630`) returns nodal temperature and the full
+  stress tensor, not `von_mises()` then `max()`.
+- `solve_openfoam` returns patch fields, not selected final columns.
+- `solve_openmc` returns tallies carrying their real filter geometry, and its
+  uncertainty stops summing bin variances without their covariance.
+- `reduce_values` (`g4native.py:1664`) becomes a downstream operator the study
+  names — `max`, `volume_mean`, `surface_mean`, `probe(x,y,z)`.
+
+> **Done when** a CalculiX run's von Mises field can be probed at a location,
+> and asking for its maximum is visibly a choice recorded in the study file.
+
+### Stage 5 — Adopt one general finite-element backend
+
+Then *collapse* physics into it rather than adding beside it. Heat, species
+transport, electric potential and linear elasticity are the same assembly with
+different coefficients.
+
+Evaluate in this order:
+
+| Candidate | Why | Against |
+|---|---|---|
+| **`scikit-fem`** | pip-installable, NumPy/SciPy only, in-process, no Docker or WSL; after stage 1 the dependency is already there | smaller, no built-in parallelism |
+| **DOLFINx** | the real thing; PETSc, proper scaling | heavy install, MPI, a second runtime to manage on Windows |
+| **MFEM** | high order, strong AMR | C++-first, thinner Python story |
+
+Start with `scikit-fem`. Move to DOLFINx when a scenario demands scale, not
+before.
+
+The measure of this stage is that the amount of physics we *maintain* goes
+**down** while what the app can do goes up — the opposite of the last eight
+stages. `heat.stack_1d`, `species_field.transport_1d` and
+`joule_heating.spatial_1d` should end up as one backend at `ndim=1`.
+
+> **Done when** those three domains are one assembly, their existing regression
+> numbers are unchanged, and the same code runs at `ndim=3`.
+
+### Stage 6 — Close the geometry-to-solver loop for real bodies
+
+Gmsh is wired and works; `g4volmesh.Body.from_volume` handles box, tube and
+sphere. Extend it:
+
+- STEP/BREP import through Gmsh's OpenCASCADE kernel, and boolean operations.
+- Named boundary regions a user can paint onto a surface in the UI, stable
+  across re-meshing the way the primitive face names already are.
+- Mesh-quality reporting, and one geometry carrying several solver-specific
+  meshes with the relationship recorded.
+
+> **Done when** a user imports a real CAD part, paints a boundary condition on a
+> face, and runs it — without writing a solver case by hand anywhere.
+
+### Stage 7 — Field-aware results, goals and criteria
+
+`Result` records named scalar time series; external fields live on engine
+blocks. So computing a field still does not let anyone ask the questions a
+field exists to answer.
+
+Store field snapshots with their mesh and time. Then: probes, spatial extrema
+*and where they occurred*, integrals, threshold volumes, time-above-limit, and
+location-aware comparison between two runs.
+
+> **Done when** a study can ask "where did the maximum occur", "how much
+> material exceeded the limit" and "how long was this surface too hot", and the
+> `converge` study type can refine a *spatial* knob that means something.
+
+### Stage 8 — The flagship scenario
+
+One scenario carried to full depth is worth more than the other twenty-six put
+together. The old roadmap named the right one and never built it: **an
+irradiated component with cooling, chemistry and mechanical response.** A fuel
+pin, or a first-wall tile.
+
+OpenMC for transport and depletion; the finite-element backend for temperature
+in 3-D; CalculiX for thermomechanics; a coolant channel; all on one clock, with
+the conservation ledger closing across every interface.
+
+This is also the first time the app's two halves meet. Today: zero of 27 studies
+use an engine, and one of 14 engine examples uses a domain.
+
+> **Done when** a single study file drives three external solvers *and* the
+> internal domains simultaneously, and its result is a field you can probe.
+
+### Stage 9 — Validation against measured data
+
+Verification is saturated; validation is at zero. The old roadmap called this
+"a data problem", which is true and also solvable — the data is public.
+
+IAEA FUMEX and CRP fuel-performance benchmarks; OECD/NEA thermal-hydraulic
+benchmarks; ICSBEP (Godiva is already in `check_openmc_criticality.py`); NIST
+thermophysical property data; the Sandia validation challenge problems. Pick the
+one that matches stage 8 and report against it in ASME V&V 20 language, with the
+four error sources kept apart the way `g4qualify` already keeps them.
+
+**Do not write reference values from memory.** This has bitten before.
+
+> **Done when** one scenario's answer is plotted against measured data with a
+> stated validation uncertainty — against an experiment, not against another
+> calculation.
+
+---
+
+## Frozen until stage 8 ships
+
+- **The catalogue.** 50 capabilities, 82 methods. No new ones. Every added
+  correlation lowers the average credibility of the list and adds surface area
+  to carry through the port change. If a scenario needs physics we lack, that is
+  an argument for stage 5, not for method 83.
+- **New study files.** 27 is already six more than the distinct-scenario count
+  (`21`–`26` are the same wind farm six times). Depth, not breadth.
+- **New engine bridges.** Six is enough to prove the pattern. Deepen the ones we
+  have — stage 4 — before adding a seventh.
+
+## Invariants to carry through the change
+
+These are the things that are *right* and that a careless refactor would break.
+The longer list is in `HANDOFF.md`; these are the ones stages 1–4 threaten
+directly.
+
+1. **No advance a block makes is kept unless the step is committed.** Checkpoint
+   before the first attempt, restore before every attempt after it, commit once
+   accepted. Sparse Jacobians and typed ports must not open a path around this.
+2. **One writer per body for shared material state**, claimed before the run. A
+   body nobody wrote reads as *unknown*, never as *unchanged*.
+3. **A distribution of an amount is `total` and sums; of a value is `local` and
+   averages.** `MeshField` inherits this contract; getting it wrong once took a
+   body to 10578 K instead of 460.
+4. **An ambiguous connection is refused at compile time, not reduced.** Stage 2
+   strengthens this rule; it must never weaken it.
+5. **A converged answer and a closed one travel together.** Every quantity the
+   catalog marks a residual still lands on `Result.balances`.
+
+## How to tell this is working
+
+The leading indicator is not stages closed. It is this number, from the table at
+the top:
+
+> **Degrees of freedom the solver advances, in the most capable shipped study.**
+
+It is 41 today. If it has not moved after a stage, that stage did not advance
+the product — whatever else it produced.
+
+The second indicator is the ratio of external-solver studies to total studies.
+It is 0/27.
+
+---
+
+## Appendix — re-deriving the baseline
+
+```bash
+# DOF per shipped study, and whether it uses an engine
+python - <<'PY'
+import json, glob, g4blocks, g4study, g4compile, g4regions
+for p in sorted(glob.glob('studies/*.json')):
+    d = json.load(open(p, encoding='utf-8'))
+    plan = g4compile.compile_study(g4study.Study.from_dict(d),
+                                   g4regions.SystemSpec.from_dict(d['model']))
+    plan.model._layout_state()
+    print(p, len(plan.model._initial_state()), len(d.get('engines', [])))
+PY
+
+# catalog size and engine attribution
+python -c "import g4catalog as c; ms=[m for cap in c.CAPABILITIES for m in cap.methods]; \
+print(len(c.CAPABILITIES),'capabilities',len(ms),'methods', \
+sum(1 for m in ms if not getattr(m,'engine','')),'with no engine')"
+
+# the pure-Python half (42 checks, ~21 min)
+python tests/run_all.py
+
+# the engine half, which no runner touches yet — stage 0 fixes this
+.venv-engines/Scripts/python.exe tests/check_cantera_integration.py
+.venv-engines/Scripts/python.exe tests/check_calculix_integration.py
+python tests/check_meshed_heat.py
+python tests/check_qualified_studies.py 27 6
+```
+
+Environment notes — WSL distribution, nuclear data, `.venv-engines`, CalculiX
+and Geant4 locations — are in `HANDOFF.md` under *The machine, as it was left*.

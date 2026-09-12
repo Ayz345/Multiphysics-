@@ -3,7 +3,10 @@
 Orientation for picking this up cold. `README.md` documents the app for whoever
 uses it; this is for whoever works on it.
 
-**Verify changes with `python tests/run_all.py`** — 40 regression groups,
+**Read [`ROADMAP.md`](ROADMAP.md) first** - the direction changed on 12
+September 2026 and much of the older material below predates it.
+
+**Verify changes with `python tests/run_all.py`** — 42 regression groups,
 including analytical unit tests, coupling contracts and GUI/save-load checks.
 See [Scientific validation](SCIENTIFIC_VALIDATION.md) for accuracy controls,
 real Geant4 verification and limits that these checks do not establish.
@@ -21,58 +24,62 @@ found by a scenario refusing to produce a sensible number.
 
 ## Where this was left - resume here
 
-*Written 11 September 2026, at the end of the session that took the roadmap
-from stage 6 through stage 8.*
+*Rewritten 12 September 2026, at the end of an outside-in review that changed
+the direction. Read `ROADMAP.md` before anything else in this file.*
 
-**State.** Roadmap stages 1 to 8 are done and committed; the tree is clean.
-`MULTIPHYSICS_ROADMAP.md` ended at stage 7, so stage 8 was defined from that
-roadmap's own pairing table - the two rows it marked *Next* - and written into
-it. The session's commits, oldest first:
+**State.** The tree is clean and `python tests/run_all.py` passes 42 of 42 in
+about 21 minutes. The work that had been sitting uncommitted - the stage 7/8
+repairs, the LLM model-draft path, `g4modeldraft.py` and its tests - is
+committed. Roadmap stages 1 to 8 of the *old* roadmap are done; that roadmap is
+deleted, along with `problems.md`, `promplems.md` and `SIMULATION_REVIEW.md`,
+because it was a plan for a direction we are no longer taking. Git history holds
+all four.
 
-| Commit | What it did |
-|---|---|
-| `3282188` | Stale "rate ratio is never below one" prose corrected; a fixed catalog defect removed from *What is not done* |
-| `b7d9493` | Stage 7 begins: `g4qualify`, the `converge` study type, provenance on every native bridge, a stale CMake cache guard |
-| `8615255` | Stage 7's uncertainty, performance, conservation and reproducibility terms |
-| `691f321` | `conservation.ledger`, correlated inputs (Iman-Conover), the 27-file sweep |
-| `1bafe7a` | The sweep checks all four stage-7 clauses per file, not only convergence |
-| `160c967` | Benchmark evidence by manufactured solutions; the field-kind unit contract |
-| `4d88b3b` | Stage 8: spatial Joule heating, and a depletion told its power by the study |
+**The direction changed, and this is the part to absorb.** An external review
+measured the thing the old roadmap never measured: compile all 27 shipped
+studies and count the state variables the integrator advances. It is **4 to 41,
+median 8**. None of the 27 uses an external solver. Seventy-two of the 82
+catalog methods have no engine behind them. The in-process core is pure Python
+with a dense Jacobian, and its cost is still accelerating at 320 cells.
 
-**What is next, in the order I would take it.**
+The conclusion was not that the code is bad - it is careful, the suite is real,
+and the docs were already honest enough to say *"everything is lumped"*. The
+conclusion was that eight stages had all added depth **inside a 0-D
+architecture**, and the four layers that would have to change - the scalar
+`Port`, the 1-D `Field`, the dense pure-Python core, and the bridges that reduce
+a finite-element result to one float - had never been touched.
 
-1. *Per-cell temperatures through a burn* - the one stage-8 sub-item not run.
-   `openmc_model` already writes a temperature per transport cell when the
-   connection names `cells` and a temperature field arrives; the depletion
-   uses the same builder. The work is a segmented pin (`segmented_model.xml`
-   exists) burned with `power_from`, its fuel solved by `heat.stack_1d`, and a
-   check that the per-cell temperatures changed the burn the right way.
-2. *Stage 9, from the roadmap's* Later *pairings*: flow with deforming solids
-   (surface traction to displacement, with mesh motion) and phase change with
-   heat and flow (latent heat, phase-dependent properties, a moving boundary).
-3. *The roadmap's numbered gaps still open*: #7 - the CalculiX and OpenFOAM
-   adapters return scalars only, with no fields and no spatial boundary input;
-   #5 - `Field` is a 1D normalised line of scalars, with no tensor type,
-   absolute coordinates or connectivity; #8 - an OpenMC profile's uncertainty
-   sums bin variances without their covariance; #9 - branched hydraulic
-   networks and rainflow fatigue counting; and charge and momentum have no
-   conservation ledger.
-4. *Scaling.* The dense Jacobian and ROS2 solve (`System._jacobian`,
-   `System._integrate_ros2`) are stage 2's barrier still standing. The
-   `converge` study measured run time growing as h^-1.68 on the coupled body -
-   873 s at forty cells - and cell inventories multiply state size.
-5. *Spatial neutronics* (`few_group`) - still the largest genuine gap in
-   *What is not done*.
-6. *Validation against experiment* - the half of stage 7's benchmark clause
-   that code cannot close. Manufactured solutions verify the solver; whether
-   the equations describe a real pellet needs reference data the user has to
-   supply or choose. Do not write reference values from memory.
+So the app is now aiming to be a **coupling engine**, not a solver: keep the
+orchestrator, the catalogue and the study types, replace the exchange bus so it
+carries mesh fields, and let real solvers own every PDE. The test that settles
+any design question - *a user asks for a temperature field in a 3-D body, who
+computes it?* - must always answer "an external solver or an adopted
+finite-element library, never code we wrote."
+
+**What is next.** `ROADMAP.md` has ten stages with completion conditions. In
+short:
+
+1. **Stage 0, this week** - open the app on the System workspace, put the 20
+   `check_*.py` files in a second runner tier, and make the qualification table
+   say when there was nothing spatial to resolve.
+2. **Stage 1** - NumPy and SciPy in the core. `test_equiv.py` is the guardrail.
+3. **Stage 2** - `Port` gains a rank. This is the change everything else needs.
+4. **Stage 3** - mesh-backed fields and a mapping layer; evaluate preCICE first.
+5. **Stage 4** - the bridges stop reducing. This was the old roadmap's stage 1
+   item 7, still open five stages later, and it is the cheapest large win here.
+
+The old roadmap's remaining gaps are not lost - #5 (Field has no coordinates or
+tensor type) is stage 3, #7 (adapters return scalars) is stage 4, #8 (OpenMC
+covariance) is folded into stage 4, and validation against experiment is stage
+9. What is deliberately *dropped* is the pairing table's Later rows and any new
+catalog method: the catalogue is frozen at 82 until stage 8 ships.
+
 
 **How to verify, all of it.** The first two are the ordinary gate; the rest
 are slower and are run when their area is touched.
 
 ```
-python tests/run_all.py                           40 groups, ~25 min
+python tests/run_all.py                           42 groups, ~21 min
 python scenarios/run_all.py                       22 scenarios, 153 checks, ~7 min
 python tests/check_qualified.py                   closed forms + the coupled workflow, ~15 min
 python tests/check_qualified_studies.py           all 27 study files, four clauses each, ~5 min
@@ -812,11 +819,16 @@ through to what it does to something alive had no vocabulary at all.
 
 ## The roadmap, and where it has got to
 
-`MULTIPHYSICS_ROADMAP.md` is the plan this is being built against: seven
-stages, each with an observable completion condition. It was written from
-inspection rather than from re-running anything, so treat its findings as
-claims to verify - two of the first stage's did hold up exactly, and checking
-them is what produced the numbers below.
+*Historical. This records the old roadmap's eight stages, which are done. The
+plan now is `ROADMAP.md`, and it is a different plan - see* Where this was left.
+*Kept because the evidence below is real and the numbers are still true; the
+stage numbering is not.*
+
+The old `MULTIPHYSICS_ROADMAP.md` was the plan this was built against: stages
+with observable completion conditions. It was written from inspection rather
+than from re-running anything, so its findings were claims to verify - two of
+the first stage's did hold up exactly, and checking them is what produced the
+numbers below.
 
 **Stage 1, repair physical ambiguities — done.** Its completion condition was
 that non-unit-area and changing-profile examples cannot silently report
@@ -1689,3 +1701,31 @@ come from the model. Every scenario is built that way.
 
 Then `python tests/run_all.py` — nineteen groups, five minutes — which is the
 fastest way to know nothing is broken before you change anything.
+
+
+## Stage 7 review corrections — 11 September 2026
+
+An incomplete refinement no longer disappears from qualification: the estimate
+retains rejected and failed ladders, and cannot report resolved/qualified from
+only the surviving ladders. An explicitly requested restart comparison must
+also complete successfully before the estimate qualifies; an unrequested check
+remains optional. The shipped-study sweep now fails unresolved or skipped files
+and checks exact coverage of the requested set, including an explicit subset.
+Its success statement refers to the shortened run it actually evaluated.
+
+Engine checkpoints now serialize provenance, so a precomputed solver's version
+and data-library record survive JSON restart without rerunning the solver.
+Restoring a rejected step restores that record; ordinary between-sweep rewind
+retains iterative metadata. Older checkpoints without the key remain readable
+and correctly report unknown provenance.
+
+Twelve regressions live in the existing `test_qualify.py` suite under
+`QualificationFailuresStayVisible`, `ShippedStudySweepRequiresEveryCheck`, and
+`ProvenanceSurvivesRestart`. These corrections do not constitute a claim that
+the separately reviewed stage 1–6 physics and coefficient-restart defects have
+been repaired.
+
+
+## 12 September 2026 — stages 1–7 repairs and desktop verification
+
+Defect mapping and test evidence for this pass lived in `problems.md` and `MULTIPHYSICS_ROADMAP.md`, both deleted on 12 September 2026 when the direction changed; git history holds them. The regressions themselves are the durable record. Added 15 regressions in `tests/test_roadmap_repairs.py`, registered in `tests/run_all.py`. Backend fixes cover local enthalpy, source ordering/ownership, contact mechanics, shared-material iteration, coefficient/provenance restart and mesh direction. The final 44 repair/contact/gap tests pass. Real-widget GUI tests pass for 368 settings and scrolling. Saved-study loading now preserves physics and clears stale results; all 27 supplied studies are checked. A real desktop run of 27_converge_plate.json completed seven refinement runs over the saved 4000 s clock, displayed 725.353 +/- 0.102 K extrapolation and 7.96e-16 interface residual, and opened the result plot. App left displaying that plot. Broader experimental/general-3D ambitions are not claimed complete. No commit made; unrelated concurrent autofill/LLM changes preserved.
