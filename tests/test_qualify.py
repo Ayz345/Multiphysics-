@@ -805,5 +805,138 @@ class TheCatalogOffersIt(unittest.TestCase):
         self.assertIn("vary", g4catalog.study_type("converge").needs)
 
 
+
+class QualificationFailuresStayVisible(unittest.TestCase):
+    def small_study(self, levels=(1, 2, 4)):
+        study, spec = cooled_wall(nodes=4, dt=1, levels=levels, steps=(4, 2, 1))
+        study.schedule.update(t_end=4, workers=1)
+        return study, spec
+
+    def test_failed_mesh_level_cannot_be_hidden_by_resolved_time_steps(self):
+        study, spec = self.small_study()
+        result = g4studytypes.run_study(study, spec)
+        self.assertTrue(any('N nodes' in run.error for run in result.runs))
+        estimate = result.estimates[0]
+        self.assertTrue(estimate.incomplete_ladders)
+        self.assertFalse(estimate.resolved())
+        self.assertFalse(estimate.qualified())
+        self.assertIn('incomplete', estimate.describe())
+
+    def test_refused_refinement_also_prevents_qualification(self):
+        study, spec = self.small_study(levels=())
+        study.vary.append(g4study.Vary(target='domains.heat.params.nodes',
+                                      kind='list', values=[2, 4]))
+        estimate = g4studytypes.run_study(study, spec).estimates[0]
+        self.assertTrue(estimate.incomplete_ladders)
+        self.assertFalse(estimate.qualified())
+
+    def test_requested_but_failed_restart_is_not_optional(self):
+        from unittest.mock import patch
+        study, spec = self.small_study(levels=())
+        study.schedule['check_restart'] = True
+        with patch.object(g4studytypes, '_reproducible',
+                          return_value=(None, {}, ['split run failed'])):
+            result = g4studytypes.run_study(study, spec)
+        estimate = result.estimates[0]
+        self.assertTrue(estimate.resolved())
+        self.assertTrue(estimate.balanced())
+        self.assertFalse(estimate.qualified())
+        self.assertIn('requested restart', estimate.describe())
+
+    def test_successful_time_refinement_still_qualifies(self):
+        study, spec = self.small_study(levels=())
+        estimate = g4studytypes.run_study(study, spec).estimates[0]
+        self.assertTrue(estimate.resolved())
+        self.assertTrue(estimate.qualified())
+
+
+class ShippedStudySweepRequiresEveryCheck(unittest.TestCase):
+    def run_sweep(self, resolved=True, skipped=False, selected=False):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        import check_qualified_studies as sweep
+        estimate = g4qualify.Estimate('temperature', 600.0)
+        estimate.add_ladder(ladder([4, 2, 1], 'down',
+                                  (lambda h: 600.0) if resolved else
+                                  (lambda h: 600.0 + 1.0 / h), formal=2))
+        estimate.omitted = ['stated assumptions']
+        estimate.balances = {'energy_balance': 0.0}
+        estimate.restart_difference = 0.0
+        names = [f'{i:02d}_study.json' for i in range(1, 28)]
+        requested = names[:1] if selected else names
+        rows = [(name, estimate, 0.0) for name in requested]
+        omissions = []
+        if skipped:
+            omissions = [(rows.pop()[0], 'cannot refine')]
+        output = io.StringIO()
+        with patch.object(sweep, 'sweep', return_value=(rows, omissions, [])), \
+             patch.object(sweep.os, 'listdir', return_value=names), \
+             contextlib.redirect_stdout(output):
+            code = sweep.main((1,) if selected else ())
+        return code, output.getvalue()
+
+    def test_divergent_files_cannot_return_pass(self):
+        code, output = self.run_sweep(resolved=False)
+        self.assertEqual(code, 1)
+        self.assertNotIn('PASS:', output)
+
+    def test_skipping_a_file_cannot_pass_a_full_sweep(self):
+        code, output = self.run_sweep(skipped=True)
+        self.assertEqual(code, 1)
+        self.assertIn('skipped', output)
+
+    def test_a_complete_resolved_sweep_passes(self):
+        self.assertEqual(self.run_sweep()[0], 0)
+
+    def test_explicit_single_file_selection_does_not_require_twenty_files(self):
+        self.assertEqual(self.run_sweep(selected=True)[0], 0)
+
+
+class ProvenanceSurvivesRestart(unittest.TestCase):
+    def model(self, end, versions=('1.0',), usage='precompute'):
+        model = WhatMadeThisNumber().system(versions=versions, t_end=end)
+        model.blocks['source'].usage = usage
+        return model
+
+    def test_precomputed_provenance_survives_a_json_restart_without_rerunning(self):
+        import json
+        whole = self.model(4).run()
+        first = self.model(2).run()
+        resumed = self.model(4)
+        result = resumed.run(resume=json.loads(json.dumps(first.restart)))
+        self.assertEqual(result.provenance, whole.provenance)
+        self.assertEqual(resumed.blocks['source'].adapter.calls, 0)
+        self.assertTrue(any('Produced by:' in text for text in result.messages))
+
+    def test_new_version_after_restart_keeps_the_original_version(self):
+        import json
+        first = self.model(2, usage='per_step').run()
+        result = self.model(4, versions=('2.0',), usage='per_step').run(
+            resume=json.loads(json.dumps(first.restart)))
+        recorded = result.provenance['source']['solver']
+        self.assertIn('Pretend 1.0', recorded)
+        self.assertIn('Pretend 2.0', recorded)
+
+    def test_restore_rejects_trial_provenance_but_rewind_keeps_iteration_metadata(self):
+        block = self.model(2).blocks['source']
+        block.provenance = {'solver': 'accepted'}
+        snapshot = block.checkpoint()
+        block.provenance['solver'] = 'trial'
+        block.rewind(snapshot)
+        self.assertEqual(block.provenance['solver'], 'trial')
+        block.restore(snapshot)
+        self.assertEqual(block.provenance['solver'], 'accepted')
+        block.provenance['solver'] = 'changed again'
+        self.assertEqual(snapshot['provenance']['solver'], 'accepted')
+
+    def test_old_checkpoint_without_provenance_remains_readable(self):
+        block = self.model(2).blocks['source']
+        snapshot = block.checkpoint()
+        snapshot.pop('provenance')
+        block.restore(snapshot)
+        self.assertEqual(block.provenance, {})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

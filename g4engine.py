@@ -1691,6 +1691,9 @@ class EngineBlock(Block):
             # between-sweeps rewind - see `rewind` below.
             "held": dict(self._held),
             "fields": dict(self.field_out),
+            "provenance": copy.deepcopy(self.provenance),
+            "coefficients": (copy.deepcopy(self.coefficient_sink.coefficients)
+                             if self.coefficient_sink is not None else None),
         }
 
     def rewind(self, snapshot):
@@ -1718,6 +1721,12 @@ class EngineBlock(Block):
         self.rewind(snapshot)
         self._held = dict(snapshot["held"])
         self.field_out = dict(snapshot["fields"])
+        # Older restart records have no provenance; retain that as unknown.
+        self.provenance = copy.deepcopy(snapshot.get("provenance", {}))
+        coefficients = snapshot.get("coefficients")
+        if coefficients is not None and self.coefficient_sink is not None:
+            self.coefficient_sink.coefficients.clear()
+            self.coefficient_sink.coefficients.update(copy.deepcopy(coefficients))
 
     def commit(self, t0, t1):
         """

@@ -1,3 +1,33 @@
+# Implementation verification update — 12 September 2026
+
+Stages below refer to the numbered **Implementation roadmap**, not the two earlier assessment sections. The original assessment is retained as historical context. The reproduced stages 1–7 review defects are repaired; `problems.md` maps the seven original findings to regression evidence.
+
+- Contracts and spatial coupling: regional providers and dependency ordering, enthalpy-conserving local reaction/transport, temperature-dependent capacity integration, and outgoing OpenMC mesh direction checks.
+- Stateful coupling: composition residuals and iteration estimates, coefficient/provenance restoration, full rejected-step rollback, and geometry-sensitive restart fingerprints.
+- Mechanical feedback: spherical hydrostatic stress, signed restraint/gradient combination, common expansion settings, contact compression displacement, and consistent roughness/contact closure on both sides.
+- Qualification: incomplete/refused ladders and missing requested restart evidence cannot yield a qualified result.
+- Application path: saved scenarios retain their selected physics; Run stays visible and clock settings scroll. All 27 supplied files pass the loading callback regression, all 368 catalog settings pass real-widget checks, and the cooled-plate convergence scenario was run through the desktop UI with its original 4000 s clock and its result graph inspected.
+
+Validation performed during this repair pass:
+
+| Check | Result |
+|---|---|
+| Contract/review/stateful/energy/repair test batch | 229 passed |
+| Composition/contact/stage 5–6/stateful/restart batch | 239 passed |
+| Fields/geometry/meshes/implicit/qualification/burn/Joule batch | 241 passed |
+| Native adapter suite, outside the Tk/runtime sandbox restrictions | 57 passed |
+| Final repair/contact/gap-reporting batch | 44 passed, including all 15 new repair regressions |
+| `tests/test_gui_path.py` after the loading fix | Passed; 368 settings and viewport/scroll checks |
+| `tests/check_qualified_studies.py` | 27/27 passed, shortened verification runs; no unresolved/skipped/restart/balance failures |
+| `tests/check_manufactured.py` | Passed; spatial orders 1.997 / 1.994 / 2.001, held-engine temporal order 0.990 |
+| Live desktop cooled-plate run | 7 runs; finest spatial peak 725.271 K, extrapolated 725.353 +/- 0.102 K; interface residual 7.96e-16 |
+
+Batches overlap and are not a count of unique tests. The complete `tests/run_all.py` runner was not rerun. Shortened scenario qualification is numerical regression evidence, not full-duration validation of every scenario.
+
+**Remaining scope:** no experimental validation dataset has been supplied. General 3D vector/tensor exchange and mesh contact/FSI, general charge/momentum ledgers, arbitrary covariance propagation, branching flow networks and sparse large-mesh integration are not established by these checks. Per-cell temperature feedback through depletion also remains unvalidated. Thus the implementation table's Done labels apply to its documented supported workflows, not to all broader ambitions in the historical assessment.
+
+---
+
 # Multiphysics capability report and roadmap
 
 Date: 7 September 2026

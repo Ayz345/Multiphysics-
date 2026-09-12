@@ -1,3 +1,29 @@
+# Current repair status — 12 September 2026
+
+The seven findings in the 8 September review below are repaired in the working tree. The historical report is retained for its reproductions; its statements about remaining defects describe that earlier version.
+
+| Historical finding | Current evidence |
+|---|---|
+| 1. Shared inventory consumers | `test_review_stage5.ASharedInventoryReachesTheNextEngine`; `test_roadmap_repairs.CouplingAndRestart` also checks a reader ordered before its writer. |
+| 2. Field iteration rollback | `test_review_stage5.ARewindKeepsTheAnswerItIsConverging`; shared composition now participates in convergence and survives iteration rewind, while abandoned steps restore it. |
+| 3. Precompute restart | `test_review_stage5.ARestartDoesNotReInitialise`; precomputed coefficients and provenance are restored too, with a JSON restart regression. |
+| 4. Delay history | `test_review_stage5.BuiltInHistorySurvives`. |
+| 5. OpenMC profile direction | `test_review_stage5.AProfileIsCheckedBeforeItIsRemapped`; outgoing mesh direction is also checked by `test_roadmap_repairs.OpenMCProfileDirection`. |
+| 6. Heating plus cooling | `test_review_stage5.HeatingCombinesWithCooling`; local source ordering is tested in both domain orders. |
+| 7. Advertised outputs | `test_review_stage5.WhatIsAdvertisedIsProduced` and method/physical contract suites. |
+
+Additional stages 1–7 repairs cover regional input ownership, reaction and transported sensible enthalpy (including temperature-dependent heat capacity and zero reference reaction heat), spherical contact stress, signed combined restraint stress, consistent gap/contact roughness and displacement, geometry-sensitive restart, and qualification that rejects incomplete refinement or missing requested restart evidence. Fifteen regressions are in `tests/test_roadmap_repairs.py`; qualification regressions are in `tests/test_qualify.py`.
+
+Application verification found and repaired two separate defects: clock settings pushed Run outside the viewport; opening a saved study re-derived its physics and silently removed cooling. Opening now preserves saved methods, parameters and coupling configuration, clears stale results, and opens the model review. All 27 shipped files are checked through the loading callback; actual Tk widgets expose all 368 catalog settings and remain reachable at 1000x620.
+
+A live desktop run of `studies/27_converge_plate.json`, opened using System model > Open > Next > Run, completed all seven refinement runs at the saved 4000 s duration. The displayed base result was 724.932 K, finest spatial result 725.271 K, extrapolation 725.353 K with a 0.102 K band, and worst interface balance 7.96e-16. The results graph was inspected after closing the run dialog.
+
+Verification evidence and scope are recorded at the top of `MULTIPHYSICS_ROADMAP.md`. This closes the reproduced defects, not every broader physics ambition: experimental validation and general multidimensional multiphysics extensions remain outside the verified workflows.
+
+---
+
+## Historical review (8 September 2026)
+
 # Review of roadmap stages 1–5
 
 Review date: 8 September 2026

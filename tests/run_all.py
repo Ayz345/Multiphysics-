@@ -60,6 +60,7 @@ CHECKS = [
      "current on a body's own cells, and the heat it leaves where it went", None),
     ("burn_power",
      "a burn told its power by the study, and nothing else", None),
+    ("roadmap_repairs", "energy, contact and restart regressions from the roadmap audit", None),
     ("review_stage6",
      "what a review of stages 1 to 6 found still open, pinned shut", None),
     ("review_findings", "the defects a review found, each pinned so it stays fixed", None),
@@ -79,6 +80,8 @@ CHECKS = [
      "ALL WIRED"),
     ("autofill", "a language model proposes; nothing invented gets through",
      "NOTHING INVENTED SURVIVES"),
+    ("model_autofill", "Qwen stages model creation and edits for review",
+     "MODEL CHANGES STAY STAGED"),
 ]
 
 

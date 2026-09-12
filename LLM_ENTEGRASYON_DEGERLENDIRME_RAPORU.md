@@ -4,6 +4,50 @@
 **Kapsam:** `g4llm.py`, `g4autofill.py`, `g4llmui.py`, ilgili çalışma çözümleyicisi ve testler.  
 **Yöntem:** Mevcut regresyon testleri, kontrollü hata deneyleri, yerel HTTP sunucuları ve gerçek Ollama modeliyle uçtan uca taslak üretimi/uygulama/çözümleme.
 
+## 11 Eylül 2026 uygulama güncellemesi
+
+Bu raporun ilk değerlendirmesinden sonra LLM akışına model kurma ve mevcut
+modeli düzenleme desteği eklendi. Qwen artık mevcut `SystemSpec` içindeki gövde,
+şekil, ebeveyn, konum, malzeme karışımı, sıcaklık ve fizik anahtarlarını okur;
+yalnızca istekte açıkça bulunan değişiklikleri `add / edit / remove` işlemleri
+olarak önerir. İşlemler canlı model yerine bir kopyada uygulanır ve Geant4
+geometri doğrulamasından geçirilir.
+
+Arayüz, metinsel çalışma önerisinin yanında mevcut veya önerilen geometrinin
+2B/3B önizlemesini gösterir. Düğme `Apply proposal` olarak değiştirildi.
+Kullanıcı bu düğmeye basana kadar ne çalışma ne de model değişir. Kabul sırasında
+model ve çalışma kopyalanır, tüm geometri kontrolleri ve çalışma çözümlemesi
+kopyalarda tamamlanır, ardından iki canlı nesne birlikte güncellenir. Enjekte
+edilmiş geç çözümleme hatasında iki nesnenin de serileştirilmiş durumu aynı
+kalmıştır; bu, aşağıdaki F3 bulgusunu LLM uygulama yolu için kapatır.
+
+Gerçek `qwen2.5:7b-instruct` ile üç akış denendi:
+
+- Açık `rmin / rmax / half_z` kullanan istek, boş modelde eksiksiz ve geçerli
+  bir su gövdesi üretti; canlı model 0 gövdede kalırken önizleme 1 gövde gösterdi.
+- Mevcut `Core` gövdesinin yarıçap ve sıcaklık düzenlemesi doğru önerildi;
+  belirtilmeyen su karışımı korundu. Qwen'in boş bileşen listeli `contents`
+  nesnesi deterministik olarak “koru” biçiminde düzeltildi ve kullanıcıya
+  düzeltme kaydı olarak gösterildi.
+- “1 m çapında, 2 m uzunluğunda silindir” gibi doğal boyut anlatımı güvenli
+  biçimde `rmax=0.5 m`, `half_z=1 m` değerlerine çevrildi. Qwen'in yeni gövdeyi
+  eksik `add` ve ayrı `edit` işlemlerine bölmesi birleştirildi ve kayda alındı.
+
+Tam uçtan uca denemede Qwen, yeni `Tank` gövdesini oluşturdu; `temperature_max`
+hedefini bu gövdeye bağladı; 1000 W yükü ve 3600 s çalışma süresini çıkardı.
+Canlı model öneri boyunca değişmedi. Qwen ayrıca gereksiz bir `HeatSource`
+gövdesi önerdi; bilinmeyen içeriği nedeniyle bu işlem reddedildi ve düzeltmeler
+listesinde gösterildi. Seçilen ısı yönteminin katalog varsayılanları hâlâ kullanıcı
+kontrolü gerektiren uyarı olarak kalır.
+
+Regresyon sonucu: mevcut `tests/test_autofill.py` içindeki 103 kontrol ve yeni
+`tests/test_model_autofill.py` içindeki oluşturma, düzenleme, kanıt, ebeveyn,
+önizleme ve atomik uygulama kontrolleri başarılıdır. Tk pencere testi bu çalışma
+ortamında yine kullanılabilir `init.tcl` bulunamadığı için uygulama koduna
+ulaşmadan durmuştur; görsel yerleşim gerçek masaüstü Python/Tk ortamında ayrıca
+kontrol edilmelidir. Aşağıdaki F4 ve zamanlı olay bulguları bu değişiklikle
+kapanmış sayılmaz.
+
 ## 1. Yönetici değerlendirmesi
 
 Entegrasyon temel bağlantı ve taslak üretimi bakımından çalışıyor. Yerel model bulunabiliyor, JSON üretimi kullanılabiliyor, bazı model hataları deterministik kurallarla düzeltiliyor ve kullanıcı geometrisi korunuyor. Buna rağmen mevcut testlerin başarılı olması, üretilen çalışmanın kullanıcı isteğini eksiksiz temsil ettiğini göstermiyor.

@@ -674,6 +674,9 @@ class Estimate:
         self.parametric = None          # absolute
         self.omitted = []               # stated assumptions, in words
         self.ladders = []
+        # Requested refinements that failed or could not be configured.
+        self.incomplete_ladders = []
+        self.restart_required = False
         self.notes = []
         # signal -> worst |residual| any of the runs behind this reached, for
         # every quantity the catalog declares to be a conservation residual.
@@ -711,7 +714,8 @@ class Estimate:
 
     def resolved(self):
         """Whether every ladder that ran was in its asymptotic range."""
-        return bool(self.ladders) and all(l.asymptotic() for l in self.ladders)
+        return (not self.incomplete_ladders and bool(self.ladders)
+                and all(l.asymptotic() for l in self.ladders))
 
     def balanced(self, tolerance=1e-6):
         """Whether every conservation residual behind this stayed at rounding.
@@ -750,10 +754,13 @@ class Estimate:
         Reproducibility joins them when it was measured, and is not held
         against a study that did not ask for it - the check costs two more
         runs, and a study whose author declined to pay for it has not failed
-        it.
+        it. When requested, however, a missing comparison is incomplete and
+        cannot qualify the result.
         """
         if not (self.resolved() and self.balanced(tolerance) and self.omitted):
             return False
+        if self.restart_required:
+            return self.reproducible(tolerance) is True
         return self.reproducible(tolerance) is not False
 
     def describe(self):
@@ -772,8 +779,13 @@ class Estimate:
         if boss and len([v for v in (self.discretisation, self.statistical,
                                      self.parametric) if v is not None]) > 1:
             parts.append(f"{boss} dominates")
-        if not self.resolved() and self.ladders:
+        if self.incomplete_ladders:
+            parts.append("requested refinement checks were incomplete: "
+                         + "; ".join(self.incomplete_ladders))
+        elif not self.resolved() and self.ladders:
             parts.append("at least one ladder was outside its asymptotic range")
+        if self.restart_required and self.restart_difference is None:
+            parts.append("the requested restart check did not produce a comparison")
         closed = self.balanced()
         if closed is False:
             worst = max(self.balances.items(), key=lambda pair: pair[1])

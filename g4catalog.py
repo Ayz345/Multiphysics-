@@ -2457,6 +2457,10 @@ METHOD_PARAMS = {
            help="Positive carries material from the near face towards the far "
                 "one. A statement, not a solved flow: nothing here relates it "
                 "to a pressure drop or to a stream's mass flow."),
+        _P("inlet_temperature", "Incoming material temperature", 0.0, "K",
+           minimum=0.0, help="Temperature of species entering either surface. "
+                "Zero uses the body's initial temperature. With local mixture "
+                "heat capacity, transported sensible enthalpy enters the heat balance."),
         _P("inlet_concentration", "What the flow brings in", "", kind="text",
            help="Per species, in mol/L, as 'H2O: 55.5'. Only used where a "
                 "velocity is set; unnamed species arrive at zero."),

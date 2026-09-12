@@ -7,13 +7,9 @@ find out, what the thing is under while it happens, over how long, and by which
 method. A user usually has all of that in one paragraph they could say out loud.
 This module reads that paragraph and answers those questions with it.
 
-It does not design the system. The bodies, their shapes and what fills them are
-described on the Molecules and Geometry steps, by the person who knows them, and
-nothing here touches them - not the geometry, not the mixtures, not the
-molecule library. They are read, so that a goal can point at a body by name and
-the resolver has something to resolve against, and that is all. If there are no
-bodies yet, that is a reason to go and draw them, not a hole for a model to fill
-with a plausible-looking cylinder.
+It can also stage explicit geometry and material instructions. Those changes
+are applied to a clone, validated, and shown beside the interview proposal.
+The live model and Study move together only after the user accepts that review.
 
 It does not, at any point, trust what the model says.
 
@@ -46,9 +42,9 @@ questions *that* raises are put back to the model with the candidate methods the
 catalog found. So what comes out is not a half-filled form but a study that has
 been through the same rule the interview would have walked the user through.
 
-Nothing here draws anything. `Draft` is the whole output, `apply` is the only
-thing that mutates anything and it mutates only the Study, so this is testable
-without a display.
+Nothing here draws anything. `Draft` is the whole output; `apply` is the only
+thing that mutates the live Study or model, so this remains testable without a
+display.
 """
 
 import copy
@@ -58,9 +54,10 @@ import re
 
 import g4catalog
 import g4llm
+import g4modeldraft
 import g4study
 
-MODULE_VERSION = 3
+MODULE_VERSION = 4
 
 # Seconds per unit, for the durations a model will write as "10 years".
 DURATIONS = {
@@ -791,13 +788,18 @@ class Draft:
         self.warnings = []              # must be read before applying
         self.notes = []                 # things the user should know
         self.repairs = []               # what was corrected or dropped
+        self.model = None               # staged geometry/material operations
 
     def is_empty(self):
-        return not (self.goals or self.study_type or self.loads)
+        return not (self.goals or self.study_type or self.loads
+                    or (self.model and self.model.changed()))
 
     def describe(self):
         """The review text, as (heading, [lines]) sections."""
         out = []
+        if self.model and self.model.changed():
+            out.append(("Proposed model changes - not applied",
+                        self.model.describe()))
         head = []
         if self.title:
             head.append(f"Title: {self.title}")
@@ -903,7 +905,8 @@ def _answer_text(hole, answer):
 
 SYSTEM_PROMPT = (
     "You set up simulations in a coupled multiphysics simulator. The user has "
-    "already built the geometry and said what it is made of. Your job is to "
+    "built or just staged the geometry and said what it is made of. Your job "
+    "is to "
     "read a plain-English description of what they want to find out, and "
     "translate it into the application's own vocabulary.\n\n"
     "Rules you must not break:\n"
@@ -927,8 +930,9 @@ class Planner:
     """
     One description, turned into a Draft through several focused stages.
 
-    `spec` is read and never written: it is where the body names come from and
-    what the resolver resolves against. `log` is called with a line per pass so
+    `spec` is never written. Explicit model changes are made on a clone, which
+    supplies the body names and resolver context for later passes. `log` is
+    called with a line per pass so
     a dialog can show progress; `cancel` is checked between passes so Stop means
     within a few seconds rather than at the end.
     """
@@ -946,12 +950,17 @@ class Planner:
             raise AutofillError("Describe what you want to find out first.")
 
         draft = Draft()
+        draft.model = g4modeldraft.plan(
+            self.client, description, self.spec, self.log, self.cancel)
+        draft.repairs.extend("Model: " + line for line in draft.model.repairs)
+        draft.warnings.extend("Model: " + line for line in draft.model.warnings)
+        if draft.model.preview_spec is not None:
+            self.spec = draft.model.preview_spec
         names = body_names(self.spec)
         if not names:
             draft.notes.append(
-                "There are no bodies in the model, so nothing could be asked "
-                "about one in particular. Build the geometry, then run this "
-                "again to point the goals at it.")
+                "There are no bodies in the current or proposed model, "
+                "so goals cannot point at a particular body.")
 
         self.log("Reading the question: what you want to know.")
         self._stage_question(description, draft, names)
@@ -1476,7 +1485,7 @@ Rules for this pass:
         """
         try:
             scratch = g4study.Study()
-            apply(draft, scratch, with_answers=False)
+            apply(draft, scratch, with_answers=False, with_model=False)
             scratch.resolve(g4catalog.SystemView(self.spec))
         except Exception as e:
             draft.notes.append(
@@ -1775,7 +1784,8 @@ Rules for this pass:
         """Extract explicit constants for selected and automatically adopted methods."""
         try:
             scratch = g4study.Study()
-            apply(draft, scratch, spec=self.spec, with_answers=True)
+            apply(draft, scratch, spec=self.spec, with_answers=True,
+                  with_model=False)
             if not scratch.domains and not scratch.open:
                 scratch.resolve(g4catalog.SystemView(self.spec))
         except Exception:
@@ -1888,7 +1898,8 @@ type, material, power class, or geometry.
         """Deterministic preflight after every model answer has been checked."""
         try:
             scratch = g4study.Study()
-            apply(draft, scratch, spec=self.spec, with_answers=True)
+            apply(draft, scratch, spec=self.spec, with_answers=True,
+                  with_model=False)
             if not scratch.domains and not scratch.open:
                 scratch.resolve(g4catalog.SystemView(self.spec))
         except Exception as e:
@@ -1988,6 +1999,10 @@ type, material, power class, or geometry.
         evidence = ([draft.clock_note]
                     + list(draft.goal_notes.values())
                     + [load.note for load in draft.loads])
+        if draft.model:
+            for operation in draft.model.operations:
+                evidence.extend(operation.get(
+                    "evidence_parts", [operation.get("evidence", "")]))
         for notes in draft.parameter_notes.values():
             evidence.extend(notes.values())
         uncovered = [phrase for phrase in measurement_phrases(description)
@@ -2104,17 +2119,12 @@ type, material, power class, or geometry.
 # Putting it into the study
 # ===========================================================================
 
-def apply(draft, study, spec=None, with_answers=True):
+def _apply_in_place(draft, study, spec=None, with_answers=True):
     """
-    Write the draft into a Study.
+    Write the checked interview fields into a candidate Study.
 
-    The only function here that changes anything, and it changes exactly what
-    the draft says - so what the user read on the review panel is what happens.
-    It touches the study and nothing else: the geometry, the mixtures and the
-    molecule library are the user's, and this feature has no business in them.
-
-    `spec` is needed only to resolve, which is what answering the model's own
-    questions requires. Returns the lines describing what was done.
+    This helper is deliberately private. ``apply`` owns the transaction and
+    calls it only on clones.
     """
     done = []
     if draft.title:
@@ -2170,4 +2180,33 @@ def apply(draft, study, spec=None, with_answers=True):
             set_params += len(values)
         if set_params:
             done.append(f"Set {set_params} explicitly stated method setting(s).")
+    return done
+
+
+def apply(draft, study, spec=None, with_answers=True, with_model=True):
+    """Atomically apply the proposal after the user has reviewed it.
+
+    Both objects are cloned first.  Geometry validation and study resolution
+    therefore finish before either live object changes.  Internal planner
+    passes set ``with_model=False`` because they already resolve against the
+    staged preview model.
+    """
+    candidate_spec = None
+    if spec is not None:
+        candidate_spec = copy.deepcopy(spec)
+        if with_model and draft.model and draft.model.changed():
+            g4modeldraft.commit(draft.model, candidate_spec)
+
+    candidate_study = copy.deepcopy(study)
+    done = _apply_in_place(draft, candidate_study, candidate_spec,
+                           with_answers=with_answers)
+
+    # Commit only after every operation and resolver pass above has succeeded.
+    model_changed = bool(with_model and draft.model and draft.model.changed())
+    if spec is not None and candidate_spec is not None and model_changed:
+        spec.__dict__.clear()
+        spec.__dict__.update(candidate_spec.__dict__)
+        done.insert(0, f"Applied {len(draft.model.operations)} model change(s).")
+    study.__dict__.clear()
+    study.__dict__.update(candidate_study.__dict__)
     return done

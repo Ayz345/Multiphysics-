@@ -138,6 +138,11 @@ class ThermalStressFree(Domain):
 
     def sources(self, model, t, y, u):
         for region in self.regions(model):
+            if isinstance(self, ThermalStressConstrained) and any(
+                    isinstance(d, ThermalStressGradient) and
+                    any(r.name == region.name for r in d.regions(model))
+                    for d in model.domains):
+                continue
             strain, thermal, applied = self._terms(model, t, y, u, region)
             total = thermal + applied
             # Von Mises of a uniaxial or equibiaxial state is the magnitude.
@@ -150,6 +155,11 @@ class ThermalStressFree(Domain):
 
     def publish(self, model, t, y, u, out):
         for region in self.regions(model):
+            if isinstance(self, ThermalStressConstrained) and any(
+                    isinstance(d, ThermalStressGradient) and
+                    any(r.name == region.name for r in d.regions(model))
+                    for d in model.domains):
+                continue
             strain, _thermal, _applied = self._terms(model, t, y, u, region)
             # The total everything contributed, not this domain's own term.
             # Creep relaxation subtracts from `stress_vm`, and reporting only
@@ -324,7 +334,15 @@ class ThermalStressGradient(ThermalStressFree):
                 ("reference temperature",
                  self.p("stress_free_temperature", None),
                  owner.p("gap_reference_temperature", None))):
-            if mine is None or theirs is None:
+            my_key = 'expansion' if knob == 'expansion' else 'stress_free_temperature'
+            other_key = 'expansion' if knob == 'expansion' else 'gap_reference_temperature'
+            if mine is None and theirs is not None:
+                self.params[my_key] = theirs
+                continue
+            if theirs is None and mine is not None:
+                owner.params[other_key] = mine
+                continue
+            if mine is None and theirs is None:
                 continue
             if abs(float(mine) - float(theirs)) > 1e-12 * max(
                     abs(float(mine)), abs(float(theirs)), 1.0):
@@ -483,6 +501,16 @@ class ThermalStressGradient(ThermalStressFree):
         combined = [tuple(value + applied * weight
                           for value, weight in zip(cell, weights))
                     for cell in cells]
+        for restraint in model.domains:
+            if isinstance(restraint, ThermalStressConstrained) and not isinstance(restraint, ThermalStressGradient) and any(
+                    r.name == region.name for r in restraint.regions(model)):
+                _strain, thermal, _load = restraint._terms(model, t, y, u, region)
+                directions = (0.0, 1.0, 1.0) if restraint.p('biaxial', True) else (0.0, 0.0, 1.0)
+                combined = [tuple(v + thermal * w for v, w in zip(cell, directions))
+                            for cell in combined]
+        displacement = face_movement(geometry, mean - reference, alpha, 'outer')
+        for domain in set(getattr(model, 'contact_models', {}).values()):
+            displacement += domain.displacement(model, y, region.name, 'outer')
         # And whatever a neighbour is pressing on it with. Also signed, and
         # also before any von Mises: a contact pressure on the outside of a
         # pellet relieves the tension its own gradient put its rim under, and
@@ -501,8 +529,7 @@ class ThermalStressGradient(ThermalStressFree):
             "strain": alpha * (mean - reference),
             # The same function a gap reads, so a body that has grown and a
             # gap that has narrowed cannot disagree about the same expansion.
-            "displacement": face_movement(geometry, mean - reference, alpha,
-                                          "outer"),
+            "displacement": displacement,
             "cells": cells,
             "von_mises": [self._von_mises(c) for c in combined],
         }
@@ -871,7 +898,8 @@ class ContactElastic1D(Domain):
         implicit step, which is a different kind of wrong from being slightly
         early.
         """
-        interference = (floor if floor > 0 else 0.0) - free
+        floor = floor if floor > 0 else float(self.p('roughness', 0.0) or 0.0)
+        interference = floor - free
         if interference <= 0:
             return 0.0
         (inner, inner_mesh), (outer, outer_mesh) = self._sides(model, name_a,
@@ -970,6 +998,29 @@ class ContactElastic1D(Domain):
         pressure = self.pressure_at(model, y, name_a, name_b, free, floor)
         return pressure, inner, inner_mesh, outer_mesh
 
+    def displacement(self, model, y, name, face='outer'):
+        """Elastic displacement caused by the same pressure as the traction."""
+        for (a, b), owner in model.contact_models.items():
+            if owner is not self or name not in (a, b):
+                continue
+            found = self._live(model, y, a, b)
+            if found is None:
+                continue
+            pressure, inner, inner_mesh, outer_mesh = found
+            mine = inner_mesh if name == inner else outer_mesh
+            modulus, nu, _k = self._properties(model, name, mine,
+                                              self._temperature(model, y, name))
+            radius = mine['faces'][-1] if face == 'outer' else mine['faces'][0]
+            if mine['shape'] == 'planar':
+                return -pressure * (mine['faces'][-1] - mine['faces'][0]) / modulus if face == 'outer' else 0.0
+            if radius == 0:
+                return 0.0
+            surface = dict(mine, centres=[radius])
+            radial, hoop, axial = self._lame(mine['shape'], surface, pressure,
+                                           name == inner, inner_mesh['faces'][-1])[0]
+            return radius * (hoop - nu * (radial + axial)) / modulus
+        return 0.0
+
     @staticmethod
     def _lame(shape, mesh, pressure, inside, radius):
         """The stress field of a pressure on one surface of one body."""
@@ -984,7 +1035,8 @@ class ContactElastic1D(Domain):
             bore = faces[0]
             for r in centres:
                 if r <= 0:
-                    out.append((-pressure, -pressure, 0.0))
+                    out.append((-pressure, -pressure,
+                                -pressure if shape == "spherical" else 0.0))
                     continue
                 if shape == "spherical":
                     span = radius ** 3 - bore ** 3
@@ -994,7 +1046,8 @@ class ContactElastic1D(Domain):
                     scale = radius ** 3 / (r ** 3 * span)
                     out.append((-pressure * scale * (r ** 3 - bore ** 3),
                                 -pressure * scale
-                                * (2.0 * r ** 3 + bore ** 3) / 2.0, 0.0))
+                                * (2.0 * r ** 3 + bore ** 3) / 2.0,
+                                -pressure * scale * (2.0 * r ** 3 + bore ** 3) / 2.0))
                 else:
                     span = radius * radius - bore * bore
                     if span <= 0:
@@ -1018,7 +1071,7 @@ class ContactElastic1D(Domain):
                 scale = pressure * radius ** 3 / span
                 out.append((scale * (1.0 - outside ** 3 / r ** 3),
                             scale * (1.0 + outside ** 3 / (2.0 * r ** 3)),
-                            0.0))
+                            scale * (1.0 + outside ** 3 / (2.0 * r ** 3))))
             else:
                 span = outside * outside - radius * radius
                 if span <= 0:

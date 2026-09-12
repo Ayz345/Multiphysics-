@@ -1479,8 +1479,13 @@ class System:
         in. Reading a saved state into a different layout would put a
         temperature where a concentration was, finitely and plausibly.
         """
-        return {"states": list(self._state_labels),
-                "blocks": sorted(f"{n}:{self.blocks[n].TYPE}" for n in self.blocks)}
+        signature = {"states": list(self._state_labels),
+                     "blocks": sorted(f"{n}:{self.blocks[n].TYPE}" for n in self.blocks)}
+        support = {n: b.spatial_signature() for n, b in self.blocks.items()
+                   if hasattr(b, "spatial_signature")}
+        if support:
+            signature["spatial_support"] = json.loads(json.dumps(support))
+        return signature
 
     def _restart_record(self, t, y, held):
         """
@@ -1597,14 +1602,14 @@ class System:
         """
         Between sweeps: put back what the blocks carry, not what they answered.
 
-        The shared matter goes back with the physical state, because a
-        composition is something a body *is* rather than something an engine
-        is currently guessing - a sweep that is thrown away must not leave the
-        fuel burned.
+        Rewind the writer's carried inventory, but retain shared composition
+        as the current coupling estimate so readers can observe the preceding
+        sweep. Abandoning the step uses restore and rolls both back.
         """
         for name, kept in snapshot["blocks"].items():
             self.blocks[name].rewind(kept)
-        self.materials.restore(snapshot["matter"])
+        # Keep shared composition as an iteration estimate, like held fields.
+        # Its writer advances from its rewound carried state, never from this.
 
     def _restore_blocks(self, snapshot, held=None):
         """
@@ -1708,6 +1713,20 @@ class System:
             residual = max(residual, worst)
         return iterations, residual
 
+    def _material_change(self, previous):
+        def flatten(value, path=''):
+            if isinstance(value, dict):
+                return {k: v for key, item in value.items()
+                        for k, v in flatten(item, path + '/' + str(key)).items()}
+            if isinstance(value, (int, float)):
+                return {path: float(value)}
+            return {}
+        old = flatten(previous[0])
+        new = flatten(self.materials.checkpoint()[0])
+        return max((abs(new.get(k, 0.0) - old.get(k, 0.0)) /
+                    max(abs(new.get(k, 0.0)), abs(old.get(k, 0.0)), 1e-12)
+                    for k in old.keys() | new.keys()), default=0.0)
+
     def _converge_exchange(self, group, t, t_next, state, order, loop, held,
                            ctx, probe=None):
         """
@@ -1737,6 +1756,7 @@ class System:
             ctx.check_cancel()
             if iteration > 1:
                 self._rewind_blocks(at_entry)
+            before_matter = self.materials.checkpoint()
             worst, where = 0.0, ""
             for name in group:
                 before = self._fields_of([name])
@@ -1758,6 +1778,9 @@ class System:
                 change, key = self._relax_fields(name, before, weight)
                 if change > worst:
                     worst, where = change, key
+            material_change = self._material_change(before_matter)
+            if material_change > worst:
+                worst, where = material_change, "shared composition"
             if worst < tol:
                 return iteration, worst
         raise ConvergenceError(
@@ -1823,6 +1846,7 @@ class System:
             ctx.check_cancel()
             if sweep > 1:
                 self._rewind_blocks(at_entry)
+            before_matter = self.materials.checkpoint()
             before = dict(held)
             before_fields = self._fields_of(
                 [name for group in groups for name in group])
@@ -1833,7 +1857,7 @@ class System:
             # answer for the same interval, never a further advance through it.
             y_next, acc, rej, hit_min = self._integrate(
                 t, t_next, list(start), order, loop, held, ctx)
-            residual = 0.0
+            residual = self._material_change(before_matter)
             for key, value in held.items():
                 old = before.get(key, 0.0)
                 residual = max(residual, abs(value - old) /
@@ -1868,7 +1892,7 @@ class System:
         # the answers as well, from its own snapshot; this puts back what the
         # engines carry, which is what a caller catching this and shortening
         # dt would otherwise find several sweeps further on.
-        self._rewind_blocks(at_entry)
+        self._restore_blocks(at_entry)
         raise ConvergenceError(
             f"the macro step at t = {t:g} would not close on itself after "
             f"{self.solver['coupling_iters']} sweeps: the engines and the "

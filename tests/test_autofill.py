@@ -15,10 +15,9 @@ either corrected onto something legal or dropped and reported:
     a method choice that was not one of the options offered
     an answer to a question that was never asked
 
-The other half is what it must *not* do. The geometry, the mixtures and the
-molecule library belong to the person who built them, and this feature has no
-business in them - so the model is scripted to try, and the check is that the
-bodies come out the far side byte for byte identical.
+The other half is what it must *not* do without an explicit model operation.
+This scripted request asks only about the study, so the check is that the
+existing bodies come out the far side byte for byte identical.
 
 The wire is checked the same way, against a stub server that behaves like the
 awkward half of the ecosystem: it refuses a JSON schema, and its first answer
@@ -54,7 +53,7 @@ check("the LLM transport accepts only this computer",
 
 
 # ===========================================================================
-# A system the user built, which nothing here may touch
+# A system the user built, which this study-only request may not touch
 # ===========================================================================
 
 def user_model():
@@ -95,6 +94,9 @@ class ScriptedModel:
     def chat_json(self, messages, schema=None, cancel=None, log=None):
         self.last_prompt = messages[-1]["content"]
         self.prompts.append(self.last_prompt)
+        if ("THE CURRENT MODEL" in self.last_prompt
+                and "operations" in self.last_prompt):
+            return {"operations": []}
         self.pass_no += 1
         method = getattr(self, "_pass_%d" % self.pass_no, None)
         return method() if method else self._settings_pass()

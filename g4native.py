@@ -1403,6 +1403,14 @@ def solve_openmc(request, options, folder):
             if profile:
                 cells = profile_cells(tally, quantity, region,
                                       entry.get("cells") or ())
+                for filt in tally.filters:
+                    if isinstance(filt, openmc.MeshFilter):
+                        dimensions = tuple(filt.mesh.dimension)
+                        split_axis = 'xyz'[next(i for i, n in enumerate(dimensions) if n > 1)]
+                        declared_axis = str(options.get('axis', 'z'))
+                        if declared_axis != split_axis:
+                            raise ValueError(f'{region}: tally mesh runs along {split_axis}, '
+                                             f'but the profile declares {declared_axis}')
                 if cells != len(means):
                     raise ValueError(
                         f"the profile tally for {quantity} in {region} has "

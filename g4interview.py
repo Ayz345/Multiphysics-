@@ -223,7 +223,7 @@ class SystemFlow:
         self.body.pack(fill="both", expand=True, pady=(18, 0))
 
         foot = tk.Frame(inner, bg=theme.PANEL)
-        foot.pack(fill="x", pady=(16, 0))
+        foot.pack(side="bottom", fill="x", pady=(16, 0), before=self.body)
         self.back = tk.Label(foot, text="< Back", bg=theme.PANEL,
                              fg=theme.TEXT_MUTED, font=self.fonts.body,
                              cursor="hand2")
@@ -420,7 +420,9 @@ class SystemFlow:
     def _layout(self, step):
         width = 1120 if step.wide else 780
         self.stage.columnconfigure(1, minsize=width, weight=1 if step.wide else 0)
+        self.stage.rowconfigure(0, weight=0 if step.wide else 1)
         self.stage.rowconfigure(1, weight=1 if step.wide else 0)
+        self.stage.rowconfigure(2, weight=0 if step.wide else 1)
         self.card.grid(row=1, column=1, sticky="nsew" if step.wide else "n",
                        pady=(28 if step.wide else 40, 28))
         if not step.wide:
@@ -1079,12 +1081,35 @@ class SystemFlow:
                                   ("dim", theme.TEXT_MUTED, self.fonts.log)):
             self.contract.tag_configure(tag, foreground=colour, font=font)
 
-        right = tk.Frame(split, bg=theme.PANEL, width=300)
+        right = tk.Frame(split, bg=theme.PANEL, width=360)
         right.pack(side="left", fill="y", padx=(18, 0))
         right.pack_propagate(False)
 
-        self.clock_frame = tk.Frame(right, bg=theme.PANEL)
-        self.clock_frame.pack(fill="x")
+        # Reserve the actions before allocating the remaining height to settings.
+        actions = tk.Frame(right, bg=theme.PANEL)
+        actions.pack(side="bottom", fill="x", pady=(10, 0))
+        self.run_button = ttk.Button(actions, text="Run", style="Go.TButton",
+                                     command=self._run)
+        self.run_button.pack(side="left")
+        ttk.Button(actions, text="Save study", style="Small.TButton",
+                   command=self._save_study).pack(side="right")
+        settings = tk.Frame(right, bg=theme.PANEL)
+        settings.pack(fill="both", expand=True)
+        self.clock_canvas = tk.Canvas(settings, bg=theme.PANEL,
+                                      highlightthickness=0, width=340)
+        clock_scroll = ttk.Scrollbar(settings, orient="vertical",
+                                     command=self.clock_canvas.yview)
+        clock_scroll.pack(side="right", fill="y")
+        self.clock_canvas.pack(side="left", fill="both", expand=True)
+        self.clock_canvas.configure(yscrollcommand=clock_scroll.set)
+        self.clock_frame = tk.Frame(self.clock_canvas, bg=theme.PANEL)
+        clock_window = self.clock_canvas.create_window(
+            (0, 0), window=self.clock_frame, anchor="nw")
+        self._clock_window = clock_window
+        self.clock_frame.bind('<Configure>', lambda event:
+            self.clock_canvas.configure(scrollregion=self.clock_canvas.bbox('all')))
+        self.clock_canvas.bind('<Configure>', lambda event:
+            self.clock_canvas.itemconfigure(clock_window, width=event.width))
         tk.Label(self.clock_frame, text="THE CLOCK", bg=theme.PANEL,
                  fg=theme.TEXT_MUTED, font=self.fonts.label,
                  anchor="w").pack(fill="x")
@@ -1182,10 +1207,7 @@ class SystemFlow:
                                       wraplength=280, justify="left", anchor="w")
         self.coupling_hint.pack(fill="x", pady=(4, 14))
 
-        self.run_button = ttk.Button(right, text="Run", style="Go.TButton",
-                                     command=self._run)
-        self.run_button.pack(anchor="w")
-        tk.Label(right,
+        tk.Label(self.clock_frame,
                  text="Runs it. Everything moves on one clock, so the chemistry "
                       "sees the temperature the heat model has at that instant "
                       "rather than the one it had at the top of the step. "
@@ -1195,8 +1217,6 @@ class SystemFlow:
                  bg=theme.PANEL, fg=theme.TEXT_FAINT, font=self.fonts.small,
                  wraplength=280, justify="left", anchor="w").pack(fill="x",
                                                                   pady=(8, 0))
-        ttk.Button(right, text="Save study", style="Small.TButton",
-                   command=self._save_study).pack(anchor="w", pady=(14, 0))
         self._write_contract()
 
     def _number_rows(self, rows):
@@ -1376,10 +1396,8 @@ class SystemFlow:
                     "rk45 is fine.")
         self.integrator_hint.configure(text=note)
         self._write_solver_hint()
-        if self.study.needs_clock():
-            self.clock_frame.pack(fill="x")
-        else:
-            self.clock_frame.pack_forget()
+        self.clock_canvas.itemconfigure(self._clock_window,
+            state="normal" if self.study.needs_clock() else "hidden")
         text = self.contract
         text.configure(state="normal")
         text.delete("1.0", "end")
@@ -1787,10 +1805,16 @@ class SystemFlow:
         if not getattr(dialog, "applied", False):
             return
 
-        # Only the study moved - the bodies and what fills them are not this
-        # feature's to touch, so the geometry and molecule panels are still
-        # correct. What is stale is everything derived from the study: the
-        # resolver's answer, the compiled plan, and any result drawn from it.
+        # The proposal is one transaction, so both the study and the staged
+        # model may have moved.  Rebind the app's shared config dictionary and
+        # refresh the spatial workspace before rebuilding derived study state.
+        model = self.spec()
+        if model.config is not self.app.config_data:
+            self.app.config_data.clear()
+            self.app.config_data.update(model.config)
+            model.config = self.app.config_data
+        model.sync_regions()
+        self.spatial.on_geometry_changed()
         self._plan = None
         self.result = None
         self._resolved = False
@@ -1802,9 +1826,13 @@ class SystemFlow:
             except tk.TclError:
                 pass
 
-        self.app._log_write(
-            "Filled the interview in from a description." if self.study.goals
-            else "Read the description into the model.", "ok")
+        model_draft = getattr(getattr(dialog, "draft", None), "model", None)
+        model_changes = len(model_draft.operations) if model_draft else 0
+        message = ("Applied the reviewed description"
+                   + (f" and {model_changes} model change(s)"
+                      if model_changes else "")
+                   + ".")
+        self.app._log_write(message, "ok")
         # Straight to the review: the point of describing it in words is not
         # having to walk the steps, and everything behind this one is answered.
         self.current = "review" if self.study.goals else "goals"
@@ -1841,9 +1869,21 @@ class SystemFlow:
                 "loaded is what it will run against."
                 % os.path.basename(path))
 
+        # Opening a saved study is a request to run its recorded physics.
+        # Preserve those choices when later edits request new recommendations.
+        for domain in study.domains:
+            domain.pinned = True
         self.study = study
-        self._resolved = False
-        self.current = "study_type"
+        self._plan = None
+        self.result = None
+        self._playing = False
+        self._resolved = bool(study.domains)
+        for panel in self._panels.values():
+            panel.destroy()
+        self._panels.clear()
+        if getattr(self, "title_var", None) is not None:
+            self.title_var.set(study.title)
+        self.current = "review" if study.domains else "study_type"
         self._render()
 
     def _save_study(self):

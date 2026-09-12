@@ -1384,7 +1384,7 @@ class ChemistryCells(Domain):
                     f"{type(owner).__name__} offers no way to put it there. "
                     f"Solve {region.name} with heat.stack_1d.")
 
-    def _release(self, model, reader, scale, reaction, delta, temperature):
+    def _release(self, model, reader, scale, reaction, delta, temperature, sensible_span=None):
         """Heat released per mole of extent, at the cell's own temperature.
 
         `dH` is stated at a reference temperature. Where the material is being
@@ -1396,8 +1396,6 @@ class ChemistryCells(Domain):
         changed, and the two would be accounting for the same energy twice.
         """
         release = reaction.heat_release()
-        if release == 0.0:
-            return 0.0
         if reader is None:
             return release
         capacities = reader.molar_cp()
@@ -1410,7 +1408,8 @@ class ChemistryCells(Domain):
         # enthalpy that nothing put there.
         change = scale * math.fsum(d * capacities[i] for i, d in delta)
         reference = float(self.p("enthalpy_reference", 298.15))
-        return release - change * (temperature - reference)
+        span = temperature - reference if sensible_span is None else sensible_span
+        return release - change * span
 
     def _work(self, model, y, region):
         """Per-cell extents and heat, or None where this body has no cells."""
@@ -1451,9 +1450,21 @@ class ChemistryCells(Domain):
                 row.append(extent)
                 if extent:
                     heat[index] += extent * self._release(
-                        model, reader, scale, reaction, delta, temperature)
+                        model, reader, scale, reaction, delta, temperature,
+                        reader.temperature_integral(model, name, temperature,
+                            float(self.p("enthalpy_reference", 298.15)))
+                        if reader is not None else None)
             extents.append(row)
         return {"extents": extents, "heat": heat, "cells": cells}
+
+    def conserved_power(self, model, y, u, region):
+        """Formation energy converted to sensible energy, before cp correction."""
+        found = self._work(model, y, region)
+        if not found:
+            return 0.0
+        return math.fsum(extent * reaction.heat_release()
+                         for row in found['extents']
+                         for extent, reaction in zip(row, model.reactions))
 
     def released_power(self, model, y, u, region):
         """Watts this domain is putting into that body right now.
@@ -1496,12 +1507,13 @@ class ChemistryCells(Domain):
 
     def publishes(self, model, region):
         declared = ["reaction_rate"]
-        if any(r.dh for r in model.reactions):
+        if any(r.dh for r in model.reactions) or model.material_reader(region.name) is not None:
             declared.insert(0, "reaction_heat")
         return tuple(declared)
 
     def publish(self, model, t, y, u, out):
-        heating = any(r.dh for r in model.reactions)
+        heating = any(r.dh for r in model.reactions) or any(
+            model.material_reader(r.name) is not None for r in self.regions(model))
         for region in self.regions(model):
             found = self._work(model, y, region)
             if found is None:
@@ -1607,6 +1619,9 @@ class SpeciesCellTransport(Domain):
         # and a refusal belongs here too, where it stops the study rather than
         # arriving in the middle of an integration.
         self._settings = {}
+        inlet_temperature = float(self.p('inlet_temperature', 0.0) or 0.0)
+        if not math.isfinite(inlet_temperature) or inlet_temperature < 0:
+            raise SystemError(f'{self.ID}: inlet_temperature must be finite and nonnegative.')
         for region in self.regions(model):
             if model.moles_cells(region.name) <= 1:
                 raise SystemError(
@@ -1790,12 +1805,46 @@ class SpeciesCellTransport(Domain):
                                       else -speed * y[slot] / volumes[index])
         return interior, into["left"], into["right"]
 
+    def _thermal_transport(self, model, y, region, flows):
+        reader = model.material_reader(region.name)
+        if reader is None:
+            return None, 0.0
+        name = region.name
+        cells = model.moles_cells(name)
+        temp_base = model.span('temperature', name)[0]
+        h = [reader.sensible_molar(model, name, i, y[temp_base + i]) for i in range(cells)]
+        powers = [0.0] * cells
+        interior, left, right = flows
+        for i, row in enumerate(interior):
+            for k, flow in enumerate(row):
+                donor = i if flow >= 0 else i + 1
+                carried = flow * h[donor][k]
+                powers[i] += -carried + flow * h[i][k]
+                powers[i + 1] += carried - flow * h[i + 1][k]
+        boundary_power = 0.0
+        inlet = float(self.p('inlet_temperature', 0.0) or region.temperature)
+        for i, row in ((0, left), (cells - 1, right)):
+            incoming = reader.sensible_molar(model, name, i, inlet)
+            for k, flow in enumerate(row):
+                carried = flow * (incoming[k] if flow > 0 else h[i][k])
+                boundary_power += carried
+                powers[i] += carried - flow * h[i][k]
+        return powers, boundary_power
+
+    def conserved_power(self, model, y, u, region):
+        flows = self._flows(model, y, region)
+        return self._thermal_transport(model, y, region, flows)[1] if flows else 0.0
+
     def derivatives(self, model, t, y, dy, u):
         for region in self.regions(model):
             found = self._flows(model, y, region)
             if found is None:
                 continue
             interior, left, right = found
+            powers, _boundary_power = self._thermal_transport(model, y, region, found)
+            if powers is not None:
+                model._owner[('temperature', region.name)].add_cell_heat(
+                    model, y, dy, region.name, powers)
             name = region.name
             cells = model.moles_cells(name)
             for index, row in enumerate(interior):
@@ -1946,6 +1995,32 @@ class MaterialLocal(Domain):
         if not found or cell >= len(found):
             return 1.0
         return found[cell]
+
+    def temperature_integral(self, model, name, temperature, reference=None):
+        if reference is None:
+            reference = self.energy_reference(model, name)
+        owner = model._owner[('temperature', name)]
+        block = owner._blocks[name][0]
+        if block._cp_code is None:
+            return temperature - reference
+        cache = getattr(self, '_integral_cache', {})
+        key = (name, temperature, reference)
+        if key not in cache:
+            if len(cache) > 256:
+                cache.clear()
+            cache[key] = integrate_capacity(block._cp_at, reference, temperature)
+        self._integral_cache = cache
+        return cache[key]
+
+    def energy_reference(self, model, name):
+        for domain in model.domains:
+            if isinstance(domain, ChemistryCells) and any(r.name == name for r in domain.regions(model)):
+                return float(domain.p('enthalpy_reference', 298.15))
+        return 298.15
+
+    def sensible_molar(self, model, name, cell, temperature):
+        factor = self.enthalpy_scale(name, cell) * self.temperature_integral(model, name, temperature)
+        return [factor * cp for cp in self.molar_cp()]
 
     def claim_late(self, model):
         # Nothing is claimed. This runs in the late pass because it needs the
@@ -2597,9 +2672,16 @@ class HeatStack1D(MaterialBlockDomain):
             # being a physical gap and becomes the roughness floor - and what
             # happens after two surfaces touch is contact mechanics, which
             # this does not solve.
-            floor = float(self.p("gap_min_width", 0.0) or 0.0)
-            out[port_name("gap_closed", region.name)] = (
-                1.0 if floor > 0 and width <= floor * (1.0 + 1e-9) else 0.0)
+            closed = False
+            for name_a, name_b, area, _distance in model.interfaces:
+                if area <= 0 or region.name not in (name_a, name_b):
+                    continue
+                free_gap = self.free_gap(model, y, name_a, name_b)
+                if free_gap is not None:
+                    free, floor = free_gap
+                    closed = free <= max(floor, 0.0)
+                    break
+            out[port_name("gap_closed", region.name)] = float(closed)
             # Which is also exactly when a contact model, if there is one,
             # starts reporting a pressure: the two answers are the same event
             # rather than two thresholds that can drift apart.
@@ -2642,6 +2724,12 @@ class HeatStack1D(MaterialBlockDomain):
         if base is None or not width:
             return None
         cells = self._slice(y, base, width)
+        reader = model.material_reader(region.name)
+        if reader is not None:
+            return math.fsum(n * h
+                for i, temperature in enumerate(cells)
+                for n, h in zip(model.cell_moles(y, region.name, i),
+                                reader.sensible_molar(model, region.name, i, temperature)))
         return math.fsum(
             integrate_capacity(lambda T, i=index: block.capacity_of(i, T),
                                region.temperature, value)
@@ -2850,6 +2938,9 @@ class HeatStack1D(MaterialBlockDomain):
                 f"0.15 W/m/K at 500 K, air about 0.04; state "
                 f"gap_gas_conductivity.")
         floor = max(floors.values())
+        contact = model.contact_between(name_a, name_b)
+        if floor <= 0 and contact is not None:
+            floor = float(contact.p("roughness", 0.0) or 0.0)
         # Which body is inside decides the sign: the inner one closes the gap
         # by growing, the outer one opens it.
         # (`change` is filled in below and is the same for both callers.)
@@ -3739,7 +3830,7 @@ class ConservationLedger(Domain):
         """
         total = 0.0
         for domain in model.domains:
-            asked = getattr(domain, "released_power", None)
+            asked = getattr(domain, "conserved_power", None) or getattr(domain, "released_power", None)
             if asked is None or domain is self:
                 continue
             if region.name not in {r.name for r in domain.regions(model)}:
@@ -4155,6 +4246,7 @@ class CoupledModel(Block):
         for domain in self.domains:
             domain.check(self)
         self._check_stack_contacts()
+        self._source_domains = self._order_sources()
         self._prepared = True
 
     def contact_between(self, name_a, name_b):
@@ -4480,6 +4572,37 @@ class CoupledModel(Block):
     def region(self, name):
         return self._by_name.get(name)
 
+    def _order_sources(self):
+        """Resolve algebraic source providers before their consumers."""
+        pending = list(self.domains)
+        regions = {id(d): {r.name for r in d.regions(self)} for d in pending}
+        dependencies = {}
+        for d in pending:
+            dependencies[id(d)] = {
+                id(p) for p in pending if p is not d
+                for q in set(d.REQUIRES) & set(p.PROVIDES)
+                if any(self.find(q, name) is None
+                       for name in regions[id(d)] & regions[id(p)])}
+        ordered, done = [], set()
+        while pending:
+            ready = [d for d in pending if dependencies[id(d)] <= done]
+            if not ready:
+                raise SystemError('Algebraic domain source cycle: ' +
+                                  ', '.join(d.ID for d in pending))
+            for d in ready:
+                pending.remove(d)
+                ordered.append(d)
+                done.add(id(d))
+        return ordered
+
+    def spatial_signature(self):
+        """The physical support of every saved body inventory and temperature."""
+        return {r.name: {
+            'volume_m3': r.volume_m3(),
+            'geometry': getattr(self._owner.get(('temperature', r.name)),
+                                'stack_geometry', lambda n: None)(r.name)}
+                for r in self.regions}
+
     # -- what the outside world sees ----------------------------------------
     def provided(self):
         return {q for domain in self.domains for q in domain.PROVIDES}
@@ -4489,7 +4612,13 @@ class CoupledModel(Block):
 
     def open_inputs(self):
         """Quantities no domain here provides - the model's boundary."""
-        return sorted(self.required() - self.provided())
+        return sorted({q for q in self.required() for r in self._region_names()
+                       if not self._internally_supplies(q, r)})
+
+    def _internally_supplies(self, quantity, region):
+        return any(quantity in d.PROVIDES and
+                   any(r.name == region for r in d.regions(self))
+                   for d in self.domains)
 
     def supplies(self, quantity, region):
         """
@@ -4501,7 +4630,7 @@ class CoupledModel(Block):
         stated default has to be able to tell them apart. Without this, a
         stated flow keeps cooling a wall after the pump trips.
         """
-        if quantity in self.provided():
+        if self._internally_supplies(quantity, region):
             return True
         return port_name(quantity, region) in getattr(
             self, "connected_inputs", frozenset())
@@ -4514,6 +4643,8 @@ class CoupledModel(Block):
         ports = []
         for quantity in self.open_inputs():
             for region in self._region_names():
+                if self._internally_supplies(quantity, region):
+                    continue
                 ports.append(Port(port_name(quantity, region), quantity,
                                   _unit(quantity), default=0.0))
         return ports
@@ -4931,7 +5062,7 @@ class CoupledModel(Block):
         # than one step late. A one-step lag here would be invisible and would
         # quietly cap the resolution of every coupling inside the model.
         self._sources = {}
-        for domain in self.domains:
+        for domain in self._source_domains:
             domain.sources(self, t, y, u)
         dy = [0.0] * len(self._names)
         for domain in self.domains:
@@ -4954,7 +5085,7 @@ class CoupledModel(Block):
         self._live_cache = None
         self._motion_cache = None
         self._sources = {}
-        for domain in self.domains:
+        for domain in self._source_domains:
             domain.sources(self, t, y, u)
         out = {}
         # Every group anybody claimed, reported at its first slot.

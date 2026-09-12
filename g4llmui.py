@@ -11,10 +11,10 @@ it is a guess by a machine that was not there when the system was designed, so
 it is shown as a proposal with its own corrections listed underneath, and the
 user is the one who applies it.
 
-It answers the interview and only the interview. The bodies and what fills them
-are read - a goal has to be able to name one - and never written. This window
-cannot change your geometry, and the note under the description box says which
-bodies it is reading, so what it picked can be checked against what is there.
+It can stage bodies and their contents as well as interview answers.  The
+existing model is supplied to the local model, and the resulting clone is
+drawn beside the textual proposal.  Neither clone reaches the live workspace
+until the user presses Apply proposal.
 
 The reading happens on a thread, for the same reason the run does - a local 7B
 model can take tens of seconds for each focused stage on a laptop, and a frozen
@@ -28,9 +28,10 @@ from tkinter import ttk, messagebox
 
 import g4autofill
 import g4llm
+import g4preview
 import theme
 
-MODULE_VERSION = 3
+MODULE_VERSION = 4
 
 EXAMPLE = (
     "This pipe carries water at 300 C and 155 bar and sits in a gamma field of "
@@ -46,7 +47,7 @@ class AutofillDialog(tk.Toplevel):
     def __init__(self, parent, spec, study):
         super().__init__(parent)
         self.title("Describe it in words")
-        self.geometry("900x760")
+        self.geometry("1180x820")
         theme.style_dialog(self)
         self.fonts = parent.fonts
         self.spec = spec
@@ -69,17 +70,17 @@ class AutofillDialog(tk.Toplevel):
     def _build(self):
         head = ttk.Frame(self)
         head.pack(fill="x", padx=14, pady=(12, 0))
-        ttk.Label(head, text="Describe what you want to find out",
+        ttk.Label(head, text="Describe the model and what you want to find out",
                   style="Heading.TLabel").pack(anchor="w")
         ttk.Label(head, text="A model running on this machine reads it and "
-                             "answers the interview: the kind of study, how "
+                             "can propose bodies, materials, and interview "
+                             "answers: the kind of study, how "
                              "defensible it has to be, what you want to know, "
                              "what the system is under, over how long, and by "
-                             "which method. It never touches your geometry or "
-                             "what fills it - those stay yours - and nothing "
-                             "changes at all until you have read what it made "
-                             "of this and pressed the button.",
-                  style="Muted.TLabel", wraplength=860,
+                             "which method. The proposal is checked and shown "
+                             "here first. Nothing changes until you press "
+                             "Apply proposal.",
+                  style="Muted.TLabel", wraplength=1140,
                   justify="left").pack(anchor="w", pady=(2, 0))
 
         self._build_model_bar()
@@ -101,7 +102,7 @@ class AutofillDialog(tk.Toplevel):
         # tell from the review whether it picked the right body unless you can
         # see which bodies there were.
         ttk.Label(self, text=self._bodies_note(), style="Muted.TLabel",
-                  wraplength=860, justify="left").pack(anchor="w", padx=14,
+                  wraplength=1140, justify="left").pack(anchor="w", padx=14,
                                                        pady=(8, 0))
 
         # -- what came back --------------------------------------------------
@@ -111,10 +112,29 @@ class AutofillDialog(tk.Toplevel):
         scroll = ttk.Scrollbar(self, orient="vertical", command=self.out.yview)
         self.out.configure(yscrollcommand=scroll.set, state="disabled")
 
-        holder = ttk.Frame(self)
+        holder = ttk.Panedwindow(self, orient="horizontal")
         holder.pack(fill="both", expand=True, padx=14, pady=(10, 0))
-        scroll.pack(in_=holder, side="right", fill="y")
-        self.out.pack(in_=holder, fill="both", expand=True)
+        words = ttk.Frame(holder)
+        picture = ttk.Frame(holder)
+        holder.add(words, weight=3)
+        holder.add(picture, weight=2)
+        scroll.pack(in_=words, side="right", fill="y")
+        self.out.pack(in_=words, fill="both", expand=True)
+        self.preview_title = tk.StringVar(value="Current model")
+        view_bar = ttk.Frame(picture)
+        view_bar.pack(fill="x", padx=(10, 0), pady=(0, 4))
+        ttk.Label(view_bar, textvariable=self.preview_title,
+                  style="Field.TLabel").pack(side="left")
+        ttk.Button(view_bar, text="3D", style="Small.TButton",
+                   command=lambda: self.model_preview.set_mode("3d")).pack(
+                       side="right")
+        ttk.Button(view_bar, text="2D", style="Small.TButton",
+                   command=lambda: self.model_preview.set_mode("2d")).pack(
+                       side="right", padx=(0, 4))
+        self.model_preview = g4preview.GeometryPreview(
+            picture, self.fonts, width=420, height=330)
+        self.model_preview.pack(fill="both", expand=True, padx=(10, 0))
+        self.model_preview.show(self.spec.config)
         for tag, colour, font in (
                 ("head", theme.BEAM, (self.fonts.ui, 11, "bold")),
                 ("body", theme.TEXT, None),
@@ -134,7 +154,7 @@ class AutofillDialog(tk.Toplevel):
         self.progress = ttk.Progressbar(bar, mode="indeterminate", length=190)
         self.close_button = ttk.Button(bar, text="Close", command=self._close)
         self.close_button.pack(side="right")
-        self.apply_button = ttk.Button(bar, text="Fill it in",
+        self.apply_button = ttk.Button(bar, text="Apply proposal",
                                        style="Accent.TButton",
                                        command=self._apply)
         self.apply_button.pack(side="right", padx=(0, 8))
@@ -196,13 +216,13 @@ class AutofillDialog(tk.Toplevel):
         except Exception:
             return ""
         if not names:
-            return ("It will read against: nothing yet. Build the bodies on "
-                    "the Geometry step first, or the goals will have nothing "
-                    "to be about. The geometry is never written to from here.")
+            return ("The model is currently empty. Describe each new body's "
+                    "shape, dimensions, parent and contents so Qwen can stage it.")
         listed = ", ".join(n + ("" if n in filled else " (empty)")
                            for n in names[:12])
         more = "" if len(names) <= 12 else f", and {len(names) - 12} more"
-        return f"It will read against your bodies: {listed}{more}."
+        return (f"Qwen can inspect and propose edits to these bodies: "
+                f"{listed}{more}.")
 
     def _clear_example(self, _event=None):
         if self._example_showing:
@@ -318,6 +338,8 @@ class AutofillDialog(tk.Toplevel):
         self.progress.pack(side="left")
         self.progress.start(12)
         self._clear_output()
+        self.preview_title.set("Current model")
+        self.model_preview.show(self.spec.config)
         self._say(f"Reading it with {settings.model}. Several focused passes; "
                   f"a complex model may need more than three.", "dim")
 
@@ -366,6 +388,11 @@ class AutofillDialog(tk.Toplevel):
         self.draft = draft
         self._idle()
         self._clear_output()
+        if draft.model and draft.model.preview_spec is not None:
+            self.model_preview.show(draft.model.preview_spec.config)
+            self.preview_title.set(
+                "Proposed model - not applied" if draft.model.changed()
+                else "Current model - no model changes proposed")
         if draft.is_empty():
             self._say("The model read it but produced nothing usable. Try "
                       "saying it more concretely - name the parts, the "
@@ -383,9 +410,10 @@ class AutofillDialog(tk.Toplevel):
                 self._say("   " + line, tag)
         if draft.warnings:
             self._say("\nThe red items need a decision in the interview. "
-                      "Filling this in does not make them true.", "bad")
-        self._say("\nRead it, then press 'Fill it in'. Everything above lands "
-                  "in the interview where you can change any of it.", "dim")
+                      "Applying the proposal does not make them true.", "bad")
+        self._say("\nNothing above has changed yet. Read the operations and "
+                  "the proposed model, then press Apply proposal. You can edit "
+                  "the result in the normal Geometry and interview pages.", "dim")
         self.apply_button.state(["!disabled"])
 
     def _idle(self):
@@ -408,7 +436,7 @@ class AutofillDialog(tk.Toplevel):
             done = g4autofill.apply(self.draft, self.study, spec=self.spec)
         except Exception as e:
             messagebox.showerror(
-                "Filling it in",
+                "Applying proposal",
                 f"Nothing was changed: {type(e).__name__}: {e}", parent=self)
             return
         self.applied = True

@@ -219,7 +219,7 @@ def main(numbers=()):
         print()
         print("   Not resolved, and what each one says about itself:")
         for name, estimate, _took in unresolved:
-            reasons = []
+            reasons = list(estimate.incomplete_ladders)
             for rung in estimate.ladders:
                 if rung.asymptotic():
                     continue
@@ -237,6 +237,11 @@ def main(numbers=()):
     print()
 
     failures = []
+    if unresolved:
+        failures.append(f"{len(unresolved)} study file(s) did not resolve: "
+                        + ", ".join(r[0] for r in unresolved))
+    if skipped:
+        failures.append(f"{len(skipped)} requested study file(s) were skipped")
     if broken:
         failures.append(f"{len(broken)} study file(s) could not be refined at all")
     open_balances = [r for r in rows if r[1].balanced() is False]
@@ -257,16 +262,19 @@ def main(numbers=()):
         failures.append(
             f"{len(unchecked)} could not be checked for reproducibility at "
             f"all: " + ", ".join(r[0] for r in unchecked))
-    if len(rows) < 20:
-        failures.append(f"only {len(rows)} files were refined; the sweep is "
-                        f"meant to cover the shipped set")
+    expected = {name for name in os.listdir(STUDIES)
+                if name.endswith(".json")
+                and (not numbers or int(name.split("_", 1)[0]) in numbers)}
+    completed = {row[0] for row in rows}
+    if completed != expected or len(completed) != len(rows):
+        failures.append("the sweep did not cover each requested study exactly once")
 
     for line in failures:
         print("FAIL: " + line)
     if failures:
         return 1
     for line in (
-            "every shipped study file is resolved on the settings it ships with,",
+            "every requested study file is resolved for the tested shortened run,",
             "carries its assumptions out with its number, closed every",
             "conservation residual it reported, and gives the same answer after",
             "being stopped halfway and continued. That is three of stage 7's",

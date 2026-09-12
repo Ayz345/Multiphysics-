@@ -1725,13 +1725,17 @@ def _converge(runner):
     for index, goal in enumerate(goals):
         estimate = g4qualify.Estimate(goal.quantity, None,
                                       goal_body(_last_good(runner), goal, regions))
+        estimate.incomplete_ladders = list(refused)
+        estimate.restart_required = bool(runner.study.schedule.get("check_restart"))
         at_baseline, corrections = None, []
         for knob in knobs:
             values = ladders.get((index, knob.target)) or []
             if len(values) != len(knob.levels):
-                estimate.notes.append(
+                failure = (
                     f"{knob.label}: only {len(values)} of {len(knob.levels)} "
                     f"levels produced a number, so no order was measured")
+                estimate.notes.append(failure)
+                estimate.incomplete_ladders.append(failure)
                 continue
             # The floor is the solver's own relative tolerance on this
             # answer. Two levels that agree to inside it agree, and an order
