@@ -65,3 +65,8 @@ system_field/
 /statepoint.*.h5
 /depletion_results.h5
 /tallies.out
+
+# --- Captured review/test output ---
+# Raw stdout from a review run is a snapshot of one afternoon, and a stale one
+# records failures that have since been fixed. Keep the regressions, not the log.
+review_*.log
