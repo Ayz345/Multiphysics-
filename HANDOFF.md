@@ -1,241 +1,249 @@
 # Handoff
 
-Orientation for picking this up cold. `README.md` documents the app for whoever
-uses it; this is for whoever works on it.
+Orientation for whoever works on this app. `README.md` documents it for whoever
+uses it.
 
-**Read [`ROADMAP.md`](ROADMAP.md) first** - the direction changed on 12
-September 2026 and much of the older material below predates it.
-
-**Verify changes with `python tests/run_all.py`** — 42 regression groups,
-including analytical unit tests, coupling contracts and GUI/save-load checks.
-See [Scientific validation](SCIENTIFIC_VALIDATION.md) for accuracy controls,
-real Geant4 verification and limits that these checks do not establish.
-For native Cantera/OpenMC/CalculiX/OpenFOAM work, read
-[Engine integrations](ENGINE_INTEGRATIONS.md). Cantera and CalculiX have real-solver
-verification for the new bridges on this machine; do not report synthetic
-parser/normalization tests as real OpenMC or CFD validation.
-
-**And `python scenarios/run_all.py`** — 22 scenarios and 153 checks,
-end to end. Slower, broader, and the place a defect in
-new physics shows up first: nearly every fix listed under *Traps* below was
-found by a scenario refusing to produce a sensible number.
+Read in this order: **Start here**, below, which is current; then
+[`ROADMAP.md`](ROADMAP.md), which is the only plan; then the parts of the rest
+of this file that your change touches. Read the invariants before changing
+anything in the core. [Engine integrations](ENGINE_INTEGRATIONS.md) covers the
+six solver bridges, and [Scientific validation](SCIENTIFIC_VALIDATION.md) the
+accuracy controls and what the checks here do not establish.
 
 ---
 
-## Where this was left - resume here
+## Start here
 
-*Rewritten 12 September 2026, at the end of an outside-in review that changed
-the direction. Read `ROADMAP.md` before anything else in this file.*
+*Current as of 14 September 2026: stages 0, 1 and 2 of `ROADMAP.md` are done
+and committed, stage 3 has not been started, and every suite passes.*
 
-**Stage 1 is done (14 September 2026).** NumPy and SciPy are under the
-integrators. The 320-cell plate runs in 0.60 s instead of 24.8 s, taking the
-same 798 accepted and 5 rejected steps and landing within 9.4e-14 of the old
-code, and a 10,000-cell plate runs in 14.9 s. Every suite passed: `run_all.py`
-43 of 43, 22 scenarios, 27 of 27 qualified studies, manufactured solutions, and
-the real-solver checks through WSL. `tests/test_sparse_jacobian.py` is the new
-guardrail; it keeps the pre-stage-1 integrators and compares against them.
+### Where this is going
 
-Two things from it that the next stage has to respect. A structured Jacobian
-comes from `Block.jacobian_pattern()` and `Domain.jacobian_pattern(model)`, and a
-model is sparse only if every domain in it declares - a wrong declaration is
-caught by the probe and costs time, never accuracy. And `g4engine`, `g4blocks`
-and `g4system` must keep importing without NumPy, because a solver worker
-imports them under the solver runtime's Python. The profile at 10,000 cells, in
-`ROADMAP.md` stage 1, says the next time sink is `CoupledModel.outputs`, not the
-solver.
+The app is becoming a **coupling engine, not a solver**. It keeps what it is
+good at - the orchestrator, the catalogue of 82 methods, the fifteen study
+types, qualification - and replaces the exchange bus underneath, so that it can
+carry mesh fields between real solvers and let them own every PDE. One question
+settles any design argument: *a user asks for a temperature field in a 3-D
+body; who computes it?* The answer must always be an external solver or an
+adopted finite-element library, never code written here.
 
-**Stage 2 is done (14 September 2026).** Ports have a rank. A `profile` port
-carries a `Field` whole, and a wire between a profile and a number has to name
-its reduction or it is refused. The coupled model publishes
-`quantity.profile@region` for bodies solved as cells; engines publish a profile
-beside each answer for a body and take one beside each need; the compiler wires
-a profile beside its number wherever both ends have one. All 27 studies gave
-identical numbers, and the real OpenMC loop now takes its cell temperatures on a
-declared wire. `tests/test_typed_ports.py` pins it.
+An outside-in review set that direction on 12 September 2026, and the number
+behind it is still the one to watch: compile the 27 shipped studies and count
+the states the integrator advances. It is **4 to 41, median 8**. The old plan
+spent eight stages adding depth inside a lumped architecture without touching
+the four layers that would have to change - the scalar port, the one-line
+field, the dense pure-Python core, and the bridges that reduce a solver's result
+to one float. `ROADMAP.md` is the plan for changing them. The plans it replaced
+were deleted on purpose; do not revive one from git history.
 
-What the next stage has to respect: a new kind of value is a new `Rank` class in
-`g4system.py`, never a special case in the code that moves values - stage 3's
-mesh field is exactly that. And several slots are not cells:
-`CoupledModel._solved_as_cells` is the test, and the old side channel still fails
-it (filed as its own task).
+### Where it has got to
 
-**State.** The tree is clean and `python tests/run_all.py` passes 42 of 42 in
-about 21 minutes. The work that had been sitting uncommitted - the stage 7/8
-repairs, the LLM model-draft path, `g4modeldraft.py` and its tests - is
-committed. Roadmap stages 1 to 8 of the *old* roadmap are done; that roadmap is
-deleted, along with `problems.md`, `promplems.md` and `SIMULATION_REVIEW.md`,
-because it was a plan for a direction we are no longer taking. Git history holds
-all four.
+| Stage | What it did | What pins it |
+|---|---|---|
+| **0 - Clear the desk** | The app opens on the System workspace and its header says what it is; the Geant4 and NAA workspaces moved under Tools. The 20 `check_*.py` files have a runner, `tests/run_engines.py`, which skips a check only when its solver is absent and fails it when the solver is present and the check breaks. The qualification table says whether each study had anything in space to refine - 1 of the 27 does - and names the lumped-body assumption the other 26 rest on. And the old side channel stopped publishing groups of several numbers as though they were profiles | `test_front_door.py`; `test_engine_runner.py`; `NothingToRefineIsNotAResolvedMesh` in `test_qualify.py`; `NoShapeWhereThereAreNoCells` in `test_typed_ports.py` |
+| **1 - NumPy and SciPy in the core** | The integrators work on arrays, with a structured sparse Jacobian wherever every domain declares its pattern, LAPACK up to 64 states and SuperLU above. The 320-cell plate went from 24.8 s to 0.60 s on the same 798 accepted and 5 rejected steps, within 9.4e-14 of the old answer; a 10,000-cell plate runs in 14.9 s | `test_sparse_jacobian.py`, which keeps the old integrators to compare against |
+| **2 - Ports that say what shape they carry** | A `Port` has a rank, `scalar` or `profile`. A profile travels whole, and a wire between a profile and a number has to name its reduction or it is refused. The coupled model, every engine and the compiler publish and wire profiles, and the real OpenMC loop takes its cell temperatures on a declared wire | `test_typed_ports.py` |
 
-**The direction changed, and this is the part to absorb.** An external review
-measured the thing the old roadmap never measured: compile all 27 shipped
-studies and count the state variables the integrator advances. It is **4 to 41,
-median 8**. None of the 27 uses an external solver. Seventy-two of the 82
-catalog methods have no engine behind them. The in-process core is pure Python
-with a dense Jacobian, and its cost is still accelerating at 320 cells.
+Every stage ended with all 27 shipped studies giving the same numbers as the
+code before it, compared exactly rather than to a tolerance - the method is now
+`tests/study_snapshot.py`. Each stage's
+section in `ROADMAP.md` records its measurements and the corrections that doing
+it made to the plan.
 
-The conclusion was not that the code is bad - it is careful, the suite is real,
-and the docs were already honest enough to say *"everything is lumped"*. The
-conclusion was that eight stages had all added depth **inside a 0-D
-architecture**, and the four layers that would have to change - the scalar
-`Port`, the 1-D `Field`, the dense pure-Python core, and the bridges that reduce
-a finite-element result to one float - had never been touched.
+The leading indicator did not move, and should not have: the largest shipped
+study still advances 41 states, and none uses an external solver. Stages 0 to 2
+changed what the core *can* carry, not what anything asks it to. Say so plainly
+at the end of every stage until that number moves.
 
-So the app is now aiming to be a **coupling engine**, not a solver: keep the
-orchestrator, the catalogue and the study types, replace the exchange bus so it
-carries mesh fields, and let real solvers own every PDE. The test that settles
-any design question - *a user asks for a temperature field in a 3-D body, who
-computes it?* - must always answer "an external solver or an adopted
-finite-element library, never code we wrote."
+### What is next
 
-**What is next.** `ROADMAP.md` has ten stages with completion conditions. In
-short:
+**Stage 3 - give fields a geometry.** Keep `Field` as the `profile` rank and add
+a mesh field beside it: coordinates, connectivity, cell measures and face areas,
+a tensor rank, a frame and a geometry identifier. Then the mapping layer, which
+is the real engineering of this road: two solvers that mesh one body differently
+must still agree about the same watt, conservatively for amounts and
+consistently for values. **Evaluate preCICE before writing a mapper.** The stage
+is done when two solvers holding different meshes of one body exchange a heat
+flux and the conservation ledger closes the integrated power to solver
+tolerance.
 
-1. **Stage 0, this week** - open the app on the System workspace, put the 20
-   `check_*.py` files in a second runner tier, and make the qualification table
-   say when there was nothing spatial to resolve.
-2. ~~**Stage 1**~~ - done; see above, and the stage's own section in `ROADMAP.md`.
-3. ~~**Stage 2**~~ - done; see above, and the stage's own section in `ROADMAP.md`.
-4. **Stage 3** - mesh-backed fields and a mapping layer; evaluate preCICE first.
-5. **Stage 4** - the bridges stop reducing. This was the old roadmap's stage 1
-   item 7, still open five stages later, and it is the cheapest large win here.
+After it, stage 4 makes the bridges stop reducing - CalculiX handing back its
+nodal field rather than a maximum von Mises stress - and retires the side
+channel on the way. The catalogue (82 methods), the study files (27) and the
+bridges (6) are frozen until stage 8 ships; `ROADMAP.md` says why.
 
-The old roadmap's remaining gaps are not lost - #5 (Field has no coordinates or
-tensor type) is stage 3, #7 (adapters return scalars) is stage 4, #8 (OpenMC
-covariance) is folded into stage 4, and validation against experiment is stage
-9. What is deliberately *dropped* is the pairing table's Later rows and any new
-catalog method: the catalogue is frozen at 82 until stage 8 ships.
+### What the next stage has to keep true
 
+Stages 0 to 2 established these. Each is an invariant further down, 47 to 52,
+with its reasoning; this is the short form.
 
-**How to verify, all of it.** The first two are the ordinary gate; the rest
-are slower and are run when their area is touched.
+- **A new kind of value is a new `Rank` class** in `g4system.py`, never a special
+  case in the code that moves values. The mesh field is exactly that.
+- **Several slots are not cells.** A defect pair, a neutron population and its
+  precursors, a membrane's gating variables: each is several numbers in one
+  group, and laid out along a depth each makes a profile that looks right and
+  describes nothing. `CoupledModel.bodies_in_cells()` is the only test.
+- **`g4engine`, `g4blocks` and `g4system` import without NumPy.** A solver worker
+  imports them under the solver runtime's own Python, and Ubuntu's has none.
+- **Nothing a block advances is kept unless the step is committed.** Sparse
+  Jacobians and typed ports were not allowed to open a path around that, and
+  neither is a mapper.
+- **Verify the path, not only the result.** Stage 2's first OpenMC run matched
+  to the last digit through a wire it never used. An unused path produces
+  identical numbers too; confirm which wire actually carried the value.
+- **Take the baseline from the old code.** Before changing anything, export the
+  last commit and snapshot it, then compare exactly afterwards. "Nothing
+  changed" is either a measurement or not a claim at all.
+
+### How to verify
 
 ```
-python tests/run_all.py                           43 groups, ~21 min
-python scenarios/run_all.py                       22 scenarios, 153 checks, ~7 min
-python tests/check_qualified.py                   closed forms + the coupled workflow, ~15 min
-python tests/check_qualified_studies.py           all 27 study files, four clauses each, ~5 min
-python tests/check_manufactured.py                manufactured solutions, three geometries, ~10 min
-python tests/check_meshed_heat.py                 needs gmsh
-python tests/check_geant4_transport.py tests/transport_validation
-.venv-engines/Scripts/python.exe tests/check_openmc_transport.py      (and _criticality,
-                                                  _depletion, _profile, _carry)
-.venv-engines/Scripts/python.exe tests/check_coupled_transport.py
-.venv-engines/Scripts/python.exe tests/check_coupled_burn.py          nine transport solves
-.venv-engines/Scripts/python.exe tests/check_cantera_integration.py   (and _calphad_,
-                                                  _calculix_integration)
-.venv-engines/Scripts/python.exe tests/check_openfoam_couette.py
+python tests/run_all.py                  46 regression groups, ~22 min
+python scenarios/run_all.py              22 scenarios, 153 checks, ~7 min
+python tests/run_engines.py              the 20 checks that drive real solvers
+                                         or are too slow for the first tier, ~40 min
+python tests/run_engines.py --quick      the same, leaving out the long ones
+python tests/run_all.py --engines        the first tier, then the second
 ```
 
-A single test file run on its own needs both the repository and `tests/` on
-the path - `run_all.py` sets that up, a direct run needs
-`PYTHONPATH="C:\dev\Geant4app;C:\dev\Geant4app\tests"`, or the test module
-imports fail on `test_thermomechanics` or `g4blocks`.
+`run_engines.py --list` shows what each check needs and which Python runs it.
+The runner decides that a check cannot run here by asking the adapter's own
+`available()` in that interpreter, so SKIP means the solver is absent and FAIL
+means it is present and broken - never the other way round. Five of the checks
+need no solver at all: `check_qualified_studies.py` over the 27 study files,
+`check_qualified.py` against closed forms and `check_manufactured.py`, which are
+too slow for the first tier, and the quick `check_cooled_component.py` and
+`check_stateful_restart.py`.
 
-**The machine, as it was left.**
+To show that a change moved no number:
 
-- WSL `Ubuntu-24.04`: OpenMC 0.16.0 in `/opt/conda/envs/omc`; nuclear data
+```
+git archive HEAD -o base.tar
+mkdir base && tar -xf base.tar -C base
+python tests/study_snapshot.py take base before.json
+python tests/study_snapshot.py take . after.json
+python tests/study_snapshot.py compare before.json after.json
+```
+
+A single test file run on its own needs both the repository and `tests/` on the
+path. `run_all.py` sets that up; a direct run needs
+`PYTHONPATH="C:\dev\Geant4app;C:\dev\Geant4app\tests"`, or its imports fail on
+`test_thermomechanics` or `g4blocks`.
+
+To see what the app can do, rather than whether it is broken, run one scenario
+and read what it prints. `python scenarios/s17_pressure_vessel.py` is forty
+years of a reactor vessel across eight domains, and it ends by naming the number
+that decides the answer and does not come from the model. Every scenario is
+built that way.
+
+### The machine, as it was left
+
+- **WSL `Ubuntu-24.04`**: OpenMC 0.16.0 in `/opt/conda/envs/omc`; nuclear data
   at `/opt/nucdata/hdf5/cross_sections.xml`, which has neutron data for **five
-  nuclides only** - which is why a burned inventory must be filtered through
-  `g4native.transportable` before any transport sees it; the chain at
+  nuclides only** - which is why a burned inventory is filtered through
+  `g4native.transportable` before any transport sees it; the depletion chain at
   `/opt/nucdata/chain/chain_endfb80_pwr.xml`; OpenFOAM v2506 at
   `/usr/lib/openfoam`. Reach it from PowerShell, not Git Bash, which rewrites
   `/opt/...` into a Windows path.
-- `.venv-engines/` on Windows: the OpenMC Python API 0.16.0, Cantera 3.2.0
-  and pycalphad 0.11.2 - the interpreter every native check runs under.
-- The base Python 3.13 had **gmsh 4.15.2** installed with pip in this session;
-  without it 23 volume-mesh tests skip silently rather than fail. Undo with
-  `python -m pip uninstall gmsh`.
-- CalculiX 2.23 is `tools/solvers/calculix/ccx_static.exe`; Geant4 11.4 is in
-  `C:\Program Files\Geant4-11.4`, built with CMake and MinGW g++ from PATH.
-- A desktop and Start-menu shortcut, "Geant4 Project Builder", runs
-  `pythonw.exe Geant4Builder.pyw` from this folder; `create_shortcut.ps1`
-  makes it and deleting the two `.lnk` files undoes it.
-- Codex may be running beside you. Check for `codex.exe` before any bulk file
-  operation.
+- **`.venv-engines/`** on Windows: the OpenMC Python API 0.16.0, Cantera 3.2.0,
+  pycalphad 0.11.2, NumPy and SciPy. Most solver checks run under it, and
+  `run_engines.py` finds it by itself.
+- **The base Python 3.13** has NumPy, SciPy and gmsh 4.15.2. Without gmsh, 23
+  volume-mesh tests skip silently rather than fail, and the runner skips
+  `check_meshed_heat.py`.
+- **CalculiX 2.23** is `tools/solvers/calculix/ccx_static.exe`.
+- **Geant4 11.4** is installed twice, in `C:\Program Files\Geant4-11.4` and in
+  `C:\Users\Casper\Geant4\install`. `g4build` finds the second, since no
+  `Geant4_DIR` is set. It builds with CMake and MinGW g++ from PATH.
+- A desktop and Start-menu shortcut still called **"Geant4 Project Builder"**
+  runs `pythonw.exe Geant4Builder.pyw` from this folder. The app behind it is
+  renamed; the shortcut and the launcher are not, because renaming something a
+  person has pinned is theirs to decide. `create_shortcut.ps1` remakes it.
+- **Codex may be running beside you.** Check for `codex.exe` before any bulk
+  file operation, and look at what changed in the tree before committing.
 
-**Things this session learned that the code does not say on its own.**
+### Things learned that the code does not say on its own
 
-- **A group with several slots is not a body with several cells.** Defect
-  kinetics keeps a vacancy and an interstitial concentration in one group, point
-  kinetics a neutron population and its precursors, an ionic membrane model its
-  gating variables. Anything that turns "width greater than one" into a profile
-  makes a shape that looks right and describes nothing. Ask the owner whether it
-  has `cell_axis` and `cell_measures`.
-- **Verify the path, not only the result.** Stage 2's first run of the OpenMC
-  loop matched to the last digit and proved nothing: the temperature reached
-  OpenMC from another engine, down the side channel the change had not yet
-  touched. A working new path and an unused one give the same numbers - check
-  which wire actually carried the value.
-
+- **A small band is not a resolved mesh.** Twenty-six shipped studies divide no
+  body into cells, so the only thing a convergence study can refine in them is
+  the time step. Its band came back as small as 1e-11 % - true - and was printed
+  in the same column as the plate's 0.03 % mesh band as though it said the same
+  thing.
+  Anything that reports how good an answer is has to say what was refined.
+- **A check that nothing runs is already broken.** The 20 `check_*.py` files were
+  the only ones that drove real solvers, and no runner ran them; stage 1's one
+  regression surfaced because somebody ran one by hand. `test_engine_runner.py`
+  now fails if a check file is added without being listed.
+- **A group with several slots is not a body with several cells.** Ask the owner
+  whether it has `cell_axis` and `cell_measures`. Anything that turns "width
+  greater than one" into a profile makes a shape that describes nothing.
 - **A solver worker imports the core under someone else's Python.** OpenFOAM's
-  runs under Ubuntu's `python3`, which has no NumPy, and imports `g4engine` and
-  through it `g4blocks` and `g4system`. Stage 1 broke `check_coupled_openfoam.py`
-  in two seconds by importing NumPy at the top of `g4blocks`. Those imports are
-  guarded now, and `AWorkerNeedsNoNumPy` in `tests/test_sparse_jacobian.py`
-  blocks both packages and imports the worker - anything new at module level in
-  those three files has to pass it. OpenMC's worker did not notice, only because
-  its conda Python happens to have NumPy.
+  runs under Ubuntu's `python3`, which has no NumPy. Stage 1 broke
+  `check_coupled_openfoam.py` in two seconds by importing NumPy at the top of
+  `g4blocks`. `AWorkerNeedsNoNumPy` in `test_sparse_jacobian.py` blocks both
+  packages and imports the worker, and anything new at module level in those
+  three files has to pass it. OpenMC's worker did not notice only because its
+  conda Python happens to have NumPy.
 - **OpenBLAS threads make mid-sized dense factorisations slow on this machine.**
-  A 320-by-320 `lu_factor` took 140 ms against 1.3 ms on one thread: 32 cores,
+  A 320-by-320 `lu_factor` took 140 ms against 1.3 ms on one thread - 32 cores,
   oversubscribed. `System.DENSE_LIMIT` keeps LAPACK to 64 states and hands
-  anything larger to SuperLU. `threadpoolctl` would also fix it, but costs
-  1.3 ms per use and is not in the engine venv.
-
+  anything larger to SuperLU.
+- **Timings move with how hot the machine is.** One benchmark read 18.8 s cold
+  and 35.4 s after six minutes of load, and a stage 2 run that looked twice as
+  slow was 1.7 % slower side by side. Compare back to back, never across
+  sessions.
 - OpenMC 0.16 reads a single-file `model.xml` *in preference to* the separate
   XML files its depletion operator writes for itself. Anything the app writes
   as `model.xml` has to be a valid transport input already.
 - A distribution of an *amount* (watts, moles) is `total` and sums; of a
-  *value* (temperature, W/m3) is `local` and averages. The catalog's
-  `extensive` flag enforces it now; shaping `heat_source` as local once took a
-  body to 10578 K instead of 460.
-- For a uniform source the finite-volume stack puts each cell *exactly* on
-  the continuum solution, so a constant-source case cannot measure an order.
-  Use a varying one - a manufactured solution, or a real profile.
+  *value* (temperature, W/m3) is `local` and averages. Shaping `heat_source` as
+  local once took a body to 10578 K instead of 460.
+- For a uniform source the finite-volume stack puts each cell *exactly* on the
+  continuum solution, so a constant-source case cannot measure an order. Use a
+  varying one - a manufactured solution, or a real profile.
 - An engine's held response is first order in the macro step, whatever the
-  integrator underneath does; measured in `check_manufactured.py`.
+  integrator underneath does; `check_manufactured.py` measures it.
 - `temperature_max` converges at first order even on a second-order scheme,
   because it reads a cell centre half a cell from the face.
-- Compare a solver against its *own* counts, not against arithmetic. A
-  starting count 0.051% off the solver's turned a clean burn into a 9% spread.
+- Compare a solver against its *own* counts, not against arithmetic. A starting
+  count 0.051% off the solver's turned a clean burn into a 9% spread.
 - Moving this repository out of OneDrive left CMake caches holding the old
   absolute path; `g4field` now discards a cache configured somewhere else.
-- When editing files that contain backslashes or `\n` escapes from a shell,
-  a heredoc feeding Python is fragile - the escapes are consumed twice. Write
-  the edit as a script file and replace by index rather than by an exact
-  string that contains escapes.
+- Edit files that contain backslashes or `\n` escapes with a script file, never
+  through a shell heredoc - the escapes are consumed twice. See *Traps*.
 
 ---
 
 ## What it is
 
-A desktop app (Tkinter, with NumPy and SciPy under the integrators) for describing a physical
-system and evolving it. A general multi-domain simulator - 50 capabilities over
-82 methods, 15 study types - in which particle transport is one domain and
-Geant4 one engine. Three workspaces:
+A desktop app (Tkinter, with NumPy and SciPy under the integrators) for
+describing a physical system and evolving it: a general multi-domain simulator
+of 50 capabilities over 82 methods and 15 study types, in which particle
+transport is one domain and Geant4 one engine.
 
-- **System model** — the app. Fill a geometry with molecules and evolve
-  transport, chemistry, heat, flow, mechanics, diffusion, damage and neutronics
-  on one clock, in-process or through the six native solver bridges.
-- **Geant4 project** — configure a Geant4 simulation, generate C++, build, run.
-- **NAA simulation** — activation physics and synthetic HPGe spectra.
+It opens on the **System workspace**, which is the app: fill a geometry with
+molecules and evolve transport, chemistry, heat, flow, mechanics, diffusion,
+damage and neutronics on one clock, in-process or through the six native solver
+bridges. It is a guided sequence, one question per screen.
 
-The last two are the Geant4-specific tooling the app grew out of. Do not let
-that origin bound the design: the scope is the whole engineering-simulation
+Under **Tools** in the header are the two workspaces it grew out of, kept
+because they still do their job, and both page-and-rail: **Geant4 project**
+configures a Geant4 simulation and generates, builds and runs its C++, and
+**NAA simulation** does activation physics and synthetic HPGe spectra. Do not
+let that origin bound the design. The scope is the whole engineering-simulation
 space, including the non-physics half - control, reliability, economics,
 compliance - and "what kind of question is this" is its own axis, most of whose
 answers are not a forward run.
 
-~53 000 lines across 44 modules, plus 4 100 lines of worked scenarios and
-18 500 of tests and checks. The System workspace is a guided sequence, not a set of pages;
-the other two are page-and-rail.
+About 55 500 lines across 45 modules, plus 4 100 lines of worked scenarios and
+21 400 of tests and checks.
 
 Two folders are the app's own worked examples rather than its machinery.
-`scenarios/` holds twenty complete systems driven from Python, each with its
-own opinion of whether its answer is believable; `studies/` holds the same
-twenty as files the app opens directly, written by
-`scenarios/export_studies.py`. Between them they are the best documentation of
-what the thing can do, and the place a defect in new physics surfaces first.
+`scenarios/` holds twenty-two complete systems driven from Python, each with its
+own opinion of whether its answer is believable. `studies/` holds 27 files the
+app opens directly: twenty forward runs of those systems, and seven asking the
+other kinds of question. Between them they are the best documentation of what
+the thing can do, and the place a defect in new physics surfaces first.
 
 ---
 
@@ -252,7 +260,7 @@ what the thing can do, and the place a defect in new physics surfaces first.
 | `g4study.py` | A study, and the resolver that turns goals into a model |
 | `g4compile.py` | A study → a runnable `g4system` graph, couplings wired |
 | `g4studytypes.py` | The 15 kinds of question, each as a tree of runs |
-| `g4qualify.py` | What an answer is worth: refinement ladders, observed order, Richardson extrapolation, the GCI band, and the four error sources kept apart |
+| `g4qualify.py` | What an answer is worth: refinement ladders, observed order, Richardson extrapolation, the GCI band, the four error sources kept apart, and whether anything in space was refined |
 | `g4domain.py` | Domains sharing one state vector; `CoupledModel` |
 | `g4engine.py` | External codes: adapters, usage modes, surrogates, JSON protocol |
 | `g4native.py` | The six bridges that drive a solver directly — Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad, and `meshfem`, which meshes the app's own geometry instead of being handed a case — and the worker they run in. **One class and one `@solver` function per engine**; everything the shared code needs is declared on the class, and the class joins the registry by existing |
@@ -260,7 +268,7 @@ what the thing can do, and the place a defect in new physics surfaces first.
 | `g4molecule.py` | Molecules, isotopes, mixtures, ready-made materials |
 | `g4motion.py` | Bodies that move, as formulas in time or in model state |
 | `g4regions.py` | Volumes as regions; `SystemSpec`; `config_at(t)` |
-| `g4system.py` | The solver: blocks, ports, rk45/ros2. Predates all the above |
+| `g4system.py` | The core: blocks, typed ports and the ranks that move their values, the exchange loop, restart records, and the rk4/rk45/ros2 integrators on NumPy arrays with a structured sparse Jacobian. Predates all the above |
 
 Physics lives in six modules beside `g4domain`, which keeps the shared
 machinery and the nuclear domains. They join the registry through
@@ -836,30 +844,95 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    equations are solved correctly and nothing at all about whether they
    describe a fuel pellet.
 
+47. **A value's shape is its rank, and a rank is a class.** A `Port` says what
+   it carries - a `scalar`, or a `profile` that travels as a `Field`, whole - and
+   each rank in `g4system.RANKS` knows how to check, pass, relax, compare, pack
+   and record its own values. The code that moves values - gathering inputs,
+   algebraic loops, iterated couplings, restart records, results - never looks
+   inside one, which is what lets a new rank arrive without touching that code.
+   A wire between a profile and a number has to name its reduction (`sum` for
+   an amount; `mean`, `max` or `min` for a value) and is refused at validation
+   otherwise, as are a number into a profile, a reduction with nothing to
+   reduce, an offset on a profile, and two supports or two frames on one wire.
+   What this prevents is the failure the old architecture was built on: a
+   shape silently turned into its mean on the way through, with nothing to say
+   it happened.
+
+48. **Several slots are not cells.** A state group can hold several numbers per
+   body without those numbers being places in it: a vacancy and an
+   interstitial concentration, a neutron population and its precursor groups,
+   a membrane's gating variables. Laid out along a depth they make a profile
+   that looks entirely plausible and describes nothing. Only an owning domain
+   that says where its cells are and how much of the body each one holds -
+   `cell_axis` and `cell_measures` - has cells, and
+   `CoupledModel.bodies_in_cells()` is the one question everything asks:
+   profile ports, the side channel, recorded fields and qualification alike.
+   The first version of typed ports got this wrong, and the old side channel
+   had been getting it wrong in 9 of the 27 shipped studies.
+
+49. **The core imports without NumPy.** A solver worker runs under the solver
+   runtime's own Python and imports `g4engine`, and through it `g4blocks` and
+   `g4system`, and Ubuntu's `python3` has no NumPy. Those imports are guarded,
+   a run attempted without the numerics raises `Unavailable` rather than
+   failing at import, and `AWorkerNeedsNoNumPy` in
+   `tests/test_sparse_jacobian.py` imports the worker with both packages
+   blocked.
+
+50. **A declared Jacobian pattern costs time when it is wrong, never
+   accuracy.** A block or domain says which states each of its derivatives can
+   depend on (`Block.jacobian_pattern()`, `Domain.jacobian_pattern(model)`), and
+   a model is solved sparse only if every domain in it declares. The columns
+   are coloured from that pattern and the result is probed against a directly
+   perturbed state; a pattern that misses a dependence fails the probe, and the
+   rest of the run builds dense Jacobians and says why. An undeclared coupling
+   is paid for in seconds and never absorbed into an answer - so a pattern may
+   be too wide, and is never trusted to be narrow.
+
+51. **A small band is not a resolved mesh.** A convergence study on a model that
+   divides no body into cells can only refine time, and its band - often a
+   millionth of a per cent - is time-step error, not a statement about space.
+   `Estimate.space()` says which it is - `refined`, `lumped`, `unrefined`, or
+   unknown - read off the compiled model, and the converge summary says it in
+   words. It sits beside `qualified()` rather than inside it, and the sweep over
+   the shipped studies is where a mesh that no ladder refined, or a study that
+   cannot say, is a failure.
+
+52. **A check that nothing runs is not a check.** Every `check_*.py` is listed
+   in `tests/run_engines.py`, and `test_engine_runner.py` fails if one is not.
+   A check is skipped only when what it needs is absent - asked of the
+   adapter's own `available()`, in the interpreter the check runs under - and a
+   check whose solver is present and which then fails is a failure. A runner
+   that skipped a broken check would be worse than none, because it would say
+   the bridge was fine.
+
 ---
 
 ## Where it stands
 
 ```
 catalog        50 capabilities, 82 methods, 130 quantities, 7 engines,
-               9 external loads, 16 criteria
-native bridges 5 of 6 engines            <- thermo is pycalphad now; only
-                                            Geant4 still goes through g4field
-buildable      72 of 82 methods          <- the honest number
-study types    15 of 15 execute          <- converge is the fifteenth
+               9 external loads, 16 criteria         <- frozen until stage 8
+native bridges 6: Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad, and meshfem,
+               which meshes the app's own geometry; Geant4 runs through g4field
+buildable      72 of 82 methods                      <- the honest number
+study types    15 of 15 execute
 domains        66 registered
+ports          scalar and profile ranks              <- mesh fields are stage 3
+core           NumPy and SciPy; structured sparse Jacobian; LAPACK to 64
+               states, SuperLU above; a 10,000-cell plate in 14.9 s
 conservation   3 declared residuals: interface, energy, element
 materials      68 molecules, 44 ready-made materials, isotope-aware
-tests          40 groups in tests/, 20 check scripts, 22 systems and
-               153 checks in scenarios/
-real solvers   all six verified against real runs on this machine, plus
-               Geant4 11.4 and a manufactured-solution benchmark
+tests          46 regression groups; 20 solver and slow checks with a runner
+               of their own; 22 scenarios with 153 checks
+real solvers   every check passes on this machine - the six bridges and
+               Geant4 11.4 - plus a manufactured-solution benchmark
 runtimes       native, docker, wsl
-studies        27 openable study files, each carrying its own model
-               (20 forward runs, and seven asking the other kinds of question);
-               all 27 resolved, reproducible, with stated assumptions
+studies        27 files, each carrying its own model: 4 to 41 states, median 8;
+               1 divides a body into cells; 0 use an external solver. All 27
+               resolved for a shortened run, reproducible, and with stated
+               assumptions - 26 of them resolved in time alone
 settings       367 method parameters, all reachable from the interview
-roadmap        stages 1-8 done; see "Where this was left" for what is next
+roadmap        ROADMAP.md: stages 0-2 done, stage 3 next
 ```
 
 Buildable means a domain or a stated source exists. The fourteen that are not
@@ -875,12 +948,346 @@ through to what it does to something alive had no vocabulary at all.
 
 ---
 
-## The roadmap, and where it has got to
+## What is not done
 
-*Historical. This records the old roadmap's eight stages, which are done. The
-plan now is `ROADMAP.md`, and it is a different plan - see* Where this was left.
-*Kept because the evidence below is real and the numbers are still true; the
-stage numbering is not.*
+The largest gaps are the roadmap - stage 3 onward exists because of them - so
+they come first, and nothing further down this list should be mistaken for the
+main problem.
+
+1. **Fields have no geometry.** A profile is one line through one body, in
+   cells. Conjugate heat transfer between two meshes, a stress field driven by a
+   temperature field, a flux shape mapped onto a differently meshed depletion
+   zone: all of them need mesh-to-mesh transfer, which does not exist. Stage 3.
+2. **The bridges reduce.** CalculiX hands back a maximum von Mises stress,
+   OpenFOAM selected columns, OpenMC tallies without their filter geometry, and
+   OpenMC's uncertainty sums bin variances without their covariance. Stage 4.
+   The side channel - `field_out`, `field_in`, a shape found behind a number -
+   is still the fallback for hand-built systems and for shapes that reach the
+   model through a surrogate, and it goes once the bridges return fields on
+   ports of their own.
+3. **Almost everything is lumped.** Mechanics, corrosion, ablation and
+   combustion exist, and every one of them has one value per body; 26 of the 27
+   shipped studies divide no body into cells at all. A stress field, a char
+   front, a melt pool or a hot spot on a die cannot exist in a body with one
+   temperature. `heat.stack_1d`, `species_field.transport_1d` and
+   `joule_heating.spatial_1d` resolve one direction and are the cheap way out;
+   stage 5 is meant to make them one finite-element assembly.
+4. **The two halves of the app have not met.** No shipped study uses an
+   external solver, and one of fourteen engine examples uses a domain. Stage 8.
+5. **Validation is at zero.** Verification is thorough - closed forms,
+   manufactured solutions, Godiva - and no study has been compared against a
+   measurement. Stage 9, and never with reference values written from memory.
+6. **Spatial neutronics.** `PointKinetics` assumes the flux shape holds, which is
+   wrong wherever the shape is the story - a rod worth dollars, a loosely
+   coupled core. `neutronics.few_group` is unbuilt and the catalogue is frozen,
+   so the shape should come from an engine.
+7. **Fatigue has no cycle counting.** `fatigue.miner` takes a stated amplitude
+   and rate. Reducing a real load history to those two numbers - rainflow
+   counting - happens outside the app.
+8. **Resonance self-shielding.** Cross sections are thermal (2200 m/s) with a
+   1/sqrt(T) correction, per isotope, resonance absorbers excluded. For U-238
+   and Gd that is where most of the absorption actually lives.
+9. **No uncertainty on material properties.** A provenance tier is not an error
+   bar, and property temperature curves exist for about ten substances.
+   `properties/` takes JSON files that outrank the built-in table.
+10. **Study types are one level deep.** `StudyResult` is flat, so an uncertainty
+   study *over* a map cannot be asked. And `_calibrate` and `_design_point` are
+   still one-at-a-time searches, the way `_optimise` was before it learned to
+   contract its step; `_design_point` is a secant search that wants a monotonic
+   response it does not check for.
+11. **`schedule["output_every"]` is stored, shown and ignored.** The interview
+   has a *Record every (s)* box, `Study.schedule` carries the value, and
+   `g4compile` passes only `dt` to the solver — where `dt` is *both* the macro
+   step and the recording interval (`g4system.System.run`). So the box does
+   nothing, and the two cannot presently be set apart: asking for a finer plot
+   also shortens every engine hold. Either wire it through or take the box off
+   the page; leaving a control that does nothing is the worse of the three.
+12. **Autofill does not fill in `vary`, or the "what I already have" step.**
+   `vary` targets only exist after the resolve, so the draft notes it and the
+   review step still asks. `Have` entries point at a file on disk, which is not
+   something to guess at.
+13. **Small things.** Interfaces recompute on a fixed cadence when geometry
+   moves, where event-driven would be better. `annealing` and `bond_damage`
+   still have no `BlockDomain` entry - translation, not physics.
+
+Two areas have evidence worth knowing before touching them.
+
+### Real solvers, and what "verified" means here
+
+`tests/check_geant4_transport.py` drives `g4engine.Geant4Adapter` against a
+real Geant4 11.4, and through it `g4field.Geant4Field`.
+
+All six bridges now have real verification: Cantera, CalculiX, pycalphad,
+OpenMC, OpenFOAM and `meshfem`. What that means is that each drives its
+solver and reports the answer without distorting it — never that a case is
+a validated model of anything.
+
+OpenMC has no Windows build at all: the Python API installs, the C++
+transport executable does not exist for this platform. It runs here through
+`runtime: "wsl"` in an `Ubuntu-24.04` distribution with conda-forge OpenMC
+and a five-nuclide ENDF/B-VIII.0 library — H1, O16, U234, U235, U238, about
+40 MB against the 2 GB a full library costs. Three checks:
+
+- `tests/check_openmc_transport.py` — fixed source. Two of its five are
+  physical bounds rather than comparisons against this app's own
+  arithmetic: deposited power against injected power, and the flux against
+  the uncollided flux computed from the same data library. A normalization
+  error survives any amount of self-consistency; it does not survive those.
+- `tests/check_openmc_depletion.py` — burnup and decay. The decay half has
+  a closed form and is checked against arithmetic done here: a Cs-137
+  sphere's activity at t=0 against λN from the mass and the half life
+  (6.5e-7), then a pure exponential from the first step on (1.8e-15 over ten
+  years). The burnup half has no closed form and is checked against a
+  balance instead — the U-235 destroyed against the fissions the energy
+  requires, which came out at a ratio of 1.205 against the ~1.17 that
+  thermal capture alongside fission gives. Xe-135 saturates, Pu-239 breeds
+  to 16% of the U-235 destroyed, and k_eff falls 175 pcm over five days.
+- `tests/check_openmc_criticality.py` — eigenvalue, and the coefficient.
+  **Godiva** (ICSBEP HEU-MET-FAST-001) comes back at `k_eff = 0.999435 ±
+  0.000465` against the benchmark's `1.0000 ± 0.0010`, 57 pcm and half a
+  combined sigma apart. That is the check on the absolute number.
+
+  The **Doppler coefficient** is checked on an LEU pin cell instead, and
+  the reason is worth keeping: Godiva's own coefficient measured +0.10 ±
+  0.07 pcm/K, which is *correct* for a bare fast metal system and useless
+  as a test, because zero is also what a broken measurement returns. The
+  pin cell gives −1.897 ± 0.067 pcm/K, negative at 28 σ. Its absolute k is
+  deliberately not checked — no cladding, no S(α,β) — but a difference
+  between two runs sharing both omissions is still a coefficient.
+
+That second check is **invariant 4 running end to end for the first time**.
+`"coefficients": {"alpha_fuel": {"delta_temperature": 606.0}}` in the
+connection makes the bridge run the eigenvalue twice and report
+`alpha_fuel` as (1/k₀ − 1/k₁)/ΔT; `PointKinetics` reads that name off the
+model and turns it into feedback the solver integrates at its own
+resolution. Fed the pin cell's number it returns −1151 pcm at 900 K.
+
+The name is the entire interface between them, with nothing in between to
+catch a typo — a coefficient published under any other spelling is not an
+error anywhere, it is never read, and the reactor runs with no Doppler
+feedback while everything else looks healthy. There is a test comparing the
+two ends.
+
+Docker is still the better runtime where an image is available, because WSL
+has **none of its isolation** — no read-only reference, no writable-output
+rule, no disabled network. Its image pulls still die with `EOF` at
+`production.cloudfront.docker.com` while PyPI, GitHub and the IAEA all
+download at full speed, so that is the registry CDN rather than the network.
+
+### "Describe it in words" is verified against one model, on one machine
+
+`qwen2.5:7b-instruct` under Ollama, three cases (vessel embrittlement,
+radiolysis in a gamma cell, loss-of-flow heating), 7–10 s each, all
+resolving and compiling. It picks `dbtt_shift` out of 101 quantities from
+the word "embrittle" and `melt_fraction` from "near melting". Nothing else
+has been tried — not a 3B, not a 70B, not LM Studio or llama.cpp, whose wire
+shapes are covered only by the stub in `tests/test_autofill.py`.
+
+Three defects came out of that first real run, and all three were mine, not
+the model's. They are worth knowing because the same shapes will recur:
+
+- **Few-shot examples leak.** The prompts' examples were nuclear, so the
+  model returned the example's own goal and load nearly verbatim and the
+  first run looked perfect for the wrong reason. Every example is now about
+  a lamp filament and says so. **Never write an example in the domain you
+  are testing on** — you cannot tell copying from understanding.
+- **The gloss comes back attached.** Shown `Wall (tube) - Iron 70%`, it
+  answered `"Wall (tube)"`. The names are quoted and repeated as a bare
+  list now, and `_snap` strips a trailing gloss.
+- **It cannot divide.** Asked for an interval giving 50–500 points over
+  forty years it gave 10, then 14 600. That arithmetic is now done here and
+  the model's answer kept only if it lands in the band.
+
+What did *not* respond to prompting is arithmetic on exponents: it writes
+1e11 for 1e14 while quoting the right words. Hence `stated_in_request` — the
+`note` must quote the request, and where the quote is real *and* carries the
+load's own unit, the quote wins and the correction is reported. Deliberately
+narrow: "155 bar" against a load in Pa is a conversion the model may well
+have right, so a unit mismatch means the check does nothing.
+
+The prompts are the only parts of this feature tuned rather than derived.
+Change them against a real model, not by reading them. The manual complex
+exercise now uses a 16-region BWR-style system for scram, station blackout,
+and lifetime requests; run `tests/manual_complex_autofill.py` with Qwen.
+
+The evidence checks carry unit-conversion tables (`LOAD_UNITS`,
+`PARAM_UNIT_GROUPS`), and two traps live there. A unit alias is compiled
+into a regex, so a caret must stay *escaped and made optional* (`\^?`):
+written as a bare anchor it matches nothing, and the check then **fails
+open** — every alias containing one is dead and every invented value passes.
+`tests/test_autofill.py` walks every alias against its own spelling for
+exactly that reason. And the tables match case-insensitively, so `mn`, `ma`
+and `mpa` each pick one of two meanings (mega- or milli-); the common
+engineering reading was taken, and a description using the other converts by
+1e6 or 1e9 without complaint.
+
+---
+
+## Speed, and what it cost
+
+A run used to spend **93 per cent of its time building the numerical
+Jacobian**, and about half of what was left deriving material properties it had
+already derived. Two changes, together worth nine to thirteen times on the
+molten-salt reactor:
+
+- **`g4props` caches.** A property lookup is pure, and the solver asks for
+  hundreds of thousands of them. Nothing quantises temperature: rounding it to
+  a bin would be faster and would flatten the Jacobian, whose whole method is
+  to move one state by 1e-7 of itself. What is cached is every answer that
+  provably did not read a temperature curve, decided by watching a counter in
+  `_interpolate` rather than by predicting which branch will be taken - the
+  same "asked, never declared" rule as everywhere else. Exactly
+  value-preserving: 59 048 samples against a cache-free path, no differences.
+- **`ros2` reuses its Jacobian** for up to `jacobian_age` accepted steps, and
+  drops it on any rejected step or failed factorisation. W is refactorised
+  whenever *h* moves, because W is `I - h*gamma*J`; only J ages.
+
+The second one is the only change in the app that trades accuracy for speed,
+so it is worth knowing what the trade is. Against the twenty study files, 40
+of 41 series in the worst case agree to within 0.007 per cent of their own
+peak and the 41st to 0.25 per cent - inside the solver's own `rtol`. It
+converges: tightening `rtol` from 1e-5 to 1e-6 shrinks the gap between an aged
+Jacobian and a fresh one by two hundred times. And `jacobian_age = 0` restores
+the old behaviour **bit for bit**, which is the check to run if an answer ever
+looks like it turns on this.
+
+Timings move a lot with how hot the machine is - the same benchmark read 18.8 s
+cold and 35.4 s after six minutes of load - so compare configurations
+back to back, never across sessions.
+
+**Stage 1 moved the cost from the Jacobian to everything around it.** The
+integrators run on NumPy arrays. A model whose domains all declare which states
+each derivative can depend on gets a structured sparse Jacobian, its columns
+coloured so that a 320-cell plate needs a handful of evaluations rather than
+320, and factorised by LAPACK up to 64 states and by SuperLU above. The plate
+went from 24.8 s to 0.60 s on the same 798 accepted and 5 rejected steps, within
+9.4e-14 of the old answer, and 10,000 cells take 14.9 s. At that size the
+profile says the next time sink is `CoupledModel.outputs`, not the solver.
+Nothing in it trades accuracy: a wrong pattern fails the probe and costs time
+(invariant 50). Stage 2's typed ports cost 1.7 % across all 27 studies,
+measured side by side.
+
+---
+
+## Traps that have bitten more than once
+
+- **A goal that names several bodies still has to answer with one number,
+  and which one cannot be the order they were typed in.** `goal_value` returned
+  `values[0]`. A wind farm whose second machine took the fatigue reported its
+  first: 0.0135 against 0.108, eighty-seven per cent low, in seven of the
+  fourteen study types. It read as correct whenever the first body happened to
+  be the worst one, which is most of the time. It now reduces toward the goal's
+  own limit - largest for a `max` criterion, smallest for a `min` one - and
+  `goal_body` says which body it was. `crossing` had the same shape and now
+  takes the earliest crossing rather than the first body listed that crosses.
+- **A penalty added to a sentinel is not a penalty.** Ranking infeasible
+  designs as `1e300 + missed` orders none of them: the violation lands below
+  the last bit of that exponent, `1e300 + 2870 == 1e300`, and an optimiser
+  given that walks nowhere. Rank with a tuple - `(0, value)` against
+  `(1, missed)` - where the ordering is exact by construction.
+- **A search with a fixed step is not a search.** `_optimise` moved by a
+  quarter of each range and never contracted, so it could only ever land on
+  five points per direction however many sweeps it ran. It now halves the step
+  when a whole round finds nothing, down to a five-hundredth of the range.
+- **Silent zeros.** The commonest failure mode by far: something reads a
+  quantity nobody produces, gets `0.0`, and every other sign of life looks
+  correct. Three separate bugs were this — a snapshot overwriting a live input,
+  `model.input()` not seeing owned state, a global quantity asked for per body.
+  When a coupling "does nothing", check the value is arriving before checking
+  the physics.
+- **Declared vs actual.** Any hand-written flag mirroring a fact will drift.
+  It has now happened to the engine catalogue as well. `g4catalog.ENGINES` says
+  what each external code can be asked for, and an adapter's `PRODUCES` says
+  what it computes — two copies of one fact, and they had already parted
+  company. The OpenFOAM bridge has read a mean gauge pressure since it was
+  written, `examples/engines/openfoam.json` demonstrates exactly that, and no
+  usage mode offered `pressure`, so no study could ask for it. The direction
+  that matters is *adapter to catalogue*: an engine may offer a quantity before
+  anything computes it — that is how breadth stays visible — but a quantity a
+  bridge really computes and nothing offers is simply unreachable, the same
+  shape as invariant 9 applied to outputs. `tests/test_native_engines.py`
+  checks both directions now, the second only while no buildable method asks.
+- **Dark-theme assumptions.** `parse_color` used to lighten dark colours and
+  `shade` faded toward black. Both were backwards on paper.
+- **Writing patch scripts through a shell heredoc mangles backslashes.** Write
+  the patch to a file and run it, or use an editor. It has now done this six
+  times across two sessions — `"\n"` becoming a literal newline — most recently
+  in a dialog whose help text was full of them. The file still *parses*,
+  because a string literal may span lines, so it fails later and elsewhere.
+- **A NaN passes every bounds check.** Every comparison against NaN is False,
+  so `low <= v <= high` says nothing and the value is reported as fine. Test
+  `v != v` first. A claimed group with nothing writing its port produced
+  exactly this, in a scenario that otherwise looked healthy.
+- **A singular rate at t = 0 destroys the step size.** The bare parabolic law
+  `dx/dt = kp/2x` and the square-root ageing law `df/dt = B^2/2f` are both
+  infinite at zero, and an implicit solver answers by taking microsecond steps
+  for the whole run. Both now carry a finite surface-reaction term in series -
+  Deal-Grove for the oxide - which is faster *and* more correct.
+- **A hard switch in a derivative is worse than a stiff one.** Ablation
+  switching on at a temperature made the reentry case run past ten minutes
+  without finishing; smoothed over a 50 K band it takes 0.7 seconds. The gate
+  in `MitchellSchaeffer` is smoothed for the same reason.
+- **A domain that contributes to a source and then reads it reads its own
+  contribution.** `AblationSEB` subtracts its heat sink from `heat_source` and
+  reads `heat_source` to size that sink - which by the derivatives pass is the
+  *net*, cutting the recession by two orders of magnitude while the published
+  value stayed right. It now records what it removed and adds it back.
+- **A wrapped block's units are its own.** `swelling` reports per cent and
+  megapascals into catalog quantities defined as a fraction and pascals, so
+  `swelling_limit` at 0.05 would have tripped a hundred times early.
+  `OUTPUT_SCALE` on `BlockDomain` is where that conversion belongs; a
+  translation layer that does not translate units is not one.
+- **A wrapped block's defaults are its own too.** `thermal_bar` defaults its
+  right face to `fixed`, and fixed to an unstated temperature is fixed to
+  absolute zero. An unstated face is now insulated.
+- **A cache keyed on temperature is a trap, not an optimisation.** Property
+  lookups are cached, and it is tempting to widen the cache by rounding the
+  temperature to a bin. The Jacobian perturbs a state by 1e-7 of itself, which
+  lands inside any bin worth having, so `d(property)/dT` would come back as
+  exactly zero and the solver would quietly lose the coupling it is there to
+  find. The answer would still look reasonable. Cache what does not read the
+  temperature at all, and let the rest recompute.
+- **Anything rebuilt per substep costs more than the physics.** `motion_env`
+  was reconstructing the whole signal vocabulary on every call, and was four
+  fifths of the run time of a reactor with a moving rod.
+- **A source narrower than the solver's step is not there.** A 100 ms pulse on
+  a 2 s clock is stepped straight over and nothing happens at all. Widen the
+  source or shorten the step; the schedule method says so, and it was still
+  worth finding out the hard way.
+- **A capability's `provides` is looser than a method's.** Recording what a
+  backend produces on the *capability* made every creep method look like a
+  provider of creep **life**, so a goal asking how much life was left resolved
+  to the strain law — which cannot compute it. It compiled cleanly and the port
+  simply did not exist. `providers_of` now prefers method-level truth where the
+  backends have given it, and calls `_ensure_registered` so the answer does not
+  depend on import order.
+- **A wrapped block reads every port it declares, not just the mapped ones.**
+  `BlockDomain._inputs` supplied only what the map named, so `diffusion1d`
+  raised a `KeyError` on its unmapped `source` port. It now seeds from the
+  block's own input defaults first.
+- **Borrowing methods by assignment does not borrow what they need.**
+  `ReliabilityDegradation` copied three functions off `ReliabilityConstant`
+  without inheriting from it, and one of them reached for a class constant that
+  had not been copied — only when `activation_energy` was set, so nothing
+  noticed. Subclass instead.
+- **JSON has lists and no tuples.** A schedule written as `(t, value)` pairs
+  comes back as two-element lists. Everything unpacks either, so compare values
+  rather than containers — or a round-trip check fails on the storage format.
+- **A GUI widget is not tested by importing it.** Everything in
+  `tests/test_gui_path.py` and the reaction-editor checks drives the real
+  Tkinter widgets on a withdrawn root: build the dialog, type into the field,
+  read the value back. That is the only way the discarded-parameter bug would
+  have been caught, because every part of it worked in isolation.
+
+---
+
+## History
+
+What follows is how the app got here under the plan before the current one. The
+numbers in it are real and still true; the stage numbering is the old roadmap's,
+not `ROADMAP.md`'s, and nothing in it is a plan.
+
+### The old roadmap's eight stages
 
 The old `MULTIPHYSICS_ROADMAP.md` was the plan this was built against: stages
 with observable completion conditions. It was written from inspection rather
@@ -1394,374 +1801,8 @@ solver's own count at each step boundary the spread is 0.08%.
 What is not claimed: per-cell temperatures reach a transport (stage 4's coupled
 check) but have not yet been run through a burn - here the pin burns at its
 body temperature.
----
 
-## What is not done
-
-1. **Spatial neutronics.** `PointKinetics` assumes the flux shape holds. Wrong
-   wherever the shape is the story — a rod worth dollars, a loosely coupled
-   core. The shape is what an engine is for. `few_group` is still unbuilt and
-   is the largest genuine gap left.
-2. **Everything is lumped.** Mechanics, corrosion, ablation and combustion all
-   exist now, and every one of them has one value per body. A stress *field*, a
-   char front, a melt pool, a hot spot on a die: none of those can exist in a
-   body with one temperature. `heat.stack_1d` and `species_transport.profile_1d`
-   resolve one direction through a body and are the cheap way out; a field
-   needs a mesh, and a mesh needs an engine.
-3. **Fatigue has no cycle counting.** `fatigue.miner` takes a stated amplitude
-   and rate. Reducing a real load spectrum to those two numbers is where the
-   engineering judgement lives, and it happens outside the app.
-4. **Resonance self-shielding.** Cross sections are thermal (2200 m/s) with a
-   1/sqrt(T) correction, per isotope, resonance absorbers excluded. For U-238
-   and Gd that is where most of the absorption actually lives.
-5. **No uncertainty on material properties.** A provenance tier is not an error
-   bar.
-6. **Property temperature curves** exist for about ten substances. `properties/`
-   takes JSON files that outrank the built-in table.
-7. **Geant4 adapter is untested against a real install** — no Geant4 here. The
-   subprocess and table adapters are exercised; `Geant4Adapter` is not.
-   (`tests/check_geant4_transport.py` does pass against a real Geant4 11.4.2,
-   but it drives `g4field.Geant4Field`, which is the block rather than the
-   engine adapter. Two different paths to the same transport.)
-
-   All six bridges now have real verification: Cantera, CalculiX, pycalphad,
-   OpenMC, OpenFOAM and `meshfem`. What that means is that each drives its
-   solver and reports the answer without distorting it — never that a case is
-   a validated model of anything.
-
-   OpenMC has no Windows build at all: the Python API installs, the C++
-   transport executable does not exist for this platform. It runs here through
-   `runtime: "wsl"` in an `Ubuntu-24.04` distribution with conda-forge OpenMC
-   and a five-nuclide ENDF/B-VIII.0 library — H1, O16, U234, U235, U238, about
-   40 MB against the 2 GB a full library costs. Two checks:
-
-   - `tests/check_openmc_transport.py` — fixed source. Two of its five are
-     physical bounds rather than comparisons against this app's own
-     arithmetic: deposited power against injected power, and the flux against
-     the uncollided flux computed from the same data library. A normalization
-     error survives any amount of self-consistency; it does not survive those.
-   - `tests/check_openmc_depletion.py` — burnup and decay. The decay half has
-     a closed form and is checked against arithmetic done here: a Cs-137
-     sphere's activity at t=0 against λN from the mass and the half life
-     (6.5e-7), then a pure exponential from the first step on (1.8e-15 over ten
-     years). The burnup half has no closed form and is checked against a
-     balance instead — the U-235 destroyed against the fissions the energy
-     requires, which came out at a ratio of 1.205 against the ~1.17 that
-     thermal capture alongside fission gives. Xe-135 saturates, Pu-239 breeds
-     to 16% of the U-235 destroyed, and k_eff falls 175 pcm over five days.
-   - `tests/check_openmc_criticality.py` — eigenvalue, and the coefficient.
-     **Godiva** (ICSBEP HEU-MET-FAST-001) comes back at `k_eff = 0.999435 ±
-     0.000465` against the benchmark's `1.0000 ± 0.0010`, 57 pcm and half a
-     combined sigma apart. That is the check on the absolute number.
-
-     The **Doppler coefficient** is checked on an LEU pin cell instead, and
-     the reason is worth keeping: Godiva's own coefficient measured +0.10 ±
-     0.07 pcm/K, which is *correct* for a bare fast metal system and useless
-     as a test, because zero is also what a broken measurement returns. The
-     pin cell gives −1.897 ± 0.067 pcm/K, negative at 28 σ. Its absolute k is
-     deliberately not checked — no cladding, no S(α,β) — but a difference
-     between two runs sharing both omissions is still a coefficient.
-
-   That second check is **invariant 4 running end to end for the first time**.
-   `"coefficients": {"alpha_fuel": {"delta_temperature": 606.0}}` in the
-   connection makes the bridge run the eigenvalue twice and report
-   `alpha_fuel` as (1/k₀ − 1/k₁)/ΔT; `PointKinetics` reads that name off the
-   model and turns it into feedback the solver integrates at its own
-   resolution. Fed the pin cell's number it returns −1151 pcm at 900 K.
-
-   The name is the entire interface between them, with nothing in between to
-   catch a typo — a coefficient published under any other spelling is not an
-   error anywhere, it is never read, and the reactor runs with no Doppler
-   feedback while everything else looks healthy. There is a test comparing the
-   two ends.
-
-   Docker is still the better runtime where an image is available, because WSL
-   has **none of its isolation** — no read-only reference, no writable-output
-   rule, no disabled network. Its image pulls still die with `EOF` at
-   `production.cloudfront.docker.com` while PyPI, GitHub and the IAEA all
-   download at full speed, so that is the registry CDN rather than the network.
-8. **"Describe it in words" is verified against one model, on one machine.**
-   `qwen2.5:7b-instruct` under Ollama, three cases (vessel embrittlement,
-   radiolysis in a gamma cell, loss-of-flow heating), 7–10 s each, all
-   resolving and compiling. It picks `dbtt_shift` out of 101 quantities from
-   the word "embrittle" and `melt_fraction` from "near melting". Nothing else
-   has been tried — not a 3B, not a 70B, not LM Studio or llama.cpp, whose wire
-   shapes are covered only by the stub in `tests/test_autofill.py`.
-
-   Three defects came out of that first real run, and all three were mine, not
-   the model's. They are worth knowing because the same shapes will recur:
-
-   - **Few-shot examples leak.** The prompts' examples were nuclear, so the
-     model returned the example's own goal and load nearly verbatim and the
-     first run looked perfect for the wrong reason. Every example is now about
-     a lamp filament and says so. **Never write an example in the domain you
-     are testing on** — you cannot tell copying from understanding.
-   - **The gloss comes back attached.** Shown `Wall (tube) - Iron 70%`, it
-     answered `"Wall (tube)"`. The names are quoted and repeated as a bare
-     list now, and `_snap` strips a trailing gloss.
-   - **It cannot divide.** Asked for an interval giving 50–500 points over
-     forty years it gave 10, then 14 600. That arithmetic is now done here and
-     the model's answer kept only if it lands in the band.
-
-   What did *not* respond to prompting is arithmetic on exponents: it writes
-   1e11 for 1e14 while quoting the right words. Hence `stated_in_request` — the
-   `note` must quote the request, and where the quote is real *and* carries the
-   load's own unit, the quote wins and the correction is reported. Deliberately
-   narrow: "155 bar" against a load in Pa is a conversion the model may well
-   have right, so a unit mismatch means the check does nothing.
-
-   The prompts are the only parts of this feature tuned rather than derived.
-   Change them against a real model, not by reading them. The manual complex
-   exercise now uses a 16-region BWR-style system for scram, station blackout,
-   and lifetime requests; run `tests/manual_complex_autofill.py` with Qwen.
-
-   The evidence checks carry unit-conversion tables (`LOAD_UNITS`,
-   `PARAM_UNIT_GROUPS`), and two traps live there. A unit alias is compiled
-   into a regex, so a caret must stay *escaped and made optional* (`\^?`):
-   written as a bare anchor it matches nothing, and the check then **fails
-   open** — every alias containing one is dead and every invented value passes.
-   `tests/test_autofill.py` walks every alias against its own spelling for
-   exactly that reason. And the tables match case-insensitively, so `mn`, `ma`
-   and `mpa` each pick one of two meanings (mega- or milli-); the common
-   engineering reading was taken, and a description using the other converts by
-   1e6 or 1e9 without complaint.
-9. **`schedule["output_every"]` is stored, shown and ignored.** The interview
-   has a *Record every (s)* box, `Study.schedule` carries the value, and
-   `g4compile` passes only `dt` to the solver — where `dt` is *both* the macro
-   step and the recording interval (`g4system.System.run`). So the box does
-   nothing, and the two cannot presently be set apart: asking for a finer plot
-   also shortens every engine hold. Either wire it through or take the box off
-   the page; leaving a control that does nothing is the worse of the three.
-10. **Autofill does not fill in `vary`, or the "what I already have" step.**
-   `vary` targets only exist after the resolve, so the draft notes it and the
-   review step still asks. `Have` entries point at a file on disk, which is not
-   something to guess at.
-11. **What is exchanged is still one line through a body.** `coupling="picard"`
-   solves a feedback loop between engines, `coupling_time="end"` closes the
-   macro step on itself, a `Field` carries a distribution alongside the
-   scalar, and `carry_state` lets an inventory cross a macro boundary
-   (invariants 17 to 20). What remains is the shape of a field itself: one
-   direction through a body, in cells, not an unstructured mesh. Conjugate
-   heat transfer between two CAD meshes, a stress field driven by a
-   temperature field, a flux shape mapped onto a differently-meshed depletion
-   zone - all of those need mesh-to-mesh transfer that does not exist here.
-   That and `few_group` above are the largest remaining gaps.
-
----
-
-## Speed, and what it cost
-
-A run used to spend **93 per cent of its time building the numerical
-Jacobian**, and about half of what was left deriving material properties it had
-already derived. Two changes, together worth nine to thirteen times on the
-molten-salt reactor:
-
-- **`g4props` caches.** A property lookup is pure, and the solver asks for
-  hundreds of thousands of them. Nothing quantises temperature: rounding it to
-  a bin would be faster and would flatten the Jacobian, whose whole method is
-  to move one state by 1e-7 of itself. What is cached is every answer that
-  provably did not read a temperature curve, decided by watching a counter in
-  `_interpolate` rather than by predicting which branch will be taken - the
-  same "asked, never declared" rule as everywhere else. Exactly
-  value-preserving: 59 048 samples against a cache-free path, no differences.
-- **`ros2` reuses its Jacobian** for up to `jacobian_age` accepted steps, and
-  drops it on any rejected step or failed factorisation. W is refactorised
-  whenever *h* moves, because W is `I - h*gamma*J`; only J ages.
-
-The second one is the only change in the app that trades accuracy for speed,
-so it is worth knowing what the trade is. Against the twenty study files, 40
-of 41 series in the worst case agree to within 0.007 per cent of their own
-peak and the 41st to 0.25 per cent - inside the solver's own `rtol`. It
-converges: tightening `rtol` from 1e-5 to 1e-6 shrinks the gap between an aged
-Jacobian and a fresh one by two hundred times. And `jacobian_age = 0` restores
-the old behaviour **bit for bit**, which is the check to run if an answer ever
-looks like it turns on this.
-
-Timings move a lot with how hot the machine is - the same benchmark read 18.8 s
-cold and 35.4 s after six minutes of load - so compare configurations
-back to back, never across sessions.
-
----
-
-## Traps that have bitten more than once
-
-- **A goal that names several bodies still has to answer with one number,
-  and which one cannot be the order they were typed in.** `goal_value` returned
-  `values[0]`. A wind farm whose second machine took the fatigue reported its
-  first: 0.0135 against 0.108, eighty-seven per cent low, in seven of the
-  fourteen study types. It read as correct whenever the first body happened to
-  be the worst one, which is most of the time. It now reduces toward the goal's
-  own limit - largest for a `max` criterion, smallest for a `min` one - and
-  `goal_body` says which body it was. `crossing` had the same shape and now
-  takes the earliest crossing rather than the first body listed that crosses.
-- **A penalty added to a sentinel is not a penalty.** Ranking infeasible
-  designs as `1e300 + missed` orders none of them: the violation lands below
-  the last bit of that exponent, `1e300 + 2870 == 1e300`, and an optimiser
-  given that walks nowhere. Rank with a tuple - `(0, value)` against
-  `(1, missed)` - where the ordering is exact by construction.
-- **A search with a fixed step is not a search.** `_optimise` moved by a
-  quarter of each range and never contracted, so it could only ever land on
-  five points per direction however many sweeps it ran. It now halves the step
-  when a whole round finds nothing, down to a five-hundredth of the range.
-- **Silent zeros.** The commonest failure mode by far: something reads a
-  quantity nobody produces, gets `0.0`, and every other sign of life looks
-  correct. Three separate bugs were this — a snapshot overwriting a live input,
-  `model.input()` not seeing owned state, a global quantity asked for per body.
-  When a coupling "does nothing", check the value is arriving before checking
-  the physics.
-- **Declared vs actual.** Any hand-written flag mirroring a fact will drift.
-  It has now happened to the engine catalogue as well. `g4catalog.ENGINES` says
-  what each external code can be asked for, and an adapter's `PRODUCES` says
-  what it computes — two copies of one fact, and they had already parted
-  company. The OpenFOAM bridge has read a mean gauge pressure since it was
-  written, `examples/engines/openfoam.json` demonstrates exactly that, and no
-  usage mode offered `pressure`, so no study could ask for it. The direction
-  that matters is *adapter to catalogue*: an engine may offer a quantity before
-  anything computes it — that is how breadth stays visible — but a quantity a
-  bridge really computes and nothing offers is simply unreachable, the same
-  shape as invariant 9 applied to outputs. `tests/test_native_engines.py`
-  checks both directions now, the second only while no buildable method asks.
-- **Dark-theme assumptions.** `parse_color` used to lighten dark colours and
-  `shade` faded toward black. Both were backwards on paper.
-- **Writing patch scripts through a shell heredoc mangles backslashes.** Write
-  the patch to a file and run it, or use an editor. It has now done this six
-  times across two sessions — `"\n"` becoming a literal newline — most recently
-  in a dialog whose help text was full of them. The file still *parses*,
-  because a string literal may span lines, so it fails later and elsewhere.
-- **A NaN passes every bounds check.** Every comparison against NaN is False,
-  so `low <= v <= high` says nothing and the value is reported as fine. Test
-  `v != v` first. A claimed group with nothing writing its port produced
-  exactly this, in a scenario that otherwise looked healthy.
-- **A singular rate at t = 0 destroys the step size.** The bare parabolic law
-  `dx/dt = kp/2x` and the square-root ageing law `df/dt = B^2/2f` are both
-  infinite at zero, and an implicit solver answers by taking microsecond steps
-  for the whole run. Both now carry a finite surface-reaction term in series -
-  Deal-Grove for the oxide - which is faster *and* more correct.
-- **A hard switch in a derivative is worse than a stiff one.** Ablation
-  switching on at a temperature made the reentry case run past ten minutes
-  without finishing; smoothed over a 50 K band it takes 0.7 seconds. The gate
-  in `MitchellSchaeffer` is smoothed for the same reason.
-- **A domain that contributes to a source and then reads it reads its own
-  contribution.** `AblationSEB` subtracts its heat sink from `heat_source` and
-  reads `heat_source` to size that sink - which by the derivatives pass is the
-  *net*, cutting the recession by two orders of magnitude while the published
-  value stayed right. It now records what it removed and adds it back.
-- **A wrapped block's units are its own.** `swelling` reports per cent and
-  megapascals into catalog quantities defined as a fraction and pascals, so
-  `swelling_limit` at 0.05 would have tripped a hundred times early.
-  `OUTPUT_SCALE` on `BlockDomain` is where that conversion belongs; a
-  translation layer that does not translate units is not one.
-- **A wrapped block's defaults are its own too.** `thermal_bar` defaults its
-  right face to `fixed`, and fixed to an unstated temperature is fixed to
-  absolute zero. An unstated face is now insulated.
-- **A cache keyed on temperature is a trap, not an optimisation.** Property
-  lookups are cached, and it is tempting to widen the cache by rounding the
-  temperature to a bin. The Jacobian perturbs a state by 1e-7 of itself, which
-  lands inside any bin worth having, so `d(property)/dT` would come back as
-  exactly zero and the solver would quietly lose the coupling it is there to
-  find. The answer would still look reasonable. Cache what does not read the
-  temperature at all, and let the rest recompute.
-- **Anything rebuilt per substep costs more than the physics.** `motion_env`
-  was reconstructing the whole signal vocabulary on every call, and was four
-  fifths of the run time of a reactor with a moving rod.
-- **A source narrower than the solver's step is not there.** A 100 ms pulse on
-  a 2 s clock is stepped straight over and nothing happens at all. Widen the
-  source or shorten the step; the schedule method says so, and it was still
-  worth finding out the hard way.
-- **A capability's `provides` is looser than a method's.** Recording what a
-  backend produces on the *capability* made every creep method look like a
-  provider of creep **life**, so a goal asking how much life was left resolved
-  to the strain law — which cannot compute it. It compiled cleanly and the port
-  simply did not exist. `providers_of` now prefers method-level truth where the
-  backends have given it, and calls `_ensure_registered` so the answer does not
-  depend on import order.
-- **A wrapped block reads every port it declares, not just the mapped ones.**
-  `BlockDomain._inputs` supplied only what the map named, so `diffusion1d`
-  raised a `KeyError` on its unmapped `source` port. It now seeds from the
-  block's own input defaults first.
-- **Borrowing methods by assignment does not borrow what they need.**
-  `ReliabilityDegradation` copied three functions off `ReliabilityConstant`
-  without inheriting from it, and one of them reached for a class constant that
-  had not been copied — only when `activation_energy` was set, so nothing
-  noticed. Subclass instead.
-- **JSON has lists and no tuples.** A schedule written as `(t, value)` pairs
-  comes back as two-element lists. Everything unpacks either, so compare values
-  rather than containers — or a round-trip check fails on the storage format.
-- **A GUI widget is not tested by importing it.** Everything in
-  `tests/test_gui_path.py` and the reaction-editor checks drives the real
-  Tkinter widgets on a withdrawn root: build the dialog, type into the field,
-  read the value back. That is the only way the discarded-parameter bug would
-  have been caught, because every part of it worked in isolation.
-
----
-
-## If you continue
-
-In rough order of value:
-
-0. ~~A runtime that can actually run OpenMC.~~ Done, and OpenFOAM with it.
-   `runtime: "wsl"` is the third value beside `native` and `docker`, and both
-   solvers are installed in `Ubuntu-24.04` and verified through it. The Docker
-   pull is still broken and is now a convenience rather than a blocker — it
-   would give back the isolation WSL does not have.
-   `tests/docker_layer_probe.bin` stops at exactly 65 536 bytes, which is
-   either a range request that succeeded or a transfer that died on a 64 KiB
-   boundary; one uncapped fetch of about a megabyte would say which.
-1. **Spatial neutronics** (`neutronics.few_group`). The one remaining gap that
-   is physics rather than plumbing, and the one `PointKinetics` keeps pointing
-   at. Note that `depletion.mc_depletion` now asks **openmc** for `activity`
-   rather than Geant4, which is where it always belonged — and the bridge now
-   answers, so what is left of that method is the resolver side rather than
-   the physics. A depletion is a `post` answer: it runs its whole schedule in
-   one invocation, because carrying an inventory across macro steps would mean
-   reusing one invocation's results as the next one's input.
-2. **A field, not a lump.** Mechanics, corrosion, ablation and combustion all
-   exist now and every one of them has a single value per body. `heat.stack_1d`
-   resolves one direction, but wires into the shared conduction through its
-   *first* node - wrong wherever the far face is what touches the next body.
-   Either the contact map learns about stacks, or that method stays a
-   single-body tool.
-3. **Nested study types** — an uncertainty study *over* a map. `StudyResult` is
-   flat; the tree it describes is one level deep. Now the biggest remaining
-   thing on the question axis, since the flat ones are exercised.
-4. **Rainflow counting**, so `fatigue.miner` can take a load history instead of
-   a stated amplitude and rate.
-5. Interfaces recompute on a fixed cadence when geometry moves. Event-driven
-   would be better.
-6. `BlockDomain` entries for `annealing` and `bond_damage` — translation, not
-   physics.
-7. ~~Solver tolerance has no field.~~ Done. `rtol`, `jacobian_age` and
-   `workers` are all on the contract page now, under HOW HARD IT WORKS, and any
-   of them may be left blank for the app's own default.
-   `tests/test_gui_path.py` drives them.
-8. **`_calibrate` and `_design_point` are still one-at-a-time searches**, like
-   `_optimise` was. Neither has been given the same treatment; `_design_point`
-   is a secant search and wants a monotonic response it does not check for.
-9. **Correlated inputs.** The hypercube spreads each range evenly and still
-   samples the inputs independently of one another. Two properties of the same
-   alloy are not independent, and a study that treats them so understates the
-   spread.
-
----
-
-## If you are picking this up cold
-
-The fastest orientation is not this file. Run one scenario and read it:
-
-```
-python scenarios/s17_pressure_vessel.py
-```
-
-Forty years of a vessel, then the same thermal shock on new steel and on
-end-of-life steel. It uses eight domains across four modules, prints what each
-one found, and ends by naming the number that decides the answer and does not
-come from the model. Every scenario is built that way.
-
-Then `python tests/run_all.py` — nineteen groups, five minutes — which is the
-fastest way to know nothing is broken before you change anything.
-
-
-## Stage 7 review corrections — 11 September 2026
+### Stage 7 review corrections - 11 September 2026
 
 An incomplete refinement no longer disappears from qualification: the estimate
 retains rejected and failed ladders, and cannot report resolved/qualified from
@@ -1783,7 +1824,6 @@ Twelve regressions live in the existing `test_qualify.py` suite under
 the separately reviewed stage 1–6 physics and coefficient-restart defects have
 been repaired.
 
+### Stages 1-7 repairs and desktop verification - 12 September 2026
 
-## 12 September 2026 — stages 1–7 repairs and desktop verification
-
-Defect mapping and test evidence for this pass lived in `problems.md` and `MULTIPHYSICS_ROADMAP.md`, both deleted on 12 September 2026 when the direction changed; git history holds them. The regressions themselves are the durable record. Added 15 regressions in `tests/test_roadmap_repairs.py`, registered in `tests/run_all.py`. Backend fixes cover local enthalpy, source ordering/ownership, contact mechanics, shared-material iteration, coefficient/provenance restart and mesh direction. The final 44 repair/contact/gap tests pass. Real-widget GUI tests pass for 368 settings and scrolling. Saved-study loading now preserves physics and clears stale results; all 27 supplied studies are checked. A real desktop run of 27_converge_plate.json completed seven refinement runs over the saved 4000 s clock, displayed 725.353 +/- 0.102 K extrapolation and 7.96e-16 interface residual, and opened the result plot. App left displaying that plot. Broader experimental/general-3D ambitions are not claimed complete. No commit made; unrelated concurrent autofill/LLM changes preserved.
+Defect mapping and test evidence for this pass lived in `problems.md` and `MULTIPHYSICS_ROADMAP.md`, both deleted on 12 September 2026 when the direction changed; git history holds them. The regressions themselves are the durable record. Added 15 regressions in `tests/test_roadmap_repairs.py`, registered in `tests/run_all.py`. Backend fixes cover local enthalpy, source ordering/ownership, contact mechanics, shared-material iteration, coefficient/provenance restart and mesh direction. The final 44 repair/contact/gap tests pass. Real-widget GUI tests pass for 368 settings and scrolling. Saved-study loading now preserves physics and clears stale results; all 27 supplied studies are checked. A real desktop run of 27_converge_plate.json completed seven refinement runs over the saved 4000 s clock, displayed 725.353 +/- 0.102 K extrapolation and 7.96e-16 interface residual, and opened the result plot. App left displaying that plot. Broader experimental/general-3D ambitions are not claimed complete. No commit was made then (the work was committed on 12 September as `297634e`); unrelated concurrent autofill/LLM changes preserved.
