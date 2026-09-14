@@ -79,7 +79,7 @@ def _profile_field(values, measures=None, body=None, axis="depth"):
     return _FIELD.uniform(values, "local", measures=measures, axis=axis,
                           body=body)
 
-MODULE_VERSION = 5
+MODULE_VERSION = 6
 
 AVOGADRO = 6.02214076e23
 EV_JOULE = 1.602176634e-19
@@ -4855,6 +4855,21 @@ class CoupledModel(Block):
         owner = self._owner.get((group, region))
         return hasattr(owner, "cell_axis") and hasattr(owner, "cell_measures")
 
+    def bodies_in_cells(self):
+        """Every (quantity, body, cells) this model solves on cells of a body.
+
+        Empty when nothing is divided: every body is one value, and there is
+        no space in the model for a refinement to say anything about. A
+        qualification report reads this to tell a resolved mesh from the
+        absence of one - which a small band, on its own, cannot.
+        """
+        found = []
+        for group, region in sorted(self._owner):
+            span = self.span(group, region)
+            if span and span[1] > 1 and self._solved_as_cells(group, region):
+                found.append((group, region, span[1]))
+        return found
+
     def output_specs(self):
         """
         Only what actually exists.
@@ -5393,22 +5408,24 @@ class CoupledModel(Block):
                 out[port_name(group, region)] = self.temperature(y, region)
             else:
                 out[port_name(group, region)] = y[base]
-            if width > 1:
-                # And the profile itself, for anything that can use it. The
-                # reduction above is what a lumped consumer gets; this is what
-                # the body actually looks like, and it reduces to the same
-                # number when the reduction is the mean.
+            if width > 1 and self._solved_as_cells(group, region):
+                # And the profile itself, for anything that can use it - where
+                # the slots really are cells of the body. The reduction above
+                # is what a lumped consumer gets; this is what the body
+                # actually looks like, and it reduces to the same number when
+                # the reduction is the mean. A group that is only several
+                # numbers publishes no shape at all: a vacancy and an
+                # interstitial laid out along a depth would look like any
+                # other profile and describe nothing.
                 owner = self._owner.get((group, region))
                 measures = getattr(owner, "cell_measures", lambda _r: None)(region)
                 axis = getattr(owner, "cell_axis", lambda _r: "depth")(region)
                 profile = _profile_field(
                     list(y[base:base + width]), measures, region, axis)
                 self.field_out[port_name(group, region)] = profile
-                # And on its own port, at the rank that keeps its shape -
-                # where the slots really are cells of the body. The same
-                # object, so the shape and the port cannot disagree.
-                if self._solved_as_cells(group, region):
-                    out[profile_port_name(group, region)] = profile
+                # And on its own port, at the rank that keeps its shape. The
+                # same object, so the shape and the port cannot disagree.
+                out[profile_port_name(group, region)] = profile
         # Domains publish afterwards, so one that has a better answer for its
         # own group than the first slot can say so.
         for domain in self.domains:

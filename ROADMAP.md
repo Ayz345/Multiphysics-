@@ -20,12 +20,13 @@ commands in the appendix rather than trusting this table to stay true.
 | Degrees of freedom the solver advances, across all 27 shipped studies | **4 to 41**, median 8 |
 | Largest model in the shipped corpus | 6 bodies |
 | Shipped studies that use an external solver | **0 of 27** |
+| Shipped studies that divide any body into cells | **1 of 27** — the cooled plate; the other 26 are lumped |
 | Engine examples that also use an internal domain | 1 of 14 (`pellet_study.json`) |
 | Catalog methods with no engine behind them | **72 of 82** |
 | Cost of the in-process core, 1-D slab, 200 s simulated | Before stage 1: 10 cells 0.29 s → 320 cells 24.8 s, the multiplier still climbing. After: 320 cells 0.60 s, 10,000 cells 14.9 s |
 | Automatic 3-D path | steady conduction, temperature only, constant *k*, three primitive shapes, binned onto ~12 cells along one axis |
 | What a solver hands back | one float per quantity per body |
-| `tests/run_all.py` | 43 of 43 pass, 21 minutes — and it still runs none of the 20 `check_*.py` files, which are the ones that drive real solvers |
+| Test tiers | `tests/run_all.py`, 46 regression groups; `tests/run_engines.py`, the 20 `check_*.py` files that drive real solvers, with a line per bridge. Until stage 0 nothing ran the second set |
 
 The app is a very good lumped-parameter system simulator. That is not a
 criticism and it is not the problem. The problem is that eight roadmap stages
@@ -115,7 +116,7 @@ operator the study asks for by name.
 In dependency order. Each stage states the condition that says it is finished,
 and that condition is something you run, not something you assert.
 
-### Stage 0 — Clear the desk *(this week)*
+### Stage 0 — Clear the desk *(done 14 September 2026)*
 
 Three independent items, none of which blocks anything, all of which are cheap
 and stop the repository arguing with itself.
@@ -140,6 +141,32 @@ and stop the repository arguing with itself.
 > screen a user sees is the System workspace; and the qualification table
 > distinguishes "resolved" from "nothing to resolve" and names the governing
 > assumption.
+
+**Done.** All three conditions hold.
+
+| | Measured |
+|---|---|
+| One command reports every bridge | `python tests/run_engines.py` runs the 20 `check_*.py` files, each under the interpreter that has its solver, and ends with a line per bridge. On this machine Cantera, pycalphad, CalculiX, meshfem, OpenFOAM, OpenMC and Geant4 all pass: 15 of 15 solver checks, and the four numerics checks beside them. `python tests/run_all.py --engines` runs it after the regression tier |
+| Skipped cleanly, failed loudly | A check is skipped only when what it needs is not here, and that is decided by the adapter's own `available()` in the check's own interpreter - so "is OpenMC here" has one answer, not two. A check whose solver is here and which fails is a failure, printed with its last lines, and the runner exits 1. `tests/test_engine_runner.py` pins both halves with stand-in checks and needs no solver |
+| The first screen is the System workspace | The app opens on System model, the header says "Multiphysics System Simulator" as the window title does, and the Geant4 project builder and the NAA workspace are under Tools, whose button names whichever is open. `tests/test_front_door.py` builds the real window |
+| The table tells resolved from nothing-to-resolve, and names the assumption | `Estimate.space()` is `refined`, `lumped`, `unrefined`, or unknown, read off the compiled model, and the converge summary says it in words. The sweep over the shipped studies prints it per file - 1 refined, the plate, and 26 lumped - and says of the lumped ones that their bands are time-step error and that what limits them is the lumped-body assumption. A body on cells that no ladder refined fails the sweep, and so does a file that cannot say |
+| Suites | `run_all.py` 46 of 46; 22 scenarios with 153 checks; 27 of 27 qualified study files; every check in `run_engines.py` |
+
+Two things beyond the plan:
+
+- *The side channel stopped publishing false shapes.* Stage 2 kept groups that
+  are several numbers rather than cells off the declared ports and left the old
+  side channel publishing them. `CoupledModel.outputs` now writes a profile
+  only where the owning domain has cells. All 27 studies give identical
+  numbers, samples and step counts; the 19 recorded "profiles" that went, in
+  studies 01-05, 11, 15, 17 and 19, were defect pairs, precursor groups, gating
+  variables and inventories laid out along a depth that is not there.
+  `NoShapeWhereThereAreNoCells` in `tests/test_typed_ports.py` pins it.
+- *`Estimate.qualified()` did not change.* A meshed wall refined only in time
+  still qualifies - `test_successful_time_refinement_still_qualifies` says so on
+  purpose - and the new word is stated beside the verdict rather than folded
+  into it. The sweep over the shipped set is where a mesh nobody refined is a
+  failure.
 
 ### Stage 1 — NumPy and SciPy in the core *(done 14 September 2026)*
 
@@ -287,9 +314,10 @@ Four corrections to the plan above, found by doing it:
   concentration, a neutron population and its precursors, and a cell
   membrane's gating variables into profiles along a depth - shapes that looked
   entirely plausible and described nothing. Profile ports now exist only where
-  the owning domain can say where its cells are. The old side channel still
-  publishes those false shapes, as it did before stage 2; correcting it changes
-  recorded fields in ten studies, so it is filed as its own task.
+  the owning domain can say where its cells are. The old side channel went on
+  publishing those false shapes after this stage; stage 0's clean-up stopped
+  it, nine studies lost recorded fields that described nothing, and no number
+  moved.
 - The first check of the real OpenMC loop proved nothing. Its temperature was
   arriving from another engine, on the side channel the change had not reached,
   and identical numbers are what an unused path produces too. Engines

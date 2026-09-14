@@ -271,6 +271,17 @@ class AKnobKnowsWhichWayItRuns(unittest.TestCase):
         self.assertEqual(knob.finer, "down")
         self.assertIsNone(knob.formal_order)
 
+    def test_cells_divide_space_and_a_step_or_a_tolerance_does_not(self):
+        for target in ("domains.heat.params.nodes",
+                       "domains.species_field.params.cells",
+                       "engines.fem.params.mesh_size"):
+            self.assertTrue(g4qualify.knob_for(target, [1, 2, 4]).refines_space(),
+                            target)
+        for target in ("schedule.dt", "schedule.rtol", "schedule.coupling_tol",
+                       "domains.transport.params.particles"):
+            self.assertFalse(g4qualify.knob_for(target, [1, 2, 4]).refines_space(),
+                             target)
+
 
 class TheBandIsOneKindOfError(unittest.TestCase):
     """Discretisation, Monte Carlo noise and uncertain inputs are three
@@ -850,8 +861,64 @@ class QualificationFailuresStayVisible(unittest.TestCase):
         self.assertTrue(estimate.qualified())
 
 
+class NothingToRefineIsNotAResolvedMesh(unittest.TestCase):
+    """A time-step band on a lumped model can be 1e-11 % and true, and it is
+    still not what a mesh band of 0.03 % says. Twenty-six of the twenty-seven
+    shipped studies divide no body into cells, and their bands were printed in
+    one column with the plate's as though they said the same thing."""
+
+    def time_only(self, cells):
+        estimate = g4qualify.Estimate("temperature", 600.0)
+        estimate.add_ladder(ladder([4, 2, 1], "down", lambda h: 600.0 + h * h,
+                                   formal=2))
+        estimate.bodies_in_cells = cells
+        return estimate
+
+    def test_a_lumped_model_says_there_was_nothing_in_space_to_refine(self):
+        estimate = self.time_only([])
+        self.assertEqual(estimate.space(), "lumped")
+        self.assertIn("lumped-body assumption", estimate.describe())
+
+    def test_cells_that_no_ladder_refined_are_named(self):
+        estimate = self.time_only([("temperature", "Wall", 20)])
+        self.assertEqual(estimate.space(), "unrefined")
+        self.assertIn("temperature@Wall (20 cells) is solved on cells that no "
+                      "ladder refined", estimate.describe())
+
+    def test_not_knowing_is_not_reported_as_lumped(self):
+        estimate = self.time_only(None)
+        self.assertIsNone(estimate.space())
+        self.assertIn("says nothing about space either way", estimate.describe())
+
+    def test_a_mesh_ladder_is_what_makes_it_refined(self):
+        estimate = self.time_only([("temperature", "Wall", 20)])
+        knob = g4qualify.knob_for("domains.heat.params.nodes", [5, 10, 20])
+        estimate.add_ladder(g4qualify.Ladder(
+            knob, [600.0 + 1.0 / n ** 2 for n in knob.ordered()]))
+        self.assertEqual(estimate.space(), "refined")
+        self.assertNotIn("no ladder refined", estimate.describe())
+        self.assertNotIn("lumped-body", estimate.describe())
+
+    def test_the_study_reads_the_cells_off_the_model_it_ran(self):
+        study, spec = cooled_wall(nodes=4, dt=1, levels=(), steps=(4, 2, 1))
+        study.schedule.update(t_end=4, workers=1)
+        estimate = g4studytypes.run_study(study, spec).estimates[0]
+        self.assertEqual(estimate.bodies_in_cells, [("temperature", "Wall", 4)])
+        self.assertEqual(estimate.space(), "unrefined")
+
+    def test_and_reads_a_lumped_body_as_lumped(self):
+        study, spec = cooled_wall(nodes=4, dt=1, levels=(), steps=(4, 2, 1))
+        study.schedule.update(t_end=4, workers=1)
+        study.goals = [g4study.Goal(quantity="temperature", where=["Wall"])]
+        heat = next(d for d in study.domains if d.capability == "heat")
+        heat.method, heat.params = "lumped", {}
+        estimate = g4studytypes.run_study(study, spec).estimates[0]
+        self.assertEqual(estimate.bodies_in_cells, [])
+        self.assertEqual(estimate.space(), "lumped")
+
+
 class ShippedStudySweepRequiresEveryCheck(unittest.TestCase):
-    def run_sweep(self, resolved=True, skipped=False, selected=False):
+    def run_sweep(self, resolved=True, skipped=False, selected=False, cells=()):
         import contextlib
         import io
         from unittest.mock import patch
@@ -863,6 +930,7 @@ class ShippedStudySweepRequiresEveryCheck(unittest.TestCase):
         estimate.omitted = ['stated assumptions']
         estimate.balances = {'energy_balance': 0.0}
         estimate.restart_difference = 0.0
+        estimate.bodies_in_cells = None if cells is None else list(cells)
         names = [f'{i:02d}_study.json' for i in range(1, 28)]
         requested = names[:1] if selected else names
         rows = [(name, estimate, 0.0) for name in requested]
@@ -874,7 +942,7 @@ class ShippedStudySweepRequiresEveryCheck(unittest.TestCase):
              patch.object(sweep.os, 'listdir', return_value=names), \
              contextlib.redirect_stdout(output):
             code = sweep.main((1,) if selected else ())
-        return code, output.getvalue()
+        return code, " ".join(output.getvalue().split())
 
     def test_divergent_files_cannot_return_pass(self):
         code, output = self.run_sweep(resolved=False)
@@ -891,6 +959,23 @@ class ShippedStudySweepRequiresEveryCheck(unittest.TestCase):
 
     def test_explicit_single_file_selection_does_not_require_twenty_files(self):
         self.assertEqual(self.run_sweep(selected=True)[0], 0)
+
+    def test_a_lumped_sweep_passes_and_names_what_it_rests_on(self):
+        code, output = self.run_sweep()
+        self.assertEqual(code, 0)
+        self.assertIn("in time alone", output)
+        self.assertIn("lumped-body assumption", output)
+
+    def test_a_mesh_that_no_ladder_refined_cannot_pass(self):
+        code, output = self.run_sweep(cells=[("temperature", "Wall", 20)])
+        self.assertEqual(code, 1)
+        self.assertIn("no ladder refined", output)
+        self.assertNotIn("PASS:", output)
+
+    def test_not_knowing_about_space_cannot_pass(self):
+        code, output = self.run_sweep(cells=None)
+        self.assertEqual(code, 1)
+        self.assertNotIn("PASS:", output)
 
 
 class ProvenanceSurvivesRestart(unittest.TestCase):

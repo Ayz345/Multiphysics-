@@ -558,6 +558,39 @@ class TheModelTakesAProfileWhereItCanPlaceOne(unittest.TestCase):
                            without.final("model:Wall:T1") + 5.0)
 
 
+class NoShapeWhereThereAreNoCells(unittest.TestCase):
+    """Several numbers in one group are not a distribution through a body.
+
+    Defect kinetics keeps a vacancy and an interstitial concentration in one
+    group. The model used to publish that pair as a profile along a depth, on
+    the side channel and into the recorded fields, where it looked like any
+    other shape and described nothing. Stage 2 kept it off the declared ports;
+    this pins it off the side channel too.
+    """
+
+    def test_a_defect_pair_is_not_recorded_as_a_shape(self):
+        study = g4study.Study.load(
+            os.path.join(ROOT, "studies", "17_pressure_vessel.json"))
+        spec = study.spec()
+        study.schedule["t_end"] = (study.schedule.get("t_start", 0.0)
+                                   + 3 * study.schedule["dt"])
+        plan = g4compile.compile_study(study, spec)
+        result = plan.run()
+        span = plan.coupled.span("defect_conc", "Vessel")
+        self.assertIsNotNone(span)
+        self.assertGreater(span[1], 1, "the group really does hold several slots")
+        self.assertNotIn("model.defect_conc@Vessel", result.fields)
+        self.assertNotIn("defect_conc@Vessel", plan.coupled.field_out)
+        self.assertIsNone(plan.coupled.output_spec(
+            profile_port_name("defect_conc", "Vessel")))
+
+    def test_while_a_body_solved_as_cells_still_has_its_shape(self):
+        plan, dt = plate()
+        result = plan.model.run(t_end=200.0, dt=dt)
+        self.assertIn("model.temperature@Wall", result.fields)
+        self.assertIn(f"model.{PROFILE}", result.fields)
+
+
 class AReductionSaysWhatItMeans(unittest.TestCase):
 
     def test_each_rule_on_what_it_fits(self):

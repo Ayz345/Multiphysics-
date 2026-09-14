@@ -48,7 +48,7 @@ import g4catalog
 import g4compile
 import g4study
 
-MODULE_VERSION = 3
+MODULE_VERSION = 4
 
 
 # ===========================================================================
@@ -1718,9 +1718,10 @@ def _converge(runner):
         restart_worst, restart_detail, restart_problems = _reproducible(
             runner, goals, regions)
 
-    # Compiled once rather than per goal: the assumptions are a property of
-    # the study's methods, not of which number you are asking them for.
-    assumptions = _study_assumptions(runner)
+    # Compiled once rather than per goal: the assumptions, and which bodies
+    # are divided into cells, are properties of the study's methods and not of
+    # which number you are asking them for.
+    assumptions, bodies_in_cells = _study_facts(runner)
     estimates = []
     for index, goal in enumerate(goals):
         estimate = g4qualify.Estimate(goal.quantity, None,
@@ -1766,6 +1767,8 @@ def _converge(runner):
         estimate.statistical = noise.get(index)
         estimate.parametric = parametric.get(index)
         estimate.omitted = assumptions
+        estimate.bodies_in_cells = (None if bodies_in_cells is None
+                                    else list(bodies_in_cells))
         estimate.balances = dict(balances)
         estimate.restart_difference = restart_detail.get(goal.quantity)
         estimates.append(estimate)
@@ -1817,19 +1820,36 @@ def _last_good(runner):
     return None
 
 
-def _study_assumptions(runner):
-    """What the methods in this study said they were taking for granted.
+def _study_facts(runner):
+    """What this study's methods take for granted, and what they divide.
 
     Read off a compiled plan rather than the catalog, because a method states
     only the limits that apply to *this* study - and it is the difference
     between the two lists that makes them worth reading at all.
+
+    The second answer is every (quantity, body, cells) the model solves on
+    cells of a body: an empty list when nothing is divided, and `None` when
+    that cannot be said - the plan did not compile, or a solver outside the
+    app is in the loop, keeping a discretisation of its own that the model
+    cannot see into.
     """
     try:
         plan = g4compile.compile_study(_copy(runner.study), runner.spec,
                                        runner.runtime)
-        return list(plan.notes)
     except Exception:
-        return []
+        return [], None
+    notes = list(plan.notes)
+    coupled = getattr(plan, "coupled", None)
+    if coupled is None or not hasattr(coupled, "bodies_in_cells"):
+        return notes, None
+    import g4engine
+    blocks = getattr(getattr(plan, "model", None), "blocks", None) or {}
+    if any(isinstance(block, g4engine.EngineBlock) for block in blocks.values()):
+        return notes, None
+    try:
+        return notes, coupled.bodies_in_cells()
+    except Exception:
+        return notes, None
 
 
 def _regression(runner):

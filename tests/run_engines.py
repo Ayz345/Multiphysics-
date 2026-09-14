@@ -1,0 +1,311 @@
+"""
+Every check that drives a real solver, and the state each bridge is in.
+
+    python tests/run_engines.py                    all of them
+    python tests/run_engines.py --quick            leave out the ones that take many minutes
+    python tests/run_engines.py --list             what would run, what each needs, and where
+    python tests/run_engines.py openmc_carry coupled_burn        only those
+
+`tests/run_all.py` is the regression tier, and it never touches a solver. These
+are the other half: each drives Cantera, pycalphad, CalculiX, OpenFOAM, OpenMC
+or Geant4 for real, under the interpreter that has it, and a few exercise the
+app's own numerics too slowly to belong in the regression tier. Nothing ran
+them before this file. Stage 1's one regression - an OpenFOAM worker that could
+no longer import the core - surfaced only because somebody ran one by hand.
+
+**A check is skipped when what it needs is not here, and never failed for it.**
+The decision is the app's own: each connection file a check drives is asked
+`available()` by the adapter that will drive it, in the interpreter the check
+runs under, so "is OpenMC here" has one answer rather than two. A check that
+says of itself that it is not runnable here is skipped the same way.
+
+**A check whose solver is here and which then fails is a failure**, reported
+with the end of what it printed, and the runner exits nonzero.
+
+`python tests/run_all.py --engines` runs this after the regression tier.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+# (check, bridge, interpreter, needs, arguments, minutes it usually takes)
+#
+# `needs` is what has to be here for the check to mean anything:
+#   ("module", name)              importable in that interpreter
+#   ("connection", kind, path)    that adapter says the connection is available
+#   ("geant4",)                   an installation g4build can find
+#
+# "engines" is the solver venv in `.venv-engines`; "app" is the Python running
+# this file. The minutes are this machine's and decide only what --quick drops.
+CHECKS = [
+    ("cantera_integration", "Cantera", "engines",
+     [("module", "cantera")], [], 1),
+    ("calphad_integration", "pycalphad", "engines",
+     [("connection", "thermo", "examples/engines/calphad.json")], [], 2),
+    ("calculix_integration", "CalculiX", "engines",
+     [("connection", "fem", "examples/engines/calculix.json")], [], 1),
+    ("meshed_heat", "meshfem", "app",
+     [("module", "gmsh"),
+      ("connection", "meshfem", "examples/engines/meshfem.json")], [], 1),
+    ("openfoam_couette", "OpenFOAM", "engines",
+     [("connection", "cfd", "examples/engines/couette.json")], [], 3),
+    ("coupled_openfoam", "OpenFOAM", "engines",
+     [("connection", "cfd", "examples/engines/couette.json")], [], 3),
+    ("openmc_api", "OpenMC", "engines",
+     [("module", "openmc")], [], 1),
+    ("openmc_transport", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/openmc_wsl.json")], [], 3),
+    ("openmc_criticality", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/godiva.json"),
+      ("connection", "openmc", "examples/engines/pincell.json")], [], 10),
+    ("openmc_depletion", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/decay.json"),
+      ("connection", "openmc", "examples/engines/pincell_burn.json")], [], 10),
+    ("openmc_profile", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/axial.json")], [], 3),
+    ("openmc_carry", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/decay_carry.json")], [], 3),
+    ("coupled_transport", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/segmented.json")], [], 4),
+    ("coupled_burn", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/pincell_burn_coupled.json")],
+     [], 5),
+    ("geant4_transport", "Geant4", "app",
+     [("geant4",)], ["tests/transport_validation"], 10),
+    ("cooled_component", "app numerics", "app", [], [], 1),
+    ("stateful_restart", "app numerics", "app", [], [], 1),
+    ("qualified_studies", "app numerics", "app", [], [], 6),
+    ("manufactured", "app numerics", "app", [], [], 10),
+    ("qualified", "app numerics", "app", [], [], 20),
+]
+
+# What --quick leaves out: anything that usually takes longer than this.
+QUICK_MINUTES = 5
+
+# A check that decides for itself it cannot run here ends with one of these.
+NOT_HERE = ("not runnable here", "UNAVAILABLE")
+
+# Run inside the interpreter a check will use, so the answer is that
+# interpreter's and not this one's.
+PROBE = r'''
+import importlib.util
+import json
+import os
+import sys
+
+root = sys.argv[1]
+sys.path.insert(0, root)
+os.chdir(root)
+answers = []
+for need in json.loads(sys.argv[2]):
+    try:
+        if need[0] == "module":
+            found = importlib.util.find_spec(need[1]) is not None
+            answers.append([found, "" if found else
+                            f"{need[1]} is not installed in {sys.executable}"])
+        elif need[0] == "connection":
+            import g4engine
+            adapter = g4engine.make_adapter(
+                need[1], "probe", {"config": os.path.join(root, need[2])})
+            usable, why = adapter.available()
+            answers.append([bool(usable), why or ""])
+        elif need[0] == "geant4":
+            import g4build
+            try:
+                found = g4build.find_geant4_cmake_dir()
+            except Exception as error:
+                found, why = None, str(error)
+            else:
+                why = "no Geant4 installation was found"
+            answers.append([bool(found), "" if found else why])
+        else:
+            answers.append([False, f"unknown need {need!r}"])
+    except Exception as error:
+        answers.append([False, f"{type(error).__name__}: {error}"])
+print(json.dumps(answers))
+'''
+
+
+class Outcome:
+    """What happened to one check."""
+
+    def __init__(self, check, bridge, status, why="", seconds=0.0):
+        self.check = check
+        self.bridge = bridge
+        self.status = status            # PASS, SKIP or FAIL
+        self.why = why
+        self.seconds = seconds
+
+    def headline(self):
+        lines = [line for line in self.why.splitlines() if line.strip()]
+        return lines[0].strip()[:110] if lines else ""
+
+
+def interpreters():
+    """{"app": this Python, "engines": the solver venv's Python, or None}."""
+    found = {"app": sys.executable, "engines": None}
+    for candidate in (os.path.join(ROOT, ".venv-engines", "Scripts", "python.exe"),
+                      os.path.join(ROOT, ".venv-engines", "bin", "python")):
+        if os.path.exists(candidate):
+            found["engines"] = candidate
+            break
+    return found
+
+
+def _environment():
+    env = dict(os.environ)
+    paths = [ROOT, HERE] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])
+    env["PYTHONPATH"] = os.pathsep.join(paths)
+    env["PYTHONIOENCODING"] = "utf-8"
+    return env
+
+
+_probed = {}
+
+
+def probe(python, need):
+    """(usable, why) for one need, asked once per interpreter per run."""
+    key = (python, json.dumps(need))
+    if key in _probed:
+        return _probed[key]
+    try:
+        done = subprocess.run([python, "-c", PROBE, ROOT, json.dumps([need])],
+                              cwd=ROOT, env=_environment(), capture_output=True,
+                              text=True, encoding="utf-8", errors="replace",
+                              timeout=300)
+        lines = (done.stdout or "").strip().splitlines()
+        if done.returncode == 0 and lines:
+            usable, why = json.loads(lines[-1])[0]
+        else:
+            usable, why = False, ((done.stderr or done.stdout or "").strip()[-300:]
+                                  or "the probe printed nothing")
+    except Exception as error:
+        usable, why = False, f"{type(error).__name__}: {error}"
+    _probed[key] = (bool(usable), why)
+    return _probed[key]
+
+
+def run_script(check, bridge, python, script, needs, arguments, minutes):
+    """One check: ask for everything it needs, and run it only if all is here."""
+    for need in needs:
+        usable, why = probe(python, need)
+        if not usable:
+            return Outcome(check, bridge, "SKIP",
+                           why or f"{' '.join(map(str, need))} is not here")
+    limit = max(600.0, minutes * 60.0 * 3.0)
+    started = time.time()
+    try:
+        done = subprocess.run([python, script] + list(arguments), cwd=ROOT,
+                              env=_environment(), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=limit)
+    except subprocess.TimeoutExpired:
+        return Outcome(check, bridge, "FAIL",
+                       f"did not finish within {limit / 60:.0f} minutes",
+                       time.time() - started)
+    seconds = time.time() - started
+    output = (done.stdout or "") + (done.stderr or "")
+    lines = [line for line in output.splitlines() if line.strip()]
+    if done.returncode == 0:
+        passed = [line for line in lines if line.startswith("PASS")]
+        return Outcome(check, bridge, "PASS",
+                       (passed or lines or [""])[-1].strip(), seconds)
+    for line in reversed(lines):
+        if any(marker in line for marker in NOT_HERE):
+            return Outcome(check, bridge, "SKIP", line.strip(), seconds)
+    return Outcome(check, bridge, "FAIL", "\n".join(lines[-8:]), seconds)
+
+
+def run_entry(entry, pythons):
+    check, bridge, which, needs, arguments, minutes = entry
+    python = pythons.get(which)
+    if python is None:
+        return Outcome(check, bridge, "SKIP",
+                       "there is no solver interpreter in .venv-engines, which "
+                       "is where the engine Python packages are installed")
+    return run_script(check, bridge, python,
+                      os.path.join(HERE, f"check_{check}.py"), needs, arguments,
+                      minutes)
+
+
+def by_bridge(outcomes):
+    """{bridge: (state, {"PASS": n, "SKIP": n, "FAIL": n})}, in first-seen order."""
+    counts = {}
+    for outcome in outcomes:
+        counts.setdefault(outcome.bridge, {"PASS": 0, "SKIP": 0, "FAIL": 0})
+        counts[outcome.bridge][outcome.status] += 1
+    states = {}
+    for bridge, tally in counts.items():
+        if tally["FAIL"]:
+            state = "FAIL"
+        elif tally["PASS"] and tally["SKIP"]:
+            state = "PARTIAL"
+        elif tally["PASS"]:
+            state = "PASS"
+        else:
+            state = "SKIP"
+        states[bridge] = (state, tally)
+    return states
+
+
+def main(argv=()):
+    argv = list(argv)
+    quick, listing = "--quick" in argv, "--list" in argv
+    wanted = [a for a in argv if not a.startswith("--")]
+    known = {entry[0] for entry in CHECKS}
+    unknown = sorted(set(wanted) - known)
+    if unknown:
+        print("no such check: " + ", ".join(unknown) +
+              ". Known: " + ", ".join(sorted(known)))
+        return 2
+    chosen = [entry for entry in CHECKS
+              if (not wanted or entry[0] in wanted)
+              and not (quick and not wanted and entry[5] > QUICK_MINUTES)]
+    pythons = interpreters()
+
+    if listing:
+        for check, bridge, which, needs, arguments, minutes in chosen:
+            asked = "; ".join(" ".join(str(part) for part in need)
+                              for need in needs) or "nothing beyond the app"
+            where = pythons.get(which) or "(no solver interpreter here)"
+            print(f"{check:<22} {bridge:<13} ~{minutes:>2} min  {where}")
+            print(f"{'':<22} needs {asked}")
+        return 0
+
+    print("=" * 78)
+    print("Solver checks - skipped only when what they need is not here")
+    print("=" * 78)
+    outcomes = []
+    for entry in chosen:
+        print(f"{entry[0]:<22} {entry[1]:<13} ", end="", flush=True)
+        outcome = run_entry(entry, pythons)
+        outcomes.append(outcome)
+        print(f"{outcome.status:<5} {outcome.seconds:6.0f} s  {outcome.headline()}",
+              flush=True)
+        if outcome.status == "FAIL":
+            for line in outcome.why.splitlines():
+                print(f"{'':<8}| {line}")
+
+    print()
+    print("By bridge:")
+    for bridge, (state, tally) in by_bridge(outcomes).items():
+        print(f"   {bridge:<13} {state:<8} {tally['PASS']} passed, "
+              f"{tally['SKIP']} skipped, {tally['FAIL']} failed")
+    left_out = [entry[0] for entry in CHECKS if entry not in chosen]
+    if left_out:
+        print("   not run this time: " + ", ".join(left_out))
+    passed = sum(1 for o in outcomes if o.status == "PASS")
+    skipped = sum(1 for o in outcomes if o.status == "SKIP")
+    failed = sum(1 for o in outcomes if o.status == "FAIL")
+    print()
+    print(f"ENGINES: {passed} passed, {skipped} skipped, {failed} failed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

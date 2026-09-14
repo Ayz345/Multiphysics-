@@ -91,7 +91,7 @@ the safety factor of 1.25 for three or more levels comes from.
 
 import math
 
-MODULE_VERSION = 1
+MODULE_VERSION = 2
 
 # Roache's safety factor. 1.25 where three or more levels establish an
 # observed order; 3.0 where the order had to be assumed because they did not.
@@ -170,6 +170,10 @@ class Knob:
         sizes = [self.size(v) for v in self.ordered()]
         return [a / b for a, b in zip(sizes, sizes[1:])]
 
+    def refines_space(self):
+        """Whether refining this divides a body more finely, rather than time."""
+        return self.target.split(".")[-1] in SPATIAL_PARAMS
+
     def describe(self):
         levels = ", ".join(f"{v:g}" for v in self.ordered())
         return f"{self.label}: {levels} ({'finer upward' if self.finer == 'up' else 'finer downward'})"
@@ -205,6 +209,12 @@ KNOWN_PARAMS = {
     "particles": ("up", None, "histories per batch"),
     "mesh_size": ("down", 2.0, "mesh size"),
 }
+
+# The method parameters among those that divide a body in space. A ladder on
+# one of these is the only kind that can say how finely a body was cut up; a
+# ladder on a step or a tolerance refines time and the solver, and says nothing
+# about space however small its band comes out.
+SPATIAL_PARAMS = ("nodes", "cells", "mesh_size")
 
 
 def knob_for(target, levels):
@@ -689,6 +699,12 @@ class Estimate:
         # is different from zero: a claim of reproducibility that nobody
         # measured is not a weak claim, it is not a claim.
         self.restart_difference = None
+        # What the model behind this answer solves on cells of a body, as
+        # (quantity, body, cells), read off the compiled model by whoever ran
+        # the study. An empty list is a finding - nothing here is divided, so
+        # there is no space to refine - and `None` is the absence of one:
+        # nobody looked, and nothing can be said about space either way.
+        self.bodies_in_cells = None
 
     def add_ladder(self, ladder):
         self.ladders.append(ladder)
@@ -716,6 +732,33 @@ class Estimate:
         """Whether every ladder that ran was in its asymptotic range."""
         return (not self.incomplete_ladders and bool(self.ladders)
                 and all(l.asymptotic() for l in self.ladders))
+
+    def refined_in_space(self):
+        """Whether any ladder behind this divided a body more finely."""
+        return any(l.knob.refines_space() for l in self.ladders)
+
+    def space(self):
+        """What this answer can say about space, in one word.
+
+          "refined"    a ladder divided a body more finely, and ran
+          "lumped"     nothing in the model is divided into cells, so there
+                       was nothing in space to refine: every body is one value
+                       throughout, and that is an assumption, not a result
+          "unrefined"  a body is solved on cells that no ladder refined
+          None         nobody recorded whether anything was divided
+
+        Kept apart from `resolved()`, which is about the ladders that ran and
+        stays that way. A time-step band on a lumped model can be 1e-11 % and
+        perfectly true, and it is still not the statement a mesh band of
+        0.03 % is: one says the step does not matter, the other says the cells
+        do not. Printed in one column without this word beside them, the first
+        is read as the second.
+        """
+        if self.refined_in_space():
+            return "refined"
+        if self.bodies_in_cells is None:
+            return None
+        return "unrefined" if self.bodies_in_cells else "lumped"
 
     def balanced(self, tolerance=1e-6):
         """Whether every conservation residual behind this stayed at rounding.
@@ -784,6 +827,27 @@ class Estimate:
                          + "; ".join(self.incomplete_ladders))
         elif not self.resolved() and self.ladders:
             parts.append("at least one ladder was outside its asymptotic range")
+        where = self.space()
+        if self.ladders and where == "lumped":
+            parts.append(
+                "nothing in this model is divided into cells, so there was "
+                "nothing in space to refine and the band is the error of the "
+                "steps alone; what this answer rests on is the lumped-body "
+                "assumption - every body one value throughout - which no "
+                "refinement here can measure")
+        elif self.ladders and where == "unrefined":
+            bodies = ", ".join(f"{quantity}@{body} ({cells} cells)"
+                               for quantity, body, cells in self.bodies_in_cells)
+            one = len(self.bodies_in_cells) == 1
+            parts.append(
+                f"{bodies} {'is' if one else 'are'} solved on cells that no "
+                f"ladder refined, so the band says nothing about how finely "
+                f"{'it was' if one else 'they were'} divided")
+        elif self.ladders and where is None:
+            parts.append(
+                "no ladder refined space, and nothing recorded whether the "
+                "model divides any body into cells, so the band says nothing "
+                "about space either way")
         if self.restart_required and self.restart_difference is None:
             parts.append("the requested restart check did not produce a comparison")
         closed = self.balanced()

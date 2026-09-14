@@ -754,9 +754,10 @@ REQUIRED_VERSIONS = {
     "g4catalog": 6,
     "g4motion": 1,
     "g4engine": 4,
-    "g4domain": 5,
+    "g4domain": 6,
     "g4compile": 3,
-    "g4studytypes": 2,
+    "g4studytypes": 4,
+    "g4qualify": 2,
     "g4props": 2,
     "g4sysui": 3,
     "g4study": 2,
@@ -1159,11 +1160,17 @@ class RailItem(tk.Frame):
 
 
 class App(tk.Tk):
-    # Two separate workspaces. Building a Geant4 project and simulating an NAA
-    # measurement share almost nothing: different inputs, different outputs, and
-    # you are only ever doing one of them at a time. Mixing them in one rail made
-    # both harder to navigate.
+    # The System workspace is the app, and it opens first. The Geant4 project
+    # builder and the NAA workspace are the tooling it grew out of - kept because
+    # they still do their job, and reached from Tools, because a person opening
+    # a multiphysics simulator should not land in a neutron-activation spectrum.
+    # The two tools share almost nothing with each other either: different
+    # inputs, different outputs, one rail each.
     SECTIONS = [
+        # No page list: this workspace is a sequence rather than a set of
+        # pages, so it owns the whole area and navigates itself. An empty list
+        # is what tells show_section to put the rail away.
+        ("system", "System model", []),
         ("builder", "Geant4 project", [
             ("Project", "Name and world volume"),
             ("Materials", "Isotopes and enrichment"),
@@ -1177,16 +1184,9 @@ class App(tk.Tk):
             ("Sample", "Composition, flux, schedule"),
             ("Spectrum", "Detector response and output"),
         ]),
-        # The third workspace answers a different question again: not "what
-        # does the radiation do here" but "what does this system become over
-        # time". It reads the same geometry as the builder pages and fills the
-        # volumes with molecules. The half that evolves them is unfinished and
-        # its pages are parked in retired/g4spatialpage_sim_pages.py.
-        # No page list: this workspace is a sequence rather than a set of
-        # pages, so it owns the whole area and navigates itself. An empty list
-        # is what tells show_section to put the rail away.
-        ("system", "System model", []),
     ]
+    # The sections reached from the Tools menu rather than from the header.
+    TOOLS = ("builder", "naa")
 
     def __init__(self):
         super().__init__()
@@ -1210,11 +1210,11 @@ class App(tk.Tk):
         self.g4_matrix_path = None
         self.nuclide_library = None
         self.library_path = None
-        self.section = "builder"
+        self.section = "system"
 
         self._build_chrome()
         self._build_pages()
-        self.show_section("naa")
+        self.show_section("system")
 
         # Data files are expensive to make and there is only one current version
         # of each, so pick them up automatically instead of asking every session.
@@ -1253,14 +1253,18 @@ class App(tk.Tk):
             mark.create_line(13, 13, 13 + dx, 13 + dy, fill=col, width=1)
         mark.create_oval(10, 10, 16, 16, fill=theme.TEXT, outline="")
 
-        tk.Label(header, text="Geant4 Project Builder", bg=theme.RAIL,
-                 fg=theme.TEXT, font=(self.fonts.ui, 13, "bold")).pack(
-            side="left", pady=16)
-        # Workspace switcher. Two separate jobs, so two separate rails.
+        self.header_label = tk.Label(header, text="Multiphysics System Simulator",
+                                     bg=theme.RAIL, fg=theme.TEXT,
+                                     font=(self.fonts.ui, 13, "bold"))
+        self.header_label.pack(side="left", pady=16)
+        # The app itself, then its tools: one button for the System workspace,
+        # and one menu holding the Geant4 and NAA workspaces.
         switch = tk.Frame(header, bg=theme.RAIL)
         switch.pack(side="left", padx=26)
         self.section_buttons = {}
         for key, label, _pages in self.SECTIONS:
+            if key in self.TOOLS:
+                continue
             btn = tk.Label(switch, text=label, bg=theme.RAIL, fg=theme.TEXT_MUTED,
                            font=self.fonts.rail, cursor="hand2", padx=14, pady=6)
             btn.pack(side="left", padx=(0, 4))
@@ -1269,6 +1273,19 @@ class App(tk.Tk):
                 b.configure(fg=theme.TEXT) if self.section != k else None))
             btn.bind("<Leave>", lambda e, b=btn, k=key: self._paint_section_buttons())
             self.section_buttons[key] = btn
+        self.tools_menu = tk.Menu(self, tearoff=0)
+        for key, label, _pages in self.SECTIONS:
+            if key in self.TOOLS:
+                self.tools_menu.add_command(
+                    label=label, command=lambda k=key: self.show_section(k))
+        self.tools_button = tk.Label(switch, text="Tools  \u25be", bg=theme.RAIL,
+                                     fg=theme.TEXT_MUTED, font=self.fonts.rail,
+                                     cursor="hand2", padx=14, pady=6)
+        self.tools_button.pack(side="left", padx=(0, 4))
+        self.tools_button.bind("<Button-1>", self._post_tools)
+        self.tools_button.bind("<Enter>", lambda e: self.tools_button.configure(
+            fg=theme.TEXT))
+        self.tools_button.bind("<Leave>", lambda e: self._paint_section_buttons())
 
         theme.hairline(self).pack(fill="x")
 
@@ -1315,11 +1332,26 @@ class App(tk.Tk):
         content.pack(fill="both", expand=True, padx=28, pady=18)
         return page, content
 
+    def _post_tools(self, event=None):
+        """Open the Tools menu under its own button."""
+        button = self.tools_button
+        self.tools_menu.tk_popup(button.winfo_rootx(),
+                                 button.winfo_rooty() + button.winfo_height())
+
     def _paint_section_buttons(self):
         for key, btn in self.section_buttons.items():
             active = (key == self.section)
             btn.configure(fg=theme.TEXT if active else theme.TEXT_MUTED,
                           bg=theme.PANEL if active else theme.RAIL)
+        # The Tools button names the tool that is open, so the header still
+        # says where you are when it is not the System workspace.
+        tool = next((label for key, label, _pages in self.SECTIONS
+                     if key in self.TOOLS and key == self.section), None)
+        if getattr(self, "tools_button", None) is not None:
+            self.tools_button.configure(
+                text=f"Tools: {tool}  \u25be" if tool else "Tools  \u25be",
+                fg=theme.TEXT if tool else theme.TEXT_MUTED,
+                bg=theme.PANEL if tool else theme.RAIL)
 
     def show_section(self, key):
         """Switch workspace: rebuild the rail and show that section's first page."""

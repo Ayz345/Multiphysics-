@@ -1278,7 +1278,19 @@ Validation commands:
 ```
 
 The real-solver checks are separate, deliberate, and need whatever each solver
-needs:
+needs. One command runs them all, each under the interpreter that has its
+solver. It skips a check only when what the check needs is not here - asking
+the adapter's own `available()` - and fails it when the solver is here and the
+check breaks:
+
+```powershell
+python tests/run_engines.py              every check, then a line per bridge
+python tests/run_engines.py --quick      without the ones that take many minutes
+python tests/run_engines.py --list       what each check needs, and which Python runs it
+python tests/run_all.py --engines        the regression tier, then all of these
+```
+
+Any one of them still runs on its own:
 
 ```powershell
 .venv-engines/Scripts/python.exe tests/check_cantera_integration.py
@@ -1301,7 +1313,9 @@ that `couette.json` names.
 The native contract tests use labelled synthetic OpenMC/CalculiX/OpenFOAM outputs
 to exercise parsers, units and failure behaviour. Real Cantera, CalculiX and
 CALPHAD verification are separate as described above. Real OpenMC and OpenFOAM
-runs remain unverified until their runtimes and required data are available.
+runs are verified through WSL on the machine this was developed on (see
+`HANDOFF.md`); anywhere else `run_engines.py` skips them until their runtimes
+and data are there.
 
 After the registry and CALPHAD work: the targeted native suite has **29 passing
 tests** - container mount isolation, engine-only studies, external-temperature

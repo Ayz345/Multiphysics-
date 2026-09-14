@@ -29,11 +29,20 @@ down the same clock can need a finer step than its opening minutes do.
 What it is: evidence that every advertised workflow can be asked the question,
 and a record of which of them are resolved at the settings they ship with.
 That is a thing the app could not say about a single one of them before.
+
+And one thing a band cannot say by itself: whether there was anything in space
+to refine. Most of these files solve every body as one value, so the only
+ladder they have is the time step, and the band that comes back - often a
+millionth of a per cent - is time-step error on a lumped model. The plate's
+band is a mesh. Printed in one column they read as the same claim, so each row
+says which it is, and a lumped file is reported as resting on the lumped-body
+assumption, which no refinement here can measure.
 """
 
 import math
 import os
 import sys
+import textwrap
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -146,9 +155,9 @@ def sweep(numbers=()):
 
     print(__doc__.strip().split("\n\n")[0])
     print()
-    print(f"{'file':<30} {'goal':<19} {'band':>10} {'balance':>9} "
-          f"{'restart':>9} {'said':>5}  {'s':>5}")
-    print("-" * 100)
+    print(f"{'file':<30} {'goal':<19} {'band':>10} {'space':>9} "
+          f"{'balance':>9} {'restart':>9} {'said':>5}  {'s':>5}")
+    print("-" * 110)
 
     rows, skipped, broken = [], [], []
     for name in files:
@@ -184,8 +193,9 @@ def sweep(numbers=()):
                   if estimate.balances else "-")
         again = ("-" if estimate.restart_difference is None
                  else f"{estimate.restart_difference:.1e}")
+        where = estimate.space() or "unknown"
         print(f"{name:<30} {estimate.quantity[:19]:<19} {band:>10} "
-              f"{closed:>9} {again:>9} {len(estimate.omitted):>5}  "
+              f"{where:>9} {closed:>9} {again:>9} {len(estimate.omitted):>5}  "
               f"{took:5.1f}{note}")
 
     print()
@@ -215,6 +225,27 @@ def main(numbers=()):
           f"their assumptions out with the number, and "
           f"{len(rows) - len(drifted) - len(unchecked)} gave the same answer "
           f"after being stopped halfway and continued.")
+
+    # Space, which a band cannot speak for on its own.
+    refined = [r for r in rows if r[1].space() == "refined"]
+    lumped = [r for r in rows if r[1].space() == "lumped"]
+    unrefined = [r for r in rows if r[1].space() == "unrefined"]
+    unknown = [r for r in rows if r[1].space() is None]
+    print()
+    print(f"   In space: {len(refined)} refined, {len(lumped)} with nothing to "
+          f"refine, {len(unrefined)} divided into cells that no ladder refined, "
+          f"{len(unknown)} that could not say.")
+    if refined:
+        print("      Refined in space: " + ", ".join(r[0] for r in refined))
+    if lumped:
+        print(textwrap.fill(
+            f"Nothing to refine in space: {len(lumped)} file(s) divide no body "
+            f"into cells, so their only ladder was the time step and their "
+            f"bands are time-step error, however small. What limits those "
+            f"answers is the lumped-body assumption - every body one value "
+            f"throughout - and no refinement here can measure it.",
+            width=78, initial_indent="      ", subsequent_indent="      ",
+            break_on_hyphens=False))
     if unresolved:
         print()
         print("   Not resolved, and what each one says about itself:")
@@ -262,6 +293,16 @@ def main(numbers=()):
         failures.append(
             f"{len(unchecked)} could not be checked for reproducibility at "
             f"all: " + ", ".join(r[0] for r in unchecked))
+    if unrefined:
+        failures.append(
+            f"{len(unrefined)} solve a body on cells that no ladder refined, so "
+            f"their bands say nothing about the mesh they ran on: " +
+            ", ".join(r[0] for r in unrefined))
+    if unknown:
+        failures.append(
+            f"{len(unknown)} could not say whether anything in them is divided "
+            f"into cells, so 'resolved' would be claimed without saying of "
+            f"what: " + ", ".join(r[0] for r in unknown))
     expected = {name for name in os.listdir(STUDIES)
                 if name.endswith(".json")
                 and (not numbers or int(name.split("_", 1)[0]) in numbers)}
@@ -273,15 +314,23 @@ def main(numbers=()):
         print("FAIL: " + line)
     if failures:
         return 1
-    for line in (
-            "every requested study file is resolved for the tested shortened run,",
-            "carries its assumptions out with its number, closed every",
-            "conservation residual it reported, and gives the same answer after",
-            "being stopped halfway and continued. That is three of stage 7's",
-            "four clauses, measured per file. The fourth, independent benchmark",
-            "evidence, needs a reference from outside the app and exists for",
-            "three of these - see check_qualified.py."):
-        print(("PASS: " if line.startswith("every") else "      ") + line)
+    how = []
+    if refined:
+        how.append(f"{len(refined)} in space and time")
+    if lumped:
+        how.append(f"{len(lumped)} in time alone, because they divide no body "
+                   f"into cells and rest instead on the lumped-body assumption "
+                   f"that every body is one value throughout")
+    said = (f"every requested study file is resolved for the tested shortened "
+            f"run ({'; '.join(how)}). Each carries its assumptions out with its "
+            f"number, closed every conservation residual it reported, and "
+            f"gives the same answer after being stopped halfway and continued. "
+            f"That is three of stage 7's four clauses, measured per file. The "
+            f"fourth, independent benchmark evidence, needs a reference from "
+            f"outside the app and exists for three of these - see "
+            f"check_qualified.py.")
+    for index, line in enumerate(textwrap.wrap(said, 72, break_on_hyphens=False)):
+        print(("PASS: " if index == 0 else "      ") + line)
     return 0
 
 

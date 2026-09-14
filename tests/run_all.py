@@ -12,6 +12,12 @@ whether a change to the coupling made anything better.
 
 They print numbers rather than asserting where the number is the point - a
 regression here is usually a value drifting, not an exception.
+
+None of these drives a real solver. The checks that do - `check_*.py`, for
+Cantera, pycalphad, CalculiX, OpenFOAM, OpenMC and Geant4 - are the second tier:
+
+    python tests/run_engines.py         on their own
+    python tests/run_all.py --engines   after this tier
 """
 
 import io
@@ -62,6 +68,11 @@ CHECKS = [
     ("typed_ports",
      "a port that says what shape it carries, and a wire that will not guess",
      "PROFILES TRAVEL WHOLE"),
+    ("engine_runner",
+     "the solver checks are skipped only when what they need is not here",
+     "THE RUNNER SKIPS ONLY WHAT IS NOT HERE"),
+    ("front_door", "the app opens on the app, and says what it is",
+     "THE FRONT DOOR IS THE APP"),
     ("joule_spatial",
      "current on a body's own cells, and the heat it leaves where it went", None),
     ("burn_power",
@@ -91,7 +102,8 @@ CHECKS = [
 ]
 
 
-def main():
+def main(argv=()):
+    argv = list(argv)
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
     failures = []
@@ -118,10 +130,16 @@ def main():
     if failures:
         for name, why in failures:
             print("FAILED  %-20s %s" % (name, why))
-        return 1
-    print("all %d checks passed" % len(CHECKS))
-    return 0
+    else:
+        print("all %d checks passed" % len(CHECKS))
+    if "--engines" in argv:
+        print()
+        import run_engines
+        engines = run_engines.main([a for a in argv if a != "--engines"])
+        if engines:
+            return 1
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
