@@ -42,13 +42,17 @@ documented in [Engine integrations](ENGINE_INTEGRATIONS.md).
 
 ## First-time setup (Windows)
 
-Only the first step is required. The app runs, describes systems and solves its
-in-process physics with nothing but Python; each engine is needed only by the
-studies that call it.
+Only the first two steps are required. The app runs, describes systems and
+solves its in-process physics with Python, NumPy and SciPy; each engine is
+needed only by the studies that call it.
 
 1. **Install Python** from https://python.org/downloads - tick
    *"Add python.exe to PATH"* during install.
-2. **Make the app launchable** - creates Desktop and Start Menu shortcuts:
+2. **Install NumPy and SciPy**, which the integrators run on:
+   ```powershell
+   python -m pip install -r requirements.txt
+   ```
+3. **Make the app launchable** - creates Desktop and Start Menu shortcuts:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\create_shortcut.ps1
    ```
@@ -1041,7 +1045,10 @@ paths - MSBuild refuses to build there.
 
 ## Running without shortcuts
 
+The app needs Python with tkinter, and NumPy and SciPy for its integrators:
+
 ```bash
+pip install -r requirements.txt
 python app.py
 ```
 

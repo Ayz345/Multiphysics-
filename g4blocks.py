@@ -19,9 +19,20 @@ import ast
 import math
 import random
 
+# A solver worker imports this module - for its port, parameter and error
+# classes, through g4engine - and it runs under whatever Python the solver's
+# own runtime provides: the distribution's inside WSL, or a container's. That
+# Python need not have NumPy, and OpenFOAM's worker in Ubuntu does not. The
+# worker never integrates anything, so the module still imports there, and
+# whatever does need the arithmetic refuses by name instead.
+try:
+    import numpy as np
+except ImportError:
+    np = None
+
 from g4system import Block, Param, Port, SystemError, register
 
-MODULE_VERSION = 1
+MODULE_VERSION = 2
 
 STEFAN_BOLTZMANN = 5.670374419e-8      # W/m2/K4
 GAS_CONSTANT = 8.314462618             # J/mol/K
@@ -1140,7 +1151,11 @@ class ThermalBar(Block):
         Port("q_left", "power", "W"), Port("q_right", "power", "W"),
     )
     PARAMS = (
-        Param("n_nodes", kind="int", default=10, minimum=2, maximum=400),
+        # 400 was as many cells as a dense Jacobian built one state at a time
+        # could be asked for. A structured one costs four evaluations however
+        # many cells there are, so how fine is now a question of what the
+        # answer needs.
+        Param("n_nodes", kind="int", default=10, minimum=2, maximum=1_000_000),
         Param("length", default=0.1, unit="m", minimum=1e-9),
         Param("area", "Cross-section", default=1e-4, unit="m2", minimum=1e-12),
         Param("k", "Conductivity", default=200.0, unit="W/m/K", minimum=1e-12),
@@ -1231,6 +1246,11 @@ class ThermalBar(Block):
     c_scale = None
 
     def configure(self):
+        if np is None:
+            raise SystemError(
+                f"{self.name}: the conduction bar needs NumPy, and this Python "
+                f"has not got it. Install it with `pip install -r "
+                f"requirements.txt`.")
         n = int(self.p("n_nodes"))
         self._n = n
         self._dx = self.p("length") / n
@@ -1260,6 +1280,21 @@ class ThermalBar(Block):
                             zip(self._centres, self._centres[1:])]
         self._left_cond = self._conductance(self._faces[0], self._centres[0])
         self._right_cond = self._conductance(self._centres[-1], self._faces[-1])
+        # The same mesh as arrays, and as one frozen description. A derivative
+        # is asked for thousands of times a run and the mesh does not change
+        # between any two of them: profiling a 320-cell plate found the
+        # geometry rebuilt five times per evaluation, which was more time than
+        # the conduction itself.
+        self._faces_cond_array = np.array(self._faces_cond, dtype=float)
+        self._cell_c_array = np.array(self._cell_c, dtype=float)
+        self._volume_array = np.array(self._volumes, dtype=float)
+        self._volume_total = math.fsum(self._volumes)
+        self._geometry = {"shape": self._shape,
+                          "faces": tuple(self._faces),
+                          "centres": tuple(self._centres),
+                          "volumes": tuple(self._volumes),
+                          "areas": tuple(self._face_area(r)
+                                         for r in self._faces)}
         self._code = None
         expression = str(self.p("k_of_T", "") or "").strip()
         if expression:
@@ -1484,7 +1519,7 @@ class ThermalBar(Block):
             remainder = q_in - delivered
             return [s + r for s, r in
                     zip(shares, self._allocate(remainder))]
-        total = math.fsum(self._volumes)
+        total = self._volume_total
         return [q_in * v / total for v in self._volumes]
 
     def _allocate(self, power):
@@ -1498,7 +1533,7 @@ class ThermalBar(Block):
         """
         if str(self.p("heat_remainder", "volume")) == "surface":
             return [0.0] * (self._n - 1) + [power]
-        volume = math.fsum(self._volumes)
+        volume = self._volume_total
         return [power * v / volume for v in self._volumes]
 
     def face_resistance(self, which, t_node):
@@ -1534,19 +1569,19 @@ class ThermalBar(Block):
         Handed out rather than reached into, because anything that wants to
         integrate over this body - a thermal stress, an expansion - needs the
         real radii and the real shell volumes, not the 0-to-1 coordinate a
-        field travels in. Copies, so a consumer cannot reshape the bar it is
+        field travels in. Tuples, so a consumer cannot reshape the bar it is
         reading.
         """
-        return {"shape": self._shape,
-                "faces": list(self._faces),
-                "centres": list(self._centres),
-                "volumes": list(self._volumes),
-                # The area of every face, the two outer surfaces included.
-                # Conduction never needed these - it uses the exact shell
-                # conductance instead - but anything moving *substance* across
-                # a face does, and a consumer deriving them from the volumes
-                # would be a second opinion about the same mesh.
-                "areas": [self._face_area(r) for r in self._faces]}
+        # The area of every face, the two outer surfaces included, is in
+        # there too. Conduction never needed those - it uses the exact shell
+        # conductance instead - but anything moving *substance* across a face
+        # does, and a consumer deriving them from the volumes would be a
+        # second opinion about the same mesh.
+        #
+        # Built once, at configure, rather than copied out on every call: the
+        # tuples cannot be reshaped either, and nobody pays for four copies of
+        # the mesh on every evaluation of the model.
+        return dict(self._geometry)
 
     def _face_area(self, radius):
         """The area of the surface at this depth, in m2."""
@@ -1562,6 +1597,39 @@ class ThermalBar(Block):
         return [(r - self._faces[0]) / span for r in self._faces]
 
     def derivatives(self, t, y, u):
+        if self._code is not None or self.k_scale is not None:
+            return self._derivatives_by_face(t, y, u)
+        temps = np.asarray(y, dtype=float)
+        # Every interior face at once. With a constant conductivity the
+        # multiplier at a face is exactly one, so this is the face-by-face loop
+        # below to the last bit, not an approximation of it: each cell still
+        # gains its left neighbour's flow and loses its own, in IEEE arithmetic
+        # that does not care which of the two is written first.
+        crossing = self._faces_cond_array * (temps[:-1] - temps[1:])
+        flux_in = np.zeros(self._n)
+        flux_in[:-1] -= crossing
+        flux_in[1:] += crossing
+        flux_in[0] += self._boundary_flux("left", y[0], u["T_left"],
+                                          u.get("h_left", 0.0))
+        flux_in[-1] += self._boundary_flux("right", y[-1], u["T_right"],
+                                           u.get("h_right", 0.0))
+        flux_in += self._heating_array(u)
+        if self._cp_code is None and self.c_scale is None:
+            capacity = self._cell_c_array
+        else:
+            capacity = np.array(self.capacity_at(y), dtype=float)
+        return (flux_in / capacity).tolist()
+
+    def _heating_array(self, u):
+        """`heating` as an array, without building a list in the usual case."""
+        reader = getattr(self, "field_in", None)
+        if (not self.p("distribute_heat")
+                or (reader is not None and reader("q_in") is not None)):
+            return np.array(self.heating(u), dtype=float)
+        return u["q_in"] * self._volume_array / self._volume_total
+
+    def _derivatives_by_face(self, t, y, u):
+        """The face-by-face form, for a conductivity that is not constant."""
         n = self._n
         flux_in = [0.0] * n
         for i in range(n - 1):
@@ -1583,6 +1651,25 @@ class ThermalBar(Block):
         # is what this did before. It is a differential statement: energy is
         # conserved to the integrator's accuracy, not identically.
         return [f / c for f, c in zip(flux_in, self.capacity_at(y))]
+
+    def jacobian_pattern(self):
+        """
+        Each cell's temperature moves with its own and its two neighbours'.
+
+        True whatever the shape and whatever the faces are doing: heat crosses
+        one face at a time, a boundary term reads only the cell against it,
+        and a conductivity or specific heat that follows temperature is taken
+        at the cell - or, across a face, at the mean of the two cells either
+        side of it. Everything else arrives through an input, which the graph
+        accounts for. A composition hook is the exception: it reads the
+        inventory in whichever cell it is asked about, which this block cannot
+        see, so with one attached the block declines to say.
+        """
+        if self.k_scale is not None or self.c_scale is not None:
+            return None
+        n = int(self.p("n_nodes"))
+        return (list(range(1, n)) + list(range(n - 1)),
+                list(range(n - 1)) + list(range(1, n)))
 
     def outputs(self, t, y, u):
         return {

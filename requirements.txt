@@ -1,0 +1,5 @@
+# The app itself. Tkinter ships with Python; the integrators need these two.
+# Every solver engine is optional and has its own file: requirements-engines.txt,
+# requirements-mesh.txt, requirements-thermo.txt, requirements-openmc-api.txt.
+numpy>=1.24
+scipy>=1.10

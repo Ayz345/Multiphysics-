@@ -362,7 +362,7 @@ def _solver_from(study):
               "t_end": schedule.get("t_end", 3600.0),
               "dt": schedule.get("dt", 60.0)}
     for name in ("rtol", "atol", "atol_by_state", "max_step", "min_step",
-                 "jacobian_age", "max_substeps", "substeps",
+                 "jacobian_age", "jacobian", "max_substeps", "substeps",
                  "coupling", "coupling_tol", "coupling_iters", "coupling_relax",
                  "coupling_time"):
         if schedule.get(name) is not None:

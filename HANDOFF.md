@@ -27,6 +27,23 @@ found by a scenario refusing to produce a sensible number.
 *Rewritten 12 September 2026, at the end of an outside-in review that changed
 the direction. Read `ROADMAP.md` before anything else in this file.*
 
+**Stage 1 is done (14 September 2026).** NumPy and SciPy are under the
+integrators. The 320-cell plate runs in 0.60 s instead of 24.8 s, taking the
+same 798 accepted and 5 rejected steps and landing within 9.4e-14 of the old
+code, and a 10,000-cell plate runs in 14.9 s. Every suite passed: `run_all.py`
+43 of 43, 22 scenarios, 27 of 27 qualified studies, manufactured solutions, and
+the real-solver checks through WSL. `tests/test_sparse_jacobian.py` is the new
+guardrail; it keeps the pre-stage-1 integrators and compares against them.
+
+Two things from it that the next stage has to respect. A structured Jacobian
+comes from `Block.jacobian_pattern()` and `Domain.jacobian_pattern(model)`, and a
+model is sparse only if every domain in it declares - a wrong declaration is
+caught by the probe and costs time, never accuracy. And `g4engine`, `g4blocks`
+and `g4system` must keep importing without NumPy, because a solver worker
+imports them under the solver runtime's Python. The profile at 10,000 cells, in
+`ROADMAP.md` stage 1, says the next time sink is `CoupledModel.outputs`, not the
+solver.
+
 **State.** The tree is clean and `python tests/run_all.py` passes 42 of 42 in
 about 21 minutes. The work that had been sitting uncommitted - the stage 7/8
 repairs, the LLM model-draft path, `g4modeldraft.py` and its tests - is
@@ -62,7 +79,7 @@ short:
 1. **Stage 0, this week** - open the app on the System workspace, put the 20
    `check_*.py` files in a second runner tier, and make the qualification table
    say when there was nothing spatial to resolve.
-2. **Stage 1** - NumPy and SciPy in the core. `test_equiv.py` is the guardrail.
+2. ~~**Stage 1**~~ - done; see above, and the stage's own section in `ROADMAP.md`.
 3. **Stage 2** - `Port` gains a rank. This is the change everything else needs.
 4. **Stage 3** - mesh-backed fields and a mapping layer; evaluate preCICE first.
 5. **Stage 4** - the bridges stop reducing. This was the old roadmap's stage 1
@@ -79,7 +96,7 @@ catalog method: the catalogue is frozen at 82 until stage 8 ships.
 are slower and are run when their area is touched.
 
 ```
-python tests/run_all.py                           42 groups, ~21 min
+python tests/run_all.py                           43 groups, ~21 min
 python scenarios/run_all.py                       22 scenarios, 153 checks, ~7 min
 python tests/check_qualified.py                   closed forms + the coupled workflow, ~15 min
 python tests/check_qualified_studies.py           all 27 study files, four clauses each, ~5 min
@@ -124,6 +141,20 @@ imports fail on `test_thermomechanics` or `g4blocks`.
 
 **Things this session learned that the code does not say on its own.**
 
+- **A solver worker imports the core under someone else's Python.** OpenFOAM's
+  runs under Ubuntu's `python3`, which has no NumPy, and imports `g4engine` and
+  through it `g4blocks` and `g4system`. Stage 1 broke `check_coupled_openfoam.py`
+  in two seconds by importing NumPy at the top of `g4blocks`. Those imports are
+  guarded now, and `AWorkerNeedsNoNumPy` in `tests/test_sparse_jacobian.py`
+  blocks both packages and imports the worker - anything new at module level in
+  those three files has to pass it. OpenMC's worker did not notice, only because
+  its conda Python happens to have NumPy.
+- **OpenBLAS threads make mid-sized dense factorisations slow on this machine.**
+  A 320-by-320 `lu_factor` took 140 ms against 1.3 ms on one thread: 32 cores,
+  oversubscribed. `System.DENSE_LIMIT` keeps LAPACK to 64 states and hands
+  anything larger to SuperLU. `threadpoolctl` would also fix it, but costs
+  1.3 ms per use and is not in the engine venv.
+
 - OpenMC 0.16 reads a single-file `model.xml` *in preference to* the separate
   XML files its depletion operator writes for itself. Anything the app writes
   as `model.xml` has to be a valid transport input already.
@@ -151,7 +182,7 @@ imports fail on `test_thermomechanics` or `g4blocks`.
 
 ## What it is
 
-A desktop app (Tkinter, no third-party packages) for describing a physical
+A desktop app (Tkinter, with NumPy and SciPy under the integrators) for describing a physical
 system and evolving it. A general multi-domain simulator - 50 capabilities over
 82 methods, 15 study types - in which particle transport is one domain and
 Geant4 one engine. Three workspaces:

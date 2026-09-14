@@ -1145,6 +1145,14 @@ them: a request file in a directory, a response file beside it.
 relative to the connection file. On a Linux runtime both are names on that
 side's PATH, and translating them would be meaningless.
 
+Whichever runtime it is, the worker imports this app's `g4native` - and through
+it `g4engine`, `g4blocks` and `g4system` - under the Python it runs with, which
+on a Linux runtime is `container_python`. Those modules import without NumPy or
+SciPy for exactly that reason: a distribution's own `python3` is enough for a
+worker, as it is for OpenFOAM in Ubuntu, even though the app's integrators need
+both. Keep it that way when adding anything at the top of those files;
+`tests/test_sparse_jacobian.py` blocks both packages and imports the worker.
+
 ### WSL
 
 For solvers with no Windows build at all - OpenMC is one - a WSL distribution

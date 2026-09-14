@@ -79,7 +79,7 @@ def _profile_field(values, measures=None, body=None, axis="depth"):
     return _FIELD.uniform(values, "local", measures=measures, axis=axis,
                           body=body)
 
-MODULE_VERSION = 4
+MODULE_VERSION = 5
 
 AVOGADRO = 6.02214076e23
 EV_JOULE = 1.602176634e-19
@@ -231,6 +231,31 @@ class Domain:
 
     def derivatives(self, model, t, y, dy, u):
         """Add this domain's terms. Never assign - other domains add too."""
+
+    def jacobian_pattern(self, model):
+        """
+        Which state this domain reads, and which derivatives it can move.
+
+        None - the default - means it cannot say, and then the whole model is
+        taken to couple everything to everything, which is always safe and is
+        what every model did before this existed. A domain that can say returns
+        a dict with any of these, all in the model's global state indices:
+
+            "pairs"    (rows, cols): this domain's own `derivatives` can move
+                       dy[rows[k]] when y[cols[k]] moves
+            "sources"  the states its `sources` read. What it publishes there
+                       is summed into whatever reads that quantity, so it can
+                       reach any domain that reads an input
+            "inputs"   the rows whose terms read a source or an input
+
+        This is what lets the stiff integrator build a Jacobian from a handful
+        of evaluations rather than one per state, so it has to be a superset of
+        the truth. Leaving a real dependency out does not make an answer wrong
+        - the integrator's order does not rest on its Jacobian - but it can make
+        a stiff run crawl, and every structured Jacobian is checked for exactly
+        that before it is used.
+        """
+        return None
 
     def publish(self, model, t, y, u, out):
         """Write anything worth reporting into the output ports."""
@@ -2784,6 +2809,95 @@ class HeatStack1D(MaterialBlockDomain):
         super().derivatives(model, t, y, dy, u)
         self._conduct_contacts(model, y, dy)
 
+    def jacobian_pattern(self, model):
+        """
+        Each cell against its neighbours, a contact against the cells either
+        side of it, and every cell reading its inputs.
+
+        Declines - making the model dense - wherever the structure depends on
+        more than the stacks themselves. A gap whose width follows the metal
+        reads both bodies' mean temperatures, so every cell of both moves the
+        contact; a contact model decides for itself what it reads; geometry
+        that moves can change which cells touch in the middle of a run, after
+        the structure was written down; and a composition hook on the block
+        reads an inventory this domain cannot see.
+        """
+        if getattr(model, "_moves", False) and model.conduction:
+            return None
+        rows, cols, inputs = [], [], set()
+        for region in self.regions(model):
+            entry = self._blocks.get(region.name)
+            if entry is None:
+                continue
+            block, base, width = entry
+            if base is None or not width:
+                continue
+            local = block.jacobian_pattern()
+            if local is None:
+                return None
+            local_rows, local_cols = local
+            rows.extend(base + i for i in local_rows)
+            cols.extend(base + j for j in local_cols)
+            # Heating reaches every cell and a cooled face reads the stream,
+            # both through inputs, so every cell is listed as reading one.
+            cells = range(base, base + width)
+            inputs.update(cells)
+            # A quantity the model itself solves for is read off the state
+            # rather than off a port, and then it is a state this reads.
+            for quantity in ("heat_source", "dose_rate", "htc",
+                             "coolant_temperature"):
+                slot = model.find(quantity, region.name)
+                if slot is not None:
+                    rows.extend(cells)
+                    cols.extend([slot] * width)
+        if model.conduction:
+            for name_a, name_b, area, _distance in model.interfaces:
+                if area <= 0:
+                    continue
+                owner_a = model._owner.get(("temperature", name_a))
+                owner_b = model._owner.get(("temperature", name_b))
+                responsible = owner_a if isinstance(owner_a, HeatStack1D) \
+                    else owner_b
+                if responsible is not self:
+                    continue
+                if model.contact_between(name_a, name_b) is not None:
+                    return None
+                for name in (name_a, name_b):
+                    owner = model._owner.get(("temperature", name))
+                    if isinstance(owner, HeatStack1D) and \
+                            float(owner.p("gap_width", 0.0) or 0.0) > 0:
+                        return None
+                touching = []
+                for near, far, owner in ((name_a, name_b, owner_a),
+                                         (name_b, name_a, owner_b)):
+                    slots = self._contact_slots(model, near, far, owner)
+                    if not slots:
+                        break
+                    touching.extend(slots)
+                else:
+                    for a in touching:
+                        rows.extend([a] * len(touching))
+                        cols.extend(touching)
+        return {"pairs": (rows, cols), "inputs": inputs}
+
+    def _contact_slots(self, model, near, far, owner):
+        """The states one side of a contact reads, or nothing if it has none.
+
+        The cell against the surface for a stack. For anything else, the whole
+        of that body's temperature, because its side of the contact is looked
+        up at whatever single temperature the body reduces to.
+        """
+        if isinstance(owner, HeatStack1D):
+            face = model.face_of(near, far)
+            entry = owner._blocks.get(near)
+            if face is None or entry is None or entry[1] is None:
+                return []
+            return [entry[1] + face]
+        span = model.span("temperature", near)
+        if span is None:
+            return []
+        return list(range(span[0], span[0] + span[1]))
+
     def _conduct_contacts(self, model, y, dy):
         """Heat across every contact this domain is responsible for.
 
@@ -3381,6 +3495,36 @@ class ConvectionWallFilm(Domain):
                     f"two would not be the same number. Leave the area unset "
                     f"to use the face, or resize the body. Partial wetting is "
                     f"not modelled.")
+
+    def jacobian_pattern(self, model):
+        """
+        What the stream reads, since it moves no derivative of its own.
+
+        Its film coefficient and fluid temperature reach the wall as sources,
+        and they are computed from the cell against the wetted face - or from
+        the whole body, if the body has no cells and its single temperature is
+        a reduction of all of them. A flow the model solves for is read off the
+        state as well.
+        """
+        sources = set()
+        for region in self.regions(model):
+            name = region.name
+            owner = model._owner.get(("temperature", name))
+            entry = None
+            if hasattr(owner, "stack_geometry"):
+                entry = owner._blocks.get(name)
+            face = owner.cooled_face() if entry is not None else None
+            if entry is not None and face is not None and entry[1] is not None:
+                _block, base, width = entry
+                sources.add(base + (0 if face == "left" else width - 1))
+            else:
+                span = model.span("temperature", name)
+                if span is not None:
+                    sources.update(range(span[0], span[0] + span[1]))
+            slot = model.find("mass_flow", name)
+            if slot is not None:
+                sources.add(slot)
+        return {"sources": sources}
 
     # -- the wall's own surface ---------------------------------------------
     def _surface(self, model, y, region):
@@ -5050,6 +5194,50 @@ class CoupledModel(Block):
         events = [domain.next_discontinuity(self, t, t_end)
                   for domain in self.domains]
         return min((event for event in events if event is not None), default=None)
+
+    # Past this many entries a structure is not worth describing: colouring it
+    # would need about as many evaluations as there are states anyway, and
+    # writing it down would cost more memory than the dense matrix it saves.
+    PATTERN_LIMIT = 5_000_000
+
+    def jacobian_pattern(self):
+        """
+        This model's Jacobian structure, put together from its domains'.
+
+        Only when every domain can describe its own part. One that cannot makes
+        the whole model dense, because what it reads and what it moves are then
+        unknown, and a structure that is right about nine domains and silent
+        about the tenth is wrong. Surrogates are the same case from the other
+        side: they stand in for an engine by reading the state at every
+        evaluation, from inside `input`, where no domain declares it.
+
+        Sources are where domains reach each other. A source is summed into
+        whatever reads that quantity, so every row that reads an input is taken
+        to depend on every state any source was computed from. That is coarser
+        than the truth - a cooled face reads the fluid temperature and the cell
+        in the middle of the wall does not - but it costs one extra column per
+        state a source reads, and it cannot miss a path.
+        """
+        if not self._prepared or self.surrogates:
+            return None
+        rows, cols, sources, inputs = [], [], set(), set()
+        for domain in self.domains:
+            declared = domain.jacobian_pattern(self)
+            if declared is None:
+                return None
+            pair_rows, pair_cols = declared.get("pairs", ((), ()))
+            rows.extend(pair_rows)
+            cols.extend(pair_cols)
+            sources.update(declared.get("sources", ()))
+            inputs.update(declared.get("inputs", ()))
+        if len(inputs) * len(sources) + len(rows) > self.PATTERN_LIMIT:
+            return None
+        if inputs and sources:
+            reading = sorted(inputs)
+            for col in sorted(sources):
+                rows.extend(reading)
+                cols.extend([col] * len(reading))
+        return rows, cols
 
     def derivatives(self, t, y, u):
         self.last_state = y

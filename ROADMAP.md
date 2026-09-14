@@ -22,10 +22,10 @@ commands in the appendix rather than trusting this table to stay true.
 | Shipped studies that use an external solver | **0 of 27** |
 | Engine examples that also use an internal domain | 1 of 14 (`pellet_study.json`) |
 | Catalog methods with no engine behind them | **72 of 82** |
-| Cost of the in-process core, 1-D slab, 200 s simulated | 10 cells 0.29 s → 320 cells 24.8 s, and the multiplier is still climbing (3.8× on the last doubling) |
+| Cost of the in-process core, 1-D slab, 200 s simulated | Before stage 1: 10 cells 0.29 s → 320 cells 24.8 s, the multiplier still climbing. After: 320 cells 0.60 s, 10,000 cells 14.9 s |
 | Automatic 3-D path | steady conduction, temperature only, constant *k*, three primitive shapes, binned onto ~12 cells along one axis |
 | What a solver hands back | one float per quantity per body |
-| `tests/run_all.py` | 42 of 42 pass, 21 minutes — and it runs none of the 20 `check_*.py` files, which are the ones that drive real solvers |
+| `tests/run_all.py` | 43 of 43 pass, 21 minutes — and it still runs none of the 20 `check_*.py` files, which are the ones that drive real solvers |
 
 The app is a very good lumped-parameter system simulator. That is not a
 criticism and it is not the problem. The problem is that eight roadmap stages
@@ -124,7 +124,7 @@ and stop the repository arguing with itself.
   header label inside says "Geant4 Project Builder", and the app opens on the
   NAA workspace. Open on System; fix the label; move the Geant4 builder and NAA
   tools behind a Tools menu. `app.py:1216`, `app.py:1255`.
-- **A second runner tier.** `tests/run_all.py` runs 42 `test_*.py` files and
+- **A second runner tier.** `tests/run_all.py` runs 43 `test_*.py` files and
   none of the 20 `check_*.py` files — which are exactly the ones that drive
   OpenMC, OpenFOAM, CalculiX, Cantera, pycalphad and Geant4. Add a tier that
   skips cleanly when a solver is absent and fails loudly when it is present and
@@ -141,7 +141,7 @@ and stop the repository arguing with itself.
 > distinguishes "resolved" from "nothing to resolve" and names the governing
 > assumption.
 
-### Stage 1 — NumPy and SciPy in the core
+### Stage 1 — NumPy and SciPy in the core *(done 14 September 2026)*
 
 Lift the stdlib-only rule. It is the single policy that makes the goal
 arithmetically impossible, and both packages are already installed on this
@@ -160,6 +160,72 @@ exactly." If it stops printing `EQUIVALENT`, the port is wrong.
 > **Done when** the 320-cell sweep that takes 24.8 s finishes under 1 s, a
 > 10,000-cell 1-D problem runs at all, and `test_equiv.py` still says
 > `EQUIVALENT`.
+
+**Done.** All three conditions hold, measured on this machine.
+
+| | Before | After |
+|---|---|---|
+| 320-cell plate, 200 s simulated | 24.8 s | 0.60 s |
+| Steps it takes, accepted / rejected | 798 / 5 | 798 / 5 |
+| Worst relative difference in any cell, against the code before stage 1 | — | 9.4e-14 |
+| 10,000-cell plate, 200 s simulated | refused: the bar was capped at 400 cells, and a dense Jacobian would hold 10⁸ entries | 14.9 s, 798 / 5 steps, 5 evaluations per Jacobian |
+| `tests/test_equiv.py` | 0.000e+00 | 0.000e+00 |
+| `tests/run_all.py` | 42 of 42 | 43 of 43 |
+| `scenarios/run_all.py`, `check_qualified_studies.py`, `check_qualified.py`, `check_manufactured.py` | pass | pass: 153 scenario checks, 27 of 27 study files |
+| Real solvers: Cantera, CalculiX, meshed heat, stateful restart, cooled component, OpenMC coupled transport, OpenFOAM coupled loop | pass | pass; the OpenFOAM loop in the same 23 sweeps, flow error 1.4e-9 |
+
+What changed:
+
+- The integrators work on arrays. Every block is still handed a list of floats
+  and hands one back, so no block had to change to be carried along, and `rk45`
+  and `rk4` are the list code to the last bit: `tests/test_sparse_jacobian.py`
+  keeps the old integrators and compares against them.
+- `W = I - hγJ` is factorised by LAPACK up to 64 states and by SuperLU above
+  that, dense or not. OpenBLAS starts threads for mid-sized factorisations, and
+  on this 32-core machine a 320-state one took 140 ms that way against 2.4 ms in
+  SuperLU.
+- A Jacobian is built on a declared structure. `Block.jacobian_pattern()` and
+  `Domain.jacobian_pattern(model)` say which states each derivative reads; the
+  system adds what the wiring implies, groups states that share no derivative
+  (Curtis–Powell–Reid colouring) and perturbs each group at once. A chain of
+  cells is three groups at any length. Every structured Jacobian is checked
+  against one more evaluation along a mixed direction; a structure that fails is
+  dropped for the rest of the run and the result says why. `jacobian = "dense"`
+  in a schedule turns it off, and `Result.jacobian` records which was used.
+- The conduction bar computes its faces as arrays and builds its geometry once,
+  and its 400-cell cap is gone.
+
+Three corrections to the plan above, found by doing it:
+
+- *"The block graph already knows which blocks touch which"* bought nothing.
+  Every shipped study keeps all of its state inside one `CoupledModel` block, so
+  the structure had to come from the domains inside it, not the graph around it.
+- *"Already used by the engine worker"* was the wrong way round, and it was the
+  one regression this stage caused. A solver worker runs under its runtime's own
+  Python - OpenFOAM's is Ubuntu's `python3` - and imports `g4engine`, which
+  imports `g4blocks` and `g4system`. That was the reason for the stdlib-only
+  rule, and nobody had written it down. `check_coupled_openfoam.py` failed on
+  the first import. The modules now import without NumPy and SciPy, `System.run`
+  refuses by name without them, and a test blocks both and imports the worker.
+- The indicator at the bottom of this file did not move: the most capable
+  shipped study still advances 41 states. Stage 1 changed what the solver can be
+  asked, not what any study asks it, which by this file's own rule means it did
+  not advance the product on its own. It is what stages 2 to 5 stand on.
+
+What it does not do, and where the time goes now:
+
+- Structure is used only where every domain in a model declares one - today
+  `heat.stack_1d` and `convection.wall_film`, which is one shipped study. Every
+  other model is dense: correct, faster than before, but one evaluation per
+  state. Declaring structure domain by domain is not the plan; stage 5 is.
+- Even where every domain declares, a derivative that reads a whole profile - a
+  lumped consumer of a stack's mean temperature - is a dense row, and a dense
+  row leaves nothing to group.
+- At 10,000 cells the linear algebra is no longer the cost. Profiled,
+  `CoupledModel.outputs` takes 23 of 42 seconds: it runs twice per evaluation
+  and builds a profile `Field` each time that nothing inside the integration
+  reads. Finite checks on Python lists take 10 more, and SuperLU's 803
+  factorisations 3 - one per step, because W is refactorised whenever h moves.
 
 ### Stage 2 — Make the port polymorphic
 
@@ -363,7 +429,7 @@ python -c "import g4catalog as c; ms=[m for cap in c.CAPABILITIES for m in cap.m
 print(len(c.CAPABILITIES),'capabilities',len(ms),'methods', \
 sum(1 for m in ms if not getattr(m,'engine','')),'with no engine')"
 
-# the pure-Python half (42 checks, ~21 min)
+# the pure-Python half (43 checks, ~21 min)
 python tests/run_all.py
 
 # the engine half, which no runner touches yet — stage 0 fixes this

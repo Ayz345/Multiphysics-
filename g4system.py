@@ -20,7 +20,10 @@ reaction rates - all inside one time integration.
     result = sim.run(t_end=3600.0, dt=1.0)
     result.series("water.OH")
 
-No GUI dependencies, no third-party packages, nothing written on import.
+No GUI dependencies and nothing written on import. NumPy and SciPy carry the
+arithmetic inside the integrators - the state vector, the Jacobian and the
+linear solves are arrays - while every block is still handed plain lists of
+floats and never has to know.
 
 
 How the clock works
@@ -61,16 +64,49 @@ trades a little accuracy for a lot of speed. It is a genuine trade and it is
 bounded by the tolerances rather than hidden behind them: tightening `rtol`
 brings a run with an aged Jacobian and one without back to the same answer, and
 `jacobian_age = 0` restores the old behaviour exactly.
+
+How many evaluations of the model a Jacobian costs is the other half of that.
+With `jacobian = "auto"`, the default, every block with state is asked which of
+its states each of its derivatives reads (`Block.jacobian_pattern`), and states
+that share no derivative are perturbed together: a conduction stack of ten
+thousand cells costs four evaluations rather than ten thousand. A block that
+does not say is taken to couple all of its states, which is always safe, and
+`jacobian = "dense"` treats the whole model that way. Every structured Jacobian
+is checked along one extra direction that mixes all of its states before it is
+used; a declaration that left out a dependency is caught there, the rest of the
+run builds dense Jacobians, and the result says why. A wrong structure costs
+time and never accuracy - ROS2 is second order whatever matrix stands in for
+the Jacobian, which is also why an aged one is allowed at all.
 """
 
 import csv
 import json
 import math
+import sys
 import time
+import warnings
+
+# A solver worker imports this module - for its port, parameter and error
+# classes, through g4engine - and it runs under whatever Python the solver's
+# own runtime provides: the distribution's inside WSL, or a container's. That
+# Python need not have NumPy, and OpenFOAM's worker in Ubuntu does not. The
+# worker never integrates anything, so the module still imports there, and
+# whatever does need the arithmetic refuses by name instead.
+try:
+    import numpy as np
+    from scipy.linalg import LinAlgWarning
+    from scipy.linalg import lu_factor as _dense_factor
+    from scipy.linalg import lu_solve as _dense_solve
+    from scipy.sparse import csc_matrix
+    from scipy.sparse.linalg import splu as _sparse_factor
+    _MISSING_NUMERICS = None
+except ImportError as _error:
+    np = None
+    _MISSING_NUMERICS = str(_error)
 
 # Bumped whenever the interface this module exposes changes, so a stale copy is
 # reported as a version mismatch rather than a bare AttributeError somewhere.
-MODULE_VERSION = 2
+MODULE_VERSION = 3
 
 
 # ---------------------------------------------------------------------------
@@ -107,6 +143,12 @@ def _number(value):
 
 def _finite(values, label):
     """Reject invalid numerical data at the point where it enters a solve."""
+    if np is not None and isinstance(values, np.ndarray):
+        # The integrators' own vectors: checked whole, and walked one element
+        # at a time only to name the one that is wrong.
+        if values.dtype.kind == "f" and bool(np.isfinite(values).all()):
+            return
+        values = values.tolist()
     for index, value in enumerate(values):
         if not isinstance(value, (int, float)) or not math.isfinite(value):
             raise SystemError(f"{label}: non-finite or non-numeric value at "
@@ -313,6 +355,26 @@ class Block:
 
     def derivatives(self, t, y, u):
         return []
+
+    def jacobian_pattern(self):
+        """
+        Which of this block's own states each of its derivatives can depend on.
+
+        None - the default - means any derivative may depend on any state,
+        which is always safe. A block that knows better returns (rows, cols):
+        two sequences of the same length, of local state indices, one pair for
+        every derivative `rows[k]` that can move when state `cols[k]` does. The
+        diagonal is implied, and inputs are not part of it - whatever arrives
+        through a port is accounted for by the graph.
+
+        This is what lets the stiff integrator build a Jacobian from a handful
+        of evaluations instead of one per state, so it has to be a superset of
+        the truth. Leaving a real dependency out does not make an answer wrong
+        - the integrator's order does not rest on its Jacobian - but it can
+        make a stiff run crawl, and every structured Jacobian is checked for
+        exactly that before it is used.
+        """
+        return None
 
     # -- outputs -------------------------------------------------------------
     def outputs(self, t, y, u):
@@ -868,6 +930,10 @@ class Result:
         # accepted step, including a cancelled one - which is the case it is
         # most worth having, since that is the run somebody wants to resume.
         self.restart = None
+        # How the stiff integrator built its Jacobians: on the model's declared
+        # structure or one state at a time, what one cost in evaluations of the
+        # model, and when - if ever - a declared structure was found wrong.
+        self.jacobian = {}
 
     def note_coupling(self, t, iterations, residual):
         self.coupling.append((t, iterations, residual))
@@ -1021,10 +1087,14 @@ class Result:
 
 
 # ---------------------------------------------------------------------------
-# Small dense linear algebra, for the stiff integrator's linear solves.
-# Pure Python on purpose: the rest of this app has no third-party dependencies
-# and state vectors here are tens to a few hundred long, where the overhead of
-# converting to and from an array library would not pay for itself anyway.
+# Small dense linear algebra, kept for the surrogate's normal equations.
+#
+# This used to carry the stiff integrator's linear solves as well, on the
+# grounds that state vectors were tens to a few hundred long and an array
+# library would not pay for itself. Profiling a 320-cell stack put more time in
+# the pivot search below than in the physics, and a 10,000-cell one could not
+# have been asked at all, so the integrator factorises with SciPy now. A
+# surrogate fit is a handful of unknowns and is left exactly as it was.
 # ---------------------------------------------------------------------------
 
 def lu_decompose(a):
@@ -1065,6 +1135,139 @@ def lu_solve(lu, perm, b):
             s -= row[j] * x[j]
         x[i] = s / row[i]
     return x
+
+
+def colour_columns(indptr, indices, n):
+    """
+    Group the columns of a sparse structure so that no two in a group share a
+    row.
+
+    Curtis, Powell and Reid's observation: if no derivative depends on two
+    states in the same group, perturbing the whole group at once and taking one
+    difference gives every entry of every column in it, because each row that
+    moved moved for exactly one reason. Greedy and in column order, which keeps
+    it deterministic - the same model always gets the same groups, and so the
+    same Jacobian to the last bit.
+
+    `indptr` and `indices` are compressed columns, as plain lists: the rows of
+    column j are `indices[indptr[j]:indptr[j + 1]]`.
+    """
+    by_row = [[] for _ in range(n)]
+    for j in range(n):
+        for i in indices[indptr[j]:indptr[j + 1]]:
+            by_row[i].append(j)
+    colours = [-1] * n
+    for j in range(n):
+        taken = set()
+        for i in indices[indptr[j]:indptr[j + 1]]:
+            for k in by_row[i]:
+                if colours[k] >= 0:
+                    taken.add(colours[k])
+        colour = 0
+        while colour in taken:
+            colour += 1
+        colours[j] = colour
+    return colours
+
+
+class JacobianStructure:
+    """
+    Which derivative can move when which state does, for one run of a system.
+
+    Written down once per run, from what the blocks declare about themselves
+    and how they are wired, and used for every Jacobian the stiff integrator
+    asks for: states that share no derivative are perturbed together, and each
+    difference is written straight into the entries it can have produced.
+    """
+
+    # A structured Jacobian is checked along one direction that mixes every
+    # state. A row that disagrees with it by more than this fraction of its own
+    # size is taken to depend on something the structure left out. Finite
+    # differences agree to about the square root of machine precision, so this
+    # is loose by five decades on purpose: it is looking for a coupling strong
+    # enough to change what the implicit solve does, not for truncation error.
+    MISMATCH = 1e-3
+
+    def __init__(self, n, rows, cols, owners=()):
+        everything = np.arange(n, dtype=np.int64)
+        rows = np.concatenate([np.asarray(rows, dtype=np.int64), everything])
+        cols = np.concatenate([np.asarray(cols, dtype=np.int64), everything])
+        pattern = csc_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
+        pattern.sum_duplicates()
+        pattern.sort_indices()
+        self.n = n
+        self.owners = tuple(owners)
+        self.indptr = pattern.indptr
+        self.indices = pattern.indices
+        self.nnz = int(pattern.nnz)
+        colours = np.array(colour_columns(self.indptr.tolist(),
+                                          self.indices.tolist(), n),
+                           dtype=np.int64)
+        self.groups = int(colours.max()) + 1 if n else 0
+        column_of = np.repeat(everything, np.diff(self.indptr))
+        # Every column holds its own diagonal, so these come out in column
+        # order: the slot of W's (j, j) entry is diagonal[j].
+        self.diagonal = np.flatnonzero(self.indices == column_of)
+        slot_colour = colours[column_of]
+        slot_order = np.argsort(slot_colour, kind="stable")
+        slot_bounds = np.searchsorted(slot_colour[slot_order],
+                                      np.arange(self.groups + 1))
+        state_order = np.argsort(colours, kind="stable")
+        state_bounds = np.searchsorted(colours[state_order],
+                                       np.arange(self.groups + 1))
+        self._groups = []
+        for colour in range(self.groups):
+            slots = slot_order[slot_bounds[colour]:slot_bounds[colour + 1]]
+            self._groups.append(
+                (state_order[state_bounds[colour]:state_bounds[colour + 1]],
+                 slots, self.indices[slots], column_of[slots]))
+        self._row_count = np.bincount(self.indices, minlength=n)
+        # The probe direction: every state moved by its own perturbation, by a
+        # different fraction and either way. Fixed rather than random, so two
+        # runs of one model make the same decision about it; varied rather than
+        # uniform, because a missing entry hides behind a neighbour that moved
+        # by exactly the same amount.
+        mix = np.random.default_rng(20260914)
+        self._mix = mix.uniform(0.5, 1.0, n) * mix.choice((-1.0, 1.0), n)
+
+    def build(self, system, t, y, order, loop, held, f0, delta):
+        """One Jacobian, at one evaluation of the model per group of states."""
+        data = np.empty(self.nnz)
+        for members, slots, rows, cols in self._groups:
+            moved = y.copy()
+            moved[members] = y[members] + delta[members]
+            taken = moved - y
+            fp = system._rhs(t, moved, order, loop, held)
+            data[slots] = (fp[rows] - f0[rows]) / taken[cols]
+        jacobian = csc_matrix((data, self.indices, self.indptr),
+                              shape=(self.n, self.n))
+        jacobian.diagonal_slots = self.diagonal
+        return jacobian
+
+    def check(self, system, t, y, order, loop, held, f0, delta, jacobian):
+        """
+        Whether a Jacobian predicts the model along a direction it was not
+        built from. None if it does; otherwise (row, the change the model
+        made, the change the Jacobian predicted) for the row that is worst.
+        """
+        moved = y + delta * self._mix
+        direction = moved - y
+        fp = system._rhs(t, moved, order, loop, held)
+        taken = fp - f0
+        predicted = jacobian @ direction
+        eps = np.finfo(float).eps
+        # Rounding: every entry in a row carries some, and so does the
+        # difference itself.
+        floor = (8.0 + self._row_count) * 4.0 * eps * (np.abs(fp) + np.abs(f0))
+        allowed = self.MISMATCH * (np.abs(taken) + np.abs(predicted)) + floor
+        miss = np.abs(taken - predicted)
+        wrong = miss > allowed
+        if not wrong.any():
+            return None
+        excess = np.where(wrong, miss / np.maximum(allowed, np.finfo(float).tiny),
+                          0.0)
+        row = int(np.argmax(excess))
+        return row, float(taken[row]), float(predicted[row])
 
 
 # ---------------------------------------------------------------------------
@@ -1108,6 +1311,10 @@ class System:
             # it is rebuilt. 0 rebuilds every step, which is what this did
             # before and costs about seven times as much.
             "jacobian_age": 25,
+            # ros2 only: build each Jacobian on the structure the blocks
+            # declare ("auto"), or one state at a time ("dense"). The answer
+            # does not depend on it; the cost of a Jacobian does.
+            "jacobian": "auto",
             "max_substeps": 100000,
             "loop_tol": 1e-9,
             "loop_iters": 200,
@@ -2133,6 +2340,7 @@ class System:
             raise SystemError("Unknown atol_by_state names: " + ", ".join(sorted(unknown)))
         self._atol = [float(overrides.get(name, self.solver["atol"]))
                       for name in self._state_labels]
+        self._atol_array = np.array(self._atol, dtype=float)
         return index
 
     def _slice(self, state, name):
@@ -2157,8 +2365,16 @@ class System:
         return y
 
     def _rhs(self, t, state, order, loop, held):
-        """dy/dt for the whole coupled system at (t, state)."""
+        """
+        dy/dt for the whole coupled system at (t, state), as an array.
+
+        The integrators work in arrays. Every block is still handed a plain
+        list of floats and hands one back, exactly as before, so nothing a
+        block does has to know which side of that line it is on.
+        """
         _finite(state, f"state near t={t:g}")
+        if isinstance(state, np.ndarray):
+            state = state.tolist()
         endpoint = getattr(self, "_left_endpoint", None)
         if endpoint is not None and t >= endpoint:
             t = math.nextafter(endpoint, -math.inf)
@@ -2179,18 +2395,22 @@ class System:
                     f"block declares {hi - lo} states")
             dy[lo:hi] = d
             _finite(d, f"{name}: derivatives near t={t:g}")
-        return dy
+        return np.array(dy, dtype=float)
 
     def _error_norm(self, y, trial, error):
+        y = np.asarray(y, dtype=float)
+        trial = np.asarray(trial, dtype=float)
+        error = np.asarray(error, dtype=float)
         _finite(trial, "trial state")
         _finite(error, "local error estimate")
-        tolerances = [self._atol[i] + self.solver["rtol"] *
-                      max(abs(y[i]), abs(trial[i])) for i in range(len(y))]
-        norm = max((abs(error[i]) / tol for i, tol in enumerate(tolerances)),
-                   default=0.0)
+        if not len(y):
+            return 0.0
+        tolerances = self._atol_array + self.solver["rtol"] * \
+            np.maximum(np.abs(y), np.abs(trial))
+        norm = float(np.max(np.abs(error) / tolerances))
         for index in self._nonnegative:
             if trial[index] < -tolerances[index]:
-                norm = max(norm, -trial[index] / tolerances[index])
+                norm = max(norm, float(-trial[index] / tolerances[index]))
         return norm
 
     def _step_limits(self, t, t_end):
@@ -2229,23 +2449,23 @@ class System:
             raise SystemError("rk4 step count exceeds max_substeps")
         h = (t1 - t0) / n
         t = t0
+        y = np.asarray(y, dtype=float)
         for _ in range(n):
             k1 = self._rhs(t, y, order, loop, held)
-            y2 = [y[i] + 0.5 * h * k1[i] for i in range(len(y))]
+            y2 = y + 0.5 * h * k1
             k2 = self._rhs(t + 0.5 * h, y2, order, loop, held)
-            y3 = [y[i] + 0.5 * h * k2[i] for i in range(len(y))]
+            y3 = y + 0.5 * h * k2
             k3 = self._rhs(t + 0.5 * h, y3, order, loop, held)
-            y4 = [y[i] + h * k3[i] for i in range(len(y))]
+            y4 = y + h * k3
             k4 = self._rhs(t + h, y4, order, loop, held)
-            y = [y[i] + h * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]) / 6.0
-                 for i in range(len(y))]
+            y = y + h * (k1 + 2 * k2 + 2 * k3 + k4) / 6.0
             _finite(y, f"rk4 state near t={t+h:g}")
-            if self._error_norm(y, y, [0.0] * len(y)) > 1:
+            if self._error_norm(y, y, np.zeros(len(y))) > 1:
                 raise ConvergenceError("rk4 produced a negative physical inventory; "
                                        "reduce the step or use an adaptive solver")
             t += h
             ctx.check_cancel()
-        return y, n, 0, False
+        return y.tolist(), n, 0, False
 
     # Cash-Karp coefficients: a fifth-order solution with an embedded
     # fourth-order one, so the difference between them estimates the local error
@@ -2264,8 +2484,9 @@ class System:
 
     def _integrate_rk45(self, t0, t1, y, order, loop, held, ctx):
         span = t1 - t0
-        if not y:
-            return y, 1, 0, False
+        if not len(y):
+            return list(y), 1, 0, False
+        y = np.asarray(y, dtype=float)
         h = self._h0 if getattr(self, "_h0", None) else span
         h_min, h_max = self._step_limits(t0, t1)
         h = min(max(h, h_min), h_max)
@@ -2281,26 +2502,22 @@ class System:
                 self._failed_tolerance(t, h, math.inf)
             k = []
             for stage in range(6):
-                ys = list(y)
+                ys = y.copy()
                 for j, coeff in enumerate(self._CK_B[stage]):
                     if coeff:
-                        kj = k[j]
-                        for i in range(len(y)):
-                            ys[i] += h * coeff * kj[i]
+                        ys += h * coeff * k[j]
                 k.append(self._rhs(t + self._CK_A[stage] * h, ys, order, loop, held))
 
-            y5 = list(y)
-            y4 = list(y)
+            y5 = y.copy()
+            y4 = y.copy()
             for stage in range(6):
                 c5, c4 = self._CK_C5[stage], self._CK_C4[stage]
-                ks = k[stage]
-                for i in range(len(y)):
-                    if c5:
-                        y5[i] += h * c5 * ks[i]
-                    if c4:
-                        y4[i] += h * c4 * ks[i]
+                if c5:
+                    y5 += h * c5 * k[stage]
+                if c4:
+                    y4 += h * c4 * k[stage]
 
-            err = self._error_norm(y, y5, [a - b for a, b in zip(y5, y4)])
+            err = self._error_norm(y, y5, y5 - y4)
 
             if err <= 1.0:
                 t = t1 if h >= t1 - t else t + h
@@ -2325,24 +2542,220 @@ class System:
             ctx.check_cancel()
 
         self._h0 = h
-        return y, accepted, rejected, hit_min
+        return y.tolist(), accepted, rejected, hit_min
+
+    # A structure bigger than this is not written down. Colouring it would
+    # need about as many evaluations as there are states, and the index arrays
+    # alone would outweigh the dense matrix they were meant to save.
+    STRUCTURE_LIMIT = 5_000_000
+
+    def _plan_jacobian(self):
+        """
+        The structure every Jacobian in this run will be built on, or None.
+
+        None means dense - one evaluation per state - which is what happens when
+        it is asked for, when the integrator never builds a Jacobian, and when
+        grouping the states would not save an evaluation. Otherwise each block
+        contributes what it declares about itself, or all of its own states if
+        it declares nothing, and the wiring contributes the rest: a block whose
+        inputs can move, within one evaluation, when another block's state does
+        depends on all of that block's states.
+        """
+        n = self._n_state
+        if (not n or self.solver["integrator"] != "ros2"
+                or self.solver.get("jacobian", "auto") == "dense"):
+            return None
+        slices = self._slices
+        stateful = [name for name in sorted(self.blocks)
+                    if slices[name][1] > slices[name][0]]
+        width = {name: slices[name][1] - slices[name][0] for name in stateful}
+        rows, cols, owners, size = [], [], [], 0
+        for name in stateful:
+            lo = slices[name][0]
+            declared = self.blocks[name].jacobian_pattern()
+            if declared is None:
+                size += width[name] ** 2
+                if size > self.STRUCTURE_LIMIT:
+                    return None
+                local = np.arange(width[name], dtype=np.int64)
+                rows.append(np.repeat(local, width[name]) + lo)
+                cols.append(np.tile(local, width[name]) + lo)
+                continue
+            local_rows = np.asarray(declared[0], dtype=np.int64)
+            local_cols = np.asarray(declared[1], dtype=np.int64)
+            if local_rows.ndim != 1 or local_rows.shape != local_cols.shape:
+                raise SystemError(
+                    f"{name}: jacobian_pattern() must return two flat "
+                    f"sequences of the same length")
+            if len(local_rows) and (
+                    min(local_rows.min(), local_cols.min()) < 0 or
+                    max(local_rows.max(), local_cols.max()) >= width[name]):
+                raise SystemError(
+                    f"{name}: jacobian_pattern() names a state outside the "
+                    f"{width[name]} this block declares")
+            size += len(local_rows)
+            if size > self.STRUCTURE_LIMIT:
+                return None
+            rows.append(local_rows + lo)
+            cols.append(local_cols + lo)
+            owners.append(name)
+        for source in stateful:
+            s_lo, s_hi = slices[source]
+            for target in sorted(self._reaches(source)):
+                if target not in width:
+                    continue
+                size += width[target] * width[source]
+                if size > self.STRUCTURE_LIMIT:
+                    return None
+                t_lo, t_hi = slices[target]
+                rows.append(np.repeat(np.arange(t_lo, t_hi, dtype=np.int64),
+                                      s_hi - s_lo))
+                cols.append(np.tile(np.arange(s_lo, s_hi, dtype=np.int64),
+                                    t_hi - t_lo))
+        structure = JacobianStructure(
+            n, np.concatenate(rows) if rows else (),
+            np.concatenate(cols) if cols else (), owners)
+        if structure.groups + 1 >= n:
+            return None
+        return structure
+
+    def _reaches(self, source):
+        """
+        Every block whose inputs can move, inside one evaluation, when
+        `source`'s state does.
+
+        Anything `source` publishes may depend on its state. After that only a
+        feedthrough output passes a change on - a port computed from state
+        alone never sees its block's inputs - and a macro block's outputs are
+        held across the whole step, so a change stops there.
+        """
+        reached, seen, frontier = set(), {source}, [(source, None)]
+        while frontier:
+            name, passing = frontier.pop()
+            for connection in self.connections:
+                if connection.src != name:
+                    continue
+                if passing is not None and connection.src_port not in passing:
+                    continue
+                block = self.blocks.get(connection.dst)
+                if block is None or block.is_macro():
+                    continue
+                reached.add(connection.dst)
+                if connection.dst in seen:
+                    continue
+                seen.add(connection.dst)
+                through = (set(block.output_names()) -
+                           set(self._nonft.get(connection.dst, ())))
+                if through:
+                    frontier.append((connection.dst, through))
+        return reached
+
+    def _describe_jacobian(self):
+        """What `Result.jacobian` starts a run saying."""
+        if self.solver["integrator"] != "ros2" or not self._n_state:
+            return {}
+        structure = self._jacobian_structure
+        if structure is None:
+            return {"structure": "dense", "states": self._n_state,
+                    "evaluations": self._n_state}
+        return {"structure": "sparse", "states": structure.n,
+                "nonzeros": structure.nnz,
+                "evaluations": structure.groups + 1,
+                "declared_by": list(structure.owners)}
+
+    def _perturbations(self, y):
+        """How far each state is moved to difference it. The same rule as ever."""
+        # A fixed perturbation floor overwhelms trace chemical inventories.
+        # Scale each perturbation using that state's magnitude and tolerance.
+        scale = np.maximum(np.maximum(np.abs(y),
+                                      self._atol_array / self.solver["rtol"]),
+                           1e-300)
+        return np.maximum(math.sqrt(math.ulp(1.0)) * scale,
+                          np.spacing(np.abs(y)))
+
+    def _dense_jacobian(self, t, y, order, loop, held, f0, delta):
+        """One evaluation of the model per state: the Jacobian this always built."""
+        n = len(y)
+        jac = np.empty((n, n))
+        for j in range(n):
+            moved = y.copy()
+            moved[j] = y[j] + delta[j]
+            fp = self._rhs(t, moved, order, loop, held)
+            jac[:, j] = (fp - f0) / (moved[j] - y[j])
+        return jac
 
     def _jacobian(self, t, y, order, loop, held, f0):
-        """Numerical Jacobian by forward differences. n extra RHS evaluations."""
-        n = len(y)
-        jac = [[0.0] * n for _ in range(n)]
-        for j in range(n):
-            # A fixed perturbation floor overwhelms trace chemical inventories.
-            # Scale each perturbation using that state's magnitude and tolerance.
-            scale = max(abs(y[j]), self._atol[j] / self.solver["rtol"], 1e-300)
-            delta = max(math.sqrt(math.ulp(1.0)) * scale, math.ulp(y[j]))
-            yp = list(y)
-            yp[j] += delta
-            delta = yp[j] - y[j]
-            fp = self._rhs(t, yp, order, loop, held)
-            for i in range(n):
-                jac[i][j] = (fp[i] - f0[i]) / delta
-        return jac
+        """
+        Numerical Jacobian by forward differences.
+
+        Dense, it costs one evaluation of the model per state. On a structure,
+        one per group of states that share no derivative plus one more to
+        check the result - and a structure that fails the check is dropped for
+        the rest of the run, with the reason kept for the result.
+        """
+        delta = self._perturbations(y)
+        structure = getattr(self, "_jacobian_structure", None)
+        if structure is None:
+            return self._dense_jacobian(t, y, order, loop, held, f0, delta)
+        jac = structure.build(self, t, y, order, loop, held, f0, delta)
+        wrong = structure.check(self, t, y, order, loop, held, f0, delta, jac)
+        if wrong is None:
+            return jac
+        row, taken, predicted = wrong
+        label = self._state_labels[row]
+        declared = ", ".join(structure.owners) or "the wiring"
+        self._jacobian_structure = None
+        self._jacobian_fallback = {
+            "t": float(t),
+            "message": (
+                f"The Jacobian structure declared by {declared} left out a "
+                f"dependency: near t = {t:.6g} s the derivative of {label} "
+                f"moved by {taken:.6g} along a probe where the structure "
+                f"predicted {predicted:.6g}. The rest of the run built dense "
+                f"Jacobians, which costs one evaluation of the model per state "
+                f"and changes nothing about the answer - but the declaration "
+                f"is wrong, and should be fixed.")}
+        return self._dense_jacobian(t, y, order, loop, held, f0, delta)
+
+    # Up to this many states W is factorised by LAPACK as a dense matrix; above
+    # it, by SuperLU even when it has no zeros in it. OpenBLAS starts threads
+    # for mid-sized factorisations, and on a 32-core machine a 320-state one
+    # took 140 ms that way against 2.4 ms in SuperLU and 1.3 ms on one thread.
+    DENSE_LIMIT = 64
+
+    def _factorise(self, jac, hg):
+        """
+        Factorise W = I - hg*J once, and hand back what solves with it.
+
+        Raises ConvergenceError for a singular W, which the integrator answers
+        by refreshing its Jacobian or shortening the step.
+        """
+        if isinstance(jac, np.ndarray):
+            n = len(jac)
+            w = np.eye(n) - hg * jac
+            if n <= self.DENSE_LIMIT:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", LinAlgWarning)
+                    lu, pivots = _dense_factor(w, check_finite=False)
+                if not bool(np.isfinite(lu).all()) or \
+                        float(np.abs(np.diagonal(lu)).min()) < 1e-300:
+                    raise ConvergenceError("singular matrix in the implicit solve")
+                return lambda b: _dense_solve((lu, pivots), b, check_finite=False)
+            w = csc_matrix(w)
+        else:
+            data = -hg * jac.data
+            slots = getattr(jac, "diagonal_slots", None)
+            if slots is None:
+                column_of = np.repeat(np.arange(jac.shape[1]), np.diff(jac.indptr))
+                slots = np.flatnonzero(jac.indices == column_of)
+            data[slots] += 1.0
+            w = csc_matrix((data, jac.indices, jac.indptr), shape=jac.shape)
+        try:
+            factor = _sparse_factor(w)
+        except RuntimeError as error:
+            raise ConvergenceError(
+                f"singular matrix in the implicit solve: {error}") from None
+        return factor.solve
 
     def _integrate_ros2(self, t0, t1, y, order, loop, held, ctx):
         """
@@ -2362,7 +2775,8 @@ class System:
         """
         n = len(y)
         if n == 0:
-            return y, 1, 0, False
+            return list(y), 1, 0, False
+        y = np.asarray(y, dtype=float)
         span = t1 - t0
         h = self._h0 if getattr(self, "_h0", None) else span * 0.01
         h_min, h_max = self._step_limits(t0, t1)
@@ -2395,7 +2809,7 @@ class System:
         max_age = int(self.solver.get("jacobian_age", 25))
         jac = None
         jac_age = 0
-        lu = perm = None
+        solve = None
         lu_h = None
 
         while t < t1:
@@ -2407,13 +2821,11 @@ class System:
             if jac is None or jac_age >= max_age:
                 jac = self._jacobian(t, y, order, loop, held, f0)
                 jac_age = 0
-                lu = None
+                solve = None
 
-            if lu is None or lu_h != h:
-                w = [[(1.0 if i == j else 0.0) - h * gamma * jac[i][j]
-                      for j in range(n)] for i in range(n)]
+            if solve is None or lu_h != h:
                 try:
-                    lu, perm = lu_decompose(w)
+                    solve = self._factorise(jac, h * gamma)
                     lu_h = h
                 except ConvergenceError:
                     budget -= 1
@@ -2428,22 +2840,20 @@ class System:
                         continue
                     h *= 0.5
                     rejected += 1
-                    lu = None
+                    solve = None
                     if h < h_min:
                         raise
                     continue
 
-            k1 = lu_solve(lu, perm, [h * f0[i] for i in range(n)])
-            y1 = [y[i] + k1[i] for i in range(n)]
+            k1 = solve(h * f0)
+            y1 = y + k1
             f1 = self._rhs(t + h, y1, order, loop, held)
-            k2 = lu_solve(lu, perm,
-                          [h * f1[i] - 2.0 * k1[i] for i in range(n)])
-            y_new = [y[i] + 1.5 * k1[i] + 0.5 * k2[i] for i in range(n)]
+            k2 = solve(h * f1 - 2.0 * k1)
+            y_new = y + 1.5 * k1 + 0.5 * k2
 
             # The embedded solution is y + k1, so the difference between the two
             # is half of (k1 + k2).
-            err = self._error_norm(y, y_new,
-                                   [0.5 * (k1[i] + k2[i]) for i in range(n)])
+            err = self._error_norm(y, y_new, 0.5 * (k1 + k2))
 
             if err <= 1.0:
                 t = t1 if h >= t1 - t else t + h
@@ -2472,7 +2882,7 @@ class System:
             ctx.check_cancel()
 
         self._h0 = h
-        return y, accepted, rejected, hit_min
+        return y.tolist(), accepted, rejected, hit_min
 
     # -- the run loop --------------------------------------------------------
     def _validate_solver(self):
@@ -2495,6 +2905,9 @@ class System:
         if self.solver["coupling_time"] not in ("start", "end"):
             raise SystemError("solver coupling_time must be 'start' or 'end', "
                               f"not {self.solver['coupling_time']!r}")
+        if self.solver.get("jacobian", "auto") not in ("auto", "dense"):
+            raise SystemError("solver jacobian must be 'auto' or 'dense', not "
+                              f"{self.solver.get('jacobian')!r}")
         if self.solver["coupling"] not in ("explicit", "picard"):
             raise SystemError("solver coupling must be 'explicit' or 'picard', "
                               f"not {self.solver['coupling']!r}")
@@ -2537,6 +2950,11 @@ class System:
         if dt is not None:
             self.solver["dt"] = float(dt)
 
+        if _MISSING_NUMERICS is not None:
+            raise Unavailable(
+                f"integrating a system needs NumPy and SciPy, and this Python "
+                f"({sys.executable}) has not got them: {_MISSING_NUMERICS}. "
+                f"Install them with `pip install -r requirements.txt`.")
         self._validate_solver()
 
         t0 = self.solver["t_start"]
@@ -2580,10 +2998,13 @@ class System:
         self._h0 = None
         self._left_endpoint = None
         y = self._initial_state()
+        self._jacobian_structure = self._plan_jacobian()
+        self._jacobian_fallback = None
 
         names = list(record) if record is not None else self.signal_names()
         result = Result(names)
         result.solver_settings = json.loads(json.dumps(self.solver))
+        result.jacobian = self._describe_jacobian()
         if loop:
             result.messages.append(
                 "Algebraic loop solved by iteration: " + ", ".join(sorted(loop)))
@@ -2722,6 +3143,11 @@ class System:
                 except Exception as e:
                     result.messages.append(f"{name}: cleanup failed: {e}")
             result.wall_time = time.time() - wall0
+
+        if self._jacobian_fallback is not None:
+            result.jacobian.update(structure="dense",
+                                   fell_back_at=self._jacobian_fallback["t"])
+            result.messages.append(self._jacobian_fallback["message"])
 
         if looped:
             sweeps, residual = result.coupling_effort()

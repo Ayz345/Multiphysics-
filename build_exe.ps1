@@ -33,7 +33,7 @@ try {
     }
 
     Write-Step "Making sure PyInstaller and Pillow are installed"
-    python -m pip install --upgrade pyinstaller pillow
+    python -m pip install --upgrade pyinstaller pillow numpy scipy
     if ($LASTEXITCODE -ne 0) { Fail "pip install failed - see errors above." }
 
     if (-not (Test-Path (Join-Path $Here "app_icon.ico"))) {

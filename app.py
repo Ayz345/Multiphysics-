@@ -12,7 +12,8 @@ here and Geant4 one engine among several.
 Run with:
     python app.py
 
-Requires only the Python standard library (tkinter). Every solver is optional
+Requires Python with tkinter, plus NumPy and SciPy for the integrators
+(`pip install -r requirements.txt`). Every solver is optional
 and needed only by the studies that call it: generating a Geant4 C++ project
 needs no Geant4 install, building and running the result does (see the
 README.md inside each generated project).
@@ -742,8 +743,8 @@ REQUIRED_VERSIONS = {
     "g4activation": 5,
     "g4spectrum": 6,
     "g4preview": 3,
-    "g4system": 2,
-    "g4blocks": 1,
+    "g4system": 3,
+    "g4blocks": 2,
     "g4physics": 1,
     "g4molecule": 4,
     "g4mesh": 1,
@@ -753,7 +754,7 @@ REQUIRED_VERSIONS = {
     "g4catalog": 6,
     "g4motion": 1,
     "g4engine": 4,
-    "g4domain": 4,
+    "g4domain": 5,
     "g4compile": 3,
     "g4studytypes": 2,
     "g4props": 2,
