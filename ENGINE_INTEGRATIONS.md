@@ -348,6 +348,26 @@ the block its scalar arrived from, never another. A wire that scales is fine;
 a wire with an offset passes the number only, because adding a constant to
 every cell of a total invents that constant once per cell.
 
+### Profiles on ports of their own
+
+Since roadmap stage 2 a shape does not have to be found behind a number. Beside
+each answer it gives for a body, every engine publishes a port
+`quantity.profile@region` carrying the `Field` it sent - or nothing, when a call
+sent none - and beside each quantity it needs in a body it offers an optional
+input of the same name. The coupled model does the same for every body it
+solves as cells, and takes `heat_source.profile@region` where a heat method can
+place a profile cell by cell.
+
+The compiler wires a profile beside its number wherever both ends have one, and
+an engine reading its inputs takes the profile port before the shape behind the
+number. Nothing changes for an adapter: `request.fields` is filled as before,
+from a better-declared source.
+
+A profile wire is checked when the model is validated. It cannot feed a number
+unless the wire names a reduction - `reduce="sum"` for an amount, `"mean"`,
+`"max"` or `"min"` for a value at a place - and it cannot cross an offset, feed a
+different quantity, or feed a port that declares a different frame.
+
 ### Asking OpenMC for one
 
 Name a mesh-filtered tally under `profiles` in the region, beside the ordinary

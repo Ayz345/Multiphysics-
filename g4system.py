@@ -165,26 +165,229 @@ def _finite(values, label):
 # ---------------------------------------------------------------------------
 
 class Port:
-    """One scalar signal on a block, with the physical quantity it carries."""
+    """
+    One signal on a block: the physical quantity it carries, the unit it is in,
+    and the shape that quantity takes on the wire.
 
-    __slots__ = ("name", "quantity", "unit", "default", "help", "required")
+    `rank` is the shape. A `scalar` carries one number - every port was one
+    until roadmap stage 2, and it is still the default. A `profile` carries a
+    `Field`: a distribution through one body, cell by cell, with its measures
+    and its direction, and nothing reduces it on the way. A consumer that wants
+    one number from a profile says how on the wire, and a wire that would have
+    to guess is refused rather than resolved - see `System.validate`.
+
+    `support` is where the value lives - a whole `body`, a `face`, or the model
+    as a whole (`global`) - and `frame` is which way a distribution runs:
+    "depth", "r", "z". Both are optional. Undeclared, nothing is checked, which
+    is how every existing port stays exactly as it was; declared at both ends
+    of a wire, they have to agree.
+    """
+
+    __slots__ = ("name", "quantity", "unit", "default", "help", "required",
+                 "rank", "support", "frame")
+
+    SUPPORTS = ("body", "face", "global")
 
     def __init__(self, name, quantity="signal", unit="", default=0.0,
-                 help="", required=False):
+                 help="", required=False, rank="scalar", support=None,
+                 frame=None):
+        if rank not in RANKS:
+            raise ValueError(f"port {name}: unknown rank {rank!r}. A port is "
+                             f"one of {', '.join(RANKS)}.")
+        if support is not None and support not in self.SUPPORTS:
+            raise ValueError(f"port {name}: support must be one of "
+                             f"{', '.join(self.SUPPORTS)}, not {support!r}")
         self.name = name
         self.quantity = quantity     # what it *is*: "power", "temperature", ...
         self.unit = unit             # what it is measured in: "W", "K", ...
-        self.default = default       # value used when nothing is connected
+        self.rank = rank             # what shape travels: "scalar", "profile"
+        # Used when nothing is connected. A profile has no neutral value - a
+        # flat one would be a claim about where the heat is - so an unconnected
+        # profile input reads None, which means that nothing arrived.
+        self.default = default if rank == "scalar" else None
         self.help = help
         self.required = required     # run refuses to start if unconnected
+        self.support = support
+        self.frame = frame
 
     def label(self):
-        return f"{self.name} [{self.unit}]" if self.unit else self.name
+        text = f"{self.name} [{self.unit}]" if self.unit else self.name
+        return text if self.rank == "scalar" else f"{text} ({self.rank})"
 
     def to_dict(self):
-        return {"name": self.name, "quantity": self.quantity, "unit": self.unit,
-                "default": self.default, "help": self.help,
-                "required": self.required}
+        out = {"name": self.name, "quantity": self.quantity, "unit": self.unit,
+               "default": self.default, "help": self.help,
+               "required": self.required}
+        # Left out when they say nothing, so a scalar port is the same JSON it
+        # always was.
+        if self.rank != "scalar":
+            out["rank"] = self.rank
+        if self.support is not None:
+            out["support"] = self.support
+        if self.frame is not None:
+            out["frame"] = self.frame
+        return out
+
+
+def profile_port_name(quantity, region):
+    """
+    The port that carries a quantity in a body as a distribution.
+
+    Beside the scalar port `quantity@region`, never instead of it. The number
+    and the shape are one measurement at two ranks, and a consumer wired to
+    either one gets a complete answer at that rank.
+    """
+    return f"{quantity}.profile@{region}"
+
+
+# ---------------------------------------------------------------------------
+# Ranks: the shapes a value on a wire can take
+#
+# The bus never looks inside a value. Whether it is valid, what it becomes
+# across a wire, how two of them blend while a loop converges and how far apart
+# they are, how one goes into a restart record - each of those is asked of the
+# value's rank. A field on a mesh, at stage 3, is one more rank, and nothing
+# that moves values around has to learn its shape.
+# ---------------------------------------------------------------------------
+
+def _field_class():
+    """`g4engine.Field`, bound on use for the same reason `_packable` is."""
+    from g4engine import Field
+    return Field
+
+
+def field_step(old, new, weight):
+    """
+    One relaxation step from one distribution towards another, and how far.
+
+    Returns (blended, the largest relative change of any cell). The old field
+    is remapped onto the new one's cells first, because an engine may divide a
+    body differently between sweeps and a remap preserves what the field
+    describes. The result keeps everything the new field carries: dropping the
+    measures would turn a volume average back into a length one, and dropping
+    the direction would let a relaxed profile be read the wrong way round by
+    whoever reads it next - both silently.
+    """
+    if old.edges != new.edges:
+        old = old.remap(new.edges)
+    blended, worst = [], 0.0
+    for was, now in zip(old.values, new.values):
+        scale = max(abs(was), abs(now), 1e-12)
+        worst = max(worst, abs(now - was) / scale)
+        blended.append(was + weight * (now - was))
+    return (type(new)(new.edges, blended, new.kind, measures=new.measures,
+                      axis=new.axis, body=new.body), worst)
+
+
+class Rank:
+    """One shape a value on a wire can take, and what the bus does with it."""
+
+    name = ""
+
+    def default(self, port):
+        return port.default
+
+    def problems(self, value, label):
+        return []
+
+    def through(self, value, connection):
+        return value
+
+    def relax(self, old, new, weight):
+        return new
+
+    def change(self, old, new):
+        return 0.0
+
+    def pack(self, value):
+        return value
+
+    def unpack(self, data):
+        return data
+
+
+class ScalarRank(Rank):
+    """One number, handled exactly as every port was before there were ranks."""
+
+    name = "scalar"
+
+    def problems(self, value, label):
+        if not isinstance(value, (int, float)) or not math.isfinite(value):
+            return [f"{label}: non-finite or non-numeric value at index 0: "
+                    f"{value!r}"]
+        return []
+
+    def through(self, value, connection):
+        return connection.apply(value)
+
+    def relax(self, old, new, weight):
+        return old + weight * (new - old)
+
+    def change(self, old, new):
+        return abs(new - old) / max(abs(old), abs(new), 1e-12)
+
+    def pack(self, value):
+        return float(value)
+
+    def unpack(self, data):
+        return float(data)
+
+
+class ProfileRank(Rank):
+    """A distribution through one body: a `Field`, carried whole."""
+
+    name = "profile"
+
+    def default(self, port):
+        return None
+
+    def problems(self, value, label):
+        if value is None:
+            return []
+        if not isinstance(value, _field_class()):
+            return [f"{label} carries a profile, and a {type(value).__name__} "
+                    f"({value!r}) is not one"]
+        return value.problems(label)
+
+    def through(self, value, connection):
+        if value is None:
+            return None
+        if connection.offset:
+            raise SystemError(
+                f"{connection}: a profile cannot cross a wire with an offset. "
+                f"Adding a constant to every cell of a total invents that "
+                f"constant once per cell.")
+        return value if connection.scale == 1.0 else value.scaled(connection.scale)
+
+    def relax(self, old, new, weight):
+        if old is None or new is None or old.kind != new.kind:
+            return new
+        return field_step(old, new, weight)[0]
+
+    def change(self, old, new):
+        if old is None and new is None:
+            return 0.0
+        if old is None or new is None or old.kind != new.kind:
+            return 1.0
+        return field_step(old, new, 1.0)[1]
+
+    def pack(self, value):
+        return None if value is None else _packed(value)
+
+    def unpack(self, data):
+        return None if data is None else _unpacked(data)
+
+
+RANKS = {rank.name: rank for rank in (ScalarRank(), ProfileRank())}
+
+
+def _reduced(value, connection):
+    """The one number a wire's named reduction makes of a profile."""
+    if not isinstance(value, _field_class()):
+        raise SystemError(
+            f"{connection} reduces by {connection.reduce!r}, which needs a "
+            f"profile, and a {type(value).__name__} arrived")
+    return value.reduced(connection.reduce)
 
 
 class Param:
@@ -378,7 +581,11 @@ class Block:
 
     # -- outputs -------------------------------------------------------------
     def outputs(self, t, y, u):
-        """Return {output name: float}. Missing names are treated as 0.0."""
+        """
+        Return {output name: value}: a float for a scalar port, a `Field` for a
+        profile port. A name left out reads as its port's default downstream -
+        0.0 for a number, and nothing at all for a profile.
+        """
         return {}
 
     # -- macro behaviour -----------------------------------------------------
@@ -605,15 +812,30 @@ class Connection:
     the same signal whether the wall wants kg/m3 or not.
     """
 
-    __slots__ = ("src", "src_port", "dst", "dst_port", "scale", "offset")
+    # The one other thing a wire may do, and only from a profile to a number:
+    # name the rule that makes one number of a distribution. `sum` for an
+    # amount; `mean`, `max` or `min` for a value at a place. Applied first, and
+    # the scale and offset after, to the number it made. Stated rather than
+    # chosen, because a pellet's average temperature and its peak are answers
+    # to different questions.
+    REDUCTIONS = ("sum", "mean", "max", "min")
 
-    def __init__(self, src, src_port, dst, dst_port, scale=1.0, offset=0.0):
+    __slots__ = ("src", "src_port", "dst", "dst_port", "scale", "offset",
+                 "reduce")
+
+    def __init__(self, src, src_port, dst, dst_port, scale=1.0, offset=0.0,
+                 reduce=None):
+        if reduce is not None and reduce not in self.REDUCTIONS:
+            raise SystemError(
+                f"a wire reduces a profile by one of "
+                f"{', '.join(self.REDUCTIONS)}, not {reduce!r}")
         self.src = src
         self.src_port = src_port
         self.dst = dst
         self.dst_port = dst_port
         self.scale = float(scale)
         self.offset = float(offset)
+        self.reduce = reduce
 
     def apply(self, value):
         return value * self.scale + self.offset
@@ -625,6 +847,8 @@ class Connection:
             d["scale"] = self.scale
         if self.offset != 0.0:
             d["offset"] = self.offset
+        if self.reduce is not None:
+            d["reduce"] = self.reduce
         return d
 
     def __repr__(self):
@@ -1362,7 +1586,8 @@ class System:
             if c.dst == old:
                 c.dst = new
 
-    def connect(self, src, src_port, dst, dst_port, scale=1.0, offset=0.0):
+    def connect(self, src, src_port, dst, dst_port, scale=1.0, offset=0.0,
+                reduce=None):
         """
         Wire one output to one input.
 
@@ -1388,7 +1613,7 @@ class System:
                 f"{dst}.{dst_port} is already driven by "
                 f"{existing.src}.{existing.src_port}. Disconnect it first, or "
                 "combine the two signals with a Sum block.")
-        conn = Connection(src, src_port, dst, dst_port, scale, offset)
+        conn = Connection(src, src_port, dst, dst_port, scale, offset, reduce)
         self.connections.append(conn)
         return conn
 
@@ -1409,7 +1634,10 @@ class System:
         names = []
         for name in sorted(self.blocks):
             block = self.blocks[name]
-            names += [f"{name}.{p}" for p in block.output_names()]
+            # A profile is recorded as a field, under the same kind of name,
+            # rather than as a series of numbers it does not have.
+            names += [f"{name}.{p.name}" for p in block.output_specs()
+                      if p.rank == "scalar"]
             names += [f"{name}:{s}" for s in block.state_names()]
         return names
 
@@ -1450,6 +1678,10 @@ class System:
             if sp is None or dp is None:
                 problems.append(f"{c} refers to a port that no longer exists.")
                 continue
+            shape = self._shape_problems(c, sp, dp)
+            if shape:
+                problems.extend(shape)
+                continue
             # A quantity mismatch is a warning, not an error: a scale factor on
             # the wire is a legitimate way to convert, and "signal" means the
             # port is deliberately untyped.
@@ -1470,6 +1702,63 @@ class System:
         except SystemError as e:
             problems.append(str(e))
         return problems
+
+    @staticmethod
+    def _shape_problems(c, sp, dp):
+        """
+        Whether what leaves one end of a wire is the shape the other end takes.
+
+        Refusals, not warnings. A number arriving where a profile is expected,
+        or a profile where one number is, can only be made to fit by inventing
+        a rule - spread it evenly, average it - and a rule nobody stated is a
+        silent reduction wearing a wire.
+        """
+        wire = f"{c.src}.{c.src_port} -> {c.dst}.{c.dst_port}"
+        if c.reduce is not None:
+            if sp.rank == "scalar":
+                return [f"{wire} reduces a value that is already one number. "
+                        f"Remove reduce={c.reduce!r}."]
+            if dp.rank != "scalar":
+                return [f"{wire} reduces a {sp.rank} into an input that takes a "
+                        f"{dp.rank}. A reduction makes one number: remove it, or "
+                        f"wire the {sp.rank} to an input that takes one number."]
+        elif sp.rank != dp.rank:
+            if dp.rank == "scalar":
+                return [f"{wire}: {c.src}.{c.src_port} carries a {sp.rank} of "
+                        f"{sp.quantity} and {c.dst}.{c.dst_port} takes one "
+                        f"number. Say on the wire how it becomes one - "
+                        f"reduce='mean' for a value at a place, 'sum' for an "
+                        f"amount, 'max' or 'min' for an extreme - rather than "
+                        f"having one chosen for you."]
+            return [f"{wire}: {c.src}.{c.src_port} carries one number and "
+                    f"{c.dst}.{c.dst_port} takes a {dp.rank}. One number says "
+                    f"nothing about where in the body it is, so it cannot "
+                    f"become a {dp.rank} without a rule for spreading it, and "
+                    f"none is invented. Wire a {dp.rank} to it."]
+        out = []
+        if c.reduce is None and sp.rank != "scalar":
+            if c.offset:
+                out.append(f"{wire}: a {sp.rank} cannot cross a wire with an "
+                           f"offset. Adding a constant to every cell of a "
+                           f"total invents that constant once per cell.")
+            if (sp.quantity != dp.quantity
+                    and "signal" not in (sp.quantity, dp.quantity)):
+                out.append(f"{wire}: a {sp.rank} of {sp.quantity} cannot feed "
+                           f"one of {dp.quantity}. A distribution's cells mean "
+                           f"what its quantity says - an amount in each cell, "
+                           f"or the value there - so two of them are not "
+                           f"converted by a scale factor the way two numbers "
+                           f"are.")
+        for what, why in (("support", "a value on one kind of place is not a "
+                                      "value on another"),
+                          ("frame", "the same cells read along two directions "
+                                    "are two different answers")):
+            mine, theirs = getattr(sp, what), getattr(dp, what)
+            if mine is not None and theirs is not None and mine != theirs:
+                out.append(f"{wire}: {c.src}.{c.src_port} has {what} {mine!r} "
+                           f"and {c.dst}.{c.dst_port} has {what} {theirs!r}; "
+                           f"{why}.")
+        return out
 
     def errors(self):
         """Problems with the model itself. Fixing these means editing it."""
@@ -1527,12 +1816,36 @@ class System:
         u = {}
         for spec in block.input_specs():
             conn = self.connection_into(block_name, spec.name)
-            if conn is None:
-                u[spec.name] = spec.default
-            else:
-                raw = out_values.get(f"{conn.src}.{conn.src_port}")
-                u[spec.name] = spec.default if raw is None else conn.apply(raw)
-            _finite([u[spec.name]], f"input {block_name}.{spec.name}")
+            label = f"input {block_name}.{spec.name}"
+            if spec.rank == "scalar":
+                if conn is None:
+                    u[spec.name] = spec.default
+                else:
+                    raw = out_values.get(f"{conn.src}.{conn.src_port}")
+                    if raw is None:
+                        u[spec.name] = spec.default
+                    elif conn.reduce is not None:
+                        u[spec.name] = conn.apply(_reduced(raw, conn))
+                    else:
+                        try:
+                            u[spec.name] = conn.apply(raw)
+                        except TypeError:
+                            raise SystemError(
+                                f"{label} takes one number, and "
+                                f"{conn.src}.{conn.src_port} sent a "
+                                f"{type(raw).__name__}. A profile reaches a "
+                                f"number only through a wire that says how "
+                                f"to reduce it.") from None
+                _finite([u[spec.name]], label)
+                continue
+            rank = RANKS[spec.rank]
+            raw = (None if conn is None
+                   else out_values.get(f"{conn.src}.{conn.src_port}"))
+            value = rank.default(spec) if raw is None else rank.through(raw, conn)
+            trouble = rank.problems(value, label)
+            if trouble:
+                raise SystemError("; ".join(trouble))
+            u[spec.name] = value
         return u
 
     def _exchange_dependencies(self, selected):
@@ -1694,6 +2007,21 @@ class System:
             signature["spatial_support"] = json.loads(json.dumps(support))
         return signature
 
+    def _held_rank(self, key):
+        """
+        The rank of one held answer, `block.port`, whether or not a run has
+        laid them out. A restart record can be applied to a model that has not
+        run yet, and then the model's own ports are the only thing that can say
+        what shape each saved answer is.
+        """
+        ranks = getattr(self, "_held_ranks", None)
+        if ranks and key in ranks:
+            return ranks[key]
+        name, _, port = key.partition(".")
+        block = self.blocks.get(name)
+        spec = block.output_spec(port) if block is not None else None
+        return spec.rank if spec is not None else "scalar"
+
     def _restart_record(self, t, y, held):
         """
         Everything needed to carry on from here in a later run.
@@ -1710,7 +2038,8 @@ class System:
             "fingerprint": self._fingerprint(),
             "t": float(t),
             "state": [float(v) for v in y],
-            "held": {k: float(v) for k, v in held.items()},
+            "held": {k: RANKS[self._held_rank(k)].pack(v)
+                     for k, v in held.items()},
             "carried": _packed({name: kept for name, kept in
                                 ((n, self.blocks[n].checkpoint())
                                  for n in sorted(self.blocks))
@@ -1754,7 +2083,8 @@ class System:
         y = [float(v) for v in record["state"]]
         _finite(y, "restarted state")
         held.clear()
-        held.update({k: float(v) for k, v in (record.get("held") or {}).items()})
+        held.update({k: RANKS[self._held_rank(k)].unpack(v)
+                     for k, v in (record.get("held") or {}).items()})
         for name, snapshot in (_unpacked(record.get("carried")) or {}).items():
             block = self.blocks.get(name)
             if block is None:
@@ -1894,7 +2224,14 @@ class System:
         else:
             values = block.advance(t, t_next, u, ctx) or {}
         for port, value in values.items():
-            _finite([value], f"external output {name}.{port}")
+            spec = block.output_spec(port)
+            kind = spec.rank if spec is not None else "scalar"
+            if kind == "scalar":
+                _finite([value], f"external output {name}.{port}")
+                continue
+            trouble = RANKS[kind].problems(value, f"external output {name}.{port}")
+            if trouble:
+                raise SystemError("; ".join(trouble))
         return values
 
     def _exchange(self, groups, t, t_next, state, order, loop, held, ctx,
@@ -1971,12 +2308,23 @@ class System:
                                                loop, held, ctx, probe)
                 for port, value in values.items():
                     key = f"{name}.{port}"
-                    old = held.get(key, 0.0)
-                    scale = max(abs(old), abs(value), 1e-12)
-                    change = abs(value - old) / scale
+                    kind = self._held_rank(key)
+                    if kind == "scalar":
+                        old = held.get(key, 0.0)
+                        scale = max(abs(old), abs(value), 1e-12)
+                        change = abs(value - old) / scale
+                        held_next = old + weight * (value - old)
+                    else:
+                        old = held.get(key)
+                        change = RANKS[kind].change(old, value)
+                        held_next = RANKS[kind].relax(old, value, weight)
                     if change > worst:
-                        worst, where = change, key
-                    held[key] = old + weight * (value - old)
+                        # A shape is reported by its cells, the way a shape
+                        # published beside a number always has been, so the
+                        # message says which kind of thing would not settle.
+                        worst, where = change, (key if kind == "scalar"
+                                                else f"{key} cell values")
+                    held[key] = held_next
                 # A shape has to be converged too. Two profiles can hold the
                 # same total while the hot end moves from one face to the
                 # other, and a residual computed on the scalar alone reports
@@ -2066,9 +2414,14 @@ class System:
                 t, t_next, list(start), order, loop, held, ctx)
             residual = self._material_change(before_matter)
             for key, value in held.items():
-                old = before.get(key, 0.0)
-                residual = max(residual, abs(value - old) /
-                               max(abs(old), abs(value), 1e-12))
+                kind = self._held_rank(key)
+                if kind == "scalar":
+                    old = before.get(key, 0.0)
+                    residual = max(residual, abs(value - old) /
+                                   max(abs(old), abs(value), 1e-12))
+                else:
+                    residual = max(residual,
+                                   RANKS[kind].change(before.get(key), value))
             for old, new in zip(guess, y_next):
                 residual = max(residual, abs(new - old) /
                                max(abs(old), abs(new), 1e-12))
@@ -2181,26 +2534,11 @@ class System:
             old = before.get((name, port))
             if old is None or old.kind != new.kind:
                 continue                # nothing to compare it against yet
-            if old.edges != new.edges:
-                # An engine may divide the body differently between sweeps.
-                # Comparing cell against cell then needs them on one set of
-                # cells, and a remap is exactly that and preserves the total.
-                old = old.remap(new.edges)
-            blended = []
-            for was, now in zip(old.values, new.values):
-                scale = max(abs(was), abs(now), 1e-12)
-                change = abs(now - was) / scale
-                if change > worst:
-                    worst, where = change, f"{name}.{port} cell values"
-                blended.append(was + weight * (now - was))
-            # Rebuilt with everything the field carried, not just its
-            # numbers. Dropping the measures would turn a volume average back
-            # into a length one, and dropping the direction would let a
-            # relaxed profile be read the wrong way round by whoever reads it
-            # next - both silently, and only after a sweep.
-            published[port] = type(new)(new.edges, blended, new.kind,
-                                        measures=new.measures, axis=new.axis,
-                                        body=new.body)
+            # Remapped onto the new cells, blended, and rebuilt with everything
+            # it carried - the same step a profile port takes; see field_step.
+            published[port], change = field_step(old, new, weight)
+            if change > worst:
+                worst, where = change, f"{name}.{port} cell values"
         return worst, where
 
     def _next_event(self, t, t_end):
@@ -2222,11 +2560,21 @@ class System:
         """
         self._nonft = {}
         self._has_ft = {}
+        # Each output's rank, and the outputs that carry a profile. A block's
+        # ports do not change once a run has started, and asking a coupled
+        # model for its ports builds them - which is not something to do on
+        # every sample recorded or every sweep of an algebraic loop.
+        self._output_ranks = {}
+        self._profile_outputs = []
         for name, block in self.blocks.items():
             through = block.feedthrough_outputs()
-            names = block.output_names()
+            specs = block.output_specs()
+            names = [spec.name for spec in specs]
             self._nonft[name] = [p for p in names if p not in through]
             self._has_ft[name] = any(p in through for p in names)
+            self._output_ranks[name] = {spec.name: spec.rank for spec in specs}
+            self._profile_outputs.extend(
+                (name, spec.name) for spec in specs if spec.rank != "scalar")
 
     def _evaluate(self, t, state, order, loop, held):
         """
@@ -2285,10 +2633,13 @@ class System:
         tol = self.solver["loop_tol"]
         damping = self.solver["loop_damping"]
         names = sorted(loop)
+        ranks = {name: self._output_ranks.get(name, {}) for name in names}
         # Seed anything still unknown, so the first sweep has numbers to work on.
+        # A profile is seeded as nothing: there is no neutral shape to start from.
         for name in names:
             for port in self.blocks[name].output_names():
-                out.setdefault(f"{name}.{port}", 0.0)
+                seed = 0.0 if ranks[name].get(port, "scalar") == "scalar" else None
+                out.setdefault(f"{name}.{port}", seed)
 
         for iteration in range(self.solver["loop_iters"]):
             worst = 0.0
@@ -2301,10 +2652,16 @@ class System:
                 y = self._slice(state, name)
                 for port, value in block.outputs(t, y, u).items():
                     key = f"{name}.{port}"
-                    old = out.get(key, 0.0)
-                    new = old + damping * (value - old)
-                    scale = max(abs(old), abs(new), 1e-12)
-                    worst = max(worst, abs(new - old) / scale)
+                    kind = ranks[name].get(port, "scalar")
+                    if kind == "scalar":
+                        old = out.get(key, 0.0)
+                        new = old + damping * (value - old)
+                        scale = max(abs(old), abs(new), 1e-12)
+                        worst = max(worst, abs(new - old) / scale)
+                    else:
+                        old = out.get(key)
+                        new = RANKS[kind].relax(old, value, damping)
+                        worst = max(worst, RANKS[kind].change(old, new))
                     out[key] = new
             if worst < tol:
                 return iteration + 1
@@ -3017,8 +3374,13 @@ class System:
         post_groups = self._exchange_groups(post_blocks)
         self._check_repeatable(initial_groups + macro_groups + post_groups)
         self._claim_materials()
-        held = {f"{n}.{p.name}": p.default for n in macro_blocks + initial_blocks + post_blocks
-                for p in self.blocks[n].output_specs()}
+        held_specs = {f"{n}.{p.name}": p
+                      for n in macro_blocks + initial_blocks + post_blocks
+                      for p in self.blocks[n].output_specs()}
+        held = {key: RANKS[p.rank].default(p) for key, p in held_specs.items()}
+        # What shape each held answer is, for everything that has to blend,
+        # compare or save one without looking inside it.
+        self._held_ranks = {key: p.rank for key, p in held_specs.items()}
         if resume is not None:
             # After configure(), which empties every inventory, and after
             # `held` exists, because a held response is part of where the run
@@ -3288,6 +3650,12 @@ class System:
         for name in sorted(self.blocks):
             for port, field in getattr(self.blocks[name], "field_out", {}).items():
                 shapes[f"{name}.{port}"] = field
+        # And what each profile port is carrying, under its own signal name. The
+        # same object as any shadow above, so nothing is stored twice.
+        for name, port in getattr(self, "_profile_outputs", ()):
+            value = out.get(f"{name}.{port}")
+            if value is not None:
+                shapes[f"{name}.{port}"] = value
         if shapes:
             result.record_fields(t, shapes)
 
@@ -3323,7 +3691,8 @@ class System:
         for entry in data.get("connections", []):
             model.connect(entry["src"], entry["src_port"],
                           entry["dst"], entry["dst_port"],
-                          entry.get("scale", 1.0), entry.get("offset", 0.0))
+                          entry.get("scale", 1.0), entry.get("offset", 0.0),
+                          entry.get("reduce"))
         return model
 
     @classmethod

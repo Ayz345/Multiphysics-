@@ -76,7 +76,7 @@ import tempfile
 
 import g4blocks
 from g4system import (Block, Param, Port, SystemError, Unavailable,
-                      lu_decompose, lu_solve)
+                      lu_decompose, lu_solve, profile_port_name)
 
 MODULE_VERSION = 4
 
@@ -332,6 +332,33 @@ class Field:
             raise SystemError("a field whose cells have no extent cannot be "
                               "averaged")
         return math.fsum(v * w for v, w in zip(self.values, weights)) / total
+
+    def reduced(self, how):
+        """
+        One number from this field, by a rule somebody named on a wire.
+
+        `reduce` is the rule this field's kind implies. This is the rule a
+        consumer asked for, so it has to make sense for what the cells hold:
+        a sum of temperatures is not a temperature, and the mean or the peak of
+        amounts per cell depends on how finely the body happened to be cut.
+        Those are refused rather than computed.
+        """
+        if how == "sum":
+            if self.kind != "total":
+                raise SystemError(
+                    "the sum of a distribution of values at places is not a "
+                    "quantity of anything; reduce it by 'mean', 'max' or 'min'")
+            return math.fsum(self.values)
+        if how not in ("mean", "max", "min"):
+            raise SystemError(f"unknown reduction {how!r}")
+        if self.kind != "local":
+            raise SystemError(
+                f"the {how} of a distribution of amounts depends on how many "
+                f"cells the body was cut into, so it is not a property of the "
+                f"body; reduce it by 'sum'")
+        if how == "mean":
+            return self.reduce()
+        return max(self.values) if how == "max" else min(self.values)
 
     def remap(self, edges):
         """This field on someone else's cells.
@@ -1533,7 +1560,23 @@ class EngineBlock(Block):
         for quantity, region in self.wants:
             ports.append(Port(_port_name(quantity, region), quantity,
                               _unit_of(quantity), default=0.0))
+            if region:
+                # Whatever shape the engine sent with that number, on a port of
+                # its own. Nothing, when a call sent none - which a profile
+                # input can tell apart from a flat shape, and a number cannot.
+                ports.append(Port(profile_port_name(quantity, region), quantity,
+                                  _unit_of(quantity), rank="profile",
+                                  support="body"))
         return ports
+
+    def _answers(self):
+        """The numbers this engine holds, and the shape behind each one."""
+        answers = dict(self._held)
+        for quantity, region in self.wants:
+            if region:
+                answers[profile_port_name(quantity, region)] = \
+                    self.field_out.get(_port_name(quantity, region))
+        return answers
 
     def input_specs(self):
         """
@@ -1553,6 +1596,13 @@ class EngineBlock(Block):
             for region in self.regions:
                 ports.append(Port(_port_name(quantity, region), quantity,
                                   _unit_of(quantity), default=0.0))
+                # The same quantity whole, where a producer has it as a
+                # distribution. Optional: the number above is always wired and
+                # always sent, and an engine that nothing feeds a profile reads
+                # whatever shape stands behind that number, as it always did.
+                ports.append(Port(profile_port_name(quantity, region), quantity,
+                                  _unit_of(quantity), rank="profile",
+                                  support="body"))
         return ports
 
     def is_macro(self):
@@ -1571,7 +1621,11 @@ class EngineBlock(Block):
             # which one it is.
             raise Unavailable(why)
         self.adapter.prepare()
-        self._held = {port.name: 0.0 for port in self.output_specs()}
+        # Numbers only. A profile port's answer is whatever shape the last
+        # call sent, read from `field_out`, and a held 0.0 under its name would
+        # be a number wearing a profile's port.
+        self._held = {port.name: 0.0 for port in self.output_specs()
+                      if port.rank == "scalar"}
         self.field_out = {}
         # Emptied on every configure, which is once per run. A second run
         # inheriting the first one's inventory would be the worst kind of
@@ -1593,14 +1647,14 @@ class EngineBlock(Block):
 
     def initialize(self, t, u, ctx):
         self._invoke(t, t, u, ctx)
-        return dict(self._held)
+        return self._answers()
 
     def is_post(self):
         return self.usage == "post"
 
     def postprocess(self, t, u, ctx):
         self._invoke(t, t, u, ctx)
-        return dict(self._held)
+        return self._answers()
 
     def finish(self, ctx):
         if self.adapter is not None:
@@ -1779,12 +1833,12 @@ class EngineBlock(Block):
             self._step += 1
             self._counted_at = t0
         if self.usage == "on_trigger" and not self._fires(t0, u):
-            return dict(self._held)
+            return self._answers()
         self._invoke(t0, t1, u, ctx)
-        return dict(self._held)
+        return self._answers()
 
     def outputs(self, t, y, u):
-        return dict(self._held)
+        return self._answers()
 
     def _fires(self, t, u):
         """
@@ -1818,23 +1872,25 @@ class EngineBlock(Block):
                 out[(quantity, region)] = u.get(_port_name(quantity, region), 0.0)
         return out
 
-    def _incoming_fields(self):
+    def _incoming_fields(self, u=None):
         """The shapes behind this engine's inputs, keyed the way it reads them.
 
-        Resolved through the same wiring the scalars use, so a field arrives
-        from exactly the block the number arrived from and cannot come from
-        somewhere else. `field_in` is installed by the compiler, which is the
-        only thing that knows the graph; without it an engine simply gets no
-        fields, which is the state everything was in before this existed.
+        A profile port first: what arrives there is the distribution itself,
+        declared at both ends of its wire and checked on the way. Otherwise the
+        shape published behind the scalar input, found by following that
+        number's own wire back, so it cannot come from anywhere the number did
+        not. Neither is required. With neither, an engine gets no fields, which
+        is the state everything was in before fields existed.
         """
-        if self.field_in is None:
-            return {}
+        u = u or {}
         fields = {}
         for quantity in (self.adapter.needs() if self.adapter else []):
             if _scope_of(quantity) == "global":
                 continue        # a shape needs a body to have a shape through
             for region in self.regions:
-                field = self.field_in(_port_name(quantity, region))
+                field = u.get(profile_port_name(quantity, region))
+                if field is None and self.field_in is not None:
+                    field = self.field_in(_port_name(quantity, region))
                 if field is not None:
                     fields.setdefault(quantity, {})[region] = field
         return fields
@@ -1873,7 +1929,7 @@ class EngineBlock(Block):
 
         request = Request(self.wants, snapshots, geometry, inputs,
                           t0=t0, t1=t1, usage=self.usage,
-                          params=dict(self.params), fields=self._incoming_fields(),
+                          params=dict(self.params), fields=self._incoming_fields(u),
                           state=self.carried, materials=shared)
         response = self.adapter.evaluate(request, ctx)
         if not isinstance(response, Response):

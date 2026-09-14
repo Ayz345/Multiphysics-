@@ -47,7 +47,7 @@ import math
 
 import g4physics
 import g4regions
-from g4system import Block, Port, SystemError
+from g4system import Block, Port, SystemError, profile_port_name
 
 _FIELD = None
 
@@ -256,6 +256,17 @@ class Domain:
         that before it is used.
         """
         return None
+
+    def shaped_inputs(self, model):
+        """
+        The quantities this domain can read as a distribution, not only a number.
+
+        Asked so the coupled model offers a profile input only where something
+        inside it would use one. A heat method solved as cells can place a
+        power profile cell by cell; a lumped one cannot, and a port it would
+        never read is a port somebody wires in the belief that it matters.
+        """
+        return ()
 
     def publish(self, model, t, y, u, out):
         """Write anything worth reporting into the output ports."""
@@ -2290,6 +2301,18 @@ class BlockDomain(Domain):
 
     def _slice(self, y, base, width):
         return list(y[base:base + width]) if base is not None else []
+
+    def shaped_inputs(self, model):
+        """What the wrapped block reads through `field_in`, as catalog quantities.
+
+        A block that has `field_in` can take the shape behind any input this
+        wrapper maps, which is the same test `claim` uses to install the reader.
+        """
+        for block, _base, _width in self._blocks.values():
+            if block is not None and hasattr(block, "field_in"):
+                return tuple(q for q in self.INPUTS.values() if q != "$watch")
+            return ()
+        return ()
 
     def next_discontinuity(self, model, t, t_end):
         events = [block.next_discontinuity(t, t_end)
@@ -4326,6 +4349,7 @@ class CoupledModel(Block):
     def configure(self):
         spec = self.spec
         self._prepared = False
+        self._shaped = None
         self.last_state = None
         self._external_inputs = {}
         self._live_cache = self._motion_cache = None
@@ -4791,7 +4815,45 @@ class CoupledModel(Block):
                     continue
                 ports.append(Port(port_name(quantity, region), quantity,
                                   _unit(quantity), default=0.0))
+                # And the same quantity as a distribution, where a domain in
+                # this body can place one cell by cell. Optional: the number
+                # above is still the net of everything arriving.
+                if quantity in self._shaped_inputs().get(region, ()):
+                    ports.append(Port(profile_port_name(quantity, region),
+                                      quantity, _unit(quantity),
+                                      rank="profile", support="body"))
         return ports
+
+    def _shaped_inputs(self):
+        """{region: quantities some domain there reads as a shape}, once per
+        configure - the ports are asked for on every evaluation."""
+        if getattr(self, "_shaped", None) is None:
+            shaped = {}
+            for domain in self.domains:
+                wanted = tuple(domain.shaped_inputs(self))
+                if not wanted:
+                    continue
+                for region in domain.regions(self):
+                    shaped.setdefault(region.name, set()).update(wanted)
+            if not getattr(self, "_prepared", False):
+                return shaped
+            self._shaped = shaped
+        return self._shaped
+
+    def _solved_as_cells(self, group, region):
+        """
+        Whether a group's slots in a body are cells of that body.
+
+        Several slots are not the same thing as a profile. A vacancy and an
+        interstitial concentration, a neutron population and its precursor
+        groups, the gating variables of a cell membrane: each is several
+        numbers sharing one group, and laid out as cells along a depth they
+        would make a distribution that looks entirely plausible and describes
+        nothing. Only an owner that can say where its cells are, and how much
+        body each one is, has cells.
+        """
+        owner = self._owner.get((group, region))
+        return hasattr(owner, "cell_axis") and hasattr(owner, "cell_measures")
 
     def output_specs(self):
         """
@@ -4825,6 +4887,22 @@ class CoupledModel(Block):
                     if name not in seen:
                         seen.add(name)
                         ports.append(Port(name, quantity, _unit(quantity)))
+        # A body solved as cells publishes the cells too, whole, on a port of
+        # their own: the same measurement as the number beside it, at the rank
+        # that keeps its shape. Declared from the layout, which is exactly what
+        # `outputs` builds them from, so the port and its value cannot drift.
+        for (group, region), width in self._widths.items():
+            if (group == "moles" or width <= 1
+                    or (group, region) not in self._layout
+                    or not self._solved_as_cells(group, region)):
+                continue
+            owner = self._owner.get((group, region))
+            axis = getattr(owner, "cell_axis", lambda _r: "depth")(region)
+            name = profile_port_name(group, region)
+            if name not in seen:
+                seen.add(name)
+                ports.append(Port(name, group, _unit(group), rank="profile",
+                                  support="body", frame=axis))
         return ports
 
     def feedthrough_outputs(self):
@@ -5075,6 +5153,16 @@ class CoupledModel(Block):
         for the shape behind it, rather than the shape being lost because the
         two travelled by different means.
         """
+        # A profile wired to this model's own profile input comes first: it
+        # is the distribution itself, declared and checked on its wire. The
+        # routes below are how a shape arrived before there were ranks, and
+        # still how one arrives through a surrogate.
+        quantity, _, region = port.partition("@")
+        if region:
+            arrived = (getattr(self, "_external_inputs", None) or {}).get(
+                profile_port_name(quantity, region))
+            if arrived is not None:
+                return arrived
         if self.field_in is not None:
             found = self.field_in(port)
             if found is not None:
@@ -5313,8 +5401,14 @@ class CoupledModel(Block):
                 owner = self._owner.get((group, region))
                 measures = getattr(owner, "cell_measures", lambda _r: None)(region)
                 axis = getattr(owner, "cell_axis", lambda _r: "depth")(region)
-                self.field_out[port_name(group, region)] = _profile_field(
+                profile = _profile_field(
                     list(y[base:base + width]), measures, region, axis)
+                self.field_out[port_name(group, region)] = profile
+                # And on its own port, at the rank that keeps its shape -
+                # where the slots really are cells of the body. The same
+                # object, so the shape and the port cannot disagree.
+                if self._solved_as_cells(group, region):
+                    out[profile_port_name(group, region)] = profile
         # Domains publish afterwards, so one that has a better answer for its
         # own group than the first slot can say so.
         for domain in self.domains:

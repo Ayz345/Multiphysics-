@@ -44,6 +44,21 @@ imports them under the solver runtime's Python. The profile at 10,000 cells, in
 `ROADMAP.md` stage 1, says the next time sink is `CoupledModel.outputs`, not the
 solver.
 
+**Stage 2 is done (14 September 2026).** Ports have a rank. A `profile` port
+carries a `Field` whole, and a wire between a profile and a number has to name
+its reduction or it is refused. The coupled model publishes
+`quantity.profile@region` for bodies solved as cells; engines publish a profile
+beside each answer for a body and take one beside each need; the compiler wires
+a profile beside its number wherever both ends have one. All 27 studies gave
+identical numbers, and the real OpenMC loop now takes its cell temperatures on a
+declared wire. `tests/test_typed_ports.py` pins it.
+
+What the next stage has to respect: a new kind of value is a new `Rank` class in
+`g4system.py`, never a special case in the code that moves values - stage 3's
+mesh field is exactly that. And several slots are not cells:
+`CoupledModel._solved_as_cells` is the test, and the old side channel still fails
+it (filed as its own task).
+
 **State.** The tree is clean and `python tests/run_all.py` passes 42 of 42 in
 about 21 minutes. The work that had been sitting uncommitted - the stage 7/8
 repairs, the LLM model-draft path, `g4modeldraft.py` and its tests - is
@@ -80,7 +95,7 @@ short:
    `check_*.py` files in a second runner tier, and make the qualification table
    say when there was nothing spatial to resolve.
 2. ~~**Stage 1**~~ - done; see above, and the stage's own section in `ROADMAP.md`.
-3. **Stage 2** - `Port` gains a rank. This is the change everything else needs.
+3. ~~**Stage 2**~~ - done; see above, and the stage's own section in `ROADMAP.md`.
 4. **Stage 3** - mesh-backed fields and a mapping layer; evaluate preCICE first.
 5. **Stage 4** - the bridges stop reducing. This was the old roadmap's stage 1
    item 7, still open five stages later, and it is the cheapest large win here.
@@ -140,6 +155,18 @@ imports fail on `test_thermomechanics` or `g4blocks`.
   operation.
 
 **Things this session learned that the code does not say on its own.**
+
+- **A group with several slots is not a body with several cells.** Defect
+  kinetics keeps a vacancy and an interstitial concentration in one group, point
+  kinetics a neutron population and its precursors, an ionic membrane model its
+  gating variables. Anything that turns "width greater than one" into a profile
+  makes a shape that looks right and describes nothing. Ask the owner whether it
+  has `cell_axis` and `cell_measures`.
+- **Verify the path, not only the result.** Stage 2's first run of the OpenMC
+  loop matched to the last digit and proved nothing: the temperature reached
+  OpenMC from another engine, down the side channel the change had not yet
+  touched. A working new path and an unused one give the same numbers - check
+  which wire actually carried the value.
 
 - **A solver worker imports the core under someone else's Python.** OpenFOAM's
   runs under Ubuntu's `python3`, which has no NumPy, and imports `g4engine` and

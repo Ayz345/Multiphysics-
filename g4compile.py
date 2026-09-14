@@ -207,8 +207,12 @@ def _build(plan, runtime_config):
     _mark_deposited_heat(plan)
 
     # -- anything left unfed is worth saying out loud ----------------------
-    for port in coupled.input_names():
-        if model.connection_into("model", port) is None:
+    for wanted in coupled.input_specs():
+        port = wanted.name
+        # A profile input is optional - the number beside it is the answer -
+        # so an unfed one is not something to warn about. Not called `spec`:
+        # that name is the model's own here, and it is read again below.
+        if wanted.rank == "scalar" and model.connection_into("model", port) is None:
             quantity, region = g4engine.split_port(port)
             plan.notes.append(
                 f"{quantity} in {region} has nothing feeding it, so it is zero.")
@@ -636,6 +640,29 @@ def _wire(plan):
             model.connect(source[0], source[1], destination[0], destination[1])
         except SystemError as e:
             plan.problems.append(str(e))
+            continue
+        _profile_beside(model, source, destination)
+
+
+def _profile_beside(model, source, destination):
+    """
+    Wire the shape beside a number, where both ends of the number have one.
+
+    The number is wired because a coupling asked for it. Its shape goes too
+    when the producer publishes that quantity as a profile and the consumer
+    takes one: on a wire of its own, declared at both ends and checked, rather
+    than found by following the number's wire back and hoping a shape is parked
+    at the far end.
+    """
+    quantity, region = g4engine.split_port(destination[1])
+    if not region:
+        return
+    name = g4engine.profile_port_name(quantity, region)
+    producer, consumer = model.blocks[source[0]], model.blocks[destination[0]]
+    if (producer.output_spec(name) is not None
+            and consumer.input_spec(name) is not None
+            and model.connection_into(destination[0], name) is None):
+        model.connect(source[0], name, destination[0], name)
 
 
 def _wire_engine_inputs(plan):
@@ -655,8 +682,22 @@ def _wire_engine_inputs(plan):
     model, coupled = plan.model, plan.coupled
     outputs = {p.name for p in coupled.output_specs()}
     for block in plan.engines.values():
-        for port in (p.name for p in block.input_specs()):
+        for spec in block.input_specs():
+            port = spec.name
             if model.connection_into(block.name, port) is not None:
+                continue
+            if spec.rank != "scalar":
+                # A shape is optional. The number beside it is wired below and
+                # carries the answer either way, so a profile is connected only
+                # where a producer really has one - the model or another engine,
+                # in the same order the number is looked for - and never to a
+                # constant, which would be a flat shape that nobody computed.
+                if port in outputs:
+                    model.connect("model", port, block.name, port)
+                else:
+                    other = _engine_producing(plan, port, exclude=block.name)
+                    if other is not None:
+                        model.connect(other, port, block.name, port)
                 continue
             quantity, region = g4engine.split_port(port)
             if port in outputs:

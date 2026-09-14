@@ -227,7 +227,7 @@ What it does not do, and where the time goes now:
   reads. Finite checks on Python lists take 10 more, and SuperLU's 803
   factorisations 3 - one per step, because W is refactorised whenever h moves.
 
-### Stage 2 — Make the port polymorphic
+### Stage 2 — Make the port polymorphic *(done 14 September 2026)*
 
 The highest-leverage change in the codebase, and the one everything after it
 depends on.
@@ -241,6 +241,70 @@ existing study is unaffected.
 > **Done when** a block can declare a temperature *field* output and another
 > block consumes it with no reduction anywhere in between, and all 27 shipped
 > studies produce the same numbers they do today.
+
+**Done.** Both conditions hold.
+
+| | Measured |
+|---|---|
+| A block declares a temperature field output, and another consumes it unreduced | The cooled plate publishes `temperature.profile@Wall`. A block wired to it receives the wall's 20 cells - bit for bit the state, with their measures and their direction - and finds the same peak the stack reports about itself |
+| All 27 shipped studies: every final number, recorded field, sample count and step count | Identical to the code before stage 2, 27 of 27. The one new recorded field is the plate's temperature profile |
+| A real engine through a profile port | The OpenMC coupled loop now takes its per-cell temperatures on a declared `temperature.profile@Fuel` wire, and closes in the same 5 sweeps with the same residual and the same transport-cell temperatures |
+| Cost | 380.1 s against 373.6 s for all 27 studies, run side by side: +1.7 % |
+| Suites | `run_all.py` 44 of 44; 22 scenarios with 153 checks; 27 of 27 qualified study files; manufactured solutions at orders 1.997, 1.994 and 2.001; and every engine check - Cantera, CalculiX, meshed heat, stateful restart, cooled component, the OpenFOAM coupled loop, the coupled burn, qualification, and the OpenMC coupled transport - passes |
+
+What changed:
+
+- `Port` has a `rank` - `scalar` by default, or `profile` - and optional
+  `support` (`body`, `face`, `global`) and `frame`. A profile port carries a
+  `Field` whole. Each rank is a class that knows how to check, pass, relax,
+  compare, pack and record its values, so the code that moves values - inputs,
+  algebraic loops, iterated couplings, restart records, results - never looks
+  inside one.
+- `System.validate` refuses, as errors: a profile into a number without a
+  reduction named on the wire, a number into a profile, a reduction where there
+  is nothing to reduce, an offset on a profile, two quantities on a profile
+  wire, two supports or two frames. A wire names its reduction with `reduce=` -
+  `sum` for an amount, `mean`, `max` or `min` for a value at a place - and a
+  reduction that does not fit what the cells hold is refused when it is asked.
+- The coupled model publishes `quantity.profile@region` for every body it
+  solves as cells, and takes a heat profile where a domain can place one. Every
+  engine publishes a profile port beside each answer it gives for a body, and
+  offers an optional profile input beside each thing it needs there. The
+  compiler wires a profile beside its number wherever both ends have one: model
+  to engine, engine to engine, engine to model.
+
+Four corrections to the plan above, found by doing it:
+
+- *"`System.validate` already checks quantity, unit and scope"* was not true.
+  It checked quantity and unit, as warnings, and never scope. Those scalar
+  warnings are unchanged - existing studies convert with a wire's scale - and
+  the new shape checks are refusals from the start.
+- `mesh_field` is not a rank yet. A rank with no value to check is only a name;
+  stage 3 adds it as one more `Rank` class. `support` is `body`, `face` or
+  `global`, because a cell is what a profile *is*, not where it lives.
+- Several slots are not cells. The first version declared a profile port for
+  every state group wider than one, which turned a vacancy and an interstitial
+  concentration, a neutron population and its precursors, and a cell
+  membrane's gating variables into profiles along a depth - shapes that looked
+  entirely plausible and described nothing. Profile ports now exist only where
+  the owning domain can say where its cells are. The old side channel still
+  publishes those false shapes, as it did before stage 2; correcting it changes
+  recorded fields in ten studies, so it is filed as its own task.
+- The first check of the real OpenMC loop proved nothing. Its temperature was
+  arriving from another engine, on the side channel the change had not reached,
+  and identical numbers are what an unused path produces too. Engines
+  publishing profiles came after that, and the loop was run again through a
+  wire confirmed to carry it.
+
+What it does not do:
+
+- The side channel - `field_out`, `field_in`, a shape found behind a number -
+  is still there, as the fallback for hand-built systems and for shapes that
+  reach the model through a surrogate. Stage 4 retires it, once bridges return
+  fields on ports of their own.
+- A profile is still one line through one body. Stage 3 gives fields a geometry.
+- The indicator at the bottom of this file did not move: 41 states. Stage 2
+  changed what can travel on a wire, not what any shipped study asks for.
 
 ### Stage 3 — Give fields a geometry
 
