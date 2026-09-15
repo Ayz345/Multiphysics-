@@ -689,6 +689,16 @@ class OpenMCAdapter(NativeAdapter):
             wanted.append(source)
         return wanted
 
+    def mesh_outputs(self):
+        """What the connection tallies over a mesh, for any of its bodies."""
+        try:
+            regions = self.options().get("regions") or {}
+        except Exception:
+            return ()
+        return tuple(sorted({quantity for entry in regions.values()
+                             if isinstance(entry, dict)
+                             for quantity in (entry.get("meshes") or {})}))
+
 
 class CalculixAdapter(NativeAdapter):
     ID, LABEL = "calculix", "CalculiX reference mesh"
@@ -719,7 +729,7 @@ class MeshedHeatAdapter(NativeAdapter):
     """
 
     ID, LABEL = "meshfem", "CalculiX on a mesh built from the geometry"
-    PRODUCES = ("temperature",)
+    PRODUCES = ("temperature", "energy_balance")
     NEEDS = ("heat_source",)
     REQUIRED = ("mesh_size", "conductivity", "boundary")
     EXECUTABLE = "ccx"
@@ -739,6 +749,32 @@ class MeshedHeatAdapter(NativeAdapter):
                                f"insulated has no steady answer, so state one "
                                f"or take the body out of `where`.")
         return True, ""
+
+    def mesh_inputs(self):
+        """Heat, as watts at the nodes of the mesh this bridge solves on."""
+        return ("heat_source",)
+
+    def mesh_outputs(self):
+        """Temperature at those nodes: what was solved, before any reduction."""
+        return ("temperature",)
+
+    def mesh_for(self, region, geometry):
+        """
+        The body meshed here, in the app, once.
+
+        So that the values carried onto it and the solve that reads them are
+        on one mesh, rather than two meshings of one geometry that happen to
+        agree. The worker is sent this mesh and uses it as given.
+        """
+        import g4volmesh
+        options = self.options()
+        volumes = {v["name"]: v for v in (geometry or {}).get("volumes", [])}
+        if region not in volumes:
+            raise ValueError(f"the geometry has no body called {region} to mesh")
+        body = g4volmesh.Body.from_volume(volumes[region])
+        body.mesh(size=positive(options["mesh_size"]),
+                  min_quality=finite(options.get("min_quality", 0.05)))
+        return body.to_mesh()
 
 
 class OpenFOAMAdapter(NativeAdapter):
@@ -1374,6 +1410,76 @@ def profile_cells(tally, quantity, region, declared=()):
     return split[0]
 
 
+def openmc_mesh_field(sp, openmc, quantity, region, described, score, strength):
+    """
+    A heating tally over a mesh, as watts in each bin with the bin's volume.
+
+    Published as a cloud: each bin's centre, in the body's own frame and in
+    metres, and the volume of body the bin covers. The bins' curved shapes are
+    not shipped - a mapping needs where each amount is and how much body holds
+    it, and a `vertex` mesh says exactly that and nothing it does not know.
+
+    Only heating, which is an amount per bin and sums. A flux or a power
+    density over a mesh is a value per bin, and carrying those is stage 4's,
+    with the rest of the tallies' real filter geometry.
+
+    The connection names the tally and where the body's centre is in the
+    model's coordinates (`origin`, in cm). Without it a bin centre in the
+    model's frame would be read as a place in the body's, silently.
+    """
+    import g4meshfield
+    where = f"the mesh tally for {quantity} in {region}"
+    if quantity != "heat_source":
+        raise ValueError(
+            f"{where}: only heat_source is published on a mesh, as watts per "
+            f"bin; a {quantity} over a mesh is a value per bin and is not "
+            f"carried yet")
+    tally = sp.get_tally(id=int(described["tally"]))
+    filters = list(tally.filters)
+    if len(filters) != 1 or not isinstance(filters[0], openmc.MeshFilter):
+        raise ValueError(
+            f"{where} must be filtered by one mesh filter and nothing else, so "
+            f"each value is one place; it has "
+            f"{[type(f).__name__ for f in filters]}")
+    mesh = filters[0].mesh
+    if (not isinstance(mesh, (openmc.RegularMesh, openmc.CylindricalMesh))
+            or len(mesh.dimension) != 3):
+        raise ValueError(
+            f"{where} uses a {type(mesh).__name__} of dimension "
+            f"{tuple(mesh.dimension)}; a three-dimensional regular or "
+            f"cylindrical mesh is read here, because their bin volumes and "
+            f"centres are exact")
+    origin = described.get("origin")
+    if not isinstance(origin, (list, tuple)) or len(origin) != 3:
+        raise ValueError(
+            f"{where}: say where {region}'s centre is in the model, as origin "
+            f"[x, y, z] in cm")
+    means = tally.get_values(scores=[score], value="mean").flatten()
+    indices = [tuple(int(i) for i in index) for index in mesh.indices]
+    if len(indices) != len(means):
+        raise ValueError(
+            f"{where} has {len(means)} values for {len(indices)} bins; "
+            f"something other than position is splitting them")
+    volumes, centroids = mesh.volumes, mesh.centroids
+    points, measures = [], []
+    for i, j, k in indices:
+        centre = centroids[i - 1, j - 1, k - 1]
+        points.append([(float(centre[a]) - float(origin[a])) / 100.0
+                       for a in range(3)])
+        measures.append(float(volumes[i - 1, j - 1, k - 1]) * 1e-6)
+    watts = [finite(m) * strength * 1.602176634e-19 for m in means]
+    field = g4meshfield.MeshField(
+        g4meshfield.Mesh(region, "body", points, "vertex", measures=measures,
+                         support="body",
+                         name=f"OpenMC {type(mesh).__name__} {mesh.id}, "
+                              f"{tuple(int(n) for n in mesh.dimension)} bins"),
+        watts, "total", "cell", body=region)
+    trouble = field.problems(where)
+    if trouble:
+        raise ValueError("; ".join(trouble))
+    return field.to_dict()
+
+
 @solver(OpenMCAdapter)
 def solve_openmc(request, options, folder):
     if options.get("depletion"):
@@ -1382,6 +1488,7 @@ def solve_openmc(request, options, folder):
     point = openmc_run(request, options, folder)
     mapping = options["regions"]
     values, errors, extra, notes, fields = {}, {}, {}, [], {}
+    mesh_fields = {}
     with openmc.StatePoint(point) as sp:
         if sp.run_mode == "eigenvalue":
             values["k_eff"] = finite(sp.keff.nominal_value)
@@ -1420,6 +1527,13 @@ def solve_openmc(request, options, folder):
             factor = strength / (positive(body["volume_m3"]) * 1e6) if quantity == "neutron_flux" else strength * 1.602176634e-19
             if quantity == "power_density":
                 factor /= positive(body["volume_m3"])
+            meshed = (entry.get("meshes") or {}).get(quantity)
+            if meshed:
+                mesh_fields.setdefault(quantity, {})[region] = openmc_mesh_field(
+                    sp, openmc, quantity, region, meshed, score, strength)
+                notes.append(f"{quantity} in {region} came back on a mesh of "
+                             f"{len(mesh_fields[quantity][region]['values'])} "
+                             f"bins, as watts at each bin's centre")
             if not profile:
                 values.setdefault(quantity, {})[region] = finite(means[0]) * factor
                 errors.setdefault(quantity, {})[region] = finite(stds[0]) * factor
@@ -1466,29 +1580,62 @@ def solve_openmc(request, options, folder):
                      + notes}
     if fields:
         answer["fields"] = fields
+    if mesh_fields:
+        answer["mesh_fields"] = mesh_fields
     return answer
 
 
 @solver(MeshedHeatAdapter)
 def solve_meshfem(request, options, folder):
-    """Mesh the body the request describes, and solve conduction on it."""
+    """
+    Mesh the body the request describes, and solve conduction on it.
+
+    A body arrives one of two ways. Ordinarily it is meshed here, from the
+    geometry. When the app has already meshed it - because values were carried
+    onto that mesh on their way here - the request names the mesh and the solve
+    uses it as given: the heat was placed on those nodes, and meshing again,
+    however deterministic, would be a second geometry to keep in step.
+
+    Heat is the body's number spread evenly over its elements or, where a mesh
+    field arrived, the watts at each node as concentrated loads.
+
+    Either way the answer carries its own heat balance: what went in, against
+    what CalculiX says left through the held faces. CalculiX's reaction at a
+    held node counts only what conduction brought to it - a load placed on the
+    held node itself leaves through the boundary uncounted, which was measured
+    when this was written - so the load on held nodes is added back. Left out,
+    it read as half the power going nowhere.
+    """
     import g4volmesh
+    from g4meshfield import Mesh, MeshField
 
     wanted = [(w["quantity"], w["region"]) for w in request["wants"]]
+    for quantity, _region in wanted:
+        if quantity not in ("temperature", "energy_balance"):
+            raise ValueError(f"meshfem answers for temperature and its energy "
+                             f"balance, not {quantity}")
     volumes = {v["name"]: v for v in request["geometry"].get("volumes", [])}
-    values, fields, notes = {}, {}, []
+    values, fields, mesh_fields, notes = {}, {}, {}, []
     output = ""            # the last solver's own banner, for the record
-    for quantity, region in wanted:
-        if quantity != "temperature":
-            raise ValueError(f"meshfem answers for temperature, not {quantity}")
+    regions = []
+    for _quantity, region in wanted:
+        if region not in regions:
+            regions.append(region)
+    for region in regions:
         if region not in volumes:
             raise ValueError(
                 f"the geometry has no body called {region}; meshfem builds its "
                 f"mesh from the geometry, so a body it cannot find is not a "
                 f"body it can mesh")
-        body = g4volmesh.Body.from_volume(volumes[region])
-        body.mesh(size=positive(options["mesh_size"]),
-                  min_quality=finite(options.get("min_quality", 0.05)))
+        given = (request.get("meshes") or {}).get(region)
+        if given is not None:
+            mesh = Mesh.from_dict(given)
+            body = g4volmesh.Body.from_mesh(mesh, region)
+        else:
+            mesh = None
+            body = g4volmesh.Body.from_volume(volumes[region])
+            body.mesh(size=positive(options["mesh_size"]),
+                      min_quality=finite(options.get("min_quality", 0.05)))
 
         held = {}
         for face, setting in _boundary_for(options["boundary"], region).items():
@@ -1515,35 +1662,109 @@ def solve_meshfem(request, options, folder):
         if meshed <= 0:
             raise ValueError("the mesh encloses no volume")
 
+        loads = None
+        arrived = ((request.get("mesh_fields") or {}).get("heat_source")
+                   or {}).get(region)
+        if arrived is not None:
+            heat = MeshField.from_dict(arrived)
+            trouble = heat.problems(f"heat_source on {region}")
+            if trouble:
+                raise ValueError("; ".join(trouble))
+            if mesh is None or not heat.mesh.same(mesh):
+                raise ValueError(
+                    f"heat_source for {region} arrived on a mesh this solve "
+                    f"was not given. Values are carried onto an engine's own "
+                    f"mesh before they are sent, and ones that were not are "
+                    f"refused rather than placed on nodes they do not describe.")
+            if (heat.kind, heat.location, heat.components) != ("total", "point", 1):
+                raise ValueError(
+                    f"heat_source for {region} has to be watts at each node - "
+                    f"a total, at points, of one component - not a {heat.kind} "
+                    f"at {heat.location}s of {heat.components}")
+            carried = math.fsum(heat.values)
+            if power and abs(carried - power) > 1e-6 * max(abs(carried), abs(power)):
+                raise ValueError(
+                    f"heat_source for {region}: the mesh field carries "
+                    f"{carried:.9g} W and the number beside it says "
+                    f"{power:.9g} W. They are one answer at two ranks, so one "
+                    f"of them is wrong.")
+            loads = {index + 1: watts for index, watts in enumerate(heat.values)}
+
         deck = body.heat_deck(
             conductivity=positive(options["conductivity"]),
-            boundary=held, source=power / meshed,
-            initial=region_value(request, "temperature", region))
+            boundary=held, source=0.0 if loads is not None else power / meshed,
+            initial=region_value(request, "temperature", region),
+            loads=loads, reactions=True)
         (folder / "job.inp").write_text(deck, encoding="utf-8")
         output = run_command([options.get("executable", "ccx"), "-i", "job"],
                              folder, options.get("solver_timeout", 540))
         if "*ERROR" in output.upper():
             raise ValueError("CalculiX reported *ERROR; see solver.log")
-        field = g4volmesh.read_field(
-            (folder / "job.dat").read_text(), body.nodes)
+        dat = (folder / "job.dat").read_text()
+        field = g4volmesh.read_field(dat, body.nodes)
 
-        profile = g4volmesh.to_field(
-            body, field, axis=str(options.get("axis", "r")),
-            cells=int(options.get("cells", 8)))
-        values.setdefault(quantity, {})[region] = profile.reduce()
-        fields.setdefault(quantity, {})[region] = profile.to_dict()
+        # The balance, off CalculiX's own reactions.
+        held_nodes = set()
+        for face in held:
+            held_nodes.update(body.face_nodes[face])
+        reactions = g4volmesh.read_reactions(dat)
+        missing = held_nodes - set(reactions)
+        if missing:
+            raise ValueError(
+                f"CalculiX reported no reaction for {len(missing)} of the "
+                f"{len(held_nodes)} held nodes of {region}; a balance over part "
+                f"of a boundary is not a balance")
+        if loads is not None:
+            put_in = math.fsum(loads.values())
+            on_held = math.fsum(w for node, w in loads.items() if node in held_nodes)
+        else:
+            # A uniform source on a linear tetrahedron puts a quarter of the
+            # element's heat on each corner, which is the load a held corner
+            # takes straight out.
+            density = power / meshed
+            put_in = density * meshed
+            shares = []
+            for _i, connectivity in body.elements:
+                corners = connectivity[:4]
+                part = density * g4volmesh._tetra_volume(
+                    [body.nodes[n] for n in corners]) / 4.0
+                shares.extend(part for n in corners if n in held_nodes)
+            on_held = math.fsum(shares)
+        taken_out = -math.fsum(reactions[n] for n in held_nodes) + on_held
+        scale = max(abs(put_in), abs(taken_out))
+        balance = (put_in - taken_out) / scale if scale > 0 else 0.0
+        if ("energy_balance", region) in wanted:
+            values.setdefault("energy_balance", {})[region] = balance
+        notes.append(
+            f"{region}: {put_in:.9g} W put in, {taken_out:.9g} W out through "
+            f"the held faces by CalculiX's own reactions; balance {balance:.3g}")
+
+        if ("temperature", region) in wanted:
+            profile = g4volmesh.to_field(
+                body, field, axis=str(options.get("axis", "r")),
+                cells=int(options.get("cells", 8)))
+            values.setdefault("temperature", {})[region] = profile.reduce()
+            fields.setdefault("temperature", {})[region] = profile.to_dict()
+            if mesh is not None:
+                # The field that was solved, on the mesh it was solved on.
+                mesh_fields.setdefault("temperature", {})[region] = MeshField(
+                    mesh, [field[index + 1] for index in range(len(mesh.points))],
+                    "local", "point", body=region).to_dict()
         # The profile is a summary for the coupling to carry. The nodal field
         # is what was actually solved, and it is kept beside the deck rather
         # than thrown away with the folder - a peak between two cells of the
         # profile is a peak the profile cannot report.
         mesh_file = g4volmesh.write_vtk(
-            body, field, folder / f"{region}_temperature.vtk", name=quantity)
+            body, field, folder / f"{region}_temperature.vtk", name="temperature")
         peak = g4volmesh.extremes(body, field)
+        worst = ("" if body.quality is None
+                 else f", worst element {body.quality:.3f}")
         notes.append(
             f"{region}: {len(body.nodes)} nodes, {len(body.elements)} "
-            f"elements, worst element {body.quality:.3f}, mesh volume "
-            f"{meshed:.6g} m3 against the geometry's {body.volume_m3:.6g}; "
-            f"faces " + ", ".join(sorted(body.faces())))
+            f"elements{worst}, mesh volume {meshed:.6g} m3 against the "
+            f"geometry's {body.volume_m3:.6g}; faces "
+            + ", ".join(sorted(body.faces()))
+            + ("; the mesh the app carried heat onto" if mesh is not None else ""))
         notes.append(
             f"{region}: nodal temperature {peak['min']:.2f} K to "
             f"{peak['max']:.2f} K, the peak at "
@@ -1560,6 +1781,8 @@ def solve_meshfem(request, options, folder):
                       "temperature in K, volume averaged"] + notes}
     if fields:
         answer["fields"] = fields
+    if mesh_fields:
+        answer["mesh_fields"] = mesh_fields
     return answer
 
 

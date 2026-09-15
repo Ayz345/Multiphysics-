@@ -1,0 +1,18 @@
+{
+  "mesh_size": 0.0015,
+  "conductivity": 3.0,
+  "where": [
+    "Fuel"
+  ],
+  "boundary": {
+    "Fuel": {
+      "side": 900.0
+    }
+  },
+  "axis": "z",
+  "cells": 8,
+  "min_quality": 0.05,
+  "executable": "../../tools/solvers/calculix/ccx_static.exe",
+  "python": "../../.venv-engines/Scripts/python.exe",
+  "timeout": 900
+}

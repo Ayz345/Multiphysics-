@@ -144,6 +144,56 @@ class Body:
         return cls(volume.get("name", "body"), shape, volume.get("params") or {},
                    g4regions._scale(volume))
 
+    @classmethod
+    def from_mesh(cls, mesh, name=None):
+        """
+        A body to write a deck for, from a mesh that already exists.
+
+        Point i of the mesh is node i + 1 and cell j is element j + 1, so a
+        value the mesh holds at its i-th point is the value at node i + 1 -
+        which is how a nodal load carried onto this mesh finds its node. The
+        mesh is used as given: nothing is re-meshed and nothing is renamed.
+        """
+        from g4meshfield import Mesh, MeshFieldError
+        if not isinstance(mesh, Mesh):
+            mesh = Mesh.from_dict(mesh)
+        label = name or mesh.geometry
+        try:
+            mesh.usable(f"the mesh of {label}")
+        except MeshFieldError as error:
+            raise MeshError(str(error)) from None
+        if mesh.cell_type != "tetra" or mesh.support != "body":
+            raise MeshError(
+                f"{label}: a heat deck is written for linear tetrahedra that "
+                f"fill a body, not {mesh.cell_type} cells on a {mesh.support}")
+        body = cls(label, "mesh", {}, 1.0)
+        body.nodes = {index + 1: tuple(point)
+                      for index, point in enumerate(mesh.points)}
+        body.elements = [(index + 1, [i + 1 for i in cell])
+                         for index, cell in enumerate(mesh.cells)]
+        body.face_nodes = {face: sorted(i + 1 for i in ids)
+                           for face, ids in mesh.faces.items()}
+        body.face_area = dict(mesh.face_areas)
+        body.volume_m3 = mesh.total_measure()
+        return body
+
+    def to_mesh(self):
+        """This body's mesh as the bus carries meshes: points in node order."""
+        from g4meshfield import Mesh
+        if not self.elements:
+            raise MeshError(f"{self.name} has not been meshed")
+        order = sorted(self.nodes)
+        index = {tag: i for i, tag in enumerate(order)}
+        return Mesh(
+            self.name, "body", [self.nodes[tag] for tag in order], "tetra",
+            [[index[n] for n in connectivity[:4]]
+             for _i, connectivity in self.elements],
+            support="body",
+            faces={face: [index[n] for n in ids]
+                   for face, ids in self.face_nodes.items()},
+            face_areas=dict(self.face_area),
+            name=f"gmsh {gmsh_version()}, {len(self.elements)} linear tetrahedra")
+
     def _dimensions(self):
         """This body's defining lengths, in metres."""
         p, s = self.params, self.scale
@@ -351,7 +401,7 @@ class Body:
 
     # -- writing -------------------------------------------------------------
     def heat_deck(self, conductivity, boundary, source=0.0, initial=293.15,
-                  film=None):
+                  film=None, loads=None, reactions=False):
         """
         A self-contained CalculiX deck for steady conduction in this body.
 
@@ -396,7 +446,26 @@ class Body:
                 out.append(f"F_{_set(face)}, 11, 11, {float(value):.10g}")
         if source:
             out += ["*DFLUX", f"EALL, BF, {float(source):.10g}"]
-        out += ["*NODE PRINT, NSET=NALL", "NT", "*END STEP", ""]
+        if loads:
+            # Watts at nodes, the way a mapped heat source arrives: a
+            # concentrated flux on degree of freedom 11. CalculiX reads a
+            # number from at most twenty characters and stops the run on
+            # anything longer - `6.9945002552076547e-05` was refused - so each
+            # load is written to fourteen figures, which fits with its sign and
+            # keeps the sum the deck carries to about 1e-13 of what arrived.
+            # Below 1e-99 W a load is nothing, and its three-digit exponent
+            # would not fit.
+            lines = [f"{node}, 11, {float(watts):.13e}"
+                     for node, watts in sorted(loads.items())
+                     if abs(watts) >= 1e-99]
+            if lines:
+                out += ["*CFLUX"] + lines
+        out += ["*NODE PRINT, NSET=NALL", "NT"]
+        if reactions:
+            # What conduction took out through each held face, for a balance.
+            for face in sorted(boundary):
+                out += [f"*NODE PRINT, NSET=F_{_set(face)}", "RFL"]
+        out += ["*END STEP", ""]
         return "\n".join(out)
 
 
@@ -501,6 +570,30 @@ def read_field(dat_text, nodes):
             f"compared, so it is refused rather than averaged over what "
             f"happens to be there.")
     return field
+
+
+def read_reactions(dat_text):
+    """
+    Heat each held node gave up to its boundary, as {node id: W}.
+
+    From `*NODE PRINT ... RFL`, which CalculiX headlines "heat generation".
+    What it reports is what conduction brought to the node: a load placed on a
+    held node itself leaves through the boundary without appearing here. A
+    node on two held faces is printed twice with the same value and kept once.
+    """
+    reactions, reading = {}, False
+    for line in dat_text.splitlines():
+        if re.search(r"heat generation.*for set", line, re.I):
+            reading = True
+            continue
+        parts = line.split()
+        if not parts:
+            continue
+        if reading and re.fullmatch(r"\d+", parts[0]) and len(parts) >= 2:
+            reactions[int(parts[0])] = float(parts[1].replace("D", "E"))
+        elif reading:
+            reading = False
+    return reactions
 
 
 def write_vtk(body, field, path, name="temperature"):

@@ -76,9 +76,10 @@ import tempfile
 
 import g4blocks
 from g4system import (Block, Param, Port, SystemError, Unavailable,
-                      lu_decompose, lu_solve, profile_port_name)
+                      lu_decompose, lu_solve, mesh_port_name,
+                      profile_port_name)
 
-MODULE_VERSION = 4
+MODULE_VERSION = 5
 
 PROTOCOL = "g4exchange/1"
 
@@ -94,7 +95,7 @@ class Request:
 
     def __init__(self, wants, regions, geometry=None, inputs=None,
                  t0=0.0, t1=0.0, usage="per_step", params=None, fields=None,
-                 state=None, materials=None):
+                 state=None, materials=None, mesh_fields=None, meshes=None):
         self.wants = list(wants)        # [(quantity, region or None)]
         self.regions = list(regions)    # [RegionSnapshot]
         self.geometry = geometry or {}  # the volume list, moved to t0
@@ -104,6 +105,12 @@ class Request:
         # is the same answer reduced, so an engine that does not read fields
         # is not missing information, only resolution.
         self.fields = fields or {}
+        # {quantity: {region: MeshField}} - values on a mesh, already carried
+        # onto the mesh this engine solves on - and {region: Mesh}, that mesh.
+        # Empty unless something sent this engine a mesh field, so every other
+        # request is the request it always was.
+        self.mesh_fields = mesh_fields or {}
+        self.meshes = meshes or {}
         # What this engine left behind at the end of its last call, when it is
         # one of the few that is allowed to leave anything. Empty otherwise,
         # and empty on the first call of every run.
@@ -143,6 +150,13 @@ class Request:
             # Only when something has published one, so an ordinary request is
             # byte for byte the request it always was.
             **({"materials": self.materials} if self.materials else {}),
+            **({"mesh_fields": {quantity: {region: field.to_dict()
+                                           for region, field in per_region.items()}
+                                for quantity, per_region in self.mesh_fields.items()}}
+               if self.mesh_fields else {}),
+            **({"meshes": {region: mesh.to_dict()
+                           for region, mesh in self.meshes.items()}}
+               if self.meshes else {}),
         }
 
 
@@ -517,6 +531,10 @@ class Response:
         # the answer: a field says how that answer is distributed, never
         # something different from it.
         self.fields = dict(fields or {})
+        # (quantity, region) -> g4meshfield.MeshField. The same answer again,
+        # at real places on the mesh the engine solved on - never a different
+        # answer from the scalar.
+        self.mesh_fields = {}
         # What to hand this engine at the start of its next call. `None` means
         # it left nothing, which is different from leaving an empty state: a
         # solver that carries an inventory and reports `{}` has lost it.
@@ -593,6 +611,42 @@ class Response:
                         f"{label}: the field {'sums' if field.kind == 'total' else 'averages'} "
                         f"to {reduced:g} but the value says {stated:g}. One of "
                         f"them is in the wrong units.")
+
+        for key, field in self.mesh_fields.items():
+            if not isinstance(key, tuple) or len(key) != 2:
+                problems.append(f"invalid mesh field key {key!r}")
+                continue
+            label = _port_name(*key)
+            from g4meshfield import MeshField
+            if not isinstance(field, MeshField):
+                problems.append(f"mesh field {label} is not a mesh field")
+                continue
+            problems.extend(_kind_matches_quantity(key[0], field, label))
+            trouble = field.problems(label)
+            if trouble:
+                problems.extend(trouble)
+                continue
+            if (field.body is not None and key[1] is not None
+                    and field.body != key[1]):
+                problems.append(f"{label}: the mesh field says it is in "
+                                f"{field.body!r}")
+                continue
+            # An amount is unambiguous: its places sum to the body's number on
+            # any mesh, so a disagreement is a unit or normalisation mistake.
+            # A value is not held to one number here, because the body's mean
+            # on two discretisations differs by how each weighs its places.
+            if (field.kind == "total" and field.components == 1
+                    and key in self.values):
+                try:
+                    stated = float(self.values[key])
+                except (TypeError, ValueError):
+                    continue
+                summed = field.reduce()
+                if abs(stated - summed) > 1e-6 * max(abs(stated), abs(summed), 1e-30):
+                    problems.append(
+                        f"{label}: the mesh field sums to {summed:g} but the "
+                        f"value says {stated:g}. They are one answer at two "
+                        f"ranks, so one of them is wrong.")
         return problems
 
     @classmethod
@@ -617,6 +671,14 @@ class Response:
                 for region, entry in per_region.items():
                     key = None if region in ("", "*", "global") else region
                     fields[(quantity, key)] = Field.from_dict(entry)
+            mesh_fields = {}
+            for quantity, per_region in (data.get("mesh_fields") or {}).items():
+                if not isinstance(per_region, dict):
+                    raise ValueError(f"mesh_fields.{quantity} must be keyed by body")
+                for region, entry in per_region.items():
+                    key = None if region in ("", "*", "global") else region
+                    from g4meshfield import MeshField
+                    mesh_fields[(quantity, key)] = MeshField.from_dict(entry)
             provenance = data.get("provenance") or {}
             if not isinstance(provenance, dict):
                 raise ValueError("provenance must be an object of strings")
@@ -624,6 +686,7 @@ class Response:
             response = cls(values, data.get("log"), data.get("errors"),
                            data.get("coefficients"), fields, data.get("state"),
                            provenance)
+            response.mesh_fields = mesh_fields
         except (TypeError, ValueError, AttributeError) as e:
             return cls(errors=[f"malformed engine response: {e}"])
         response.errors = response.validate()
@@ -633,6 +696,9 @@ class Response:
             # field is where it comes from.
             for key, field in response.fields.items():
                 response.values.setdefault(key, field.reduce())
+            for key, field in response.mesh_fields.items():
+                if field.components == 1:
+                    response.values.setdefault(key, field.reduce())
         return response
 
     def __repr__(self):
@@ -736,6 +802,18 @@ class Adapter:
 
     def needs(self):
         return list(self.NEEDS)
+
+    def mesh_outputs(self):
+        """Quantities this adapter can answer with values on a mesh. None here."""
+        return ()
+
+    def mesh_inputs(self):
+        """Quantities it can take as values on a mesh it solves on. None here."""
+        return ()
+
+    def mesh_for(self, region, geometry):
+        """The `g4meshfield.Mesh` it solves a body on, or None if it has none."""
+        return None
 
     def supplies(self, quantity):
         """
@@ -1538,6 +1616,9 @@ class EngineBlock(Block):
         self._held = {}
         self.field_out = {}         # output port -> Field, when one was sent
         self.field_in = None        # installed by the compiler; port -> Field
+        self.mesh_out = {}          # output port -> MeshField, when one was sent
+        self._meshes = {}           # region -> the Mesh this engine solves on
+        self._mesh_declared = None  # (taken on a mesh, answered on a mesh)
         self.carried = {}           # what the adapter left at its last call
         self._state_time = None     # the time that carried state describes
         self._step = 0
@@ -1567,15 +1648,26 @@ class EngineBlock(Block):
                 ports.append(Port(profile_port_name(quantity, region), quantity,
                                   _unit_of(quantity), rank="profile",
                                   support="body"))
+                # And the values at places on a mesh, where the adapter can
+                # answer that way. Declared only then: a port that no call can
+                # ever fill would be a promise of resolution nobody has.
+                if quantity in self._mesh_quantities()[1]:
+                    ports.append(Port(mesh_port_name(quantity, region), quantity,
+                                      _unit_of(quantity), rank="mesh_field",
+                                      support="body", frame="body"))
         return ports
 
     def _answers(self):
         """The numbers this engine holds, and the shape behind each one."""
         answers = dict(self._held)
+        answered_on_a_mesh = self._mesh_quantities()[1]
         for quantity, region in self.wants:
             if region:
                 answers[profile_port_name(quantity, region)] = \
                     self.field_out.get(_port_name(quantity, region))
+                if quantity in answered_on_a_mesh:
+                    answers[mesh_port_name(quantity, region)] = \
+                        self.mesh_out.get(_port_name(quantity, region))
         return answers
 
     def input_specs(self):
@@ -1603,6 +1695,13 @@ class EngineBlock(Block):
                 ports.append(Port(profile_port_name(quantity, region), quantity,
                                   _unit_of(quantity), rank="profile",
                                   support="body"))
+                # Values on a mesh, where the adapter solves on one of its own
+                # and can place them. Optional like the profile: the number is
+                # still wired and still sent.
+                if quantity in self._mesh_quantities()[0]:
+                    ports.append(Port(mesh_port_name(quantity, region), quantity,
+                                      _unit_of(quantity), rank="mesh_field",
+                                      support="body", frame="body"))
         return ports
 
     def is_macro(self):
@@ -1627,6 +1726,8 @@ class EngineBlock(Block):
         self._held = {port.name: 0.0 for port in self.output_specs()
                       if port.rank == "scalar"}
         self.field_out = {}
+        self.mesh_out = {}
+        self._meshes = {}
         # Emptied on every configure, which is once per run. A second run
         # inheriting the first one's inventory would be the worst kind of
         # wrong: reproducible only until somebody ran the study twice.
@@ -1745,6 +1846,7 @@ class EngineBlock(Block):
             # between-sweeps rewind - see `rewind` below.
             "held": dict(self._held),
             "fields": dict(self.field_out),
+            "mesh_fields": dict(self.mesh_out),
             "provenance": copy.deepcopy(self.provenance),
             "coefficients": (copy.deepcopy(self.coefficient_sink.coefficients)
                              if self.coefficient_sink is not None else None),
@@ -1775,6 +1877,7 @@ class EngineBlock(Block):
         self.rewind(snapshot)
         self._held = dict(snapshot["held"])
         self.field_out = dict(snapshot["fields"])
+        self.mesh_out = dict(snapshot.get("mesh_fields") or {})
         # Older restart records have no provenance; retain that as unknown.
         self.provenance = copy.deepcopy(snapshot.get("provenance", {}))
         coefficients = snapshot.get("coefficients")
@@ -1895,6 +1998,64 @@ class EngineBlock(Block):
                     fields.setdefault(quantity, {})[region] = field
         return fields
 
+    # -- meshes --------------------------------------------------------------
+    def _mesh_quantities(self):
+        """(taken on a mesh, answered on a mesh), asked of the adapter once."""
+        if self._mesh_declared is None:
+            adapter = self.adapter
+            self._mesh_declared = (
+                tuple(adapter.mesh_inputs()) if adapter is not None else (),
+                tuple(adapter.mesh_outputs()) if adapter is not None else ())
+        return self._mesh_declared
+
+    def input_mesh(self, name):
+        """
+        The mesh this engine solves a body on, for a mesh-field input.
+
+        Built when a value first arrives on such a port and not before: meshing
+        costs, and an engine nothing sends a mesh field to has no reason to
+        hold one. The same mesh then goes to the solver with the values carried
+        onto it, so the two cannot be different discretisations of the body.
+        The geometry is read as it stands at the start of the run; a body that
+        moves is not re-meshed here.
+        """
+        quantity, region = split_port(name)
+        if not quantity.endswith(".mesh") or region not in self.regions:
+            return None
+        if quantity[:-len(".mesh")] not in self._mesh_quantities()[0]:
+            return None
+        return self._mesh_of(region)
+
+    def _mesh_of(self, region):
+        mesh = self._meshes.get(region)
+        if mesh is None:
+            geometry = self.geometry_at(0.0) if self.geometry_at else {}
+            try:
+                mesh = self.adapter.mesh_for(region, geometry)
+            except Exception as error:
+                raise SystemError(f"{self.name} could not mesh {region} to "
+                                  f"carry values onto: {error}") from error
+            if mesh is None:
+                raise SystemError(
+                    f"{self.name} takes values on a mesh of its own for "
+                    f"{region} and could not say which mesh that is, so there "
+                    f"is nothing to carry them onto.")
+            self._meshes[region] = mesh
+        return mesh
+
+    def _incoming_mesh_fields(self, u):
+        """The mesh fields that arrived, already on this engine's own meshes."""
+        taken = self._mesh_quantities()[0]
+        fields = {}
+        for quantity in (self.adapter.needs() if self.adapter else []):
+            if quantity not in taken or _scope_of(quantity) == "global":
+                continue
+            for region in self.regions:
+                value = u.get(mesh_port_name(quantity, region))
+                if value is not None:
+                    fields.setdefault(quantity, {})[region] = value
+        return fields
+
     def field_for(self, quantity, region):
         """The shape behind one of this engine's outputs, if it published one."""
         return self.field_out.get(_port_name(quantity, region))
@@ -1930,7 +2091,9 @@ class EngineBlock(Block):
         request = Request(self.wants, snapshots, geometry, inputs,
                           t0=t0, t1=t1, usage=self.usage,
                           params=dict(self.params), fields=self._incoming_fields(u),
-                          state=self.carried, materials=shared)
+                          state=self.carried, materials=shared,
+                          mesh_fields=self._incoming_mesh_fields(u),
+                          meshes=dict(self._meshes))
         response = self.adapter.evaluate(request, ctx)
         if not isinstance(response, Response):
             raise SystemError(f"{self.name}: adapter must return a Response")
@@ -1958,6 +2121,21 @@ class EngineBlock(Block):
         self.field_out = {_port_name(quantity, region): field
                           for (quantity, region), field in response.fields.items()
                           if _port_name(quantity, region) in self._held}
+        # The same for values on a mesh, held to the mesh this engine was given
+        # where it was given one: an answer on a mesh nobody else holds cannot
+        # be carried anywhere that is checked.
+        self.mesh_out = {}
+        answered = self._mesh_quantities()[1]
+        for (quantity, region), field in response.mesh_fields.items():
+            port = _port_name(quantity, region)
+            if port not in self._held or quantity not in answered:
+                continue
+            sent = self._meshes.get(region)
+            if sent is not None and not field.mesh.same(sent):
+                raise SystemError(
+                    f"{self.name} was given a mesh of {region} to solve on and "
+                    f"answered {quantity} on a different one.")
+            self.mesh_out[port] = field
         if self.surrogate is not None:
             self.surrogate.update(self._last_inputs,
                                   {k: float(v) for k, v in response.values.items()})

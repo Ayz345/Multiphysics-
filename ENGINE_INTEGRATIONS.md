@@ -697,10 +697,10 @@ deck = body.heat_deck(conductivity=3.0, boundary={"side": 600.0},
 
 Why CalculiX rather than a new solver: it is already installed, already
 bridged, already verified against an analytic case, and it does conduction.
-The roadmap lists DOLFINx and preCICE as alternatives; both are considerably
-larger dependencies — PETSc and MPI in one case, a C++ coupling layer in the
-other — and neither buys anything this route does not until the problems get
-harder than one body at a time.
+DOLFINx is the larger alternative and is roadmap stage 5's question. preCICE,
+which this paragraph once dismissed for the same reason, turned out to be
+exactly what stage 3 needed once two solvers had to share a body - see
+[Values on a mesh, between two meshes](#values-on-a-mesh-between-two-meshes).
 
 From a study, the `meshfem` engine does all of that itself:
 
@@ -719,6 +719,123 @@ Faces are named from where they are, so a boundary condition survives a change
 of resolution. `tests/check_meshed_heat.py` is the verification; see
 [Scientific validation](SCIENTIFIC_VALIDATION.md) for the numbers and for the
 three limits that come with it.
+
+## Values on a mesh, between two meshes
+
+Roadmap stage 3. A port's third rank, `mesh_field`, carries a
+`g4meshfield.MeshField`: values at the points or cells of one mesh of a body,
+with the mesh itself - which geometry it discretises, in which frame, how much
+body each cell holds. Two solvers mesh one body differently, so a value
+arriving on a mesh the reader does not hold is carried onto the reader's own
+mesh **only by a mapping the wire names**, and refused otherwise.
+
+Two bridges take part so far:
+
+| Bridge | On a mesh |
+|---|---|
+| `openmc` | publishes `heat_source` where the connection names a mesh tally for a body: `"meshes": {"heat_source": {"tally": 3, "origin": [0, 0, 0]}}`. Watts in each bin, at the bin's centre, with the bin's volume - a cloud, because a mapping needs where each amount is and how much body holds it, not the curved shape of the bin. A three-dimensional regular or cylindrical mesh; heating only, since a flux or a density on a mesh is stage 4's. `origin` is where the body's centre is in the model, in cm, and is required |
+| `meshfem` | takes `heat_source` on a mesh and answers `temperature` on it. When heat arrives on a mesh, the app meshes the body once, carries the watts onto that mesh and sends both; the worker solves on that mesh as given, places the watts as `*CFLUX` loads on its nodes, and answers with the nodal temperature on the same mesh. It also answers `energy_balance`: the heat put in against what CalculiX's own reactions say left through the held faces |
+
+The mapping is named on the consumer, by quantity, and the compiler refuses a
+study with a mesh at both ends and no mapping:
+
+```json
+{"engine": "meshfem", "usage": "per_step",
+ "produces": ["temperature", "energy_balance"],
+ "params": {"config": "examples/engines/pin_meshfem.json",
+            "map": {"heat_source": "scaled-consistent:rbf"}}}
+```
+
+A map is `constraint:method`. The constraint is a promise, held to the field's
+kind; the method is how the values are placed:
+
+| Constraint | For | Promises |
+|---|---|---|
+| `conservative` | an amount (`total`) | the sum, exactly - and lumpy detail wherever the two meshes are about equally fine |
+| `consistent` | a value at a place (`local`) | nothing about an integral; the values are interpolated |
+| `scaled-consistent` | a density, or an amount carried as one, of one sign | interpolated, then scaled so the integral over the target's measures is the source's: smooth, and exact in total. Refused for a component whose positive and negative parts cancel to under a tenth of its absolute integral, or whose interpolated integral comes out zero or of the other sign - a scale would then be noise, infinite, or inside out. Carry a signed field `conservative` or `consistent` |
+
+Methods: `nearest-neighbor`, `linear-cell-interpolation` (needs cells around
+the source values - not a cloud), and `rbf`, a partition of unity with
+thin-plate splines. Every carry records what it left open as
+`<block>.<port>.transfer_balance`, which the catalogue marks a residual, so it
+lands in `Result.balances` beside everything else. For `conservative` it
+measures the mapper; for `scaled-consistent` the scaling makes it exact by
+construction, and `transfer["scale"]` - how far the interpolation's integral
+was off before correcting it - is the number that measures the method.
+
+### preCICE, and why it does the mapping
+
+The roadmap said to evaluate preCICE before writing a mapper. It was measured
+on this app's own meshes of the 4.1 mm by 12.6 mm fuel pellet: a cloud of
+cylindrical-grid bin centres carrying an uneven power shape, onto gmsh
+tetrahedra, against the shape it was drawn from.
+
+| | 1,536 points onto 1,524 vertices | 12,288 points onto 13,616 vertices |
+|---|---|---|
+| `conservative`, sum | exact, 0 to 1.7e-15 | exact, 0 to 1.1e-16 |
+| `conservative`, density at interior nodes, RMS error | 26 % (RBF) to 65 % (nearest) | 40 % to 45 % |
+| `scaled-consistent`, `rbf`, RMS / worst at interior nodes | 0.42 % / 0.63 % | 0.10 % / 0.18 % |
+| `scaled-consistent`, `nearest-neighbor`, RMS / worst | 2.5 % / 7.1 % | 1.1 % / 3.5 % |
+| the integral before scaling, off by | -1.1 % to +0.31 % | -0.25 % to +0.12 % |
+| initialise / one exchange | 0.05-0.2 s / 1-4 ms | 0.4-0.7 s / 4-12 ms, first RBF exchange 0.24-0.35 s |
+| a temperature carried back, `consistent` linear-cell, worst | 1.6 K on a 60 K range | 0.34 K |
+
+Three things found by doing it. **Two participants in one Python process hang**
+in their first exchange, so the service is two processes. **preCICE's default
+partition-of-unity clusters failed** on the large pair - a rim vertex belonged
+to no cluster - so the settings that worked are written into `g4precice.py`.
+And **conservative mapping is exact and lumpy**: at comparable resolutions
+nearest-neighbour left 721 of 1,524 vertices with nothing, which is why
+`scaled-consistent` exists here at all.
+
+What preCICE is used for is its mappings, and nothing else. It couples
+participants on a clock of its own, with acceleration and time interpolation;
+the app has its own orchestrator for that, and two owners of one clock is the
+disagreement stage 3 exists to stop. So each carry is one time window of the
+simplest serial-explicit scheme. The kind rules, the scaling and the residual
+are `g4mapping`'s, because they are this app's contract, not the library's.
+
+### Running it
+
+preCICE has no Windows build - conda-forge has none for `win-64` - so it runs in
+WSL, like OpenMC. `g4mapping` starts `g4precice.py serve` there through the
+distribution and Python in `examples/engines/precice.json`, keeps one service
+open per pair of meshes for the length of a run, and closes them all when the
+run ends, however it ended. The first carry costs about four seconds of
+starting processes; later ones on the same pair cost milliseconds plus the pipe.
+
+```powershell
+# about 905 MB, in the distribution's own conda
+wsl -d Ubuntu-24.04 -- /opt/conda/bin/conda create -y -n precice -c conda-forge --override-channels python=3.12 pyprecice=3.4.0 numpy scipy
+# to remove it again
+wsl -d Ubuntu-24.04 -- /opt/conda/bin/conda env remove -y -n precice
+```
+
+Without it, a study that maps between two meshes is reported **unavailable**,
+not wrong: the model is sound and this machine cannot carry it. Everything else
+runs as before, and a mesh field that arrives on the mesh its reader holds -
+or at a reader with no mesh of its own - needs no mapper at all. The same
+warning as every WSL runtime applies: the service runs with your reach over
+your files.
+
+`tests/check_mesh_exchange.py` is the verification, and roadmap stage 3's
+condition. One study drives OpenMC over a 4 by 8 by 40 cylindrical heating mesh
+through the 40 cm pin and meshfem on 30,714 tetrahedra of the same pin, with
+`map: {"heat_source": "scaled-consistent:rbf"}`. OpenMC's 14.9679566 W reach
+all 7,975 of CalculiX's nodes - read back out of the deck it ran, not taken on
+trust - the transfer residual is at rounding, 0.0 to 1.2e-16 from run to run,
+and CalculiX's own balance closes to 1.35e-9. The zero is the scaling's doing; the interpolation itself came out
+0.537 % low on the integral before it was scaled, which the result's
+provenance records beside the mapping. Carried `conservative:rbf` instead it closes to 2.3e-9 as well, with
+the pin's peak temperature rise at 3.4 K against 1.4 K: the lumps.
+
+What it does not do yet: surface meshes are accepted by the code path and have
+not been verified against a solver; a body is meshed from the geometry as it
+stands at the start of a run, so a moving body is not re-meshed; mapped values
+always arrive at the target's points; and an iterate that arrives on a
+different mesh from the one before it is refused rather than mapped inside a
+convergence test.
 
 ## Cantera chemistry and thermal evolution
 

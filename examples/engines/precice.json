@@ -1,0 +1,6 @@
+{
+  "runtime": "wsl",
+  "distribution": "Ubuntu-24.04",
+  "python": "/opt/conda/envs/precice/bin/python",
+  "timeout": 300
+}

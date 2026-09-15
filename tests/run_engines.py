@@ -40,6 +40,7 @@ ROOT = os.path.dirname(HERE)
 #   ("module", name)              importable in that interpreter
 #   ("connection", kind, path)    that adapter says the connection is available
 #   ("geant4",)                   an installation g4build can find
+#   ("mapper",)                   g4mapping can reach its mapper, preCICE
 #
 # "engines" is the solver venv in `.venv-engines`; "app" is the Python running
 # this file. The minutes are this machine's and decide only what --quick drops.
@@ -76,6 +77,10 @@ CHECKS = [
     ("coupled_burn", "OpenMC", "engines",
      [("connection", "openmc", "examples/engines/pincell_burn_coupled.json")],
      [], 5),
+    ("mesh_exchange", "preCICE", "engines",
+     [("connection", "openmc", "examples/engines/pin_mesh.json"),
+      ("connection", "meshfem", "examples/engines/pin_meshfem.json"),
+      ("module", "gmsh"), ("mapper",)], [], 6),
     ("geant4_transport", "Geant4", "app",
      [("geant4",)], ["tests/transport_validation"], 10),
     ("cooled_component", "app numerics", "app", [], [], 1),
@@ -124,6 +129,10 @@ for need in json.loads(sys.argv[2]):
             else:
                 why = "no Geant4 installation was found"
             answers.append([bool(found), "" if found else why])
+        elif need[0] == "mapper":
+            import g4mapping
+            usable, why = g4mapping.available()
+            answers.append([bool(usable), why or ""])
         else:
             answers.append([False, f"unknown need {need!r}"])
     except Exception as error:

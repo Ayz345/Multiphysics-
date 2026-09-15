@@ -106,7 +106,7 @@ except ImportError as _error:
 
 # Bumped whenever the interface this module exposes changes, so a stale copy is
 # reported as a version mismatch rather than a bare AttributeError somewhere.
-MODULE_VERSION = 4
+MODULE_VERSION = 5
 
 
 # ---------------------------------------------------------------------------
@@ -172,7 +172,10 @@ class Port:
     `rank` is the shape. A `scalar` carries one number - every port was one
     until roadmap stage 2, and it is still the default. A `profile` carries a
     `Field`: a distribution through one body, cell by cell, with its measures
-    and its direction, and nothing reduces it on the way. A consumer that wants
+    and its direction, and nothing reduces it on the way. A `mesh_field`
+    carries a `g4meshfield.MeshField`: values at real places on one mesh of a
+    body, and a wire from one mesh of the body to another has to name how the
+    values are carried across - see `Connection`. A consumer that wants
     one number from a profile says how on the wire, and a wire that would have
     to guess is refused rather than resolved - see `System.validate`.
 
@@ -200,7 +203,7 @@ class Port:
         self.name = name
         self.quantity = quantity     # what it *is*: "power", "temperature", ...
         self.unit = unit             # what it is measured in: "W", "K", ...
-        self.rank = rank             # what shape travels: "scalar", "profile"
+        self.rank = rank             # "scalar", "profile" or "mesh_field"
         # Used when nothing is connected. A profile has no neutral value - a
         # flat one would be a claim about where the heat is - so an unconnected
         # profile input reads None, which means that nothing arrived.
@@ -238,6 +241,17 @@ def profile_port_name(quantity, region):
     either one gets a complete answer at that rank.
     """
     return f"{quantity}.profile@{region}"
+
+
+def mesh_port_name(quantity, region):
+    """
+    The port that carries a quantity in a body as values on a mesh.
+
+    Beside the number and the profile, never instead of them: one answer at
+    three ranks, and a consumer wired to any of them gets it whole at that
+    rank.
+    """
+    return f"{quantity}.mesh@{region}"
 
 
 # ---------------------------------------------------------------------------
@@ -342,8 +356,17 @@ class Rank:
         """What is wrong with a value, including against `port` if given."""
         return []
 
-    def through(self, value, connection):
+    def through(self, value, connection, target=None):
+        """What `value` becomes across `connection`.
+
+        `target` is what the reader holds its values on - a mesh, for a mesh
+        field - or None when it takes whatever arrives.
+        """
         return value
+
+    def balance(self, value):
+        """What carrying `value` left open, as a relative residual, or None."""
+        return None
 
     def relax(self, old, new, weight, label=""):
         return new
@@ -369,7 +392,7 @@ class ScalarRank(Rank):
                     f"{value!r}"]
         return []
 
-    def through(self, value, connection):
+    def through(self, value, connection, target=None):
         return connection.apply(value)
 
     def relax(self, old, new, weight, label=""):
@@ -401,7 +424,7 @@ class ProfileRank(Rank):
                     f"({value!r}) is not one"]
         return value.problems(label) or _declared_problems(value, port, label)
 
-    def through(self, value, connection):
+    def through(self, value, connection, target=None):
         if value is None:
             return None
         if connection.offset:
@@ -430,7 +453,153 @@ class ProfileRank(Rank):
         return None if data is None else _unpacked(data)
 
 
-RANKS = {rank.name: rank for rank in (ScalarRank(), ProfileRank())}
+def _mesh_field_class():
+    """`g4meshfield.MeshField`, bound on use for the same reason `Field` is."""
+    from g4meshfield import MeshField
+    return MeshField
+
+
+def mesh_field_step(old, new, weight, label="a mesh field"):
+    """
+    One relaxation step between two iterates on a mesh, and how far apart.
+
+    The contract `field_step` keeps, with one rule stricter. Two iterates of a
+    profile on different cells are compared by remapping, because a remap of
+    cells along a line is exact and cheap. Two iterates on different meshes
+    would need a mapping inside the convergence test - a method with an error
+    of its own - and a residual carrying that error would say the coupling had
+    not settled when it had, or the reverse. So an iterate that arrives on
+    another mesh is refused: an engine that re-meshed between two sweeps has
+    changed the question rather than moved towards an answer.
+    """
+    trouble = old.compatible(new)
+    if trouble:
+        detail = "; ".join(trouble)
+        raise SystemError(
+            f"{label} changed between two iterations, and not by an amount: "
+            f"{detail}. A field that changes what it describes has become a "
+            f"different quantity rather than a nearer answer, so it is "
+            f"refused.")
+    if not old.mesh.same(new.mesh):
+        raise SystemError(
+            f"{label} arrived on a different mesh from one iteration to the "
+            f"next ({old.mesh!r}, then {new.mesh!r}). Comparing the two would "
+            f"need a mapping inside the convergence test, and its error would "
+            f"be read as the coupling's; keep one mesh for the whole iteration.")
+    blended, worst = [], 0.0
+    for was, now in zip(old.values, new.values):
+        scale = max(abs(was), abs(now), 1e-12)
+        worst = max(worst, abs(now - was) / scale)
+        blended.append(was + weight * (now - was))
+    return new.with_values(blended), worst
+
+
+def _declared_mesh_problems(field, port, label):
+    """
+    Whether a mesh field is what the port carrying it declares.
+
+    The lesson of the stage 2 review, applied from the start: two ports that
+    agree about a frame prove nothing about the mesh that crosses between
+    them. A point in a body's own frame is not the same place as that point in
+    the world's, and a surface mesh is not a volume one. Only what both sides
+    state is compared.
+    """
+    if port is None:
+        return []
+    out = []
+    if port.frame is not None and field.mesh.frame != port.frame:
+        out.append(f"{label} is declared in frame {port.frame!r}, and the mesh "
+                   f"it carries is in {field.mesh.frame!r}. The same "
+                   f"coordinates in two frames are two different places, so it "
+                   f"is refused before anything reads it.")
+    if port.support in ("body", "face") and field.mesh.support != port.support:
+        out.append(f"{label} is declared on a {port.support}, and the mesh it "
+                   f"carries covers a {field.mesh.support}.")
+    return out
+
+
+class MeshFieldRank(Rank):
+    """
+    Values on one mesh of a body: a `g4meshfield.MeshField`, carried whole.
+
+    Everything a profile port guarantees, and one thing more. A reader may hold
+    a mesh of its own - the one its solver works on - and a value arriving on a
+    different mesh of the same body is carried onto it only by a mapping the
+    wire names. Which method is a modelling choice with an error of its own, so
+    it is stated rather than chosen; and whether values are summed across or
+    interpolated follows from the field's kind, which `g4mapping` holds the
+    stated constraint to.
+    """
+
+    name = "mesh_field"
+
+    def default(self, port):
+        return None
+
+    def problems(self, value, label, port=None):
+        if value is None:
+            return []
+        if not isinstance(value, _mesh_field_class()):
+            return [f"{label} carries a mesh field, and a "
+                    f"{type(value).__name__} is not one"]
+        return value.problems(label) or _declared_mesh_problems(value, port,
+                                                                label)
+
+    def through(self, value, connection, target=None):
+        if value is None:
+            return None
+        if connection.offset:
+            raise SystemError(
+                f"{connection}: a mesh field cannot cross a wire with an "
+                f"offset. Adding a constant at every place of a total invents "
+                f"that constant once per place.")
+        if connection.scale != 1.0:
+            value = value.scaled(connection.scale)
+        if target is None or value.mesh.same(target):
+            return value
+        if connection.map is None:
+            raise SystemError(
+                f"{connection}: the values arrive on {value.mesh!r}, and "
+                f"{connection.dst} holds its own {target!r}. Two meshes of one "
+                f"body do not share their places, and carrying values between "
+                f"them is a method with an error of its own, so the wire has "
+                f"to name it: map='conservative:...' for an amount, "
+                f"'consistent:...' for a value, 'scaled-consistent:...' for a "
+                f"density whose integral has to hold.")
+        import g4mapping
+        try:
+            return g4mapping.map_field(value, target, connection.map,
+                                       label=str(connection))
+        except g4mapping.MappingUnavailable as error:
+            raise Unavailable(str(error)) from None
+        except ValueError as error:
+            raise SystemError(f"{connection}: {error}") from None
+
+    def balance(self, value):
+        transfer = getattr(value, "transfer", None)
+        return None if not transfer else transfer.get("residual")
+
+    def relax(self, old, new, weight, label="a mesh field"):
+        if old is None or new is None:
+            return new
+        return mesh_field_step(old, new, weight, label)[0]
+
+    def change(self, old, new, label="a mesh field"):
+        if old is None and new is None:
+            return 0.0
+        if old is None or new is None:
+            return 1.0
+        return mesh_field_step(old, new, 1.0, label)[1]
+
+    def pack(self, value):
+        return None if value is None else _packed(value)
+
+    def unpack(self, data):
+        return None if data is None else _unpacked(data)
+
+
+RANKS = {rank.name: rank for rank in (ScalarRank(), ProfileRank(),
+                                      MeshFieldRank())}
 
 
 def _declared_problems(field, port, label):
@@ -464,15 +633,18 @@ def _reduced(value, connection):
     make a maximum that looks like any other number - so it is refused here
     rather than reduced.
     """
-    if not isinstance(value, _field_class()):
+    if not isinstance(value, (_field_class(), _mesh_field_class())):
         raise SystemError(
             f"{connection} reduces by {connection.reduce!r}, which needs a "
-            f"profile, and a {type(value).__name__} arrived")
+            f"profile or a mesh field, and a {type(value).__name__} arrived")
     trouble = value.problems(f"{connection.src}.{connection.src_port}")
     if trouble:
         raise SystemError("; ".join(trouble) + f", so {connection} will not "
                           f"reduce it by {connection.reduce!r}")
-    return value.reduced(connection.reduce)
+    try:
+        return value.reduced(connection.reduce)
+    except ValueError as error:      # a mesh field says why in its own words
+        raise SystemError(f"{connection}: {error}") from None
 
 
 class Param:
@@ -599,6 +771,17 @@ class Block:
         for p in self.output_specs():
             if p.name == name:
                 return p
+        return None
+
+    def input_mesh(self, name):
+        """
+        The mesh this block holds its values on, for a mesh-field input.
+
+        None - the default - takes a mesh field on whatever mesh it arrives
+        on. A block whose solver works on a mesh of its own says which, and a
+        value arriving on any other mesh of the body is then carried onto it by
+        the mapping its wire names, or refused if the wire names none.
+        """
         return None
 
     # -- parameters ----------------------------------------------------------
@@ -905,15 +1088,28 @@ class Connection:
     # to different questions.
     REDUCTIONS = ("sum", "mean", "max", "min")
 
+    # And one thing only a wire between two mesh fields may do: carry values
+    # from the producer's mesh onto the reader's, where the two are different
+    # meshes of one body. `map` is 'constraint:method' - see
+    # `g4meshfield.parse_map` and `g4mapping`. Named, because the method is a
+    # modelling choice with an error of its own and the constraint is a promise
+    # about what the carry preserves.
+
     __slots__ = ("src", "src_port", "dst", "dst_port", "scale", "offset",
-                 "reduce")
+                 "reduce", "map")
 
     def __init__(self, src, src_port, dst, dst_port, scale=1.0, offset=0.0,
-                 reduce=None):
+                 reduce=None, map=None):
         if reduce is not None and reduce not in self.REDUCTIONS:
             raise SystemError(
                 f"a wire reduces a profile by one of "
                 f"{', '.join(self.REDUCTIONS)}, not {reduce!r}")
+        if map is not None:
+            from g4meshfield import MeshFieldError, parse_map
+            try:
+                parse_map(map)
+            except MeshFieldError as error:
+                raise SystemError(f"a wire's map: {error}") from None
         self.src = src
         self.src_port = src_port
         self.dst = dst
@@ -921,6 +1117,7 @@ class Connection:
         self.scale = float(scale)
         self.offset = float(offset)
         self.reduce = reduce
+        self.map = map
 
     def apply(self, value):
         return value * self.scale + self.offset
@@ -934,6 +1131,8 @@ class Connection:
             d["offset"] = self.offset
         if self.reduce is not None:
             d["reduce"] = self.reduce
+        if self.map is not None:
+            d["map"] = self.map
         return d
 
     def __repr__(self):
@@ -1012,7 +1211,7 @@ def _unpacked(value):
 # The only non-JSON types a restart record may name. Kept as strings and
 # resolved on use, because g4engine imports this module and cannot be imported
 # from it at the top.
-_PACKABLE = {"g4engine.Field"}
+_PACKABLE = {"g4engine.Field", "g4meshfield.MeshField"}
 _PACKABLE_BY_TYPE = {}
 _PACKABLE_LEARNED = False
 
@@ -1192,6 +1391,15 @@ class RunContext:
 # Results
 # ---------------------------------------------------------------------------
 
+def _on_a_line(name, field):
+    """Refuse a position along a line for a field that is not on one."""
+    if not hasattr(field, "edges"):
+        raise SystemError(
+            f"{name} is a field on a mesh, and where it peaked is a place in "
+            f"the body rather than a position along a line; that question is "
+            f"asked of the mesh, which is roadmap stage 7.")
+
+
 class Result:
     """
     Recorded time histories, plus what the run itself did.
@@ -1282,6 +1490,7 @@ class Result:
         """
         best = None
         for t, field in self.field_series(name):
+            _on_a_line(name, field)
             widths = field.widths()
             for index, value in enumerate(field.values):
                 if best is None or value > best[2]:
@@ -1672,7 +1881,7 @@ class System:
                 c.dst = new
 
     def connect(self, src, src_port, dst, dst_port, scale=1.0, offset=0.0,
-                reduce=None):
+                reduce=None, map=None):
         """
         Wire one output to one input.
 
@@ -1698,7 +1907,8 @@ class System:
                 f"{dst}.{dst_port} is already driven by "
                 f"{existing.src}.{existing.src_port}. Disconnect it first, or "
                 "combine the two signals with a Sum block.")
-        conn = Connection(src, src_port, dst, dst_port, scale, offset, reduce)
+        conn = Connection(src, src_port, dst, dst_port, scale, offset, reduce,
+                          map)
         self.connections.append(conn)
         return conn
 
@@ -1799,6 +2009,18 @@ class System:
         silent reduction wearing a wire.
         """
         wire = f"{c.src}.{c.src_port} -> {c.dst}.{c.dst_port}"
+        if c.map is not None and (sp.rank, dp.rank) != ("mesh_field",
+                                                        "mesh_field"):
+            return [f"{wire} names map={c.map!r}. A map carries values from "
+                    f"one mesh of a body onto another, and this wire runs from "
+                    f"a {sp.rank} to a {dp.rank}. Remove it."]
+        if {sp.rank, dp.rank} == {"profile", "mesh_field"}:
+            return [f"{wire}: {c.src}.{c.src_port} carries a {sp.rank} and "
+                    f"{c.dst}.{c.dst_port} takes a {dp.rank}. A profile is "
+                    f"cells along one line through a body and a mesh field is "
+                    f"values at places in it; turning either into the other is "
+                    f"a projection with a direction and a rule of its own, and "
+                    f"none is invented here."]
         if c.reduce is not None:
             if sp.rank == "scalar":
                 return [f"{wire} reduces a value that is already one number. "
@@ -1970,7 +2192,18 @@ class System:
                 _finite([u[spec.name]], label)
                 continue
             rank = RANKS[spec.rank]
-            value = rank.default(spec) if raw is None else rank.through(raw, conn)
+            if raw is None:
+                value = rank.default(spec)
+            else:
+                value = rank.through(raw, conn, block.input_mesh(spec.name))
+                # What carrying it left open, where the rank can say - a
+                # mapping between two meshes - kept as a residual beside the
+                # answer, under a name the balances are collected from.
+                residual = rank.balance(value)
+                transfers = getattr(self, "_transfers", None)
+                if residual is not None and transfers is not None:
+                    transfers[f"{block_name}.{spec.name}.transfer_balance"] = \
+                        residual
             trouble = rank.problems(value, label, spec)
             if trouble:
                 raise SystemError("; ".join(trouble))
@@ -3499,6 +3732,12 @@ class System:
         self._jacobian_fallback = None
 
         names = list(record) if record is not None else self.signal_names()
+        # Every wire that maps a mesh field reports what the carry left open,
+        # as a signal of its own that the balances are collected from.
+        self._transfers = {}
+        if record is None:
+            names += [f"{c.dst}.{c.dst_port}.transfer_balance"
+                      for c in self.connections if c.map is not None]
         result = Result(names)
         result.solver_settings = json.loads(json.dumps(self.solver))
         result.jacobian = self._describe_jacobian()
@@ -3652,6 +3891,17 @@ class System:
                     self.blocks[name].finish(ctx)
                 except Exception as e:
                     result.messages.append(f"{name}: cleanup failed: {e}")
+            # A mapping service holds two solver-library processes open across
+            # the run; they go when the run does, however it ended.
+            mapping = sys.modules.get("g4mapping")
+            if mapping is not None:
+                try:
+                    carried = mapping.provenance()
+                    if carried:
+                        result.provenance["mapping"] = carried
+                    mapping.close_all()
+                except Exception as e:
+                    result.messages.append(f"mapping: cleanup failed: {e}")
             result.wall_time = time.time() - wall0
 
         if self._jacobian_fallback is not None:
@@ -3783,6 +4033,7 @@ class System:
 
     def _record(self, result, t, out, state):
         values = dict(out)
+        values.update(getattr(self, "_transfers", None) or {})
         for name in sorted(self.blocks):
             lo, hi = self._slices[name]
             if hi == lo:
@@ -3847,7 +4098,7 @@ class System:
             model.connect(entry["src"], entry["src_port"],
                           entry["dst"], entry["dst_port"],
                           entry.get("scale", 1.0), entry.get("offset", 0.0),
-                          entry.get("reduce"))
+                          entry.get("reduce"), entry.get("map"))
         return model
 
     @classmethod

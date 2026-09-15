@@ -67,6 +67,7 @@ No terminal needed.
 | build and run generated Geant4 projects | Geant4, once, 30-90 min: `powershell -ExecutionPolicy Bypass -File .\install_geant4_windows.ps1` (plus CMake and a C++ compiler) |
 | run chemical kinetics, neutronics or CALPHAD equilibrium | `pip install -r requirements-engines.txt` and `-r requirements-thermo.txt` |
 | run structural or thermal FEM, or CFD | CalculiX and OpenFOAM - see [Engine integrations](ENGINE_INTEGRATIONS.md) |
+| let two solvers that mesh one body differently exchange values on their meshes | preCICE, in WSL - one `conda create` line in [Engine integrations](ENGINE_INTEGRATIONS.md#running-it); without it such a study is reported unavailable |
 
 Generating a Geant4 C++ project needs no Geant4 install; building and running
 one does.

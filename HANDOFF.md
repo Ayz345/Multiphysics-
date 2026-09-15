@@ -9,15 +9,16 @@ of this file that your change touches. Read the invariants before changing
 anything in the core. [Engine integrations](ENGINE_INTEGRATIONS.md) covers the
 six solver bridges, and [Scientific validation](SCIENTIFIC_VALIDATION.md) the
 accuracy controls and what the checks here do not establish. Reviews of
-finished stages are in `problems.md`, each finding with its resolution.
+finished stages are in `problems.md` (stage 2) and `problems_stage3.md`, each
+finding with its resolution.
 
 ---
 
 ## Start here
 
-*Current as of 15 September 2026: stages 0, 1 and 2 of `ROADMAP.md` are done
-and committed, the review of stage 2 in `problems.md` is resolved, stage 3 has
-not been started, and every suite passes.*
+*Current as of 15 September 2026: stages 0 to 3 of `ROADMAP.md` are done, the
+reviews of stage 2 (`problems.md`) and stage 3 (`problems_stage3.md`) are
+resolved, stage 4 has not been started, and every suite passes.*
 
 ### Where this is going
 
@@ -45,6 +46,7 @@ were deleted on purpose; do not revive one from git history.
 | **0 - Clear the desk** | The app opens on the System workspace and its header says what it is; the Geant4 and NAA workspaces moved under Tools. The 20 `check_*.py` files have a runner, `tests/run_engines.py`, which skips a check only when its solver is absent and fails it when the solver is present and the check breaks. The qualification table says whether each study had anything in space to refine - 1 of the 27 does - and names the lumped-body assumption the other 26 rest on. And the old side channel stopped publishing groups of several numbers as though they were profiles | `test_front_door.py`; `test_engine_runner.py`; `NothingToRefineIsNotAResolvedMesh` in `test_qualify.py`; `NoShapeWhereThereAreNoCells` in `test_typed_ports.py` |
 | **1 - NumPy and SciPy in the core** | The integrators work on arrays, with a structured sparse Jacobian wherever every domain declares its pattern, LAPACK up to 64 states and SuperLU above. The 320-cell plate went from 24.8 s to 0.60 s on the same 798 accepted and 5 rejected steps, within 9.4e-14 of the old answer; a 10,000-cell plate runs in 14.9 s | `test_sparse_jacobian.py`, which keeps the old integrators to compare against |
 | **2 - Ports that say what shape they carry** | A `Port` has a rank, `scalar` or `profile`. A profile travels whole, and a wire between a profile and a number has to name its reduction or it is refused. The coupled model, every engine and the compiler publish and wire profiles, and the real OpenMC loop takes its cell temperatures on a declared wire. A review then found four contracts declared and not enforced - a field's direction, a required profile, what a residual compares, and what a reduction is given - and all four are enforced now | `test_typed_ports.py`, whose section 4 is the review's findings |
+| **3 - Fields with a geometry** | A third rank, `mesh_field`: values at places on one mesh of a body, carried with the mesh. A wire between two meshes of one body carries values only by the mapping it names - `conservative`, `consistent` or `scaled-consistent`, held to what the values are - and preCICE, in WSL, does the interpolation after being measured against writing a mapper. OpenMC's heating on a 1,280-bin cylindrical mesh reaches CalculiX's 7,975 nodes of the same pin, and the ledger closes: rounding on the carry (0 to 1.2e-16 across runs), 1.35e-9 in CalculiX's own balance. A review then found three contracts the demonstration never exercised - a mesh's identity without its measures, a mapping cache keyed on an object, and a scaled carry with no integral to scale by - and all three are closed | `test_mesh_fields.py`, whose section 5 is the review's findings; `check_mesh_exchange.py`, with the real solvers |
 
 Every stage ended with all 27 shipped studies giving the same numbers as the
 code before it, compared exactly rather than to a tolerance - the method is now
@@ -53,39 +55,41 @@ section in `ROADMAP.md` records its measurements and the corrections that doing
 it made to the plan.
 
 The leading indicator did not move, and should not have: the largest shipped
-study still advances 41 states, and none uses an external solver. Stages 0 to 2
-changed what the core *can* carry, not what anything asks it to. Say so plainly
-at the end of every stage until that number moves.
+study still advances 41 states, and none uses an external solver. Stages 0 to 3
+changed what the core *can* carry - by stage 3, two real solvers agreeing about
+one body across two meshes - and not what any shipped study asks of it, because
+the study files are frozen until stage 8. Say so plainly at the end of every
+stage until that number moves.
 
 ### What is next
 
-**Stage 3 - give fields a geometry.** Keep `Field` as the `profile` rank and add
-a mesh field beside it: coordinates, connectivity, cell measures and face areas,
-a tensor rank, a frame and a geometry identifier. Then the mapping layer, which
-is the real engineering of this road: two solvers that mesh one body differently
-must still agree about the same watt, conservatively for amounts and
-consistently for values. **Evaluate preCICE before writing a mapper.** The stage
-is done when two solvers holding different meshes of one body exchange a heat
-flux and the conservation ledger closes the integrated power to solver
-tolerance.
+**Stage 4 - stop reducing in the bridges.** Stage 3 gave two bridges exactly
+what its condition needed: OpenMC publishes one heating tally over a mesh, and
+meshfem takes heat and answers temperature on a mesh of its own. The rest is
+stage 4: CalculiX handing back nodal temperature and the full stress tensor
+rather than a maximum von Mises stress; OpenFOAM's patch fields; every OpenMC
+tally on its real filter geometry, with the covariance kept; `reduce_values`
+becoming an operator a study names. Temperature going back onto OpenMC's cells
+belongs there too - heat crosses one way today - and the side channel retires
+on the way. It is done when a CalculiX run's von Mises field can be probed at a
+location and asking for its maximum is visibly a choice in the study file.
 
-After it, stage 4 makes the bridges stop reducing - CalculiX handing back its
-nodal field rather than a maximum von Mises stress - and retires the side
-channel on the way. The catalogue (82 methods), the study files (27) and the
-bridges (6) are frozen until stage 8 ships; `ROADMAP.md` says why.
+The catalogue (82 methods), the study files (27) and the bridges (6) are frozen
+until stage 8 ships; `ROADMAP.md` says why. Stage 3 added one catalogued
+quantity, `transfer_balance`, and no method; preCICE is a mapper, not a bridge.
 
 ### What the next stage has to keep true
 
-Stages 0 to 2 established these. Each is an invariant further down, 47 to 52,
+Stages 0 to 3 established these. Each is an invariant further down, 47 to 56,
 with its reasoning; this is the short form.
 
 - **A new kind of value is a new `Rank` class** in `g4system.py`, never a special
   case in the code that moves values. The mesh field is exactly that.
 - **A contract is enforced on the value, not only on the declaration.** Until
   the review of stage 2, two ports agreeing about a direction said nothing
-  about the field between them. A mesh field's geometry, frame and support
-  need the same treatment from the start: held to the port where it is
-  published, consumed and recorded, and compared between iterates.
+  about the field between them. A mesh field's frame and support get the same
+  treatment: held to the port where it is published, consumed and recorded,
+  and compared between iterates.
 - **Several slots are not cells.** A defect pair, a neutron population and its
   precursors, a membrane's gating variables: each is several numbers in one
   group, and laid out along a depth each makes a profile that looks right and
@@ -101,13 +105,25 @@ with its reasoning; this is the short form.
 - **Take the baseline from the old code.** Before changing anything, export the
   last commit and snapshot it, then compare exactly afterwards. "Nothing
   changed" is either a measurement or not a claim at all.
+- **Values cross between meshes only by a mapping the wire names**, under a
+  constraint held to their kind, and every carry records its residual. An
+  amount that feeds a field solve is carried `scaled-consistent`: conservative
+  is exact and lumpy, and lumps of heat are hot spots.
+- **One mesh per body per engine, decided in the app**, sent to the worker and
+  solved on as given. An answer or an iterate on another mesh is refused.
+- **preCICE maps; the orchestrator keeps the clock.** Nothing imports preCICE
+  on this side, and without it a mapped study is unavailable, not wrong.
+- **A value is a value, and a cache is keyed on content.** Meshes and mesh
+  fields cannot be changed once made, a mesh's identity is everything a value
+  on it depends on, and anything remembered about a field is keyed on its
+  digest, never on the object. Stage 4's bridge outputs inherit all three.
 
 ### How to verify
 
 ```
-python tests/run_all.py                  46 regression groups, ~22 min
+python tests/run_all.py                  47 regression groups, ~22 min
 python scenarios/run_all.py              22 scenarios, 153 checks, ~7 min
-python tests/run_engines.py              the 20 checks that drive real solvers
+python tests/run_engines.py              the 21 checks that drive real solvers
                                          or are too slow for the first tier, ~40 min
 python tests/run_engines.py --quick      the same, leaving out the long ones
 python tests/run_all.py --engines        the first tier, then the second
@@ -152,6 +168,11 @@ built that way.
   `/opt/nucdata/chain/chain_endfb80_pwr.xml`; OpenFOAM v2506 at
   `/usr/lib/openfoam`. Reach it from PowerShell, not Git Bash, which rewrites
   `/opt/...` into a Windows path.
+- **preCICE 3.4.0** is the `precice` conda environment in the same
+  distribution, `/opt/conda/envs/precice`, about 905 MB, named in
+  `examples/engines/precice.json`; `g4precice.py` runs there.
+  `wsl -d Ubuntu-24.04 -- /opt/conda/bin/conda env remove -y -n precice`
+  removes it.
 - **`.venv-engines/`** on Windows: the OpenMC Python API 0.16.0, Cantera 3.2.0,
   pycalphad 0.11.2, NumPy and SciPy. Most solver checks run under it, and
   `run_engines.py` finds it by itself.
@@ -171,6 +192,26 @@ built that way.
 
 ### Things learned that the code does not say on its own
 
+- **An identity that leaves something out is a cache of the wrong answer.** A
+  mesh's fingerprint without its stated measures, and a mapping cache keyed on
+  an object with a public list inside it, both passed every test written with
+  them, because each test built a fresh value and never changed one. A review
+  changed one. Anything that decides two things are the same has to cover
+  everything the answer depends on.
+- **Conservative mapping is exact and lumpy.** Between two meshes about as fine
+  as each other it keeps the sum to rounding and puts 26 % to 65 % RMS error on
+  the density at a node, and carried into CalculiX it more than doubled a
+  pin's peak temperature rise. Carry an amount that feeds a field solve
+  `scaled-consistent`, and read its `scale` rather than its residual, which the
+  scaling makes exact.
+- **CalculiX's reaction at a held node leaves out the load placed on that
+  node**, so a balance built from `RFL` alone read half the heat missing. And
+  CalculiX reads a number from at most twenty characters: a load written to
+  seventeen figures with an exponent stopped the first real run.
+- **preCICE couples processes.** Two participants in one Python process hang;
+  its default partition-of-unity clusters failed at 13,616 vertices; and
+  unless profiling is off it writes `precice-profiling/` into whatever
+  directory it was started from. None of that is in an error message.
 - **A contract that is declared is not yet enforced.** Stage 2 checked that two
   ports agreed about a direction and never that the field between them ran
   that way; checked that a required wire existed and not that anything came
@@ -927,6 +968,62 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    check whose solver is present and which then fails is a failure. A runner
    that skipped a broken check would be worse than none, because it would say
    the bridge was fine.
+
+53. **Values on a mesh cross to another mesh only by a mapping the wire
+   names.** A `mesh_field` port carries a `g4meshfield.MeshField` whole. A
+   reader that holds a mesh of its own (`Block.input_mesh`) receives a value on
+   any other mesh of the body only through `Connection.map`, and the run is
+   refused without one; the compiler refuses a study with a mesh at both ends
+   of an engine wire and no `map` in the consumer's parameters. The constraint
+   is held to the field's kind - `conservative` only for a total, `consistent`
+   only for a value, `scaled-consistent` for either - and the two meshes must
+   share geometry, frame and support. A profile and a mesh field never turn
+   into each other on a wire. What this prevents is stage 2's failure one
+   dimension up: an interpolation nobody chose, reading as the answer.
+   `scaled-consistent` has a domain, and a component outside it is refused:
+   a net integral under a tenth of its absolute integral, or an interpolated
+   integral that is zero or of the other sign, gives a scale that is noise,
+   infinite or inside out.
+
+54. **A carry reports what it left open, measured on what came back.** Every
+   mapped wire records `<block>.<port>.transfer_balance`, a catalogued
+   residual, so it lands in `Result.balances`. For `conservative` it measures
+   the mapper - a dropped point shows. For `scaled-consistent` the scaling makes
+   it exact by construction, so it is not the evidence; `transfer["scale"]` is,
+   because it says how far the interpolation's integral was off before it was
+   corrected. Do not quote a residual that is exact by construction as a check
+   on the method.
+
+55. **One mesh per body per engine per run, decided in the app.** An engine
+   that solves on a mesh of its own is asked for it once
+   (`Adapter.mesh_for`), when a mesh field first arrives; the values are
+   carried onto that mesh and the worker is sent both and solves on the mesh as
+   given, never re-meshing. An engine that answers on a different mesh from the
+   one it was sent is refused, and so is an iterate that arrives on a different
+   mesh from the one before it - comparing the two would put a mapping's error
+   inside a convergence test. "The same mesh" means everything a value on it
+   depends on: geometry, frame, support, cell type, points, cells, every stated
+   measure, and the named faces with their areas. A cloud's measures cannot be
+   recovered from its coordinates, and leaving them out let two clouds holding
+   different amounts of body pass as one (stage 3 review, F1).
+
+56. **The mapper maps; the orchestrator keeps the clock.** preCICE is used for
+   its mappings and for nothing else: one serial-explicit window per carry, no
+   acceleration, no time interpolation, and two processes, because two
+   participants in one Python process hang. The constraint rules, the scaling
+   and the residual are `g4mapping`'s, because they are this app's contract.
+   Without preCICE a mapped study is `Unavailable`, not wrong.
+
+57. **A mesh and a mesh field are values, and nothing is cached on an
+   object.** Their points, cells, measures and values are tuples, their faces
+   read-only mappings, a carried field's `transfer` is read-only, and neither
+   class accepts an attribute being set - a changed field is a new one,
+   `with_values`. The mapping cache is keyed on `MeshField.digest()`, computed
+   from the contents at each carry, so it holds even against a change made
+   around the class. The first version said "treat it as immutable", gave out
+   a list, and answered a field changed in place with the previous carry and
+   its closed residual (stage 3 review, F2). `tests/test_mesh_fields.py`,
+   section 5.
 
 ---
 

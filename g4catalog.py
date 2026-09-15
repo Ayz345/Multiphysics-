@@ -305,6 +305,12 @@ _q("species_balance", "", "region", "derived",
 _q("energy_in", "J", "region", "derived",
    "Net heat that has crossed into this body since the run began, integrated "
    "alongside the physics")
+_q("transfer_balance", "", "region", "derived",
+   "What carrying values from one mesh of a body onto another gained or lost, "
+   "relative to what was carried - the sum of an amount, or the integral of a "
+   "density, where it arrived against where it left. Measured on the numbers "
+   "that came back rather than assumed from the method",
+   balance=True)
 _q("gap_width", "m", "region", "derived",
    "How wide the gap against this body currently is")
 _q("gap_conductance", "W/m2/K", "region", "derived",
@@ -2854,8 +2860,8 @@ ENGINES = [
                 "coefficient rather than every step."),
 
     Engine("meshfem", "CalculiX on a mesh built from the geometry",
-           modes={"per_step": ["temperature"],
-                  "precompute": ["temperature"]},
+           modes={"per_step": ["temperature", "energy_balance"],
+                  "precompute": ["temperature", "energy_balance"]},
            needs=["a body the geometry describes exactly", "gmsh"],
            cost="seconds to minutes per invocation",
            note="The only bridge with no case to supply: it meshes the body "
@@ -2863,7 +2869,11 @@ ENGINES = [
                 "where they are - side, outer, z+ - and writes the deck. A "
                 "boundary condition names a face and may be held at a number "
                 "or at another quantity the model already has. It answers with "
-                "a volume-averaged temperature and the profile behind it."),
+                "a volume-averaged temperature and the profile behind it. Heat "
+                "may arrive on a mesh from another engine, carried onto the "
+                "mesh this one solves on; the nodal temperature then comes back "
+                "on that mesh too, and energy_balance is the heat put in against "
+                "what CalculiX's own reactions say left through the held faces."),
 
     Engine("cantera", "Cantera - gas reaction rates and heat",
            modes={"per_step": ["heat_source"], "precompute": ["heat_source"]},

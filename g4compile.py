@@ -665,6 +665,42 @@ def _profile_beside(model, source, destination):
         model.connect(source[0], name, destination[0], name)
 
 
+def _wire_mesh_input(plan, block, spec):
+    """
+    Values on a mesh, from an engine that has them, onto this engine's own mesh.
+
+    Wired only where another engine publishes the same quantity on a mesh.
+    Two engines mesh a body differently - that is the case this exists for -
+    so the wire carries a mapping, and which mapping is the study's to say:
+    `map` in this engine's parameters, by quantity. A study that has both ends
+    and names none is refused here, rather than left to be refused at the
+    first exchange, because an ambiguous connection is refused when it is
+    compiled.
+    """
+    other = _engine_producing(plan, spec.name, exclude=block.name)
+    if other is None:
+        return
+    quantity, _region = g4engine.split_port(spec.name)
+    if quantity.endswith(".mesh"):
+        quantity = quantity[:-len(".mesh")]
+    use = next((u for u in plan.study.engine_uses
+                if _ident(u.id) == block.name), None)
+    maps = use.params.get("map") if use is not None else None
+    stated = maps.get(quantity) if isinstance(maps, dict) else None
+    if stated is None:
+        plan.problems.append(
+            f"{other} publishes {quantity} on a mesh, and {block.name} takes it "
+            f"on a mesh of its own. Say how the values are carried between the "
+            f"two: \"map\": {{\"{quantity}\": \"scaled-consistent:rbf\"}} in "
+            f"{block.name}'s parameters, or 'conservative:...' to keep the sum "
+            f"exact by construction.")
+        return
+    try:
+        plan.model.connect(other, spec.name, block.name, spec.name, map=stated)
+    except SystemError as error:
+        plan.problems.append(str(error))
+
+
 def _wire_engine_inputs(plan):
     """
     Feed the engines what they said they need.
@@ -685,6 +721,9 @@ def _wire_engine_inputs(plan):
         for spec in block.input_specs():
             port = spec.name
             if model.connection_into(block.name, port) is not None:
+                continue
+            if spec.rank == "mesh_field":
+                _wire_mesh_input(plan, block, spec)
                 continue
             if spec.rank != "scalar":
                 # A shape is optional. The number beside it is wired below and

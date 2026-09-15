@@ -353,7 +353,7 @@ All 27 shipped studies give identical numbers, fields and step counts;
 `run_all.py` passes 46 of 46, the 22 scenarios all 153 checks, and
 `run_engines.py` 20 of 20.
 
-### Stage 3 — Give fields a geometry
+### Stage 3 — Give fields a geometry *(done 15 September 2026)*
 
 Keep today's `Field` as `profile` — it is a good abstraction for a pin, a wall
 or a burnup gradient, and it stays a first-class rank. Add `MeshField` beside
@@ -369,6 +369,127 @@ exactly this and the adapters would still be ours.
 > **Done when** two solvers holding different meshes of one body exchange a heat
 > flux and the integrated power balances to solver tolerance, checked by the
 > conservation ledger that already exists.
+
+**Done.** The condition holds, in `tests/check_mesh_exchange.py`.
+
+| | Measured |
+|---|---|
+| Two solvers, two meshes of one body | OpenMC 0.16 tallies heating over a cylindrical mesh through the 40 cm fuel pin: 1,280 bins, 4 rings by 8 sectors by 40 slices. CalculiX 2.23 solves conduction on gmsh tetrahedra of the same pin: 7,975 nodes, 30,714 elements |
+| They exchange heat | OpenMC's 14.9679566 W, carried by preCICE 3.4.0 with `scaled-consistent:rbf`, read back out of the deck CalculiX actually ran: loads on all 7,975 nodes summing to 14.9679566 W, and no heat spread evenly |
+| The integrated power balances, in the ledger | the carry's `transfer_balance` at rounding - 0.0 in some runs and 1.2e-16 in others, as preCICE's RBF solve differs in its last bit; CalculiX's own `energy_balance` 1.35e-9 - the heat put in against what its reactions carried out through the held surface. Both are catalogued residuals and both are in `Result.balances`. The carry's zero is exact by construction of the scaling; what measures the interpolation is that its integral was 0.537 % low before it was scaled. Carried `conservative:rbf` instead, CalculiX closes to 2.3e-9 |
+| The solved field comes back on its own mesh | nodal temperature on CalculiX's mesh, recorded as a field; peak 0.12 mm off the axis at z = +0.3 cm, as a pin with leakage at both ends should have |
+| Suites | `run_all.py` 47 of 47, with `test_mesh_fields.py` new; 22 scenarios with 153 checks; `run_engines.py` 21 of 21, nothing skipped - Cantera, pycalphad, CalculiX, meshfem, OpenFOAM, OpenMC's eight, preCICE, Geant4 and the five numerics checks, among them every check that crosses the meshfem and OpenMC bridges stage 3 changed |
+| All 27 shipped studies | identical to the code before stage 3 in every final number, recorded field, sample count and step count, compared exactly against a clean export of `81ba67a` with `tests/study_snapshot.py` |
+
+**preCICE was evaluated before anything was written, and adopted.** On this
+app's own meshes of the fuel pellet it kept every conservative sum to rounding,
+and carried a density `scaled-consistent` with a partition-of-unity RBF to
+0.42 % RMS at interior nodes on 1,536 points onto 1,524 vertices and 0.10 % on
+12,288 onto 13,616, in milliseconds per exchange after half a second of set-up.
+Writing our own would have meant point location, barycentric weights and
+radial basis functions - shape functions, which the tripwire above names. The
+full measurement is in `ENGINE_INTEGRATIONS.md`, *Values on a mesh, between
+two meshes*.
+
+What changed:
+
+- `g4meshfield`: a `Mesh` - geometry identifier, frame, support, points, one
+  cell type, measures computed from tetrahedra and triangles and checked when
+  stated, named faces with their areas - and a `MeshField` on it, `total` or
+  `local`, at cells or points, of 1, 3 or 6 components. Standard library only,
+  so a solver worker can unpack one.
+- `g4system`: a `mesh_field` rank, one more `Rank` class. A reader that holds a
+  mesh of its own says so (`Block.input_mesh`), and a value arriving on any
+  other mesh crosses only by the mapping its wire names (`Connection.map`,
+  `constraint:method`); validation refuses a map on any other wire and a
+  profile turning into a mesh field or back. The review's lessons applied from
+  the start: the field is held to its port's frame and support, a required one
+  has to arrive, an iterate on another mesh is refused, and a reduction checks
+  what it reduces. Every carry's residual is recorded as
+  `<block>.<port>.transfer_balance`.
+- `g4mapping` keeps the contract - which constraint fits which kind, the
+  scaling, the residual measured on what came back - and `g4precice` runs
+  preCICE in WSL as two participant processes, one serial-explicit window per
+  carry. Without preCICE a mapped study is `Unavailable`.
+- Engines: an adapter says what it answers or takes on a mesh and which mesh it
+  solves on; requests and responses carry mesh fields as JSON, and a response's
+  amount on a mesh has to sum to its number. The compiler wires a mesh port
+  between two engines only when the consumer names the map, and refuses the
+  study otherwise.
+- Two bridges, only as far as the condition needed; stage 4 does the rest.
+  OpenMC publishes a heating tally over a mesh as watts at bin centres with
+  bin volumes. meshfem meshes the body in the app once, solves on that mesh as
+  given, takes heat as nodal loads, answers temperature on the mesh, and
+  reports `energy_balance` from CalculiX's reactions.
+- The catalogue gained a quantity, `transfer_balance`, and meshfem offers
+  `energy_balance`. No capability, method, study file or engine bridge was
+  added; preCICE is not a solver.
+
+Five corrections to the plan, found by doing it:
+
+- *"Conservative mapping for extensive quantities"* is exact and lumpy. At
+  comparable resolutions conservative mapping put 26 % to 65 % RMS error on the
+  density at interior nodes, and nearest-neighbour left 721 of 1,524 vertices
+  with nothing. Carried into CalculiX, a conservative carry more than doubled
+  the pin's peak temperature rise against a scaled-consistent one - 3.4 K
+  against 1.4 K - from lumps of heat, not physics. So there are three
+  constraints, not two: an amount that feeds a field solve wants
+  `scaled-consistent`, which keeps the total exact by scaling a smooth
+  interpolation.
+- *"Evaluate preCICE"* was an evaluation of a library that couples processes,
+  not of a function that maps arrays, and four things had to be found: it has
+  no Windows build; two participants in one Python process hang; its default
+  partition-of-unity clusters failed on 13,616 vertices; and it writes a
+  profiling folder into whatever directory it was started from. All four are
+  handled and recorded.
+- CalculiX's reaction at a held node does not include the load placed on that
+  node. A closure that sums reactions alone read 125.5 W of 250 leaving the
+  pellet. And CalculiX reads a number from at most twenty characters: the first
+  real run stopped on `6.9945002552076547e-05`.
+- *"Checked by the conservation ledger that already exists"* means its
+  collection, not its domain. `conservation.ledger` accounts for bodies the
+  internal model integrates, and neither body here is the model's; what closes
+  is the ledger's other half - catalogued residuals gathered into
+  `Result.balances` - fed by the carry and by the solver's own balance.
+- The first version of the check found the deck to read back by taking the
+  newest one in a shared folder, which another check could have written a
+  moment later. Verify the path: each run now has a folder of its own and
+  exactly one deck in it.
+
+What it does not do:
+
+- Heat goes one way, from the transport to the conduction. Temperature back
+  onto OpenMC's cells, and every other tally on its real filter geometry, are
+  stage 4's.
+- A body is meshed from the geometry as it stands at the start of a run, so a
+  moving body is not re-meshed. Surface meshes are accepted and have not been
+  verified against a solver. Mapped values arrive at the target's points.
+- The indicator at the bottom of this file did not move: 41 states, and 0 of
+  27 shipped studies use an external solver. Stage 3 made two real solvers
+  agree about one body in a check, not in a shipped study - the study files are
+  frozen - and the number moves when stage 8's scenario ships.
+
+**Review corrections, 15 September 2026.** A review of this stage
+(`problems_stage3.md`) found three contracts that the demonstration never
+exercised. All three are closed, with tests in section 5 of
+`tests/test_mesh_fields.py`:
+
+- A mesh's identity left out its stated measures, so two clouds at the same
+  places holding different amounts of body counted as one mesh: an iterate
+  whose weights changed read as settled, and a reader was handed values
+  weighted for the other cloud without a mapping. Identity is now everything a
+  value on the mesh depends on, faces and their areas included.
+- The mapping cache was keyed on the source object, and a field's values were a
+  public list, so a field changed in place was answered with the previous
+  carry and its closed residual. Meshes and mesh fields are immutable values
+  now, and the cache is keyed on the field's content regardless.
+- `scaled-consistent` divided by an integral that a signed field can make zero.
+  It now has a stated domain - each component's net integral at least a tenth of
+  its absolute integral, and an interpolated integral of the same sign - and a
+  field outside it is refused towards `conservative` or `consistent`.
+
+`g4system.py` did not change. The mesh-field suite passes 49 of 49; the rest of
+the verification is recorded with the resolution in `problems_stage3.md`.
 
 ### Stage 4 — Stop reducing in the bridges
 
