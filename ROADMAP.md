@@ -334,6 +334,25 @@ What it does not do:
 - The indicator at the bottom of this file did not move: 41 states. Stage 2
   changed what can travel on a wire, not what any shipped study asks for.
 
+**Review corrections, 15 September 2026.** A review of this stage
+(`problems.md`) found four contracts that were declared and not enforced. All
+four are enforced now, with tests in section 4 of `tests/test_typed_ports.py`:
+
+- A field is held to the direction its ports declare. Two ports agreeing about
+  `frame` had proved nothing about the value between them, and a radial field
+  crossed a depth wire and was read.
+- A required profile that its producer was asked for and did not send stops
+  the run - told apart from an engine not yet called and from an algebraic
+  loop's first seed.
+- An iterate that changes its kind, direction or body is refused, and a change
+  of cell measures counts in the residual, so no loop can call a field
+  converged while what it describes is changing.
+- A reduction checks the field it reduces.
+
+All 27 shipped studies give identical numbers, fields and step counts;
+`run_all.py` passes 46 of 46, the 22 scenarios all 153 checks, and
+`run_engines.py` 20 of 20.
+
 ### Stage 3 — Give fields a geometry
 
 Keep today's `Field` as `profile` — it is a good abstraction for a pin, a wall

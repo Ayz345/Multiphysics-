@@ -25,6 +25,12 @@ A port now has a rank. What is pinned here:
    an algebraic loop, converges inside an iterated coupling, is written into a
    restart record and read back from one, and is recorded as a field rather
    than as a series of numbers it does not have.
+4. **What the stage 2 review found** (`problems.md`, 15 September 2026). A
+   field is held to the direction its ports declare, not only the ports to
+   each other; a required profile that its producer was asked for and did not
+   send stops the run; an iterate that changes its body, direction, kind or
+   cell measures is not reported as settled; and a reduction checks the field
+   it reduces.
 """
 
 import json
@@ -589,6 +595,324 @@ class NoShapeWhereThereAreNoCells(unittest.TestCase):
         result = plan.model.run(t_end=200.0, dt=dt)
         self.assertIn("model.temperature@Wall", result.fields)
         self.assertIn(f"model.{PROFILE}", result.fields)
+
+
+# ---------------------------------------------------------------------------
+# 4. What the stage 2 review found (problems.md, 15 September 2026)
+# ---------------------------------------------------------------------------
+
+RADIAL = Field([0.0, 0.5, 1.0], [300.0, 600.0], "local", axis="r")
+
+
+def source(value=None, omit=False, frame="depth", macro=False):
+    """Publishes `value` as a temperature profile - or, with `omit`, nothing."""
+    class Source(Block):
+        TYPE = "test_source"
+        FEEDTHROUGH = "none"
+        OUTPUTS = (Port("out", "temperature", "K", rank="profile", frame=frame),)
+
+        def outputs(self, t, y, u):
+            return {} if omit else {"out": value}
+
+        def is_macro(self):
+            return macro
+
+        def repeatable(self):
+            return True
+
+        def advance(self, t0, t1, u, ctx):
+            return self.outputs(t0, [], u)
+    return Source("source")
+
+
+def needing(required=True, frame="depth"):
+    """Reads a temperature profile, and keeps what it read."""
+    class Needs(Block):
+        TYPE = "test_needs"
+        FEEDTHROUGH = "all"
+        INPUTS = (Port("cells", "temperature", "K", rank="profile", frame=frame,
+                       required=required),)
+        OUTPUTS = (Port("n", "signal", ""),)
+        received = "never read"
+
+        def outputs(self, t, y, u):
+            self.received = u["cells"]
+            return {"n": -1.0 if u["cells"] is None
+                    else float(len(u["cells"].values))}
+    return Needs("sink")
+
+
+class AFieldIsWhatItsPortSaysItIs(unittest.TestCase):
+    """F1. Both ends of a wire said depth, and a radial field crossed it and
+    was read. Two declarations agreeing proved nothing about the value."""
+
+    def test_a_field_along_r_on_a_depth_wire_is_refused(self):
+        sink = needing(required=False)
+        system = wired(source(RADIAL), "out", sink, "cells")
+        self.assertEqual(system.errors(), [], "the declarations do agree")
+        with self.assertRaisesRegex(g4system.SystemError,
+                                    "along 'depth'.*along 'r'"):
+            system.run()
+        self.assertEqual(sink.received, "never read",
+                         "refused before the reader saw it")
+
+    def test_the_producer_is_held_to_its_own_declaration(self):
+        system = wired(source(RADIAL), "out",
+                       needing(required=False, frame=None), "cells")
+        with self.assertRaisesRegex(g4system.SystemError, "output source.out"):
+            system.run()
+
+    def test_and_the_reader_to_its_own(self):
+        system = wired(source(RADIAL, frame=None), "out",
+                       needing(required=False), "cells")
+        with self.assertRaisesRegex(g4system.SystemError, "input sink.cells"):
+            system.run()
+
+    def test_an_engines_answer_is_held_to_the_reader_the_same_way(self):
+        class Radial(Shaped):
+            def evaluate(self, request, ctx=None):
+                response = super().evaluate(request, ctx)
+                for field in response.fields.values():
+                    field.axis = "r"
+                return response
+        system = g4system.System("engine")
+        system.add(g4engine.EngineBlock(
+            "source", Radial("temperature", 600.0, "local"), "per_step",
+            regions=["Wall"], wants=[("temperature", "Wall")]))
+        reader = Hottest("hottest")
+        system.add(reader)
+        system.connect("source", PROFILE, "hottest", "cells")
+        system.solver.update(t_end=2.0, dt=1.0)
+        self.assertEqual(system.errors(), [])
+        with self.assertRaisesRegex(g4system.SystemError,
+                                    "hottest.cells.*along 'depth'.*along 'r'"):
+            system.run()
+
+    def test_a_field_nobody_reads_is_still_checked_when_it_is_recorded(self):
+        system = g4system.System("alone")
+        system.add(source(RADIAL))
+        system.solver.update(t_end=1.0, dt=1.0)
+        with self.assertRaisesRegex(g4system.SystemError, "output source.out"):
+            system.run()
+
+    def test_a_direction_stated_on_one_side_only_is_not_checked(self):
+        for frame, axis in ((None, "r"), ("depth", None)):
+            with self.subTest(frame=frame, axis=axis):
+                field = Field([0.0, 0.5, 1.0], [300.0, 600.0], "local", axis=axis)
+                sink = needing(required=False, frame=frame)
+                wired(source(field, frame=frame), "out", sink, "cells").run()
+                self.assertIs(sink.received, field)
+
+
+class ARequiredProfileHasToArrive(unittest.TestCase):
+    """F2. `required` checked only that a wire existed. A producer that sent
+    nothing down it left the reader running on nothing, exactly as though
+    nothing had been wired - which for a required input is the one thing it
+    cannot mean."""
+
+    def test_a_producer_that_sends_none_is_refused(self):
+        for macro in (False, True):
+            with self.subTest(macro=macro):
+                system = wired(source(None, macro=macro), "out", needing(),
+                               "cells")
+                self.assertEqual(system.errors(), [])
+                with self.assertRaisesRegex(g4system.SystemError,
+                                            "required.*sent nothing"):
+                    system.run()
+
+    def test_so_is_one_that_leaves_the_port_out(self):
+        for macro in (False, True):
+            with self.subTest(macro=macro):
+                system = wired(source(omit=True, macro=macro), "out", needing(),
+                               "cells")
+                with self.assertRaisesRegex(g4system.SystemError,
+                                            "required.*sent nothing"):
+                    system.run()
+
+    def test_an_optional_profile_may_still_arrive_empty(self):
+        for macro in (False, True):
+            with self.subTest(macro=macro):
+                sink = needing(required=False)
+                wired(source(None, macro=macro), "out", sink, "cells").run()
+                self.assertIsNone(sink.received)
+
+    def test_a_required_profile_that_arrives_is_read(self):
+        """Including from an engine, which its reader meets before it has been
+        asked anything - and that is not an empty answer."""
+        field = Field.uniform([300.0, 500.0], "local", axis="depth")
+        for macro in (False, True):
+            with self.subTest(macro=macro):
+                sink = needing()
+                wired(source(field, macro=macro), "out", sink, "cells").run()
+                self.assertIs(sink.received, field)
+
+    def test_a_loop_seed_is_not_taken_for_an_answer(self):
+        class NeedySettle(Settle):
+            TYPE = "test_needy_settle"
+            INPUTS = (Port("cells", "temperature", "K", rank="profile",
+                           frame="depth", required=True),)
+        system = g4system.System("loop")
+        system.add(Spread("spread"))
+        system.add(NeedySettle("settle"))
+        system.connect("spread", "cells", "settle", "cells")
+        system.connect("settle", "level", "spread", "level")
+        system.solver.update(t_end=1.0, dt=1.0)
+        result = system.run()
+        self.assertAlmostEqual(result.final("settle.level"), 100.0, delta=1e-6)
+
+    def test_but_a_loop_member_that_answers_nothing_is_refused(self):
+        class NeedySettle(Settle):
+            TYPE = "test_needy_settle"
+            INPUTS = (Port("cells", "temperature", "K", rank="profile",
+                           frame="depth", required=True),)
+
+        class Empty(Spread):
+            TYPE = "test_empty_spread"
+
+            def outputs(self, t, y, u):
+                return {"cells": None}
+        system = g4system.System("loop")
+        system.add(Empty("spread"))
+        system.add(NeedySettle("settle"))
+        system.connect("spread", "cells", "settle", "cells")
+        system.connect("settle", "level", "spread", "level")
+        system.solver.update(t_end=1.0, dt=1.0)
+        with self.assertRaisesRegex(g4system.SystemError, "sent nothing"):
+            system.run()
+
+
+class ConvergenceSeesWhatTheCellsMean(unittest.TestCase):
+    """F3. Two iterates with the same values over cells holding different
+    amounts of body have different means - 450 against 570 here - and the
+    residual said zero. So did an iterate that changed its direction and its
+    body. The loops that trust that residual would have declared convergence
+    while the field changed its meaning."""
+
+    RANK = g4system.RANKS["profile"]
+
+    def wall(self, values=(300.0, 600.0), measures=(1.0, 1.0), axis="depth",
+             body="Wall", kind="local"):
+        return Field([0.0, 0.5, 1.0], list(values), kind,
+                     measures=None if measures is None else list(measures),
+                     axis=axis, body=body)
+
+    def test_cells_that_come_to_hold_more_body_have_changed(self):
+        old, new = self.wall(), self.wall(measures=(1.0, 9.0))
+        self.assertEqual((old.reduce(), new.reduce()), (450.0, 570.0))
+        self.assertGreater(self.RANK.change(old, new), 0.5)
+
+    def test_and_are_blended_by_what_they_hold(self):
+        old, new = self.wall(), self.wall(measures=(1.0, 9.0))
+        half = self.RANK.relax(old, new, 0.5)
+        self.assertEqual(half.measures, [1.0, 5.0])
+        # Half of each cell's body and half of its content: the mean of the
+        # blend is the blended content over the blended body.
+        content = 0.5 * (300.0 + 600.0) + 0.5 * (300.0 + 5400.0)
+        body = 0.5 * 2.0 + 0.5 * 10.0
+        self.assertAlmostEqual(half.reduce(), content / body, places=12)
+
+    def test_where_no_measure_moves_the_blend_is_the_plain_one(self):
+        old, new = self.wall(), self.wall(values=(400.0, 800.0))
+        half = self.RANK.relax(old, new, 0.5)
+        self.assertEqual(half.values, [350.0, 700.0])
+        self.assertEqual(half.measures, [1.0, 1.0])
+        self.assertAlmostEqual(self.RANK.change(old, new), 0.25, places=12)
+
+    def test_an_iterate_that_turns_moves_or_changes_kind_is_refused(self):
+        old = self.wall()
+        for what, changed in (("axis", self.wall(axis="r")),
+                              ("body", self.wall(body="Other")),
+                              ("kind", self.wall(kind="total"))):
+            with self.subTest(what):
+                with self.assertRaisesRegex(g4system.SystemError, "iterations"):
+                    self.RANK.change(old, changed)
+                with self.assertRaisesRegex(g4system.SystemError, "iterations"):
+                    self.RANK.relax(old, changed, 0.5)
+
+    def test_as_is_one_whose_cells_stop_saying_what_they_hold(self):
+        with self.assertRaisesRegex(g4system.SystemError, "measure"):
+            self.RANK.change(self.wall(), self.wall(measures=None))
+
+    def test_new_cells_for_the_same_field_are_still_compared_by_remapping(self):
+        old = self.wall(measures=None)
+        new = Field([0.0, 0.25, 0.5, 1.0], [300.0, 300.0, 600.0], "local",
+                    axis="depth", body="Wall")
+        self.assertEqual(self.RANK.change(old, new), 0.0)
+        self.assertEqual(self.RANK.relax(old, new, 0.5).edges, new.edges)
+
+    def test_inside_a_loop_a_field_that_turns_stops_the_run(self):
+        class Turning(Block):
+            TYPE = "test_turning"
+            FEEDTHROUGH = "all"
+            INPUTS = (Port("level", "temperature", "K"),)
+            OUTPUTS = (Port("cells", "temperature", "K", rank="profile"),)
+            calls = 0
+
+            def outputs(self, t, y, u):
+                self.calls += 1
+                level = u["level"]
+                return {"cells": Field.uniform(
+                    [level, 2.0 * level, 3.0 * level], "local",
+                    axis="depth" if self.calls % 2 else "r")}
+
+        class Level(Settle):
+            TYPE = "test_level"
+            INPUTS = (Port("cells", "temperature", "K", rank="profile"),)
+        system = g4system.System("turning")
+        system.add(Turning("spread"))
+        system.add(Level("settle"))
+        system.connect("spread", "cells", "settle", "cells")
+        system.connect("settle", "level", "spread", "level")
+        system.solver.update(t_end=1.0, dt=1.0)
+        with self.assertRaisesRegex(g4system.SystemError, "axis"):
+            system.run()
+
+
+class AReductionChecksTheFieldItReduces(unittest.TestCase):
+    """F4. The profile branch checked a field; the scalar branch checked only
+    the number a reduction made of it. So naming a reduction on a wire was a
+    way to stop a malformed field being noticed at all."""
+
+    def reduced(self, field, how="max", frame="depth"):
+        return wired(source(field, frame=frame), "out", number(), "x",
+                     reduce=how)
+
+    def test_a_malformed_field_is_refused_before_it_is_reduced(self):
+        cases = {
+            "cell edges must increase":
+                Field([0.0, 1.0, 0.5], [300.0, 600.0], "local", axis="depth"),
+            "values do not fit":
+                Field([0.0, 0.5, 1.0], [300.0, 600.0, 900.0], "local"),
+            "cell measures for":
+                Field([0.0, 0.5, 1.0], [300.0, 600.0], "local", measures=[1.0]),
+            "finite positive measure":
+                Field([0.0, 0.5, 1.0], [300.0, 600.0], "local",
+                      measures=[1.0, 0.0]),
+            "must all be finite":
+                Field([0.0, 0.5, 1.0], [300.0, float("nan")], "local"),
+        }
+        for words, field in cases.items():
+            for how in ("max", "mean"):
+                with self.subTest(words, how=how):
+                    system = self.reduced(field, how)
+                    self.assertEqual(system.errors(), [])
+                    with self.assertRaisesRegex(g4system.SystemError, words):
+                        system.run()
+
+    def test_and_against_the_direction_its_producer_declared(self):
+        with self.assertRaisesRegex(g4system.SystemError, "along 'depth'"):
+            self.reduced(RADIAL, "mean").run()
+
+    def test_the_reduction_itself_checks_what_it_is_given(self):
+        wire = g4system.Connection("a", "out", "b", "x", reduce="max")
+        bad = Field([0.0, 1.0, 0.5], [300.0, 600.0], "local")
+        with self.assertRaisesRegex(g4system.SystemError, "will not reduce"):
+            g4system._reduced(bad, wire)
+
+    def test_a_sound_field_is_still_reduced_as_asked(self):
+        field = Field([0.0, 0.5, 1.0], [300.0, 600.0], "local", axis="depth")
+        result = self.reduced(field, "max").run()
+        self.assertEqual(result.final("number.y"), 600.0)
 
 
 class AReductionSaysWhatItMeans(unittest.TestCase):

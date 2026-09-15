@@ -743,7 +743,7 @@ REQUIRED_VERSIONS = {
     "g4activation": 5,
     "g4spectrum": 6,
     "g4preview": 3,
-    "g4system": 3,
+    "g4system": 4,
     "g4blocks": 2,
     "g4physics": 1,
     "g4molecule": 4,

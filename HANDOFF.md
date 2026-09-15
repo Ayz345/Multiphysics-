@@ -8,14 +8,16 @@ Read in this order: **Start here**, below, which is current; then
 of this file that your change touches. Read the invariants before changing
 anything in the core. [Engine integrations](ENGINE_INTEGRATIONS.md) covers the
 six solver bridges, and [Scientific validation](SCIENTIFIC_VALIDATION.md) the
-accuracy controls and what the checks here do not establish.
+accuracy controls and what the checks here do not establish. Reviews of
+finished stages are in `problems.md`, each finding with its resolution.
 
 ---
 
 ## Start here
 
-*Current as of 14 September 2026: stages 0, 1 and 2 of `ROADMAP.md` are done
-and committed, stage 3 has not been started, and every suite passes.*
+*Current as of 15 September 2026: stages 0, 1 and 2 of `ROADMAP.md` are done
+and committed, the review of stage 2 in `problems.md` is resolved, stage 3 has
+not been started, and every suite passes.*
 
 ### Where this is going
 
@@ -42,7 +44,7 @@ were deleted on purpose; do not revive one from git history.
 |---|---|---|
 | **0 - Clear the desk** | The app opens on the System workspace and its header says what it is; the Geant4 and NAA workspaces moved under Tools. The 20 `check_*.py` files have a runner, `tests/run_engines.py`, which skips a check only when its solver is absent and fails it when the solver is present and the check breaks. The qualification table says whether each study had anything in space to refine - 1 of the 27 does - and names the lumped-body assumption the other 26 rest on. And the old side channel stopped publishing groups of several numbers as though they were profiles | `test_front_door.py`; `test_engine_runner.py`; `NothingToRefineIsNotAResolvedMesh` in `test_qualify.py`; `NoShapeWhereThereAreNoCells` in `test_typed_ports.py` |
 | **1 - NumPy and SciPy in the core** | The integrators work on arrays, with a structured sparse Jacobian wherever every domain declares its pattern, LAPACK up to 64 states and SuperLU above. The 320-cell plate went from 24.8 s to 0.60 s on the same 798 accepted and 5 rejected steps, within 9.4e-14 of the old answer; a 10,000-cell plate runs in 14.9 s | `test_sparse_jacobian.py`, which keeps the old integrators to compare against |
-| **2 - Ports that say what shape they carry** | A `Port` has a rank, `scalar` or `profile`. A profile travels whole, and a wire between a profile and a number has to name its reduction or it is refused. The coupled model, every engine and the compiler publish and wire profiles, and the real OpenMC loop takes its cell temperatures on a declared wire | `test_typed_ports.py` |
+| **2 - Ports that say what shape they carry** | A `Port` has a rank, `scalar` or `profile`. A profile travels whole, and a wire between a profile and a number has to name its reduction or it is refused. The coupled model, every engine and the compiler publish and wire profiles, and the real OpenMC loop takes its cell temperatures on a declared wire. A review then found four contracts declared and not enforced - a field's direction, a required profile, what a residual compares, and what a reduction is given - and all four are enforced now | `test_typed_ports.py`, whose section 4 is the review's findings |
 
 Every stage ended with all 27 shipped studies giving the same numbers as the
 code before it, compared exactly rather than to a tolerance - the method is now
@@ -79,6 +81,11 @@ with its reasoning; this is the short form.
 
 - **A new kind of value is a new `Rank` class** in `g4system.py`, never a special
   case in the code that moves values. The mesh field is exactly that.
+- **A contract is enforced on the value, not only on the declaration.** Until
+  the review of stage 2, two ports agreeing about a direction said nothing
+  about the field between them. A mesh field's geometry, frame and support
+  need the same treatment from the start: held to the port where it is
+  published, consumed and recorded, and compared between iterates.
 - **Several slots are not cells.** A defect pair, a neutron population and its
   precursors, a membrane's gating variables: each is several numbers in one
   group, and laid out along a depth each makes a profile that looks right and
@@ -164,6 +171,13 @@ built that way.
 
 ### Things learned that the code does not say on its own
 
+- **A contract that is declared is not yet enforced.** Stage 2 checked that two
+  ports agreed about a direction and never that the field between them ran
+  that way; checked that a required wire existed and not that anything came
+  down it; and compared a field's numbers between iterations without its
+  measures, direction or body. Every test written alongside the contract
+  passed, because each sent a value that honoured it. An outside review found
+  all four in one sitting by sending values that did not. Write that test.
 - **A small band is not a resolved mesh.** Twenty-six shipped studies divide no
   body into cells, so the only thing a convergence study can refine in them is
   the time step. Its band came back as small as 1e-11 % - true - and was printed
@@ -857,6 +871,15 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    What this prevents is the failure the old architecture was built on: a
    shape silently turned into its mean on the way through, with nothing to say
    it happened.
+
+   The declarations are held to the values as well, which is what a review of
+   the stage found missing. A field whose direction contradicts its port's
+   `frame` is refused where it is consumed, received from an engine or
+   recorded; a required input whose producer was asked and sent nothing stops
+   the run, while an engine not yet called or a loop's first seed does not; an
+   iterate that changes its kind, direction, body or measures is not reported
+   as converged; and a reduction checks the field before it reduces it.
+   `tests/test_typed_ports.py`, section 4.
 
 48. **Several slots are not cells.** A state group can hold several numbers per
    body without those numbers being places in it: a vacancy and an
