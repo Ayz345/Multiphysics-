@@ -484,16 +484,26 @@ class TheStackDeclaresEnough(unittest.TestCase):
                                  f"{case} {left}/{right}: undeclared "
                                  f"{np.argwhere(undeclared)[:3].tolist()}")
 
-    def test_the_array_form_is_the_face_by_face_form_to_the_bit(self):
+    def test_one_conductivity_is_one_per_element_to_the_bit(self):
+        """The fast path is the general one with nothing varying.
+
+        Until stage 5 the bar had two forms, an array one for a constant
+        conductivity and a face-by-face loop for one that varies, and this
+        held them equal to the bit. Both are the finite-element backend's
+        operator now; what is left to hold is that handing it one number and
+        handing it that number for every element are the same arithmetic.
+        """
         n = 40
         for case in self.CASES:
             if "k_of_T" in case:
-                continue                 # that one only has the loop
+                continue                 # that one is per element already
             for left, right in self.FACES:
                 block = bar(n_nodes=n, left_bc=left, right_bc=right, **case)
                 y, u = self.uneven(n), self.inputs()
-                self.assertEqual(block.derivatives(0.0, y, u),
-                                 block._derivatives_by_face(0.0, y, u),
+                fast = block.derivatives(0.0, y, u)
+                every = [block.p("k")] * block._operator.elements
+                block.conductivities = lambda temps, every=every: every
+                self.assertEqual(fast, block.derivatives(0.0, y, u),
                                  f"{case} {left}/{right}")
 
     def test_a_composition_hook_makes_it_decline(self):

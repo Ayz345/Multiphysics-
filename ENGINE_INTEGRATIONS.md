@@ -449,7 +449,9 @@ Nothing chose that shape: leakage did.
 
 Fields are not only an engine thing. A body solved by `heat.stack_1d`
 publishes its whole temperature profile as a field beside the single number,
-so a downstream engine can have the gradient rather than an average of it.
+so a downstream engine can have the gradient rather than an average of it. The
+stack is solved by the app's finite-element backend, `g4fem`, since roadmap
+stage 5 - the same operator its species transport and its current use.
 Which single number that is, is a named choice - see the `reduction` parameter
 in [Scientific validation](SCIENTIFIC_VALIDATION.md); it defaults to the
 volume average.
@@ -726,10 +728,22 @@ deck = body.heat_deck(conductivity=3.0, boundary={"side": 600.0},
 
 Why CalculiX rather than a new solver: it is already installed, already
 bridged, already verified against an analytic case, and it does conduction.
-DOLFINx is the larger alternative and is roadmap stage 5's question. preCICE,
-which this paragraph once dismissed for the same reason, turned out to be
-exactly what stage 3 needed once two solvers had to share a body - see
+preCICE, which this paragraph once dismissed for the same reason, turned out to
+be exactly what stage 3 needed once two solvers had to share a body - see
 [Values on a mesh, between two meshes](#values-on-a-mesh-between-two-meshes).
+
+Roadmap stage 5 answered the question this paragraph used to leave to it: the
+app's in-process finite-element backend is scikit-fem, as `g4fem`, not DOLFINx.
+It is not a bridge and needs no case. `g4fem.Solid` takes the same mesh -
+`body.to_mesh()` - and solves conduction on the same tetrahedra, and
+`tests/check_fem_calculix.py` holds the two to each other: on one gmsh mesh of
+a tube, 23,545 elements, held faces, a uniform source and a source placed node
+by node, they agree at every node to the seven figures CalculiX prints, 5.0e-5
+K at 700 K, and 2.2e-8 K beyond them at worst. Both are linear tetrahedra with
+a constant gradient in each, so they are one linear system solved twice. No
+study reaches `g4fem` in three dimensions yet; the study files, the catalogue
+and the bridges are frozen until stage 8, and meshfem is still how a study gets
+a 3-D temperature.
 
 From a study, the `meshfem` engine does all of that itself:
 
@@ -737,6 +751,32 @@ From a study, the `meshfem` engine does all of that itself:
 {"mesh_size": 0.0009, "conductivity": 3.0, "where": ["Fuel"],
  "boundary": {"side": 900.0}, "axis": "r", "cells": 8}
 ```
+
+`backend` says who solves the mesh it builds. `calculix` writes the deck and
+runs the solver, which is the default and what it has always done; `g4fem`
+solves the same tetrahedra in process with the app's own finite-element
+backend, and needs no solver installed - only `scikit-fem`, which the app
+already requires. That is the route a saved study takes into the backend in
+three dimensions, and `examples/engines/meshfem_fem_study.json` is one:
+
+```json
+{"backend": "g4fem", "mesh_size": 0.0009, "conductivity": 3.0,
+ "where": ["Fuel"], "boundary": {"Fuel": {"side": 900.0}}}
+```
+
+In the app the choice is on the engine's own page, beside the held faces:
+*Solved by - CalculiX / the app's own backend*. What is chosen is written into
+the study, which overrides the connection file, and the **Check** button then
+asks that backend whether it can actually run here - CalculiX needs the solver
+installed, `g4fem` needs only scikit-fem.
+
+`tests/check_fem_study.py` opens that file the way the app does, compiles and
+runs it: the pellet is meshed from the study's own geometry, the answer comes
+back as a field at every one of its 1,116 nodes with the body's faces named on
+it, the two goals are the numbers they name - the hottest node and the mean by
+volume, +0.54 % and -0.39 % against the closed form - and the heat balance is
+beside them. Where CalculiX is installed the check runs the same study through
+it as well: one mesh, two solvers, 5.0e-4 K apart at any node.
 
 It is the only bridge with no `case` to supply, and it does not want
 `fixed_geometry`: the geometry *is* the case, so a change in it is a remesh

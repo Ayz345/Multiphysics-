@@ -744,7 +744,8 @@ REQUIRED_VERSIONS = {
     "g4spectrum": 6,
     "g4preview": 3,
     "g4system": 5,
-    "g4blocks": 3,
+    "g4blocks": 4,
+    "g4fem": 1,
     "g4physics": 1,
     "g4molecule": 4,
     "g4mesh": 1,
@@ -759,9 +760,13 @@ REQUIRED_VERSIONS = {
     "g4studytypes": 5,
     "g4qualify": 2,
     "g4props": 2,
-    "g4sysui": 3,
+    "g4sysui": 4,
     "g4study": 2,
-    "g4interview": 10,
+    "g4interview": 12,
+    "g4viz": 1,
+    "g4viewui": 1,
+    "g4vtk": 1,
+    "g4report": 1,
 }
 
 

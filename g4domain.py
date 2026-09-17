@@ -1686,6 +1686,8 @@ class SpeciesCellTransport(Domain):
                 "inlet": self._inlet(model, region),
                 "left": self._boundary(model, region, "left"),
                 "right": self._boundary(model, region, "right")}
+            self._settings[region.name]["operator"] = self._operator(
+                model, region, self._settings[region.name])
             velocity = float(self.p("velocity", 0.0) or 0.0)
             if velocity:
                 inlet = "left" if velocity > 0 else "right"
@@ -1761,6 +1763,27 @@ class SpeciesCellTransport(Domain):
             return None
         return [y[span[0] + i] for i in range(cells)]
 
+    def _operator(self, model, region, stated):
+        """The finite-element backend's operator on this body's own cells.
+
+        The same stack the heat is solved on - one mesh, so a cell's
+        concentration and a cell's temperature are one cell - with this
+        domain's own faces: a stated concentration outside holds its face, a
+        stated flux passes through it, and a closed face is not there. Fick's
+        law is the heat equation with a diffusivity for a conductivity, so
+        the operator is the heat's, and a curved body's cells exchange across
+        the exact conductance of the shell between them.
+        """
+        owner = model._owner.get(("temperature", region.name))
+        stack = getattr(owner, "stack_of", lambda _n: None)(region.name)
+        if stack is None:
+            return None
+        held = tuple(face for face in ("left", "right")
+                     if stated[face][0] == "concentration")
+        passing = tuple(face for face in ("left", "right")
+                        if stated[face][0] == "flux")
+        return stack.operator(held=held, exchanging=passing)
+
     def _flows(self, model, y, region):
         """Every flux, in mol/s, positive towards the last face.
 
@@ -1777,8 +1800,6 @@ class SpeciesCellTransport(Domain):
         if temperatures is None:
             return None
         areas = geometry.get("areas") or []
-        centres = geometry["centres"]
-        faces = geometry["faces"]
         if len(areas) != cells + 1:
             return None
         species = model.species
@@ -1791,50 +1812,64 @@ class SpeciesCellTransport(Domain):
         diffusivity = stated["diffusivity"]
         inlet = stated["inlet"]
         conditions = {face: stated[face] for face in ("left", "right")}
+        operator = stated.get("operator") or self._operator(model, region,
+                                                            stated)
+        if operator is None or operator.states != cells:
+            return None
         velocity = float(self.p("velocity", 0.0) or 0.0)
-        interior = []
-        into = {"left": [0.0] * len(species), "right": [0.0] * len(species)}
-        for index in range(cells - 1):
-            area = areas[index + 1]
-            distance = centres[index + 1] - centres[index]
-            row = [0.0] * len(species)
-            if area > 0 and distance > 0:
-                temperature = 0.5 * (temperatures[index] + temperatures[index + 1])
-                for k in range(len(species)):
-                    here = model.moles_slot(name, index, k)
-                    there = model.moles_slot(name, index + 1, k)
-                    # mol/m3 on both sides. The inventory is in moles and the
-                    # mesh is in metres, so this conversion is written out
-                    # rather than folded into a constant somewhere.
-                    left = y[here] / volumes[index]
-                    right = y[there] / volumes[index + 1]
-                    d = self._diffusivity_at(diffusivity[k], temperature)
-                    flow = d * area * (left - right) / distance
-                    if velocity:
-                        # Upwind: what crosses is what is on the side the flow
-                        # is coming from. Central differencing here would
-                        # oscillate on any front worth resolving.
-                        flow += velocity * area * (left if velocity > 0
-                                                   else right)
-                    row[k] = flow
-            interior.append(row)
+        count = len(species)
+        interior = [[0.0] * count for _ in range(cells - 1)]
+        into = {"left": [0.0] * count, "right": [0.0] * count}
+        # Where the diffusivity follows temperature, each element takes it at
+        # its own: the mean of the two cells a face lies between, which is
+        # where the material crosses, and the cell's own against a surface.
+        means = (operator.element_means(temperatures)
+                 if self._energy() > 0 else None)
+        for k in range(count):
+            base = diffusivity[k]
+            if base <= 0 and not any(conditions[face][0] == "flux"
+                                     for face in ("left", "right")):
+                continue
+            coefficient = (base if means is None else
+                           [self._diffusivity_at(base, t) for t in means])
+            # mol/m3 in every cell. The inventory is in moles and the mesh is
+            # in metres, so this conversion is written out rather than folded
+            # into a constant somewhere.
+            concentration = [y[model.moles_slot(name, i, k)] / volumes[i]
+                             for i in range(cells)]
+            held = {face: conditions[face][1][k] for face in ("left", "right")
+                    if conditions[face][0] == "concentration"}
+            flux = {face: conditions[face][1][k] for face in ("left", "right")
+                    if conditions[face][0] == "flux"}
+            if base > 0:
+                first, _second, amounts = operator.pair_flows(
+                    coefficient, concentration, held=held)
+                for index, amount in zip(first, amounts):
+                    interior[int(index)][k] = float(amount)
+            crossing = operator.face_flows(coefficient, concentration,
+                                           held=held, flux=flux)
+            for face in ("left", "right"):
+                into[face][k] += crossing.get(face, 0.0)
+        if velocity:
+            for index in range(cells - 1):
+                area = areas[index + 1]
+                if area <= 0:
+                    continue
+                for k in range(count):
+                    # Upwind: what crosses is what is on the side the flow is
+                    # coming from. Central differencing here would oscillate
+                    # on any front worth resolving - which is also why this is
+                    # not the backend's: a Galerkin form of it would.
+                    left = y[model.moles_slot(name, index, k)] / volumes[index]
+                    right = (y[model.moles_slot(name, index + 1, k)]
+                             / volumes[index + 1])
+                    interior[index][k] += velocity * area * (
+                        left if velocity > 0 else right)
         for face, index in (("left", 0), ("right", cells - 1)):
             area = areas[0] if face == "left" else areas[-1]
-            half = (centres[0] - faces[0]) if face == "left" \
-                else (faces[-1] - centres[-1])
-            kind, values = conditions[face]
-            for k in range(len(species)):
-                slot = model.moles_slot(name, index, k)
-                if kind == "concentration" and area > 0 and half > 0:
-                    d = self._diffusivity_at(diffusivity[k],
-                                             temperatures[index])
-                    into[face][k] += d * area * (
-                        values[k] - y[slot] / volumes[index]) / half
-                elif kind == "flux":
-                    into[face][k] += values[k] * area
             if velocity and area > 0:
                 entering = (face == "left") == (velocity > 0)
-                for k in range(len(species)):
+                for k in range(count):
                     slot = model.moles_slot(name, index, k)
                     speed = abs(velocity) * area
                     into[face][k] += (speed * inlet[k] if entering
@@ -3279,6 +3314,16 @@ class HeatStack1D(MaterialBlockDomain):
         """How much body each cell of this profile is, in cubic metres."""
         entry = self._blocks.get(region_name)
         return list(entry[0]._volumes) if entry else None
+
+    def stack_of(self, region_name):
+        """The finite-element backend's stack this body is solved on, or None.
+
+        Handed out so that whatever else moves through the same cells - matter,
+        a current - is assembled on the one mesh the temperature is, rather
+        than on a second description of it.
+        """
+        entry = self._blocks.get(region_name)
+        return getattr(entry[0], "_stack", None) if entry else None
 
     def face_conductance(self, region_name, temperature, face):
         """W/K from the touching cell's node out to the surface it touches."""

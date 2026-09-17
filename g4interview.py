@@ -44,9 +44,11 @@ import g4preview
 import g4props
 import g4study
 import g4sysui
+import g4viewui
+import g4viz
 import theme
 
-MODULE_VERSION = 10
+MODULE_VERSION = 12
 
 # The card states come from the theme, so a repaint reaches them too.
 HOVER = theme.HOVER
@@ -1550,8 +1552,35 @@ class SystemFlow:
         and the cursor slides along the traces together. A number in a table is
         a poor way to notice that a rod withdrew while the wrong thing was
         heating up.
+
+        Three pages, because a run answers three different kinds of question
+        and they do not fit on one screen:
+
+            Playback     the bodies and the traces, on one clock
+            Fields       what a single number per body cannot carry - where
+                         inside it happened, and how much of it
+            How it went  the run's account of itself: what it cost, and what
+                         it left open at the boundaries
+
+        The time bar is below all three and drives all three, so scrubbing
+        moves the geometry, the traces and the field together. They are one
+        instrument, not three pictures.
         """
-        split = tk.Frame(parent, bg=theme.PANEL)
+        self.result_tabs = ttk.Notebook(parent)
+        self.result_tabs.pack(fill="both", expand=True)
+
+        playback = tk.Frame(self.result_tabs, bg=theme.PANEL)
+        self.result_tabs.add(playback, text="  Playback  ")
+
+        fields_page = tk.Frame(self.result_tabs, bg=theme.PANEL)
+        self.result_tabs.add(fields_page, text="  Fields  ")
+        self._build_field_page(fields_page)
+
+        quality_page = tk.Frame(self.result_tabs, bg=theme.PANEL)
+        self.result_tabs.add(quality_page, text="  How it went  ")
+        self._build_quality_page(quality_page)
+
+        split = tk.Frame(playback, bg=theme.PANEL)
         split.pack(fill="both", expand=True)
 
         left = tk.Frame(split, bg=theme.PANEL)
@@ -1629,7 +1658,76 @@ class SystemFlow:
         ttk.Button(bar, text="Save everything", style="Small.TButton",
                    command=lambda: self._export(True)).pack(side="right",
                                                             padx=(0, 8))
+        # The two that leave the app. A report is the run written down for
+        # somebody without this app; the ParaView files are the fields handed
+        # to the tool that already does three dimensions properly.
+        ttk.Button(bar, text="For ParaView…", style="Small.TButton",
+                   command=self._export_paraview).pack(side="right", padx=(0, 8))
+        ttk.Button(bar, text="Report…", style="Small.TButton",
+                   command=self._export_report).pack(side="right", padx=(0, 8))
         self._load_results()
+
+    def _build_field_page(self, parent):
+        """The fields: a profile through a body, or a mesh cut open.
+
+        Which widgets appear is decided by what the run recorded, not by what
+        the app can draw. A study with no field at all gets one sentence
+        saying so and why, which is more use than three empty frames.
+        """
+        head = tk.Frame(parent, bg=theme.PANEL)
+        head.pack(fill="x", pady=(2, 6))
+        tk.Label(head, text="FIELD", bg=theme.PANEL, fg=theme.TEXT_MUTED,
+                 font=self.fonts.label).pack(side="left")
+        self.field_signal_var = tk.StringVar()
+        self.field_signal_combo = ttk.Combobox(
+            head, textvariable=self.field_signal_var, state="readonly",
+            width=40)
+        self.field_signal_combo.pack(side="left", padx=(8, 0))
+        self.field_signal_combo.bind("<<ComboboxSelected>>",
+                                     lambda e: self._show_field())
+
+        self.mesh_mode_var = tk.StringVar(value="surface")
+        self.mesh_controls = tk.Frame(head, bg=theme.PANEL)
+        self.mesh_controls.pack(side="right")
+        for label, value in (("Surface", "surface"), ("Cut", "slice")):
+            ttk.Radiobutton(self.mesh_controls, text=label,
+                            variable=self.mesh_mode_var, value=value,
+                            command=self._mesh_mode).pack(side="left", padx=3)
+        self.cut_axis_var = tk.StringVar(value="z")
+        for axis in ("x", "y", "z"):
+            ttk.Radiobutton(self.mesh_controls, text=axis,
+                            variable=self.cut_axis_var, value=axis,
+                            command=self._mesh_cut).pack(side="left")
+        self.cut_where = ttk.Scale(self.mesh_controls, from_=0.0, to=1.0,
+                                   orient="horizontal", length=90,
+                                   command=lambda v: self._mesh_cut())
+        self.cut_where.set(0.5)
+        self.cut_where.pack(side="left", padx=(6, 0))
+
+        body = tk.Frame(parent, bg=theme.PANEL)
+        body.pack(fill="both", expand=True)
+        self.field_empty = tk.Label(
+            body, bg=theme.PANEL, fg=theme.TEXT_MUTED, font=(self.fonts.ui, 11),
+            wraplength=560, justify="left",
+            text="This run recorded no field.\n\nA field is what a solver "
+                 "computes at places inside a body - a temperature at every "
+                 "node of a mesh, or a profile down a pin. A study whose "
+                 "bodies are all lumped has one number each instead, and "
+                 "those are on the Playback page.")
+        self.mesh_view = g4viewui.MeshView(body, self.fonts, width=430,
+                                           height=340)
+        self.profile_view = g4viewui.ProfileView(body, self.fonts, height=250)
+        self.carpet_view = g4viewui.CarpetView(body, self.fonts, height=210)
+        self.field_facts = tk.Label(parent, text="", bg=theme.PANEL,
+                                    fg=theme.TEXT_MUTED, anchor="w",
+                                    justify="left", font=self.fonts.data_sm)
+        self.field_facts.pack(fill="x", pady=(4, 0))
+        self._field_body = body
+
+    def _build_quality_page(self, parent):
+        """How the run went - the panel, and the residual it left behind."""
+        self.quality_view = g4viewui.QualityView(parent, self.fonts)
+        self.quality_view.pack(fill="both", expand=True)
 
     # -- filling it in -------------------------------------------------------
     def _load_results(self):
@@ -1659,11 +1757,20 @@ class SystemFlow:
         self.field_combo.configure(values=["(nothing - just the bodies)"] + fields)
         self.field_var.set(fields[0] if fields else "(nothing - just the bodies)")
 
+        choices = self._field_signals()
+        self.field_signal_combo.configure(values=[shown for shown, _n in choices])
+        if choices:
+            self.field_signal_var.set(choices[0][0])
+        else:
+            self.field_signal_var.set("")
+        self.quality_view.show(result)
+
         span = result.t[-1] if result.t else 1.0
         self.result_scale.configure(to=max(span, 1e-9))
         self.result_scale.set(span)
         self._show_series()
         self._show_moment(span)
+        self._show_field()
 
     def _tintable(self):
         """Quantities that exist for more than one body, so a tint means something."""
@@ -1735,10 +1842,128 @@ class SystemFlow:
                     volume["color"] = "0.30 0.34 0.40 0.18"
             self.field_scale.configure(text="")
         self.result_preview.show(config)
+        self._move_fields()
+
+    def _move_fields(self):
+        """Put the field views at the instant everything else is showing.
+
+        Cheaper than rebuilding the page: the widgets and the colour range
+        stay as they are and only the values move, which is what makes
+        dragging the time bar over a meshed body feel like one instrument
+        rather than a slide show.
+        """
+        if not hasattr(self, "mesh_view"):
+            return
+        name, series = self._chosen_field()
+        if not series:
+            return
+        field = min(series, key=lambda pair: abs(pair[0] - self._result_time))[1]
+        if hasattr(field, "mesh"):
+            _block, quantity, _rank, _body = g4viz.read_signal(name)
+            self.mesh_view.show(field, quantity=quantity,
+                                unit=self._unit_of(quantity),
+                                span=g4viz.value_span(series))
+        else:
+            self.profile_view.set_moment(self._result_time)
+            self.carpet_view.set_marker(self._result_time)
 
     def _result_view_mode(self):
         self.result_preview.set_mode(self.view_var.get())
         self._show_moment()
+
+    # -- the fields page -----------------------------------------------------
+    def _field_signals(self):
+        """The recorded fields, each once, labelled the way a person reads.
+
+        A quantity published at two ranks is one field under two signal names,
+        and offering both in the list invites the reader to hunt for a
+        difference that is not there. Returns [(what to show, signal name)].
+        """
+        result = self.result
+        if result is None or not result.fields:
+            return []
+        seen, choices = set(), []
+        for name in result.field_names():
+            series = result.field_series(name)
+            if not series:
+                continue
+            key = g4viz.identity(series[-1][1])
+            if key in seen:
+                continue
+            seen.add(key)
+            _block, quantity, rank, body = g4viz.read_signal(name)
+            shape = ("on a mesh" if hasattr(series[-1][1], "mesh")
+                     else "along one direction")
+            where = f" in {body}" if body else ""
+            choices.append((f"{quantity}{where}  ·  {shape}", name))
+        return choices
+
+    def _chosen_field(self):
+        """(signal name, its whole series) for whatever the combo box says."""
+        label = self.field_signal_var.get()
+        for shown, name in self._field_signals():
+            if shown == label:
+                return name, self.result.field_series(name)
+        return None, []
+
+    def _show_field(self):
+        """Put the right widgets on the page for the field that was chosen."""
+        for widget in (self.field_empty, self.mesh_view, self.profile_view,
+                       self.carpet_view):
+            widget.pack_forget()
+        self.mesh_controls.pack_forget()
+        name, series = self._chosen_field()
+        if not series:
+            self.field_empty.pack(fill="both", expand=True, padx=20, pady=20)
+            self.field_facts.configure(text="")
+            return
+
+        _block, quantity, _rank, _body = g4viz.read_signal(name)
+        unit = self._unit_of(quantity)
+        low, high = g4viz.value_span(series)
+        field = min(series, key=lambda pair: abs(pair[0] - self._result_time))[1]
+
+        if hasattr(field, "mesh"):
+            self.mesh_controls.pack(side="right")
+            self.mesh_view.pack(fill="both", expand=True)
+            self.mesh_view.show(field, quantity=quantity, unit=unit,
+                                span=(low, high))
+            self.mesh_view.set_mode(self.mesh_mode_var.get())
+            mesh = field.mesh
+            self.field_facts.configure(
+                text=f"{len(mesh.cells):,} {mesh.cell_type} cells over "
+                     f"{len(mesh.points):,} points, in the {mesh.frame} frame. "
+                     f"Over the whole run this field ran {g4viz.fmt(low)} to "
+                     f"{g4viz.fmt(high)} {unit}, and the colours are held to "
+                     f"that range so scrubbing time moves the field and not "
+                     f"the scale under it.")
+        else:
+            self.profile_view.pack(fill="both", expand=True)
+            self.carpet_view.pack(fill="both", expand=True, pady=(6, 0))
+            self.profile_view.show(series, moment=self._result_time,
+                                   quantity=quantity, unit=unit)
+            self.carpet_view.show(series, quantity=quantity, unit=unit)
+            self.carpet_view.set_marker(self._result_time)
+            self.field_facts.configure(
+                text=f"{len(field.values)} cells along "
+                     f"{field.axis or 'one direction'} of the body, each a "
+                     f"{'total in that cell' if field.kind == 'total' else 'value there'}"
+                     f". Over the whole run, {g4viz.fmt(low)} to "
+                     f"{g4viz.fmt(high)} {unit}.")
+
+    def _unit_of(self, quantity):
+        spec = g4catalog.quantity(quantity)
+        return spec.unit if spec and spec.unit else ""
+
+    def _mesh_mode(self):
+        self.mesh_view.set_mode(self.mesh_mode_var.get())
+
+    def _mesh_cut(self):
+        self.mesh_view.set_cut(axis="xyz".index(self.cut_axis_var.get()),
+                               fraction=float(self.cut_where.get()))
+        if self.mesh_mode_var.get() != "slice":
+            self.mesh_mode_var.set("slice")
+            self.mesh_view.set_mode("slice")
 
     # -- playback ------------------------------------------------------------
     def _toggle_play(self):
@@ -1780,6 +2005,63 @@ class SystemFlow:
             return
         messagebox.showinfo("Save", f"{len(names) if names else len(self.result.data)}"
                                     f" signals written to {os.path.basename(path)}.",
+                            parent=self.app)
+
+    def _export_report(self):
+        """The whole run as one HTML file, figures and all."""
+        if self.result is None:
+            return
+        path = filedialog.asksaveasfilename(
+            title="Save a report of this run", defaultextension=".html",
+            initialfile=(self.study.title.replace(" ", "_") + ".html"),
+            filetypes=[("Web page", "*.html")])
+        if not path:
+            return
+        try:
+            import g4report
+            g4report.write(path, self.result, study=self.study,
+                           title=self.study.title)
+        except Exception as e:
+            messagebox.showerror("Save a report", str(e), parent=self.app)
+            return
+        messagebox.showinfo(
+            "Save a report",
+            f"Written to {os.path.basename(path)}.\n\nThe figures are inside "
+            f"the file; there is nothing else to keep with it.",
+            parent=self.app)
+
+    def _export_paraview(self):
+        """Every field as VTK, which ParaView opens as a playable time series."""
+        if self.result is None:
+            return
+        if not self.result.fields:
+            messagebox.showinfo(
+                "For ParaView",
+                "This run recorded no field, so there is nothing with a shape "
+                "to export. The signals go out as CSV with “Save "
+                "everything”.", parent=self.app)
+            return
+        directory = filedialog.askdirectory(
+            title="A folder for the VTK files")
+        if not directory:
+            return
+        try:
+            import g4vtk
+            written = g4vtk.write_result(directory, self.result)
+        except Exception as e:
+            messagebox.showerror("For ParaView", str(e), parent=self.app)
+            return
+        collections = [os.path.basename(p) for p in written
+                       if p.endswith(".pvd")]
+        if collections:
+            how = ("Open the .pvd and the run is a time series with a working "
+                   "play button: " + ", ".join(collections))
+        else:
+            how = ("Every field here is a profile - cells along one direction "
+                   "of a body, with no place in space to put them - so they "
+                   "are written as CSV rather than as a mesh.")
+        messagebox.showinfo("For ParaView",
+                            f"{len(written)} files written.\n\n{how}",
                             parent=self.app)
 
     # ==================================================================
@@ -2490,6 +2772,7 @@ class UsageDialog(tk.Toplevel):
                                 wraplength=560, justify="left")
         self.status.pack(anchor="w", padx=14, pady=(4, 0))
         self.use = use
+        self._build_backend(use)
         self._build_boundaries(use)
         buttons = ttk.Frame(self)
         buttons.pack(pady=12)
@@ -2497,6 +2780,58 @@ class UsageDialog(tk.Toplevel):
                                                                      padx=6)
         ttk.Button(buttons, text="Use this way", style="Accent.TButton",
                    command=self._save).pack(side="left", padx=6)
+
+    def _build_backend(self, use):
+        """Who solves it, where the bridge offers a choice.
+
+        `meshfem` does: CalculiX from a deck it writes, or the app's own
+        finite-element backend in process. The choice belongs on this page
+        rather than only inside the connection file, for the reason the held
+        faces do - a person setting up a study should be able to see it and
+        change it without editing JSON - and it is written into the study's
+        own settings, which override the file.
+        """
+        self.backend_var = None
+        choices = self._backends(use)
+        if not choices:
+            return
+        ttk.Label(self, text="Solved by").pack(anchor="w", padx=14,
+                                               pady=(10, 0))
+        first = next(iter(choices))
+        current = first
+        try:
+            import g4engine
+            options = g4engine.make_adapter(use.engine, "probe",
+                                            dict(use.params)).options()
+            current = str(options.get("backend", first)).lower()
+        except Exception:
+            pass
+        self.backend_var = tk.StringVar(
+            value=current if current in choices else first)
+        row = ttk.Frame(self)
+        row.pack(anchor="w", padx=14)
+        for name, label in choices.items():
+            ttk.Radiobutton(row, text=label, value=name,
+                            variable=self.backend_var,
+                            command=self._check_connection).pack(side="left",
+                                                                 padx=(0, 12))
+        ttk.Label(self, text="The same mesh either way. CalculiX needs the "
+                             "solver installed; the app's own backend needs "
+                             "only scikit-fem, which it already has.",
+                  style="Muted.TLabel", wraplength=460,
+                  justify="left").pack(anchor="w", padx=14)
+
+    @staticmethod
+    def _backends(use):
+        """{name: label} where this engine lets a study choose its solver."""
+        try:
+            import g4engine
+            adapter = g4engine.make_adapter(use.engine, "probe", {})
+        except Exception:
+            return {}
+        names = getattr(adapter, "BACKENDS", ())
+        labels = {"calculix": "CalculiX", "g4fem": "the app's own backend"}
+        return {name: labels.get(name, name) for name in names}
 
     def _build_boundaries(self, use):
         """Hold a named face at a temperature, for an engine that meshes.
@@ -2605,6 +2940,8 @@ class UsageDialog(tk.Toplevel):
         except ValueError as error:
             messagebox.showerror("Boundary temperature", str(error), parent=self)
             return
+        if getattr(self, "backend_var", None) is not None:
+            self.params["backend"] = self.backend_var.get()
         if getattr(self, "boundary_vars", None):
             # Written whatever it says, empty included. The adapter refuses a
             # body with no held face, which is the right answer: a steady
@@ -2649,6 +2986,8 @@ class UsageDialog(tk.Toplevel):
             params["config"] = path
         else:
             params.pop("config", None)
+        if getattr(self, "backend_var", None) is not None:
+            params["backend"] = self.backend_var.get()
         try:
             adapter = g4engine.make_adapter(self.use.engine, "check", params)
         except Exception as error:

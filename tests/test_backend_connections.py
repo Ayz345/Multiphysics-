@@ -81,6 +81,49 @@ class BackendConnections(unittest.TestCase):
         self.assertFalse(plan.ready())
         self.assertIn('heat.stack_1d in Core', ' '.join(plan.problems))
 
+    def test_which_backend_solves_it_is_settable_on_the_page(self):
+        """A bridge that offers a choice of solver offers it in the app.
+
+        `meshfem` can write a CalculiX deck or solve in process with the app's
+        own finite-element backend, and until stage 5's review that choice
+        lived only inside the connection file. The dialog reads the choices
+        from the adapter and writes the chosen one into the study's own
+        settings, which override the file - the same way a held face does.
+        No window is opened here: what is checked is the two ends, which is
+        where it went wrong.
+        """
+        use = g4study.EngineUse(
+            engine='meshfem', usage='per_step', produces=['temperature'],
+            params={'config': 'examples/engines/meshfem.json'})
+        offered = g4interview.UsageDialog._backends(use)
+        self.assertEqual(sorted(offered), ['calculix', 'g4fem'])
+        dialog = types.SimpleNamespace(
+            params=dict(use.params),
+            backend_var=types.SimpleNamespace(get=lambda: 'g4fem'),
+            boundary_vars={},
+            config_var=types.SimpleNamespace(get=lambda: ''),
+            var=types.SimpleNamespace(get=lambda: 'per_step'),
+            destroy=lambda: None,
+            _read_boundaries=lambda: {})
+        g4interview.UsageDialog._save(dialog)
+        self.assertEqual(dialog.params['backend'], 'g4fem')
+        # And the adapter takes it: the study's setting wins over the file's.
+        import g4engine
+        adapter = g4engine.make_adapter(
+            'meshfem', 'check',
+            {'config': 'examples/engines/meshfem.json', 'backend': 'g4fem'})
+        self.assertEqual(adapter.backend(adapter.options()), 'g4fem')
+        self.assertEqual(adapter.needed_executable(adapter.options()), '')
+
+    def test_a_backend_nobody_wrote_is_refused_by_name(self):
+        import g4engine
+        adapter = g4engine.make_adapter(
+            'meshfem', 'check',
+            {'config': 'examples/engines/meshfem.json', 'backend': 'nastran'})
+        usable, why = adapter.available()
+        self.assertFalse(usable)
+        self.assertIn('nastran', why)
+
     def test_run_dialog_preserves_runtime_through_executor(self):
         runtime = {'geant4_dir': 'selected-runtime', 'nested': {'value': 1}}
         plan = g4compile.compile_study(engine_study(), body(), runtime)

@@ -43,12 +43,13 @@ documented in [Engine integrations](ENGINE_INTEGRATIONS.md).
 ## First-time setup (Windows)
 
 Only the first two steps are required. The app runs, describes systems and
-solves its in-process physics with Python, NumPy and SciPy; each engine is
-needed only by the studies that call it.
+solves its in-process physics with Python, NumPy, SciPy and scikit-fem; each
+engine is needed only by the studies that call it.
 
 1. **Install Python** from https://python.org/downloads - tick
    *"Add python.exe to PATH"* during install.
-2. **Install NumPy and SciPy**, which the integrators run on:
+2. **Install NumPy, SciPy and scikit-fem**, which the integrators and the
+   finite-element backend run on:
    ```powershell
    python -m pip install -r requirements.txt
    ```
@@ -1046,7 +1047,8 @@ paths - MSBuild refuses to build there.
 
 ## Running without shortcuts
 
-The app needs Python with tkinter, and NumPy and SciPy for its integrators:
+The app needs Python with tkinter, NumPy and SciPy for its integrators, and
+scikit-fem for its finite-element backend:
 
 ```bash
 pip install -r requirements.txt

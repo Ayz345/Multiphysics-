@@ -124,7 +124,11 @@ class HeatFluxIsPerUnitArea(unittest.TestCase):
         study.goals = [g4study.Goal(quantity="temperature", where=["Wall"])]
         plan = g4compile.compile_study(study, spec)
         domain = next(d for d in plan.coupled.domains if d.ID == "heat.stack_1d")
-        domain._blocks["Wall"][0].params["area"] = 0.0
+        # A face with no area cannot be configured - the backend refuses a
+        # stack without extent - so the block is told it has one. Setting its
+        # `area` parameter after configuring, as this once did, reaches nothing
+        # since stage 5: the bar's faces are the backend's, built once.
+        domain._blocks["Wall"][0].surface_area = lambda which: 0.0
         with self.assertRaises(g4system.SystemError) as caught:
             domain.convert_output("q_right", "heat_flux", 5.0,
                                   spec.regions["Wall"])

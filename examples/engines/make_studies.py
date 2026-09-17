@@ -378,8 +378,46 @@ def meshed_pellet():
     return "meshfem_study.json", study, spec
 
 
+def meshed_pellet_in_process():
+    """The same pellet again, solved by the app's own finite-element backend.
+
+    `meshfem`'s `backend` says who solves the mesh it builds: CalculiX, as
+    `meshfem_study.json` does, or `g4fem` in process - the backend roadmap
+    stage 5 adopted, which is the same linear tetrahedra and needs no solver
+    installed. This is the route a saved study takes into that backend, and
+    `tests/check_fem_study.py` runs it: mesh, boundary conditions, a field at
+    every node, the number the goal names, and the heat balance.
+
+    Two goals on one quantity, because a field holds more than one answer: the
+    hottest node and the mean over the body's own volume. Both are named in
+    the file rather than chosen on the way out.
+
+    Needs gmsh and scikit-fem; see ENGINE_INTEGRATIONS.md.
+    """
+    spec = spec_for("Fuel", "tube", {"rmax": 0.41, "half_z": 0.63},
+                    uranium_dioxide(), 900.0)
+    study = g4study.Study("A pellet meshed in 3D and solved in process")
+    study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"],
+                                reduce="max"),
+                   g4study.Goal(quantity="temperature", where=["Fuel"],
+                                reduce="volume_mean")]
+    study.open = [g4study.Open(quantity="heat_source", where="Fuel",
+                               answer=250.0)]
+    study.engine_uses = [g4study.EngineUse(
+        "meshfem", usage="per_step", produces=["temperature",
+                                               "energy_balance"],
+        params={"config": "examples/engines/meshfem_fem.json",
+                "workdir": "tests/meshfem_runs"},
+        why="Meshes the pellet out of this study's own geometry and solves "
+            "conduction on it with g4fem, the app's finite-element backend, "
+            "holding the rim at 900 K and leaving the ends adiabatic. The "
+            "goals name which number of the field they want.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "meshfem_fem_study.json", study, spec
+
+
 BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
-            pellet, fuel_rod, meshed_pellet)
+            pellet, fuel_rod, meshed_pellet, meshed_pellet_in_process)
 
 
 def volume_disagreement(study, region, volume_m3):

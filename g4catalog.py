@@ -712,7 +712,7 @@ CAPABILITIES = [
                    limits="No gradient inside a body. Split it into layers to "
                           "resolve one.",
                    requires=["heat_source"]),
-            Method("stack_1d", "Finite difference through a body's thickness",
+            Method("stack_1d", "Finite elements through a body's thickness",
                    "working", "seconds", backend="thermal_bar",
                    params=[Param("nodes", "Nodes through the thickness",
                                  kind="int", default=20, minimum=3)],
@@ -728,7 +728,10 @@ CAPABILITIES = [
                           "and share a radius, otherwise set `contact_face`, "
                           "since a body with a gradient has a near side and a "
                           "far side and nothing else in the model says which "
-                          "is which. Zero face temperature means insulated."),
+                          "is which. Zero face temperature means insulated. "
+                          "Solved by the finite-element backend, g4fem, which "
+                          "also carries transport_1d and joule_heating."
+                          "spatial_1d on the same cells."),
             Method("fem", "Temperature from a supplied CalculiX case",
                    "reference", "minutes", engine="fem", applies_when="is_mesh",
                    provides=["temperature"],
@@ -2867,21 +2870,25 @@ ENGINES = [
            note="Usually worth running once to fit a heat transfer "
                 "coefficient rather than every step."),
 
-    Engine("meshfem", "CalculiX on a mesh built from the geometry",
+    Engine("meshfem", "Conduction on a mesh built from the geometry",
            modes={"per_step": ["temperature", "energy_balance"],
                   "precompute": ["temperature", "energy_balance"]},
-           needs=["a body the geometry describes exactly", "gmsh"],
+           needs=["a body the geometry describes exactly", "gmsh",
+                  "CalculiX, or scikit-fem for the in-process backend"],
            cost="seconds to minutes per invocation",
            note="The only bridge with no case to supply: it meshes the body "
                 "out of the geometry itself, names the boundary faces from "
-                "where they are - side, outer, z+ - and writes the deck. A "
+                "where they are - side, outer, z+ - and solves it. A "
                 "boundary condition names a face and may be held at a number "
-                "or at another quantity the model already has. It answers with "
-                "a volume-averaged temperature and the profile behind it. Heat "
-                "may arrive on a mesh from another engine, carried onto the "
-                "mesh this one solves on; the nodal temperature then comes back "
-                "on that mesh too, and energy_balance is the heat put in against "
-                "what CalculiX's own reactions say left through the held faces."),
+                "or at another quantity the model already has. `backend` says "
+                "who solves it: CalculiX from a deck written here, or g4fem, "
+                "the app's own finite-element backend, in process on the same "
+                "tetrahedra. It answers with a volume-averaged temperature and "
+                "the profile behind it. Heat may arrive on a mesh from another "
+                "engine, carried onto the mesh this one solves on; the nodal "
+                "temperature then comes back on that mesh too, and "
+                "energy_balance is the heat put in against what left through "
+                "the held faces."),
 
     Engine("cantera", "Cantera - gas reaction rates and heat",
            modes={"per_step": ["heat_source"], "precompute": ["heat_source"]},

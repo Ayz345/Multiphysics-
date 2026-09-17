@@ -195,6 +195,12 @@ class JouleSpatial(Domain):
                 raise SystemError(
                     f"{self.ID} in {region.name}: a voltage drive needs a "
                     f"voltage. State it, or drive the body by current.")
+        # Assembled here, once: `circuit` runs at every evaluation of the
+        # model, and the stack's geometry does not change during a run.
+        self._potentials = {}
+        if direction == "through":
+            for region in self.regions(model):
+                self._potentials[region.name] = self._potential(model, region)
 
     def assumptions(self, model):
         direction = str(self.p("direction", "along") or "along")
@@ -267,18 +273,21 @@ class JouleSpatial(Domain):
                 f"which is self-limiting.")
         return base
 
-    def _series_resistance(self, shape, index, resistivity):
-        """One cell's resistance to a current crossing it along the axis."""
-        inner, outer = shape["faces"][index], shape["faces"][index + 1]
-        kind = shape["shape"]
-        if kind == "planar":
-            return resistivity * (outer - inner) / shape["areas"][index]
-        if kind == "cylindrical":
-            # Radial conduction through a shell: int dr / (sigma 2 pi r H).
-            height = shape["areas"][-1] / (2.0 * math.pi * outer)
-            return resistivity * math.log(outer / inner) / (2.0 * math.pi * height)
-        # Spherical shell: int dr / (sigma 4 pi r^2).
-        return resistivity * (1.0 / inner - 1.0 / outer) / (4.0 * math.pi)
+    def _potential(self, model, region):
+        """The finite-element backend's operator for a current through the body.
+
+        The potential lives at the stack's faces, on elements that are its
+        cells, each carrying its own conductivity: the left face held at zero
+        volts, the current arriving through the right one. On a curved body
+        that is the exact resistance of each shell, and on any body the
+        dissipation in each cell is what the solved potential says it is.
+        """
+        owner = model._owner.get(("temperature", region.name))
+        stack = getattr(owner, "stack_of", lambda _n: None)(region.name)
+        if stack is None:
+            return None
+        return stack.operator(held=("left",), exchanging=("right",),
+                              on="faces")
 
     def circuit(self, model, y, u, region):
         """Each cell's dissipation, and what the body looks like from outside.
@@ -304,8 +313,19 @@ class JouleSpatial(Domain):
         stated_i = model.input(u, "current", region.name)
 
         if direction == "through":
-            parts = [self._series_resistance(shape, i, rho[i])
-                     for i in range(len(temps))]
+            operator = (getattr(self, "_potentials", {}).get(region.name)
+                        or self._potential(model, region))
+            if operator is None:
+                return None
+            conductivity = [1.0 / r for r in rho]
+            # One ampere in through the right face. The potential is linear in
+            # the current, so the watts each cell turns to heat for one ampere
+            # are its resistance, whichever drive is stated.
+            area = float(operator.surfaces["right"].areas[0])
+            potential = operator.solve(conductivity, held={"left": 0.0},
+                                       flux={"right": 1.0 / area})
+            parts = [float(w) for w in
+                     operator.dissipation(conductivity, potential)]
             total = math.fsum(parts)
             current = stated_i if drive == "current" else stated_v / total
             powers = [current * current * r for r in parts]

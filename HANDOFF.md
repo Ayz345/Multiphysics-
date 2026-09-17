@@ -16,10 +16,11 @@ finished stages are in `problems.md` (stage 2), `problems_stage3.md` and
 
 ## Start here
 
-*Current as of 17 September 2026: stages 0 to 4 of `ROADMAP.md` are done, the
-reviews of stage 2 (`problems.md`), stage 3 (`problems_stage3.md`) and stage 4
-(`problems_stage4.md`) are resolved, stage 5 has not been started, and every
-suite passes.*
+*Current as of 17 September 2026: stages 0 to 5 of `ROADMAP.md` are done and
+every review of them - stage 2 (`problems.md`), stage 3 (`problems_stage3.md`),
+stage 4 (`problems_stage4.md`) and stage 5 (`problems_stage5.md`) - is
+resolved. Stage 5b, retiring the side channel, is named and not started; stage
+6 waits behind it. Every suite passes.*
 
 ### Where this is going
 
@@ -49,6 +50,7 @@ were deleted on purpose; do not revive one from git history.
 | **2 - Ports that say what shape they carry** | A `Port` has a rank, `scalar` or `profile`. A profile travels whole, and a wire between a profile and a number has to name its reduction or it is refused. The coupled model, every engine and the compiler publish and wire profiles, and the real OpenMC loop takes its cell temperatures on a declared wire. A review then found four contracts declared and not enforced - a field's direction, a required profile, what a residual compares, and what a reduction is given - and all four are enforced now | `test_typed_ports.py`, whose section 4 is the review's findings |
 | **3 - Fields with a geometry** | A third rank, `mesh_field`: values at places on one mesh of a body, carried with the mesh. A wire between two meshes of one body carries values only by the mapping it names - `conservative`, `consistent` or `scaled-consistent`, held to what the values are - and preCICE, in WSL, does the interpolation after being measured against writing a mapper. OpenMC's heating on a 1,280-bin cylindrical mesh reaches CalculiX's 7,975 nodes of the same pin, and the ledger closes: rounding on the carry (0 to 1.2e-16 across runs), 1.35e-9 in CalculiX's own balance. A review then found three contracts the demonstration never exercised - a mesh's identity without its measures, a mapping cache keyed on an object, and a scaled carry with no integral to scale by - and all three are closed | `test_mesh_fields.py`, whose section 5 is the review's findings; `check_mesh_exchange.py`, with the real solvers |
 | **4 - Stop reducing in the bridges** | A bridge hands back the field it computed, and a study names which number of it a question wants. CalculiX returns the stress tensor, von Mises stress, strain, displacement and temperature at every node of the deck's own mesh; OpenFOAM a field at every face of a patch; OpenMC a flux and a power density on their mesh bins, a profile's uncertainty from the tally over the whole body or a stated bound, and a temperature on someone else's mesh onto its transport cells. A goal's `reduce` - `max`, `volume_mean`, `surface_mean(face)`, `probe(x, y, z)` - becomes a block after the field; a probe is a one-point carry through preCICE. On a pressurised tube a probe mid-wall is Lamé's stress to 0.51 % and `"reduce": "max"` sits in the study file | `test_reductions.py`; `check_calculix_field.py`, `check_openmc_fields.py` and `check_openfoam_couette.py`, with the real solvers |
+| **5 - One finite-element backend** | scikit-fem, adopted as `g4fem`, is the one copy of the operator that heat, matter and a current share. The conduction bar, species transport and a current through a body were three hand-written discretisations; they are one `Operator` on the stack the temperature is solved on, with the same numbers to rounding in every case their tests build (1.3e-13 in any heat case, the step counts held) except two that were wrong - a tube's radial resistance 28 % low, and matter crossing a curved body on an approximation the heat never used. The same operator runs on tetrahedra: exact on a linear field, second order on a tube, on the app's own integrator, and CalculiX's answer on the same mesh to the seven figures it prints. A review then found two defects in a solid's boundary - a face that reported only what crossed it on the way to a free state, and two faces holding one node at whichever value was named last - and both are closed; a saved study now reaches the backend in three dimensions through `meshfem`'s `backend` option | `test_fem_backend.py`, whose section 5 is the review's findings; `domain_snapshot.py` against the code before; `check_fem_calculix.py` and `check_fem_study.py`, with the real solver |
 
 Every stage ended with all 27 shipped studies giving the same numbers as the
 code before it, compared exactly rather than to a tolerance - the method is now
@@ -57,37 +59,57 @@ section in `ROADMAP.md` records its measurements and the corrections that doing
 it made to the plan.
 
 The leading indicator did not move, and should not have: the largest shipped
-study still advances 41 states, and none uses an external solver. Stages 0 to 4
+study still advances 41 states, and none uses an external solver. Stages 0 to 5
 changed what the core *can* carry - by stage 3, two real solvers agreeing about
 one body across two meshes; by stage 4, those solvers handing back the whole
-field and a study naming the number it wants - and not what any shipped study
-asks of it, because the study files are frozen until stage 8. Say so plainly at
-the end of every stage until that number moves.
+field and a study naming the number it wants; by stage 5, one finite-element
+assembly under the app's own spatial domains that also runs in three
+dimensions - and not what any shipped study asks of it, because the study files
+are frozen until stage 8. Say so plainly at the end of every stage until that
+number moves.
 
 ### What is next
 
-**Stage 5 - adopt one general finite-element backend.** Then collapse physics
-into it rather than adding beside it: heat, species transport, electric
-potential and linear elasticity are one assembly with different coefficients.
-Evaluate `scikit-fem` first - NumPy and SciPy only, in-process - and DOLFINx
-only when a scenario demands scale. It is done when `heat.stack_1d`,
-`species_field.transport_1d` and `joule_heating.spatial_1d` are one assembly,
-their regression numbers unchanged, and the same code runs at `ndim=3`. Two
-things stage 4 left for it: the side channel (`field_out`, `field_in`, and the
-provider lookup behind a surrogate's number), which still carries those
-domains' profiles into the coupled model and goes when they are one backend
-with ports of their own; and the tripwire, which stage 4 kept by leaving the
-probe's interpolation to preCICE and which a backend adopted is on the right
-side of.
+**Stage 5b - retire the side channel.** `field_out`, `field_in` and the
+provider lookup behind a surrogate's number still carry a distribution into the
+coupled model beside the wire that carries its number. Stage 4 left it for
+stage 5, stage 5 measured it and left it, and the review of stage 5 said not to
+leave it unassigned - so it is a stage of its own, with its exit test in
+`ROADMAP.md`, and it comes before stage 6 so that stage 6 adds no dependency on
+it. The hard part is not the rewiring but the surrogate: an engine publishes a
+shape at macro boundaries, a surrogate interpolates a number between them, and
+what keeps those one answer has to be stated.
+
+**Then stage 6 - close the geometry-to-solver loop for real bodies.** STEP and BREP
+import through gmsh's OpenCASCADE kernel with boolean operations; named boundary
+regions a user paints onto a surface in the UI, stable across re-meshing the
+way the primitive face names already are; mesh-quality reporting, and one
+geometry carrying several solver-specific meshes with the relationship
+recorded. It is done when a user imports a real CAD part, paints a boundary
+condition on a face, and runs it, without writing a solver case by hand
+anywhere. Stage 5 left it a solver that needs no case and a way in: `g4fem.Solid`
+takes a mesh with named faces and the triangles covering them, which is what a
+painted face becomes, and `meshfem`'s `backend` option runs it from a saved
+study - `examples/engines/meshfem_fem_study.json`, checked by
+`tests/check_fem_study.py`. So stage 6 is the geometry, not the plumbing:
+import, paint, keep the names across a remesh, and run through the path that
+already works.
+
+Linear elasticity stays with CalculiX. This backend solves a scalar operator; a
+vector one is a different assembly with its own boundary conditions, stage 8
+already names CalculiX for thermomechanics, and nothing goes in process for it
+until a scenario asks.
 
 The catalogue (82 methods), the study files (27) and the bridges (6) are frozen
 until stage 8 ships; `ROADMAP.md` says why. Stage 3 added one catalogued
 quantity, `transfer_balance`, and stage 4 one more, `stress`, the tensor; neither
-added a method, and preCICE is a mapper, not a bridge.
+added a method, and preCICE is a mapper, not a bridge. Stage 5 added no
+quantity, method or bridge; scikit-fem is a library the app's own domains are
+assembled with.
 
 ### What the next stage has to keep true
 
-Stages 0 to 4 established these. Each is an invariant further down, 47 to 61,
+Stages 0 to 5 established these. Each is an invariant further down, 47 to 65,
 with its reasoning; this is the short form.
 
 - **A new kind of value is a new `Rank` class** in `g4system.py`, never a special
@@ -135,13 +157,25 @@ with its reasoning; this is the short form.
   without one it reports the bins' deviations summed, and says so.
 - **A reader that holds cells takes a field where it arrives.** It averages the
   field onto its cells by its own geometry, and a map into it is refused.
+- **A discretisation has one copy, and its element is scikit-fem's.** Heat,
+  matter and a current are `g4fem`'s operator with different coefficients; a
+  domain states coefficients, capacities and faces, never a conductance or a
+  volume. A stack is laid out where a shell conducts straight, so a linear
+  element is the exact shell. Writing an element matrix here is the tripwire.
+- **A face reports its reaction, and a node held twice is refused.** What
+  crosses a held face is the whole row of the operator at its nodes, so heat
+  running straight from one face to another is counted; two faces meeting at a
+  node hold it at one value or say which two they wanted.
+- **Reassembling a discretisation is measured to rounding, and anything that
+  moved more is named.** `tests/domain_snapshot.py` against the code before,
+  each difference against the signal's own peak, with the step counts held.
 
 ### How to verify
 
 ```
-python tests/run_all.py                  48 regression groups, ~22 min
+python tests/run_all.py                  49 regression groups, ~24 min
 python scenarios/run_all.py              22 scenarios, 153 checks, ~7 min
-python tests/run_engines.py              the 23 checks that drive real solvers
+python tests/run_engines.py              the 25 checks that drive real solvers
                                          or are too slow for the first tier, ~40 min
 python tests/run_engines.py --quick      the same, leaving out the long ones
 python tests/run_all.py --engines        the first tier, then the second
@@ -165,6 +199,18 @@ python tests/study_snapshot.py take base before.json
 python tests/study_snapshot.py take . after.json
 python tests/study_snapshot.py compare before.json after.json
 ```
+
+Only one of the 27 studies divides a body into cells, so a change to the spatial
+domains is measured on their own cases too, the same way:
+
+```
+python tests/domain_snapshot.py take base dom_before.json
+python tests/domain_snapshot.py take . dom_after.json
+python tests/domain_snapshot.py compare dom_before.json dom_after.json
+```
+
+which says, case by case, whether the numbers are the same, the same to
+rounding, or moved, and whether any step count changed.
 
 A single test file run on its own needs both the repository and `tests/` on the
 path. `run_all.py` sets that up; a direct run needs
@@ -192,11 +238,14 @@ built that way.
   `wsl -d Ubuntu-24.04 -- /opt/conda/bin/conda env remove -y -n precice`
   removes it.
 - **`.venv-engines/`** on Windows: the OpenMC Python API 0.16.0, Cantera 3.2.0,
-  pycalphad 0.11.2, NumPy and SciPy. Most solver checks run under it, and
-  `run_engines.py` finds it by itself.
-- **The base Python 3.13** has NumPy, SciPy and gmsh 4.15.2. Without gmsh, 23
-  volume-mesh tests skip silently rather than fail, and the runner skips
-  `check_meshed_heat.py`.
+  pycalphad 0.11.2, NumPy, SciPy and scikit-fem 12.0.2. Most solver checks run
+  under it, and `run_engines.py` finds it by itself. Several compile studies
+  with a heat stack in them, so it needs the app's own requirements too, which
+  `requirements-engines.txt` now includes.
+- **The base Python 3.13** has NumPy, SciPy, scikit-fem 12.0.2 and gmsh 4.15.2.
+  Without scikit-fem a heat stack refuses to configure, by name. Without gmsh,
+  23 volume-mesh tests and one backend test skip silently rather than fail, and
+  the runner skips `check_meshed_heat.py` and `check_fem_calculix.py`.
 - **CalculiX 2.23** is `tools/solvers/calculix/ccx_static.exe`.
 - **Geant4 11.4** is installed twice, in `C:\Program Files\Geant4-11.4` and in
   `C:\Users\Casper\Geant4\install`. `g4build` finds the second, since no
@@ -210,6 +259,37 @@ built that way.
 
 ### Things learned that the code does not say on its own
 
+- **A boundary is where a finite-element backend is easiest to get wrong.**
+  Two of the three defects found in `g4fem` were at one: a face that reported
+  only the heat reaching a free state, which read zero on a body one element
+  thick, and two faces holding one node at whichever value was named last,
+  which moved an interior vertex by 21 K when the faces were listed the other
+  way round. Neither shows in a net balance or in a refined mesh - the first
+  needs a coarse one, the second needs faces that touch. Test the boundary
+  where elements span the body and where faces meet (stage 5 review).
+- **Three copies of one operator disagree where nobody looks.** A current
+  through a tube's wall took each shell's height at that shell's own outer
+  radius, which put a tube's resistance 28 % low, and no test had asked; matter
+  crossing a curved body took each face's area over the distance between cell
+  centres, a second-order approximation beside the heat's exact shells, 0.20 %
+  off on an eight-cell wall. Collapsing the three onto one assembly found both,
+  because one of each pair had to be chosen (stage 5).
+- **A number that ends near nothing differs by all of itself.** Compared by its
+  final value, a mixed body's spread read 16 % moved and a steady flux 5 %;
+  both were rounding on numbers that had decayed to noise. `domain_snapshot.py`
+  scales each difference by the largest the signal ever was in the run.
+- **Stretched tetrahedra converge slowly.** Refining a quarter tube radially and
+  around while holding its axial count made the largest error fall by 1.8 per
+  halving; refining every direction, by 2.8, and the RMS by 3.9. A solution that
+  does not vary along the axis still needs elements that are not needles.
+- **scikit-fem 12.0.2's local matrices are (elements, nodes, nodes)**, and
+  `MeshLine1(array)` leaves a flat array flat, which fails deep inside a basis
+  with "not implemented for the given dimension" - build a line with
+  `MeshLine1.init_tensor`.
+- **CalculiX prints seven figures.** Two finite-element codes solving one
+  linear system agree to half a unit in the seventh figure of what CalculiX
+  writes - 5e-5 K at 700 K - and a check that asks for more is asking about the
+  print format.
 - **A name made safe is a name made ambiguous.** Stripping punctuation from a
   body's name to build a block's name turned `Body-A` and `Body_A` into one
   name, and wherever the code reused a block because its name already existed,
@@ -1136,6 +1216,55 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    mesh is refused rather than left at a temperature nothing computed.
    `tests/check_openmc_fields.py`.
 
+62. **A discretisation has one copy.** Heat through a body, matter diffusing
+   through it and a current crossing it are `g4fem`'s operator with different
+   coefficients. A domain states the coefficient per element, the capacity,
+   the faces and what each face does; it never writes a conductance, a volume or
+   a face area. `heat.stack_1d`, `species_field.transport_1d` and
+   `joule_heating.spatial_1d` each used to keep their own, and two of the three
+   disagreed about a curved body - once by a quarter. Something that moves
+   through the same cells asks the heat's owner for its stack
+   (`HeatStack1D.stack_of`) and builds its operator there, so the three share
+   one mesh as well as one assembly. Advection is the one exception, kept as an
+   upwind face flux in the species domain on the backend's face areas, because
+   a Galerkin form of it oscillates on the fronts it exists to carry.
+   `tests/test_fem_backend.py`; `tests/domain_snapshot.py`.
+
+63. **A face reports everything that crosses it.** What crosses a held face is
+   its reaction - the whole row of the operator at each of its nodes, less what
+   a film or a stated flux already put there - and not only the edges that
+   reach a free state. A body one element thick has no free states at all, and
+   counting those edges alone reported nothing crossing either face while heat
+   ran straight through; a balance of zero cannot tell that from two flows both
+   dropped. Two faces that meet at a node hold it at one value: equal ones are
+   accepted whichever order the faces were named in, and different ones are
+   refused naming both faces and the node, checked at every call because a held
+   value may be a number the model is producing (stage 5 review, F1 and F2).
+
+64. **The element is scikit-fem's, and a stack is laid out where a shell
+   conducts straight.** `g4fem` integrates nothing by hand: the stiffness, the
+   volumes, the face areas and the film matrices are scikit-fem's forms, applied
+   as one coupling per pair of nodes - a linear element's rows sum to zero - so
+   every exchange is conservative by construction. At ndim = 1 the elements run
+   between cell centres in the depth for a slab, ln r for a cylinder and -1/r
+   for a sphere, where a linear element's stiffness is the exact conductance of
+   the shell between two radii. Linear elements on the radius itself give
+   `k pi H (a + b) / (b - a)`, not the logarithm, and would have moved every
+   curved stack's numbers. A potential lives at a stack's faces, on elements
+   that are its cells; at ndim = 3 everything lives at the vertices of the
+   tetrahedra, and the same `Operator` does the same calls.
+
+65. **A stack's surface stores nothing, and passes on what its face
+   exchanges.** A held face is a held node. A face with a film or a stated flux
+   is a node with no capacity, so at every call its balance is solved for what
+   it hands the cell beside it: the half cell and the film in series, a stated
+   flux whole even with nothing conducting, and exactly zero when nothing is
+   exchanged rather than the difference of two equal numbers. An insulated face
+   is not there at all. At ndim = 3 a film is scikit-fem's facet mass matrix on
+   the face's vertices and a flux its facet load, both integrated over the
+   triangles the mesh gives for that face; a face known only by its points is
+   refused.
+
 ---
 
 ## Where it stands
@@ -1152,9 +1281,13 @@ ports          scalar, profile and mesh_field ranks; a goal or a wire names
                the number it wants of a field
 core           NumPy and SciPy; structured sparse Jacobian; LAPACK to 64
                states, SuperLU above; a 10,000-cell plate in 14.9 s
+fem backend    scikit-fem, as g4fem: one operator under heat.stack_1d,
+               species_field.transport_1d and joule_heating.spatial_1d, and
+               the same operator on tetrahedra, which a study reaches through
+               meshfem's backend option
 conservation   3 declared residuals: interface, energy, element
 materials      68 molecules, 44 ready-made materials, isotope-aware
-tests          48 regression groups; 23 solver and slow checks with a runner
+tests          49 regression groups; 25 solver and slow checks with a runner
                of their own; 22 scenarios with 153 checks
 real solvers   every check passes on this machine - the six bridges and
                Geant4 11.4 - plus a manufactured-solution benchmark
@@ -1164,7 +1297,8 @@ studies        27 files, each carrying its own model: 4 to 41 states, median 8;
                resolved for a shortened run, reproducible, and with stated
                assumptions - 26 of them resolved in time alone
 settings       367 method parameters, all reachable from the interview
-roadmap        ROADMAP.md: stages 0-4 done, stage 5 next
+roadmap        ROADMAP.md: stages 0-5 done; stage 5b (retire the side
+               channel) next, then stage 6
 ```
 
 Buildable means a domain or a stated source exists. The fourteen that are not
@@ -1186,26 +1320,38 @@ The largest gaps are the roadmap - stage 5 onward exists because of them - so
 they come first, and nothing further down this list should be mistaken for the
 main problem.
 
-1. **Fields cross between solvers, and not yet through the model.** Stage 3
-   carries values between two meshes of one body and stage 4 has the bridges
-   hand back whole fields, but only between engines: the internal domains
-   still see a profile at most, and a stress field driven by a temperature
-   field inside the model needs the finite-element backend. Stage 5.
-2. **The side channel is still there.** `field_out`, `field_in`, and the
-   provider lookup that finds the shape behind a surrogate's number still carry
-   a profile into the coupled model, and remain the fallback for hand-built
-   systems. Stage 4 left them, because replacing them means wiring profile
-   ports into the model and that changes how an engine-model loop is found;
-   they go when stage 5 makes the profile domains one backend. Also left by
-   stage 4: OpenFOAM's cell fields (patches only), OpenMC's per-bin
+1. **A study reaches the backend in 3-D for one body, and no shipped study
+   does.** `meshfem`'s `backend: "g4fem"` runs the app's own finite-element
+   backend on the mesh it builds from the geometry, and
+   `examples/engines/meshfem_fem_study.json` is the saved study that does it -
+   one primitive body, held faces, goals naming their number. What it is not
+   yet: a CAD part with painted faces (stage 6), a study in `studies/` (frozen
+   until stage 8), or anything but conduction. `heat.stack_1d` stays one
+   direction. Linear elasticity is not in the backend at all, on purpose:
+   mechanics inside the model is lumped, and CalculiX does it on a mesh.
+2. **The side channel is still there, and now has a stage.** `field_out`,
+   `field_in`, and the provider lookup that finds the shape behind a
+   surrogate's number still carry a profile into the coupled model, and remain
+   the fallback for hand-built systems. Stage 4 left them for stage 5; stage 5
+   measured the job and left them; the review of stage 5 said not to leave them
+   unassigned, so they are stage 5b, with an exit test in `ROADMAP.md`, before
+   stage 6. What makes it a stage rather than a rewiring: the conduction bar's
+   heating shape has a declared port to move to, and so do an engine's inputs,
+   but the surrogate path does not - an engine publishes a shape at macro
+   boundaries while a surrogate interpolates a number between them, and what
+   keeps those one answer has to be decided and stated. Three pinned review
+   suites (`test_review_findings`, `test_review_stage5`, `test_review_stage6`)
+   hand the bar its shape through `field_in` directly and move with it. Also
+   left by stage 4: OpenFOAM's cell fields (patches only), OpenMC's per-bin
    uncertainty on a mesh field, and quadratic CalculiX elements.
 3. **Almost everything is lumped.** Mechanics, corrosion, ablation and
    combustion exist, and every one of them has one value per body; 26 of the 27
    shipped studies divide no body into cells at all. A stress field, a char
    front, a melt pool or a hot spot on a die cannot exist in a body with one
    temperature. `heat.stack_1d`, `species_field.transport_1d` and
-   `joule_heating.spatial_1d` resolve one direction and are the cheap way out;
-   stage 5 is meant to make them one finite-element assembly.
+   `joule_heating.spatial_1d` resolve one direction on one finite-element
+   backend since stage 5, and that backend is what a second and third direction
+   would use.
 4. **The two halves of the app have not met.** No shipped study uses an
    external solver, and one of fourteen engine examples uses a domain. Stage 8.
 5. **Validation is at zero.** Verification is thorough - closed forms,
@@ -1400,6 +1546,15 @@ profile says the next time sink is `CoupledModel.outputs`, not the solver.
 Nothing in it trades accuracy: a wrong pattern fails the probe and costs time
 (invariant 50). Stage 2's typed ports cost 1.7 % across all 27 studies,
 measured side by side.
+
+**Stage 5's backend costs time, measured back to back.** The cooled plate is
+7 to 11 % slower (320 cells: 0.82 s to 0.88 s) on the same steps; the species
+cases of `domain_snapshot.py` about 25 %; a current through a stack 1.8 times,
+since a steady solve at every evaluation replaced summing ten resistances. The
+operator itself is about 3 % of the plate's run. A steady solve below 64
+unknowns is dense, as the integrators' are - building a sparse matrix for ten
+cells cost more than solving it, and the first version, which also rebuilt the
+operator at every evaluation, took three times as long.
 
 ---
 

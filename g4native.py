@@ -555,22 +555,22 @@ class NativeAdapter(Adapter):
                     done = subprocess.run([docker] + args, capture_output=True, text=True, timeout=15)
                     if done.returncode:
                         return False, "Docker service/image unavailable: " + done.stderr[-500:]
-            if self.MODULE:
+            for module in self.needed_modules(options):
                 # Asked wherever the worker will actually run. A container is
                 # taken on trust because starting one to check costs as much as
                 # the run; WSL is cheap to ask, so it is asked.
                 probe = None
                 if runtime == "native":
-                    probe = [python, "-c", f"import {self.MODULE}"]
+                    probe = [python, "-c", f"import {module}"]
                 elif runtime == "wsl":
                     probe = self.wsl_command(
-                        options, run=["-c", f"import {self.MODULE}"])[0]
+                        options, run=["-c", f"import {module}"])[0]
                 if probe is not None:
                     done = subprocess.run(probe, capture_output=True, text=True,
                                           timeout=60)
                     if done.returncode:
                         where = python if runtime == "native" else "the WSL distribution"
-                        return False, (f"{self.MODULE} unavailable in {where}: "
+                        return False, (f"{module} unavailable in {where}: "
                                        f"{(done.stderr or '')[-300:]}")
             if self.REFERENCE_CASE:
                 if not options.get("fixed_geometry"):
@@ -582,7 +582,7 @@ class NativeAdapter(Adapter):
                         continue    # inside the distribution or the image
                     if not Path(options[key]).exists():
                         return False, f"supply an existing {key} in the connection JSON"
-            executable = options.get("executable", self.EXECUTABLE)
+            executable = self.needed_executable(options)
             if executable and not container and not shutil.which(executable):
                 return False, f"solver executable not found: {executable}"
             usable, why = self.check(options, container)
@@ -594,6 +594,19 @@ class NativeAdapter(Adapter):
             return True, ""
         except Exception as error:
             return False, str(error)
+
+    def needed_modules(self, options):
+        """The Python packages this connection's worker has to import.
+
+        A bridge with a choice in it - meshfem's solver, say - needs different
+        ones depending on what was chosen, so it is asked with the options in
+        hand rather than declared once on the class.
+        """
+        return [self.MODULE] if self.MODULE else []
+
+    def needed_executable(self, options):
+        """The program this connection runs, or "" where it runs none."""
+        return options.get("executable", self.EXECUTABLE)
 
     def prepare(self, ctx=None):
         self._geometry = None
@@ -800,9 +813,17 @@ class MeshedHeatAdapter(NativeAdapter):
     `z+` and so on, which are the names `g4volmesh` gives. Its value may be a
     number or another quantity the model already has, so a wall held at the
     coolant's temperature is stated as one.
+
+    `backend` says who solves it. `calculix` writes the deck and runs the
+    solver, as it always has. `g4fem` solves the same mesh in process with the
+    app's own finite-element backend (roadmap stage 5), which needs no solver
+    installed and is the route a study takes into that backend: the two are
+    linear tetrahedra either way, and `tests/check_fem_calculix.py` holds them
+    to each other on one mesh.
     """
 
-    ID, LABEL = "meshfem", "CalculiX on a mesh built from the geometry"
+    ID, LABEL = "meshfem", "conduction on a mesh built from the geometry"
+    BACKENDS = ("calculix", "g4fem")
     PRODUCES = ("temperature", "energy_balance")
     NEEDS = ("heat_source",)
     REQUIRED = ("mesh_size", "conductivity", "boundary")
@@ -810,7 +831,31 @@ class MeshedHeatAdapter(NativeAdapter):
     # No REFERENCE_CASE: the geometry *is* the case, so a change in it is a
     # remesh rather than a mismatch to refuse.
 
+    def backend(self, options=None):
+        """Which solver this connection asks for."""
+        chosen = str((options if options is not None
+                      else self.options()).get("backend", "calculix")).lower()
+        if chosen not in self.BACKENDS:
+            raise ValueError(f"meshfem's backend is "
+                             f"{' or '.join(self.BACKENDS)}, not {chosen!r}")
+        return chosen
+
+    def needed_modules(self, options):
+        # The mesh is built here in either case; the app's own backend has to
+        # be importable where the worker runs, and CalculiX is a program
+        # rather than a package.
+        return ["skfem"] if self.backend(options) == "g4fem" else []
+
+    def needed_executable(self, options):
+        if self.backend(options) == "g4fem":
+            return ""
+        return options.get("executable", self.EXECUTABLE)
+
     def check(self, options, container):
+        try:
+            self.backend(options)
+        except ValueError as error:
+            return False, str(error)
         if float(options.get("mesh_size", 0) or 0) <= 0:
             return False, "meshfem needs a positive mesh_size in metres"
         boundary = options.get("boundary")
@@ -1821,6 +1866,51 @@ def solve_openmc(request, options, folder):
     return answer
 
 
+def fem_conduction(body, mesh, held, loads, density, conductivity, label):
+    """
+    Steady conduction on this mesh, solved in process by the app's backend.
+
+    The same problem the deck states - the held faces held, every other face
+    insulated, and the heat either spread through the body or placed at named
+    nodes - assembled by `g4fem` on the tetrahedra `g4volmesh` built. Returns
+    the temperature at every node by its tag, what crosses each held face, and
+    who solved it.
+
+    The load for a heat spread evenly is scikit-fem's own integral of it
+    against each node's basis function, which for linear tetrahedra is a
+    quarter of each element's volume - the same share CalculiX's *DFLUX puts
+    on each corner, which is why the two agree node for node.
+    """
+    import numpy
+    import skfem
+    import g4fem
+
+    solid = g4fem.Solid(mesh, label=label)
+    operator = solid.operator(held=tuple(held))
+    tags = sorted(body.nodes)
+    if loads is not None:
+        per_node = numpy.array([float(loads.get(tag, 0.0)) for tag in tags])
+    else:
+        per_node = float(density) * solid.measures
+    places = numpy.array(operator.places[:operator.states], dtype=int)
+    values = operator.solve(positive(conductivity), held=held,
+                            source=per_node[places] if places.size else None)
+    crossing = operator.face_flows(positive(conductivity),
+                                   values[:operator.states], held=held)
+    # What was placed on a held node never entered the body: its value is
+    # stated, so the heat put there leaves through the boundary without being
+    # conducted. CalculiX's reactions leave it out for the same reason, and
+    # both balances add it back.
+    on_held = float(numpy.sum(per_node)) - float(numpy.sum(per_node[places])
+                                                 if places.size else 0.0)
+    field = {tags[place]: float(value)
+             for place, value in zip(operator.places, values)}
+    return field, crossing, on_held, {
+        "solver": f"g4fem {g4fem.MODULE_VERSION} on scikit-fem "
+                  f"{skfem.__version__}",
+        "elements": "linear tetrahedra"}
+
+
 @solver(MeshedHeatAdapter)
 def solve_meshfem(request, options, folder):
     """
@@ -1853,6 +1943,7 @@ def solve_meshfem(request, options, folder):
     volumes = {v["name"]: v for v in request["geometry"].get("volumes", [])}
     values, fields, mesh_fields, notes = {}, {}, {}, []
     output = ""            # the last solver's own banner, for the record
+    solved_by = None       # what answered, where it was not CalculiX
     regions = []
     for _quantity, region in wanted:
         if region not in regions:
@@ -1926,47 +2017,72 @@ def solve_meshfem(request, options, folder):
                     f"of them is wrong.")
             loads = {index + 1: watts for index, watts in enumerate(heat.values)}
 
-        deck = body.heat_deck(
-            conductivity=positive(options["conductivity"]),
-            boundary=held, source=0.0 if loads is not None else power / meshed,
-            initial=region_value(request, "temperature", region),
-            loads=loads, reactions=True)
-        (folder / "job.inp").write_text(deck, encoding="utf-8")
-        output = run_command([options.get("executable", "ccx"), "-i", "job"],
-                             folder, options.get("solver_timeout", 540))
-        if "*ERROR" in output.upper():
-            raise ValueError("CalculiX reported *ERROR; see solver.log")
-        dat = (folder / "job.dat").read_text()
-        field = g4volmesh.read_field(dat, body.nodes)
-
-        # The balance, off CalculiX's own reactions.
+        backend = str(options.get("backend", "calculix")).lower()
+        if backend not in ("calculix", "g4fem"):
+            raise ValueError(f"meshfem's backend is calculix or g4fem, not "
+                             f"{backend!r}")
         held_nodes = set()
         for face in held:
             held_nodes.update(body.face_nodes[face])
-        reactions = g4volmesh.read_reactions(dat)
-        missing = held_nodes - set(reactions)
-        if missing:
-            raise ValueError(
-                f"CalculiX reported no reaction for {len(missing)} of the "
-                f"{len(held_nodes)} held nodes of {region}; a balance over part "
-                f"of a boundary is not a balance")
-        if loads is not None:
-            put_in = math.fsum(loads.values())
-            on_held = math.fsum(w for node, w in loads.items() if node in held_nodes)
+        if backend == "g4fem":
+            # The app's own finite-element backend, on the same tetrahedra.
+            field, crossing, on_held, solved_by = fem_conduction(
+                body, mesh if mesh is not None else body.to_mesh(), held,
+                loads, power / meshed, options["conductivity"], region)
+            put_in = (math.fsum(loads.values()) if loads is not None
+                      else power)
+            # What left through the held faces is their reaction, and the heat
+            # placed on a held node leaves without being conducted.
+            taken_out = -math.fsum(crossing.values()) + on_held
+            notes.append(
+                f"{region}: solved in process by g4fem; what crosses each held "
+                f"face " + ", ".join(f"{face} {value:.6g} W"
+                                     for face, value in sorted(crossing.items()))
+                + ". The balance below is an identity for this solve - the "
+                  "operator's rows sum to zero - rather than a measure of a "
+                  "solver's residual, which is what CalculiX's reactions give")
         else:
-            # A uniform source on a linear tetrahedron puts a quarter of the
-            # element's heat on each corner, which is the load a held corner
-            # takes straight out.
-            density = power / meshed
-            put_in = density * meshed
-            shares = []
-            for _i, connectivity in body.elements:
-                corners = connectivity[:4]
-                part = density * g4volmesh._tetra_volume(
-                    [body.nodes[n] for n in corners]) / 4.0
-                shares.extend(part for n in corners if n in held_nodes)
-            on_held = math.fsum(shares)
-        taken_out = -math.fsum(reactions[n] for n in held_nodes) + on_held
+            deck = body.heat_deck(
+                conductivity=positive(options["conductivity"]),
+                boundary=held,
+                source=0.0 if loads is not None else power / meshed,
+                initial=region_value(request, "temperature", region),
+                loads=loads, reactions=True)
+            (folder / "job.inp").write_text(deck, encoding="utf-8")
+            output = run_command([options.get("executable", "ccx"), "-i", "job"],
+                                 folder, options.get("solver_timeout", 540))
+            if "*ERROR" in output.upper():
+                raise ValueError("CalculiX reported *ERROR; see solver.log")
+            dat = (folder / "job.dat").read_text()
+            field = g4volmesh.read_field(dat, body.nodes)
+            solved_by = None
+
+            # The balance, off CalculiX's own reactions.
+            reactions = g4volmesh.read_reactions(dat)
+            missing = held_nodes - set(reactions)
+            if missing:
+                raise ValueError(
+                    f"CalculiX reported no reaction for {len(missing)} of the "
+                    f"{len(held_nodes)} held nodes of {region}; a balance over "
+                    f"part of a boundary is not a balance")
+            if loads is not None:
+                put_in = math.fsum(loads.values())
+                on_held = math.fsum(w for node, w in loads.items()
+                                    if node in held_nodes)
+            else:
+                # A uniform source on a linear tetrahedron puts a quarter of
+                # the element's heat on each corner, which is the load a held
+                # corner takes straight out.
+                density = power / meshed
+                put_in = density * meshed
+                shares = []
+                for _i, connectivity in body.elements:
+                    corners = connectivity[:4]
+                    part = density * g4volmesh._tetra_volume(
+                        [body.nodes[n] for n in corners]) / 4.0
+                    shares.extend(part for n in corners if n in held_nodes)
+                on_held = math.fsum(shares)
+            taken_out = -math.fsum(reactions[n] for n in held_nodes) + on_held
         scale = max(abs(put_in), abs(taken_out))
         balance = (put_in - taken_out) / scale if scale > 0 else 0.0
         if ("energy_balance", region) in wanted:
@@ -2013,15 +2129,18 @@ def solve_meshfem(request, options, folder):
             f"({peak['max_at'][0]:.4g}, {peak['max_at'][1]:.4g}, "
             f"{peak['max_at'][2]:.4g}) m; the whole field and its mesh are in "
             f"{mesh_file.name}")
+    provenance = {"solver": version_in(
+                      output, r"CalculiX Version [\d.]+",
+                      fallback="CalculiX, version not reported"),
+                  "mesher": f"gmsh {g4volmesh.gmsh_version()}",
+                  "elements": "linear tetrahedra"}
+    if solved_by is not None:
+        provenance.update(solved_by)
     answer = {"values": values,
-              "provenance": {"solver": version_in(
-                                 output, r"CalculiX Version [\d.]+",
-                                 fallback="CalculiX, version not reported"),
-                             "mesher": f"gmsh {g4volmesh.gmsh_version()}",
-                             "elements": "linear tetrahedra"},
-              "log": ["CalculiX on a mesh built from the app geometry; "
-                      "temperature in K at every node, and nothing reduced "
-                      "here"] + notes}
+              "provenance": provenance,
+              "log": [f"{provenance['solver']} on a mesh built from the app "
+                      f"geometry; temperature in K at every node, and nothing "
+                      f"reduced here"] + notes}
     if fields:
         answer["fields"] = fields
     if mesh_fields:

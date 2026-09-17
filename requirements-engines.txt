@@ -1,2 +1,5 @@
 # Optional local chemistry runtime. OpenMC and native mesh solvers need separate installations.
+# The solver checks compile studies with the app's own core in this venv too, so
+# it takes the app's requirements - scikit-fem among them - as well.
+-r requirements.txt
 cantera==3.2.0

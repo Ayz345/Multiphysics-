@@ -1,5 +1,11 @@
 # Roadmap
 
+**Follow-on plan:** After stages 0–10 below are completed and their evidence is
+reviewed, [SMR_ROADMAP.md](SMR_ROADMAP.md) defines stages 11–19 for a scoped SMR
+analysis application, including verification, experimental validation,
+uncertainty and quality assurance gates. It is a future specialization plan;
+the implementation stages in this file remain the current work.
+
 **Direction set 12 September 2026.** This replaces `MULTIPHYSICS_ROADMAP.md`,
 `problems.md`, `promplems.md` and `SIMULATION_REVIEW.md`, all four deleted in the
 same commit. Those were point-in-time reviews of a direction we are no longer
@@ -634,7 +640,7 @@ Both are closed, with tests in section 6 of `tests/test_reductions.py`:
   the instance OpenFOAM itself would - the latest time directory at or before
   the final time that wrote it, else `constant` - and refuses a compressed mesh.
 
-### Stage 5 — Adopt one general finite-element backend
+### Stage 5 — Adopt one general finite-element backend *(done 17 September 2026)*
 
 Then *collapse* physics into it rather than adding beside it. Heat, species
 transport, electric potential and linear elasticity are the same assembly with
@@ -658,6 +664,188 @@ stages. `heat.stack_1d`, `species_field.transport_1d` and
 
 > **Done when** those three domains are one assembly, their existing regression
 > numbers are unchanged, and the same code runs at `ndim=3`.
+
+**Done.** The three conditions hold, in `tests/test_fem_backend.py`,
+`tests/domain_snapshot.py` and `tests/check_fem_calculix.py`.
+
+| | Measured |
+|---|---|
+| The backend | `scikit-fem` 12.0.2, adopted as `g4fem.py`: NumPy and SciPy only, in-process, `pip install`ed. It was evaluated first and nothing in it fell short, so DOLFINx and MFEM were not reached |
+| Those three domains are one assembly | `heat.stack_1d`'s conduction bar, `species_field.transport_1d`'s diffusion and `joule_heating.spatial_1d`'s current through a body each call `g4fem.Operator` on the one stack the temperature is solved on. A test counts the calls a run makes and checks that every mesh was made by the heat and every operator built on one of those. The three hand-written copies are gone: 20 discretisation formulas - three shells' volumes, face areas and conductances, the fixed and convective faces, Fick's face flux and its surface, three shells' series resistances - became 10, a stack's area, coordinate and scale for each shape and one series film, and none is shape-specific at ndim = 3 |
+| Their existing regression numbers are unchanged | every test in `run_all.py` and every scenario passes with no expected number changed. `tests/domain_snapshot.py` runs the three domains through 21 cases their own tests build - every shape, every kind of face, k(T) and cp(T), composition, contacts and a live gap, diffusion and flow, current in series and in parallel - on the code before and after: 18 agree to rounding, the largest difference 3.0e-12 of a signal's own peak and 1.3e-13 in any heat case, with every accepted and rejected step count the same. The other three are two old results that were wrong, below |
+| The same code runs at ndim = 3 | `g4fem.Solid` puts the same `Operator` on linear tetrahedra. A held slab is a straight line at every vertex to 2.8e-12 K across 300 K, its heat `kA dT/L` to 3.7e-14 and its resistance `rho L/A` to 2.9e-15, and matter crossing it is the same operator with a diffusivity. A quarter tube's radial conduction converges at second order - RMS error 0.46 K then 0.12 K across 400 K, heat 0.72 % then 0.18 % - and solves on gmsh's own mesh of a tube from `g4volmesh`. A heated slab cooled by a film on one face, run on the app's own `ros2` integrator with the operator's pattern as its sparse Jacobian (81 states, 22 evaluations per Jacobian), settles within 1.9e-3 of its rise of the analytical profile, and every watt made leaves by the film to 3.4e-10 |
+| Against another finite-element code | one gmsh mesh of a tube, 5,158 nodes and 23,545 tetrahedra, solved by CalculiX from the deck the app writes and by `g4fem` from the same elements: held faces, a uniform source, and a source placed node by node. The two agree at every node to the seven figures CalculiX prints - 5.0e-5 K at 700 K - and 2.2e-8 K beyond them at worst. The backend's own heat balance on that mesh closes to 6.2e-15 |
+| Speed | slower, and said so. Old code then new, back to back, on the same steps: the cooled plate at 40 cells 0.44 s and 0.49 s, at 320 cells 0.82 s and 0.88 s - the operator is 3 % of that run, the rest the domain machinery around it; species cases from the snapshot about 25 % slower (6.3 s and 8.0 s, 1.8 s and 2.25 s); a current along a body 18 %; and a current through one 1.8 times (2.95 s and 5.4 s), because a steady solve at every evaluation replaced ten additions. Small solves are dense, as the integrators' are, and built once: the first version assembled a sparse matrix and an operator at every evaluation and took three times as long, measured under the same load |
+| Suites | `run_all.py` 49 of 49, with `test_fem_backend.py` new; 22 scenarios with 153 checks; `run_engines.py` 24 of 24, nothing skipped, with `check_fem_calculix.py` new and every check that compiles a study with a stack among them |
+| All 27 shipped studies | 26 identical to `868df83` in every final number, recorded field, sample count and step count, compared exactly with `tests/study_snapshot.py` against a clean export. The 27th is the cooled plate, the one study with a stack: every number within 4.6e-16 of itself, the same 41 samples and 995 accepted and 3 rejected steps, and its interface residual - zero - read 1.1e-16 W before and -3.4e-16 W after, across 4,000 W |
+
+What changed:
+
+- `g4fem`: a `Stack` (ndim = 1) and a `Solid` (ndim = 3) that build an
+  `Operator` for named faces held, exchanging or insulated. The operator hands
+  back what crosses into each state, what crosses each face, the flow across
+  each pair of cells, a steady solution, each element's dissipation and its own
+  Jacobian pattern, for a coefficient that is one number or one per element. It
+  holds nothing between calls. scikit-fem integrates the stiffness, the
+  volumes, the face areas and the film matrices, and they are applied as one
+  coupling per pair of nodes, so every exchange is conservative by
+  construction.
+- The conduction bar keeps its ports, its parameters and its state, and its
+  conduction is the operator: a conductivity that follows temperature or
+  composition is one per element, taken at the mean of the two cells a face is
+  between and at the cell against a surface. Its volumes, faces and half cells
+  are the backend's, built once.
+- Species transport asks the heat's owner for its stack (`stack_of`) and builds
+  its operator there: a stated concentration holds a face, a stated flux passes
+  through it. Advection stays an upwind face flux, on the backend's areas.
+- A current through a body is a potential at the stack's faces, solved for one
+  ampere - linear in the current, so one solve answers either drive - with each
+  cell's watts its dissipation. A current along a body is its cells in parallel
+  and uses the backend's volumes.
+- `tests/domain_snapshot.py` takes and compares the three domains' numbers
+  between two trees, scaled by each signal's peak. `tests/test_fem_backend.py`
+  is a new regression group and `tests/check_fem_calculix.py` a new solver
+  check. `scikit-fem` joined `requirements.txt`, which `requirements-engines.txt`
+  now includes.
+
+Six corrections to the plan, found by doing it:
+
+- *"Their existing regression numbers are unchanged"* cannot mean to the bit.
+  The same discretisation integrated by another library differs in the last
+  bits, and was measured as rounding with the step counts held; the 27 studies
+  are compared exactly as before, and only the one study with a stack could
+  move.
+- *"Those three domains are one assembly"* had to choose between them, because
+  two disagreed about a curved body - and both times the choice fell on the
+  closed form, so two old answers changed. A current through a tube's wall took
+  each shell's height at that shell's own outer radius, which put the tube's
+  resistance 28 % low (0.116 Ohm against the logarithm's 0.161); no test had a
+  radial current through a hollow body. Matter crossing a curved body
+  took each face's area over the distance between centres, second order where
+  the heat's shells are exact: 0.20 % off in a steady flux through an
+  eight-cell tube wall, and 0.8 % to 2.7 % in the curved cases of the snapshot,
+  with a handful of steps more or fewer. Both are pinned by tests that fail on
+  the old code, and the table in `SCIENTIFIC_VALIDATION.md` that was measured
+  on a curved vessel is measured again.
+- *"The same assembly"* at ndim = 1 is not linear elements on the radius, whose
+  stiffness is `k pi H (a + b) / (b - a)` where a shell conducts by the
+  logarithm: that would have moved every curved stack. Laid out in ln r for a
+  cylinder and -1/r for a sphere, a linear element's stiffness is the shell's
+  exact conductance, to 1e-13.
+- A temperature lives at a stack's cells and a potential at its faces: at
+  ndim = 1 those are the two meshes of one stack, and at ndim = 3 both are the
+  vertices.
+- A convective face at ndim = 1 is a surface that stores nothing. It passes on
+  what its face exchanges at every call - the film and the half cell in series,
+  which the bar wrote by hand - and a stated flux arrives whole even through a
+  body that does not conduct, which the first version dropped.
+- *"Heat, species transport, electric potential and linear elasticity"*:
+  elasticity is a vector problem with its own boundary conditions, and it was
+  not collapsed. Mechanics inside the model is still lumped, and a stress field
+  is CalculiX's. The done-when never asked for it.
+
+What it does not do:
+
+- No study can reach the backend at ndim = 3. The catalogue and the bridges are
+  frozen until stage 8 and `heat.stack_1d` stays one direction, so a 3-D
+  temperature in a study still comes from meshfem, which is CalculiX. The
+  backend is ready for stage 6's painted faces and stage 8's temperature in
+  3-D; it is not yet offered to anyone.
+- The side channel - `field_out`, `field_in` and the provider lookup behind a
+  surrogate's number - is still there, left by stage 4 for this stage and left
+  again, measured: the bar's heating would take its shape from a profile port
+  that three pinned review suites hand it directly; the compiler would wire
+  every engine's profile into the model where a surrogate carries its number,
+  adding edges to every engine-model loop and so changing how every coupled
+  engine check iterates. It is a stage's worth of engine-tier risk and was not
+  in this done-when, so it is named in `HANDOFF.md` and has no stage yet.
+- Lines of code went up, not down: `g4fem.py` is 795 lines, about half of them
+  what each part is for. What went down is the number of places the app writes
+  a discretisation, from three to one - the measure this stage set - and what
+  went up is that the one runs in three dimensions.
+- The indicator did not move: 41 states, and 0 of 27 shipped studies use an
+  external solver. The study files are frozen until stage 8.
+
+**Review corrections, 17 September 2026.** A review of this stage
+(`problems_stage5.md`) found two defects in the boundary of a solid - which is
+what stage 6's painted faces stand on - and asked three questions about what
+this stage deferred. Both defects are closed, with tests in section 5 of
+`tests/test_fem_backend.py`; run with the old behaviour patched back in, 9 of
+those 11 fail.
+
+- **A face reported only what crossed it on its way to a free state.** In a
+  body one element thick every vertex is on a face, so every edge that carries
+  heat runs from one held face to the other, and both faces reported nothing
+  crossing them - a net balance of zero cannot tell that from two equal and
+  opposite flows both dropped. A held face's flow is now its reaction: the
+  whole row of the operator at each of its nodes, less whatever a film or a
+  stated flux already applied there. The review's cube reads +300 W and -300 W,
+  its dissipation is that flow times the drop across it, a current across it
+  gives `rho L / A` to 1e-15, and on a gmsh mesh of a thin plate - some
+  elements spanning it, some not - the faces are exact to 1e-9.
+- **Two faces meeting at a node held it at whichever value was named last.**
+  Adjacent faces always share their edges, so a part with two painted faces
+  changed answer when the faces were listed in the other order - 21 K at a
+  vertex in the middle of the body. A node held twice is now checked at every
+  call, since a held value may be a number the model is producing: equal values
+  are accepted and order stops mattering, and different ones are refused naming
+  both faces, the node and the two values. A held face may still share nodes
+  with a film face; that is not a conflict, and what the film puts at a held
+  node is taken off that face's reaction so the body still balances.
+
+And the three deferrals, answered:
+
+- **A study now reaches the backend in three dimensions**, which the review
+  asked for before stage 6's geometry work rather than at stage 8. `meshfem`
+  gained a `backend` option - `calculix`, as before, or `g4fem` in process -
+  which deepens the bridge that already exists rather than adding a seventh or
+  a catalogue method. `examples/engines/meshfem_fem_study.json` is the saved
+  study, and `tests/check_fem_study.py` opens it the way the app does: the
+  pellet is meshed from the study's own geometry, the field comes back at all
+  1,116 nodes with its faces named, the two goals are the numbers they name
+  (the hottest node +0.54 % and the mean by volume -0.39 % against the closed
+  form), the balance is beside them, and where CalculiX is installed the same
+  study through it agrees at every node to 5.0e-4 K. That route uses mesh-field
+  ports and not the side channel. Who solves it is a control on the engine's
+  page in the app - *Solved by* - and not only a key in the connection file,
+  since a person setting a study up should be able to see the choice.
+- **Linear elasticity stays with CalculiX**, as the review recommends. This
+  backend solves a scalar operator; a vector one is a different assembly, and
+  stage 8 already names CalculiX for thermomechanics. Nothing will be written
+  in process for it until a scenario asks.
+- **The side channel has a stage of its own**, below, rather than staying
+  unassigned. It was not retired here: the done-when did not ask for it, and
+  the work is an integration pass with its own exit test.
+
+### Stage 5b — Retire the side channel
+
+Stage 4 deferred it to stage 5, stage 5 measured it and did not do it, and the
+review of stage 5 said not to leave it unassigned. So it is a stage, and it
+comes before stage 6 because stage 6 must not add dependencies on it.
+
+`field_out`, `field_in` and the provider lookup behind a surrogate's number
+carry a distribution into the coupled model beside the wire that carries the
+number. Three things use them: the conduction bar's heating shape, an engine's
+own inputs, and a domain reading the shape behind a surrogate's scalar. The
+first two have declared ports to move to. The third is a design question rather
+than a rewiring - an engine called at macro boundaries publishes a shape, a
+surrogate interpolates a number between those calls, and what keeps the two
+consistent has to be stated rather than left to whichever provider answers.
+
+- The bar takes its heating distribution from a declared profile or mesh-field
+  port, with the reduction named, and `test_review_findings`,
+  `test_review_stage5` and `test_review_stage6` hand it theirs the same way,
+  with their assertions unchanged.
+- The compiler wires an engine's profile into the model wherever a surrogate
+  carries its number, and says how the scalar and the shape stay one answer.
+- Nothing in production reads `field_out`, `field_in` or the provider lookup to
+  move a distribution. A saved study written before the change still opens, and
+  what it used to carry that way arrives on an explicit wire.
+
+> **Done when** those three hold, and every engine-coupled check runs with its
+> loops, its relaxation, its rejected-step rollback, its restart and its
+> conservation ledger unchanged - the regression tier, the scenarios and the
+> solver tier all green, and the 27 shipped studies identical.
 
 ### Stage 6 — Close the geometry-to-solver loop for real bodies
 
@@ -720,6 +908,102 @@ four error sources kept apart the way `g4qualify` already keeps them.
 > **Done when** one scenario's answer is plotted against measured data with a
 > stated validation uncertainty — against an experiment, not against another
 > calculation.
+
+### Stage 10 — Structural fragmentation under blast loading *(planned)*
+
+Extend the app to assess the response and breakup of a structural component
+under a documented blast-pressure history, for structural protection and
+accidental-load assessment. This stage follows stages 0–9 and has its own
+verification and experimental validation gates. Earlier thermal or static
+stress validation does not qualify dynamic fracture.
+
+**Scope.** Start with one structural material, one component class and an
+independently documented pressure-time loading dataset. Include large
+deformation, rate-dependent material response where supported by data,
+fracture/separation and contact between separated parts. The first release
+uses prescribed loading; coupled blast-fluid/structure interaction is a
+separate extension if the target experiment requires it. Load generation,
+explosive chemistry and source design are outside this stage.
+
+**Adopt the solver.** Evaluate an established explicit-dynamics backend;
+OpenRadioss is a candidate, not a selected dependency. Confirm the required
+material, fracture, contact, restart and output capabilities in the exact
+version before choosing it. The existing CalculiX bridge and scalar damage
+models do not establish these capabilities. Do not write an explicit
+integrator, fracture formulation or contact solver in the app. This is an
+evidence-driven extension after the stage-8 bridge freeze has ended.
+
+OpenRadioss identifies nonlinear structural and multiphysics simulation as
+its scope; suitability for this particular workflow still needs evaluation.
+[OpenRadioss project](https://openradioss.org/)
+
+Implement in the following order; each item must pass before using it as
+evidence for the next:
+
+1. **Define the assessment and obtain data.** Select a documented structural
+   experiment with measured loading, supports, material properties and
+   uncertainty, including evidence of actual separation. Register data rights,
+   calibration/evaluation separation, outputs and acceptance criteria before
+   examining predictions. If suitable data are unavailable, the stage remains
+   unvalidated rather than substituting an animation or another code's answer.
+2. **Verify the dynamic adapter.** Test units, load application, coordinate
+   frames, boundary conditions and output interpretation on elastic dynamic
+   and contact verification cases before introducing failure. The external
+   solver owns its stable internal time steps; the orchestrator owns exchange
+   windows. Check restart and, where coupling retries are used, restoration of
+   every history-dependent material/contact state before accepting a step.
+   Refuse a coupling mode whose backend cannot support that contract.
+3. **Carry changing geometry and topology explicitly.** Save time-stamped
+   configurations, active connectivity, stable entity identities and fragment
+   membership. Keep stress, displacement, velocity and material state on the
+   configuration they belong to. Invalidate mappings when geometry/topology
+   changes; mark probes whose supporting material disappears as unavailable.
+   Do not interpret deactivated elements alone as validated physical fragments.
+4. **Assess the fracture model.** Record calibration data, applicable strain
+   rates and model limitations. Examine mesh dependence and the backend's
+   regularization or characteristic-length treatment. Distinguish physical
+   separation from numerical element deletion. Include pre-failure,
+   failure-onset and post-separation checks with independent evaluation data.
+5. **Audit the complete calculation.** Track applied work/impulse, reactions,
+   mass, momentum and energy with all relevant physical and numerical terms.
+   Report artificial/hourglass energy, contact treatment, any added mass and
+   the accounting consequences of deleted elements where applicable. Refining
+   the time step, mesh, output sampling and numerical controls must demonstrate
+   stability of the selected quantities; a small total balance residual alone
+   is insufficient. Set justified tolerances per benchmark, not one universal
+   percentage. Do not assume smooth-field Richardson/GCI applies to evolving
+   fracture patterns; use justified integral or statistical comparisons.
+6. **Deliver and independently reproduce the study.** One saved study must
+   generate/run the selected backend and present deformation, separation and
+   field histories through the app. Compare measured response histories,
+   separation timing and supported post-failure observations with stated
+   uncertainty. A reviewer reproduces the result from versioned inputs and
+   raw solver outputs; animation is a view of the evidence, not the evidence.
+
+**Validation framework.** Use ASME V&V 10 for the computational solid-mechanics
+assessment, with a documented edition and clause-applicability review before
+claiming conformity. Its role differs from structural design-code acceptance.
+If a later scope adds fluid loading prediction, assess that model separately
+under the appropriate fluid V&V framework. [ASME VVUQ publications](https://www.asme.org/codes-standards/publications-information/verification-validation-uncertainty)
+
+Numerical energy and mass checks must follow the selected backend's actual
+definitions. Radioss documentation, for example, identifies computation checks
+and the effect of added mass on kinetic energy; these are reasons to record
+such controls, not evidence that a fragmentation model is validated.
+[Radioss computation checks](https://2025.help.altair.com/2025/hwsolvers/rad/topics/solvers/rad/computation_checks_r.htm),
+[Radioss added-mass behaviour](https://2025.help.altair.com/2025.1/hwsolvers/rad/topics/solvers/rad/increase_in_mass_interface_r.htm)
+
+> **Done when** a single reopenable study drives an adopted dynamic solver
+> through deformation, fracture and separation under documented blast loading;
+> records evolving geometry, fields and complete balance diagnostics; and
+> passes predefined numerical and independent experimental assessment criteria
+> for the selected component/material/loading range. Required checks cannot be
+> skipped, and a competent independent reviewer can reproduce the assessment.
+
+**Delivered claim:** assessed structural response and fragmentation for that
+documented range. General blast prediction, arbitrary material failure,
+unrestricted fluid-structure interaction and nuclear safety qualification are
+not established by this stage. New ranges require new applicability evidence.
 
 ---
 

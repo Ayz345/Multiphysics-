@@ -32,7 +32,7 @@ except ImportError:
 
 from g4system import Block, Param, Port, SystemError, register
 
-MODULE_VERSION = 3
+MODULE_VERSION = 4
 
 STEFAN_BOLTZMANN = 5.670374419e-8      # W/m2/K4
 GAS_CONSTANT = 8.314462618             # J/mol/K
@@ -1251,6 +1251,16 @@ class ThermalBar(Block):
                 f"{self.name}: the conduction bar needs NumPy, and this Python "
                 f"has not got it. Install it with `pip install -r "
                 f"requirements.txt`.")
+        # The conduction is the finite-element backend's (roadmap stage 5),
+        # imported here rather than at the top: a solver worker imports this
+        # module and never builds a bar, and need not have scikit-fem.
+        try:
+            import g4fem
+        except ImportError as error:
+            raise SystemError(
+                f"{self.name}: the conduction bar is solved by the finite-"
+                f"element backend, which needs scikit-fem ({error}). Install "
+                f"it with `pip install -r requirements.txt`.") from None
         n = int(self.p("n_nodes"))
         self._n = n
         self._dx = self.p("length") / n
@@ -1261,40 +1271,54 @@ class ThermalBar(Block):
         # Faces at inner..outer, cell centres halfway between. `length` is the
         # depth through the body either way, so a slab and a pellet of the
         # same thickness have the same number of cells at the same depths -
-        # what differs is how much material each one holds.
-        self._faces = [inner + i * self._dx for i in range(n + 1)]
-        self._centres = [(a + b) / 2.0 for a, b in
-                         zip(self._faces, self._faces[1:])]
-        self._volumes = [self._shell(a, b) for a, b in
-                         zip(self._faces, self._faces[1:])]
+        # what differs is how much material each one holds, which the backend
+        # integrates.
+        faces = [inner + i * self._dx for i in range(n + 1)]
+        # What a unit of depth is multiplied by to make a volume: a slab's
+        # cross-section, a cylinder's height. A shell of a sphere needs none.
+        extent = {"planar": self.p("area"),
+                  "cylindrical": self.p("length_z", 1.0)}.get(self._shape, 1.0)
+        # A held face is a held surface and a convective one passes its film
+        # through the half cell; an insulated face is simply not there.
+        held = tuple(face for face in ("left", "right")
+                     if self.p(f"{face}_bc") == "fixed")
+        exchanging = tuple(face for face in ("left", "right")
+                           if self.p(f"{face}_bc") == "convective")
+        try:
+            self._stack = g4fem.Stack(self._shape, faces, extent,
+                                      label=self.name)
+            self._operator = self._stack.operator(held=held,
+                                                  exchanging=exchanging)
+        except g4fem.FemError as error:
+            raise SystemError(str(error)) from None
+        self._faces = list(self._stack.faces)
+        self._centres = list(self._stack.centres)
+        self._volumes = list(self._stack.volumes)
         capacity = self.p("rho") * self.p("cp")
         # Thermal capacity per cell, in J/K. Constant unless `cp_of_T` says
         # otherwise, in which case this is the value at the stated `cp` and
         # the expression scales it cell by cell as the body heats.
         self._cell_c = [capacity * v for v in self._volumes]
-        # Conductance across each interior face, and across the half-cell to
-        # each outer surface. Written as the exact steady conductance of the
-        # shell between two radii rather than as area-over-distance, so a
-        # coarse mesh is already right about the shape of the gradient.
-        self._faces_cond = [self._conductance(a, b) for a, b in
-                            zip(self._centres, self._centres[1:])]
-        self._left_cond = self._conductance(self._faces[0], self._centres[0])
-        self._right_cond = self._conductance(self._centres[-1], self._faces[-1])
+        # The conductance of the half cell between the outermost node and each
+        # surface, which anything exchanging with a surface needs in series
+        # with its own side - zero at the centre of a solid body.
+        self._left_cond = self.p("k") * self._stack.surface_conductance("left")
+        self._right_cond = (self.p("k")
+                            * self._stack.surface_conductance("right"))
         # The same mesh as arrays, and as one frozen description. A derivative
         # is asked for thousands of times a run and the mesh does not change
         # between any two of them: profiling a 320-cell plate found the
         # geometry rebuilt five times per evaluation, which was more time than
         # the conduction itself.
-        self._faces_cond_array = np.array(self._faces_cond, dtype=float)
         self._cell_c_array = np.array(self._cell_c, dtype=float)
         self._volume_array = np.array(self._volumes, dtype=float)
         self._volume_total = math.fsum(self._volumes)
+        self._element_states = self._operator.element_states()
         self._geometry = {"shape": self._shape,
                           "faces": tuple(self._faces),
                           "centres": tuple(self._centres),
                           "volumes": tuple(self._volumes),
-                          "areas": tuple(self._face_area(r)
-                                         for r in self._faces)}
+                          "areas": tuple(self._stack.areas)}
         self._code = None
         expression = str(self.p("k_of_T", "") or "").strip()
         if expression:
@@ -1305,38 +1329,6 @@ class ThermalBar(Block):
         if expression:
             self._cp_code = compile_expr(expression, {"T"},
                                          where=f"{self.name}.cp_of_T")
-
-    def _shell(self, a, b):
-        """The volume between two depths, for whichever shape this is."""
-        if self._shape == "planar":
-            return self.p("area") * (b - a)
-        if self._shape == "cylindrical":
-            return math.pi * (b * b - a * a) * self.p("length_z", 1.0)
-        return 4.0 / 3.0 * math.pi * (b ** 3 - a ** 3)
-
-    def _conductance(self, a, b):
-        """W/K between two radii, for unit conductivity times k.
-
-        The exact steady result for each shape - a slab's is area over
-        distance, a cylinder's is the log form, a sphere's the reciprocal
-        form. Using the exact shell rather than an area-over-distance
-        approximation is what lets a ten-cell pellet already sit on the
-        analytical profile instead of converging onto it slowly.
-        """
-        if b <= a:
-            raise SystemError("conduction needs two distinct radii")
-        k = self.p("k")
-        if self._shape == "planar":
-            return k * self.p("area") / (b - a)
-        if self._shape == "cylindrical":
-            if a <= 0:
-                # The centreline of a solid pellet: no area, no conduction
-                # across it, which is the symmetry condition and not an error.
-                return 0.0
-            return 2.0 * math.pi * k * self.p("length_z", 1.0) / math.log(b / a)
-        if a <= 0:
-            return 0.0
-        return 4.0 * math.pi * k / (1.0 / a - 1.0 / b)
 
     def state_names(self):
         return [f"T{i + 1}" for i in range(int(self.p("n_nodes")))]
@@ -1424,43 +1416,66 @@ class ThermalBar(Block):
                              "conductivity")
         return value * 2.0 * left * right / (left + right)
 
+    def conductivities(self, temps):
+        """The conductivity each element of the backend's operator carries.
+
+        One number while nothing varies. Where the conductivity follows
+        temperature or composition, one per element: an element between two
+        cells is a face, taken at the mean of the two, and an element against a
+        surface is the half cell of the one cell beside it, taken at that
+        cell's temperature - the surface holds no temperature of its own.
+        """
+        k = self.p("k")
+        if self._code is None and self.k_scale is None:
+            return k
+        means = self._operator.element_means(temps)
+        found = []
+        for element, cells in enumerate(self._element_states):
+            temperature = float(means[element])
+            if len(cells) == 2:
+                found.append(k * self.k_at_face(cells[0], temperature))
+            else:
+                which = "left" if cells[0] == 0 else "right"
+                found.append(k * self.k_at_end(which, temperature))
+        return found
+
     def surface_area(self, which):
         """The area of one end face, in m2, for whichever shape this is."""
-        return self._surface_area(which)
+        return self._stack.areas[0 if which == "left" else -1]
 
-    def _surface_area(self, which):
-        radius = self._faces[0] if which == "left" else self._faces[-1]
-        if self._shape == "planar":
-            return self.p("area")
-        if self._shape == "cylindrical":
-            return 2.0 * math.pi * radius * self.p("length_z", 1.0)
-        return 4.0 * math.pi * radius * radius
+    def _conditions(self, u):
+        """(held, film) as the backend takes them, from this call's inputs."""
+        held, film = {}, {}
+        for face in ("left", "right"):
+            kind = self.p(f"{face}_bc")
+            if kind == "fixed":
+                held[face] = u[f"T_{face}"]
+            elif kind == "convective":
+                live = u.get(f"h_{face}", 0.0)
+                film[face] = (live if live > 0 else self.p("h"), u[f"T_{face}"])
+        return held, film
 
     def _boundary_flux(self, which, t_node, t_env, film=0.0):
-        """Heat into the end node from outside. Positive means heating."""
-        bc = self.p("left_bc" if which == "left" else "right_bc")
-        if bc == "insulated":
+        """Heat into the end node from outside. Positive means heating.
+
+        A held face conducts through the half cell between the end node and
+        the surface. A convective one puts the film in series with that half
+        cell: `t_node` is a cell *centre*, and the heat has to conduct from
+        there to the surface before the film can take it. Leaving that out
+        treats the outermost node as if it were the surface, which puts every
+        temperature in the body low by the half-cell drop - q*dx/(2*k*A), 27 K
+        on a ten-cell steel plate carrying 4 kW - and it looks exactly like a
+        well-converged answer. Both are the backend's surface flow.
+        """
+        kind = self.p("left_bc" if which == "left" else "right_bc")
+        if kind == "insulated":
             return 0.0
-        if bc == "fixed":
-            # The exact conductance of the half cell between the end node and
-            # the surface it is held against.
-            conductance = (self._left_cond if which == "left"
-                           else self._right_cond)
-            return conductance * self.k_at_end(which, t_node) * (t_env - t_node)
-        # Film and half-cell in series. `t_node` is a cell *centre*, and the
-        # heat has to conduct from there to the surface before the film can
-        # take it: leaving that out treats the outermost node as if it were
-        # the surface, which puts every temperature in the body low by the
-        # half-cell drop. That is q*dx/(2*k*A), which on a coarse mesh is not
-        # small - 27 K on a ten-cell steel plate carrying 4 kW - and it looks
-        # exactly like a well-converged answer.
+        scale = self.p("k") * self.k_at_end(which, t_node)
+        if kind == "fixed":
+            return self._operator.surface_flow(which, scale, t_node, t_env)
         coefficient = film if film > 0 else self.p("h")
-        area = self._surface_area(which)
-        if coefficient <= 0 or area <= 0:
-            return 0.0
-        resistance = 1.0 / (coefficient * area) + self.face_resistance(which,
-                                                                      t_node)
-        return (t_env - t_node) / resistance
+        return self._operator.surface_flow(which, scale, t_node, t_env,
+                                           h=coefficient)
 
     def heating(self, u):
         """Power into each cell, in watts.
@@ -1539,10 +1554,10 @@ class ThermalBar(Block):
     def face_resistance(self, which, t_node):
         """K/W from the outermost cell's centre to the surface it faces.
 
-        The exact conductance of that half shell, which the block already
-        computes for a held face. Handed out as a resistance because anything
-        exchanging with this surface needs it: a film coefficient describes
-        the fluid side only, and the two are in series.
+        The conductance of that half shell, which the backend integrates for a
+        held face too. Handed out as a resistance because anything exchanging
+        with this surface needs it: a film coefficient describes the fluid
+        side only, and the two are in series.
         """
         conductance = (self._left_cond if which == "left"
                        else self._right_cond) * self.k_at_end(which, t_node)
@@ -1583,37 +1598,26 @@ class ThermalBar(Block):
         # the mesh on every evaluation of the model.
         return dict(self._geometry)
 
-    def _face_area(self, radius):
-        """The area of the surface at this depth, in m2."""
-        if self._shape == "planar":
-            return self.p("area")
-        if self._shape == "cylindrical":
-            return 2.0 * math.pi * radius * self.p("length_z", 1.0)
-        return 4.0 * math.pi * radius * radius
-
     def _edges(self):
         """This bar's cells as a field's normalised coordinate, 0 to 1."""
         span = self._faces[-1] - self._faces[0]
         return [(r - self._faces[0]) / span for r in self._faces]
 
     def derivatives(self, t, y, u):
-        if self._code is not None or self.k_scale is not None:
-            return self._derivatives_by_face(t, y, u)
         temps = np.asarray(y, dtype=float)
-        # Every interior face at once. With a constant conductivity the
-        # multiplier at a face is exactly one, so this is the face-by-face loop
-        # below to the last bit, not an approximation of it: each cell still
-        # gains its left neighbour's flow and loses its own, in IEEE arithmetic
-        # that does not care which of the two is written first.
-        crossing = self._faces_cond_array * (temps[:-1] - temps[1:])
-        flux_in = np.zeros(self._n)
-        flux_in[:-1] -= crossing
-        flux_in[1:] += crossing
-        flux_in[0] += self._boundary_flux("left", y[0], u["T_left"],
-                                          u.get("h_left", 0.0))
-        flux_in[-1] += self._boundary_flux("right", y[-1], u["T_right"],
-                                           u.get("h_right", 0.0))
-        flux_in += self._heating_array(u)
+        held, film = self._conditions(u)
+        # Everything crossing into each cell: the faces between cells, and the
+        # two surfaces as they are held or cooled. The backend's operator,
+        # evaluated with one conductivity or one per element.
+        flux_in = self._operator.flows(self.conductivities(temps), temps,
+                                       held=held, film=film)
+        flux_in = flux_in + self._heating_array(u)
+        # dT/dt = q / (rho*cp(T)*V), each cell at its own temperature. This is
+        # the pointwise form of rho*dh/dt = div(k grad T) + q with cp = dh/dT,
+        # so it is the transient that a varying specific heat actually gives -
+        # not the same as one constant cp chosen somewhere in the range. It is
+        # a differential statement: energy is conserved to the integrator's
+        # accuracy, not identically.
         if self._cp_code is None and self.c_scale is None:
             capacity = self._cell_c_array
         else:
@@ -1628,59 +1632,37 @@ class ThermalBar(Block):
             return np.array(self.heating(u), dtype=float)
         return u["q_in"] * self._volume_array / self._volume_total
 
-    def _derivatives_by_face(self, t, y, u):
-        """The face-by-face form, for a conductivity that is not constant."""
-        n = self._n
-        flux_in = [0.0] * n
-        for i in range(n - 1):
-            # Conductivity at the face, which is where the heat crosses.
-            scale = self.k_at_face(i, 0.5 * (y[i] + y[i + 1]))
-            q = self._faces_cond[i] * scale * (y[i] - y[i + 1])
-            flux_in[i] -= q
-            flux_in[i + 1] += q
-        flux_in[0] += self._boundary_flux("left", y[0], u["T_left"],
-                                          u.get("h_left", 0.0))
-        flux_in[-1] += self._boundary_flux("right", y[-1], u["T_right"],
-                                           u.get("h_right", 0.0))
-        for i, share in enumerate(self.heating(u)):
-            flux_in[i] += share
-        # dT/dt = q / (rho*cp(T)*V), each cell at its own temperature. This is
-        # the pointwise form of rho*dh/dt = div(k grad T) + q with cp = dh/dT,
-        # so it is the transient that a varying specific heat actually gives -
-        # not the same as one constant cp chosen somewhere in the range, which
-        # is what this did before. It is a differential statement: energy is
-        # conserved to the integrator's accuracy, not identically.
-        return [f / c for f, c in zip(flux_in, self.capacity_at(y))]
-
     def jacobian_pattern(self):
         """
         Each cell's temperature moves with its own and its two neighbours'.
 
-        True whatever the shape and whatever the faces are doing: heat crosses
-        one face at a time, a boundary term reads only the cell against it,
-        and a conductivity or specific heat that follows temperature is taken
-        at the cell - or, across a face, at the mean of the two cells either
-        side of it. Everything else arrives through an input, which the graph
-        accounts for. A composition hook is the exception: it reads the
-        inventory in whichever cell it is asked about, which this block cannot
-        see, so with one attached the block declines to say.
+        The backend's operator says so: heat crosses one face at a time, a
+        surface is passed straight to the cell against it, and a conductivity
+        or specific heat that follows temperature is taken at the cell - or,
+        across a face, at the mean of the two cells either side of it.
+        Everything else arrives through an input, which the graph accounts
+        for. A composition hook is the exception: it reads the inventory in
+        whichever cell it is asked about, which this block cannot see, so with
+        one attached the block declines to say.
         """
         if self.k_scale is not None or self.c_scale is not None:
             return None
-        n = int(self.p("n_nodes"))
-        return (list(range(1, n)) + list(range(n - 1)),
-                list(range(n - 1)) + list(range(1, n)))
+        if getattr(self, "_operator", None) is None:
+            self.configure()
+        return self._operator.pattern()
 
     def outputs(self, t, y, u):
+        temps = np.asarray(y, dtype=float)
+        held, film = self._conditions(u)
+        crossing = self._operator.face_flows(self.conductivities(temps), temps,
+                                             held=held, film=film)
         return {
             "T_first": y[0],
             "T_mid": y[len(y) // 2],
             "T_last": y[-1],
             "T_max": max(y),
-            "q_left": -self._boundary_flux("left", y[0], u["T_left"],
-                                           u.get("h_left", 0.0)),
-            "q_right": -self._boundary_flux("right", y[-1], u["T_right"],
-                                            u.get("h_right", 0.0)),
+            "q_left": -crossing.get("left", 0.0),
+            "q_right": -crossing.get("right", 0.0),
         }
 
 

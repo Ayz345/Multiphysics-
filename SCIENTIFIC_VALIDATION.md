@@ -746,12 +746,20 @@ range. A vessel heated to a 700 K spread, run for 300 s:
 | transport | ethanol left (mol) | distance from the well-mixed answer | `composition_spread` |
 |---|---:|---:|---:|
 | none | 0.264116 | 2.03e-2 | 4.42 |
-| D = 1e-8 | 0.263930 | 2.01e-2 | 4.39 |
-| D = 1e-7 | 0.262429 | 1.86e-2 | 4.10 |
-| D = 1e-6 | 0.254645 | 1.09e-2 | 2.28 |
-| D = 1e-5 | 0.245891 | 2.10e-3 | 0.41 |
-| D = 1e-4 | 0.244022 | 2.32e-4 | 0.044 |
+| D = 1e-8 | 0.263931 | 2.01e-2 | 4.39 |
+| D = 1e-7 | 0.262442 | 1.87e-2 | 4.11 |
+| D = 1e-6 | 0.254690 | 1.09e-2 | 2.30 |
+| D = 1e-5 | 0.245909 | 2.12e-3 | 0.415 |
+| D = 1e-4 | 0.244024 | 2.34e-4 | 0.0452 |
 | well mixed (`chemistry.local_kinetics`) | 0.243789 | — | — |
+
+Measured again after stage 5, which moved these rows by up to 0.4 % and nothing
+else in this section. The vessel is a cylinder, and its cells now exchange
+matter across the exact conductance of the shell between them - the operator
+the heat has always used - where they used each face's area over the distance
+between cell centres. The old code gave 0.254645, 0.245891 and 0.244022 mol in
+the last three rows. The slabs above are planar, where the two are the same
+arithmetic, and are unchanged to rounding.
 
 Monotone, in both columns, onto the answer the body-wide inventory gives. That
 is the check that matters: a model that could not reproduce the old one in the
@@ -971,6 +979,87 @@ on 3,973 tetrahedra reaches the segmented pin's eight cells as their means by
 volume, recomputed to rounding and within 0.21 K of a linear field's exact
 slice means. None of it is a statement about the transport's accuracy: the
 settings are cut down, and what is checked is arithmetic on what OpenMC wrote.
+
+## One finite-element backend
+
+Roadmap stage 5. `heat.stack_1d`, `species_field.transport_1d` and
+`joule_heating.spatial_1d` each discretised the same operator by hand; they are
+now one operator, `g4fem`, assembled by scikit-fem. Four things were checked.
+
+**The stack is the discretisation it replaced** (`tests/test_fem_backend.py`,
+section 1). A stack's elements run between cell centres in the coordinate where
+a shell's steady conduction is a straight line - depth, ln r, -1/r - so a linear
+element's stiffness is the exact conductance of the shell between two radii.
+Against the closed forms, for slabs, solid and hollow cylinders and spheres:
+every conductance and half cell to 1e-13, every cell volume to 1e-14. A film in
+series with the half cell, a stated flux arriving whole, and one conductivity
+being one per element to the bit, are each held.
+
+**The domains' numbers are what they were** (`tests/domain_snapshot.py`,
+against a clean export of the code before). Twenty-one cases built by the
+domains' own tests, each compared in every final signal and every recorded
+field against the largest that signal reached: eighteen agree to rounding - at
+most 1.3e-13 in any heat case and 3.0e-12 in a slab whose conductivity follows
+its composition - with every accepted and rejected step count the same. The
+three that moved are the two results below, which were wrong before.
+
+**Two old answers were wrong on a curved body.** A current through a tube's
+wall is a series of shells, and each shell's resistance was divided by a height
+taken at that shell's own outer radius rather than the body's: on a tube from 4
+to 9 mm, 40 mm tall, at 0.05 Ohm m, the old resistance was 0.116 Ohm against
+`rho ln(r_o/r_i) / (2 pi H)` = 0.161, 28 % low. The backend's is the logarithm
+to 1e-12. And matter crossing a curved body was carried by each face's area over
+the distance between cell centres, a second-order approximation where the heat
+beside it used the exact shell: a steady flux through an eight-cell tube wall
+was 0.20 % off the logarithm, and is now within 1e-6. Both tests fail on the old
+code. The mixing-range table under *Composition that varies inside a body* was
+measured on a cylinder, and is measured again.
+
+**The same operator in three dimensions** (sections 3 and
+`tests/check_fem_calculix.py`). On linear tetrahedra a linear field is in the
+element space, so a held slab is a straight line at every vertex to 2.8e-12 K,
+its heat `kA dT/L` to 3.7e-14 and its resistance `rho L/A` to 2.9e-15. A quarter
+tube's radial conduction converges on the logarithm at second order when every
+direction is refined - RMS error 0.46 K then 0.12 K across 400 K, heat 0.72 %
+then 0.18 %; refining it while holding the axial count stretched the elements
+and the largest error fell by only 1.8 per halving. A slab heated through and
+cooled by a film, integrated by the app's own `ros2`, settles within 1.9e-3 of
+its rise of `T_f + qL/h + q(L^2 - x^2)/2k`, and the film carries away what is
+made to 3.4e-10. And on one gmsh mesh of a tube, 23,545 elements, CalculiX and
+`g4fem` agree at every node to the seven figures CalculiX prints - 5.0e-5 K at
+700 K - held, heated evenly and heated node by node.
+
+**A saved study, through the same operator** (`tests/check_fem_study.py`).
+`meshfem`'s `backend` option runs the app's own backend on the mesh it builds
+from a study's geometry, so a saved file reaches it: the pellet of
+`examples/engines/meshfem_fem_study.json`, 1,116 nodes on 4,665 tetrahedra,
+held at its rim and heated at 250 W. Against the closed form for a solid
+cylinder with uniform generation, `T(r) = T_s + q'''(R^2 - r^2)/4k`: the
+hottest node +0.54 %, the mean by volume -0.39 %, and no node further than
+2.4 % of the 526 K rise. Its heat balance is 1.1e-16, which for this solve is
+an identity - the operator's rows sum to zero - rather than a measure of a
+solver's residual, and the log says so. Where CalculiX is installed, the same
+study through it agrees at every node to 5.0e-4 K.
+
+**What a review of this stage found** (`problems_stage5.md`), both at the
+boundary of a solid and both now pinned in section 5 of
+`tests/test_fem_backend.py`. A held face reported only the heat that reached a
+free state, so a body one element thick - every vertex on a face - reported
+nothing crossing either face while 300 W ran through it; a face's flow is its
+reaction now, the whole row of the operator at each of its nodes, and the
+review's cube reads +300 W and -300 W with its dissipation equal to that flow
+times the drop. And two faces meeting at a node held it at whichever value was
+named last, which moved an interior vertex of a sheared box by 21 K when the
+faces were listed the other way round; that is refused now, by name, checked at
+every call.
+
+What this does not establish: that the 3-D backend is right for anything but
+conduction-type operators on linear tetrahedra, or for a body a study describes
+in any way but a primitive shape - a CAD part with painted faces is stage 6.
+The agreement with CalculiX is two solutions of one linear system, not two
+independent discretisations; what makes it a check of the backend is that
+nothing in the backend was written from CalculiX, and the closed forms above
+hold it independently.
 
 ## Accuracy changes
 

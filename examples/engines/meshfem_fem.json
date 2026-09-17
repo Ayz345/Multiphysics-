@@ -1,0 +1,18 @@
+{
+  "backend": "g4fem",
+  "mesh_size": 0.0009,
+  "conductivity": 3.0,
+  "where": [
+    "Fuel"
+  ],
+  "boundary": {
+    "Fuel": {
+      "side": 900.0
+    }
+  },
+  "axis": "r",
+  "cells": 8,
+  "min_quality": 0.05,
+  "python": "../../.venv-engines/Scripts/python.exe",
+  "timeout": 900
+}
