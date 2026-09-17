@@ -32,7 +32,7 @@ except ImportError:
 
 from g4system import Block, Param, Port, SystemError, register
 
-MODULE_VERSION = 2
+MODULE_VERSION = 3
 
 STEFAN_BOLTZMANN = 5.670374419e-8      # W/m2/K4
 GAS_CONSTANT = 8.314462618             # J/mol/K
@@ -1839,6 +1839,74 @@ class SpringMass(Block):
 # ===========================================================================
 # Probes
 # ===========================================================================
+
+@register
+class Reduction(Block):
+    """
+    One number from a field, by a rule stated where it can be read.
+
+    Roadmap stage 4: a solver hands back its field, and which number of it a
+    question wants - the peak, the mean over a face, the value at a bolt hole -
+    is named here rather than chosen inside a bridge on the way out. A goal
+    that names `reduce` is compiled into one of these after the field; the
+    rules, and what each refuses, are `g4reduce`'s.
+    """
+
+    TYPE = "reduce"
+    LABEL = "Reduce a field"
+    CATEGORY = "Probes"
+    DESCRIPTION = ("One number from a profile or a mesh field, by the rule "
+                   "named: its total, its mean by volume or over a face, its "
+                   "largest or smallest value, or the value at a place.")
+    PARAMS = (
+        Param("how", kind="text", default="max",
+              help="sum, mean, volume_mean, surface_mean, surface_mean(face), "
+                   "max, min, or probe(x, y, z) in metres in the field's own "
+                   "frame - probe(x, y, z):rbf to name the interpolation"),
+        Param("rank", kind="choice", default="mesh_field",
+              choices=["mesh_field", "profile"]),
+        Param("quantity", kind="text", default="signal"),
+        Param("region", kind="text", default="",
+              help="The body the field is of - part of which number this is"),
+        Param("unit", kind="text", default=""),
+    )
+    FEEDTHROUGH = "all"
+
+    def input_specs(self):
+        return [Port("in", self.p("quantity") or "signal", self.p("unit") or "",
+                     rank=self.p("rank") or "mesh_field")]
+
+    def output_specs(self):
+        return [Port("out", self.p("quantity") or "signal", self.p("unit") or "")]
+
+    def configure(self):
+        import g4reduce
+        try:
+            self._how = g4reduce.parse(self.p("how"))
+        except g4reduce.ReductionError as error:
+            raise SystemError(f"{self.name}: {error}") from None
+
+    def outputs(self, t, y, u):
+        import g4reduce
+        value = u.get("in")
+        if value is None:
+            # Nothing has been answered yet - an engine before its first call.
+            # The number reads what the engine's own number reads then, the
+            # port's default, rather than a value nobody computed.
+            return {"out": 0.0}
+        # Asked at every evaluation of the graph. The number is remembered by
+        # g4reduce against what the field holds, not here: this block carries
+        # nothing from one call to the next, so there is nothing of it for a
+        # restart or a rewound sweep to put back.
+        try:
+            number = g4reduce.reduce(value, self._how, label=f"input {self.name}.in")
+        except ValueError as error:
+            if type(error).__name__ == "MappingUnavailable":
+                from g4system import Unavailable
+                raise Unavailable(str(error)) from None
+            raise SystemError(f"{self.name}: {error}") from None
+        return {"out": number}
+
 
 @register
 class Probe(Block):

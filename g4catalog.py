@@ -32,7 +32,7 @@ Units are SI unless the quantity says otherwise, and every quantity says.
 
 from g4system import Param
 
-MODULE_VERSION = 6
+MODULE_VERSION = 7
 
 
 # ===========================================================================
@@ -49,7 +49,7 @@ class Quantity:
     """One physical quantity the model can carry."""
 
     __slots__ = ("name", "unit", "scope", "kind", "help", "question",
-                 "balance", "extensive")
+                 "balance", "extensive", "components")
 
     SCOPES = ("region", "interface", "global")
     # state    - solved for; exactly one owner per region
@@ -59,8 +59,13 @@ class Quantity:
     KINDS = ("state", "source", "property", "derived")
 
     def __init__(self, name, unit, scope="region", kind="state", help="",
-                 question="", balance=False, extensive=None):
+                 question="", balance=False, extensive=None, components=1):
         self.name = name
+        # How many numbers one value of it is: 1, or 6 for a symmetric tensor
+        # in the order xx, yy, zz, xy, yz, xz. A tensor has no one number for a
+        # body and no line through it, so it exists only as values at places
+        # on a mesh, and nothing makes a scalar port or a profile of it.
+        self.components = int(components)
         self.unit = unit
         self.scope = scope
         self.kind = kind
@@ -144,6 +149,8 @@ _q("phase", "", "region", "derived", "Solid, liquid or gas")
 # -- mechanics -------------------------------------------------------------
 _q("stress_vm", "Pa", "region", "state", "Von Mises equivalent stress",
    question="What is loading it{where}")
+_q("stress", "Pa", "region", "derived",
+   "Stress tensor at each place, xx yy zz xy yz xz", components=6)
 _q("strain", "", "region", "state", "Total strain, all mechanisms summed")
 _q("strain_rate", "1/s", "region", "source", "Contributions to strain add",
    question="What is straining it{where}")
@@ -2845,8 +2852,9 @@ ENGINES = [
                 "own resolution instead of the macro step's."),
 
     Engine("fem", "CalculiX - stress and heat on a reference mesh",
-           modes={"per_step": ["stress_vm", "strain", "displacement", "temperature"],
-                  "post": ["stress_vm", "displacement"]},
+           modes={"per_step": ["stress_vm", "stress", "strain", "displacement",
+                               "temperature"],
+                  "post": ["stress_vm", "stress", "displacement"]},
            needs=["a mesh", "boundary conditions"],
            cost="minutes per invocation"),
 

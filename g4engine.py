@@ -79,7 +79,7 @@ from g4system import (Block, Param, Port, SystemError, Unavailable,
                       lu_decompose, lu_solve, mesh_port_name,
                       profile_port_name)
 
-MODULE_VERSION = 5
+MODULE_VERSION = 6
 
 PROTOCOL = "g4exchange/1"
 
@@ -553,6 +553,9 @@ class Response:
         problems = list(self.errors)
         for quantity, region in wants:
             if (quantity, region) not in self.values:
+                field = self.mesh_fields.get((quantity, region))
+                if field is not None and getattr(field, "components", 1) > 1:
+                    continue        # a tensor is answered at places, not as one number
                 problems.append(f"missing required output {_port_name(quantity, region)}")
         for key, value in self.values.items():
             if not isinstance(key, tuple) or len(key) != 2:
@@ -672,12 +675,24 @@ class Response:
                     key = None if region in ("", "*", "global") else region
                     fields[(quantity, key)] = Field.from_dict(entry)
             mesh_fields = {}
+            # Several fields on one mesh name it once: a solver that answers
+            # stress, strain and displacement on 20,000 nodes sends the nodes
+            # one time, and every field that names it holds the same Mesh.
+            from g4meshfield import Mesh, MeshField
+            shared = {str(name): Mesh.from_dict(entry)
+                      for name, entry in (data.get("meshes") or {}).items()}
             for quantity, per_region in (data.get("mesh_fields") or {}).items():
                 if not isinstance(per_region, dict):
                     raise ValueError(f"mesh_fields.{quantity} must be keyed by body")
                 for region, entry in per_region.items():
                     key = None if region in ("", "*", "global") else region
-                    from g4meshfield import MeshField
+                    if isinstance(entry, dict) and isinstance(entry.get("mesh"), str):
+                        if entry["mesh"] not in shared:
+                            raise ValueError(
+                                f"mesh_fields.{quantity}.{region} names mesh "
+                                f"{entry['mesh']!r}, which the response does "
+                                f"not carry")
+                        entry = dict(entry, mesh=shared[entry["mesh"]])
                     mesh_fields[(quantity, key)] = MeshField.from_dict(entry)
             provenance = data.get("provenance") or {}
             if not isinstance(provenance, dict):
@@ -693,12 +708,13 @@ class Response:
         if not response.errors:
             response.values = {key: float(value) for key, value in values.items()}
             # A field that came without its scalar still owes one, and the
-            # field is where it comes from.
-            for key, field in response.fields.items():
-                response.values.setdefault(key, field.reduce())
+            # field is where it comes from - the mesh field first, since it is
+            # what was solved; a profile sent beside it is then held to it.
             for key, field in response.mesh_fields.items():
                 if field.components == 1:
                     response.values.setdefault(key, field.reduce())
+            for key, field in response.fields.items():
+                response.values.setdefault(key, field.reduce())
         return response
 
     def __repr__(self):
@@ -814,6 +830,25 @@ class Adapter:
     def mesh_for(self, region, geometry):
         """The `g4meshfield.Mesh` it solves a body on, or None if it has none."""
         return None
+
+    def mesh_support(self, quantity):
+        """Where a quantity it answers on a mesh lives: 'body', or 'face' for a
+        boundary patch. The port says so, and the field is held to it."""
+        return "body"
+
+    def mesh_kind(self, quantity):
+        """'total' or 'local' for what it answers on a mesh, where it knows."""
+        return None
+
+    def mesh_as_given(self):
+        """
+        Quantities it takes on a mesh without holding a mesh of its own.
+
+        It reads the values where they arrive - averaging them onto its own
+        cells, say - so nothing is carried onto a mesh for it, and a wire into
+        it names no map.
+        """
+        return ()
 
     def supplies(self, quantity):
         """
@@ -1639,6 +1674,16 @@ class EngineBlock(Block):
     def output_specs(self):
         ports = []
         for quantity, region in self.wants:
+            if _components_of(quantity) > 1:
+                # A tensor has no one number for a body and no line through
+                # it: it exists as values at places, where the adapter answers
+                # on a mesh, and as nothing else.
+                if region and quantity in self._mesh_quantities()[1]:
+                    ports.append(Port(mesh_port_name(quantity, region), quantity,
+                                      _unit_of(quantity), rank="mesh_field",
+                                      support=self._mesh_support(quantity),
+                                      frame="body"))
+                continue
             ports.append(Port(_port_name(quantity, region), quantity,
                               _unit_of(quantity), default=0.0))
             if region:
@@ -1654,14 +1699,24 @@ class EngineBlock(Block):
                 if quantity in self._mesh_quantities()[1]:
                     ports.append(Port(mesh_port_name(quantity, region), quantity,
                                       _unit_of(quantity), rank="mesh_field",
-                                      support="body", frame="body"))
+                                      support=self._mesh_support(quantity),
+                                      frame="body"))
         return ports
+
+    def _mesh_support(self, quantity):
+        """Where an answer on a mesh lives: in the body, or on a face of it."""
+        return self.adapter.mesh_support(quantity) if self.adapter is not None else "body"
 
     def _answers(self):
         """The numbers this engine holds, and the shape behind each one."""
         answers = dict(self._held)
         answered_on_a_mesh = self._mesh_quantities()[1]
         for quantity, region in self.wants:
+            if region and _components_of(quantity) > 1:
+                if quantity in answered_on_a_mesh:
+                    answers[mesh_port_name(quantity, region)] = \
+                        self.mesh_out.get(_port_name(quantity, region))
+                continue
             if region:
                 answers[profile_port_name(quantity, region)] = \
                     self.field_out.get(_port_name(quantity, region))
@@ -2024,6 +2079,9 @@ class EngineBlock(Block):
             return None
         if quantity[:-len(".mesh")] not in self._mesh_quantities()[0]:
             return None
+        if self.adapter is not None and \
+                quantity[:-len(".mesh")] in self.adapter.mesh_as_given():
+            return None             # it reads the values where they arrive
         return self._mesh_of(region)
 
     def _mesh_of(self, region):
@@ -2126,9 +2184,10 @@ class EngineBlock(Block):
         # be carried anywhere that is checked.
         self.mesh_out = {}
         answered = self._mesh_quantities()[1]
+        wanted = set(self.wants)
         for (quantity, region), field in response.mesh_fields.items():
             port = _port_name(quantity, region)
-            if port not in self._held or quantity not in answered:
+            if (quantity, region) not in wanted or quantity not in answered:
                 continue
             sent = self._meshes.get(region)
             if sent is not None and not field.mesh.same(sent):
@@ -2256,6 +2315,16 @@ def _unit_of(quantity):
         return spec.unit if spec else ""
     except Exception:
         return ""
+
+
+def _components_of(quantity):
+    """How many numbers one value of a quantity is: 1, or 6 for a tensor."""
+    try:
+        import g4catalog
+        spec = g4catalog.quantity(quantity)
+        return int(getattr(spec, "components", 1)) if spec else 1
+    except Exception:
+        return 1
 
 
 # ===========================================================================

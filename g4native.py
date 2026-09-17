@@ -699,16 +699,90 @@ class OpenMCAdapter(NativeAdapter):
                              if isinstance(entry, dict)
                              for quantity in (entry.get("meshes") or {})}))
 
+    def mesh_kind(self, quantity):
+        """Heating is watts in each bin, and sums; a flux or a power density
+        is a value at that place."""
+        return "total" if quantity == "heat_source" else "local"
+
+    def mesh_inputs(self):
+        """Temperature, where the connection names transport cells to hold it."""
+        try:
+            regions = self.options().get("regions") or {}
+        except Exception:
+            return ()
+        return (("temperature",) if any(isinstance(e, dict) and e.get("cells")
+                                        for e in regions.values()) else ())
+
+    def mesh_as_given(self):
+        """
+        OpenMC holds no mesh of a body; it holds cells.
+
+        A temperature that arrives on someone else's mesh is averaged by volume
+        over each transport cell the connection names, with OpenMC's own
+        geometry deciding which cell each part of the mesh is in - so nothing is
+        carried onto a mesh for it first.
+        """
+        return self.mesh_inputs()
+
 
 class CalculixAdapter(NativeAdapter):
+    """
+    A CalculiX deck somebody wrote, and the fields it computes.
+
+    Every answer comes back as values at the nodes of the deck's own mesh -
+    the stress tensor, its von Mises stress, the equivalent strain, the size
+    of the displacement, the temperature - and nothing is reduced on the way.
+    Which number of a field a question wants is named on the study's goal
+    (roadmap stage 4). A connection that still names a `reduction` is refused
+    and told where the choice went.
+    """
+
     ID, LABEL = "calculix", "CalculiX reference mesh"
     ALIASES = ("fem",)
-    PRODUCES = ("stress_vm", "strain", "displacement", "temperature")
+    PRODUCES = ("stress_vm", "stress", "strain", "displacement", "temperature")
     NEEDS = ("temperature",)
     REQUIRED = ("case", "outputs")
     REFERENCE = ("case",)
     EXECUTABLE = "ccx"
     REFERENCE_CASE = True
+
+    def mesh_outputs(self):
+        """Everything: a CalculiX answer is a field on the deck's mesh."""
+        return self.PRODUCES
+
+    def mesh_kind(self, quantity):
+        """A stress, a strain, a displacement, a temperature: values at places."""
+        return "local"
+
+    def check(self, options, container):
+        outputs = options.get("outputs") or {}
+        bodies = set()
+        for quantity, per_body in outputs.items():
+            if not isinstance(per_body, dict):
+                return False, f"outputs.{quantity} must map a body to its element set"
+            for body, entry in per_body.items():
+                bodies.add(body)
+                if isinstance(entry, dict) and "reduction" in entry:
+                    return False, (
+                        f"outputs.{quantity}.{body} names a reduction "
+                        f"({entry['reduction']!r}). CalculiX's answers come back "
+                        f"as fields, and which number of a field a question "
+                        f"wants is the study's to say, on its goal - "
+                        f"\"reduce\": \"{entry['reduction']}\". Take it out of "
+                        f"the connection.")
+                if not isinstance(entry, dict) or not entry.get("set"):
+                    return False, (f"outputs.{quantity}.{body} must name the "
+                                   f"element set that is {body}")
+        for body in sorted(bodies):
+            origin = (options.get("origin") or {}).get(body)
+            if (not isinstance(origin, (list, tuple)) or len(origin) != 3):
+                return False, (
+                    f"say where {body}'s centre is in the deck's coordinates - "
+                    f"\"origin\": {{\"{body}\": [x, y, z]}}. Fields come back in "
+                    f"the body's own frame, and a place in the deck's frame "
+                    f"read as one in the body's would be somewhere else, "
+                    f"silently.")
+        return True, ""
 
 
 class MeshedHeatAdapter(NativeAdapter):
@@ -758,6 +832,9 @@ class MeshedHeatAdapter(NativeAdapter):
         """Temperature at those nodes: what was solved, before any reduction."""
         return ("temperature",)
 
+    def mesh_kind(self, quantity):
+        return "local"
+
     def mesh_for(self, region, geometry):
         """
         The body meshed here, in the app, once.
@@ -778,6 +855,14 @@ class MeshedHeatAdapter(NativeAdapter):
 
 
 class OpenFOAMAdapter(NativeAdapter):
+    """
+    An OpenFOAM case somebody wrote, and what it computed on its patches.
+
+    An output names a field and a patch, and comes back as the value at every
+    face of the patch - roadmap stage 4 - or names a column of a function
+    object's own file, a number the case was configured to compute.
+    """
+
     ID, LABEL = "openfoam", "OpenFOAM reference case"
     ALIASES = ("cfd",)
     PRODUCES = ("htc", "mass_flow", "pressure", "temperature", "heat_flux")
@@ -792,7 +877,50 @@ class OpenFOAMAdapter(NativeAdapter):
                                or (not container and not shutil.which(c[0]))
                                for c in commands):
             return False, "supply available OpenFOAM executable argument arrays in commands"
+        for quantity, per_body in (options.get("outputs") or {}).items():
+            for body, entry in (per_body or {}).items():
+                if not isinstance(entry, dict) or not entry.get("patch"):
+                    continue
+                if entry.get("kind") not in ("total", "local"):
+                    return False, (
+                        f"outputs.{quantity}.{body} reads patch "
+                        f"{entry['patch']}: say whether each face holds an "
+                        f"amount (\"kind\": \"total\", which sums - a flux "
+                        f"through it) or a value (\"local\", which averages by "
+                        f"area - a pressure on it). It is never guessed.")
+                origin = (options.get("origin") or {}).get(body)
+                if not isinstance(origin, (list, tuple)) or len(origin) != 3:
+                    return False, (
+                        f"say where {body}'s centre is in the case's "
+                        f"coordinates - \"origin\": {{\"{body}\": [x, y, z]}} in "
+                        f"metres - so the patch's faces come back in the body's "
+                        f"own frame")
         return True, ""
+
+    def mesh_outputs(self):
+        """What the connection reads off a patch, as values at its faces."""
+        try:
+            outputs = self.options().get("outputs") or {}
+        except Exception:
+            return ()
+        return tuple(sorted({
+            quantity for quantity, per_body in outputs.items()
+            if isinstance(per_body, dict)
+            and any(isinstance(e, dict) and e.get("patch") for e in per_body.values())}))
+
+    def mesh_support(self, quantity):
+        """A patch is a surface of the body, not the body."""
+        return "face"
+
+    def mesh_kind(self, quantity):
+        """What the connection says each face holds, for that quantity."""
+        try:
+            per_body = (self.options().get("outputs") or {}).get(quantity) or {}
+        except Exception:
+            return None
+        kinds = {e.get("kind") for e in per_body.values()
+                 if isinstance(e, dict) and e.get("patch")}
+        return kinds.pop() if len(kinds) == 1 else None
 
 
 class ThermoAdapter(NativeAdapter):
@@ -911,6 +1039,59 @@ def incoming_field(request, quantity, region, axis=None):
     return field
 
 
+def cell_means(openmc, model, described, cells, origin, label):
+    """
+    A value on a mesh, averaged by volume over each of a model's cells.
+
+    Which cell each part of the mesh is in is OpenMC's to say: each mesh cell's
+    centre is asked of the model's own geometry, in the model's coordinates
+    (`origin` is the body's centre there, in cm). A mesh cell counts wholly
+    for the transport cell its centre is in, so a tetrahedron that straddles
+    two slices is placed by its middle - an error of one mesh cell at a slice
+    boundary, and no rule of its own. Values at points are shared among each
+    cell's corners by volume, the lumping `Mesh.point_measures` states.
+
+    Returns (one mean per cell, the fraction of the mesh in none of them). A
+    named cell that holds no part of the mesh is refused: it would otherwise
+    keep a temperature nothing computed.
+    """
+    from g4meshfield import MeshField
+    field = MeshField.from_dict(described)
+    trouble = field.problems(label)
+    if trouble:
+        raise ValueError("; ".join(trouble))
+    if field.kind != "local" or field.components != 1:
+        raise ValueError(f"{label} has to be a value at each place, of one "
+                         f"component, to be averaged onto transport cells")
+    mesh = field.mesh
+    wanted = {int(c): [0.0, 0.0] for c in cells}
+    outside, everything = 0.0, 0.0
+    for index, cell in enumerate(mesh.cells):
+        corners = [mesh.points[i] for i in cell]
+        centre = [math.fsum(p[a] for p in corners) / len(corners) * 100.0 + origin[a]
+                  for a in range(3)]
+        path = model.geometry.find(centre)
+        owner = next((item.id for item in reversed(path)
+                      if isinstance(item, openmc.Cell)), None)
+        measure = mesh.measures[index]
+        everything += measure
+        if owner not in wanted:
+            outside += measure
+            continue
+        if field.location == "point":
+            value = math.fsum(field.values[i] for i in cell) / len(cell)
+        else:
+            value = field.values[index]
+        wanted[owner][0] += value * measure
+        wanted[owner][1] += measure
+    empty = [c for c, (_v, m) in wanted.items() if m <= 0]
+    if empty:
+        raise ValueError(f"{label}: transport cells {empty} hold no part of the "
+                         f"mesh, so there is no temperature for them to take")
+    return ([wanted[int(c)][0] / wanted[int(c)][1] for c in cells],
+            outside / everything if everything else 0.0)
+
+
 def openmc_model(request, options, folder, warm=None):
     """
     The reference model, with this invocation's state written into it.
@@ -1007,7 +1188,28 @@ def openmc_model(request, options, folder, warm=None):
                 raise ValueError(
                     f"{body['name']} names transport cells {missing} that the "
                     f"model does not have")
-            if profile is not None:
+            on_a_mesh = (((request.get("mesh_fields") or {}).get("temperature")
+                          or {}).get(body["name"]))
+            if on_a_mesh is not None:
+                # What was solved, rather than a line through it: each cell
+                # takes the field's mean by volume over the part of the mesh
+                # OpenMC's own geometry puts inside it.
+                origin = entry.get("origin")
+                if not isinstance(origin, (list, tuple)) or len(origin) != 3:
+                    raise ValueError(
+                        f"a temperature arrived on a mesh for {body['name']}; say "
+                        f"where its centre is in the model, as origin [x, y, z] "
+                        f"in cm under regions.{body['name']}")
+                per_cell, outside = cell_means(
+                    openmc, model, on_a_mesh, segmented,
+                    [finite(c) for c in origin], f"temperature for {body['name']}")
+                _model_notes.append(
+                    f"{body['name']}: temperature from a field on a mesh, averaged "
+                    f"by volume over each of {len(segmented)} transport cells; "
+                    f"{outside:.2%} of the mesh lay in none of them"
+                    + ("; the profile beside it was not used" if profile is not None
+                       else ""))
+            elif profile is not None:
                 edges = [i / len(segmented) for i in range(len(segmented) + 1)]
                 per_cell = profile.remap(edges).values
             else:
@@ -1412,16 +1614,20 @@ def profile_cells(tally, quantity, region, declared=()):
 
 def openmc_mesh_field(sp, openmc, quantity, region, described, score, strength):
     """
-    A heating tally over a mesh, as watts in each bin with the bin's volume.
+    A tally over a mesh, as a value in each bin with the bin's volume.
 
     Published as a cloud: each bin's centre, in the body's own frame and in
     metres, and the volume of body the bin covers. The bins' curved shapes are
-    not shipped - a mapping needs where each amount is and how much body holds
-    it, and a `vertex` mesh says exactly that and nothing it does not know.
+    not shipped - a mapping or a reduction needs where each value is and how
+    much body holds it, and a `vertex` mesh says exactly that and nothing it
+    does not know.
 
-    Only heating, which is an amount per bin and sums. A flux or a power
-    density over a mesh is a value per bin, and carrying those is stage 4's,
-    with the rest of the tallies' real filter geometry.
+    Heating is watts in each bin, an amount, and sums. A flux (n/cm2/s) or a
+    power density (W/m3) is the bin's score over the bin's own volume, a value
+    at that place, and averages by volume - roadmap stage 4, the tallies' real
+    filter geometry. The division is by each bin's exact volume, which is what
+    makes the field's mean by volume the body's own number where the mesh
+    spans the body.
 
     The connection names the tally and where the body's centre is in the
     model's coordinates (`origin`, in cm). Without it a bin centre in the
@@ -1429,11 +1635,10 @@ def openmc_mesh_field(sp, openmc, quantity, region, described, score, strength):
     """
     import g4meshfield
     where = f"the mesh tally for {quantity} in {region}"
-    if quantity != "heat_source":
+    if quantity not in ("heat_source", "neutron_flux", "power_density"):
         raise ValueError(
-            f"{where}: only heat_source is published on a mesh, as watts per "
-            f"bin; a {quantity} over a mesh is a value per bin and is not "
-            f"carried yet")
+            f"{where}: heat_source, neutron_flux and power_density are "
+            f"published on a mesh, not {quantity}")
     tally = sp.get_tally(id=int(described["tally"]))
     filters = list(tally.filters)
     if len(filters) != 1 or not isinstance(filters[0], openmc.MeshFilter):
@@ -1461,19 +1666,27 @@ def openmc_mesh_field(sp, openmc, quantity, region, described, score, strength):
             f"{where} has {len(means)} values for {len(indices)} bins; "
             f"something other than position is splitting them")
     volumes, centroids = mesh.volumes, mesh.centroids
-    points, measures = [], []
-    for i, j, k in indices:
+    points, measures, values = [], [], []
+    electronvolt = 1.602176634e-19
+    for (i, j, k), mean in zip(indices, means):
         centre = centroids[i - 1, j - 1, k - 1]
         points.append([(float(centre[a]) - float(origin[a])) / 100.0
                        for a in range(3)])
-        measures.append(float(volumes[i - 1, j - 1, k - 1]) * 1e-6)
-    watts = [finite(m) * strength * 1.602176634e-19 for m in means]
+        bin_cm3 = float(volumes[i - 1, j - 1, k - 1])
+        measures.append(bin_cm3 * 1e-6)
+        if quantity == "heat_source":
+            values.append(finite(mean) * strength * electronvolt)
+        elif quantity == "neutron_flux":
+            values.append(finite(mean) * strength / bin_cm3)
+        else:
+            values.append(finite(mean) * strength * electronvolt / (bin_cm3 * 1e-6))
     field = g4meshfield.MeshField(
         g4meshfield.Mesh(region, "body", points, "vertex", measures=measures,
                          support="body",
                          name=f"OpenMC {type(mesh).__name__} {mesh.id}, "
                               f"{tuple(int(n) for n in mesh.dimension)} bins"),
-        watts, "total", "cell", body=region)
+        values, "total" if quantity == "heat_source" else "local", "cell",
+        body=region)
     trouble = field.problems(where)
     if trouble:
         raise ValueError("; ".join(trouble))
@@ -1555,11 +1768,34 @@ def solve_openmc(request, options, folder):
                 "axis": str(options.get("axis", "z")), "body": region}
             values.setdefault(quantity, {})[region] = (
                 math.fsum(shape) if kind == "total" else math.fsum(shape) / cells)
-            errors.setdefault(quantity, {})[region] = math.sqrt(
-                math.fsum((finite(s) * per_bin) ** 2 for s in stds)) / (
-                    1.0 if kind == "total" else cells)
+            # How uncertain the body's number is. Summing the bins' variances
+            # assumes the bins are independent, and they are not: one history
+            # scores in several, so their deviations are correlated, and a
+            # statepoint keeps no covariance between bins. A tally over the
+            # whole body carries that covariance in its own batches, so where
+            # the connection names one, its deviation is the answer; where it
+            # does not, the bins' deviations summed are an upper bound whatever
+            # the correlation, and are reported as one.
+            whole = int((entry.get("tallies") or {}).get(quantity, 0))
+            if whole and whole != profile:
+                spread = sp.get_tally(id=whole).get_values(
+                    scores=[score], value="std_dev").flatten()
+                if len(spread) != 1:
+                    raise ValueError(
+                        f"tally {whole} for {quantity} in {region} has "
+                        f"{len(spread)} bins; a tally over the whole body has one")
+                errors.setdefault(quantity, {})[region] = finite(spread[0]) * factor
+                said = (f"uncertainty from tally {whole}'s own batches, which "
+                        f"carry the covariance between the bins")
+            else:
+                errors.setdefault(quantity, {})[region] = math.fsum(
+                    abs(finite(s)) * per_bin for s in stds) / (
+                        1.0 if kind == "total" else cells)
+                said = ("uncertainty an upper bound, the bins' deviations "
+                        "summed: a statepoint keeps no covariance between bins, "
+                        "and no tally over the whole body was named")
             notes.append(f"{quantity} in {region} came back as {cells} cells "
-                         f"along the body")
+                         f"along the body; {said}")
     if options.get("coefficients", {}).get("alpha_fuel") is not None:
         if "k_eff" not in values:
             raise ValueError("alpha_fuel is measured between two eigenvalue "
@@ -1740,16 +1976,22 @@ def solve_meshfem(request, options, folder):
             f"the held faces by CalculiX's own reactions; balance {balance:.3g}")
 
         if ("temperature", region) in wanted:
+            # The field that was solved, on the mesh it was solved on - the
+            # one the app sent, or the one meshed here - with points in node
+            # order either way. The number beside it is not made here: the app
+            # takes it from the field, its mean by volume (roadmap stage 4).
+            solved_on = mesh if mesh is not None else body.to_mesh()
+            mesh_fields.setdefault("temperature", {})[region] = MeshField(
+                solved_on, [field[node] for node in sorted(body.nodes)],
+                "local", "point", body=region).to_dict()
+            # The same field binned along one direction, for a reader that
+            # takes cells along a line. Both weigh each tetrahedron's corners
+            # by its volume, so the profile averages to the field's number,
+            # which the response is held to.
             profile = g4volmesh.to_field(
                 body, field, axis=str(options.get("axis", "r")),
                 cells=int(options.get("cells", 8)))
-            values.setdefault("temperature", {})[region] = profile.reduce()
             fields.setdefault("temperature", {})[region] = profile.to_dict()
-            if mesh is not None:
-                # The field that was solved, on the mesh it was solved on.
-                mesh_fields.setdefault("temperature", {})[region] = MeshField(
-                    mesh, [field[index + 1] for index in range(len(mesh.points))],
-                    "local", "point", body=region).to_dict()
         # The profile is a summary for the coupling to carry. The nodal field
         # is what was actually solved, and it is kept beside the deck rather
         # than thrown away with the folder - a peak between two cells of the
@@ -1778,7 +2020,8 @@ def solve_meshfem(request, options, folder):
                              "mesher": f"gmsh {g4volmesh.gmsh_version()}",
                              "elements": "linear tetrahedra"},
               "log": ["CalculiX on a mesh built from the app geometry; "
-                      "temperature in K, volume averaged"] + notes}
+                      "temperature in K at every node, and nothing reduced "
+                      "here"] + notes}
     if fields:
         answer["fields"] = fields
     if mesh_fields:
@@ -1819,24 +2062,267 @@ def _boundary_value(setting, request, region, face):
     return positive(setting)
 
 
-def parse_ccx(text):
-    """Read *NODE PRINT / *EL PRINT blocks, retaining the final printed load step."""
-    blocks = {}
-    current = None
-    for line in text.splitlines():
-        header = re.search(r"(displacements|stresses|strains|temperatures)\s+\(.*?\)\s+for set\s+(\S+)\s+and time", line, re.I)
-        if header:
-            current = (header[1].lower(), header[2].upper())
-            blocks[current] = []
-            continue
-        fields = line.split()
-        if not fields:
-            continue
-        if current and re.fullmatch(r"\d+", fields[0]):
-            blocks[current].append([finite(x.replace("D", "E")) for x in fields])
+# CalculiX element types read as cells, and the corners of each face in the
+# order CalculiX numbers faces. Quadratic elements are not read: their mid-side
+# nodes belong to no linear cell, and a field at them is CalculiX's own
+# extrapolation by a rule nothing downstream could weigh.
+_TET_FACES = {1: (0, 1, 2), 2: (0, 3, 1), 3: (1, 3, 2), 4: (2, 3, 0)}
+_WEDGE_FACES = {1: (0, 1, 2), 2: (3, 4, 5), 3: (0, 1, 4, 3), 4: (1, 2, 5, 4),
+                5: (2, 0, 3, 5)}
+_BRICK_FACES = {1: (0, 1, 2, 3), 2: (4, 7, 6, 5), 3: (0, 4, 5, 1),
+                4: (1, 5, 6, 2), 5: (2, 6, 7, 3), 6: (3, 7, 4, 0)}
+CCX_CELLS = {"C3D4": ("tetra", 4, _TET_FACES),
+             "C3D6": ("wedge", 6, _WEDGE_FACES),
+             "C3D8": ("hexahedron", 8, _BRICK_FACES),
+             "C3D8R": ("hexahedron", 8, _BRICK_FACES),
+             "C3D8I": ("hexahedron", 8, _BRICK_FACES)}
+
+# What each quantity is asked of CalculiX as, and the .frd block it comes back
+# in. Stresses and strains are computed at integration points; the .frd holds
+# them extrapolated to the nodes and averaged there, by CalculiX.
+CCX_FIELDS = {"stress_vm": ("*EL FILE", "S", "STRESS"),
+              "stress": ("*EL FILE", "S", "STRESS"),
+              "strain": ("*EL FILE", "E", "TOSTRAIN"),
+              "displacement": ("*NODE FILE", "U", "DISP"),
+              "temperature": ("*NODE FILE", "NT", "NDTEMP")}
+
+
+def _card(line):
+    """A keyword line: ('*ELEMENT', {'TYPE': 'C3D4', ...})."""
+    parts = [p.strip() for p in line.split(",")]
+    options = {}
+    for part in parts[1:]:
+        if "=" in part:
+            key, value = part.split("=", 1)
+            options[key.strip().upper()] = value.strip()
+        elif part:
+            options[part.upper()] = True
+    return parts[0].upper(), options
+
+
+def _members(line, options, known):
+    """The ids a set line names: numbers, other sets, or a GENERATE range."""
+    parts = [p.strip() for p in line.split(",") if p.strip()]
+    if options.get("GENERATE"):
+        first, last = int(parts[0]), int(parts[1])
+        step = int(parts[2]) if len(parts) > 2 else 1
+        return list(range(first, last + 1, step))
+    out = []
+    for part in parts:
+        if part.lstrip("-").isdigit():
+            out.append(int(part))
+        elif part.upper() in known:
+            out.extend(known[part.upper()])
         else:
-            current = None
+            raise ValueError(f"a set names {part!r}, which is neither a number "
+                             f"nor a set defined before it")
+    return out
+
+
+def read_deck(text):
+    """
+    The mesh a CalculiX deck states: nodes, elements, sets and element faces.
+
+    Read from the deck the bridge wrote and CalculiX ran, so the coordinates
+    are the ones it solved with, to every digit the deck gave. Set and surface
+    names are compared the way CalculiX compares them, without case. A deck that
+    generates its nodes or elements (*NGEN, *ELGEN, ...) is refused rather than
+    half read.
+    """
+    nodes, elements, elsets, nsets, surfaces = {}, {}, {}, {}, {}
+    keyword, options, pending = None, {}, ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("**"):
+            continue
+        if line.startswith("*"):
+            keyword, options = _card(line)
+            if keyword in ("*NGEN", "*ELGEN", "*NCOPY", "*NFILL", "*NMAP"):
+                raise ValueError(
+                    f"the deck generates its mesh with {keyword}, which this "
+                    f"bridge does not expand; write the nodes and elements out")
+            pending = ""
+            continue
+        if keyword == "*NODE":
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) < 4:
+                raise ValueError(f"*NODE line {line!r} does not give x, y and z")
+            ident = int(parts[0])
+            nodes[ident] = tuple(float(p) for p in parts[1:4])
+            if options.get("NSET"):
+                nsets.setdefault(str(options["NSET"]).upper(), []).append(ident)
+        elif keyword == "*ELEMENT":
+            # A line of more than sixteen entries continues on the next one.
+            pending += line
+            if line.endswith(","):
+                continue
+            parts = [p.strip() for p in pending.split(",") if p.strip()]
+            pending = ""
+            ident = int(parts[0])
+            elements[ident] = (str(options.get("TYPE", "")).upper(),
+                               [int(p) for p in parts[1:]])
+            if options.get("ELSET"):
+                elsets.setdefault(str(options["ELSET"]).upper(), []).append(ident)
+        elif keyword == "*ELSET" and options.get("ELSET"):
+            name = str(options["ELSET"]).upper()
+            elsets.setdefault(name, []).extend(_members(line, options, elsets))
+        elif keyword == "*NSET" and options.get("NSET"):
+            name = str(options["NSET"]).upper()
+            nsets.setdefault(name, []).extend(_members(line, options, nsets))
+        elif keyword == "*SURFACE" and options.get("NAME"):
+            if str(options.get("TYPE", "ELEMENT")).upper() != "ELEMENT":
+                continue        # a node surface names points, not faces
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) < 2 or not re.fullmatch(r"S\d", parts[1].upper()):
+                raise ValueError(f"*SURFACE line {line!r} does not name an "
+                                 f"element face S1 to S6")
+            target = parts[0]
+            owners = ([int(target)] if target.isdigit()
+                      else elsets.get(target.upper()))
+            if owners is None:
+                raise ValueError(f"surface {options['NAME']} names element set "
+                                 f"{target}, which is not defined before it")
+            surfaces.setdefault(str(options["NAME"]).upper(), []).extend(
+                (owner, int(parts[1][1:])) for owner in owners)
+    return {"nodes": nodes, "elements": elements, "elsets": elsets,
+            "nsets": nsets, "surfaces": surfaces}
+
+
+def read_frd(text):
+    """
+    Nodal results from a CalculiX .frd file: {block: {node: [values]}}.
+
+    The last block of each name is kept, which is the last increment of the
+    last step written - the state the solve ended in. The format is fixed
+    width, and a negative number runs straight on from the one before it, so
+    columns are read by position, never split on spaces.
+    """
+    blocks, name, rows, width = {}, None, None, 10
+    for line in text.splitlines():
+        if line[2:7] == "100CL" or line[4:6] in ("2C", "3C"):
+            tokens = line.split()
+            width = 10 if tokens and tokens[-1] == "1" else 5
+            continue
+        code = line[:3]
+        if code == " -4":
+            name, rows = line[3:].split()[0], {}
+        elif name is None:
+            continue
+        elif code == " -1":
+            node = int(line[3:3 + width])
+            data = line[3 + width:].rstrip()
+            rows[node] = [float(data[i:i + 12]) for i in range(0, len(data), 12)]
+        elif code == " -3":
+            blocks[name], name = rows, None
     return blocks
+
+
+def read_volumes(dat_text):
+    """Element volumes CalculiX printed (*EL PRINT, EVOL), the last of each."""
+    volumes, reading = {}, False
+    for line in dat_text.splitlines():
+        if re.search(r"volume \(element, volume\)", line, re.I):
+            reading = True
+            continue
+        parts = line.split()
+        if reading and len(parts) == 2 and parts[0].isdigit():
+            volumes[int(parts[0])] = finite(parts[1].replace("D", "E"))
+        elif reading and parts:
+            reading = False
+    return volumes
+
+
+def _facet_area(a, b, c):
+    u = [b[i] - a[i] for i in range(3)]
+    v = [c[i] - a[i] for i in range(3)]
+    return 0.5 * math.sqrt((u[1] * v[2] - u[2] * v[1]) ** 2
+                           + (u[2] * v[0] - u[0] * v[2]) ** 2
+                           + (u[0] * v[1] - u[1] * v[0]) ** 2)
+
+
+def ccx_mesh(model, elset, region, origin, unit, volumes):
+    """
+    One body's mesh out of a deck: the element set's cells and their nodes.
+
+    Points are the nodes those cells use, in ascending node number, moved into
+    the body's own frame (`origin` is the body's centre in the deck's
+    coordinates) and into metres (`unit` metres per deck length). A
+    tetrahedron's volume follows from its corners; a brick's or a wedge's is
+    the volume CalculiX itself printed. Each element-face surface over the set
+    becomes a named face, with the triangles that cover it.
+    """
+    from g4meshfield import Mesh
+    ids = model["elsets"].get(str(elset).upper())
+    if not ids:
+        raise ValueError(f"the deck has no element set {elset} to be {region}")
+    kinds = {model["elements"][e][0] for e in ids if e in model["elements"]}
+    if len(kinds) != 1 or any(e not in model["elements"] for e in ids):
+        raise ValueError(f"element set {elset} holds {sorted(kinds)} or elements "
+                         f"the deck does not define; one type of cell per body")
+    kind = kinds.pop()
+    if kind not in CCX_CELLS:
+        raise ValueError(
+            f"element set {elset} is {kind}; fields are read on "
+            f"{', '.join(sorted(CCX_CELLS))} only. A quadratic element's "
+            f"mid-side nodes belong to no linear cell.")
+    cell_type, arity, face_corners = CCX_CELLS[kind]
+    used = sorted({n for e in ids for n in model["elements"][e][1][:arity]})
+    missing = [n for n in used if n not in model["nodes"]]
+    if missing:
+        raise ValueError(f"elements of {elset} use nodes the deck does not "
+                         f"define: {missing[:5]}")
+    index = {n: i for i, n in enumerate(used)}
+    points = [[(model["nodes"][n][a] - origin[a]) * unit for a in range(3)]
+              for n in used]
+    cells = [[index[n] for n in model["elements"][e][1][:arity]] for e in ids]
+    measures = None
+    if cell_type != "tetra":
+        absent = [e for e in ids if e not in volumes]
+        if absent:
+            raise ValueError(f"CalculiX printed no volume for {len(absent)} "
+                             f"elements of {elset}")
+        measures = [volumes[e] * unit ** 3 for e in ids]
+    members = set(ids)
+    faces, face_cells, face_areas = {}, {}, {}
+    for name, entries in model["surfaces"].items():
+        mine = [(e, f) for e, f in entries if e in members]
+        if not mine:
+            continue
+        on, facets = set(), []
+        for element, face in mine:
+            corners = face_corners.get(face)
+            if corners is None:
+                raise ValueError(f"surface {name} names face S{face} of a {kind}, "
+                                 f"which has no such face")
+            local = [index[model["elements"][element][1][c]] for c in corners]
+            on.update(local)
+            facets.append(local[:3])
+            if len(local) == 4:
+                facets.append([local[0], local[2], local[3]])
+        faces[name] = sorted(on)
+        face_cells[name] = facets
+        face_areas[name] = math.fsum(_facet_area(*(points[i] for i in f))
+                                     for f in facets)
+    return Mesh(region, "body", points, cell_type, cells, measures, "body",
+                faces, face_areas, name=f"CalculiX {kind}, {len(ids)} elements "
+                                        f"of {elset}", face_cells=face_cells), used
+
+
+def _ccx_values(quantity, row, where):
+    """One node's value of a quantity, from what the .frd holds there."""
+    if quantity == "temperature":
+        return [row[0]]
+    if quantity == "displacement":
+        return [math.sqrt(math.fsum(x * x for x in row[:3]))]
+    if len(row) < 6:
+        raise ValueError(f"{where}: CalculiX wrote {len(row)} components where "
+                         f"a symmetric tensor has six")
+    six = row[:6]           # xx yy zz xy yz zx, which is xx yy zz xy yz xz
+    if quantity == "stress":
+        return list(six)
+    if quantity == "stress_vm":
+        return [von_mises(six)]
+    return [equivalent_strain(six)]
 
 
 def von_mises(s):
@@ -1851,53 +2337,382 @@ def equivalent_strain(s):
 
 @solver(CalculixAdapter)
 def solve_calculix(request, options, folder):
+    """
+    Run a supplied deck, and hand back every field asked for, on its mesh.
+
+    Roadmap stage 4. This used to print stresses at the integration points,
+    turn each into a von Mises stress and hand back the largest - one float per
+    body, chosen here, with nothing downstream able to ask where it was or what
+    the stress was anywhere else. Now the bridge asks CalculiX for its nodal
+    fields, reads the mesh out of the deck it ran, and returns the values at
+    every node: the stress tensor, its von Mises stress, the equivalent strain,
+    the size of the displacement, the temperature. The number beside each is
+    the one the field stands behind, a value's mean by volume, and is worked
+    out from the field by the app, not here. Any other number is the study's
+    to name.
+
+    What the fields are is CalculiX's: stresses and strains extrapolated from
+    the integration points to the nodes and averaged there, written with six
+    significant figures. For linear bricks CalculiX's extrapolation reads a
+    uniform stress 4e-5 low, which was measured on the cube this bridge was
+    first checked against and is recorded in its check.
+    """
+    from g4meshfield import MeshField
     source = Path(options["case"])
     deck = render(source.read_text(encoding="utf-8"), request)
     if re.search(r"\*INCLUDE", deck, re.I):
         raise ValueError("supply a self-contained CalculiX deck (external INCLUDE is not copied)")
+    wanted = [(w["quantity"], w["region"]) for w in request["wants"]]
+    for quantity, region in wanted:
+        if quantity not in CCX_FIELDS:
+            raise ValueError(f"CalculiX answers {', '.join(CCX_FIELDS)}, not {quantity}")
+        entry = options["outputs"][quantity][region]
+        if "reduction" in entry:
+            raise ValueError(
+                f"outputs.{quantity}.{region} names a reduction; a field comes "
+                f"back whole, and the number a study wants of it is named on "
+                f"its goal")
+    model = read_deck(deck)
+    unit = positive(options.get("length_unit", 1.0))
+    elsets = {}
+    for quantity, region in wanted:
+        elsets.setdefault(region, set()).add(
+            str(options["outputs"][quantity][region]["set"]).upper())
+    kinds = {}
+    for region, names in elsets.items():
+        for name in names:
+            for element in model["elsets"].get(name, ()):
+                kinds[name] = model["elements"].get(element, ("", ()))[0]
+
+    # Ask for exactly what is wanted, before the last step ends, and for the
+    # volumes of any cell whose volume does not follow from its corners.
+    node_keys = sorted({CCX_FIELDS[q][1] for q, _r in wanted
+                        if CCX_FIELDS[q][0] == "*NODE FILE"})
+    element_keys = sorted({CCX_FIELDS[q][1] for q, _r in wanted
+                           if CCX_FIELDS[q][0] == "*EL FILE"})
+    cards = []
+    if node_keys:
+        cards += ["*NODE FILE", ", ".join(node_keys)]
+    if element_keys:
+        cards += ["*EL FILE", ", ".join(element_keys)]
+    for name in sorted({n for names in elsets.values() for n in names}):
+        if CCX_CELLS.get(kinds.get(name, ""), ("tetra",))[0] != "tetra":
+            cards += [f"*EL PRINT, ELSET={name}", "EVOL"]
+    ends = list(re.finditer(r"^[ \t]*\*END STEP\b", deck, re.I | re.M))
+    if not ends:
+        raise ValueError("the deck has no *END STEP, so there is no step to ask "
+                         "for its fields")
+    at = ends[-1].start()
+    deck = deck[:at] + "\n".join(cards) + "\n" + deck[at:]
     (folder / "job.inp").write_text(deck, encoding="utf-8")
     output = run_command([options.get("executable", "ccx"), "-i", "job"], folder,
                          options.get("solver_timeout", 540))
     if "*ERROR" in output.upper():
         raise ValueError("CalculiX reported *ERROR; see solver.log")
-    blocks = parse_ccx((folder / "job.dat").read_text())
-    values = {}
-    for wanted in request["wants"]:
-        q, r = wanted["quantity"], wanted["region"]
-        entry = options["outputs"][q][r]
-        kind = {"stress_vm": "stresses", "strain": "strains", "displacement": "displacements", "temperature": "temperatures"}[q]
-        rows = blocks.get((kind, entry["set"].upper()), [])
-        size = {"stress_vm": 8, "strain": 8, "displacement": 4, "temperature": 2}[q]
-        if not rows or any(len(row) != size for row in rows):
-            raise ValueError(f"missing or malformed CalculiX {q} set {entry['set']}")
-        scalar = [von_mises(row[2:]) if q == "stress_vm" else equivalent_strain(row[2:]) if q == "strain" else
-                  math.sqrt(sum(x*x for x in row[1:])) if q == "displacement" else row[1]
-                  for row in rows]
-        reduction = entry.get("reduction", "max")
-        value = reduce_values(scalar, reduction)
-        values.setdefault(q, {})[r] = value * positive(entry["scale"]) + finite(entry.get("offset", 0))
-    return {"values": values,
+    frd = folder / "job.frd"
+    if not frd.is_file():
+        raise ValueError("CalculiX wrote no .frd, so it computed no field")
+    results = read_frd(frd.read_text(encoding="utf-8", errors="replace"))
+    dat = folder / "job.dat"
+    volumes = read_volumes(dat.read_text(errors="replace")) if dat.is_file() else {}
+
+    meshes, built, mesh_fields, notes = {}, {}, {}, []
+    for quantity, region in wanted:
+        entry = options["outputs"][quantity][region]
+        elset = str(entry["set"]).upper()
+        key = f"{region}:{elset}"
+        if key not in built:
+            origin = [finite(c) for c in options["origin"][region]]
+            built[key] = ccx_mesh(model, elset, region, origin, unit, volumes)
+            meshes[key] = built[key][0].to_dict()
+            mesh, used = built[key]
+            notes.append(f"{region}: {len(used)} nodes, {len(mesh.cells)} "
+                         f"{mesh.cell_type} cells of {elset}"
+                         + (f"; faces {', '.join(sorted(mesh.faces))}"
+                            if mesh.faces else ""))
+        mesh, used = built[key]
+        block = results.get(CCX_FIELDS[quantity][2])
+        if block is None:
+            raise ValueError(f"CalculiX wrote no {CCX_FIELDS[quantity][2]} block "
+                             f"for {quantity}")
+        scale = positive(entry.get("scale", 1.0))
+        offset = finite(entry.get("offset", 0.0))
+        if offset and quantity == "stress":
+            raise ValueError("a stress tensor takes no offset: a constant added "
+                             "to its shear components describes nothing")
+        values = []
+        for node in used:
+            row = block.get(node)
+            if row is None:
+                raise ValueError(f"CalculiX wrote no {quantity} at node {node} "
+                                 f"of {region}")
+            values.extend(v * scale + offset
+                          for v in _ccx_values(quantity, row, f"{quantity} at node {node}"))
+        components = 6 if quantity == "stress" else 1
+        field = MeshField(mesh, values, "local", "point", components, body=region)
+        trouble = field.problems(f"{quantity} in {region}")
+        if trouble:
+            raise ValueError("; ".join(trouble))
+        mesh_fields.setdefault(quantity, {})[region] = {
+            "mesh": key, "values": list(field.values), "kind": "local",
+            "location": "point", "components": components, "body": region}
+    return {"values": {}, "meshes": meshes, "mesh_fields": mesh_fields,
             "provenance": {"solver": version_in(output, r"CalculiX Version [\d.]+",
                                                 r"ccx[_ ]?[\d.]+",
                                                 fallback="CalculiX, version not reported"),
-                           "case": source.name},
-            "log": ["CalculiX reference-mesh solve; explicit SI output conversion"]}
+                           "case": source.name,
+                           "fields": "nodal: extrapolated from integration points "
+                                     "and averaged by CalculiX, six figures"},
+            "log": ["CalculiX on the deck's own mesh; every answer is a field at "
+                    "its nodes, and nothing is reduced here"] + notes}
 
 
-def reduce_values(values, reduction):
-    if reduction == "max":
-        return max(values)
-    if reduction == "min":
-        return min(values)
-    if reduction == "mean":
-        return sum(values)/len(values)
-    if reduction == "sum":
-        return sum(values)
-    raise ValueError(f"unknown reduction {reduction}")
+FOAM_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
+_FOAM_TRIPLE = rf"\(\s*({FOAM_NUMBER})\s+({FOAM_NUMBER})\s+({FOAM_NUMBER})\s*\)"
+
+
+def foam_text(path):
+    """An ASCII OpenFOAM file with its comments and its FoamFile header taken off."""
+    path = Path(path)
+    if not path.is_file():
+        raise ValueError(f"OpenFOAM wrote no {path.parent.name}/{path.name}")
+    text = path.read_text(encoding="utf-8", errors="replace")
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    text = re.sub(r"//[^\n]*", " ", text)
+    header = re.search(r"FoamFile\s*\{([^}]*)\}", text)
+    if header is None:
+        return text
+    if re.search(r"\bformat\s+binary", header.group(1)):
+        raise ValueError(
+            f"{path.name} is written in binary. Set writeFormat ascii in the "
+            f"case's controlDict so what the solver wrote can be read.")
+    return text[header.end():]
+
+
+def _counted(text, what):
+    """(N, the text after it) for an OpenFOAM list written `N ( ...`."""
+    match = re.search(r"(\d+)\s*\(", text)
+    if match is None:
+        raise ValueError(f"{what} holds no counted list")
+    return int(match.group(1)), text[match.end():]
+
+
+def mesh_instance(case, time, name):
+    """
+    The polyMesh directory OpenFOAM reads mesh file `name` from at `time`.
+
+    OpenFOAM's own rule: a mesh file written into a time directory holds from
+    that time on, until a later one replaces it, and `constant/polyMesh` holds
+    before any was written. So a mesh that moved writes new `points` at a time,
+    and a mesh whose topology changed writes new `faces`, `owner` and
+    `boundary`, and a field at the final time sits on the latest of each at or
+    before it. Reading `constant` alone attached a moved mesh's final field to
+    where the mesh had been (stage 4 review, F2).
+    """
+    case = Path(case)
+    limit = None if time is None else float(time)
+    best = None
+    for child in case.iterdir():
+        if not child.is_dir():
+            continue
+        try:
+            written = float(child.name)
+        except ValueError:
+            continue
+        if limit is not None and written > limit + 1e-9 * max(1.0, abs(limit)):
+            continue
+        poly = child / "polyMesh"
+        if (poly / name).is_file() or (poly / (name + ".gz")).is_file():
+            if best is None or written > best[0]:
+                best = (written, poly)
+    poly = best[1] if best is not None else case / "constant" / "polyMesh"
+    if (poly / (name + ".gz")).is_file() and not (poly / name).is_file():
+        raise ValueError(
+            f"{poly.parent.name}/polyMesh/{name} is compressed. Set "
+            f"writeCompression off in the case's controlDict so the mesh the "
+            f"solver ended on can be read.")
+    return poly
+
+
+def read_foam_mesh(case, time=None):
+    """
+    The case's mesh as it stood at `time` - the final one a field was read at.
+
+    Points come from the latest instance that wrote points, and faces, owners
+    and patches from the latest that wrote faces, each by `mesh_instance`; with
+    no time, or none written, from `constant/polyMesh` as blockMesh or
+    snappyHexMesh left it. A face naming a point the points do not have is
+    refused: two instances that do not describe one mesh are not read as one.
+    """
+    at_points = mesh_instance(case, time, "points")
+    at_faces = mesh_instance(case, time, "faces")
+    count, body = _counted(foam_text(at_points / "points"), "points")
+    points = [tuple(float(v) for v in m) for m in re.findall(_FOAM_TRIPLE, body)][:count]
+    poly = at_faces
+    count_faces, body = _counted(foam_text(poly / "faces"), "faces")
+    faces = [[int(i) for i in ids.split()]
+             for _n, ids in re.findall(r"(\d+)\s*\(([\d\s]*)\)", body)][:count_faces]
+    if any(i >= len(points) for face in faces for i in face):
+        raise ValueError(
+            f"the faces in {at_faces.parent.name}/polyMesh name points that the "
+            f"points in {at_points.parent.name}/polyMesh do not have")
+    count_owner, body = _counted(foam_text(poly / "owner"), "owner")
+    owner = [int(v) for v in re.findall(r"\d+", body.split(")", 1)[0])]
+    if (len(points), len(faces), len(owner)) != (count, count_faces, count_owner):
+        raise ValueError(
+            f"the polyMesh reads as {len(points)} of {count} points, "
+            f"{len(faces)} of {count_faces} faces and {len(owner)} of "
+            f"{count_owner} owners; a mesh read in part is not read")
+    patches = {}
+    for name, entry in re.findall(r"([A-Za-z_][\w.:-]*)\s*\{([^{}]*)\}",
+                                  foam_text(poly / "boundary")):
+        start = re.search(r"\bstartFace\s+(\d+)", entry)
+        size = re.search(r"\bnFaces\s+(\d+)", entry)
+        if start and size:
+            patches[name] = (int(start.group(1)), int(size.group(1)))
+    return {"points": points, "faces": faces, "owner": owner, "patches": patches,
+            "instance": {"points": at_points.parent.name,
+                         "faces": at_faces.parent.name}}
+
+
+def face_geometry(points, ids):
+    """(centre, area) of one polygonal face, split into triangles about its middle.
+
+    The decomposition OpenFOAM makes of a face itself, so for a flat face the
+    two agree exactly: the area is the size of the summed vector area, and the
+    centre the triangles' centroids weighed by their areas.
+    """
+    corners = [points[i] for i in ids]
+    n = len(corners)
+    middle = [math.fsum(p[a] for p in corners) / n for a in range(3)]
+    triangles = ([tuple(corners)] if n == 3 else
+                 [(corners[i], corners[(i + 1) % n], middle) for i in range(n)])
+    vector, weight, centre = [0.0, 0.0, 0.0], 0.0, [0.0, 0.0, 0.0]
+    for a, b, c in triangles:
+        u = [b[k] - a[k] for k in range(3)]
+        v = [c[k] - a[k] for k in range(3)]
+        cross = [0.5 * (u[1] * v[2] - u[2] * v[1]), 0.5 * (u[2] * v[0] - u[0] * v[2]),
+                 0.5 * (u[0] * v[1] - u[1] * v[0])]
+        size = math.sqrt(math.fsum(x * x for x in cross))
+        for k in range(3):
+            vector[k] += cross[k]
+            centre[k] += size * (a[k] + b[k] + c[k]) / 3.0
+        weight += size
+    if weight <= 0:
+        raise ValueError(f"a face on points {ids} encloses no area")
+    return [x / weight for x in centre], math.sqrt(math.fsum(x * x for x in vector))
+
+
+def _braced(text, name):
+    """What is inside `name { ... }`, counting nested braces, or None."""
+    match = re.search(rf"(?<![\w.:-]){re.escape(name)}\s*\{{", text)
+    if match is None:
+        return None
+    depth, index = 1, match.end()
+    while depth and index < len(text):
+        depth += {"{": 1, "}": -1}.get(text[index], 0)
+        index += 1
+    return text[match.end():index - 1]
+
+
+def _foam_values(text, count, what):
+    """A `uniform` or `nonuniform List<...>` value, as `count` numbers or vectors."""
+    text = text.lstrip()
+    if text.startswith("uniform"):
+        rest = text[len("uniform"):].lstrip()
+        vector = re.match(_FOAM_TRIPLE, rest)
+        if vector:
+            return [tuple(float(v) for v in vector.groups())] * count
+        scalar = re.match(FOAM_NUMBER, rest)
+        if scalar:
+            return [float(scalar.group(0))] * count
+        raise ValueError(f"{what}: a uniform value that is neither a number nor a vector")
+    listed = re.match(r"nonuniform\s+List<(\w+)>\s*(\d+)\s*\(", text)
+    if listed is None:
+        raise ValueError(f"{what} is neither a uniform value nor a list OpenFOAM writes")
+    kind, size = listed.group(1), int(listed.group(2))
+    if size != count:
+        raise ValueError(f"{what}: {size} values for {count} places")
+    body = text[listed.end():]
+    if kind == "scalar":
+        values = [float(v) for v in re.findall(FOAM_NUMBER, body[:body.index(")")])]
+    elif kind == "vector":
+        values = [tuple(float(v) for v in m) for m in re.findall(_FOAM_TRIPLE, body)][:size]
+    else:
+        raise ValueError(f"{what} is a List<{kind}>; scalars and vectors are read")
+    if len(values) != size:
+        raise ValueError(f"{what}: {len(values)} of {size} values could be read")
+    return values
+
+
+def read_foam_patch(case, time, field, patch, foam):
+    """A field's value at each face of one patch, at one written time.
+
+    The value the patch wrote where it wrote one. A zeroGradient patch writes
+    none, and its faces hold the value of the cell each belongs to, because
+    that is what zeroGradient says. Any other patch that writes no value is
+    refused rather than given one.
+    """
+    text = foam_text(Path(case) / time / field)
+    boundary = _braced(text, "boundaryField")
+    if boundary is None:
+        raise ValueError(f"{field} at t = {time} has no boundaryField")
+    block = _braced(boundary, patch)
+    if block is None:
+        raise ValueError(f"{field} at t = {time} has no entry for patch {patch}")
+    start, size = foam["patches"][patch]
+    value = re.search(r"\bvalue\b", block)
+    if value:
+        return _foam_values(block[value.end():], size, f"{field} on {patch}")
+    kind = re.search(r"\btype\s+(\w+)", block)
+    if kind and kind.group(1) == "zeroGradient":
+        head = text[:text.index("boundaryField")]
+        internal = re.search(r"\binternalField\b", head)
+        if internal is None:
+            raise ValueError(f"{field} at t = {time} has no internalField")
+        cells = max(foam["owner"]) + 1
+        inside_values = _foam_values(head[internal.end():], cells,
+                                     f"{field} inside the domain")
+        return [inside_values[foam["owner"][face]] for face in range(start, start + size)]
+    raise ValueError(
+        f"patch {patch} of {field} is {kind.group(1) if kind else 'untyped'} and "
+        f"wrote no value at its faces; a value there is not something to guess")
+
+
+def _final_time(folder, end_time):
+    """The time directory the solver wrote at the configured end, or a refusal."""
+    for child in Path(folder).iterdir():
+        if not child.is_dir():
+            continue
+        try:
+            written = float(child.name)
+        except ValueError:
+            continue
+        if abs(written - end_time) <= 1e-9 * max(1.0, abs(end_time)):
+            return child.name
+    raise ValueError(f"OpenFOAM stopped before the configured final solver time; "
+                     f"it wrote no fields at t = {end_time:g}")
 
 
 @solver(OpenFOAMAdapter)
 def solve_openfoam(request, options, folder):
+    """
+    Run a supplied case, and hand back what was asked for.
+
+    Roadmap stage 4. An output that names a field and a patch comes back as
+    the value at every face of the patch: the case's own mesh is read from
+    constant/polyMesh, the field as the solver wrote it at the final time, and
+    each face becomes a place holding its area - so a flux through an outlet is
+    its faces' fluxes, and a pressure on a wall the pressure at each of its
+    faces. The number beside a patch field is made by the app, not here: an
+    amount's sum, a value's mean by area.
+
+    An output may instead name a column of a function object's own file, the
+    last row at the final time: a number the case's author configured OpenFOAM
+    to compute. What the bridge no longer does is pick one number out of a
+    field itself.
+    """
+    from g4meshfield import Mesh, MeshField
     source = Path(options["case"])
     # Copy only the reference initial state; no old post-processing can be accepted.
     for name in ("0", "constant", "system"):
@@ -1909,10 +2724,76 @@ def solve_openfoam(request, options, folder):
     for argv in options["commands"]:
         banner += run_command(argv, folder,
                               options.get("solver_timeout", 540)) or ""
-    values = {}
+    values, meshes, built, mesh_fields, notes = {}, {}, {}, {}, []
+    foam, final = None, None
+    end_time = finite(options["end_time"])
     for wanted in request["wants"]:
         q, r = wanted["quantity"], wanted["region"]
         entry = options["outputs"][q][r]
+        if entry.get("patch"):
+            if foam is None:
+                final = _final_time(folder, end_time)
+                foam = read_foam_mesh(folder, final)
+                moved = {k: v for k, v in foam["instance"].items() if v != "constant"}
+                if moved:
+                    notes.append("the mesh at t = " + final + " is not constant's: "
+                                 + ", ".join(f"{k} from {v}/polyMesh"
+                                             for k, v in sorted(moved.items())))
+            patch, field = str(entry["patch"]), str(entry.get("field") or "")
+            if not field:
+                raise ValueError(f"outputs.{q}.{r} names patch {patch} and no field")
+            kind = entry.get("kind")
+            if kind not in ("total", "local"):
+                raise ValueError(f"outputs.{q}.{r}: kind must be 'total' or 'local'")
+            if patch not in foam["patches"]:
+                raise ValueError(f"the case has no patch {patch}; it has "
+                                 f"{', '.join(sorted(foam['patches']))}")
+            start, size = foam["patches"][patch]
+            key = f"{r}:{patch}"
+            if key not in built:
+                origin = [finite(c) for c in options["origin"][r]]
+                centres, areas = [], []
+                for face in range(start, start + size):
+                    centre, area = face_geometry(foam["points"], foam["faces"][face])
+                    centres.append([centre[k] - origin[k] for k in range(3)])
+                    areas.append(area)
+                built[key] = Mesh(r, "body", centres, "vertex", measures=areas,
+                                  support="face",
+                                  name=f"OpenFOAM patch {patch}, {size} faces, "
+                                       f"mesh of t = {final}")
+                trouble = built[key].problems(f"patch {patch}")
+                if trouble:
+                    raise ValueError("; ".join(trouble))
+                meshes[key] = built[key].to_dict()
+            scale = finite(entry.get("scale", 1.0))
+            offset = finite(entry.get("offset", 0.0))
+            if offset and kind == "total":
+                raise ValueError(f"outputs.{q}.{r}: an amount at each face takes no "
+                                 f"offset, which would add it once per face")
+            component = entry.get("component")
+            per_face = []
+            for value in read_foam_patch(folder, final, field, patch, foam):
+                if isinstance(value, tuple):
+                    if component in ("x", "y", "z"):
+                        value = value["xyz".index(component)]
+                    elif component == "magnitude":
+                        value = math.sqrt(math.fsum(v * v for v in value))
+                    else:
+                        raise ValueError(f"{field} is a vector; say which component "
+                                         f"of it {q} is - x, y, z or magnitude")
+                elif component is not None:
+                    raise ValueError(f"{field} is a scalar and has no component {component}")
+                per_face.append(value * scale + offset)
+            answer_field = MeshField(built[key], per_face, kind, "cell", body=r)
+            trouble = answer_field.problems(f"{q} on {patch}")
+            if trouble:
+                raise ValueError("; ".join(trouble))
+            mesh_fields.setdefault(q, {})[r] = {
+                "mesh": key, "values": list(answer_field.values), "kind": kind,
+                "location": "cell", "body": r}
+            notes.append(f"{q} in {r}: {field} at the {size} faces of patch "
+                         f"{patch}, t = {final}")
+            continue
         path = inside(folder, entry["file"])
         if not path.is_relative_to(folder / "postProcessing"):
             raise ValueError("OpenFOAM outputs must be newly generated postProcessing files")
@@ -1930,12 +2811,18 @@ def solve_openfoam(request, options, folder):
         if column < 1:
             raise ValueError("OpenFOAM output column must be >=1")
         values.setdefault(q, {})[r] = rows[-1][column] * finite(entry["scale"]) + finite(entry.get("offset", 0))
-    return {"values": values,
-            "provenance": {"solver": openfoam_version(banner),
-                           "case": source.name,
-                           "commands": " then ".join(
-                               " ".join(a) for a in options["commands"])},
-            "log": ["OpenFOAM reference-case solve; final function-object samples"]}
+        notes.append(f"{q} in {r}: column {column} of {Path(entry['file']).name}, "
+                     f"a number the case's function object computed")
+    answer = {"values": values,
+              "provenance": {"solver": openfoam_version(banner),
+                             "case": source.name,
+                             "commands": " then ".join(
+                                 " ".join(a) for a in options["commands"])},
+              "log": ["OpenFOAM reference-case solve"] + notes}
+    if mesh_fields:
+        answer["meshes"] = meshes
+        answer["mesh_fields"] = mesh_fields
+    return answer
 
 
 SUBLATTICE_ONLY = ("VA", "/-")      # placeholders a database counts, not substances

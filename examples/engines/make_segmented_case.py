@@ -119,6 +119,10 @@ def main():
                 # same ones - so the two are the same partition by
                 # construction rather than by agreement.
                 "cells": ids,
+                # Where the pin's centre is in the model, in cm, so that a
+                # temperature arriving on a mesh in the body's own frame is
+                # placed in the right cells.
+                "origin": [0.0, 0.0, 0.0],
                 "tallies": {"neutron_flux": 1, "heat_source": 2},
                 "profiles": {"heat_source": 2, "neutron_flux": 1},
             }

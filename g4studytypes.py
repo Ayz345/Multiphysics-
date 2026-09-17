@@ -46,9 +46,10 @@ import statistics
 
 import g4catalog
 import g4compile
+import g4reduce
 import g4study
 
-MODULE_VERSION = 4
+MODULE_VERSION = 5
 
 
 # ===========================================================================
@@ -177,8 +178,16 @@ def _copy(study):
     return g4study.Study.from_dict(copy.deepcopy(study.to_dict()))
 
 
-def series_for(result, quantity, region):
-    """Which recorded signal answers this quantity for this body."""
+def series_for(result, quantity, region, reduce=""):
+    """Which recorded signal answers this quantity for this body.
+
+    A goal that names a number of a field is answered by the block made for
+    that number and by nothing else. The field's own number is a different
+    answer, and falling back to it would report one as the other.
+    """
+    if reduce:
+        name = g4reduce.signal_name(quantity, region, reduce)
+        return name if name in result.data else None
     short = {"temperature": "T", "dpa": "dpa", "neutron_power": "n"}
     for name in (f"model:{region}:{short.get(quantity, quantity)}",
                  f"model.{quantity}@{region}"):
@@ -224,7 +233,7 @@ def goal_parts(result, goal, regions=None, how="final"):
     where = goal.where or list(regions or [])
     parts = []
     for region in where:
-        name = series_for(result, goal.quantity, region)
+        name = series_for(result, goal.quantity, region, goal.reduce)
         if name is None:
             return []
         try:
@@ -289,7 +298,7 @@ def crossing(result, goal, criterion, regions=None):
     if not where or not goal_parts(result, goal, where):
         raise ValueError("limit assessment needs complete finite histories for every body")
     for region in where:
-        name = series_for(result, goal.quantity, region)
+        name = series_for(result, goal.quantity, region, goal.reduce)
         if name is None:
             continue
         series = result.series(name)
@@ -950,7 +959,7 @@ def _uncertainty_value(run, goal, regions, schedule):
             return None, "goal has no resolved bodies"
         values = []
         for region in where:
-            name = series_for(result, goal.quantity, region)
+            name = series_for(result, goal.quantity, region, goal.reduce)
             if name is None:
                 return None, f"missing {goal.quantity} for {region}"
             history = result.series(name)
@@ -1134,7 +1143,7 @@ def _steady_state(runner):
     if run.ok():
         for goal in runner.study.goals:
             for region in goal.where or runner.regions():
-                name = series_for(run.result, goal.quantity, region)
+                name = series_for(run.result, goal.quantity, region, goal.reduce)
                 if name is None:
                     continue
                 series = run.result.series(name)

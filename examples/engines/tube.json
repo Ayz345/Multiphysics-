@@ -1,0 +1,46 @@
+{
+  "case": "tube.inp",
+  "executable": "../../tools/solvers/calculix/ccx_static.exe",
+  "fixed_geometry": true,
+  "where": [
+    "Tube"
+  ],
+  "needs": [
+    "pressure"
+  ],
+  "origin": {
+    "Tube": [
+      0.0,
+      0.0,
+      0.005
+    ]
+  },
+  "outputs": {
+    "stress_vm": {
+      "Tube": {
+        "set": "TUBE",
+        "scale": 1
+      }
+    },
+    "stress": {
+      "Tube": {
+        "set": "TUBE",
+        "scale": 1
+      }
+    },
+    "strain": {
+      "Tube": {
+        "set": "TUBE",
+        "scale": 1
+      }
+    },
+    "displacement": {
+      "Tube": {
+        "set": "TUBE",
+        "scale": 1
+      }
+    }
+  },
+  "note": "A quarter of a tube, bore 20 mm, outside 40 mm, 10 mm long, in 53180 linear tetrahedra on 10542 nodes, held on its planes of symmetry. By symmetry its means are the whole tube's. Lame: E = 2e+11 Pa, nu = 0.3.",
+  "timeout": 900
+}

@@ -46,7 +46,7 @@ import g4study
 import g4sysui
 import theme
 
-MODULE_VERSION = 9
+MODULE_VERSION = 10
 
 # The card states come from the theme, so a repaint reaches them too.
 HOVER = theme.HOVER
@@ -1645,7 +1645,8 @@ class SystemFlow:
         wanted = []
         for goal in self.study.goals:
             for region in (goal.where or [r.name for r in self.view().filled()]):
-                found = _series_for(self.plan(), result, goal.quantity, region)
+                found = _series_for(self.plan(), result, goal.quantity, region,
+                                    goal.reduce)
                 if found in names:
                     wanted.append(found)
         for index, name in enumerate(names):
@@ -1991,8 +1992,26 @@ class GoalDialog(tk.Toplevel):
         ttk.Label(self, text="Blank means 'at any point during the run'",
                   style="Muted.TLabel").grid(row=7, column=1, sticky="w", padx=8)
 
+        # Which number of a field the goal is. A solver that hands back a
+        # field holds more than one answer to "the stress in this part", and
+        # the study says which - it is saved with the goal, where it can be
+        # read, rather than chosen inside a bridge.
+        ttk.Label(self, text="Which number").grid(row=8, column=0, sticky="e",
+                                                  padx=8, pady=4)
+        self.reduce_var = tk.StringVar(value=goal.reduce if goal else "")
+        ttk.Combobox(self, textvariable=self.reduce_var, width=44,
+                     values=["", "max", "min", "volume_mean",
+                             "surface_mean(face)", "probe(x, y, z)", "sum"]).grid(
+            row=8, column=1, sticky="w", padx=8, pady=4)
+        ttk.Label(self, text="Blank means the body's own number: a total's sum, "
+                             "a value's mean. A field also has its largest "
+                             "value, its mean over a face, and its value at a "
+                             "place, in metres.",
+                  style="Muted.TLabel", wraplength=380, justify="left").grid(
+            row=9, column=1, sticky="w", padx=8)
+
         buttons = ttk.Frame(self)
-        buttons.grid(row=8, column=0, columnspan=2, pady=12)
+        buttons.grid(row=10, column=0, columnspan=2, pady=12)
         ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
                                                                      padx=6)
         ttk.Button(buttons, text="Save", style="Accent.TButton",
@@ -2052,11 +2071,20 @@ class GoalDialog(tk.Toplevel):
                     "The time is not a number. Give it in seconds, or leave it "
                     "blank to mean at any point during the run.", parent=self)
                 return
+        reduce = self.reduce_var.get().strip()
+        if reduce:
+            import g4reduce
+            try:
+                g4reduce.parse(reduce)
+            except g4reduce.ReductionError as error:
+                messagebox.showerror("Which number?", str(error), parent=self)
+                return
         self.result = g4study.Goal(
             ask=self.ask_var.get().strip(), quantity=name,
             where=[self.view.regions[i].name
                    for i in self.where_list.curselection()],
-            at=at, against=self._c_map.get(self.against_var.get(), ""))
+            at=at, against=self._c_map.get(self.against_var.get(), ""),
+            reduce=reduce)
         self.destroy()
 
 
@@ -3039,7 +3067,7 @@ def _goal_answer(plan, result, goal):
     where = goal.where or [r.name for r in plan.coupled.regions]
     crit = g4catalog.criterion(goal.against)
     for region in where:
-        name = _series_for(plan, result, goal.quantity, region)
+        name = _series_for(plan, result, goal.quantity, region, goal.reduce)
         if name is None:
             lines.append(f"   {region}: nothing in the model computed this.")
             continue
@@ -3066,8 +3094,17 @@ def _goal_answer(plan, result, goal):
     return lines
 
 
-def _series_for(plan, result, quantity, region):
-    """Which recorded signal answers this quantity for this body."""
+def _series_for(plan, result, quantity, region, reduce=""):
+    """Which recorded signal answers this quantity for this body.
+
+    A goal that names a number of a field is answered by the block made for
+    that number and nothing else - the field's own number is a different
+    answer, and falling back to it would report one as the other.
+    """
+    if reduce:
+        import g4reduce
+        name = g4reduce.signal_name(quantity, region, reduce)
+        return name if name in result.data else None
     candidates = [f"model:{region}:{_STATE_NAMES.get(quantity, quantity)}",
                   f"model.{quantity}@{region}"]
     for name in candidates:

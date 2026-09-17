@@ -181,9 +181,12 @@ def two_discretisations():
         built.regions["Fuel"].temperature = surface
         return built
 
-    def run(domains, engines, **schedule):
+    def run(domains, engines, reduce="", **schedule):
         study = g4study.Study("cross check")
-        study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+        # The meshed answer is a temperature at every node, and a goal on it
+        # names which number it is about: the mean by volume, as the shells'.
+        study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"],
+                                    reduce=reduce)]
         study.domains, study.engine_uses = domains, engines
         study.open.append(g4study.Open(quantity="heat_source", where="Fuel",
                                        answer=POWER))
@@ -202,7 +205,8 @@ def two_discretisations():
     plan, meshed = run([], [g4study.EngineUse(
         "meshfem", usage="per_step", produces=["temperature"],
         params={"config": "examples/engines/meshfem.json",
-                "workdir": "tests/meshfem_runs"})], t_end=1, dt=1)
+                "workdir": "tests/meshfem_runs"})], reduce="volume_mean",
+        t_end=1, dt=1)
     block = next(iter(plan.engines.values()))
     three_d = meshed.final(block.name + ".temperature@Fuel")
 

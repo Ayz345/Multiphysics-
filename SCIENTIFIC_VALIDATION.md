@@ -931,6 +931,47 @@ what is printed instead says there is no plasticity, no friction and no
 history, so a pressure past either body's yield is one this keeps computing
 and the metal does not, and unloading retraces loading exactly.
 
+## Fields from the solvers, and the numbers named from them
+
+Roadmap stage 4. Each bridge used to reduce its solver's answer to one number on
+the way out; now it hands back the field, and a study names the number. Three
+checks establish that the fields are where they say and that the named numbers
+are the ones asked for, each against something other than itself.
+
+**CalculiX, against Lamé** (`tests/check_calculix_field.py`). A quarter of a
+thick-walled tube under 100 MPa of internal pressure, bore 20 mm, outside 40 mm,
+53,180 linear tetrahedra. With free ends Lamé's solution is exact in three
+dimensions, so every node has an exact answer.
+
+| | Field | Lamé |
+|---|---|---|
+| `"reduce": "max"` | 237.291 MPa | 233.333 MPa at the bore, +1.70 % |
+| `"reduce": "probe(...)"`, mid-wall | 107.364 MPa | 107.917 MPa, -0.51 % |
+| `"reduce": "surface_mean(INNER)"` | 222.434 MPa | 233.333 MPa, -4.67 % |
+| von Mises, volume mean | | within 0.25 % |
+| displacement, every node | | within 0.49 % |
+
+The probe is preCICE's linear interpolation inside the tetrahedron, and equals
+the check's own recomputation to 3.4e-13. The bore's 4.67 % is a property of
+the nodal field, not of the reduction: a node's stress is the average of its
+tetrahedra's, and every tetrahedron around a bore node lies further out. Linear
+tetrahedra and nodal averaging are the case's discretisation, not a claim about
+any other part.
+
+**OpenFOAM, against Couette flow** (`tests/check_openfoam_couette.py`). The
+outlet patch's 40 face fluxes sum to the exact flow to 2.7e-13, and the
+velocity through each face is the linear profile at its own height to 8e-13.
+
+**OpenMC, against its own statepoint** (`tests/check_openmc_fields.py`). A flux
+and a power density on the pin's 1,280-bin mesh average by volume to the cell
+tallies' numbers to 1e-9. The pin's heating carries the deviation of the tally
+over the whole pin, 0.0722 W - where the quadrature sum of its bins, which the
+bridge used to report, said 0.0783 W, and the bound is 0.214 W. A temperature
+on 3,973 tetrahedra reaches the segmented pin's eight cells as their means by
+volume, recomputed to rounding and within 0.21 K of a linear field's exact
+slice means. None of it is a statement about the transport's accuracy: the
+settings are cut down, and what is checked is arithmetic on what OpenMC wrote.
+
 ## Accuracy changes
 
 - Adaptive RK45 and ROS2 reject steps that fail their error tolerances. A minimum

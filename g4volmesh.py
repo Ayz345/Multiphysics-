@@ -126,6 +126,7 @@ class Body:
         self.nodes = {}          # id -> (x, y, z) in metres
         self.elements = []       # (id, [node ids]) tetrahedra
         self.face_nodes = {}     # face name -> sorted node ids
+        self.face_facets = {}    # face name -> [(node, node, node)] triangles
         self.face_area = {}      # face name -> m2
         self.volume_m3 = 0.0
         self.quality = None      # worst element shape, signed; 1 is perfect
@@ -173,6 +174,8 @@ class Body:
                          for index, cell in enumerate(mesh.cells)]
         body.face_nodes = {face: sorted(i + 1 for i in ids)
                            for face, ids in mesh.faces.items()}
+        body.face_facets = {face: [tuple(i + 1 for i in facet) for facet in facets]
+                            for face, facets in mesh.face_cells.items()}
         body.face_area = dict(mesh.face_areas)
         body.volume_m3 = mesh.total_measure()
         return body
@@ -192,6 +195,8 @@ class Body:
             faces={face: [index[n] for n in ids]
                    for face, ids in self.face_nodes.items()},
             face_areas=dict(self.face_area),
+            face_cells={face: [[index[n] for n in facet] for facet in facets]
+                        for face, facets in self.face_facets.items()},
             name=f"gmsh {gmsh_version()}, {len(self.elements)} linear tetrahedra")
 
     def _dimensions(self):
@@ -363,10 +368,18 @@ class Body:
         if not self.elements:
             raise MeshError(f"{self.name}: meshing produced no elements")
         self.face_nodes = {}
+        self.face_facets = {}
         for face, tag in named.items():
             face_tags, _c, _p = gmsh.model.mesh.getNodes(2, tag,
                                                          includeBoundary=True)
             self.face_nodes[face] = sorted({int(t) for t in face_tags})
+            # The triangles covering the face, so a mean over it can weigh
+            # each node by the area around it rather than count nodes.
+            kinds, _ids, corners = gmsh.model.mesh.getElements(2, tag)
+            self.face_facets[face] = [
+                tuple(int(n) for n in connectivity[3 * i:3 * i + 3])
+                for kind, connectivity in zip(kinds, corners) if int(kind) == 2
+                for i in range(len(connectivity) // 3)]
         self.volume_m3 = float(gmsh.model.occ.getMass(3, solid))
 
     def _check_quality(self, gmsh, solid, floor):

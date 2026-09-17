@@ -35,11 +35,12 @@ import g4domain
 import g4engine
 import g4motion
 import g4molecule
+import g4reduce
 import g4study
 import g4system
 from g4system import SystemError
 
-MODULE_VERSION = 3
+MODULE_VERSION = 4
 
 
 # ===========================================================================
@@ -60,6 +61,9 @@ class RunPlan:
         self.problems = []          # things wrong with the study itself
         self.unavailable = []       # things this machine has not got
         self.notes = []             # things worth saying first
+        # (quantity, body, rule) -> the block that makes a goal's named number
+        # of a field. See `_wire_goal_reductions`.
+        self.reductions = {}
         self.result = None
         self.runtime_config = None  # configuration used again by study executors
 
@@ -205,6 +209,7 @@ def _build(plan, runtime_config):
                 f"it cannot feed {target.name} during the simulation.")
     _wire_engine_fields(plan)
     _mark_deposited_heat(plan)
+    _wire_goal_reductions(plan)
 
     # -- anything left unfed is worth saying out loud ----------------------
     for wanted in coupled.input_specs():
@@ -283,12 +288,35 @@ def _connect_constant(plan, name, port, value):
             continue
         if plan.model.connection_into(block.name, port) is not None:
             continue
-        if name not in plan.model.blocks:
-            plan.model.add(g4blocks.Constant(name, {"value": value}))
-        plan.model.connect(name, "out", block.name, port)
+        source = _constant_named(plan.model, name, value)
+        plan.model.connect(source, "out", block.name, port)
         plan.constants[port] = value
         landed = True
     return landed
+
+
+def _constant_named(model, name, value):
+    """
+    The name of a Constant block holding `value`, made if there is none.
+
+    A name is built from a body's name made safe for a block, and two bodies
+    whose names differ only in punctuation - `Wall-A` and `Wall_A` - make the
+    same one. Reusing whatever block already had it handed the second body the
+    first one's number, silently (found beside stage 4 review F1). So a block
+    under the name is shared only when it holds the same value; otherwise the
+    next free numbered name is taken. A study with no such clash keeps exactly
+    the names it always had.
+    """
+    candidate, index = name, 1
+    while candidate in model.blocks:
+        existing = model.blocks[candidate]
+        if (isinstance(existing, g4blocks.Constant)
+                and float(existing.p("value")) == float(value)):
+            return candidate
+        index += 1
+        candidate = f"{name}_{index}"
+    model.add(g4blocks.Constant(candidate, {"value": value}))
+    return candidate
 
 
 def _source_regions(plan, quantity, where):
@@ -687,7 +715,14 @@ def _wire_mesh_input(plan, block, spec):
                 if _ident(u.id) == block.name), None)
     maps = use.params.get("map") if use is not None else None
     stated = maps.get(quantity) if isinstance(maps, dict) else None
-    if stated is None:
+    as_given = quantity in (block.adapter.mesh_as_given() if block.adapter else ())
+    if as_given and stated is not None:
+        plan.problems.append(
+            f"{block.name} reads {quantity} where the values arrive, onto its "
+            f"own cells, and holds no mesh to carry them onto; the map "
+            f"{stated!r} in its parameters has nowhere to go. Remove it.")
+        return
+    if stated is None and not as_given:
         plan.problems.append(
             f"{other} publishes {quantity} on a mesh, and {block.name} takes it "
             f"on a mesh of its own. Say how the values are carried between the "
@@ -748,9 +783,8 @@ def _wire_engine_inputs(plan):
                 continue
             body = coupled.region(region)
             if quantity == "temperature" and body is not None:
-                name = f"initial_temperature_{_ident(region)}"
-                if name not in model.blocks:
-                    model.add(g4blocks.Constant(name, {"value": body.temperature}))
+                name = _constant_named(model, f"initial_temperature_{_ident(region)}",
+                                       body.temperature)
                 model.connect(name, "out", block.name, port)
                 plan.constants[port] = body.temperature
                 continue
@@ -796,6 +830,122 @@ def _mark_deposited_heat(plan):
             if (heat.src in equivalent and heat.scale == dose.scale == 1.0
                     and heat.offset == dose.offset == 0.0):
                 plan.coupled.dose_in_heat_source.add(region.name)
+
+
+def _wire_goal_reductions(plan):
+    """
+    A goal that names a number of a field gets a block that makes that number.
+
+    Roadmap stage 4. A solver's field holds more than one answer to "the
+    stress in this part" - the largest, the mean, the value at the bolt hole -
+    and a bridge used to pick one on the way out, unseen. Now the study names
+    it on the goal, and the compiler puts a `g4blocks.Reduction` after the
+    field: named for the quantity, the body and the rule, so the goal's answer
+    can only be read from the block that made it.
+
+    The field comes from whatever publishes the quantity in that body, in the
+    order a goal's own number is looked for: the model's profile first, then
+    an engine's values on a mesh, then an engine's profile.
+
+    And a goal that names no number, on a quantity an engine answers as values
+    on a mesh, is refused. An amount has one number, its sum, and is not asked
+    about; a value on a mesh has several, and which one the question is about
+    is the study's to say rather than the reader's to guess.
+    """
+    model = plan.model
+    for goal in plan.study.goals:
+        regions = goal.where or [r.name for r in plan.coupled.regions]
+        if not goal.reduce:
+            _goal_names_no_number(plan, goal, regions)
+            continue
+        try:
+            how = g4reduce.parse(goal.reduce)
+        except g4reduce.ReductionError as error:
+            plan.problems.append(f"the goal on {goal.quantity}: {error}")
+            continue
+        entry = g4catalog.quantity(goal.quantity)
+        unit = entry.unit if entry else ""
+        for region in regions:
+            source = _field_source(plan, goal.quantity, region)
+            if source is None:
+                plan.problems.append(
+                    f"the goal asks for {how.describe()} of {goal.quantity} in "
+                    f"{region}, and nothing in this study publishes "
+                    f"{goal.quantity} there as a field - a profile or values on "
+                    f"a mesh - so there is nothing to take that number from.")
+                continue
+            producer, port, rank = source
+            name = g4reduce.block_name(goal.quantity, region, how)
+            existing = model.blocks.get(name)
+            if existing is not None:
+                # Shared only when it is the same number, judged by what the
+                # number is rather than by the name it was given.
+                built = getattr(existing, "p", lambda key, default=None: None)
+                try:
+                    same = (g4reduce.identity(built("quantity"), built("region"),
+                                              built("how"))
+                            == g4reduce.identity(goal.quantity, region, how))
+                except g4reduce.ReductionError:
+                    same = False
+                if not same:
+                    plan.problems.append(
+                        f"the goal on {how.describe()} of {goal.quantity} in "
+                        f"{region} would be recorded under {name}, which already "
+                        f"holds a different number; two answers under one name "
+                        f"would be read as one.")
+                continue            # two goals asking one number share its block
+            model.add(g4blocks.Reduction(name, {
+                "how": goal.reduce, "rank": rank, "quantity": goal.quantity,
+                "region": str(region), "unit": unit}))
+            try:
+                model.connect(producer, port, name, "in")
+            except SystemError as error:
+                plan.problems.append(str(error))
+                continue
+            plan.reductions[(goal.quantity, region, how.text())] = name
+
+
+def _field_source(plan, quantity, region):
+    """(block, port, rank) publishing a quantity in a body as a field, or None."""
+    profile = g4system.profile_port_name(quantity, region)
+    if plan.coupled is not None and plan.coupled.output_spec(profile) is not None:
+        return "model", profile, "profile"
+    mesh = g4system.mesh_port_name(quantity, region)
+    for block in plan.engines.values():
+        if block.output_spec(mesh) is not None:
+            return block.name, mesh, "mesh_field"
+    for block in plan.engines.values():
+        if block.output_spec(profile) is not None:
+            return block.name, profile, "profile"
+    return None
+
+
+def _goal_names_no_number(plan, goal, regions):
+    """Refuse a goal on a value an engine answers on a mesh that names no number."""
+    entry = g4catalog.quantity(goal.quantity)
+    if entry is not None and entry.extensive:
+        return                      # an amount's one number is its sum
+    for region in regions:
+        if (plan.coupled is not None and plan.coupled.output_spec(
+                g4domain.port_name(goal.quantity, region)) is not None):
+            continue                # the goal reads the model's own number
+        mesh = g4system.mesh_port_name(goal.quantity, region)
+        engine = next((b for b in plan.engines.values()
+                       if b.output_spec(mesh) is not None), None)
+        if engine is None:
+            continue
+        adapter = getattr(engine, "adapter", None)
+        if adapter is not None and adapter.mesh_kind(goal.quantity) == "total":
+            continue                # its connection says each place holds an amount
+        producer = engine.name
+        plan.problems.append(
+            f"{producer} answers {goal.quantity} in {region} as values on a "
+            f"mesh, and the goal does not say which number of them it is "
+            f"about - the largest, the mean by volume, the mean over a face, or "
+            f"the value at a place. Name it on the goal: \"reduce\": \"max\", "
+            f"\"volume_mean\", \"surface_mean(face)\" or \"probe(x, y, z)\" in "
+            f"metres.")
+        return
 
 
 def _engine_producing(plan, port, exclude=None):

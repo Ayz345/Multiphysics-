@@ -1,0 +1,194 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Three numbers of one von Mises field in a pressurised tube",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "",
+      "ask": "the largest von Mises stress anywhere in the tube",
+      "quantity": "stress_vm",
+      "where": [
+        "Tube"
+      ],
+      "reduce": "max"
+    },
+    {
+      "id": "",
+      "ask": "the von Mises stress in the middle of the wall",
+      "quantity": "stress_vm",
+      "where": [
+        "Tube"
+      ],
+      "reduce": "probe(0.0106066017178, 0.0106066017178, 0)"
+    },
+    {
+      "id": "",
+      "ask": "the mean von Mises stress over the bore",
+      "quantity": "stress_vm",
+      "where": [
+        "Tube"
+      ],
+      "reduce": "surface_mean(INNER)"
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [],
+  "engines": [
+    {
+      "engine": "fem",
+      "usage": "per_step",
+      "produces": [
+        "stress_vm",
+        "displacement"
+      ],
+      "params": {
+        "config": "examples/engines/tube.json",
+        "workdir": "tests/calculix_validation"
+      },
+      "why": "The stress at every node of the deck's own mesh."
+    }
+  ],
+  "couplings": [],
+  "vary": [],
+  "open": [
+    {
+      "question": "What pressure is in the bore?",
+      "quantity": "pressure",
+      "where": "Tube",
+      "blocking": true,
+      "why": "",
+      "answer": 100000000.0,
+      "kind": "state",
+      "options": [],
+      "provisional": ""
+    }
+  ],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 1,
+    "dt": 1,
+    "output_every": 60.0,
+    "phases": []
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 1.0,
+        "half_y": 1.0,
+        "half_z": 1.0,
+        "unit": "m",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Tube",
+          "shape": "tube",
+          "mother": "World",
+          "unit": "mm",
+          "params": {
+            "rmin": 10.0,
+            "rmax": 20.0,
+            "half_z": 5.0
+          },
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "mm",
+          "material": "G4_Fe"
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Tube": {
+        "name": "Tube",
+        "mixture": {
+          "components": [
+            [
+              "Iron",
+              1.0
+            ]
+          ],
+          "density": 7.85,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 293.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

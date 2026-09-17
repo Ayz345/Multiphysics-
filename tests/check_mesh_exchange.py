@@ -77,7 +77,10 @@ def spec_for():
 
 def study():
     plan = g4study.Study("Heat from a Monte Carlo mesh into a finite-element mesh")
-    plan.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+    # CalculiX answers a temperature at every node; the question is the pin's
+    # hottest, and the goal says so.
+    plan.goals = [g4study.Goal(quantity="temperature", where=["Fuel"],
+                               reduce="max")]
     plan.engine_uses = [
         g4study.EngineUse(
             "openmc", usage="per_step", produces=["heat_source"],

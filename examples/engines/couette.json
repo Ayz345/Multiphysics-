@@ -6,13 +6,15 @@
   "commands": [["blockMesh"], ["icoFoam"]],
   "templates": ["0/U"],
   "needs": ["control_signal"],
+  "origin": {"Body": [0.001, 0.005, 0.0005]},
   "outputs": {
     "mass_flow": {
       "Body": {
-        "file": "postProcessing/meanVelocity/0/volFieldValue.dat",
-        "column": 1,
-        "scale": 0.01,
-        "note": "icoFoam is kinematic, so density is an assumption and not a result. scale = rho * A = 1000 kg/m3 * 1e-5 m2, turning the mean x-velocity into a mass flow. Column 1 is the x component: column 0 is time, and the vector's parentheses are flattened before the column is taken."
+        "field": "phi",
+        "patch": "outlet",
+        "kind": "total",
+        "scale": 1000.0,
+        "note": "The volume flux through each face of the outlet, as icoFoam wrote it at the final time; the flow is their sum. icoFoam is kinematic, so density is an assumption and not a result: scale = rho = 1000 kg/m3 turns each face's m3/s into kg/s. The origin is the middle of the channel, so the faces come back in the body's own frame."
       }
     }
   },

@@ -14,7 +14,8 @@
       "quantity": "temperature",
       "where": [
         "Fuel"
-      ]
+      ],
+      "reduce": "volume_mean"
     }
   ],
   "have": [],

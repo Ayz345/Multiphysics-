@@ -78,11 +78,17 @@ def main():
     on_mesh = openmc.Tally(tally_id=3)
     on_mesh.filters = [openmc.MeshFilter(mesh)]
     on_mesh.scores = ["heating-local"]
+    # The flux over the same bins, for roadmap stage 4: each bin's score over
+    # its own volume is the flux there, a value at a place rather than an
+    # amount, and its mean by volume is the cell tally's flux.
+    flux_on_mesh = openmc.Tally(tally_id=4)
+    flux_on_mesh.filters = [openmc.MeshFilter(mesh)]
+    flux_on_mesh.scores = ["flux"]
 
     model = openmc.Model(
         openmc.Geometry([fuel_cell, water_cell]),
         openmc.Materials([fuel, water]), settings,
-        openmc.Tallies([flux, heating, on_mesh]))
+        openmc.Tallies([flux, heating, on_mesh, flux_on_mesh]))
     model.export_to_model_xml(HERE / "pin_mesh_model.xml")
 
     connection = json.loads((HERE / "axial.json").read_text(encoding="utf-8"))
@@ -95,7 +101,9 @@ def main():
             # The tally whose bins become values on a mesh, and where the
             # body's centre is in the model, in cm. The pin is centred on the
             # model's origin, which is stated rather than assumed.
-            "meshes": {"heat_source": {"tally": 3, "origin": [0.0, 0.0, 0.0]}},
+            "meshes": {"heat_source": {"tally": 3, "origin": [0.0, 0.0, 0.0]},
+                       "power_density": {"tally": 3, "origin": [0.0, 0.0, 0.0]},
+                       "neutron_flux": {"tally": 4, "origin": [0.0, 0.0, 0.0]}},
         }
     }
     (HERE / "pin_mesh.json").write_text(json.dumps(connection, indent=2) + "\n",

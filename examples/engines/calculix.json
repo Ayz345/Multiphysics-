@@ -3,9 +3,12 @@
   "executable": "../../tools/solvers/calculix/ccx_static.exe",
   "fixed_geometry": true,
   "where": ["Body"],
+  "origin": {"Body": [0.5, 0.5, 0.5]},
   "outputs": {
-    "stress_vm": {"Body": {"set": "BODY", "reduction": "max", "scale": 1}},
-    "strain": {"Body": {"set": "BODY", "reduction": "max", "scale": 1}},
-    "displacement": {"Body": {"set": "ALL", "reduction": "max", "scale": 1}}
-  }
+    "stress_vm": {"Body": {"set": "BODY", "scale": 1}},
+    "stress": {"Body": {"set": "BODY", "scale": 1}},
+    "strain": {"Body": {"set": "BODY", "scale": 1}},
+    "displacement": {"Body": {"set": "BODY", "scale": 1}}
+  },
+  "note": "Every output comes back as a field on the deck's mesh. Which number of it a study wants - the largest, the mean, the value at a place - is named on the study's goal, not here."
 }

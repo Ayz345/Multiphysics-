@@ -129,10 +129,12 @@ outputs fail; previous run files are never reused as new results.
 
 ## What a meshed solve leaves behind
 
-`meshfem` answers the coupling with a volume-averaged temperature and one
-profile along one direction, because that is what a coupling can carry. The
-solve computed more than that, and the rest is kept rather than discarded with
-the working folder:
+`meshfem` answers with the temperature at every node of the mesh it solved on,
+and with that field binned into one profile along one direction for a reader
+that takes cells along a line. The number beside them is the field's mean by
+volume, made by the app from the field (roadmap stage 4), and the profile is
+held to it. The solve's files are kept rather than discarded with the working
+folder too:
 
 ```
 <artifacts>/Fuel_temperature.vtk     every node, every tetrahedron
@@ -163,6 +165,26 @@ the loop rather than merely come out of it. The model needs
 `settings.temperature = {"method": "interpolation"}` for the transport to use
 values between the library's tabulated ones;
 `examples/engines/make_segmented_case.py` writes such a model.
+
+A temperature may also arrive **on a mesh** - the nodal field meshfem solved,
+say. OpenMC holds cells rather than a mesh, so it takes the field as it arrives
+(`Adapter.mesh_as_given`) and no map is named: a wire into it that names one is
+refused. Each named cell takes the field's mean by volume over the part of the
+mesh inside it, and which cell a part is in is OpenMC's own geometry's answer
+for that mesh cell's centre - not a node's, because a node on the fuel's
+surface is in no cell by OpenMC's half-space rule. The region says where the
+body's centre is in the model:
+
+```json
+"regions": {"Fuel": {"cells": [100, 101, ...], "origin": [0.0, 0.0, 0.0], ...}}
+```
+
+A named cell holding no part of the mesh is refused, and the log says how much
+of the mesh lay in none of them. Where a profile arrives beside the mesh field,
+the mesh field is used and the log says so. `tests/check_openmc_fields.py`
+sends a linear field on 3,973 tetrahedra and finds the eight cells OpenMC ran
+at its slice means, recomputed from the field to rounding, and runs a study
+that carries CalculiX's solved field into those cells.
 
 Naming the cells also lets a `profiles` tally be filtered by `CellFilter` over
 exactly those cells, which is a better partition than a mesh laid over them:
@@ -392,9 +414,16 @@ question. So the filter has to be the one that was assumed:
 - with exactly one axis divided, and at least two cells along it
 
 Anything else is refused for what it actually is rather than reinterpreted.
-One limit remains stated rather than fixed: the uncertainty reported for the
-body sums the bin variances, which ignores the covariance between bins of one
-run. Treat it as an indication, not an interval.
+
+The body's uncertainty is not its bins' variances summed: one history scores
+in several bins, and a statepoint keeps no covariance between them. Where the
+region also names a tally over the whole body under `tallies` - a different
+tally from the profile's, as above - the body's number carries that tally's own
+deviation, which has the covariance in its batches. Where it does not, the
+bins' deviations are summed outright, which is an upper bound whatever the
+correlation, and the log says it is one. On this pin the quadrature sum the
+bridge used to report said 0.0783 W against a real 0.0722 W, and the bound is
+0.214 W.
 
 `examples/engines/make_axial_case.py` writes such a case: 40 cm of fuel with
 vacuum at both ends, so neutrons leak away and the power sags towards each
@@ -729,11 +758,13 @@ body each cell holds. Two solvers mesh one body differently, so a value
 arriving on a mesh the reader does not hold is carried onto the reader's own
 mesh **only by a mapping the wire names**, and refused otherwise.
 
-Two bridges take part so far:
+Four bridges take part:
 
 | Bridge | On a mesh |
 |---|---|
-| `openmc` | publishes `heat_source` where the connection names a mesh tally for a body: `"meshes": {"heat_source": {"tally": 3, "origin": [0, 0, 0]}}`. Watts in each bin, at the bin's centre, with the bin's volume - a cloud, because a mapping needs where each amount is and how much body holds it, not the curved shape of the bin. A three-dimensional regular or cylindrical mesh; heating only, since a flux or a density on a mesh is stage 4's. `origin` is where the body's centre is in the model, in cm, and is required |
+| `openmc` | publishes `heat_source`, `neutron_flux` and `power_density` where the connection names a mesh tally for a body: `"meshes": {"heat_source": {"tally": 3, "origin": [0, 0, 0]}}`. Watts in each bin - an amount - or the flux or power density there, the bin's score over its own volume - a value - at the bin's centre, with the bin's volume: a cloud, because a mapping needs where each value is and how much body holds it, not the curved shape of the bin. A three-dimensional regular or cylindrical mesh. `origin` is where the body's centre is in the model, in cm, and is required. It also takes a `temperature` on someone else's mesh, onto its transport cells - see *Temperature back into the transport* |
+| `calculix` | answers every quantity at every node of the deck's own mesh - see *CalculiX solid mechanics* |
+| `openfoam` | answers a field at every face of a patch, on a surface - see *OpenFOAM fluid mechanics* |
 | `meshfem` | takes `heat_source` on a mesh and answers `temperature` on it. When heat arrives on a mesh, the app meshes the body once, carries the watts onto that mesh and sends both; the worker solves on that mesh as given, places the watts as `*CFLUX` loads on its nodes, and answers with the nodal temperature on the same mesh. It also answers `energy_balance`: the heat put in against what CalculiX's own reactions say left through the held faces |
 
 The mapping is named on the consumer, by quantity, and the compiler refuses a
@@ -836,6 +867,48 @@ stands at the start of a run, so a moving body is not re-meshed; mapped values
 always arrive at the target's points; and an iterate that arrives on a
 different mesh from the one before it is refused rather than mapped inside a
 convergence test.
+
+## One number from a field
+
+Roadmap stage 4. A bridge hands back the field it computed, and a field holds
+more than one answer to a question: the largest von Mises stress in a part and
+the stress at its bolt hole are both "the stress". The number beside a field is
+the one it stands behind whatever the mesh - an amount's sum, a value's mean by
+measure - and any other number is named by the study, on the goal:
+
+```json
+"goals": [
+  {"quantity": "stress_vm", "where": ["Tube"], "reduce": "max"},
+  {"quantity": "stress_vm", "where": ["Tube"], "reduce": "probe(0.0106, 0.0106, 0)"},
+  {"quantity": "stress_vm", "where": ["Tube"], "reduce": "surface_mean(INNER)"}
+]
+```
+
+| `reduce` | The number | Of |
+|---|---|---|
+| `sum` | the total | an amount |
+| `mean` | the mean by measure over what the field covers | a value |
+| `volume_mean` | the same, of a field that fills a body | a value |
+| `surface_mean` | the mean by area of a field on a surface | a value |
+| `surface_mean(face)` | the mean by area over a named face of a body's mesh, for values at its points - weighed by the triangles that cover the face, which the mesh has to give | a value |
+| `max`, `min` | the extreme value at any place | a value |
+| `probe(x, y, z)` | the value at a place - metres, in the field's own frame, the body's centre at the origin - interpolated by preCICE, `linear-cell-interpolation` unless it says `probe(x, y, z):rbf` or `:nearest-neighbor` | a value |
+
+The compiler puts a `Reduction` block after the field for each goal that names
+one, and the goal's answer is read from that block and nothing else. A rule
+that does not fit the field is refused: the largest, a mean or a value at a
+place of amounts per location depends on how finely the body was cut, and the
+sum of values at places is not a quantity of anything. A probe further from
+every point of the mesh than its largest cell is across is refused as outside
+the body. And **a goal on a value an engine answers on a mesh that names no
+number is refused**, with the choices listed; an amount has one number and is
+not asked. The interview's goal dialog has a *Which number* box for it.
+
+A wire's `reduce` takes the same rules, for a system built by hand.
+
+A tensor - `stress`, six components in the order xx, yy, zz, xy, yz, xz - has no
+one number and no line through a body, so an engine publishes it on a mesh port
+alone. Reduce a scalar made from it, such as `stress_vm`.
 
 ## Cantera chemistry and thermal evolution
 
@@ -1106,16 +1179,43 @@ representative component design.
 `{{temperature:Body}}` and other `{{quantity:Region}}` tokens inject numeric
 current inputs. `{{t0}}` and `{{t1}}` are also available. Unknown/nonfinite inputs
 fail. External `*INCLUDE` files are currently rejected; supply a self-contained
-deck. The adapter invokes `ccx -i job` and reads native `.dat` output from
-`*NODE PRINT` and `*EL PRINT`.
+deck, with its nodes and elements written out rather than generated.
 
-Map output quantity and region to a printed set. Supported scalars: von Mises
-stress from six stress components, equivalent deviatoric strain
-(`sqrt(2/3 e_dev:e_dev)` using tensor shear components), displacement magnitude and temperature.
-Choose `max`, `min`, `mean` or `sum` reduction deliberately. `scale` is mandatory
-and converts native units to SI; `offset` supports temperature conversion.
-Stress defaults to the maximum over printed integration points. A simple mean
-is not a volume-weighted mean. Full field transfer and remeshing are not supplied.
+**Every answer is a field** (roadmap stage 4). The bridge adds `*NODE FILE` and
+`*EL FILE` requests for what is wanted before the deck's last `*END STEP`, runs
+`ccx -i job`, reads the mesh the deck states - its nodes, the element set that
+is the body, and each element-face `*SURFACE` over it as a named face with its
+triangles - and returns the value at every node from the `.frd`:
+
+| Quantity | At each node |
+|---|---|
+| `stress` | the tensor, xx yy zz xy yz xz - six components, no scalar |
+| `stress_vm` | its von Mises stress |
+| `strain` | equivalent deviatoric strain, `sqrt(2/3 e_dev:e_dev)`, tensor shear components |
+| `displacement` | the size of the displacement |
+| `temperature` | the nodal temperature |
+
+```json
+"origin": {"Body": [0.5, 0.5, 0.5]},
+"outputs": {"stress_vm": {"Body": {"set": "BODY", "scale": 1}}}
+```
+
+`set` is the element set that is the body; `origin` is where the body's centre
+is in the deck's coordinates, so the field comes back in the body's own frame,
+and is required; `length_unit` (metres per deck length, 1 by default) scales
+the points. `scale` converts native units to SI and `offset` suits a
+temperature. Linear tetrahedra, wedges and bricks are read, a brick's and a
+wedge's volume as CalculiX prints it (`*EL PRINT, EVOL`); quadratic elements
+are refused, because their mid-side nodes belong to no linear cell. Which
+number of a field a study wants is named on its goal - see *One number from a
+field* - and a connection that still names a `reduction` is refused and told so.
+
+What the field is, is CalculiX's: stresses and strains extrapolated from the
+integration points to the nodes and averaged there, written with six
+significant figures. For a linear brick that extrapolation reads a uniform
+stress 4e-5 low, and at a surface with a steep gradient the averaging
+under-reads it.
+
 The native input/output keywords are documented in the
 [CalculiX manual](https://www.dhondt.de/ccx_2.22.pdf).
 
@@ -1126,13 +1226,41 @@ Real verification with CalculiX 2.23:
 ```
 
 The imposed axial strain is 0.001, Young's modulus is 210 GPa, Poisson ratio
-is 0.3 and thermal expansion coefficient is 12e-6/K. Calculated von Mises
-stress was **210 MPa at 293.15 K** and **192.738 MPa at 300 K**. Both stress
-and equivalent strain agreed with the uniform analytical solution within the
-test's 2e-5 relative tolerance. This verifies a simple linear element and
-temperature transfer, not nonlinear contact or a complex component mesh.
-`examples/engines/calculix_study.json` was also saved, reopened, compiled and
-run through the same path used by the app; its final stress matched 192.738 MPa.
+is 0.3 and thermal expansion coefficient is 12e-6/K, so the stress is uniform:
+**210 MPa at 293.15 K** and **192.738 MPa at 300 K**. All eight nodes read
+209.992 and 192.730 MPa - 3.8e-5 and 4.2e-5 low, CalculiX's nodal extrapolation
+on a brick, where its integration points print the formula to the last digit -
+and the check holds them to 1e-4 and prints the gap. The equivalent strain and
+the tensor's xx component agree the same way. This verifies a simple linear
+element and temperature transfer, not nonlinear contact or a complex component
+mesh. `examples/engines/calculix_study.json` was also saved with its goal's
+`"reduce": "max"`, reopened, compiled and run through the same path the app
+uses.
+
+### Real verification: a field probed, and its maximum named
+
+```powershell
+.venv-engines/Scripts/python.exe tests/check_calculix_field.py
+```
+
+Roadmap stage 4's condition. A quarter of a thick-walled tube, bore 20 mm,
+outside 40 mm, under 100 MPa of internal pressure -
+`examples/engines/tube.inp`, 53,180 linear tetrahedra written by
+`make_tube_case.py`, held only normal to its planes of symmetry - whose Lamé
+solution is exact in three dimensions. `tube_study.json` names three numbers
+of its von Mises field on three goals:
+
+| Goal's `reduce` | Field | Lamé |
+|---|---|---|
+| `max` | 237.291 MPa, the field's largest node | 233.333 MPa at the bore, +1.70 % |
+| `probe(0.0106066017178, 0.0106066017178, 0)` | 107.364 MPa | 107.917 MPa mid-wall, -0.51 % |
+| `surface_mean(INNER)` | 222.434 MPa | 233.333 MPa, -4.67 % |
+
+The probe equals linear interpolation inside its tetrahedron, recomputed by
+the check, to 3.4e-13; the displacement is Lamé's within 0.49 % at every node,
+and the volume mean within 0.25 %. The bore reads low because each bore node's
+stress is averaged over tetrahedra that all lie further out. A goal on the
+same field that names no number is refused when the study compiles.
 
 ## OpenFOAM fluid mechanics
 
@@ -1145,13 +1273,37 @@ OpenFOAM distributions differ; its function-object and solver dictionaries must
 be checked against the installed distribution before use.
 
 The adapter copies only `0`, `constant` and `system` into a fresh case, renders
-the listed `templates`, then runs each array in `commands`. The native
-function-object output mapping names a `postProcessing` file, zero-based
-numeric column (column 0 is time and cannot be selected), SI `scale`, and optional
-`offset`. Rows must be finite and ordered and reach `end_time`. Vector parentheses
-are flattened; explicitly choose the intended component. Function objects must
-compute the requested averages/fluxes; a wall heat-transfer coefficient is not
-inferred from pressure or velocity alone.
+the listed `templates`, then runs each array in `commands`.
+
+**An output names a field and a patch** (roadmap stage 4), and comes back as the
+value at every face of the patch:
+
+```json
+"origin": {"Body": [0.001, 0.005, 0.0005]},
+"outputs": {"mass_flow": {"Body": {"field": "phi", "patch": "outlet",
+                                   "kind": "total", "scale": 1000.0}}}
+```
+
+The bridge reads the field as the solver wrote it in the time directory at
+`end_time` - a case that stopped earlier is refused - and the case's own mesh as
+it stood at that time: each polyMesh file from the latest time directory at or
+before `end_time` that wrote it, the way OpenFOAM reads it, and from
+`constant/polyMesh` where none did. So a moving mesh's field sits where the
+points had moved to, and a changed topology brings its own faces and patches; a
+compressed mesh is refused. Each face becomes a place on a surface holding its area,
+its centre in the body's frame from the stated `origin`, in metres. `kind`
+says whether each face holds an amount, which sums - a flux through it - or a
+value, which averages by area - a pressure on it - and is required, never
+guessed. A vector field needs a `component`: `x`, `y`, `z` or `magnitude`. A
+patch that writes a value is read as written; a zeroGradient patch writes
+none, and its faces hold their cells' values, which is what zeroGradient says;
+any other patch without a value is refused. Fields must be written in ASCII.
+
+An output may instead name a column of a function object's own file under
+`postProcessing` - zero-based, column 0 is time and cannot be selected - read
+from the last row, which must reach `end_time`: a number the case was
+configured to compute. The cavity examples still do. A wall heat-transfer
+coefficient is not inferred from pressure or velocity alone.
 See the official [OpenFOAM surfaceFieldValue documentation](https://doc.openfoam.com/2306/tools/post-processing/function-objects/field/surfaceFieldValue/)
 for surface averages and flux reductions when configuring additional outputs.
 
@@ -1159,20 +1311,25 @@ for surface averages and flux reductions when configuring additional outputs.
 
 `examples/engines/couette/` is a case with an exact answer, which the cavity
 does not have. Planar Couette flow - a gap between a moving plate and a
-stationary one, cyclic along the flow - has the steady profile u(y) = U·y/h,
-and the volume average of a linear profile is its midpoint value. So the mean
-velocity is **U/2 exactly**, independent of the mesh.
+stationary one, cyclic along the flow - has the steady profile u(y) = U·y/h, so
+the flow through a cross-section is **U h d / 2 exactly**, independent of the
+mesh. `couette.json` reads it off the outlet patch: the volume flux through
+each of its 40 faces, times the stated density.
 
 ```powershell
 .venv-engines/Scripts/python.exe tests/check_openfoam_couette.py
 ```
 
-On this machine, with OpenFOAM 2506 through WSL: mean velocity
-**0.500000000 m/s** against the exact 0.5, a relative error of **8e-13**;
-exactly linear in the lid speed; the reported figure recomputed from the
-function object's own file times the stated scale; and a case asked to reach
-a time it does not reach is refused rather than reported from its partial
-result.
+On this machine, with OpenFOAM 2506 through WSL: **0.005 kg/s** against the
+exact rho U h d / 2 to **2.7e-13**; the velocity through each face the linear
+profile at that face's own height to 8e-13 of the lid speed, so the field is
+where it says as well as summing right; exactly linear in the lid speed; the
+reported flow recomputed from the outlet's fluxes in the `phi` file the run
+kept, with a parse of the check's own; and a case asked to reach a time it
+does not reach is refused rather than reported from its partial result.
+`check_coupled_openfoam.py` puts the same patch field inside a converged
+control loop, and lands on its analytical fixed point with the flow 1.4e-9
+kg/s off.
 
 Three things that case cost, all of them the case author's problem rather than
 the bridge's, and all of them worth knowing before writing your own:
@@ -1195,8 +1352,8 @@ the bridge's, and all of them worth knowing before writing your own:
 Each invocation solves a fresh **reference case**. It does not continue a CFD
 checkpoint across global time steps. Use it for independent response solves or
 precomputation; do not interpret repeated runs as a continuous transient CFD
-trajectory. This bridge does not yet transfer a moving interface or mesh fields
-between solvers.
+trajectory. This bridge reads patch fields, not the fields in the cells, and
+does not transfer a moving interface.
 
 ## CALPHAD equilibrium (`thermo`)
 

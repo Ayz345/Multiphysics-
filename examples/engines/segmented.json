@@ -27,6 +27,11 @@
         106,
         107
       ],
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
       "tallies": {
         "neutron_flux": 1,
         "heat_source": 2

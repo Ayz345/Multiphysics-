@@ -491,7 +491,7 @@ exercised. All three are closed, with tests in section 5 of
 `g4system.py` did not change. The mesh-field suite passes 49 of 49; the rest of
 the verification is recorded with the resolution in `problems_stage3.md`.
 
-### Stage 4 — Stop reducing in the bridges
+### Stage 4 — Stop reducing in the bridges *(done 16 September 2026)*
 
 This was Stage 1 item 7 of the old roadmap. It was correctly diagnosed there,
 prescribed there, and then five further stages were built on top of it while it
@@ -507,6 +507,132 @@ stayed open. It is the cheapest large win on this list.
 
 > **Done when** a CalculiX run's von Mises field can be probed at a location,
 > and asking for its maximum is visibly a choice recorded in the study file.
+
+**Done.** The condition holds, in `tests/check_calculix_field.py`.
+
+| | Measured |
+|---|---|
+| A CalculiX run's von Mises field | a quarter of a thick-walled tube under 100 MPa of internal pressure - `examples/engines/tube.inp`, 53,180 linear tetrahedra on 10,542 nodes, written by `make_tube_case.py` - comes back as the stress tensor, the von Mises stress and the displacement at every node, in 3 s. Nothing is reduced in the bridge. The tube is the case because Lamé's solution for it is exact in three dimensions |
+| Probed at a location | `"reduce": "probe(0.0106066017178, 0.0106066017178, 0)"`, mid-wall, gives 1.07364e8 Pa against Lamé's 1.07917e8, -0.51 %. preCICE interpolates linearly inside the tetrahedron the place is in, and the check recomputes that interpolation itself: equal to 3.4e-13 |
+| Its maximum, visibly a choice in the study file | `examples/engines/tube_study.json` holds `"reduce": "max"` on a goal, beside the probe and `"surface_mean(INNER)"`. Reopened, compiled and run, the maximum is the field's largest node exactly, 2.37291e8 Pa - +1.70 % against Lamé at the bore, and 2.21 times the probe where Lamé says 2.16. The same goal naming no number is refused when compiled |
+| The field against the exact solution | displacement within 0.49 % at every one of the 10,542 nodes; the von Mises stress's volume mean within 0.25 %; its mean over the bore 4.67 % low, because a nodal stress is averaged over tetrahedra that all lie further out, where the stress is lower |
+| OpenFOAM, patch fields | Couette flow's mass flow is the outlet patch's 40 face fluxes as icoFoam wrote them, not a function object's final column: 0.005 kg/s against the exact rho U h d / 2 to 2.7e-13, and the velocity through each face the linear profile at that face's own height to 8e-13. The converged control loop around it still lands on its fixed point, the flow 1.4e-9 kg/s off |
+| OpenMC, real filter geometry | flux and power density over the pin's 1,280-bin cylindrical mesh come back as values at the bins' centres with the bins' volumes, not only heating. Their means by volume are the cell tallies' numbers to 1e-9, and a bin's flux recomputed from the statepoint is the field's exactly |
+| OpenMC, uncertainty | the pin's heating now carries the deviation of the tally over the whole body, 0.0722 W, recomputed from the statepoint. The quadrature sum the bridge used to report said 0.0783 W, and the bins' deviations summed - a bound whatever the correlation - 0.214 W. Where no tally covers the whole body the bound is reported, and the log says it is one |
+| Temperature back onto OpenMC's cells | a temperature on 3,973 tetrahedra reached the segmented pin's 8 transport cells as each cell's mean by volume, OpenMC's own geometry placing each tetrahedron. The model OpenMC ran held the check's own recomputation to rounding, within 0.21 K of a linear field's exact slice means; and through a compiled study, the field CalculiX solved reached OpenMC's cells on a wire with no map |
+| Suites | `run_all.py` 48 of 48, with `test_reductions.py` new; 22 scenarios with 153 checks; `run_engines.py` 23 of 23, nothing skipped, with `check_calculix_field.py` and `check_openmc_fields.py` new and every check that crosses the CalculiX, meshfem, OpenFOAM and OpenMC bridges among them |
+| All 27 shipped studies | identical to the code before stage 4 in every final number, recorded field, sample count and step count, compared exactly against a clean export of `28a32bd` with `tests/study_snapshot.py` |
+
+preCICE was adopted in stage 3 for mappings, and a probe is one: a consistent
+carry onto a mesh of one point. Writing the interpolation here would have meant
+point location and a linear element's shape functions, which the tripwire above
+names.
+
+What changed:
+
+- `g4reduce`: one grammar for a number of a field - `sum`, `mean`,
+  `volume_mean`, `surface_mean`, `surface_mean(face)`, `max`, `min`,
+  `probe(x, y, z)` with an optional `:method` - held to the field's kind the way
+  a mapping is. The largest value, a mean or a value at a place of amounts per
+  location depends on how finely the body was cut, and is refused; so is the
+  sum of values at places. A probe further from every point than the mesh's
+  largest cell is across is refused as outside the body.
+- A goal names its number (`Goal.reduce`), and the compiler builds a
+  `g4blocks.Reduction` after the field, named for the quantity, the body and the
+  rule; the goal's answer is read from that block and from nothing else. A goal
+  on a value an engine answers on a mesh that names no number is refused. A
+  wire's `reduce` takes the same grammar. The interview's goal dialog has a
+  *Which number* box.
+- The catalogue says how many numbers one value of a quantity is, and gained
+  `stress`, the tensor, with six. A tensor gets a mesh port and nothing else -
+  no scalar port, no profile - and a response may answer it without a number.
+  Several fields in a response share one mesh, sent once.
+- A mesh may carry the triangles that cover each named face, which weigh a
+  mean over the face; gmsh's are kept by `g4volmesh`, and CalculiX's come from
+  the deck's element-face surfaces. They are part of the mesh's identity.
+- CalculiX: the bridge adds output requests before the deck's last `*END STEP`,
+  reads the mesh the deck states - nodes, elements, sets and surfaces, in the
+  body's frame from a stated `origin` - and returns every wanted quantity at
+  every node from the `.frd`. A brick's volume is the one CalculiX prints. A
+  connection that still names a `reduction` is refused, and told where the
+  choice went.
+- meshfem always answers on the mesh it solved, and the number beside the field
+  is made from it by the app; the profile it also sends is held to that number.
+- OpenFOAM: an output names a field and a patch - and whether each face holds
+  an amount or a value, which is never guessed - and comes back at every face,
+  read from the case's own polyMesh and the time directory the solver wrote at
+  its end. A zeroGradient patch's faces hold their cells' values. A function
+  object's column is still accepted, as a number the case was configured to
+  compute.
+- OpenMC: a flux or a power density on a mesh tally; a profile's uncertainty
+  from the tally over the whole body, or the bound; and a temperature on
+  someone else's mesh averaged onto the transport cells a connection names,
+  with the engine taking the field as it arrives (`Adapter.mesh_as_given`), so
+  no map is named or allowed.
+
+Six corrections to the plan, found by doing it:
+
+- *"An operator the study names"* belongs on the goal, not on the bridge's
+  output. One field holds several numbers a study may want at once - the peak
+  and the value at a bolt hole - and one output port holds one number.
+- *"`probe(x,y,z)`"* is an interpolation, which is a shape function if it is
+  written here, so it is preCICE's. It has an error of its own, and names it:
+  `linear-cell-interpolation` by default, anything else stated.
+- *"Nodal temperature and the full stress tensor"* are CalculiX's extrapolation,
+  not what it computed. Its integration-point stresses in the `.dat` are the
+  formula to seven figures; its nodal ones in the `.frd` have six, read a
+  uniform stress 4e-5 low on a linear brick, and under-read a steep gradient at
+  a surface. The nodal field is taken because it is the one with a mesh around
+  it, and the limits are recorded where it is checked.
+- *"The full stress tensor"* has no one number and no line through a body, so a
+  quantity had to say how many components it has before a bridge could return
+  one.
+- *"Stops summing bin variances without their covariance"* cannot be done from
+  a statepoint: it keeps no covariance between bins. The tally over the whole
+  body is the only exact source; without one, the bins' deviations summed are a
+  bound. The old quadrature sum was neither - here it read 8 % above the real
+  deviation.
+- *"Temperature back onto OpenMC's cells"* could not place mesh nodes: a node on
+  the fuel's surface is in no cell by OpenMC's own rule, and a quarter of a
+  pin's nodes are on its surface. Each mesh cell is placed by its centre.
+
+What it does not do:
+
+- The side channel - `field_out`, `field_in`, and the provider lookup that
+  finds the shape behind a surrogate's number - is not retired. It still
+  carries a profile into the coupled model behind the number a surrogate
+  hands it. Replacing it means wiring profile ports into the model, which
+  changes how a loop between an engine and the model is found; it belongs with
+  stage 5, where those profile domains become one backend.
+- A number is named on a goal or a wire. A coupling the resolver derives still
+  reads an engine's own number - an amount's sum, a value's mean - and a
+  criterion cannot name one; field-aware criteria are stage 7's.
+- OpenFOAM's patch fields are read, not its cell fields, and the cavity
+  examples still read a function object's column. OpenMC's mesh fields carry
+  no per-bin uncertainty, and a cell-filtered tally is not published on a mesh.
+  Quadratic CalculiX elements are refused. A probe within one cell of a surface
+  is answered from the nearest cell.
+- The indicator did not move: 41 states, and 0 of 27 shipped studies use an
+  external solver. The study files are frozen until stage 8.
+
+**Review corrections, 17 September 2026.** A review of this stage
+(`problems_stage4.md`) found two results that could be wrong without an error.
+Both are closed, with tests in section 6 of `tests/test_reductions.py`:
+
+- A named number's block was named from the body's name made safe for a block,
+  with only the rule hashed into it, so two bodies whose names differ only in
+  punctuation - `Body-A` and `Body_A` - shared one block, and the second body's
+  goal read the first body's answer. The name now carries a digest of the
+  quantity, the body and the rule as written, and a block is shared only when it
+  is the same number. Writing the test for that found the same fault one layer
+  down, older than this stage: a number stated for `Wall_A` was wired from the
+  constant block already made for `Wall-A`. A constant is now shared only when it
+  holds the same value.
+- OpenFOAM coordinates were always read from `constant/polyMesh`, so a field at
+  the final time of a case whose mesh had moved, or whose topology had changed,
+  was placed where the mesh used to be. The bridge now reads each mesh file from
+  the instance OpenFOAM itself would - the latest time directory at or before
+  the final time that wrote it, else `constant` - and refuses a compressed mesh.
 
 ### Stage 5 — Adopt one general finite-element backend
 

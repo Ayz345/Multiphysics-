@@ -9,16 +9,17 @@ of this file that your change touches. Read the invariants before changing
 anything in the core. [Engine integrations](ENGINE_INTEGRATIONS.md) covers the
 six solver bridges, and [Scientific validation](SCIENTIFIC_VALIDATION.md) the
 accuracy controls and what the checks here do not establish. Reviews of
-finished stages are in `problems.md` (stage 2) and `problems_stage3.md`, each
-finding with its resolution.
+finished stages are in `problems.md` (stage 2), `problems_stage3.md` and
+`problems_stage4.md`, each finding with its resolution.
 
 ---
 
 ## Start here
 
-*Current as of 15 September 2026: stages 0 to 3 of `ROADMAP.md` are done, the
-reviews of stage 2 (`problems.md`) and stage 3 (`problems_stage3.md`) are
-resolved, stage 4 has not been started, and every suite passes.*
+*Current as of 17 September 2026: stages 0 to 4 of `ROADMAP.md` are done, the
+reviews of stage 2 (`problems.md`), stage 3 (`problems_stage3.md`) and stage 4
+(`problems_stage4.md`) are resolved, stage 5 has not been started, and every
+suite passes.*
 
 ### Where this is going
 
@@ -47,6 +48,7 @@ were deleted on purpose; do not revive one from git history.
 | **1 - NumPy and SciPy in the core** | The integrators work on arrays, with a structured sparse Jacobian wherever every domain declares its pattern, LAPACK up to 64 states and SuperLU above. The 320-cell plate went from 24.8 s to 0.60 s on the same 798 accepted and 5 rejected steps, within 9.4e-14 of the old answer; a 10,000-cell plate runs in 14.9 s | `test_sparse_jacobian.py`, which keeps the old integrators to compare against |
 | **2 - Ports that say what shape they carry** | A `Port` has a rank, `scalar` or `profile`. A profile travels whole, and a wire between a profile and a number has to name its reduction or it is refused. The coupled model, every engine and the compiler publish and wire profiles, and the real OpenMC loop takes its cell temperatures on a declared wire. A review then found four contracts declared and not enforced - a field's direction, a required profile, what a residual compares, and what a reduction is given - and all four are enforced now | `test_typed_ports.py`, whose section 4 is the review's findings |
 | **3 - Fields with a geometry** | A third rank, `mesh_field`: values at places on one mesh of a body, carried with the mesh. A wire between two meshes of one body carries values only by the mapping it names - `conservative`, `consistent` or `scaled-consistent`, held to what the values are - and preCICE, in WSL, does the interpolation after being measured against writing a mapper. OpenMC's heating on a 1,280-bin cylindrical mesh reaches CalculiX's 7,975 nodes of the same pin, and the ledger closes: rounding on the carry (0 to 1.2e-16 across runs), 1.35e-9 in CalculiX's own balance. A review then found three contracts the demonstration never exercised - a mesh's identity without its measures, a mapping cache keyed on an object, and a scaled carry with no integral to scale by - and all three are closed | `test_mesh_fields.py`, whose section 5 is the review's findings; `check_mesh_exchange.py`, with the real solvers |
+| **4 - Stop reducing in the bridges** | A bridge hands back the field it computed, and a study names which number of it a question wants. CalculiX returns the stress tensor, von Mises stress, strain, displacement and temperature at every node of the deck's own mesh; OpenFOAM a field at every face of a patch; OpenMC a flux and a power density on their mesh bins, a profile's uncertainty from the tally over the whole body or a stated bound, and a temperature on someone else's mesh onto its transport cells. A goal's `reduce` - `max`, `volume_mean`, `surface_mean(face)`, `probe(x, y, z)` - becomes a block after the field; a probe is a one-point carry through preCICE. On a pressurised tube a probe mid-wall is Lamé's stress to 0.51 % and `"reduce": "max"` sits in the study file | `test_reductions.py`; `check_calculix_field.py`, `check_openmc_fields.py` and `check_openfoam_couette.py`, with the real solvers |
 
 Every stage ended with all 27 shipped studies giving the same numbers as the
 code before it, compared exactly rather than to a tolerance - the method is now
@@ -55,32 +57,37 @@ section in `ROADMAP.md` records its measurements and the corrections that doing
 it made to the plan.
 
 The leading indicator did not move, and should not have: the largest shipped
-study still advances 41 states, and none uses an external solver. Stages 0 to 3
+study still advances 41 states, and none uses an external solver. Stages 0 to 4
 changed what the core *can* carry - by stage 3, two real solvers agreeing about
-one body across two meshes - and not what any shipped study asks of it, because
-the study files are frozen until stage 8. Say so plainly at the end of every
-stage until that number moves.
+one body across two meshes; by stage 4, those solvers handing back the whole
+field and a study naming the number it wants - and not what any shipped study
+asks of it, because the study files are frozen until stage 8. Say so plainly at
+the end of every stage until that number moves.
 
 ### What is next
 
-**Stage 4 - stop reducing in the bridges.** Stage 3 gave two bridges exactly
-what its condition needed: OpenMC publishes one heating tally over a mesh, and
-meshfem takes heat and answers temperature on a mesh of its own. The rest is
-stage 4: CalculiX handing back nodal temperature and the full stress tensor
-rather than a maximum von Mises stress; OpenFOAM's patch fields; every OpenMC
-tally on its real filter geometry, with the covariance kept; `reduce_values`
-becoming an operator a study names. Temperature going back onto OpenMC's cells
-belongs there too - heat crosses one way today - and the side channel retires
-on the way. It is done when a CalculiX run's von Mises field can be probed at a
-location and asking for its maximum is visibly a choice in the study file.
+**Stage 5 - adopt one general finite-element backend.** Then collapse physics
+into it rather than adding beside it: heat, species transport, electric
+potential and linear elasticity are one assembly with different coefficients.
+Evaluate `scikit-fem` first - NumPy and SciPy only, in-process - and DOLFINx
+only when a scenario demands scale. It is done when `heat.stack_1d`,
+`species_field.transport_1d` and `joule_heating.spatial_1d` are one assembly,
+their regression numbers unchanged, and the same code runs at `ndim=3`. Two
+things stage 4 left for it: the side channel (`field_out`, `field_in`, and the
+provider lookup behind a surrogate's number), which still carries those
+domains' profiles into the coupled model and goes when they are one backend
+with ports of their own; and the tripwire, which stage 4 kept by leaving the
+probe's interpolation to preCICE and which a backend adopted is on the right
+side of.
 
 The catalogue (82 methods), the study files (27) and the bridges (6) are frozen
 until stage 8 ships; `ROADMAP.md` says why. Stage 3 added one catalogued
-quantity, `transfer_balance`, and no method; preCICE is a mapper, not a bridge.
+quantity, `transfer_balance`, and stage 4 one more, `stress`, the tensor; neither
+added a method, and preCICE is a mapper, not a bridge.
 
 ### What the next stage has to keep true
 
-Stages 0 to 3 established these. Each is an invariant further down, 47 to 56,
+Stages 0 to 4 established these. Each is an invariant further down, 47 to 61,
 with its reasoning; this is the short form.
 
 - **A new kind of value is a new `Rank` class** in `g4system.py`, never a special
@@ -117,13 +124,24 @@ with its reasoning; this is the short form.
   fields cannot be changed once made, a mesh's identity is everything a value
   on it depends on, and anything remembered about a field is keyed on its
   digest, never on the object. Stage 4's bridge outputs inherit all three.
+- **A bridge hands back the field; the study names the number.** The number
+  beside a field is the field's own - an amount's sum, a value's mean by
+  measure - made by the app. Any other number is named on a goal or a wire, and
+  a goal on a value on a mesh that names none is refused.
+- **A value at a place is preCICE's to interpolate.** A probe is a consistent
+  carry onto one point. Writing the interpolation here is the tripwire.
+- **An uncertainty carries its covariance or says it is a bound.** A sum of
+  Monte Carlo bins takes the deviation of a tally over the whole of them;
+  without one it reports the bins' deviations summed, and says so.
+- **A reader that holds cells takes a field where it arrives.** It averages the
+  field onto its cells by its own geometry, and a map into it is refused.
 
 ### How to verify
 
 ```
-python tests/run_all.py                  47 regression groups, ~22 min
+python tests/run_all.py                  48 regression groups, ~22 min
 python scenarios/run_all.py              22 scenarios, 153 checks, ~7 min
-python tests/run_engines.py              the 21 checks that drive real solvers
+python tests/run_engines.py              the 23 checks that drive real solvers
                                          or are too slow for the first tier, ~40 min
 python tests/run_engines.py --quick      the same, leaving out the long ones
 python tests/run_all.py --engines        the first tier, then the second
@@ -192,6 +210,45 @@ built that way.
 
 ### Things learned that the code does not say on its own
 
+- **A name made safe is a name made ambiguous.** Stripping punctuation from a
+  body's name to build a block's name turned `Body-A` and `Body_A` into one
+  name, and wherever the code reused a block because its name already existed,
+  one body silently got the other's number - a stage 4 reduction, and a stated
+  constant from long before it. A readable name is a label; what decides two
+  things are one has to be their identity as written (stage 4 review, F1).
+- **A solver's mesh has a time too.** OpenFOAM writes a moved mesh's points,
+  and a changed topology's faces, into time directories, and a field belongs to
+  the mesh of its own time. Reading `constant/polyMesh` beside a final-time
+  field put it where the mesh had been (stage 4 review, F2).
+- **A solver's nodal field is not what it computed.** CalculiX computes
+  stresses at integration points and writes them to the `.dat` exact to seven
+  figures; the nodal stresses in its `.frd` are extrapolated and averaged, have
+  six figures, read a uniform stress 4e-5 low on a linear brick, and on the
+  pressurised tube read the bore 4.7 % low - every tetrahedron around a bore
+  node lies further out, where the stress is lower. The largest node still came
+  out 1.7 % high. Know which field a number was taken from.
+- **Summing Monte Carlo bins in quadrature was neither the answer nor a
+  bound.** One history scores in several bins, and a statepoint keeps no
+  covariance between them. On the axial pin the quadrature sum said 0.0783 W
+  where the tally over the whole pin said 0.0722 W. Only a tally over the whole
+  is exact; the bins' deviations summed are a bound.
+- **A point on a boundary is in no cell.** OpenMC's half-space test puts a
+  point exactly on a surface outside the cell it bounds, and a quarter of a
+  meshed pin's nodes sit on its surface. Place a mesh cell by its centre.
+- **A block that remembers its last answer holds history, even when the answer
+  is a pure function of what came in.** The first `Reduction` block kept its
+  last number on itself to spare a recomputation, and the source audit in
+  `test_review_stage5` - every private attribute written during a run - found
+  it before anything else did. The cache moved to `g4reduce`, keyed on the
+  field's digest, and the block carries nothing.
+- **A zeroGradient patch writes no value.** OpenFOAM writes `value` for a
+  calculated or fixed patch and nothing for zeroGradient, whose faces hold their
+  cells' values by definition. A cyclic patch writes one in a flux field and
+  not in a cell field.
+- **A loop that converges on Monte Carlo noise does not converge.** A study
+  looping OpenMC at cut-down settings with meshfem moved its heat profile 6 %
+  per sweep on noise alone against a 2 % tolerance - invariant 29, met again
+  while writing a check.
 - **An identity that leaves something out is a cache of the wrong answer.** A
   mesh's fingerprint without its stated measures, and a mapping cache keyed on
   an object with a public list inside it, both passed every test written with
@@ -1025,24 +1082,79 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    its closed residual (stage 3 review, F2). `tests/test_mesh_fields.py`,
    section 5.
 
+58. **A bridge hands back the field; the study names the number.** A field
+   holds more than one answer to "the stress in this part" - the largest, the
+   mean over a face, the value at the bolt hole - and a bridge that picks one on
+   the way out makes a choice nobody can see. So bridges return what the solver
+   computed, at every place it computed it, and the number beside a field is the
+   one it stands behind whatever the mesh - an amount's sum, a value's mean by
+   measure - made by the app, not the bridge. Any other number is an operator a
+   study names in `g4reduce`'s grammar: on a goal (`Goal.reduce`, compiled into a
+   `g4blocks.Reduction` after the field, whose signal alone answers the goal) or
+   on a wire (`Connection.reduce`). A goal on a value an engine answers on a
+   mesh that names no number is refused; an amount has one number, its sum, and
+   is not asked. The operators are held to the field's kind: the largest, a
+   mean or a value at a place of amounts per location depends on how finely the
+   body was cut. A tensor has no one number and no profile, so it gets a mesh
+   port and nothing else (`Quantity.components`). A connection that still names
+   a reduction is refused and told where the choice went. A number is asked
+   for at every evaluation of the graph, so `g4reduce` remembers it against
+   the field's digest and the rule; the `Reduction` block itself carries
+   nothing between calls, and `test_review_stage5`'s audit of run-time
+   attributes holds it to that. A block's name carries a digest of the
+   quantity, the body and the rule as written (`g4reduce.identity`), and a block
+   is shared between goals only when it is that same number: bodies whose names
+   differ only in punctuation once shared one (stage 4 review, F1). A field an
+   OpenFOAM case wrote at its final time is placed on the mesh of that time, each
+   polyMesh file read from the latest time directory that wrote it (F2). `tests/test_reductions.py`;
+   `tests/check_calculix_field.py`.
+
+59. **A value at a place is preCICE's to interpolate.** `probe(x, y, z)` is a
+   consistent carry onto a mesh of one point through `g4mapping`, by
+   `linear-cell-interpolation` unless the probe names another method. Point
+   location and a linear element's shape functions are what writing it here
+   would take, and the roadmap's tripwire names those. A place further from
+   every point of the mesh than its largest cell is across is refused as outside
+   the body; a place within one cell of a surface is answered from the nearest
+   cell, which is said rather than prevented.
+
+60. **An uncertainty carries its covariance or says it is a bound.** A sum of
+   Monte Carlo bins is not as uncertain as its bins' variances summed, because
+   one history scores in several bins and a statepoint keeps no covariance
+   between them. The deviation of a tally over the whole body carries it in its
+   own batches, so a profile's number takes that deviation where the connection
+   names such a tally; where it does not, the bins' deviations summed are an
+   upper bound whatever the correlation, and the log says it is one.
+
+61. **A reader that holds cells takes a field where it arrives.** OpenMC holds
+   transport cells, not a mesh of a body, so a temperature on another solver's
+   mesh is not carried onto a mesh for it: `Adapter.mesh_as_given` says so, the
+   field arrives as it is, and the worker averages it by volume onto each named
+   cell, with OpenMC's own geometry deciding which cell each mesh cell's centre
+   is in. A wire into such a reader that names a map is refused - the map would
+   have nowhere to carry the values - and a named cell that holds no part of the
+   mesh is refused rather than left at a temperature nothing computed.
+   `tests/check_openmc_fields.py`.
+
 ---
 
 ## Where it stands
 
 ```
-catalog        50 capabilities, 82 methods, 130 quantities, 7 engines,
+catalog        50 capabilities, 82 methods, 132 quantities, 7 engines,
                9 external loads, 16 criteria         <- frozen until stage 8
 native bridges 6: Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad, and meshfem,
                which meshes the app's own geometry; Geant4 runs through g4field
 buildable      72 of 82 methods                      <- the honest number
 study types    15 of 15 execute
 domains        66 registered
-ports          scalar and profile ranks              <- mesh fields are stage 3
+ports          scalar, profile and mesh_field ranks; a goal or a wire names
+               the number it wants of a field
 core           NumPy and SciPy; structured sparse Jacobian; LAPACK to 64
                states, SuperLU above; a 10,000-cell plate in 14.9 s
 conservation   3 declared residuals: interface, energy, element
 materials      68 molecules, 44 ready-made materials, isotope-aware
-tests          46 regression groups; 20 solver and slow checks with a runner
+tests          48 regression groups; 23 solver and slow checks with a runner
                of their own; 22 scenarios with 153 checks
 real solvers   every check passes on this machine - the six bridges and
                Geant4 11.4 - plus a manufactured-solution benchmark
@@ -1052,7 +1164,7 @@ studies        27 files, each carrying its own model: 4 to 41 states, median 8;
                resolved for a shortened run, reproducible, and with stated
                assumptions - 26 of them resolved in time alone
 settings       367 method parameters, all reachable from the interview
-roadmap        ROADMAP.md: stages 0-2 done, stage 3 next
+roadmap        ROADMAP.md: stages 0-4 done, stage 5 next
 ```
 
 Buildable means a domain or a stated source exists. The fourteen that are not
@@ -1070,21 +1182,23 @@ through to what it does to something alive had no vocabulary at all.
 
 ## What is not done
 
-The largest gaps are the roadmap - stage 3 onward exists because of them - so
+The largest gaps are the roadmap - stage 5 onward exists because of them - so
 they come first, and nothing further down this list should be mistaken for the
 main problem.
 
-1. **Fields have no geometry.** A profile is one line through one body, in
-   cells. Conjugate heat transfer between two meshes, a stress field driven by a
-   temperature field, a flux shape mapped onto a differently meshed depletion
-   zone: all of them need mesh-to-mesh transfer, which does not exist. Stage 3.
-2. **The bridges reduce.** CalculiX hands back a maximum von Mises stress,
-   OpenFOAM selected columns, OpenMC tallies without their filter geometry, and
-   OpenMC's uncertainty sums bin variances without their covariance. Stage 4.
-   The side channel - `field_out`, `field_in`, a shape found behind a number -
-   is still the fallback for hand-built systems and for shapes that reach the
-   model through a surrogate, and it goes once the bridges return fields on
-   ports of their own.
+1. **Fields cross between solvers, and not yet through the model.** Stage 3
+   carries values between two meshes of one body and stage 4 has the bridges
+   hand back whole fields, but only between engines: the internal domains
+   still see a profile at most, and a stress field driven by a temperature
+   field inside the model needs the finite-element backend. Stage 5.
+2. **The side channel is still there.** `field_out`, `field_in`, and the
+   provider lookup that finds the shape behind a surrogate's number still carry
+   a profile into the coupled model, and remain the fallback for hand-built
+   systems. Stage 4 left them, because replacing them means wiring profile
+   ports into the model and that changes how an engine-model loop is found;
+   they go when stage 5 makes the profile domains one backend. Also left by
+   stage 4: OpenFOAM's cell fields (patches only), OpenMC's per-bin
+   uncertainty on a mesh field, and quadratic CalculiX elements.
 3. **Almost everything is lumped.** Mechanics, corrosion, ablation and
    combustion exist, and every one of them has one value per body; 26 of the 27
    shipped studies divide no body into cells at all. A stress field, a char

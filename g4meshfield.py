@@ -33,6 +33,9 @@ it at one instant. A mesh says:
                because a hexahedron's volume is not something to approximate
                behind the caller's back
     faces      named sets of points on the boundary, with their areas
+    face_cells where given, the triangles that cover each named face - which
+               is what says how much of the face's area each of its points
+               stands for, and so what a mean over a face is weighted by
 
 A `vertex` mesh is a cloud: each cell is one point with a stated measure. It is
 the honest description of a Monte Carlo mesh tally's bins - where each one is
@@ -177,12 +180,12 @@ class Mesh:
     """One discretisation of one piece of geometry. A value: it does not change."""
 
     __slots__ = ("geometry", "frame", "support", "cell_type", "points", "cells",
-                 "faces", "face_areas", "name",
+                 "faces", "face_areas", "face_cells", "name",
                  "_stated", "_measures", "_problems", "_fingerprint")
 
     def __init__(self, geometry, frame, points, cell_type="tetra", cells=None,
                  measures=None, support="body", faces=None, face_areas=None,
-                 name=None):
+                 name=None, face_cells=None):
         points = tuple(tuple(float(c) for c in p) for p in points)
         if cells is None and cell_type == "vertex":
             cells = [[i] for i in range(len(points))]
@@ -194,6 +197,9 @@ class Mesh:
                                        for k, v in (faces or {}).items()}),
             "face_areas": MappingProxyType({str(k): float(v)
                                             for k, v in (face_areas or {}).items()}),
+            "face_cells": MappingProxyType({
+                str(k): tuple(tuple(int(i) for i in facet) for facet in v)
+                for k, v in (face_cells or {}).items()}),
             "name": name,
             "_stated": None if measures is None else tuple(float(m) for m in measures),
             "_measures": None, "_problems": None, "_fingerprint": None,
@@ -271,6 +277,22 @@ class Mesh:
         for face, ids in self.faces.items():
             if any(i < 0 or i >= count for i in ids):
                 return [f"face {face!r} names a point that is not in the mesh"]
+        for face, facets in self.face_cells.items():
+            if face not in self.faces:
+                return [f"triangles are given for face {face!r}, which the mesh "
+                        f"does not name"]
+            members = set(self.faces[face])
+            for facet in facets:
+                if len(facet) != 3:
+                    return [f"a facet of face {face!r} has {len(facet)} points; "
+                            f"a face is covered in triangles"]
+                if any(i not in members for i in facet):
+                    return [f"a facet of face {face!r} uses a point that is not "
+                            f"on that face"]
+                if _triangle_area(*(self.points[i] for i in facet)) <= 0:
+                    return [f"a facet of face {face!r} is flat - its corners "
+                            f"coincide or are in a line - so it has no area to "
+                            f"share"]
         self._remember("_measures", tuple(measures))
         return []
 
@@ -313,6 +335,28 @@ class Mesh:
     def total_measure(self):
         return math.fsum(self.measures)
 
+    def facet_weights(self, face):
+        """
+        How much of a named face's area each of its points stands for.
+
+        A third of each triangle touching the point - the same lumping
+        `point_measures` states for a volume, on the surface - so the shares
+        sum to the area of the triangles. That is the faceted area, which on a
+        curved face is a little less than the geometry's. None where the mesh
+        names no triangles for the face: the area around a point is then not
+        something to guess.
+        """
+        facets = self.face_cells.get(face)
+        if not facets:
+            return None
+        self.usable()
+        shares = {}
+        for facet in facets:
+            part = _triangle_area(*(self.points[i] for i in facet)) / 3.0
+            for i in facet:
+                shares[i] = shares.get(i, 0.0) + part
+        return shares
+
     def fingerprint(self):
         """
         Identity of this discretisation: everything a value on it depends on.
@@ -345,6 +389,12 @@ class Mesh:
             for face in sorted(self.face_areas):
                 digest.update(f"|area {face}|".encode())
                 digest.update(array("d", [self.face_areas[face]]).tobytes())
+            # The triangles of a face, as a set of sets: what weighs a mean
+            # over it, and so part of what a value on the mesh depends on.
+            for face in sorted(self.face_cells):
+                facets = sorted(tuple(sorted(f)) for f in self.face_cells[face])
+                digest.update(f"|facets {face} {len(facets)}|".encode())
+                digest.update(array("q", chain.from_iterable(facets)).tobytes())
             self._remember("_fingerprint", digest.hexdigest()[:24])
         return self._fingerprint
 
@@ -369,19 +419,25 @@ class Mesh:
             out["faces"] = {k: list(v) for k, v in self.faces.items()}
         if self.face_areas:
             out["face_areas"] = dict(self.face_areas)
+        if self.face_cells:
+            out["face_cells"] = {k: [list(f) for f in v]
+                                 for k, v in self.face_cells.items()}
         if self.name is not None:
             out["name"] = self.name
         return out
 
     @classmethod
     def from_dict(cls, data):
+        if isinstance(data, Mesh):
+            return data
         if not isinstance(data, dict):
             raise MeshFieldError("a mesh must be a JSON object")
         return cls(data.get("geometry"), data.get("frame"),
                    data.get("points") or [], data.get("cell_type", "tetra"),
                    data.get("cells"), data.get("measures"),
                    data.get("support", "body"), data.get("faces"),
-                   data.get("face_areas"), data.get("name"))
+                   data.get("face_areas"), data.get("name"),
+                   data.get("face_cells"))
 
     # A value copies as itself, and pickles as what it is.
     def __copy__(self):

@@ -12,29 +12,37 @@ one-dimensional - has the exact steady profile
 
     u(y) = U * y / h
 
-and the volume average of a linear profile is its midpoint value. So the mean
-velocity is **U/2 exactly**, independent of the mesh, and it stays exact when
-the lid speed changes because the convective term vanishes identically for a
-profile with no variation along the flow.
+so the flow through any cross-section is U h / 2 per unit depth, exactly,
+independent of the mesh, and it stays exact when the lid speed changes because
+the convective term vanishes identically for a profile with no variation along
+the flow.
 
-Four checks:
+Since roadmap stage 4 the bridge reads that flow off the outlet itself: the
+volume flux through each of the outlet patch's faces, as icoFoam wrote it, with
+each face's centre and area - a field on the patch, whose sum is the flow. Five
+checks:
 
-  1. The mean velocity is U/2, to a tolerance the discretisation has to meet.
-  2. It is exactly linear in the lid speed.
-  3. The value the bridge reports is the last row of the function object's own
-     file, times the stated scale - recomputed here from the retained
-     artifacts, so a units or column error cannot hide.
-  4. A case asked to reach a time it does not reach is refused, rather than
+  1. The flow is rho U h d / 2, to a tolerance the discretisation has to meet.
+  2. The flux at each face is the linear profile at that face's height, so the
+     field has its shape where it says it is, not only the right total.
+  3. It is exactly linear in the lid speed.
+  4. The number the bridge reports is the sum of the outlet's fluxes in the
+     phi file the run kept, times the stated density - recomputed here from the
+     retained artifacts with a parse of its own, so a units, patch or face
+     error cannot hide.
+  5. A case asked to reach a time it does not reach is refused, rather than
      reported from whatever partial result exists.
 
 What this establishes is that the bridge renders the case, runs the solver,
-reads the right column of the right file and applies the stated unit
-conversion. It is one laminar one-dimensional flow: not a turbulence model, not
-a mesh convergence study, and not evidence for any case but this one.
+reads the case's own mesh and the right patch of the right field, and applies
+the stated unit conversion. It is one laminar one-dimensional flow: not a
+turbulence model, not a mesh convergence study, and not evidence for any case
+but this one.
 """
 import json
 import math
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -71,7 +79,19 @@ def run(adapter, lid_speed):
     answer = adapter.evaluate(request)
     assert not answer.errors, answer.errors
     folder = Path(answer.log[-1].split("artifacts:")[1].strip())
-    return answer.values[("mass_flow", "Body")], folder
+    return (answer.values[("mass_flow", "Body")],
+            answer.mesh_fields[("mass_flow", "Body")], folder)
+
+
+def outlet_fluxes(phi_file):
+    """The outlet's face fluxes, read out of a phi file without the bridge."""
+    text = phi_file.read_text(encoding="utf-8")
+    block = text[text.index("boundaryField"):]
+    block = block[re.search(r"\n\s*outlet\s*\{", block).end():]
+    listed = re.search(r"nonuniform\s+List<scalar>\s*(\d+)\s*\(([^)]*)\)", block)
+    values = [float(v) for v in listed.group(2).split()]
+    assert len(values) == int(listed.group(1)), (len(values), listed.group(1))
+    return values
 
 
 def main():
@@ -82,37 +102,46 @@ def main():
     scale = float(entry["scale"])
 
     # -- 1: the exact solution ------------------------------------------------
-    reported, folder = run(bridge(), LID_SPEED)
-    mean_velocity = reported / scale
-    exact = LID_SPEED / 2.0
-    error = abs(mean_velocity / exact - 1)
-    assert error < 1e-4, (mean_velocity, exact)
-    print(f"PASS: mean velocity {mean_velocity:.9f} m/s against the exact U/2 = "
-          f"{exact:.9f}; relative error {error:.3g}")
-    print(f"      reported as {reported:.9g} kg/s, at the stated "
-          f"{DENSITY:g} kg/m3")
+    reported, field, folder = run(bridge(), LID_SPEED)
+    exact = DENSITY * LID_SPEED * GAP * DEPTH / 2.0
+    error = abs(reported / exact - 1)
+    assert error < 1e-4, (reported, exact)
+    print(f"PASS: {reported:.9g} kg/s through the outlet against the exact "
+          f"rho U h d / 2 = {exact:.9g}; relative error {error:.3g}")
 
-    # -- 2: exactly linear in the lid speed -----------------------------------
-    doubled, _ = run(bridge(), 2 * LID_SPEED)
+    # -- 2: the shape, face by face -------------------------------------------
+    mesh = field.mesh
+    assert (mesh.support, field.kind, len(field.values)) == ("face", "total", 40), field
+    assert abs(math.fsum(mesh.measures) / (GAP * DEPTH) - 1) < 1e-12, mesh.measures
+    worst = 0.0
+    for (x, y, _z), flow, area in zip(mesh.points, field.values, mesh.measures):
+        assert abs(x - 0.001) < 1e-12, x          # the outlet, in the body's frame
+        velocity = flow / (DENSITY * area)
+        expected = LID_SPEED * (y + GAP / 2) / GAP
+        worst = max(worst, abs(velocity - expected) / LID_SPEED)
+    assert worst < 1e-4, worst
+    print(f"PASS: 40 faces of the outlet, {math.fsum(mesh.measures):.6g} m2 "
+          f"between them; the velocity through each is U y / h at its own "
+          f"height to {worst:.2g} of U")
+
+    # -- 3: exactly linear in the lid speed -----------------------------------
+    doubled, _field, _ = run(bridge(), 2 * LID_SPEED)
     ratio = doubled / reported
     assert abs(ratio - 2) < 1e-6, ratio
     print(f"PASS: twice the lid speed is twice the flow ({ratio:.9f}), which "
           f"is Couette flow having no convective term to be nonlinear about")
 
-    # -- 3: recomputed from the artifacts the run kept ------------------------
-    sampled = folder / entry["file"]
-    assert sampled.is_file(), f"no function-object output at {sampled}"
-    rows = [line for line in sampled.read_text(encoding="utf-8").splitlines()
-            if line.strip() and not line.lstrip().startswith("#")]
-    last = rows[-1].replace("(", " ").replace(")", " ").split()
-    recomputed = float(last[int(entry["column"])]) * scale
-    assert abs(recomputed - reported) < 1e-12, (recomputed, reported)
-    assert abs(float(last[0]) - float(connection["end_time"])) < 1e-9, last[0]
-    print(f"PASS: the reported value is the last row of "
-          f"{Path(entry['file']).name} times {scale:g}, recomputed here to "
-          f"{recomputed:.9g}; that row is at t = {float(last[0]):g} s")
+    # -- 4: recomputed from the artifacts the run kept ------------------------
+    final = folder / "1"
+    fluxes = outlet_fluxes(final / "phi")
+    recomputed = math.fsum(fluxes) * scale
+    assert abs(recomputed - reported) <= 1e-12 * abs(reported), (recomputed, reported)
+    assert [v * scale for v in fluxes] == list(field.values)
+    print(f"PASS: the reported flow is the sum of the {len(fluxes)} outlet fluxes "
+          f"in {final.name}/phi times {scale:g}, recomputed here to "
+          f"{recomputed:.9g}, and the field is those fluxes face by face")
 
-    # -- 4: a run that stops early is refused ---------------------------------
+    # -- 5: a run that stops early is refused ---------------------------------
     with tempfile.TemporaryDirectory() as scratch:
         case = Path(scratch, "couette")
         shutil.copytree(ROOT / "examples/engines/couette", case)

@@ -21,17 +21,39 @@ def request(wants=(("stress_vm", "Body"),)):
                      geometry={"volumes": [{"name": "Body"}]}).to_dict()
 
 
-CCX = '''
- stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set BODY and time 1.000000E+00
+def frd_block(name, rows):
+    """A nodal result block as CalculiX writes it: fixed width, long format."""
+    lines = ["  100CL  101 1.000000000           4                     0    1           1",
+             f" -4  {name:<8}{len(next(iter(rows.values()))):>4}    1"]
+    lines += [" -1" + f"{node:10d}" + "".join(f"{v:12.5E}" for v in values)
+              for node, values in rows.items()]
+    return "\n".join(lines + [" -3"])
 
- 1 1 100 0 0 0 0 0
- 1 2 0 0 0 10 0 0
 
- displacements (vx,vy,vz) for set ALL and time 1.000000E+00
+# Fake solver output, labelled as such: one tetrahedron, its stresses written
+# twice, and only the second is the state the solve ended in.
+FRD = "\n".join([
+    "    1C", "    2C                             4                                     1",
+    " -1         1 0.00000E+00 0.00000E+00 0.00000E+00", " -3",
+    frd_block("STRESS", {n: [1.0, 0, 0, 0, 0, 0] for n in (1, 2, 3, 4)}),
+    frd_block("STRESS", {1: [100.0, 0, 0, 0, 0, 0], 2: [0, 0, 0, 10.0, 0, 0],
+                         3: [-100.0, -100.0, -100.0, 0, 0, 0], 4: [0, 0, 0, 0, 0, 0]}),
+    frd_block("DISP", {1: [0, 0, 0], 2: [3e-3, 4e-3, 0], 3: [0, 0, 0], 4: [0, 0, 0]}),
+    " 9999"])
 
- 1 0 0 0
- 2 3D-3 4D-3 0
-'''
+DECK = """*NODE, NSET=NALL
+1, 0, 0, 0
+2, 1, 0, 0
+3, 0, 1, 0
+4, 0, 0, 1
+*ELEMENT, TYPE=C3D4, ELSET=BODY
+1, 1, 2, 3, 4
+*STEP
+*STATIC
+*TEMPERATURE
+NALL, {{temperature:Body}}
+*END STEP
+"""
 
 
 class NativeContracts(unittest.TestCase):
@@ -173,30 +195,41 @@ class NativeContracts(unittest.TestCase):
                 n.inside(d, "../outside")
 
     def test_ccx_tensor_conversion_and_latest_step(self):
-        blocks = n.parse_ccx(CCX)
-        self.assertAlmostEqual(n.von_mises(blocks[("stresses", "BODY")][0][2:]), 100)
-        self.assertAlmostEqual(n.von_mises(blocks[("stresses", "BODY")][1][2:]), 10*3**.5)
+        blocks = n.read_frd(FRD)
+        stress = blocks["STRESS"]
+        self.assertAlmostEqual(n.von_mises(stress[1]), 100)
+        self.assertAlmostEqual(n.von_mises(stress[2]), 10*3**.5)
+        self.assertAlmostEqual(n.von_mises(stress[3]), 0)      # hydrostatic, and negative
         self.assertAlmostEqual(n.equivalent_strain([.001, -.0005, -.0005, 0, 0, 0]), .001)
-        newer = CCX + '\n stresses (s) for set BODY and time 2.0\n 1 1 200 0 0 0 0 0\n'
-        self.assertEqual(len(n.parse_ccx(newer)[("stresses", "BODY")]), 1)
+        self.assertEqual(stress[4], [0.0] * 6, "an older block of the same name was kept")
 
     def test_ccx_native_deck_and_output_contract(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
             deck = folder / "source.inp"
-            deck.write_text("T={{temperature:Body}}")
-            options = {"case": str(deck), "outputs": {
+            deck.write_text(DECK)
+            options = {"case": str(deck), "origin": {"Body": [0, 0, 0]}, "outputs": {
                 "stress_vm": {"Body": {"set": "BODY", "scale": 1e6}},
-                "displacement": {"Body": {"set": "ALL", "scale": 1}}}}
+                "displacement": {"Body": {"set": "BODY", "scale": 1}}}}
             def fake(argv, cwd, timeout):
                 self.assertEqual(argv, ["ccx", "-i", "job"])
-                (cwd / "job.dat").write_text(CCX)
+                (cwd / "job.frd").write_text(FRD)
                 return "Job finished"
             with patch.object(n, "run_command", fake):
                 out = n.solve_calculix(request((("stress_vm", "Body"), ("displacement", "Body"))), options, folder)
-            self.assertEqual((folder / "job.inp").read_text(), "T=300")
-            self.assertEqual(out["values"]["stress_vm"]["Body"], 1e8)
-            self.assertAlmostEqual(out["values"]["displacement"]["Body"], .005)
+            ran = (folder / "job.inp").read_text()
+            self.assertIn("NALL, 300", ran)
+            self.assertLess(ran.index("*NODE FILE\nU"), ran.index("*END STEP"))
+            self.assertLess(ran.index("*EL FILE\nS"), ran.index("*END STEP"))
+            self.assertEqual(out["values"], {}, "a bridge that reduces is what stage 4 removed")
+            stress = out["mesh_fields"]["stress_vm"]["Body"]["values"]
+            self.assertEqual(stress[0], 1e8)
+            self.assertAlmostEqual(max(out["mesh_fields"]["displacement"]["Body"]["values"]), .005)
+            answer = e.Response.from_dict(dict(out, protocol="g4exchange/1"))
+            self.assertFalse(answer.errors, answer.errors)
+            # The number beside the field is the field's mean, made on arrival.
+            self.assertAlmostEqual(answer.values[("stress_vm", "Body")],
+                                   sum(stress) / 4)
 
     def test_openfoam_final_sample_units_and_no_stale_output(self):
         with tempfile.TemporaryDirectory() as d:

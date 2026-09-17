@@ -14,7 +14,8 @@
       "quantity": "stress_vm",
       "where": [
         "Body"
-      ]
+      ],
+      "reduce": "max"
     }
   ],
   "have": [],

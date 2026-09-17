@@ -64,19 +64,30 @@ class Goal:
     """One thing the user wants to know."""
 
     def __init__(self, ask="", quantity="", where=None, at=None, against="",
-                 id=None):
+                 id=None, reduce=""):
         self.id = id or ""
         self.ask = ask                      # in the user's own words
         self.quantity = quantity
         self.where = list(where or [])      # region names; empty means anywhere
         self.at = at                        # seconds, or None for "throughout"
         self.against = against              # criterion id, making it pass/fail
+        # Which number of a field the goal is: "max", "volume_mean",
+        # "probe(x, y, z)" - see g4reduce. Empty is the one number the field
+        # stands behind. Stated here because a solver's field holds more than
+        # one number, and which one answers the question is the study's to say.
+        self.reduce = str(reduce or "")
 
     def describe(self):
         spec = g4catalog.quantity(self.quantity)
         unit = f" [{spec.unit}]" if spec and spec.unit else ""
         where = ", ".join(self.where) if self.where else "anywhere"
         text = f"{self.quantity}{unit} in {where}"
+        if self.reduce:
+            import g4reduce
+            try:
+                text += f", {g4reduce.parse(self.reduce).describe()}"
+            except g4reduce.ReductionError:
+                text += f", reduced by {self.reduce!r}"
         if self.against:
             crit = g4catalog.criterion(self.against)
             if crit:
@@ -90,13 +101,16 @@ class Goal:
             out["at"] = self.at
         if self.against:
             out["against"] = self.against
+        if self.reduce:
+            out["reduce"] = self.reduce
         return out
 
     @classmethod
     def from_dict(cls, data):
         return cls(ask=data.get("ask", ""), quantity=data.get("quantity", ""),
                    where=data.get("where", []), at=data.get("at"),
-                   against=data.get("against", ""), id=data.get("id", ""))
+                   against=data.get("against", ""), id=data.get("id", ""),
+                   reduce=data.get("reduce", ""))
 
 
 class Have:

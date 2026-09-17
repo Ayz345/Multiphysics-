@@ -361,7 +361,10 @@ def meshed_pellet():
     spec = spec_for("Fuel", "tube", {"rmax": 0.41, "half_z": 0.63},
                     uranium_dioxide(), 900.0)
     study = g4study.Study("A pellet meshed in 3D and solved by CalculiX")
-    study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+    # The answer is a temperature at every node; the goal says it is about
+    # their mean by volume, the number pellet_study.json's shells give.
+    study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"],
+                                reduce="volume_mean")]
     study.open = [g4study.Open(quantity="heat_source", where="Fuel",
                                answer=250.0)]
     study.engine_uses = [g4study.EngineUse(

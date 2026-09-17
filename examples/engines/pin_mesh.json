@@ -26,6 +26,22 @@
             0.0,
             0.0
           ]
+        },
+        "power_density": {
+          "tally": 3,
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "neutron_flux": {
+          "tally": 4,
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ]
         }
       }
     }

@@ -641,9 +641,13 @@ def _reduced(value, connection):
     if trouble:
         raise SystemError("; ".join(trouble) + f", so {connection} will not "
                           f"reduce it by {connection.reduce!r}")
+    import g4reduce
     try:
-        return value.reduced(connection.reduce)
-    except ValueError as error:      # a mesh field says why in its own words
+        return g4reduce.reduce(value, connection.reduce,
+                               label=f"{connection.src}.{connection.src_port}")
+    except ValueError as error:      # a field or a reduction says why itself
+        if type(error).__name__ == "MappingUnavailable":
+            raise Unavailable(str(error)) from None
         raise SystemError(f"{connection}: {error}") from None
 
 
@@ -1080,13 +1084,16 @@ class Connection:
     the same signal whether the wall wants kg/m3 or not.
     """
 
-    # The one other thing a wire may do, and only from a profile to a number:
+    # The one other thing a wire may do, and only from a field to a number:
     # name the rule that makes one number of a distribution. `sum` for an
-    # amount; `mean`, `max` or `min` for a value at a place. Applied first, and
-    # the scale and offset after, to the number it made. Stated rather than
-    # chosen, because a pellet's average temperature and its peak are answers
-    # to different questions.
-    REDUCTIONS = ("sum", "mean", "max", "min")
+    # amount; `mean`, `max` or `min` for a value at a place; and for a field
+    # that has places, `volume_mean`, `surface_mean(face)` and `probe(x, y, z)`
+    # - the grammar is `g4reduce`'s, shared with a goal's `reduce`. Applied
+    # first, and the scale and offset after, to the number it made. Stated
+    # rather than chosen, because a pellet's average temperature and its peak
+    # are answers to different questions.
+    REDUCTIONS = ("sum", "mean", "max", "min", "volume_mean", "surface_mean",
+                  "probe")
 
     # And one thing only a wire between two mesh fields may do: carry values
     # from the producer's mesh onto the reader's, where the two are different
@@ -1100,10 +1107,12 @@ class Connection:
 
     def __init__(self, src, src_port, dst, dst_port, scale=1.0, offset=0.0,
                  reduce=None, map=None):
-        if reduce is not None and reduce not in self.REDUCTIONS:
-            raise SystemError(
-                f"a wire reduces a profile by one of "
-                f"{', '.join(self.REDUCTIONS)}, not {reduce!r}")
+        if reduce is not None:
+            from g4reduce import ReductionError, parse as parse_reduction
+            try:
+                parse_reduction(reduce)
+            except ReductionError as error:
+                raise SystemError(f"a wire's reduce: {error}") from None
         if map is not None:
             from g4meshfield import MeshFieldError, parse_map
             try:

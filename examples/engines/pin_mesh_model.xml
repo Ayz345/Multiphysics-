@@ -61,5 +61,9 @@
       <filters>3</filters>
       <scores>heating-local</scores>
     </tally>
+    <tally id="4">
+      <filters>3</filters>
+      <scores>flux</scores>
+    </tally>
   </tallies>
 </model>
