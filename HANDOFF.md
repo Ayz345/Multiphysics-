@@ -20,11 +20,11 @@ finished stages are in `problems.md` (stage 2), `problems_stage3.md` and
 rank a run records and writes it out - see "Visual output" below and
 [`VISUALS.md`](VISUALS.md).*
 
-*As of 17 September 2026: stages 0 to 5 of `ROADMAP.md` are done and
-every review of them - stage 2 (`problems.md`), stage 3 (`problems_stage3.md`),
-stage 4 (`problems_stage4.md`) and stage 5 (`problems_stage5.md`) - is
-resolved. Stage 5b, retiring the side channel, is named and not started; stage
-6 waits behind it. Every suite passes.*
+*As of 18 September 2026: stages 0 to 5 of `ROADMAP.md` and stage 5b, which
+retired the side channel, are done, and every review of them - stage 2
+(`problems.md`), stage 3 (`problems_stage3.md`), stage 4 (`problems_stage4.md`)
+and stage 5 (`problems_stage5.md`) - is resolved. Stage 6 is next. Every suite
+passes.*
 
 ### Where this is going
 
@@ -55,6 +55,7 @@ were deleted on purpose; do not revive one from git history.
 | **3 - Fields with a geometry** | A third rank, `mesh_field`: values at places on one mesh of a body, carried with the mesh. A wire between two meshes of one body carries values only by the mapping it names - `conservative`, `consistent` or `scaled-consistent`, held to what the values are - and preCICE, in WSL, does the interpolation after being measured against writing a mapper. OpenMC's heating on a 1,280-bin cylindrical mesh reaches CalculiX's 7,975 nodes of the same pin, and the ledger closes: rounding on the carry (0 to 1.2e-16 across runs), 1.35e-9 in CalculiX's own balance. A review then found three contracts the demonstration never exercised - a mesh's identity without its measures, a mapping cache keyed on an object, and a scaled carry with no integral to scale by - and all three are closed | `test_mesh_fields.py`, whose section 5 is the review's findings; `check_mesh_exchange.py`, with the real solvers |
 | **4 - Stop reducing in the bridges** | A bridge hands back the field it computed, and a study names which number of it a question wants. CalculiX returns the stress tensor, von Mises stress, strain, displacement and temperature at every node of the deck's own mesh; OpenFOAM a field at every face of a patch; OpenMC a flux and a power density on their mesh bins, a profile's uncertainty from the tally over the whole body or a stated bound, and a temperature on someone else's mesh onto its transport cells. A goal's `reduce` - `max`, `volume_mean`, `surface_mean(face)`, `probe(x, y, z)` - becomes a block after the field; a probe is a one-point carry through preCICE. On a pressurised tube a probe mid-wall is Lamé's stress to 0.51 % and `"reduce": "max"` sits in the study file | `test_reductions.py`; `check_calculix_field.py`, `check_openmc_fields.py` and `check_openfoam_couette.py`, with the real solvers |
 | **5 - One finite-element backend** | scikit-fem, adopted as `g4fem`, is the one copy of the operator that heat, matter and a current share. The conduction bar, species transport and a current through a body were three hand-written discretisations; they are one `Operator` on the stack the temperature is solved on, with the same numbers to rounding in every case their tests build (1.3e-13 in any heat case, the step counts held) except two that were wrong - a tube's radial resistance 28 % low, and matter crossing a curved body on an approximation the heat never used. The same operator runs on tetrahedra: exact on a linear field, second order on a tube, on the app's own integrator, and CalculiX's answer on the same mesh to the seven figures it prints. A review then found two defects in a solid's boundary - a face that reported only what crossed it on the way to a free state, and two faces holding one node at whichever value was named last - and both are closed; a saved study now reaches the backend in three dimensions through `meshfem`'s `backend` option | `test_fem_backend.py`, whose section 5 is the review's findings; `domain_snapshot.py` against the code before; `check_fem_calculix.py` and `check_fem_study.py`, with the real solver |
+| **5b - Retire the side channel** | A shape travels on a profile wire and nowhere else. The conduction bar takes its heating shape on `q_in.profile`; a system draws the shape's wire beside every number whose two ends both have one, so a hand-built or previously saved system keeps its shapes; the compiler wires an engine's shape to the model where its surrogate carries the number, from the same engine. Between calls the shape is scaled to the surrogate's number, so the two stay one answer. Doing it found the number and the shape coming from different engines when two produced one quantity in a body - 2.03 K at a hot face - which is closed | `test_explicit_shapes.py`; the review suites, moved onto the port with their assertions unchanged |
 
 Every stage ended with all 27 shipped studies giving the same numbers as the
 code before it, compared exactly rather than to a tolerance - the method is now
@@ -127,17 +128,7 @@ that runs off a figure.
 
 ### What is next
 
-**Stage 5b - retire the side channel.** `field_out`, `field_in` and the
-provider lookup behind a surrogate's number still carry a distribution into the
-coupled model beside the wire that carries its number. Stage 4 left it for
-stage 5, stage 5 measured it and left it, and the review of stage 5 said not to
-leave it unassigned - so it is a stage of its own, with its exit test in
-`ROADMAP.md`, and it comes before stage 6 so that stage 6 adds no dependency on
-it. The hard part is not the rewiring but the surrogate: an engine publishes a
-shape at macro boundaries, a surrogate interpolates a number between them, and
-what keeps those one answer has to be stated.
-
-**Then stage 6 - close the geometry-to-solver loop for real bodies.** STEP and BREP
+**Stage 6 - close the geometry-to-solver loop for real bodies.** STEP and BREP
 import through gmsh's OpenCASCADE kernel with boolean operations; named boundary
 regions a user paints onto a surface in the UI, stable across re-meshing the
 way the primitive face names already are; mesh-quality reporting, and one
@@ -166,8 +157,8 @@ assembled with.
 
 ### What the next stage has to keep true
 
-Stages 0 to 5 established these. Each is an invariant further down, 47 to 65,
-with its reasoning; this is the short form.
+Stages 0 to 5b established these. Each is an invariant further down, 47 to
+65 and 70, with its reasoning; this is the short form.
 
 - **A new kind of value is a new `Rank` class** in `g4system.py`, never a special
   case in the code that moves values. The mesh field is exactly that.
@@ -226,11 +217,16 @@ with its reasoning; this is the short form.
 - **Reassembling a discretisation is measured to rounding, and anything that
   moved more is named.** `tests/domain_snapshot.py` against the code before,
   each difference against the signal's own peak, with the step counts held.
+- **A shape travels on a wire.** Nothing finds a distribution behind a number
+  by following its wire back or by asking whoever produced it; a system draws
+  the profile wire beside a number whose ends both have one, and where a
+  surrogate carries an engine's number the shape comes from the same engine,
+  scaled to that number between calls.
 
 ### How to verify
 
 ```
-python tests/run_all.py                  49 regression groups, ~24 min
+python tests/run_all.py                  51 regression groups, ~25 min
 python scenarios/run_all.py              22 scenarios, 153 checks, ~7 min
 python tests/run_engines.py              the 25 checks that drive real solvers
                                          or are too slow for the first tier, ~40 min
@@ -315,6 +311,28 @@ built that way.
   file operation, and look at what changed in the tree before committing.
 
 ### Things learned that the code does not say on its own
+
+- **Two routes to one answer disagree where there are two producers.** The
+  coupled model took an engine's number from the first surrogate that answered
+  and its shape from a table the last engine registered overwrote. With one
+  engine per quantity, which is every test that existed, the two were the same
+  engine; with two, one engine's watts went into the other's cells, 2.03 K off
+  at a hot face. Put the number and the shape on one route, and test with two
+  producers (stage 5b).
+- **In a relaxed loop, an engine's own answer is not what the loop converged
+  on.** The side channel's relaxation overwrote an engine's stored shape with
+  the relaxed copy, so `field_for` after a run quietly reported the relaxed
+  iterate. With the copy gone it reports the engine's last raw answer, one
+  sweep's residual away - `check_coupled_transport` printed profiles 1 % apart
+  on an identical computation. What a loop converged on is the value held on
+  the port, and the record keeps it under the port's name (stage 5b).
+- **Count the routes before removing one.** Tracing which side-channel route
+  each suite actually took showed the surrogate path used by one test, the
+  lookup by three test files' hand-built systems, and nothing by any scenario
+  or shipped study - which said where a number could move and where to look
+  when one did. Two engine checks did: one only in what it printed, one by the
+  new rule between calls, and each was traced to its cause by switching that
+  one thing off (stage 5b).
 
 - **A boundary is where a finite-element backend is easiest to get wrong.**
   Two of the three defects found in `g4fem` were at one: a face that reported
@@ -1124,9 +1142,9 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    that says where its cells are and how much of the body each one holds -
    `cell_axis` and `cell_measures` - has cells, and
    `CoupledModel.bodies_in_cells()` is the one question everything asks:
-   profile ports, the side channel, recorded fields and qualification alike.
-   The first version of typed ports got this wrong, and the old side channel
-   had been getting it wrong in 9 of the 27 shipped studies.
+   profile ports, recorded fields and qualification alike. The first version
+   of typed ports got this wrong, and the old side channel, since retired, had
+   been getting it wrong in 9 of the 27 shipped studies.
 
 49. **The core imports without NumPy.** A solver worker runs under the solver
    runtime's own Python and imports `g4engine`, and through it `g4blocks` and
@@ -1352,6 +1370,23 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    table, not as a mesh: giving it a place in space would be the reduction
    stages 2 to 5 removed, done in reverse.
 
+70. **A shape travels on a wire, and the number it belongs to comes from the
+   same place.** A distribution goes from one block to another on a profile
+   port and nowhere else: no block is handed a lookup, and no model asks an
+   engine for its shape. `System._wire_shapes` draws the profile wire beside
+   every number whose two ends both have one - again at every check, marked
+   `derived`, never saved - so a hand-built system gets what a compiled one
+   gets. Where an engine's number reaches the coupled model through its
+   surrogate, which `CoupledModel.input` asks before any wire, the compiler
+   wires that engine's shape in the order the surrogates are asked, so one
+   engine answers both; the lookup this replaced took the number from the first
+   engine producing a quantity and the shape from the last. Between calls the
+   surrogate moves the number and the shape is scaled to it
+   (`CoupledModel.shape_of`), so the two reduce to the same watts at every
+   evaluation, and at a call the factor is one. What the model derives cell by
+   cell and has no port for - reaction heat, stress, the inventory - is kept in
+   `recorded_fields` for the record and read by nothing (stage 5b).
+
 ---
 
 ## Where it stands
@@ -1365,7 +1400,7 @@ buildable      72 of 82 methods                      <- the honest number
 study types    15 of 15 execute
 domains        66 registered
 ports          scalar, profile and mesh_field ranks; a goal or a wire names
-               the number it wants of a field
+               the number it wants of a field; a shape travels on a wire
 core           NumPy and SciPy; structured sparse Jacobian; LAPACK to 64
                states, SuperLU above; a 10,000-cell plate in 14.9 s
 fem backend    scikit-fem, as g4fem: one operator under heat.stack_1d,
@@ -1376,7 +1411,7 @@ conservation   3 declared residuals: interface, energy, element
 materials      68 molecules, 44 ready-made materials, isotope-aware
 visual output  every rank a run records drawn in the app and written out:
                an HTML report, VTK for ParaView, CSV; see VISUALS.md
-tests          50 regression groups; 25 solver and slow checks with a runner
+tests          51 regression groups; 25 solver and slow checks with a runner
                of their own; 22 scenarios with 153 checks
 real solvers   every check passes on this machine - the six bridges and
                Geant4 11.4 - plus a manufactured-solution benchmark
@@ -1386,8 +1421,7 @@ studies        27 files, each carrying its own model: 4 to 41 states, median 8;
                resolved for a shortened run, reproducible, and with stated
                assumptions - 26 of them resolved in time alone
 settings       367 method parameters, all reachable from the interview
-roadmap        ROADMAP.md: stages 0-5 done; stage 5b (retire the side
-               channel) next, then stage 6
+roadmap        ROADMAP.md: stages 0-5 and 5b done; stage 6 next
 ```
 
 Buildable means a domain or a stated source exists. The fourteen that are not
@@ -1418,21 +1452,16 @@ main problem.
    until stage 8), or anything but conduction. `heat.stack_1d` stays one
    direction. Linear elasticity is not in the backend at all, on purpose:
    mechanics inside the model is lumped, and CalculiX does it on a mesh.
-2. **The side channel is still there, and now has a stage.** `field_out`,
-   `field_in`, and the provider lookup that finds the shape behind a
-   surrogate's number still carry a profile into the coupled model, and remain
-   the fallback for hand-built systems. Stage 4 left them for stage 5; stage 5
-   measured the job and left them; the review of stage 5 said not to leave them
-   unassigned, so they are stage 5b, with an exit test in `ROADMAP.md`, before
-   stage 6. What makes it a stage rather than a rewiring: the conduction bar's
-   heating shape has a declared port to move to, and so do an engine's inputs,
-   but the surrogate path does not - an engine publishes a shape at macro
-   boundaries while a surrogate interpolates a number between them, and what
-   keeps those one answer has to be decided and stated. Three pinned review
-   suites (`test_review_findings`, `test_review_stage5`, `test_review_stage6`)
-   hand the bar its shape through `field_in` directly and move with it. Also
-   left by stage 4: OpenFOAM's cell fields (patches only), OpenMC's per-bin
-   uncertainty on a mesh field, and quadratic CalculiX elements.
+2. **A shape between two calls is held, not recomputed.** Since stage 5b a
+   surrogate's number and the shape behind it stay one answer: the engine's
+   last shape is scaled to the surrogate's number. That is right for a power
+   that moves and a distribution that does not; a distribution that moves
+   between calls - a flux peak following a control rod - needs the engine
+   called more often, as it always did. The conduction bar takes a profile, not
+   a mesh field: it is one line through a body, and a mesh field reaches a line
+   only by a projection nobody has stated. Also left by stage 4: OpenFOAM's
+   cell fields (patches only), OpenMC's per-bin uncertainty on a mesh field,
+   and quadratic CalculiX elements.
 3. **Almost everything is lumped.** Mechanics, corrosion, ablation and
    combustion exist, and every one of them has one value per body; 26 of the 27
    shipped studies divide no body into cells at all. A stress field, a char

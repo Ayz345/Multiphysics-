@@ -47,7 +47,8 @@ import math
 
 import g4physics
 import g4regions
-from g4system import Block, Port, SystemError, profile_port_name
+from g4system import (Block, Port, SystemError, profile_port_name,
+                      shape_port_of)
 
 _FIELD = None
 
@@ -79,7 +80,7 @@ def _profile_field(values, measures=None, body=None, axis="depth"):
     return _FIELD.uniform(values, "local", measures=measures, axis=axis,
                           body=body)
 
-MODULE_VERSION = 6
+MODULE_VERSION = 7
 
 AVOGADRO = 6.02214076e23
 EV_JOULE = 1.602176634e-19
@@ -1575,7 +1576,7 @@ class ChemistryCells(Domain):
     @staticmethod
     def _as_field(model, name, quantity, values):
         """One of these per-cell answers, on the mesh that produced it."""
-        fields = getattr(model, "field_out", None)
+        fields = getattr(model, "recorded_fields", None)
         if fields is None:
             return
         owner = model._owner.get(("temperature", name))
@@ -2302,10 +2303,6 @@ class BlockDomain(Domain):
                 raise SystemError(
                     f"{self.ID} in {region.name}: cannot configure {self.BLOCK}: {error}"
                 ) from error
-            # Done here rather than in `_make` so that no subclass has to know
-            # about it: several override `_make` with their own signature.
-            if hasattr(block, "field_in"):
-                block.field_in = self._field_reader(model, region)
             names = block.state_names()
             base = None
             if names:
@@ -2330,6 +2327,12 @@ class BlockDomain(Domain):
         for port, quantity in self.INPUTS.items():
             name = self.p("watch", quantity) if quantity == "$watch" else quantity
             values[port] = model.input(u, name, region.name)
+            # And the distribution behind that number, on the port the block
+            # declares beside it for one - the same shape the model was handed
+            # on its own profile input, and nothing found any other way.
+            shape = shape_port_of(port)
+            if shape in values:
+                values[shape] = model.shape_of(u, name, region.name)
         for port, param in self.PARAM_INPUTS.items():
             values[port] = float(self.p(param, 0.0) or 0.0)
         return values
@@ -2338,15 +2341,18 @@ class BlockDomain(Domain):
         return list(y[base:base + width]) if base is not None else []
 
     def shaped_inputs(self, model):
-        """What the wrapped block reads through `field_in`, as catalog quantities.
+        """What the wrapped block takes as a shape, as catalog quantities.
 
-        A block that has `field_in` can take the shape behind any input this
-        wrapper maps, which is the same test `claim` uses to install the reader.
+        An input the block declares a profile port beside - the conduction
+        bar's `q_in.profile` beside `q_in` - is one it can place cell by cell,
+        which is the same test `_inputs` uses to hand it one.
         """
         for block, _base, _width in self._blocks.values():
-            if block is not None and hasattr(block, "field_in"):
-                return tuple(q for q in self.INPUTS.values() if q != "$watch")
-            return ()
+            if block is None:
+                return ()
+            return tuple(quantity for port, quantity in self.INPUTS.items()
+                         if quantity != "$watch"
+                         and block.input_spec(shape_port_of(port)) is not None)
         return ()
 
     def next_discontinuity(self, model, t, t_end):
@@ -2533,26 +2539,6 @@ class MaterialBlockDomain(BlockDomain):
                                     params)
         block.configure()
         return block
-
-    def _field_reader(self, model, region):
-        """Let a wrapped block see the shape behind an input it is given.
-
-        The block's port names its own idea of a quantity; `INPUTS` says which
-        catalog quantity that is, and the coupled model is what receives the
-        distribution from outside. Read through at call time rather than
-        bound now, because the model is only wired to its neighbours once the
-        run starts.
-        """
-        def read(port, _name=region.name):
-            quantity = self.INPUTS.get(port)
-            if quantity is None:
-                return None
-            reader = getattr(model, "field_for_port", None)
-            if reader is None:
-                return None
-            return reader(port_name(quantity, _name))
-        return read
-
 
 def face_movement(geometry, delta_mean, alpha, face):
     """
@@ -4383,9 +4369,6 @@ class CoupledModel(Block):
         # one temperature. Set by whoever owns the profile, from a parameter
         # the user can see, rather than fixed here.
         self.temperature_reduction = {}
-        # port -> the engine block that computes it, for quantities that reach
-        # this model through a surrogate rather than through a wire.
-        self.field_providers = {}
         self._names = []
         self._initial = []
         self._prepared = False
@@ -5193,42 +5176,51 @@ class CoupledModel(Block):
             return None
         return self.temperature(y, region)
 
-    field_out = {}      # port -> Field, for groups solved as a profile
-    # Set by System._wire_fields when something upstream publishes a shape for
-    # one of this model's input ports. The domains inside read through it, so
-    # a spatial heat source reaches the cells it was computed for rather than
-    # being averaged on the way in.
-    field_in = None
+    # port -> Field: every distribution this model solved or derived at its
+    # last evaluation, for the run's record - the temperature through a body,
+    # and the reaction heat, the stress and the inventory in each cell, which
+    # have a number on a port and a shape nowhere else. Kept, not sent: no
+    # block reads it, and a shape that goes anywhere goes on a profile port.
+    recorded_fields = {}
 
     REDUCTIONS = ("mean", "front", "back", "max", "min")
 
-    def field_for_port(self, port):
-        """The distribution behind one of this model's inputs, if there is one.
+    def shape_of(self, u, quantity, region):
+        """The distribution behind one of this model's inputs, or None.
 
-        Two routes, because an engine reaches a domain by two different roads.
-        Wired to a port, it is found the ordinary way. Feeding a *quantity*
-        the model consumes, it arrives through a surrogate instead - which is
-        invariant 4 doing its job, and which carries a scalar response and
-        nothing else. So the engine that produced the number is asked directly
-        for the shape behind it, rather than the shape being lost because the
-        two travelled by different means.
+        Read off the profile input beside that quantity's number - wired from
+        whoever sends the number, or, where an engine's surrogate carries it,
+        from that engine (`g4compile`) - and nowhere else. It used to be found
+        by following the number's wire back, or by asking the engine directly,
+        which put whichever shape answered behind whichever number did.
+
+        Where a surrogate carries the number, the two are kept one answer. The
+        engine answers at a macro boundary with a number and the shape behind
+        it; between boundaries its surrogate moves the number with the state.
+        So the shape handed on is the engine's last shape scaled by the
+        surrogate's number over the number the engine gave with it: it sums to
+        the number the model is using for that engine at every evaluation, in
+        the proportions the engine last computed, and at a boundary the factor
+        is one and the shape is exactly what was sent. Everything else a body
+        receives on the same quantity - a deposited dose, a load stated in the
+        study - is the difference between that and the net, and is placed the
+        way the reader is told to place it. A shape of nothing is not scaled
+        into something: with no watts behind it there are no proportions to
+        keep, and the number arrives as that difference instead.
         """
-        # A profile wired to this model's own profile input comes first: it
-        # is the distribution itself, declared and checked on its wire. The
-        # routes below are how a shape arrived before there were ranks, and
-        # still how one arrives through a surrogate.
-        quantity, _, region = port.partition("@")
-        if region:
-            arrived = (getattr(self, "_external_inputs", None) or {}).get(
-                profile_port_name(quantity, region))
-            if arrived is not None:
+        arrived = u.get(profile_port_name(quantity, region))
+        if arrived is None:
+            return None
+        live = self._live_inputs()
+        for surrogate in self.surrogates:
+            now = surrogate.value(quantity, region, live, count=False)
+            if now is None:
+                continue
+            sent = surrogate.values.get((quantity, region))
+            if not sent or now == sent:
                 return arrived
-        if self.field_in is not None:
-            found = self.field_in(port)
-            if found is not None:
-                return found
-        provider = self.field_providers.get(port)
-        return getattr(provider, "field_out", {}).get(port) if provider else None
+            return arrived.scaled(now / sent)
+        return arrived
 
     def temperature(self, y, region, reduce=None):
         """
@@ -5433,7 +5425,7 @@ class CoupledModel(Block):
         # comes back as NaN. A quantity the model is actively solving for,
         # reported as no number at all, is the same failure as a silent zero
         # wearing a different mask. Anything claimed is published.
-        self.field_out = {}
+        self.recorded_fields = {}
         for (group, region), base in self._layout.items():
             if group == "moles":
                 # The body's total, which is a sum over its cells where it
@@ -5467,7 +5459,7 @@ class CoupledModel(Block):
                 axis = getattr(owner, "cell_axis", lambda _r: "depth")(region)
                 profile = _profile_field(
                     list(y[base:base + width]), measures, region, axis)
-                self.field_out[port_name(group, region)] = profile
+                self.recorded_fields[port_name(group, region)] = profile
                 # And on its own port, at the rank that keeps its shape. The
                 # same object, so the shape and the port cannot disagree.
                 out[profile_port_name(group, region)] = profile
@@ -5489,7 +5481,7 @@ class CoupledModel(Block):
         cells = self.moles_cells(region)
         if cells <= 1:
             return
-        fields = getattr(self, "field_out", None)
+        fields = getattr(self, "recorded_fields", None)
         if fields is None:
             return
         owner = self._owner.get(("temperature", region))

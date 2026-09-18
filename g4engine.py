@@ -79,7 +79,7 @@ from g4system import (Block, Param, Port, SystemError, Unavailable,
                       lu_decompose, lu_solve, mesh_port_name,
                       profile_port_name)
 
-MODULE_VERSION = 6
+MODULE_VERSION = 7
 
 PROTOCOL = "g4exchange/1"
 
@@ -1483,13 +1483,17 @@ class Surrogate:
         self.samples += 1
 
     # -- answering --------------------------------------------------------
-    def value(self, quantity, region, current):
+    def value(self, quantity, region, current, count=True):
         """
         What the engine would say now, given where the state has moved to.
 
         `current` is {(quantity, region): value} read from the live state.
         Returns None when this surrogate has nothing to say about that
         quantity, so the caller can fall back to a port.
+
+        `count` is off for a second look at a number already asked for - the
+        shape beside it is scaled by the same answer - so the tallies of how
+        often it extrapolated and how often it was clamped stay one per use.
         """
         key = (quantity, region)
         if key not in self.values:
@@ -1508,7 +1512,7 @@ class Surrogate:
                 continue
             change += slope * (now - start)
 
-        if change:
+        if change and count:
             self.extrapolations += 1
         span = self.last_span.get(key)
         if span is not None and span > 0:
@@ -1517,7 +1521,8 @@ class Surrogate:
                 # Past where the engine has actually been. Flatten rather than
                 # carry a straight line into territory nobody measured.
                 change = cap if change > 0 else -cap
-                self.clamped += 1
+                if count:
+                    self.clamped += 1
         return base + change
 
     def _fit(self):
@@ -1649,8 +1654,10 @@ class EngineBlock(Block):
         self.geometry_at = None             # callable(t) -> geometry config
         self.snapshot_at = None             # callable(t, u) -> [RegionSnapshot]
         self._held = {}
-        self.field_out = {}         # output port -> Field, when one was sent
-        self.field_in = None        # installed by the compiler; port -> Field
+        # output port -> Field, when one was sent: what this engine's profile
+        # ports answer with. Read by nothing else - a shape leaves here on its
+        # port, as the number beside it does.
+        self._profiles = {}
         self.mesh_out = {}          # output port -> MeshField, when one was sent
         self._meshes = {}           # region -> the Mesh this engine solves on
         self._mesh_declared = None  # (taken on a mesh, answered on a mesh)
@@ -1719,7 +1726,7 @@ class EngineBlock(Block):
                 continue
             if region:
                 answers[profile_port_name(quantity, region)] = \
-                    self.field_out.get(_port_name(quantity, region))
+                    self._profiles.get(_port_name(quantity, region))
                 if quantity in answered_on_a_mesh:
                     answers[mesh_port_name(quantity, region)] = \
                         self.mesh_out.get(_port_name(quantity, region))
@@ -1776,11 +1783,11 @@ class EngineBlock(Block):
             raise Unavailable(why)
         self.adapter.prepare()
         # Numbers only. A profile port's answer is whatever shape the last
-        # call sent, read from `field_out`, and a held 0.0 under its name would
-        # be a number wearing a profile's port.
+        # call sent, and a held 0.0 under its name would be a number wearing a
+        # profile's port.
         self._held = {port.name: 0.0 for port in self.output_specs()
                       if port.rank == "scalar"}
-        self.field_out = {}
+        self._profiles = {}
         self.mesh_out = {}
         self._meshes = {}
         # Emptied on every configure, which is once per run. A second run
@@ -1900,7 +1907,7 @@ class EngineBlock(Block):
             # loop is converging, so it is deliberately *not* part of a
             # between-sweeps rewind - see `rewind` below.
             "held": dict(self._held),
-            "fields": dict(self.field_out),
+            "fields": dict(self._profiles),
             "mesh_fields": dict(self.mesh_out),
             "provenance": copy.deepcopy(self.provenance),
             "coefficients": (copy.deepcopy(self.coefficient_sink.coefficients)
@@ -1931,7 +1938,7 @@ class EngineBlock(Block):
         """Everything, answers included: the step is abandoned, or resumed."""
         self.rewind(snapshot)
         self._held = dict(snapshot["held"])
-        self.field_out = dict(snapshot["fields"])
+        self._profiles = dict(snapshot["fields"])
         self.mesh_out = dict(snapshot.get("mesh_fields") or {})
         # Older restart records have no provenance; retain that as unknown.
         self.provenance = copy.deepcopy(snapshot.get("provenance", {}))
@@ -2033,12 +2040,13 @@ class EngineBlock(Block):
     def _incoming_fields(self, u=None):
         """The shapes behind this engine's inputs, keyed the way it reads them.
 
-        A profile port first: what arrives there is the distribution itself,
-        declared at both ends of its wire and checked on the way. Otherwise the
-        shape published behind the scalar input, found by following that
-        number's own wire back, so it cannot come from anywhere the number did
-        not. Neither is required. With neither, an engine gets no fields, which
-        is the state everything was in before fields existed.
+        Read off the profile ports and nowhere else: what arrives there is the
+        distribution itself, declared at both ends of its wire and checked on
+        the way. A system wires one beside every number whose two ends have a
+        shape to give and take (`System._wire_shapes`), so a shape still
+        cannot come from anywhere its number did not. None is required. With
+        none, an engine gets no fields, which is the state everything was in
+        before fields existed.
         """
         u = u or {}
         fields = {}
@@ -2047,8 +2055,6 @@ class EngineBlock(Block):
                 continue        # a shape needs a body to have a shape through
             for region in self.regions:
                 field = u.get(profile_port_name(quantity, region))
-                if field is None and self.field_in is not None:
-                    field = self.field_in(_port_name(quantity, region))
                 if field is not None:
                     fields.setdefault(quantity, {})[region] = field
         return fields
@@ -2115,8 +2121,11 @@ class EngineBlock(Block):
         return fields
 
     def field_for(self, quantity, region):
-        """The shape behind one of this engine's outputs, if it published one."""
-        return self.field_out.get(_port_name(quantity, region))
+        """The shape behind one of this engine's outputs, if it published one.
+
+        For looking at; a block that reads it is wired to the profile port.
+        """
+        return self._profiles.get(_port_name(quantity, region))
 
     def _invoke(self, t0, t1, u, ctx):
         snapshots = []
@@ -2173,10 +2182,10 @@ class EngineBlock(Block):
             port = _port_name(quantity, region)
             if port in self._held:
                 self._held[port] = float(value)
-        # Whatever shape came back is published beside the scalar, for
-        # whoever downstream can use it. Replaced wholesale each call, so a
-        # field never outlives the answer it belonged to.
-        self.field_out = {_port_name(quantity, region): field
+        # Whatever shape came back is answered on the profile port beside the
+        # scalar, for whoever is wired to it. Replaced wholesale each call, so
+        # a field never outlives the answer it belonged to.
+        self._profiles = {_port_name(quantity, region): field
                           for (quantity, region), field in response.fields.items()
                           if _port_name(quantity, region) in self._held}
         # The same for values on a mesh, held to the mesh this engine was given

@@ -204,7 +204,7 @@ class OneTemperatureForABodyThatHasSeveral(unittest.TestCase):
 
     def test_the_whole_profile_leaves_as_a_field(self):
         _value, nodes, plan = self.wall()
-        field = plan.coupled.field_out.get("temperature@Wall")
+        field = plan.coupled.recorded_fields.get("temperature@Wall")
         self.assertIsNotNone(field, "the stack published no profile")
         self.assertEqual(len(field.values), len(nodes))
         self.assertAlmostEqual(field.reduce(), sum(nodes) / len(nodes), places=9)
@@ -229,7 +229,7 @@ class OneTemperatureForABodyThatHasSeveral(unittest.TestCase):
         self.assertTrue(plan.wired(), plan.problems)
         plan.run()
         self.assertEqual(plan.coupled.span("temperature", "Blob")[1], 1)
-        self.assertEqual(plan.coupled.field_out.get("temperature@Blob"), None)
+        self.assertEqual(plan.coupled.recorded_fields.get("temperature@Blob"), None)
 
     def test_an_unknown_reduction_is_refused_by_name(self):
         with self.assertRaises(Exception) as caught:

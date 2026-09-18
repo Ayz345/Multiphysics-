@@ -106,7 +106,7 @@ except ImportError as _error:
 
 # Bumped whenever the interface this module exposes changes, so a stale copy is
 # reported as a version mismatch rather than a bare AttributeError somewhere.
-MODULE_VERSION = 5
+MODULE_VERSION = 6
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +241,20 @@ def profile_port_name(quantity, region):
     either one gets a complete answer at that rank.
     """
     return f"{quantity}.profile@{region}"
+
+
+def shape_port_of(name):
+    """
+    The profile port beside a scalar port, by name.
+
+    `heat_source@Fuel` has `heat_source.profile@Fuel` beside it, and a block's
+    own `q_in` has `q_in.profile`. Whether either end declares one is the
+    block's business; this is only where to look.
+    """
+    if "@" in name:
+        quantity, region = name.split("@", 1)
+        return profile_port_name(quantity, region)
+    return f"{name}.profile"
 
 
 def mesh_port_name(quantity, region):
@@ -1102,11 +1116,16 @@ class Connection:
     # modelling choice with an error of its own and the constraint is a promise
     # about what the carry preserves.
 
+    # And whether the system drew it rather than whoever built the model: a
+    # profile wire beside a number whose two ends both have a shape - see
+    # `System._wire_shapes`. Drawn again every time the model is checked and
+    # never written into a saved file, so a file reads the same whether it was
+    # saved before shapes had wires of their own or after.
     __slots__ = ("src", "src_port", "dst", "dst_port", "scale", "offset",
-                 "reduce", "map")
+                 "reduce", "map", "derived")
 
     def __init__(self, src, src_port, dst, dst_port, scale=1.0, offset=0.0,
-                 reduce=None, map=None):
+                 reduce=None, map=None, derived=False):
         if reduce is not None:
             from g4reduce import ReductionError, parse as parse_reduction
             try:
@@ -1127,6 +1146,7 @@ class Connection:
         self.offset = float(offset)
         self.reduce = reduce
         self.map = map
+        self.derived = bool(derived)
 
     def apply(self, value):
         return value * self.scale + self.offset
@@ -1972,6 +1992,11 @@ class System:
                         f"{name}.{spec.name} must be connected "
                         f"(it carries {spec.quantity} and has no sensible default).")
 
+        # After configuring, because a block's ports - a model's profiles, an
+        # engine's shapes - are only known once it is configured; and before
+        # the wires are checked, so the ones drawn here are checked with the
+        # rest.
+        self._wire_shapes()
         for c in self.connections:
             src = self.blocks.get(c.src)
             dst = self.blocks.get(c.dst)
@@ -2057,7 +2082,11 @@ class System:
                 out.append(f"{wire}: a {sp.rank} cannot cross a wire with an "
                            f"offset. Adding a constant to every cell of a "
                            f"total invents that constant once per cell.")
-            if (sp.quantity != dp.quantity
+            # A wire the system drew beside a number is the pairing whoever
+            # built the model made for that number, and was warned about there
+            # if its quantities differ; refusing its shape for the same reason
+            # would lose the shape and keep the number.
+            if (sp.quantity != dp.quantity and not c.derived
                     and "signal" not in (sp.quantity, dp.quantity)):
                 out.append(f"{wire}: a {sp.rank} of {sp.quantity} cannot feed "
                            f"one of {dp.quantity}. A distribution's cells mean "
@@ -2679,7 +2708,6 @@ class System:
             before_matter = self.materials.checkpoint()
             worst, where = 0.0, ""
             for name in group:
-                before = self._fields_of([name])
                 values = self._invoke_exchange(name, t, t_next, state, order,
                                                loop, held, ctx, probe)
                 for port, value in values.items():
@@ -2694,21 +2722,16 @@ class System:
                         old = held.get(key)
                         change = RANKS[kind].change(old, value, key)
                         held_next = RANKS[kind].relax(old, value, weight, key)
+                    # A shape has to be converged too, and is, on its own
+                    # port: two profiles can hold the same total while the
+                    # hot end moves from one face to the other, and a
+                    # residual computed on the scalar alone reports that as
+                    # settled. It is reported by its cells, so the message
+                    # says which kind of thing would not settle.
                     if change > worst:
-                        # A shape is reported by its cells, the way a shape
-                        # published beside a number always has been, so the
-                        # message says which kind of thing would not settle.
                         worst, where = change, (key if kind == "scalar"
                                                 else f"{key} cell values")
                     held[key] = held_next
-                # A shape has to be converged too. Two profiles can hold the
-                # same total while the hot end moves from one face to the
-                # other, and a residual computed on the scalar alone reports
-                # that as settled - which is exactly the case worth resolving
-                # a profile for in the first place.
-                change, key = self._relax_fields(name, before, weight)
-                if change > worst:
-                    worst, where = change, key
             material_change = self._material_change(before_matter)
             if material_change > worst:
                 worst, where = material_change, "shared composition"
@@ -2779,8 +2802,6 @@ class System:
                 self._rewind_blocks(at_entry)
             before_matter = self.materials.checkpoint()
             before = dict(held)
-            before_fields = self._fields_of(
-                [name for group in groups for name in group])
             _sweeps, _residual = self._exchange(
                 groups, t, t_next, start, order, loop, held, ctx,
                 probe=(t_next, guess))
@@ -2801,16 +2822,6 @@ class System:
             for old, new in zip(guess, y_next):
                 residual = max(residual, abs(new - old) /
                                max(abs(old), abs(new), 1e-12))
-            # Same reason as inside a coupling loop: a step whose scalars have
-            # settled while a profile is still rearranging itself has not
-            # closed on anything.
-            for key, new in self._fields_of(
-                    [name for group in groups for name in group]).items():
-                old = before_fields.get(key)
-                if old is None:
-                    continue
-                residual = max(residual, field_step(
-                    old, new, 1.0, f"{key[0]}.{key[1]}")[1])
             if residual < tol:
                 self._commit_blocks(every, t, t_next)
                 return y_next, sweep, residual, acc, rej, hit_min
@@ -2834,86 +2845,68 @@ class System:
             "setting this one is really about, or loosen coupling_tol if the "
             "disagreement is already below what the engines resolve.")
 
-    def _wire_fields(self):
+    def _mark_connected_inputs(self):
         """
-        Let every external block read the shapes behind the numbers it is given.
+        Tell every block which of its inputs are wired to something.
 
-        Nothing new is connected. This follows the existing edges backwards: a
-        block's field for a port comes from whichever block feeds that port,
-        or from nowhere. A shape arriving from a different source than its own
-        number would be worse than no shape at all.
-
-        Installed here rather than by the compiler because the graph is this
-        object's knowledge, and a model built by hand deserves the same wiring
-        as one the compiler assembled. It used to live in `g4compile`, where a
-        hand-built system quietly got no fields at all and fell back to the
-        body's single number in every cell - a lumped answer wearing a
-        profile's shape.
-
-        A wire that scales is fine: a unit conversion applies to every cell
-        equally. A wire with an offset passes the number only, because adding
-        a constant to every cell of a total invents that constant once per
-        cell.
+        A block cannot see the graph, and for some of them the difference
+        between "nobody is supplying this" and "somebody is supplying zero" is
+        the difference between a default and a pump that has stopped.
         """
-        # Which of a block's inputs are wired to something. A block cannot see
-        # the graph, and for some of them the difference between "nobody is
-        # supplying this" and "somebody is supplying zero" is the difference
-        # between a default and a pump that has stopped.
         for name, block in self.blocks.items():
             block.connected_inputs = frozenset(
                 spec.name for spec in block.input_specs()
                 if self.connection_into(name, spec.name) is not None)
-        for name, block in self.blocks.items():
-            if not hasattr(block, "field_in"):
+
+    def _wire_shapes(self):
+        """
+        Wire the shape beside every number whose two ends both have one.
+
+        A number and the distribution behind it are one measurement at two
+        ranks, on two ports. Where a block sends a number to another, and the
+        sender has a profile port beside that output while the reader has one
+        beside that input, the shape goes on a wire of its own between them:
+        from the same block the number comes from, so a shape cannot arrive
+        from anywhere its number did not, and checked like any other wire.
+
+        This replaces a lookup that did the same thing unseen. A block used to
+        be handed a function that followed the number's wire back and read
+        whatever shape the producer had parked beside it; nothing declared
+        that, and nothing checked it. Drawing the wire instead puts the shape
+        where the rank checks, the dependency order and the record can all
+        see it. A model built by hand gets the same wiring as a compiled one,
+        and a system saved before shapes had wires of their own runs as it
+        did.
+
+        Drawn again each time the model is checked, so a number that is
+        rewired takes its shape along and one that is disconnected takes its
+        shape away. A shape somebody wired themselves is left alone. A wire
+        that scales scales the shape, since a unit conversion applies to every
+        cell alike; a wire with an offset carries the number only, because
+        adding a constant to every cell of a total invents it once per cell.
+        """
+        self.connections = [c for c in self.connections if not c.derived]
+        for c in list(self.connections):
+            if c.offset or c.reduce is not None or c.map is not None:
                 continue
-
-            def lookup(port, _name=name):
-                connection = self.connection_into(_name, port)
-                if connection is None or connection.offset:
-                    return None
-                source = self.blocks.get(connection.src)
-                field = getattr(source, "field_out", {}).get(connection.src_port)
-                if field is None:
-                    return None
-                return (field if connection.scale == 1.0
-                        else field.scaled(connection.scale))
-
-            block.field_in = lookup
-
-    def _fields_of(self, names):
-        """Every distribution the given blocks are currently publishing."""
-        found = {}
-        for name in names:
-            for port, field in getattr(self.blocks[name], "field_out", {}).items():
-                found[(name, port)] = field
-        return found
-
-    def _relax_fields(self, name, before, weight):
-        """
-        Damp this block's freshly published shapes, and say how far they moved.
-
-        Relaxed the same way and by the same weight as the scalar beside them,
-        because a reduction is linear: damping the cells by w and the total by
-        w lands on the total of the damped cells. Letting one be relaxed and
-        the other not is what would make a field and its own scalar disagree,
-        which arrives as an error at the next exchange rather than as a wrong
-        answer - but only after a run has been wasted.
-        """
-        published = getattr(self.blocks[name], "field_out", None)
-        if not published:
-            return 0.0, ""
-        worst, where = 0.0, ""
-        for port, new in list(published.items()):
-            old = before.get((name, port))
-            if old is None:
-                continue                # nothing to compare it against yet
-            # Remapped onto the new cells, blended, and rebuilt with everything
-            # it carried - the same step a profile port takes; see field_step.
-            published[port], change = field_step(old, new, weight,
-                                                 f"{name}.{port}")
-            if change > worst:
-                worst, where = change, f"{name}.{port} cell values"
-        return worst, where
+            source, target = self.blocks.get(c.src), self.blocks.get(c.dst)
+            if source is None or target is None:
+                continue
+            number_out = source.output_spec(c.src_port)
+            number_in = target.input_spec(c.dst_port)
+            if (number_out is None or number_in is None
+                    or number_out.rank != "scalar" or number_in.rank != "scalar"):
+                continue
+            shape_out = source.output_spec(shape_port_of(c.src_port))
+            shape_in = target.input_spec(shape_port_of(c.dst_port))
+            if (shape_out is None or shape_in is None
+                    or shape_out.rank != "profile" or shape_in.rank != "profile"):
+                continue
+            if self.connection_into(c.dst, shape_in.name) is not None:
+                continue
+            self.connections.append(Connection(
+                c.src, shape_out.name, c.dst, shape_in.name, scale=c.scale,
+                derived=True))
 
     def _next_event(self, t, t_end):
         events = []
@@ -3733,7 +3726,7 @@ class System:
         order, loop = self._schedule()
         self._layout_state()
         self._layout_feedthrough()
-        self._wire_fields()
+        self._mark_connected_inputs()
         self._h0 = None
         self._left_endpoint = None
         y = self._initial_state()
@@ -4050,13 +4043,16 @@ class System:
             for offset, sname in enumerate(self.blocks[name].state_names()):
                 values[f"{name}:{sname}"] = state[lo + offset]
         result.record(t, values)
-        # Whatever anything is publishing as a distribution, kept beside the
-        # scalars under the same signal name. Computing a profile and then
-        # storing only its average is how "where was it hottest" becomes
-        # unanswerable after the run.
+        # Whatever a block keeps for the record as a distribution, beside the
+        # scalars under the same signal name - a coupled model's reaction heat
+        # and stress through a body, which have a number on a port and a shape
+        # nowhere else. Computing a profile and then storing only its average
+        # is how "where was it hottest" becomes unanswerable after the run.
+        # Kept, not sent: no block reads another's record.
         shapes = {}
         for name in sorted(self.blocks):
-            for port, field in getattr(self.blocks[name], "field_out", {}).items():
+            for port, field in getattr(self.blocks[name], "recorded_fields",
+                                       {}).items():
                 shapes[f"{name}.{port}"] = field
         # And what each profile port is carrying, under its own signal name. The
         # same object as any shadow above, so nothing is stored twice.
@@ -4083,7 +4079,8 @@ class System:
             "description": self.description,
             "solver": dict(self.solver),
             "blocks": [self.blocks[n].to_dict() for n in sorted(self.blocks)],
-            "connections": [c.to_dict() for c in self.connections],
+            "connections": [c.to_dict() for c in self.connections
+                            if not c.derived],
         }
 
     def save(self, path):

@@ -649,7 +649,7 @@ class ThermalStressGradient(ThermalStressFree):
 
     @staticmethod
     def _publish_fields(model, name, profile):
-        fields = getattr(model, "field_out", None)
+        fields = getattr(model, "recorded_fields", None)
         if fields is None:
             return
         import g4engine

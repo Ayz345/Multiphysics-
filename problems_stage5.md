@@ -271,3 +271,23 @@ only appears at the second call, and the held-and-film case.
   curved-body results this stage corrected and nothing else - the same three,
   by the same amounts, as before these two findings were fixed, so neither fix
   moved a domain's numbers.
+
+**Recommendation 2 carried out, 18 September 2026 (stage 5b).** Each of its
+sub-tasks, in the order the review listed them:
+
+- The bar's heating distribution arrives on a declared profile port,
+  `q_in.profile`, with an explicit source: the block that sends `q_in`.
+- Engine profiles are wired by the compiler, including the surrogate path, from
+  the engine whose surrogate the model asks - one engine for the number and the
+  shape. What keeps them consistent is stated: between calls the shape is
+  scaled to the surrogate's number. Doing it found them coming from different
+  engines when two produced one quantity in a body, 2.03 K at a hot face.
+- `test_review_findings`, `test_review_stage5` and `test_review_stage6` hand
+  their shapes to that port, with their assertions as they were.
+- No production module reads `field_out`, `field_in` or the provider lookup; a
+  test reads the source to say so. The compatibility the review asked for is a
+  wire, not a reader: a system saved before the change gets the profile wire
+  beside each number when it is checked, and never writes it back.
+- The engine-coupled checks, the regression tier, the scenarios and the 27
+  studies were run against a clean export of the code before; see stage 5b in
+  `ROADMAP.md` for what was measured.

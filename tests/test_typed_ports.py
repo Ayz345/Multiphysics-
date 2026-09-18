@@ -586,7 +586,7 @@ class NoShapeWhereThereAreNoCells(unittest.TestCase):
         self.assertIsNotNone(span)
         self.assertGreater(span[1], 1, "the group really does hold several slots")
         self.assertNotIn("model.defect_conc@Vessel", result.fields)
-        self.assertNotIn("defect_conc@Vessel", plan.coupled.field_out)
+        self.assertNotIn("defect_conc@Vessel", plan.coupled.recorded_fields)
         self.assertIsNone(plan.coupled.output_spec(
             profile_port_name("defect_conc", "Vessel")))
 

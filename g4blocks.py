@@ -32,7 +32,7 @@ except ImportError:
 
 from g4system import Block, Param, Port, SystemError, register
 
-MODULE_VERSION = 4
+MODULE_VERSION = 5
 
 STEFAN_BOLTZMANN = 5.670374419e-8      # W/m2/K4
 GAS_CONSTANT = 8.314462618             # J/mol/K
@@ -1136,6 +1136,15 @@ class ThermalBar(Block):
     INPUTS = (
         Port("q_in", "power", "W", help="Deposited into node 1, or spread if "
                                         "'distribute heat' is on."),
+        # Where that power goes, when whoever sends it knows. Optional: q_in
+        # is the net of everything arriving and is always the total; a shape
+        # here says where one contribution to it went - its watts are its own
+        # reduction, the sum of a total or the volume integral of a density -
+        # and whatever q_in carries beyond them is placed by heat_remainder.
+        # Nothing arriving means nobody said, and q_in is spread by volume.
+        Port("q_in.profile", "power", "W", rank="profile", support="body",
+             help="Where q_in goes through the body, cell by cell, when the "
+                  "sender computed it. Only used with 'distribute heat' on."),
         Port("T_left", "temperature", "K", default=293.15),
         Port("T_right", "temperature", "K", default=293.15),
         # A film coefficient the model works out, rather than one stated once.
@@ -1228,10 +1237,6 @@ class ThermalBar(Block):
     # spatial identity a consumer needs to check compatibility.
     AXIS = "depth"
     SHAPE_AXIS = {"cylindrical": "r", "spherical": "radius"}
-    # Set by System._wire_fields when something upstream publishes a shape for
-    # one of these ports. None means nothing did, and the scalar is the whole
-    # answer - which is what every model did before fields existed.
-    field_in = None
     # How much the local material multiplies the constant conductivity and the
     # constant volumetric heat capacity, cell by cell. Set by whatever is
     # solving for composition; None means nothing is, and every cell is the
@@ -1485,16 +1490,14 @@ class ThermalBar(Block):
         power into the centre cell as into an outer one holding hundreds of
         times the material.
 
-        A `q_in` that arrived with a distribution behind it is used cell by
-        cell, remapped onto these cells conservatively - so a peaked profile
-        stays peaked and still sums to the same watts.
+        A `q_in` that arrived with a distribution behind it, on `q_in.profile`,
+        is used cell by cell, remapped onto these cells conservatively - so a
+        peaked profile stays peaked and still sums to the same watts.
         """
         q_in = u["q_in"]
         if not self.p("distribute_heat"):
             return [q_in] + [0.0] * (self._n - 1)
-        field = None
-        if getattr(self, "field_in", None) is not None:
-            field = self.field_in("q_in")
+        field = u.get("q_in.profile")
         if field is not None:
             # This bar's cells run through the body's thickness. A heating
             # profile that runs some other way - along a pin, say, when this
@@ -1626,9 +1629,8 @@ class ThermalBar(Block):
 
     def _heating_array(self, u):
         """`heating` as an array, without building a list in the usual case."""
-        reader = getattr(self, "field_in", None)
         if (not self.p("distribute_heat")
-                or (reader is not None and reader("q_in") is not None)):
+                or u.get("q_in.profile") is not None):
             return np.array(self.heating(u), dtype=float)
         return u["q_in"] * self._volume_array / self._volume_total
 

@@ -40,7 +40,7 @@ import g4study
 import g4system
 from g4system import SystemError
 
-MODULE_VERSION = 4
+MODULE_VERSION = 5
 
 
 # ===========================================================================
@@ -176,12 +176,7 @@ def _build(plan, runtime_config):
         # Coefficients an engine reports go into the model, where a domain can
         # integrate them between calls at the solver's own resolution.
         block.coefficient_sink = coupled
-        # And where its shapes can be found. An engine feeding a domain does
-        # so through a surrogate, which carries a scalar; without this the
-        # distribution behind that scalar would simply not arrive.
-        for quantity, region in block.wants:
-            if region:
-                coupled.field_providers[g4domain.port_name(quantity, region)] = block
+        _wire_surrogate_shapes(model, coupled, block)
         block.drift_threshold = float(use.params.get("refresh_on_drift", 0.0))
 
     # -- conditions imposed from outside ------------------------------------
@@ -664,33 +659,13 @@ def _wire(plan):
             continue
         if model.connection_into(*destination) is not None:
             continue                    # already fed; sources are summed upstream
+        # Its shape, where both ends have one, goes on a wire the system
+        # draws beside it when the model is checked (`System._wire_shapes`).
         try:
             model.connect(source[0], source[1], destination[0], destination[1])
         except SystemError as e:
             plan.problems.append(str(e))
             continue
-        _profile_beside(model, source, destination)
-
-
-def _profile_beside(model, source, destination):
-    """
-    Wire the shape beside a number, where both ends of the number have one.
-
-    The number is wired because a coupling asked for it. Its shape goes too
-    when the producer publishes that quantity as a profile and the consumer
-    takes one: on a wire of its own, declared at both ends and checked, rather
-    than found by following the number's wire back and hoping a shape is parked
-    at the far end.
-    """
-    quantity, region = g4engine.split_port(destination[1])
-    if not region:
-        return
-    name = g4engine.profile_port_name(quantity, region)
-    producer, consumer = model.blocks[source[0]], model.blocks[destination[0]]
-    if (producer.output_spec(name) is not None
-            and consumer.input_spec(name) is not None
-            and model.connection_into(destination[0], name) is None):
-        model.connect(source[0], name, destination[0], name)
 
 
 def _wire_mesh_input(plan, block, spec):
@@ -734,6 +709,37 @@ def _wire_mesh_input(plan, block, spec):
         plan.model.connect(other, spec.name, block.name, spec.name, map=stated)
     except SystemError as error:
         plan.problems.append(str(error))
+
+
+def _wire_surrogate_shapes(model, coupled, block):
+    """
+    The shape behind every number this engine's surrogate carries into the model.
+
+    An engine feeding a domain does so through its surrogate, which carries a
+    number - `CoupledModel.input` asks the surrogates before any wire - so the
+    distribution behind that number needs a wire of its own, from the same
+    engine, or it would not arrive. It used to be found by asking the engine
+    directly, from a table the last engine registered for a quantity won,
+    while the number came from the first engine's surrogate: two engines
+    producing one quantity in one body put one engine's watts in the other's
+    cells. Wired here in the order the surrogates are asked, so the first
+    engine to produce a quantity is the one both its number and its shape come
+    from, and the model says how the two stay one answer (`shape_of`).
+
+    A postprocessor is left out: it answers only when the clock has ended, so
+    its surrogate carries nothing during the run and neither does its shape.
+    """
+    if block.is_post():
+        return
+    for quantity, region in block.wants:
+        if not region:
+            continue
+        shape = g4engine.profile_port_name(quantity, region)
+        if (coupled.input_spec(shape) is None
+                or block.output_spec(shape) is None
+                or model.connection_into(coupled.name, shape) is not None):
+            continue
+        model.connect(block.name, shape, coupled.name, shape)
 
 
 def _wire_engine_inputs(plan):
@@ -797,7 +803,7 @@ def _wire_engine_fields(plan):
     """
     Say out loud where a shape will not be able to follow its number.
 
-    The wiring itself is `System._wire_fields`, because the graph is the
+    The wiring itself is `System._wire_shapes`, because the graph is the
     system's knowledge and a hand-built model deserves the same treatment.
     What is left here is the one thing the compiler can usefully say: a wire
     carrying an offset passes the number and not the distribution, since

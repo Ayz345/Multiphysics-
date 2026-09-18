@@ -293,7 +293,7 @@ class ARewindKeepsTheAnswerItIsConverging(unittest.TestCase):
     def test_the_shape_is_the_one_that_belongs_to_that_answer(self):
         model, _ = self.build(4.0)
         model.run()
-        shape = model.blocks["burner"].field_out[port("heat_source")]
+        shape = model.blocks["burner"].field_for("heat_source", REGION)
         self.assertAlmostEqual(math.fsum(shape.values),
                                FieldBurner.exact(4.0), places=6)
         self.assertAlmostEqual(shape.values[0] / math.fsum(shape.values), 0.4,
@@ -382,7 +382,7 @@ class ARestartDoesNotReInitialise(unittest.TestCase):
         record = json.loads(json.dumps(self.build(2.0).run().restart))
         model = self.build(4.0)
         model.run(resume=record)
-        shape = model.blocks["src"].field_out[port("heat_source")]
+        shape = model.blocks["src"].field_for("heat_source", REGION)
         self.assertIsInstance(shape, g4engine.Field)
         self.assertAlmostEqual(math.fsum(shape.values), 1.0, places=12)
         self.assertAlmostEqual(shape.values[0], 0.25, places=12)
@@ -588,31 +588,36 @@ class HeatingCombinesWithCooling(unittest.TestCase):
         settings.update(params)
         made = g4system.make_block("thermal_bar", "P", settings)
         made.configure()
-        field = g4engine.Field.uniform([3.0, 7.0], "total")
-        made.field_in = lambda port_name: field if port_name == "q_in" else None
         return made
+
+    @staticmethod
+    def given(q_in, shape=None):
+        """`q_in`, with the shape behind it on the bar's own port."""
+        return {"q_in": q_in,
+                "q_in.profile": shape or g4engine.Field.uniform([3.0, 7.0],
+                                                                 "total")}
 
     def test_ten_watts_of_profile_against_eight_watts_net(self):
         """The case the old guard refused: 10 W generated, 2 W lost."""
-        shares = self.bar().heating({"q_in": 8.0})
+        shares = self.bar().heating(self.given(8.0))
         self.assertAlmostEqual(math.fsum(shares), 8.0, places=9)
         self.assertAlmostEqual(shares[0], 2.0, places=9)
         self.assertAlmostEqual(shares[1], 6.0, places=9)
 
     def test_where_the_difference_goes_is_a_stated_choice(self):
-        shares = self.bar(heat_remainder="surface").heating({"q_in": 8.0})
+        shares = self.bar(heat_remainder="surface").heating(self.given(8.0))
         self.assertAlmostEqual(math.fsum(shares), 8.0, places=9)
         self.assertAlmostEqual(shares[0], 3.0, places=9)
         self.assertAlmostEqual(shares[1], 5.0, places=9)
 
     def test_a_positive_remainder_is_unchanged_by_any_of_this(self):
-        shares = self.bar().heating({"q_in": 30.0})
+        shares = self.bar().heating(self.given(30.0))
         self.assertAlmostEqual(math.fsum(shares), 30.0, places=9)
         self.assertAlmostEqual(shares[0], 13.0, places=9)
         self.assertAlmostEqual(shares[1], 17.0, places=9)
 
     def test_a_body_cooled_harder_than_it_is_heated_ends_up_cooling(self):
-        shares = self.bar().heating({"q_in": -4.0})
+        shares = self.bar().heating(self.given(-4.0))
         self.assertAlmostEqual(math.fsum(shares), -4.0, places=9)
         self.assertLess(shares[0], 0.0)
 
@@ -620,9 +625,8 @@ class HeatingCombinesWithCooling(unittest.TestCase):
         """What was dropped is the magnitude rule, not the geometry one."""
         bar = self.bar()
         sideways = g4engine.Field.uniform([3.0, 7.0], "total", axis="z")
-        bar.field_in = lambda port_name: sideways if port_name == "q_in" else None
         with self.assertRaises(g4system.SystemError) as caught:
-            bar.heating({"q_in": 10.0})
+            bar.heating(self.given(10.0, sideways))
         self.assertIn("different directions", str(caught.exception))
 
     def test_it_reaches_the_block_from_a_study_and_not_only_a_script(self):

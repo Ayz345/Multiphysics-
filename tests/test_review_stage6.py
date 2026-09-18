@@ -427,9 +427,8 @@ class AProfileCarriesItsPhysicalDirection(unittest.TestCase):
         self.assertEqual(made.axis(), "r")
         import g4engine
         sideways = g4engine.Field.uniform([3.0, 7.0], "total", axis="z")
-        made.field_in = lambda port: sideways if port == "q_in" else None
         with self.assertRaises(g4system.SystemError) as caught:
-            made.heating({"q_in": 10.0})
+            made.heating({"q_in": 10.0, "q_in.profile": sideways})
         self.assertIn("different directions", str(caught.exception))
 
 

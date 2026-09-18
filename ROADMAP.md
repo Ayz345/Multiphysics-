@@ -817,7 +817,7 @@ And the three deferrals, answered:
   unassigned. It was not retired here: the done-when did not ask for it, and
   the work is an integration pass with its own exit test.
 
-### Stage 5b — Retire the side channel
+### Stage 5b — Retire the side channel *(done 18 September 2026)*
 
 Stage 4 deferred it to stage 5, stage 5 measured it and did not do it, and the
 review of stage 5 said not to leave it unassigned. So it is a stage, and it
@@ -846,6 +846,79 @@ consistent has to be stated rather than left to whichever provider answers.
 > loops, its relaxation, its rejected-step rollback, its restart and its
 > conservation ledger unchanged - the regression tier, the scenarios and the
 > solver tier all green, and the 27 shipped studies identical.
+
+**Done.** The conditions hold, in `tests/test_explicit_shapes.py` and in the
+suites that moved onto the ports.
+
+| | Measured |
+|---|---|
+| Where the side channel was actually used | every regression group and every scenario run with each route counted as it was taken, before anything changed. Engines reading a shape by following a number's wire back: the hand-built systems of three test files. The coupled model asking an engine for its shape behind a surrogate's number: one, `test_thermal_geometry`, an engine feeding a heat stack with no coupling wire. The bar reading its shape through the lookup the model installed: two, plus the review suites handing it one directly. No scenario and no shipped study took any of them |
+| The bar takes its heating from a declared port | `q_in.profile`, beside `q_in`: a profile, on the body, in watts. The shape's own watts are its reduction - the sum of a total, the volume integral of a density - and whatever `q_in` carries beyond them is placed by the stated `heat_remainder`. `test_review_findings`, `test_review_stage5` and `test_review_stage6` hand it their shapes on that port, with every assertion as it was: 19, 42 and 46 tests pass. A lookup installed the old way is no longer read |
+| The compiler wires the shape where a surrogate carries the number | an engine's profile goes to the model's on a wire of its own, from the engine whose surrogate the model asks - the first to produce the quantity. The lookup it replaces took the number from the first engine and the shape from the last one registered: a peaked engine beside a flat one put the peaked engine's watts in the flat one's cells, 2.03 K off at the hot face of an eight-cell stack. The pair now answers exactly as the peaked engine alone, and the engine alone exactly as before |
+| How the number and the shape stay one answer | between two calls the model hands on the engine's last shape scaled by the surrogate's number over the number the engine sent with it. So the shape reduces to the watts the model is using for that engine at every evaluation, in the proportions the engine last computed; at a call the factor is one and the shape is the one sent. A shape of nothing is not scaled into something. Checked on a surrogate moved 20 % off its call: the shape carries 120 W in the engine's proportions to 1e-12 |
+| Nothing in production reads it | a test reads the source of every module of the app for `field_in`, `field_out`, the provider table and the functions that served them, and finds none |
+| A system saved before the change | a number wired between two blocks that both have a profile port beside it gets a wire for its shape, drawn when the model is checked, from the same block and scaled by the same factor; an offset carries the number only, as before. The wire is among the model's connections and checked with them, and is never written into a saved file, so a file saved before this stage and one saved after read the same. A compiled study wires its shapes explicitly |
+| Engine-coupled checks | `run_engines.py` 25 of 25, nothing skipped. The 21 that touch an engine or a coupling loop were also run on a clean export of `5541841`, keeping everything each printed, and compared line by line with wall times and folder names masked: 17 identical, their loops, relaxation, rollback, restart and balances included. `calphad_integration` and `mesh_exchange` differ in the last digits of a residual - 5e-16 against 2.8e-15, 0 against 1.2e-16 - and so do two runs of the old code. `coupled_transport` printed its converged profiles about 1 % apart, because it printed an engine's own last answer, which the side channel used to overwrite with the relaxed copy; its loop took the same 5 sweeps to the same residual, 0.0134, and read from the port the other engine was handed - which the check now does - it prints the old numbers exactly. `coupled_burn` moved by at most 0.05 % in the uranium a step destroys: it is the one check in which a surrogate carries a moving number beside a shape, and with the scaling between calls switched off it prints the old numbers exactly |
+| Suites | `run_all.py` 51 of 51, with `test_explicit_shapes.py` new - 21 tests, 15 of which fail on the code before; 22 scenarios with 153 checks; `run_engines.py` 25 of 25, nothing skipped |
+| All 27 shipped studies | identical to the code before this stage in every final number, recorded field, sample count and step count, compared exactly with `tests/study_snapshot.py` against a clean export of `5541841`. The 21 cases `tests/domain_snapshot.py` builds through the three spatial domains are identical too, with no difference anywhere |
+
+What changed:
+
+- `g4system`: `System._wire_shapes` draws a profile wire beside every scalar wire
+  whose ends both have one, marked `derived`, again at every check and left out
+  of `to_dict`. It replaces `_wire_fields`, which handed each block a lookup
+  instead. A shape's convergence and relaxation in a coupling loop are the
+  profile port's, as they already were beside the lookup's copy; the copy, and
+  the second measurement of the same change on it, are gone. `_record` keeps
+  what a block holds in `recorded_fields`, and an engine's shapes are recorded
+  under their profile ports' names only.
+- `g4engine`: an engine's shapes are its profile ports' answers and nothing
+  else reads them; `field_for` stays, for looking, and now says what the engine
+  last answered - in a relaxed loop that is the raw iterate, and what the loop
+  converged on is the port's value, in the record. Its inputs' shapes come off
+  its profile inputs only. A surrogate can be asked for its number a second
+  time without counting it again.
+- `g4domain`: `CoupledModel.shape_of` replaces `field_for_port`, reading the
+  model's profile input and nothing else, scaled as above where a surrogate
+  carries the number. A wrapped block gets the shape on the port it declares
+  beside an input, and the model offers a profile input only where one does.
+  The per-cell reaction heat, stress and inventory it keeps for the record are
+  `recorded_fields`.
+- `g4blocks`: the conduction bar's `q_in.profile`.
+- `g4compile`: the surrogate's shape is wired in the engine loop, in the order
+  the surrogates are asked; the wire beside a coupling's number is the
+  system's to draw, so the compiler's own copy of that rule went.
+
+Corrections to the plan, found by doing it:
+
+- *"A declared profile or mesh-field port"*: a profile port only. The bar is one
+  line through a body, and a mesh field reaches a line only by a projection
+  with a direction and a rule of its own, which the ranks already refuse to
+  invent.
+- *"Says how the scalar and the shape stay one answer"* turned out to hide a
+  defect as well as a question: the number and the shape came from different
+  engines when two produced the same quantity in one body. Neither route had a
+  test with two.
+- *"The compiler wires"* is half of it. A hand-built system, and a system saved
+  before this stage, had its shapes from the lookup too, so the system draws
+  the wire beside a number itself, where the compiler used to draw it only for
+  the couplings it derived. Drawn beside a number the user wired between two
+  different quantities, a shape keeps the warning the number gets rather than
+  being refused, as the lookup never refused it.
+- *"Nothing in production reads `field_out`"*: the coupled model keeps what it
+  derives cell by cell - reaction heat, stress, the inventory - for the record,
+  where a number has a port and its shape had only the side channel. Giving
+  those shapes ports would add signals to every shipped study's record, so they
+  stay recorded and are read by nothing, under `recorded_fields`.
+
+What it does not do:
+
+- The rule between calls is linear in the number and holds the shape: a
+  surrogate that moves an engine's power holds where it goes. A shape that
+  moves between calls - a flux peak following a control rod - needs the engine
+  called more often, as it always did.
+- The indicator did not move: 41 states, and 0 of 27 shipped studies use an
+  external solver. The study files are frozen until stage 8.
 
 ### Stage 6 — Close the geometry-to-solver loop for real bodies
 

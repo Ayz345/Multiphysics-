@@ -225,9 +225,8 @@ class AProfileMustRunTheWayTheReaderExpects(unittest.TestCase):
     def test_a_stack_refuses_a_profile_from_another_direction(self):
         bar = self.stack()
         axial = g4engine.Field.uniform([1.0, 2.0, 3.0, 4.0], "total", axis="z")
-        bar.field_in = lambda port: axial if port == "q_in" else None
         with self.assertRaises(g4system.SystemError) as caught:
-            bar.heating({"q_in": 10.0})
+            bar.heating({"q_in": 10.0, "q_in.profile": axial})
         message = str(caught.exception)
         self.assertIn("'z'", message)
         self.assertIn("depth", message)
@@ -236,15 +235,15 @@ class AProfileMustRunTheWayTheReaderExpects(unittest.TestCase):
         bar = self.stack()
         through = g4engine.Field.uniform([1.0, 2.0, 3.0, 4.0], "total",
                                          axis="depth")
-        bar.field_in = lambda port: through if port == "q_in" else None
-        self.assertEqual(bar.heating({"q_in": 10.0}), [1.0, 2.0, 3.0, 4.0])
+        self.assertEqual(bar.heating({"q_in": 10.0, "q_in.profile": through}),
+                         [1.0, 2.0, 3.0, 4.0])
 
     def test_a_profile_that_does_not_say_is_taken_as_given(self):
         """The normalised line stays usable; only a stated clash is refused."""
         bar = self.stack()
         quiet = g4engine.Field.uniform([1.0, 2.0, 3.0, 4.0], "total")
-        bar.field_in = lambda port: quiet if port == "q_in" else None
-        self.assertEqual(bar.heating({"q_in": 10.0}), [1.0, 2.0, 3.0, 4.0])
+        self.assertEqual(bar.heating({"q_in": 10.0, "q_in.profile": quiet}),
+                         [1.0, 2.0, 3.0, 4.0])
 
     def test_a_shape_engine_refuses_an_input_from_another_direction(self):
         adapter = g4engine.AnalyticAdapter(
@@ -310,8 +309,9 @@ class RelaxingAFieldKeepsWhatItIs(unittest.TestCase):
         model = self.looped()
         result = model.run()
         self.assertGreater(result.coupling_effort()[0], 1)
-        for name in ("source", "thermal"):
-            for field in model.blocks[name].field_out.values():
+        for name, quantity in (("source", "heat_source"),
+                               ("thermal", "temperature")):
+            for field in [model.blocks[name].field_for(quantity, REGION)]:
                 self.assertEqual(field.axis, "z")
                 self.assertEqual(field.body, REGION)
 
@@ -331,7 +331,7 @@ class RelaxingAFieldKeepsWhatItIs(unittest.TestCase):
 
         model.blocks["source"].adapter.evaluate = measured
         model.run()
-        carried = model.blocks["source"].field_out[port("heat_source")]
+        carried = model.blocks["source"].field_for("heat_source", REGION)
         self.assertEqual(carried.measures, [1.0, 3.0, 5.0, 7.0])
 
 
@@ -448,19 +448,15 @@ class TwoEnginesExchangingAShape(unittest.TestCase):
         return model
 
     def compiled(self, model):
-        """Install the field wiring the compiler would install."""
-        for block in model.blocks.values():
-            if isinstance(block, g4engine.EngineBlock):
-                block.field_in = (lambda p, _b=block: self._source_field(model, _b, p))
-        return model
+        """Wire the shape beside the number, as a person building it would.
 
-    @staticmethod
-    def _source_field(model, block, port_name):
-        connection = model.connection_into(block.name, port_name)
-        if connection is None:
-            return None
-        source = model.blocks.get(connection.src)
-        return getattr(source, "field_out", {}).get(connection.src_port)
+        A system also draws this wire itself when it is checked (see
+        `test_explicit_shapes`); it is drawn here by hand so the test says
+        which way the shape travels rather than relying on that.
+        """
+        model.connect("source", g4system.profile_port_name("heat_source", REGION),
+                      "thermal", g4system.profile_port_name("heat_source", REGION))
+        return model
 
     def test_the_far_end_comes_out_hotter(self):
         model = self.compiled(self.model())

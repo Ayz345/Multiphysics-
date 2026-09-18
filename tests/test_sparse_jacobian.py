@@ -342,10 +342,11 @@ class NoCancel:
 def prepared(system):
     """A system laid out the way `run` lays one out, ready for its pieces."""
     system._validate_solver()
+    system._wire_shapes()           # `run` draws these when it checks the model
     order, loop = system._schedule()
     system._layout_state()
     system._layout_feedthrough()
-    system._wire_fields()
+    system._mark_connected_inputs()
     system._h0 = None
     system._left_endpoint = None
     system._jacobian_structure = system._plan_jacobian()

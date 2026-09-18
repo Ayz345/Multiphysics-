@@ -423,6 +423,25 @@ transparent body does; `surface` puts all of it in the outermost cell, which
 is what convection to a coolant does. They reach the same total and give
 different profiles, which is the point of asking.
 
+**A shape between two engine calls** (stage 5b). An engine answers at a macro
+boundary with a number and the shape behind it; between boundaries its
+surrogate moves the number with the state and nobody has asked for a new shape.
+The shape the model hands the bar is the engine's last one scaled by the
+surrogate's number over the number the engine sent with it, so it carries the
+watts the model is using for that engine at every evaluation, in the
+proportions the engine last computed, and the remainder above is what else
+arrived on `q_in` rather than the surrogate's drift. With a surrogate moved
+20 % off its call, a [10, 20, 30, 40] W shape is handed on as [12, 24, 36, 48] W
+to 1e-12. This holds the distribution fixed between calls: right for a power
+that rises or falls, and not for a peak that moves, which needs the engine
+called more often. Of the solver checks, only `check_coupled_burn` has a
+surrogate moving a number beside a shape, and it moved by at most 0.05 % in the
+uranium a step destroys; with the scaling switched off it is the old answer
+exactly. The number and the shape also come from one engine now; they
+used to come from the first and the last of two engines producing the same
+quantity in one body, which put a peaked engine's watts in a flat engine's cells
+and read 2.03 K low at the hot face of an eight-cell stack.
+
 **The transition shift.** `dbtt_shift` was advertised and not computed. It is
 now the standard hardening–embrittlement correlation, ΔT = C·Δσy, with C
 defaulting to 0.45 K/MPa — reported values for ferritic pressure-vessel steels

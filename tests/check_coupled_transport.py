@@ -182,8 +182,14 @@ def the_loop_closes():
                    if "temperature@Fuel" in {p.name for p in block.output_specs()})
     neutronics = next(block for block in plan.engines.values()
                       if block is not thermal)
-    profile = thermal.field_for("temperature", "Fuel")
-    power = neutronics.field_for("heat_source", "Fuel")
+    # What the loop converged on is what each engine was handed: the shape
+    # held on the other's profile port, relaxed by coupling_relax with the
+    # number beside it, and recorded under that port. An engine's own last
+    # answer is the iterate before that relaxation, one sweep's residual away.
+    profile = result.field_series(
+        f"{thermal.name}.{g4engine.profile_port_name('temperature', 'Fuel')}")[-1][1]
+    power = result.field_series(
+        f"{neutronics.name}.{g4engine.profile_port_name('heat_source', 'Fuel')}")[-1][1]
     sweeps, residual = result.coupling_effort()
     print()
     print("      converged fuel temperature per slice, bottom to top:")

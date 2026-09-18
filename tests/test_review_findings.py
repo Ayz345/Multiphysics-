@@ -53,8 +53,7 @@ class HeatingKeepsEverySource(unittest.TestCase):
     def test_a_profile_plus_a_scalar_delivers_both(self):
         bar = self.bar()
         field = g4engine.Field.uniform([3.0, 7.0], "total")
-        bar.field_in = lambda port: field if port == "q_in" else None
-        shares = bar.heating({"q_in": 30.0})
+        shares = bar.heating({"q_in": 30.0, "q_in.profile": field})
         self.assertAlmostEqual(math.fsum(shares), 30.0, places=9)
         # The profile's own 10 W stays where it said, and the other 20 W is
         # spread by volume rather than discarded.
@@ -64,8 +63,8 @@ class HeatingKeepsEverySource(unittest.TestCase):
     def test_a_profile_that_is_the_whole_source_is_unchanged(self):
         bar = self.bar()
         field = g4engine.Field.uniform([3.0, 7.0], "total")
-        bar.field_in = lambda port: field if port == "q_in" else None
-        self.assertEqual(bar.heating({"q_in": 10.0}), [3.0, 7.0])
+        self.assertEqual(bar.heating({"q_in": 10.0, "q_in.profile": field}),
+                         [3.0, 7.0])
 
     def test_a_profile_larger_than_the_net_is_cooling_not_an_error(self):
         """This rule was pinned the other way round, and was wrong.
@@ -79,8 +78,7 @@ class HeatingKeepsEverySource(unittest.TestCase):
         """
         bar = self.bar()
         field = g4engine.Field.uniform([30.0, 70.0], "total")
-        bar.field_in = lambda port: field if port == "q_in" else None
-        shares = bar.heating({"q_in": 10.0})
+        shares = bar.heating({"q_in": 10.0, "q_in.profile": field})
         self.assertAlmostEqual(math.fsum(shares), 10.0, places=9)
         # 90 W taken out by volume, over two equal cells of a slab.
         self.assertAlmostEqual(shares[0], 30.0 - 45.0, places=9)
@@ -90,8 +88,7 @@ class HeatingKeepsEverySource(unittest.TestCase):
         """The case the old rule refused: 10 W in, 2 W out."""
         bar = self.bar()
         field = g4engine.Field.uniform([3.0, 7.0], "total")
-        bar.field_in = lambda port: field if port == "q_in" else None
-        shares = bar.heating({"q_in": 8.0})
+        shares = bar.heating({"q_in": 8.0, "q_in.profile": field})
         self.assertAlmostEqual(math.fsum(shares), 8.0, places=9)
         self.assertAlmostEqual(shares[0], 2.0, places=9)
         self.assertAlmostEqual(shares[1], 6.0, places=9)
@@ -100,8 +97,7 @@ class HeatingKeepsEverySource(unittest.TestCase):
         """Convection leaves a surface; decay heat is made in a volume."""
         bar = self.bar(heat_remainder="surface")
         field = g4engine.Field.uniform([3.0, 7.0], "total")
-        bar.field_in = lambda port: field if port == "q_in" else None
-        shares = bar.heating({"q_in": 8.0})
+        shares = bar.heating({"q_in": 8.0, "q_in.profile": field})
         self.assertAlmostEqual(math.fsum(shares), 8.0, places=9)
         self.assertAlmostEqual(shares[0], 3.0, places=9)
         self.assertAlmostEqual(shares[1], 5.0, places=9)
@@ -110,21 +106,13 @@ class HeatingKeepsEverySource(unittest.TestCase):
 class RelaxationKeepsTheFieldItRelaxes(unittest.TestCase):
 
     def test_an_unchanged_field_keeps_its_mean_and_its_identity(self):
-        model = g4system.System.__new__(g4system.System)
-
-        class Block:
-            pass
-
-        block = Block()
+        # A shape is relaxed where it is held: on its profile port, by the
+        # rank that carries it. The side channel's own copy, which this used
+        # to relax beside it, is gone (roadmap stage 5b).
         make = lambda: g4engine.Field([0, 0.5, 1.0], [300.0, 500.0], "local",
                                       measures=[1.0, 3.0], axis="r",
                                       body="Fuel")
-        block.field_out = {"t": make()}
-        model.blocks = {"x": block}
-        model.solver = {"coupling_relax": 1.0}
-        before = model._fields_of(["x"])
-        model._relax_fields("x", before, 1.0)
-        after = block.field_out["t"]
+        after = g4system.RANKS["profile"].relax(make(), make(), 1.0, "x.t")
         self.assertAlmostEqual(after.reduce(), 450.0, places=12)
         self.assertEqual(after.measures, [1.0, 3.0])
         self.assertEqual((after.axis, after.body), ("r", "Fuel"))

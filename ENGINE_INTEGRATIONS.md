@@ -380,10 +380,25 @@ input of the same name. The coupled model does the same for every body it
 solves as cells, and takes `heat_source.profile@region` where a heat method can
 place a profile cell by cell.
 
-The compiler wires a profile beside its number wherever both ends have one, and
-an engine reading its inputs takes the profile port before the shape behind the
-number. Nothing changes for an adapter: `request.fields` is filled as before,
-from a better-declared source.
+Since stage 5b a shape travels on a profile wire and nowhere else. A system
+draws one beside every number whose two ends both have a profile port - from
+the block the number comes from, when the model is checked, so a hand-built
+system and one saved before this change get it too, and it is never written
+into a saved file. Where an engine's number reaches the coupled model through
+its surrogate rather than a wire, the compiler wires that engine's profile to
+the model's, so the number and the shape come from the same engine. An engine
+reads `request.fields` from its profile inputs only; nothing is found by
+following a number's wire back or by asking an engine for its shape. Nothing
+changes for an adapter: `request.fields` is filled as before, from a
+better-declared source.
+
+Between two calls the surrogate moves the number with the state and the engine
+has not been asked for a new shape, so the model hands on the engine's last
+shape scaled to the surrogate's number (`CoupledModel.shape_of`): the two
+reduce to the same watts at every evaluation, in the proportions the engine
+last computed, and at a call the factor is one. The conduction bar takes the
+shape on `q_in.profile`, beside `q_in`; whatever else arrives on `q_in` - a
+deposited dose, a stated load - is the difference, placed by `heat_remainder`.
 
 A profile wire is checked when the model is validated. It cannot feed a number
 unless the wire names a reduction - `reduce="sum"` for an amount, `"mean"`,
