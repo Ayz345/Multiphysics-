@@ -375,7 +375,7 @@ class MeshView(_Plot):
         # Room for the bar, its rotated label and the widest number that can
         # sit beside it. Measured off the label rather than assumed, because
         # a temperature in kelvin and a dose in grays are not the same width.
-        bar = 92
+        bar = 108
         left, right = 14, width - bar
         top, bottom = 34, height - 20
         low, high = self._span

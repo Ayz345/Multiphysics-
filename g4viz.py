@@ -390,6 +390,94 @@ def boundary_facets(mesh):
     return [v for v in seen.values() if v is not None]
 
 
+# The order a value's components are stored in, as `g4meshfield` defines it.
+# Repeated rather than imported so this module keeps no dependencies.
+VECTOR_ORDER = ("x", "y", "z")
+TENSOR_ORDER = ("xx", "yy", "zz", "xy", "yz", "xz")
+
+
+def _scalar_only(field, what):
+    """Refuse a field with more than one number per place.
+
+    A stress tensor from CalculiX is six numbers at every node, stored as one
+    flat list six times as long as the mesh has points. Read as one number per
+    point, the first sixth of that list is drawn at the nodes - xx of one node
+    beside xy of another - and the picture that results looks exactly as
+    convincing as a right one. So nothing here draws such a field directly:
+    it is read as a named scalar first, with `as_scalar`, and the name goes on
+    the picture.
+    """
+    components = getattr(field, "components", 1)
+    if components != 1:
+        raise ValueError(
+            f"{what} needs one number per place, and this field has "
+            f"{components}; read it as one of "
+            f"{', '.join(scalar_views(field))} with as_scalar() first")
+
+
+def scalar_views(field, quantity=""):
+    """The single numbers a field can be read as, the default first.
+
+    A vector reads as its length or a component. A symmetric tensor reads as
+    a component, or its mean normal value - a third of the trace, which means
+    the same thing for any tensor - and, for stress, the von Mises equivalent.
+    Von Mises is offered only for stress: the equivalent strain has a
+    different factor and a different treatment of the shear terms, and a
+    formula applied to the wrong tensor gives a number with the wrong meaning
+    and the right units.
+    """
+    components = getattr(field, "components", 1)
+    if components == 1:
+        return ["value"]
+    if components == 3:
+        return ["magnitude"] + list(VECTOR_ORDER)
+    if components == 6:
+        views = ["mean normal"] + list(TENSOR_ORDER)
+        if str(quantity).startswith("stress"):
+            views.insert(0, "von Mises")
+        return views
+    return [f"component {i}" for i in range(components)]
+
+
+def as_scalar(field, how=None, quantity=""):
+    """A multi-component field read as one named number per place.
+
+    Returns (a one-component field on the same mesh, the name of what it is).
+    The field it returns is a derived quantity at each place, not a reduction
+    over the body: every point keeps its own value, and nothing about where
+    anything happened is lost.
+    """
+    components = getattr(field, "components", 1)
+    views = scalar_views(field, quantity)
+    how = how or views[0]
+    if components == 1:
+        return field, ""
+    if how not in views:
+        raise ValueError(f"a {components}-component field reads as one of "
+                         f"{', '.join(views)}, not {how!r}")
+    values = field.values
+    rows = [values[i:i + components] for i in range(0, len(values), components)]
+    if how == "magnitude":
+        out = [math.sqrt(sum(c * c for c in row)) for row in rows]
+    elif how == "von Mises":
+        out = []
+        for xx, yy, zz, xy, yz, xz in rows:
+            out.append(math.sqrt(0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2
+                                        + (zz - xx) ** 2)
+                                 + 3.0 * (xy * xy + yz * yz + xz * xz)))
+    elif how == "mean normal":
+        out = [(row[0] + row[1] + row[2]) / 3.0 for row in rows]
+    else:
+        names = (VECTOR_ORDER if components == 3 else
+                 TENSOR_ORDER if components == 6 else
+                 [f"component {i}" for i in range(components)])
+        index = list(names).index(how)
+        out = [row[index] for row in rows]
+    derived = type(field)(field.mesh, out, field.kind, location=field.location,
+                          components=1, body=field.body)
+    return derived, how
+
+
 def _point_values(field):
     """This field's value at each point, whatever it is located at.
 
@@ -397,6 +485,7 @@ def _point_values(field):
     touching it is the honest reading and is what every renderer here wants,
     so the averaging happens once rather than in three places.
     """
+    _scalar_only(field, "drawing a mesh field")
     mesh = field.mesh
     if field.location == "point":
         return list(field.values)
@@ -489,6 +578,7 @@ def _cut_by_centre(field, axis, position, other):
 
 def _cell_means(field):
     """A point-located field read as one value per cell."""
+    _scalar_only(field, "averaging a field over its cells")
     return [sum(field.values[i] for i in cell) / len(cell)
             for cell in field.mesh.cells]
 
@@ -577,6 +667,7 @@ def value_span(field_series, pad=0.0):
     """
     low, high = float("inf"), float("-inf")
     for _t, field in field_series:
+        _scalar_only(field, "a colour range")
         for value in field.values:
             if value == value:
                 low, high = min(low, value), max(high, value)
@@ -615,6 +706,7 @@ def volume_histogram(field, bins=24, low=None, high=None):
     Returns (edges, weight per bin), the weights in the mesh's own measure -
     cubic metres for a solid.
     """
+    _scalar_only(field, "weighing a field by volume")
     values = (list(field.values) if field.location == "cell"
               else _cell_means(field))
     weights = list(field.mesh.measures)
@@ -642,6 +734,7 @@ def volume_above(field, limit):
     that states this share sits beside a histogram whose bins do not line up
     with any particular limit.
     """
+    _scalar_only(field, "weighing a field by volume")
     values = (list(field.values) if field.location == "cell"
               else _cell_means(field))
     return math.fsum(weight for value, weight
@@ -872,14 +965,16 @@ def _legend(canvas, names, x, y, width, colours=None, note=None):
     # Characters that fit, at ten point, in what is left of the column after
     # the swatch. Measured off the average advance of the UI stack rather than
     # guessed, because the cost of guessing is a name sliced off mid-word.
-    room = max(6, int((width - 24) / 5.4))
+    room = max(6, int((width - 24) / 5.9))
     for index, name in enumerate(names):
         row = y + index * 15
         canvas.rect(x, row - 4, 18, 3, fill=colours[index], rx=1.5)
         canvas.text(x + 24, row - 2, _ellipsis(name, room), size=10,
                     fill=INK_MUTED)
     if note:
-        canvas.text(x, y + len(names) * 15 + 2, note, size=9, fill=INK_FAINT)
+        canvas.text(x, y + len(names) * 15 + 2,
+                    _ellipsis(note, max(6, int(width / 5.4))), size=9,
+                    fill=INK_FAINT)
 
 
 def _ellipsis(text, limit):
@@ -1096,7 +1191,7 @@ def mesh_slice(field, axis=2, position=None, width=460, height=420,
     polygons = cut(field, axis, position)
     other = [i for i in (0, 1, 2) if i != axis]
 
-    left, right = 52, width - 78
+    left, right = 52, width - 112
     top, bottom = 48, height - 40
     if not polygons:
         canvas.text(width / 2, height / 2, "the plane misses the body",
@@ -1126,7 +1221,7 @@ def mesh_slice(field, axis=2, position=None, width=460, height=420,
     canvas.text(left, height - 18,
                 f"{names[other[0]]} →   {fmt(extent_u)} m across",
                 size=9, fill=INK_FAINT)
-    colour_bar(canvas, width - 62, top + 10, 13, bottom - top - 20, low, high,
+    colour_bar(canvas, width - 94, top + 10, 13, bottom - top - 20, low, high,
                label=f"{quantity or 'value'}{f' ({unit})' if unit else ''}")
     return canvas
 
@@ -1142,7 +1237,7 @@ def mesh_surface(field, width=460, height=420, azimuth=35.0, elevation=22.0,
     """
     canvas = Canvas(width, height, title=title or "the surface of the body")
     facets = shell(field, azimuth, elevation)
-    left, right = 34, width - 78
+    left, right = 34, width - 112
     top, bottom = 48, height - 34
     if not facets:
         canvas.text(width / 2, height / 2,
@@ -1173,7 +1268,7 @@ def mesh_surface(field, width=460, height=420, azimuth=35.0, elevation=22.0,
     canvas.text(left, height - 14,
                 f"seen from {azimuth:g}° round, {elevation:g}° up",
                 size=9, fill=INK_FAINT)
-    colour_bar(canvas, width - 62, top + 10, 13, bottom - top - 20, low, high,
+    colour_bar(canvas, width - 94, top + 10, 13, bottom - top - 20, low, high,
                label=f"{quantity or 'value'}{f' ({unit})' if unit else ''}")
     return canvas
 

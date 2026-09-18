@@ -416,11 +416,31 @@ def _field_section(report, result, name, limits, aliases=()):
     _block, quantity, rank, body = g4viz.read_signal(name)
     unit = _quantity_unit(quantity)
     limit = limits.get(quantity)
+    components = getattr(series[-1][1], "components", 1)
+    read_as = ""
+    if components != 1:
+        # A tensor or a vector is drawn as one named number per place - von
+        # Mises for stress, length for a vector - and the name goes in the
+        # heading. Drawn raw it would put six numbers' worth of values at one
+        # node's worth of places, and look just as convincing.
+        converted = [(t, g4viz.as_scalar(f, quantity=quantity))
+                     for t, f in series]
+        read_as = converted[-1][1][1]
+        series = [(t, pair[0]) for t, pair in converted]
     last = series[-1][1]
     low, high = g4viz.value_span(series)
 
     where = f" in {body}" if body else ""
-    report.heading(f"{quantity}{where}", 3)
+    report.heading(f"{quantity}{where}"
+                   + (f", read as its {read_as}" if read_as else ""), 3)
+    if read_as:
+        whole = result.field_series(name)[-1][1]
+        others = [v for v in g4viz.scalar_views(whole, quantity)
+                  if v != read_as]
+        report.note(f"A {components}-component value at every place. It is "
+                    f"drawn as its {read_as}; the other readings - "
+                    f"{', '.join(others)} - are all in the ParaView export, "
+                    f"which carries the whole value.")
     if aliases:
         report.note(f"Published as {name}, and on "
                     f"{'; '.join(aliases)} - the same field, carried at more "

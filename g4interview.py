@@ -1685,6 +1685,16 @@ class SystemFlow:
         self.field_signal_combo.pack(side="left", padx=(8, 0))
         self.field_signal_combo.bind("<<ComboboxSelected>>",
                                      lambda e: self._show_field())
+        # Only for a field with more than one number per place - a stress
+        # tensor, a displacement vector. Hidden otherwise, because a choice
+        # with one option is a question nobody needed asking.
+        self.read_as_label = tk.Label(head, text="READ AS", bg=theme.PANEL,
+                                      fg=theme.TEXT_MUTED, font=self.fonts.label)
+        self.read_as_var = tk.StringVar()
+        self.read_as_combo = ttk.Combobox(head, textvariable=self.read_as_var,
+                                          state="readonly", width=14)
+        self.read_as_combo.bind("<<ComboboxSelected>>",
+                                lambda e: self._show_field())
 
         self.mesh_mode_var = tk.StringVar(value="surface")
         self.mesh_controls = tk.Frame(head, bg=theme.PANEL)
@@ -1863,12 +1873,14 @@ class SystemFlow:
         if not hasattr(self, "mesh_view"):
             return
         name, series = self._chosen_field()
+        series, read_as = self._drawable(name, series)
         if not series:
             return
         field = min(series, key=lambda pair: abs(pair[0] - self._result_time))[1]
         if hasattr(field, "mesh"):
             _block, quantity, _rank, _body = g4viz.read_signal(name)
-            self.mesh_view.show(field, quantity=quantity,
+            self.mesh_view.show(field, quantity=(f"{quantity}, {read_as}"
+                                                 if read_as else quantity),
                                 unit=self._unit_of(quantity),
                                 span=g4viz.value_span(series))
         else:
@@ -1914,13 +1926,41 @@ class SystemFlow:
                 return name, self.result.field_series(name)
         return None, []
 
+    def _drawable(self, name, series):
+        """The series as one number per place, and what that number is.
+
+        A field with several numbers per place - six for a stress tensor - is
+        read as the scalar chosen under READ AS, and every view downstream is
+        handed that. Drawn raw it would put the tensor's list at the mesh's
+        points one entry each: the wrong numbers, in a convincing picture.
+        """
+        if not series or getattr(series[-1][1], "components", 1) == 1:
+            return series, ""
+        _block, quantity, _rank, _body = g4viz.read_signal(name)
+        views = g4viz.scalar_views(series[-1][1], quantity)
+        how = self.read_as_var.get()
+        if how not in views:
+            how = views[0]
+            self.read_as_var.set(how)
+        return ([(t, g4viz.as_scalar(f, how, quantity)[0]) for t, f in series],
+                how)
+
     def _show_field(self):
         """Put the right widgets on the page for the field that was chosen."""
         for widget in (self.field_empty, self.mesh_view, self.profile_view,
                        self.carpet_view):
             widget.pack_forget()
         self.mesh_controls.pack_forget()
+        self.read_as_label.pack_forget()
+        self.read_as_combo.pack_forget()
         name, series = self._chosen_field()
+        if series and getattr(series[-1][1], "components", 1) != 1:
+            _block, quantity, _rank, _body = g4viz.read_signal(name)
+            self.read_as_combo.configure(
+                values=g4viz.scalar_views(series[-1][1], quantity))
+            self.read_as_label.pack(side="left", padx=(14, 0))
+            self.read_as_combo.pack(side="left", padx=(8, 0))
+        series, read_as = self._drawable(name, series)
         if not series:
             self.field_empty.pack(fill="both", expand=True, padx=20, pady=20)
             self.field_facts.configure(text="")
@@ -1934,8 +1974,9 @@ class SystemFlow:
         if hasattr(field, "mesh"):
             self.mesh_controls.pack(side="right")
             self.mesh_view.pack(fill="both", expand=True)
-            self.mesh_view.show(field, quantity=quantity, unit=unit,
-                                span=(low, high))
+            self.mesh_view.show(field, quantity=(f"{quantity}, {read_as}"
+                                                 if read_as else quantity),
+                                unit=unit, span=(low, high))
             self.mesh_view.set_mode(self.mesh_mode_var.get())
             mesh = field.mesh
             self.field_facts.configure(

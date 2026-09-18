@@ -400,6 +400,104 @@ class MeshGeometry(unittest.TestCase):
         self.assertEqual(g4viz.value_span(series), (1.0, 9.0))
 
 
+def stress_field(row):
+    """The same six-component stress at every node of the cube."""
+    mesh = cube_mesh()
+    return MeshField(mesh, list(row) * len(mesh.points), "local",
+                     location="point", components=6, body="Block")
+
+
+class SeveralNumbersPerPlace(unittest.TestCase):
+    """A tensor or a vector is never drawn as though it were one number.
+
+    CalculiX returns stress as six numbers at every node, in one flat list six
+    times as long as the mesh has points. Read one-per-point, the first sixth
+    of it lands on the nodes - xx of one node beside xy of another - and the
+    picture is exactly as convincing as a right one.
+    """
+
+    def test_drawing_a_tensor_directly_is_refused(self):
+        field = stress_field((1e6, 0, 0, 0, 0, 0))
+        for attempt in (lambda: g4viz.cut(field, axis=2),
+                        lambda: g4viz.shell(field),
+                        lambda: g4viz.volume_histogram(field),
+                        lambda: g4viz.volume_above(field, 0.0),
+                        lambda: g4viz.value_span([(0.0, field)])):
+            with self.assertRaises(ValueError) as caught:
+                attempt()
+            self.assertIn("as_scalar", str(caught.exception))
+
+    def test_von_mises_of_uniaxial_stress_is_that_stress(self):
+        field, how = g4viz.as_scalar(stress_field((2.5e8, 0, 0, 0, 0, 0)),
+                                     quantity="stress")
+        self.assertEqual(how, "von Mises")
+        self.assertEqual(field.components, 1)
+        self.assertEqual(len(field.values), len(field.mesh.points))
+        for value in field.values:
+            self.assertAlmostEqual(value, 2.5e8, delta=1e-3)
+
+    def test_von_mises_of_pure_shear_is_root_three_times_it(self):
+        field, _how = g4viz.as_scalar(stress_field((0, 0, 0, 4e7, 0, 0)),
+                                      quantity="stress")
+        for value in field.values:
+            self.assertAlmostEqual(value, math.sqrt(3.0) * 4e7, delta=1e-3)
+
+    def test_a_hydrostatic_stress_has_no_von_mises_and_its_own_mean(self):
+        row = (-3e6, -3e6, -3e6, 0, 0, 0)
+        mises, _ = g4viz.as_scalar(stress_field(row), "von Mises", "stress")
+        mean, _ = g4viz.as_scalar(stress_field(row), "mean normal", "stress")
+        self.assertTrue(all(abs(v) < 1e-6 for v in mises.values))
+        self.assertTrue(all(abs(v + 3e6) < 1e-6 for v in mean.values))
+
+    def test_each_component_is_read_from_its_own_slot(self):
+        row = (1.0, 2.0, 3.0, 4.0, 5.0, 6.0)
+        for index, name in enumerate(g4viz.TENSOR_ORDER):
+            field, _ = g4viz.as_scalar(stress_field(row), name, "stress")
+            self.assertTrue(all(v == row[index] for v in field.values), name)
+
+    def test_von_mises_is_offered_for_stress_only(self):
+        """Its formula on a strain tensor is a number with the wrong meaning."""
+        tensor = stress_field((1, 0, 0, 0, 0, 0))
+        self.assertEqual(g4viz.scalar_views(tensor, "stress")[0], "von Mises")
+        self.assertNotIn("von Mises", g4viz.scalar_views(tensor, "strain"))
+        with self.assertRaises(ValueError):
+            g4viz.as_scalar(tensor, "von Mises", "strain")
+
+    def test_a_vector_reads_as_its_length(self):
+        mesh = cube_mesh()
+        field = MeshField(mesh, [3.0, 4.0, 0.0] * len(mesh.points), "local",
+                          location="point", components=3, body="Block")
+        length, how = g4viz.as_scalar(field)
+        self.assertEqual(how, "magnitude")
+        self.assertTrue(all(abs(v - 5.0) < 1e-12 for v in length.values))
+
+    def test_a_derived_scalar_draws(self):
+        field, _ = g4viz.as_scalar(stress_field((1e6, 2e6, 0, 3e5, 0, 0)),
+                                   quantity="stress")
+        self.assertTrue(g4viz.cut(field, axis=2))
+        self.assertTrue(g4viz.shell(field))
+
+    def test_the_report_names_what_it_drew_a_tensor_as(self):
+        result = a_result()
+        field = stress_field((2e8, 0, 0, 0, 0, 0))
+        result.record_fields(0.0, {"ccx.stress.mesh@Block": field})
+        page = g4report.build(result).to_html()
+        self.assertIn("read as its von Mises", page)
+        self.assertIn("6-component", page)
+
+    def test_the_vtu_carries_the_whole_tensor_with_its_component_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "stress.vtu")
+            g4vtk.write_vtu(path, {"ccx.stress.mesh@Block":
+                                   stress_field((1, 2, 3, 4, 5, 6))})
+            array = next(a for a in ET.parse(path).findall(".//DataArray")
+                         if (a.get("Name") or "").startswith("stress"))
+            self.assertEqual(array.get("NumberOfComponents"), "6")
+            self.assertEqual([array.get(f"ComponentName{i}") for i in range(6)],
+                             list(g4viz.TENSOR_ORDER))
+            self.assertEqual(len(array.text.split()), 6 * 8)
+
+
 # ---------------------------------------------------------------------------
 # The figures
 # ---------------------------------------------------------------------------
@@ -487,6 +585,51 @@ class Figures(unittest.TestCase):
                             value + extent, limit + 1.0,
                             f"{name}: a {element.tag.split('}')[-1]} reaches "
                             f"{value + extent:.1f} on a figure {limit} wide")
+
+    def test_no_text_runs_off_the_right_edge(self):
+        """Where a label ends, not only where it starts.
+
+        A colour bar printed `2.37e+0` for a stress of 2.37e+08 Pa: it started
+        inside the figure and its last character fell off. Temperatures in
+        kelvin are narrow enough to hide that. So the figures are drawn again
+        here with numbers as wide as a stress in pascals, and every label's
+        width is estimated from its length - 0.62 em a character for the
+        monospace the numbers use, 0.56 for the proportional face of the
+        labels, both on the generous side.
+        """
+        namespace = "{http://www.w3.org/2000/svg}"
+        wide = stress_field((-2.37e8, 0, 0, 0, 0, 0))
+        wide, _ = g4viz.as_scalar(wide, "xx", "stress")
+        wide_profile = [(t, a_profile([-2.37e8, -1.1e8, -6.58e7, -1e7]))
+                        for t in (0.0, 5.0, 10.0)]
+        figures = dict(self.every_figure())
+        figures.update({
+            "slice of a stress": g4viz.mesh_slice(wide, axis=2),
+            "surface of a stress": g4viz.mesh_surface(wide),
+            "carpet of a stress": g4viz.carpet(wide_profile),
+            "profile of a stress": g4viz.profile(wide_profile[-1][1]),
+        })
+        for name, canvas in figures.items():
+            root = _svg_of(canvas)
+            clipped = set()
+            for group in root.iter(namespace + "g"):
+                if group.get("clip-path"):
+                    clipped.update(id(child) for child in group.iter())
+            for element in root.iter(namespace + "text"):
+                if id(element) in clipped or element.get("transform"):
+                    continue
+                x = _numbers_in(element, "x")
+                size = _numbers_in(element, "font-size") or 10.0
+                mono = "monospace" in (element.get("font-family") or "")
+                width = len(element.text or "") * size * (0.62 if mono else 0.56)
+                anchor = element.get("text-anchor", "start")
+                end = x + (width if anchor == "start" else
+                           width / 2 if anchor == "middle" else 0.0)
+                with self.subTest(figure=name, text=element.text):
+                    self.assertLessEqual(
+                        end, canvas.width + 1.0,
+                        f"{name}: {element.text!r} ends near {end:.0f} on a "
+                        f"figure {canvas.width} wide")
 
     def test_a_figure_of_nothing_says_so_instead_of_failing(self):
         empty = Result(["a"])

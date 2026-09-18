@@ -102,8 +102,15 @@ def _numbers(values, per_line=6):
     return "\n          ".join(out)
 
 
-def _data_array(name, values, components=1, kind="Float64"):
+def _data_array(name, values, components=1, kind="Float64", named=False):
     label = f' Name="{_sax.quoteattr(name)[1:-1]}"' if name else ""
+    # Component names for a vector or a tensor, in the order `g4meshfield`
+    # stores them - which is VTK's own order for a symmetric tensor, so a
+    # stress arrives in ParaView as a tensor it can take von Mises of rather
+    # than as six unrelated columns. Not on the points' own coordinates.
+    if named and components > 1 and components in COMPONENT_NAMES:
+        label += "".join(f' ComponentName{i}="{n}"'
+                         for i, n in enumerate(COMPONENT_NAMES[components]))
     return (f'        <DataArray type="{kind}"{label} '
             f'NumberOfComponents="{components}" format="ascii">\n'
             f'          {_numbers(values)}\n        </DataArray>\n')
@@ -163,7 +170,7 @@ def write_vtu(path, fields, mesh=None):
         out.append('      <PointData>\n')
         for name, field in at_points.items():
             out.append(_data_array(_vtk_name(name, field), field.values,
-                                   components=field.components))
+                                   components=field.components, named=True))
         out.append('      </PointData>\n')
 
     # Cell data always exists, because the measures go out whether or not any
@@ -174,7 +181,7 @@ def write_vtu(path, fields, mesh=None):
     out.append('      <CellData>\n')
     for name, field in at_cells.items():
         out.append(_data_array(_vtk_name(name, field), field.values,
-                               components=field.components))
+                               components=field.components, named=True))
     out.append(_data_array("cell measure", mesh.measures))
     out.append('      </CellData>\n')
 

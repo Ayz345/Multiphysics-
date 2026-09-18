@@ -16,7 +16,11 @@ finished stages are in `problems.md` (stage 2), `problems_stage3.md` and
 
 ## Start here
 
-*Current as of 17 September 2026: stages 0 to 5 of `ROADMAP.md` are done and
+*Current as of 18 September 2026. Beside the stages, the app now draws every
+rank a run records and writes it out - see "Visual output" below and
+[`VISUALS.md`](VISUALS.md).*
+
+*As of 17 September 2026: stages 0 to 5 of `ROADMAP.md` are done and
 every review of them - stage 2 (`problems.md`), stage 3 (`problems_stage3.md`),
 stage 4 (`problems_stage4.md`) and stage 5 (`problems_stage5.md`) - is
 resolved. Stage 5b, retiring the side channel, is named and not started; stage
@@ -67,6 +71,59 @@ assembly under the app's own spatial domains that also runs in three
 dimensions - and not what any shipped study asks of it, because the study files
 are frozen until stage 8. Say so plainly at the end of every stage until that
 number moves.
+
+### Visual output (18 September 2026)
+
+Not a roadmap stage: work beside the stages, asked for directly, on the output
+end of the pipe that stages 2 to 5 rebuilt at the input end. A run recorded
+profiles, mesh fields, conservation residuals, the coupling residual at every
+boundary and the provenance of every solver - and showed two of those things.
+The pellet in `meshfem_fem_study.json`, solved on 4,665 tetrahedra, arrived on
+screen as two numbers. [`VISUALS.md`](VISUALS.md) is the full account; this is
+what to know before touching it.
+
+| Module | What it is |
+|---|---|
+| `g4viz.py` | Every figure, as a function of data returning SVG, plus the arithmetic under them: the colour ramps, scales, the marching-tetrahedra cut, the outer shell with a back-face cull, the volume histogram, and `as_scalar` for fields with several numbers per place. No tkinter, no dependencies; runs headless |
+| `g4viewui.py` | The same figures on a `tk.Canvas`: `MeshView` (drag to turn, cut on any axis), `ProfileView`, `CarpetView` (a profile's whole history, time across and position up), `QualityView` |
+| `g4vtk.py` | `.vtu` per instant and a `.pvd` that plays them in ParaView; profiles and signals as CSV. Every number is written with `repr`, so it reads back exactly |
+| `g4report.py` | One HTML file per run with every figure inside it: how the run went, what produced the numbers, the goals' answers, each field, the coupling, the balances, the messages |
+
+In the app, the results step is three tabs on the one time bar - **Playback**
+(what was there before), **Fields**, **How it went** - and two buttons,
+**Report...** and **For ParaView...**. `g4sysui` now takes its ramp and its
+eight line colours from `g4viz`, so the 3-D tint and a slice of the same body
+are one colour for one number; they were two ramps before.
+
+**The colours changed, visibly and on purpose.** The old line colours put moss
+beside ochre, a pair at dE 2.9 under simulated protanopia - one line to a
+red-green colourblind reader - and the old heat ramp was a rainbow. The
+replacements were computed and checked with a validator, not chosen by eye;
+the numbers and the command to re-derive them are in `VISUALS.md`.
+
+How it was checked, beyond `tests/test_visuals.py` (67 checks, no solver):
+every one of the 16 engine studies was run on this machine and written out as
+a report and a ParaView folder - 15 without error; the sixteenth is item 17
+under "What is not done", and fails inside OpenMC before anything is drawn. The
+real app was driven to the results step and screenshotted with the fuel
+pellet, a lumped study (`01_msr`) and CalculiX's pressurised tube (53,180
+tetrahedra), whose cut shows the stress highest at the bore and falling
+outward, as Lame's solution says. That driving found defects the unit checks
+had not - a body drawn upside down, a far face showing through a near one, a
+slider that fired before its view existed, a field drawn and exported twice,
+and numbers clipped off a colour bar - and each has a check now.
+
+**One thing about how it landed.** Commit `8f96893` ("Stage 5"), made at 00:31
+on 18 September while this was half done and Codex was running, swept in the
+half-finished `g4interview.py` and `app.py`, which import and pin the new
+modules, but not the modules themselves, which were untracked. That commit does
+not start from a clean checkout. `5541841` ("Visual output"), which carries the
+modules, repairs it. That commit was made from the working tree by a review
+pass, which also found and fixed two defects in this work - the share of a body
+over a limit counted from its cells rather than from histogram bins, and CSV
+numbers written exactly - both pinned by tests. The commit after it adds
+fields with several numbers per place (invariant 67) and the checks on text
+that runs off a figure.
 
 ### What is next
 
@@ -1265,6 +1322,36 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    triangles the mesh gives for that face; a face known only by its points is
    refused.
 
+66. **A picture is drawn from one implementation of the geometry.** The cut, the
+   shell, the scales and the ramps live in `g4viz`; `g4viewui` and `g4report`
+   are two renderers over them. A second copy of the cut in the window would
+   agree with the report on the day it was written and drift afterwards, and
+   the two would then show one run two ways.
+
+67. **Nothing draws a field with more than one number per place.** A stress
+   tensor is six numbers at every node in one flat list; read one per point, it
+   draws the wrong numbers in a convincing picture. `_point_values`, the cut,
+   the shell, `value_span` and both volume functions refuse such a field, and
+   every view reads it through `as_scalar` first and puts the name of what it
+   drew - von Mises, magnitude, a component - on the picture. Von Mises is
+   offered for stress only; on a strain tensor its formula gives a number with
+   the wrong meaning and the right units. The VTK export carries the whole
+   tensor with its component names, in VTK's own symmetric-tensor order.
+
+68. **A colour means one thing for a whole run.** A field played through time
+   is scaled once over every instant it was recorded (`value_span`), so moving
+   the time bar moves the field and not the scale under it. `SEQUENTIAL` is for
+   how much, `DIVERGING` for which side of zero, `SERIES` for which signal, in
+   a fixed order that is itself the colourblind-safety property - reordering it
+   breaks what was measured.
+
+69. **An export is exact, and never invents geometry.** A `.vtu` or a CSV reads
+   back as the numbers that went in, and a `.vtu` carries the cell measures,
+   which every weighted question asked in ParaView depends on. A profile - cells
+   along one direction of a body in its own 0-to-1 coordinate - goes out as a
+   table, not as a mesh: giving it a place in space would be the reduction
+   stages 2 to 5 removed, done in reverse.
+
 ---
 
 ## Where it stands
@@ -1287,7 +1374,9 @@ fem backend    scikit-fem, as g4fem: one operator under heat.stack_1d,
                meshfem's backend option
 conservation   3 declared residuals: interface, energy, element
 materials      68 molecules, 44 ready-made materials, isotope-aware
-tests          49 regression groups; 25 solver and slow checks with a runner
+visual output  every rank a run records drawn in the app and written out:
+               an HTML report, VTK for ParaView, CSV; see VISUALS.md
+tests          50 regression groups; 25 solver and slow checks with a runner
                of their own; 22 scenarios with 153 checks
 real solvers   every check passes on this machine - the six bridges and
                Geant4 11.4 - plus a manufactured-solution benchmark
@@ -1391,6 +1480,33 @@ main problem.
    still have no `BlockDomain` entry - translation, not physics.
 
 Two areas have evidence worth knowing before touching them.
+
+14. **A study can see where a mesh field peaked and cannot ask.** The views
+   show it; `Result.hottest`, `fraction_above` and `time_above` still refuse a
+   mesh field (`g4system._on_a_line`), deliberately - that is roadmap stage 7.
+   `g4viz.volume_above` already counts a mesh's cells by measure and is what
+   `fraction_above` on a mesh should reuse rather than rewrite.
+
+15. **A study of many runs has no pictures.** Everything above draws one run.
+   A sweep, a sensitivity study, an uncertainty ensemble or a comparison is a
+   tree of runs, and none of its outcomes is drawn - no response curve, no
+   tornado chart, no distribution with its interval, no difference field
+   between two runs. `DIVERGING` exists for the last of those and nothing uses
+   it yet. This is the obvious next piece of the visual output.
+
+16. **Smaller gaps in the drawing.** `Result.noise` - a Monte Carlo value's
+   standard deviation - is recorded and not drawn; a trace from OpenMC has no
+   band round it. Only tetrahedra are cut exactly; a hexahedral or wedge mesh
+   falls back to the cells near the plane. A report of a large mesh is large:
+   CalculiX's tube, 53,180 cells, gives 2.4 MB of HTML, because every visible
+   facet is a polygon. The report is light-themed only.
+
+17. **`examples/engines/pincell_study.json` fails in OpenMC on this machine.**
+   The fuel reaches 1506 K and the nuclear-data library has U-235 at 1200 K and
+   2500 K only, so OpenMC exits asking for `openmc.Settings.temperature` to say
+   how a temperature between two is treated. Found by the visual-output sweep;
+   it is a data and settings question in the OpenMC bridge, not a drawing one,
+   and it was not changed.
 
 ### Real solvers, and what "verified" means here
 

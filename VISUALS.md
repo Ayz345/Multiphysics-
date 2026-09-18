@@ -168,7 +168,7 @@ states the numbers, and nothing thin is ever drawn in it.
 
 ## What the tests pin
 
-`tests/test_visuals.py`, 56 checks, no solver needed — the meshes are built by
+`tests/test_visuals.py`, 67 checks, no solver needed — the meshes are built by
 hand from Kuhn's six-tetrahedron decomposition of the unit cube.
 
 The interesting ones are the geometric ones, because a viewer that draws the
@@ -192,6 +192,10 @@ wrong solid looks exactly like one that draws the right solid:
   figures were tried first and lost five parts in a billion off a temperature
   — nothing a picture would show, and precisely the quiet loss this work
   exists to stop.
+- **No label runs off the right edge.** Every text element's end is
+  estimated from its length, on figures redrawn with numbers as wide as a
+  stress in pascals. A colour bar printed `2.37e+0` for 2.37e+08 Pa before this
+  check existed: temperatures in kelvin are narrow enough to hide it.
 - **Cell measures go out with the field**, and still sum to the mesh volume.
   Every weighted question asked downstream — the mean over the body, how much
   of it is over a limit — depends on them.
@@ -202,6 +206,36 @@ wrong solid looks exactly like one that draws the right solid:
   a limit of 4 on the wrong side, and printed a third where half was over.
 
 ---
+
+## Several numbers per place
+
+CalculiX returns stress as a symmetric tensor: six numbers at every node,
+`xx yy zz xy yz xz`, in one flat list six times as long as the mesh has
+points. Read one number per point, the first sixth of that list lands on the
+nodes - `xx` of one node beside `xy` of another - and the picture is exactly
+as convincing as a right one.
+
+So nothing in `g4viz` draws such a field directly. The cut, the shell,
+`value_span` and the volume functions refuse it, and every view reads it
+through `as_scalar` first, as one named number per place:
+
+| The field | Read as | Default |
+|---|---|---|
+| a vector | `magnitude`, `x`, `y`, `z` | magnitude |
+| stress | `von Mises`, `mean normal`, any of the six components | von Mises |
+| any other symmetric tensor | `mean normal`, any of the six components | mean normal |
+
+Von Mises is offered for stress only: the equivalent strain uses a different
+factor and treats the shear terms differently, and one formula on the wrong
+tensor gives a number with the wrong meaning and the right units. The name of
+what was drawn goes on the picture - the report's heading reads *stress in
+Tube, read as its von Mises*, and in the app a **READ AS** choice appears
+beside the field. The ParaView export carries the whole tensor, with
+`ComponentName` attributes in VTK's own symmetric-tensor order, so ParaView
+can take any reading of it.
+
+The formulas are checked against closed forms: uniaxial stress σ has von
+Mises σ, pure shear τ has √3·τ, and a hydrostatic stress has none.
 
 ## Known limits
 
