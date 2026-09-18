@@ -875,6 +875,19 @@ location-aware comparison between two runs.
 > material exceeded the limit" and "how long was this surface too hot", and the
 > `converge` study type can refine a *spatial* knob that means something.
 
+**The pictures of it are in place; the questions are not.** *(18 September
+2026, see [VISUALS.md](VISUALS.md).)* `g4viz`, `g4viewui`, `g4vtk` and
+`g4report` draw every rank a run records - a mesh field as a surface and a cut,
+a profile as steps and as a carpet through time, the volume histogram against a
+limit, the coupling residual and every conservation balance - in the app, as a
+self-contained HTML report, and as `.vtu`/`.pvd` for ParaView. So a person can
+now *see* where a mesh field peaked. A study still cannot *ask*:
+`Result.hottest`, `fraction_above` and `time_above` refuse a mesh field on
+purpose (`g4system._on_a_line`), and that refusal is this stage's work, not
+something the drawing layer should paper over. `g4viz.volume_histogram` already
+weights by cell measure and is the natural thing for `fraction_above` on a mesh
+to reuse.
+
 ### Stage 8 — The flagship scenario
 
 One scenario carried to full depth is worth more than the other twenty-six put

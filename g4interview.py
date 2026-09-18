@@ -1699,9 +1699,12 @@ class SystemFlow:
                             variable=self.cut_axis_var, value=axis,
                             command=self._mesh_cut).pack(side="left")
         self.cut_where = ttk.Scale(self.mesh_controls, from_=0.0, to=1.0,
-                                   orient="horizontal", length=90,
-                                   command=lambda v: self._mesh_cut())
+                                   orient="horizontal", length=90)
+        # Set before the command is attached: a ttk.Scale calls its command
+        # when it is set, and at this point the view it would move has not
+        # been built yet.
         self.cut_where.set(0.5)
+        self.cut_where.configure(command=lambda v: self._mesh_cut())
         self.cut_where.pack(side="left", padx=(6, 0))
 
         body = tk.Frame(parent, bg=theme.PANEL)
@@ -1722,6 +1725,11 @@ class SystemFlow:
                                     fg=theme.TEXT_MUTED, anchor="w",
                                     justify="left", font=self.fonts.data_sm)
         self.field_facts.pack(fill="x", pady=(4, 0))
+        # Wrapped to whatever width the page has, since a sentence that runs
+        # off the edge loses exactly the clause that explains the colours.
+        self.field_facts.bind(
+            "<Configure>",
+            lambda e: self.field_facts.configure(wraplength=max(e.width - 8, 200)))
         self._field_body = body
 
     def _build_quality_page(self, parent):

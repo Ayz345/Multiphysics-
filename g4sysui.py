@@ -9,9 +9,10 @@ separators, monospace for anything numeric.
 import math
 import tkinter as tk
 
+import g4viz
 import theme
 
-MODULE_VERSION = 3
+MODULE_VERSION = 4
 
 
 def _ellipsis(text, limit):
@@ -29,39 +30,30 @@ def _time_text(seconds):
     return f"{seconds:.4g} s"
 
 
-# Blue through red, for tinting bodies by a value. Kept here with the rest of
-# the results drawing, since a colour ramp is a reading aid rather than physics.
-HEAT_RAMP = ["#2B5C86", "#3E90A8", "#5CA898", "#96B657", "#D2A128",
-             "#CE7526", "#B33A2C"]
+# One ramp for the whole app, defined in `g4viz` and used here. It used to be
+# a rainbow local to this module - blue, teal, green, olive, ochre, red - which
+# has three faults: it invents banding where the data is smooth, it cannot be
+# ordered without its legend, and it collapses in greyscale. More to the point
+# it was a *second* ramp, so a body tinted in the 3-D view and the same body in
+# a slice were different colours for the same number.
+HEAT_RAMP = g4viz.SEQUENTIAL
 
 
 def ramp_colour(fraction):
     """A colour from the ramp, as the 'r g b a' string the preview wants."""
-    if fraction != fraction:                       # NaN
-        return "0.4 0.4 0.4 0.35"
-    fraction = min(max(fraction, 0.0), 1.0)
-    position = fraction * (len(HEAT_RAMP) - 1)
-    low = int(position)
-    high = min(low + 1, len(HEAT_RAMP) - 1)
-    blend = position - low
-    a = HEAT_RAMP[low].lstrip("#")
-    b = HEAT_RAMP[high].lstrip("#")
-    parts = []
-    for i in (0, 2, 4):
-        channel = (int(a[i:i + 2], 16) * (1 - blend)
-                   + int(b[i:i + 2], 16) * blend) / 255.0
-        parts.append(f"{channel:.3f}")
-    return " ".join(parts) + " 0.62"
+    return g4viz.ramp_colour(fraction)
 
 
 # ---------------------------------------------------------------------------
 # Time series
 # ---------------------------------------------------------------------------
 
-# Inks rather than signals: eight hues that stay distinguishable on paper
-# and keep enough contrast to read as thin lines.
-SERIES_COLORS = ["#0B6B74", "#B4671A", "#3F7A3A", "#65479B", "#B23A32",
-                 "#1F6091", "#9C3A72", "#6E6A18"]
+# Inks rather than signals, and the same eight `g4viz` gives the exported
+# figures, so a trace does not change colour on its way out of the window.
+# The set these replace had moss beside ochre, a pair that a red-green
+# colourblind reader cannot separate at all: dE 2.9 under simulated
+# protanopia, against a target of 8.
+SERIES_COLORS = g4viz.SERIES
 
 
 class TimeSeriesPlot(tk.Canvas):

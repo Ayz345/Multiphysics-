@@ -39,6 +39,9 @@ For where the app is going and the measured baseline it is going from, see
 The six native solver bridges - Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad
 and `meshfem` - with their connections, setup and verification status, are
 documented in [Engine integrations](ENGINE_INTEGRATIONS.md).
+What a run can be looked at and written out as - mesh fields cut open, profiles
+through time, a self-contained HTML report, VTK for ParaView - is in
+[Visual output](VISUALS.md).
 
 ## First-time setup (Windows)
 
@@ -669,6 +672,24 @@ recorded to add it. Signals in one system routinely differ by ten orders of
 magnitude, so each can be scaled to its own range, and log y is there for
 kinetics. **Save what is shown** and **Save everything** write CSV.
 
+That is the **Playback** page. Two more sit beside it on the same clock:
+
+- **Fields** - whatever the run computed at places inside a body. A mesh field
+  from a finite-element solve is shown from outside and cut open, with a plane
+  you slide along x, y or z and a body you drag to turn; a profile down a pin is
+  shown as steps at their real widths and as a carpet of its whole history -
+  time across, position up, value in colour - so *when* is one picture instead
+  of a film. Colours are held to the range the field covered over the whole
+  run, so scrubbing moves the field and not the scale under it.
+- **How it went** - steps accepted against steps thrown away, every
+  conservation residual against the band a residual should sit in, the
+  coupling effort, and which build of which solver answered.
+
+**Report...** writes the whole run as one HTML file, every figure inside it,
+that opens on a machine without this app. **For ParaView...** writes each mesh
+field as VTK with a `.pvd` that plays through time. What is drawn, what the
+colours mean and how they were checked is in [VISUALS.md](VISUALS.md).
+
 ### A study is a tree of runs
 
 All fifteen kinds of question now execute. `g4studytypes.py` holds one executor
@@ -1001,6 +1022,10 @@ paths - MSBuild refuses to build there.
 | `g4nuclide.py` | Generates the whole-decay Geant4 project |
 | `make_response.py` | CLI: generate, build, test, sweep |
 | `g4preview.py` | Live geometry cross-section preview |
+| `g4viz.py` | The figures a run makes of itself, and the checked colour ramps under them (no dependencies, runs headless) |
+| `g4viewui.py` | Those figures live in the window: mesh fields, profiles, carpets, how the run went |
+| `g4vtk.py` | Mesh fields as `.vtu`/`.pvd` for ParaView, profiles and signals as CSV |
+| `g4report.py` | A run as one self-contained HTML file |
 | `g4gen.py` | Project/code generator (importable, no GUI dependency) |
 | `g4build.py` | Geant4 detection, environment setup, build/run engine |
 | `g4molecule.py` | Molecules, isotopes, mixtures and ready-made materials |
