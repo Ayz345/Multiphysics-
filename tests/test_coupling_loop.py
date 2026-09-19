@@ -19,6 +19,9 @@ it pins what must not change.
      was converged on its worst bin, which is the bin with the fewest scores:
      a floor of 5 to 9 per cent at 2.4 million histories, where the fraction
      of the watts that moved is 1 per cent. It is converged on that fraction.
+  4. What the review of those three found (problems_stage5c.md): the record of
+     a residual's answers under an implicit step, and a transfer balance into
+     an engine asked after the clock reported as undefined until it was asked.
 
 The engines are stand-ins: x = a + b y and y = c + d x, whose fixed point is
 known, and whose every request is kept so what each was handed can be read.
@@ -78,7 +81,7 @@ class Linear(g4engine.Adapter):
         return g4engine.Response(values)
 
 
-def loop(usage, relax, tol=1e-10, iters=400, extra=None):
+def loop(usage, relax, tol=1e-10, iters=400, extra=None, **solver):
     """Two stand-ins feeding each other, asked the way `usage` says."""
     model = g4system.System(f"two {usage} engines in a loop")
     a = Linear("a", "temperature", "heat_source", 300.0, 0.5)
@@ -92,7 +95,7 @@ def loop(usage, relax, tol=1e-10, iters=400, extra=None):
     model.connect("B", port("heat_source"), "A", port("heat_source"))
     model.solver.update(dict(t_start=0.0, t_end=2.0, dt=1.0, coupling="picard",
                              coupling_tol=tol, coupling_iters=iters,
-                             coupling_relax=relax))
+                             coupling_relax=relax, **solver))
     return model, a, b
 
 
@@ -460,6 +463,111 @@ class ALoopOnATallySettles(unittest.TestCase):
         self.assertLess(residual, 0.05)
         self.assertIsInstance(
             result.field_series(f"B.heat_source.mesh@{REGION}")[-1][1], MeshField)
+
+
+# ---------------------------------------------------------------------------
+# 4. What the review of milestone 1a found
+# ---------------------------------------------------------------------------
+
+class TheResidualRecordUnderAnImplicitStep(unittest.TestCase):
+    """problems_stage5c.md F2: every answer kept, and told apart."""
+
+    def test_a_loop_s_answers_are_each_kept_once(self):
+        with patch.dict(g4catalog.QUANTITIES, MADE_UP):
+            model, _a, b = loop("per_step", relax=1.0, tol=1e-9,
+                                coupling_time="end",
+                                extra={"standin_balance": flipping})
+            result = model.run()
+        kept = [(t, n, signal) for t, n, signal, _v in result.sweep_balances]
+        self.assertEqual(len(kept), len(set(kept)))
+        self.assertEqual(len(kept), len(b.handed))
+
+    def test_a_lone_engine_s_answers_are_kept_too(self):
+        with patch.dict(g4catalog.QUANTITIES, MADE_UP):
+            model = g4system.System("one engine against the state it heats")
+            engine = Linear("e", "heat_source", "temperature", 10.0, -0.1,
+                            extra={"standin_balance": flipping})
+            model.add(g4engine.EngineBlock(
+                "E", engine, "per_step", regions=[REGION],
+                wants=[("heat_source", REGION), ("standin_balance", REGION)]))
+            model.add(g4blocks.Integrator("T"))
+            model.connect("E", port("heat_source"), "T", "in")
+            model.connect("T", "out", "E", port("temperature"))
+            model.solver.update(dict(t_start=0.0, t_end=3.0, dt=1.0,
+                                     coupling="picard", coupling_time="end",
+                                     coupling_tol=1e-8, coupling_iters=100))
+            result = model.run()
+        values = [v for _t, _n, _s, v in result.sweep_balances]
+        self.assertEqual(values, [flipping(n) for n in
+                                  range(1, len(engine.handed) + 1)])
+
+
+def one_mesh():
+    return Mesh(REGION, "body", [(float(i), 0.0, 0.0) for i in range(4)],
+                "vertex", measures=[1.0] * 4, support="body", name="shared bins")
+
+
+class Emitter(Linear):
+    """Answers an amount on bins every call, with a carry's residual on it."""
+
+    def mesh_outputs(self):
+        return (self.makes,)
+
+    def mesh_kind(self, quantity):
+        return "total"
+
+    def evaluate(self, request, ctx=None):
+        response = super().evaluate(request, ctx)
+        total = response.values[(self.makes, REGION)]
+        response.mesh_fields[(self.makes, REGION)] = MeshField(
+            one_mesh(), [total / 4] * 4, "total", "cell", body=REGION,
+            transfer={"residual": 1e-13})
+        return response
+
+
+class Reader(Linear):
+    def mesh_inputs(self):
+        return (self.reads,)
+
+    def mesh_for(self, region, geometry):
+        return one_mesh()
+
+
+class ATransferNotCarriedYetIsNotUndefined(unittest.TestCase):
+    """problems_stage5c.md F3: a reader asked after the clock."""
+
+    def carried(self, usage):
+        model = g4system.System(f"a field carried to a {usage} reader")
+        model.add(g4blocks.Constant("T0", {"value": 300.0}))
+        model.add(g4engine.EngineBlock(
+            "E", Emitter("e", "heat_source", "temperature", 100.0, 0.0),
+            "per_step", regions=[REGION], wants=[("heat_source", REGION)]))
+        model.add(g4engine.EngineBlock(
+            "R", Reader("r", "temperature", "heat_source", 300.0, 0.1), usage,
+            regions=[REGION], wants=[("temperature", REGION)]))
+        model.connect("T0", "out", "E", port("temperature"))
+        model.connect("E", port("heat_source"), "R", port("heat_source"))
+        model.connect("E", f"heat_source.mesh@{REGION}", "R",
+                      f"heat_source.mesh@{REGION}",
+                      map="conservative:nearest-neighbor")
+        model.solver.update(dict(t_start=0.0, t_end=3.0, dt=1.0))
+        return model.run()
+
+    def test_after_the_clock_it_is_pending_until_carried(self):
+        result = self.carried("post")
+        signal = f"R.heat_source.mesh@{REGION}.transfer_balance"
+        series = result.series(signal)
+        self.assertEqual(series[-1], 1e-13)
+        self.assertNotIn(signal, result.invalid_signals)
+        self.assertFalse([m for m in result.messages if "Undefined" in m])
+        self.assertEqual(result.balances[signal], 1e-13)
+
+    def test_every_other_reader_carries_at_every_record(self):
+        """Pins what must not change."""
+        for usage in ("precompute", "per_step"):
+            result = self.carried(usage)
+            signal = f"R.heat_source.mesh@{REGION}.transfer_balance"
+            self.assertEqual(result.series(signal), [1e-13] * len(result.t))
 
 
 if __name__ == "__main__":

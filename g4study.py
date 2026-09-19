@@ -330,6 +330,22 @@ class EngineUse:
                    tag=data.get("tag", ""), pinned=data.get("pinned", False))
 
 
+def _engine_reads(use):
+    """The quantities an engine use reads, as its bridge declares them.
+
+    Asked of the adapter the compiler would build, imported here rather than
+    at the top because the compiler imports this module. An engine whose
+    bridge cannot be built reads nothing as far as the resolver is concerned,
+    and compiling it says why.
+    """
+    try:
+        import g4compile
+        adapter, _problem = g4compile._adapter_for(use, None, None)
+        return list(adapter.needs()) if adapter is not None else []
+    except Exception:
+        return []
+
+
 class Coupling:
     """One derived connection: who tells whom what, and how often.
 
@@ -605,6 +621,7 @@ class Study:
         self.notes = []
         answered = {(o.quantity, o.where): o.answer
                     for o in self.open if o.answered()}
+        stated = [o for o in self.open if o.answered()]
         self.open = []
 
         owner = {}
@@ -716,6 +733,7 @@ class Study:
             self.notes.append(
                 "Resolution stopped early - the catalog has a requirement cycle.")
 
+        self._keep_what_chosen_engines_read(stated, chosen, owner, view)
         self._derive_couplings(owner, view)
         return self.open
 
@@ -857,7 +875,11 @@ class Study:
     def _adopt_engine(self, method, cap, why):
         outputs = list(method.provides or cap.provides)
         for use in self.engine_uses:
-            if use.engine == method.engine and use.usage == method.usage:
+            # The same engine at the same usage; or the same engine the user
+            # set to another usage on the review page, which is that edit
+            # being kept rather than a second copy beside it.
+            if use.engine == method.engine and (use.usage == method.usage
+                                                or use.pinned):
                 for q in outputs:
                     if q not in use.produces:
                         use.produces.append(q)
@@ -883,6 +905,36 @@ class Study:
             for where in places:
                 owner.setdefault((quantity, self._scope_of(quantity, where)),
                                  domain.id)
+
+    def _keep_what_chosen_engines_read(self, stated, chosen, owner, view):
+        """
+        Keep a number the user stated for an engine they chose.
+
+        The resolver walks what goals and domains need, and an engine's needs
+        are its bridge's to say, so a stated input to a chosen engine - a
+        pellet's 250 W, a control signal - was dropped on every re-resolve and
+        the study stopped compiling. Such an answer is kept as it was given,
+        where the engine reads it and nothing else claims it. No question is
+        asked for an engine's needs that nobody answered: a transport run
+        takes its temperature from the body when nothing supplies one, and the
+        resolver adopting a heat model to supply it would change the study.
+        """
+        if not stated or not chosen:
+            return
+        read = set()
+        for use in chosen:
+            for quantity in _engine_reads(use):
+                if self._scope_of(quantity, "") == GLOBAL:
+                    read.add((quantity, GLOBAL))
+                else:
+                    read.update((quantity, where)
+                                for where in use.regions(view.names()))
+        present = {(o.quantity, o.where) for o in self.open}
+        for hole in stated:
+            key = (hole.quantity, hole.where)
+            if key in read and key not in present and key not in owner:
+                self.open.append(hole)
+                owner[key] = f"stated:{hole.quantity}"
 
     def _claim_engine(self, owner, use, view):
         places = use.regions(view.names())

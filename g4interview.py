@@ -1015,6 +1015,9 @@ class SystemFlow:
             if dialog.result:
                 target.usage = dialog.result
                 target.params = dialog.params
+                # Chosen, so kept: the next re-resolve used to put back the
+                # usage and connection the catalogue would pick.
+                target.pinned = True
         else:
             dialog = MethodDialog(self.app, target)
             self.app.wait_window(dialog)
@@ -2208,8 +2211,15 @@ class SystemFlow:
         # and re-resolving it without them would swap them for lumped methods.
         for domain in study.domains:
             domain.pinned = True
+        # An engine a method brought in stays that method's: it goes if the
+        # method is changed, as it always did. Only an engine nothing in the
+        # study accounts for - named by the file or the user - is pinned.
+        adopted = {(method.engine, method.usage) for method in
+                   (domain.spec() for domain in study.domains)
+                   if method is not None and method.engine}
         for use in study.engine_uses:
-            use.pinned = True
+            if (use.engine, use.usage) not in adopted:
+                use.pinned = True
         self.study = study
         self._plan = None
         self.result = None

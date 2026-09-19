@@ -192,6 +192,7 @@ def _build(plan, runtime_config):
         _connect_constant(plan, source, port, float(hole.answer))
 
     # -- the wiring, one call per derived coupling -------------------------
+    _check_one_writer(plan)
     _wire(plan)
     _wire_engine_inputs(plan)
     # A postprocessor's held value is zero until the clock ends. It cannot
@@ -740,6 +741,42 @@ def _wire_surrogate_shapes(model, coupled, block):
                 or model.connection_into(coupled.name, shape) is not None):
             continue
         model.connect(block.name, shape, coupled.name, shape)
+
+
+def _check_one_writer(plan):
+    """
+    Refuse a quantity in a body that the model and an engine both write.
+
+    One body's temperature has one writer (invariant 2). A domain in the model
+    and an engine that both produce it are two answers to one question, and
+    wiring used to settle it without a word: an engine that needed the number
+    took the model's, while its shape and its mesh came from the other engine.
+    Nothing chose that, so it is refused here, naming both (invariant 4 - an
+    ambiguous connection is refused at compile time, not reduced).
+    """
+    model_outputs = {spec.name for spec in plan.coupled.output_specs()}
+    for block in plan.engines.values():
+        for spec in block.output_specs():
+            if spec.rank != "scalar" or spec.name not in model_outputs:
+                continue
+            quantity, region = g4engine.split_port(spec.name)
+            if not region:
+                continue
+            writers = [d.id for d in plan.study.domains
+                       if region in (d.where or [region])
+                       and quantity in _provided_by(d)] or ["the model"]
+            plan.problems.append(
+                f"{quantity} in {region} would have two writers: "
+                f"{', '.join(writers)} and {block.name}. A body's {quantity} "
+                f"is written once; remove one of them, or give the engine "
+                f"another body.")
+
+
+def _provided_by(domain):
+    cap, method = domain.cap(), domain.spec()
+    if cap is None:
+        return []
+    return list(method.provides if method and method.provides else cap.provides)
 
 
 def _wire_engine_inputs(plan):

@@ -52,8 +52,8 @@ def describe_domains(study):
 
 
 def describe_engines(study):
-    return [(e.engine, e.usage, e.tag, tuple(e.produces), plain(e.params))
-            for e in study.engine_uses]
+    return [(e.engine, e.usage, e.tag, tuple(e.produces), plain(e.params),
+             e.pinned) for e in study.engine_uses]
 
 
 def describe_spec(spec):

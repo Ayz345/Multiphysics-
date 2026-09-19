@@ -1532,11 +1532,12 @@ class Result:
         # One entry per coupling boundary: (t, sweeps, residual left). A
         # coupled answer without its residual is an assertion, not a result.
         self.coupling = []
-        # One entry per sweep of a coupling loop for every conservation
-        # residual an engine in it answered: (t, sweep, signal, value). A
-        # residual is not an iterate - it is left out of the loop's
-        # convergence test and never blended - so this is where one that
-        # drifts from sweep to sweep, or is large, can still be seen.
+        # Every answer of a conservation residual an engine gave, in the
+        # order it was given: (t, n, signal, value), n counting that
+        # residual's answers within the step. A residual is not an iterate -
+        # it is left out of a loop's convergence test and never blended - so
+        # this is where one that drifts from sweep to sweep, or is large, can
+        # still be seen. A step abandoned part way keeps its entries.
         self.sweep_balances = []
         # signal name -> [(time, Field)]. Recorded beside the scalars, so a
         # body solved as a profile can still be asked where and for how long.
@@ -1626,11 +1627,16 @@ class Result:
                 total += t1 - t0
         return total
 
-    def record(self, t, values):
+    def record(self, t, values, pending=()):
+        """One sample. A name in `pending` has no value yet and is not one
+        that failed: a transfer into an engine not yet asked, which nothing has
+        carried anything across."""
         self.t.append(t)
         for n in self.names:
             value = values.get(n, float("nan"))
             self.data[n].append(value)
+            if n in pending:
+                continue
             if not isinstance(value, (int, float)) or not math.isfinite(value):
                 self.invalid_signals.add(n)
 
@@ -2741,12 +2747,31 @@ class System:
                                                order, loop, held, ctx, probe)
                 for port, value in values.items():
                     held[f"{group[0]}.{port}"] = value
+                    self._note_balance(t, f"{group[0]}.{port}", value)
                 continue
             used, worst = self._converge_exchange(group, t, t_next, state,
                                                   order, loop, held, ctx, probe)
             iterations = max(iterations, used)
             residual = max(residual, worst)
         return iterations, residual
+
+    def _note_balance(self, t, key, value):
+        """Keep one answer of a conservation residual on `sweep_balances`.
+
+        Numbered by how many times that residual has been answered for this
+        step, so an entry says which answer it was however the sweeps nest -
+        a loop's inner sweeps inside an implicit step's outer ones, or a lone
+        engine re-asked by every outer sweep. A step that is abandoned keeps
+        its entries: they record what was asked, not what was accepted.
+        """
+        if key not in getattr(self, "_residual_keys", ()):
+            return
+        if not isinstance(value, (int, float)):
+            return
+        counts = self.__dict__.setdefault("_balance_counts", {})
+        counts[(t, key)] = counts.get((t, key), 0) + 1
+        getattr(self, "_sweep_balances", []).append(
+            (t, counts[(t, key)], key, float(value)))
 
     def _material_change(self, previous):
         def flatten(value, path=''):
@@ -2803,9 +2828,7 @@ class System:
                         # Recorded as answered, sweep by sweep, and not an
                         # iterate: see `_is_residual`.
                         held[key] = value
-                        if kind == "scalar":
-                            getattr(self, "_sweep_balances", []).append(
-                                (t, iteration, key, float(value)))
+                        self._note_balance(t, key, value)
                         continue
                     if kind == "scalar":
                         old = held.get(key, 0.0)
@@ -3863,6 +3886,7 @@ class System:
         self._residual_keys = {key for key, p in held_specs.items()
                                if _is_residual(p.quantity)}
         self._sweep_balances = result.sweep_balances
+        self._balance_counts = {}
         # Which blocks have been asked for their answers so far this run, and
         # who is in the algebraic loop; see `_answered`.
         self._asked = set()
@@ -4136,14 +4160,24 @@ class System:
 
     def _record(self, result, t, out, state):
         values = dict(out)
-        values.update(getattr(self, "_transfers", None) or {})
+        transfers = getattr(self, "_transfers", None) or {}
+        values.update(transfers)
+        # A mapped wire into an engine asked once - before the clock or after
+        # it - carries nothing until that engine is asked, so its transfer
+        # balance is not there yet rather than undefined. An engine asked
+        # after the clock is asked at the end of the run.
+        asked = getattr(self, "_asked", set())
+        pending = {f"{c.dst}.{c.dst_port}.transfer_balance"
+                   for c in self.connections
+                   if c.map is not None and c.dst not in asked
+                   and f"{c.dst}.{c.dst_port}.transfer_balance" not in transfers}
         for name in sorted(self.blocks):
             lo, hi = self._slices[name]
             if hi == lo:
                 continue
             for offset, sname in enumerate(self.blocks[name].state_names()):
                 values[f"{name}:{sname}"] = state[lo + offset]
-        result.record(t, values)
+        result.record(t, values, pending)
         # Whatever a block keeps for the record as a distribution, beside the
         # scalars under the same signal name - a coupled model's reaction heat
         # and stress through a body, which have a number on a port and a shape

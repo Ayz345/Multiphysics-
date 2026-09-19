@@ -39,6 +39,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
+import g4catalog        # noqa: E402
 import g4compile        # noqa: E402
 import g4interview      # noqa: E402
 import g4mapping        # noqa: E402
@@ -174,15 +175,25 @@ class EveryEngineExampleKeepsItsSolvers(unittest.TestCase):
         self.assertEqual(len(files), 16)
         for path in files:
             with self.subTest(example=os.path.basename(path)):
+                as_saved = g4study.Study.load(path)
                 saved = [(e.id, json.dumps(e.params, sort_keys=True))
-                         for e in g4study.Study.load(path).engine_uses]
+                         for e in as_saved.engine_uses]
                 flow = opened(path)
                 flow.study.resolve(flow.view())
                 kept = [(e.id, json.dumps(e.params, sort_keys=True))
                         for e in flow.study.engine_uses]
-                self.assertEqual(kept[:len(saved)], saved)
+                self.assertEqual(kept, saved)
                 if saved:
                     self.assertEqual(flow.current, "review")
+                    # And it compiles to what the file compiles to: every
+                    # wire the file makes is still made, a stated input an
+                    # engine reads included. The resolver may add a coupling
+                    # the file left to a surrogate - pellet_study's heat, read
+                    # by the model through OpenMC's surrogate either way.
+                    before = g4compile.compile_study(as_saved, as_saved.spec())
+                    after = g4compile.compile_study(flow.study, flow.spec())
+                    self.assertEqual(after.wired(), before.wired(), after.problems)
+                    self.assertLessEqual(set(wiring(before)), set(wiring(after)))
 
 
 def absent(openmc=True, gmsh=True, precice=True):
@@ -209,6 +220,85 @@ def nothing_may_run():
         raise AssertionError(f"{type(self).__name__} was run")
     return [patch.object(g4native.OpenMCAdapter, "evaluate", refuse),
             patch.object(g4native.MeshedHeatAdapter, "evaluate", refuse)]
+
+
+def msr_with_monte_carlo():
+    """01_msr with the user's choice of Monte Carlo for the core, saved."""
+    study = g4study.Study.load(os.path.join(ROOT, "studies", "01_msr.json"))
+    spec = study.spec()
+    for domain in study.domains:
+        if domain.capability == "neutronics":
+            domain.method, domain.pinned = "monte_carlo", True
+    study.resolve(g4catalog.SystemView(spec))
+    path = os.path.join(tempfile.mkdtemp(), "mine.json")
+    study.save(path, spec)
+    return path
+
+
+class WhatTheReviewOfMilestone1bFound(unittest.TestCase):
+    """problems_stage5c_review2.md: F1 to F3, and a fourth found fixing them."""
+
+    def test_f1_an_engine_a_method_brought_in_goes_with_the_method(self):
+        flow = opened(msr_with_monte_carlo())
+        self.assertEqual([(e.engine, e.pinned) for e in flow.study.engine_uses],
+                         [("openmc", False)])
+        for domain in flow.study.domains:
+            if domain.capability == "neutronics":
+                domain.method = "point_kinetics"
+        flow.study.resolve(flow.view())
+        self.assertEqual(flow.study.engine_uses, [])
+        plan = g4compile.compile_study(flow.study, flow.spec())
+        self.assertTrue(plan.wired(), plan.problems)
+
+    def test_f2_two_writers_of_one_temperature_are_refused_by_name(self):
+        data = json.loads(STUDY.read_text(encoding="utf-8"))
+        data["model"]["regions"]["Fuel"]["fixed_temperature"] = False
+        study = g4study.Study.from_dict(data)
+        study.domains.append(g4study.Domain("heat", "lumped", where=["Fuel"],
+                                            pinned=True))
+        spec = study.spec()
+        study.resolve(g4catalog.SystemView(spec))
+        plan = g4compile.compile_study(study, spec)
+        self.assertFalse(plan.wired())
+        said = " ".join(plan.problems)
+        self.assertIn("temperature in Fuel would have two writers", said)
+        self.assertIn("domain:heat", said)
+        self.assertIn("engine_meshfem_precompute", said)
+
+    def test_f2_an_engine_and_a_domain_on_different_quantities_still_compile(self):
+        """Pins what must not change: pellet_study's heat stack and OpenMC."""
+        path = os.path.join(ROOT, "examples", "engines", "pellet_study.json")
+        study = g4study.Study.load(path)
+        plan = g4compile.compile_study(study, study.spec())
+        self.assertTrue(plan.wired(), plan.problems)
+
+    def test_f3_an_engine_set_on_the_review_page_survives_the_next_resolve(self):
+        flow = opened(msr_with_monte_carlo())
+        target = flow.study.engine_uses[0]
+        flow.domain_tree = SimpleNamespace(selection=lambda: ["row"],
+                                           index=lambda row: 0)
+        flow._run_targets = lambda: [target]
+        flow._refresh_review = lambda: None
+        flow.app.wait_window = lambda dialog: None
+        answer = SimpleNamespace(result="precompute",
+                                 params={"config": "examples/engines/godiva.json"})
+        with patch.object(g4interview, "UsageDialog",
+                          lambda *args, **kwargs: answer):
+            flow._change_method()
+        flow._resolve()
+        kept = [(e.engine, e.usage, e.params) for e in flow.study.engine_uses]
+        self.assertEqual(kept, [("openmc", "precompute",
+                                 {"config": "examples/engines/godiva.json"})])
+
+    def test_a_number_stated_for_a_chosen_engine_survives_a_resolve(self):
+        """meshfem_fem_study's 250 W used to vanish, and it stopped compiling."""
+        path = os.path.join(ROOT, "examples", "engines", "meshfem_fem_study.json")
+        flow = opened(path)
+        flow.study.resolve(flow.view())
+        stated = [(o.quantity, o.where, o.answer) for o in flow.study.open]
+        self.assertEqual(stated, [("heat_source", "Fuel", 250.0)])
+        plan = g4compile.compile_study(flow.study, flow.spec())
+        self.assertTrue(plan.wired(), plan.problems)
 
 
 class AMachineWithoutTheSolvers(unittest.TestCase):
