@@ -2112,7 +2112,10 @@ def solve_meshfem(request, options, folder):
             values.setdefault("energy_balance", {})[region] = balance
         notes.append(
             f"{region}: {put_in:.9g} W put in, {taken_out:.9g} W out through "
-            f"the held faces by CalculiX's own reactions; balance {balance:.3g}")
+            f"the held faces by "
+            + ("g4fem's reactions" if backend == "g4fem"
+               else "CalculiX's own reactions")
+            + f"; balance {balance:.3g}")
 
         if ("temperature", region) in wanted:
             # The field that was solved, on the mesh it was solved on - the

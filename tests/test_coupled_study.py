@@ -15,6 +15,10 @@ holds is everything around the run that needs none of them:
   and so does every example   before this, 14 of the 16 engine examples lost
                               the engines they were saved with the first time
                               the app re-resolved them, and ran something else
+  a machine without them      opened where OpenMC, gmsh or preCICE is missing,
+                              it names what is missing before anything runs -
+                              preCICE included, which used to be found only
+                              at the first carry, minutes into a transport run
 
     python tests/test_coupled_study.py
 """
@@ -37,7 +41,10 @@ os.chdir(ROOT)
 
 import g4compile        # noqa: E402
 import g4interview      # noqa: E402
+import g4mapping        # noqa: E402
+import g4native         # noqa: E402
 import g4study          # noqa: E402
+import g4studytypes     # noqa: E402
 
 STUDY = Path(ROOT) / "studies" / "28_coupled_pin.json"
 
@@ -176,6 +183,84 @@ class EveryEngineExampleKeepsItsSolvers(unittest.TestCase):
                 self.assertEqual(kept[:len(saved)], saved)
                 if saved:
                     self.assertEqual(flow.current, "review")
+
+
+def absent(openmc=True, gmsh=True, precice=True):
+    """Patches that make this machine lack whichever solvers are named."""
+    patches = []
+    if openmc:
+        patches.append(patch.object(
+            g4native.OpenMCAdapter, "available",
+            lambda self: (False, "OpenMC is not installed here (a test says so)")))
+    if gmsh:
+        patches.append(patch.object(
+            g4native.MeshedHeatAdapter, "available",
+            lambda self: (False, "gmsh is not installed here (a test says so)")))
+    if precice:
+        patches.append(patch.object(
+            g4mapping, "available",
+            lambda: (False, "preCICE is not reachable here (a test says so)")))
+    return patches
+
+
+def nothing_may_run():
+    """Patches that fail the test if any solver is asked anything."""
+    def refuse(self, *args, **kwargs):
+        raise AssertionError(f"{type(self).__name__} was run")
+    return [patch.object(g4native.OpenMCAdapter, "evaluate", refuse),
+            patch.object(g4native.MeshedHeatAdapter, "evaluate", refuse)]
+
+
+class AMachineWithoutTheSolvers(unittest.TestCase):
+    """Roadmap stage 5c, C6: named before anything runs, and nothing runs."""
+
+    def enter(self, patches):
+        for each in patches:
+            each.start()
+            self.addCleanup(each.stop)
+
+    def test_each_missing_solver_is_named_at_compile(self):
+        self.enter(absent() + nothing_may_run())
+        study = g4study.Study.load(str(STUDY))
+        plan = g4compile.compile_study(study, study.spec())
+        self.assertTrue(plan.wired(), plan.problems)
+        self.assertFalse(plan.ready())
+        said = " ".join(plan.unavailable)
+        for name in ("OpenMC", "gmsh", "preCICE"):
+            self.assertIn(name, said)
+
+    def test_precice_alone_is_named_before_the_first_transport_run(self):
+        """It used to surface at the first carry, after a transport run."""
+        self.enter(absent(openmc=False, gmsh=False) + nothing_may_run())
+        with patch.object(g4native.OpenMCAdapter, "available",
+                          lambda self: (True, "")),                 patch.object(g4native.OpenMCAdapter, "prepare",
+                             lambda self, ctx=None: None),                 patch.object(g4native.MeshedHeatAdapter, "available",
+                             lambda self: (True, "")):
+            study = g4study.Study.load(str(STUDY))
+            plan = g4compile.compile_study(study, study.spec())
+        self.assertFalse(plan.ready())
+        self.assertIn("preCICE", " ".join(plan.unavailable))
+
+    def test_the_run_button_says_so_and_runs_nothing(self):
+        self.enter(absent() + nothing_may_run())
+        flow = opened()
+        with patch.object(g4interview.messagebox, "showerror") as shown,                 patch.object(g4interview, "RunDialog",
+                             side_effect=AssertionError("a run started")):
+            flow._run()
+        title, text = shown.call_args[0][:2]
+        self.assertEqual(title, "Not installed here")
+        for name in ("OpenMC", "gmsh", "preCICE"):
+            self.assertIn(name, text)
+
+    def test_a_study_run_from_a_script_says_so_too(self):
+        """A trial that cannot run says why, not an empty error."""
+        self.enter(absent() + nothing_may_run())
+        study = g4study.Study.load(str(STUDY))
+        outcome = g4studytypes.run_study(study, study.spec())
+        self.assertIsNone(outcome.best())
+        error = outcome.runs[0].error
+        for name in ("OpenMC", "gmsh", "preCICE"):
+            self.assertIn(name, error)
 
 
 if __name__ == "__main__":

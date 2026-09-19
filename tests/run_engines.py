@@ -95,6 +95,11 @@ CHECKS = [
      [("connection", "openmc", "examples/engines/pin_mesh.json"),
       ("connection", "meshfem", "examples/engines/pin_meshfem.json"),
       ("module", "gmsh"), ("mapper",)], [], 6),
+    # Study 28, run through the app's own code, so the app's interpreter.
+    ("coupled_study", "OpenMC", "app",
+     [("connection", "openmc", "examples/engines/pin_loop.json"),
+      ("connection", "meshfem", "examples/engines/pin_loop_meshfem.json"),
+      ("module", "gmsh"), ("module", "skfem"), ("mapper",)], [], 12),
     ("geant4_transport", "Geant4", "app",
      [("geant4",)], ["tests/transport_validation"], 10),
     ("cooled_component", "app numerics", "app", [], [], 1),

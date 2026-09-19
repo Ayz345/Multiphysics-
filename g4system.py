@@ -2097,6 +2097,21 @@ class System:
                     f"{c.dst}.{c.dst_port} expects {dp.unit}, and the wire has no "
                     "scale factor.")
 
+        # A wire that carries values between two meshes needs the mapper, and
+        # a machine without it has to hear so now - by name, before anything
+        # runs - rather than at the first carry, which comes after the first
+        # engine has already spent its minutes.
+        mapped = [c for c in self.connections if c.map is not None]
+        if mapped:
+            import g4mapping
+            usable, why = g4mapping.available()
+            if not usable:
+                for c in mapped:
+                    problems.append(
+                        f"UNAVAILABLE {c}: it carries values between two meshes "
+                        f"by {c.map!r}, which preCICE does, and preCICE is not "
+                        f"reachable here: {why}")
+
         try:
             self._schedule()
         except SystemError as e:

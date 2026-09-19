@@ -1869,6 +1869,16 @@ class Reduction(Block):
             self._how = g4reduce.parse(self.p("how"))
         except g4reduce.ReductionError as error:
             raise SystemError(f"{self.name}: {error}") from None
+        if self._how.operator == "probe":
+            # A probe is a one-point carry, and preCICE does it: said now, by
+            # name, rather than when the field first arrives.
+            import g4mapping
+            usable, why = g4mapping.available()
+            if not usable:
+                from g4system import Unavailable
+                raise Unavailable(f"{self.name} reads {self._how.text()}, a "
+                                  f"one-point carry that preCICE does, and "
+                                  f"preCICE is not reachable here: {why}")
 
     def outputs(self, t, y, u):
         import g4reduce

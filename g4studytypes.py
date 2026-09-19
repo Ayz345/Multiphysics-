@@ -669,7 +669,8 @@ def _run_job(payload):
                 return label, assignments, f"nothing to set at {target!r}", None
         plan = g4compile.compile_study(study, spec, runtime)
         if not plan.ready():
-            return label, assignments, "; ".join(plan.problems), None
+            return (label, assignments,
+                    "; ".join(plan.problems + plan.unavailable), None)
         return label, assignments, "", plan.run(log=None, cancel=None)
     except Exception as e:
         return label, assignments, f"{type(e).__name__}: {e}", None
@@ -708,7 +709,11 @@ class Runner:
         try:
             plan = g4compile.compile_study(trial, self.spec, self.runtime)
             if not plan.ready():
-                run = Run(label, assignments, error="; ".join(plan.problems))
+                # What this machine lacks is as much a reason as what the
+                # study got wrong, and without it a trial that could not run
+                # for want of a solver reported nothing at all.
+                run = Run(label, assignments,
+                          error="; ".join(plan.problems + plan.unavailable))
                 self.runs.append(run)
                 return run
             result = plan.run(log=None, cancel=self._cancel)

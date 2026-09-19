@@ -84,8 +84,9 @@ def build():
            ["Fuel"])
     c.goal(s, "How hot is the fuel on its axis, half way up?", "temperature",
            ["Fuel"])
-    c.goal(s, "What is the multiplication factor at that temperature?",
-           "k_eff", [])
+    # k is recorded - OpenMC answers it at every call - and is not a goal: a
+    # goal on a quantity that belongs to no body is accepted today and never
+    # answered, which the roadmap's stage 5c records as open.
     s.goals[0].reduce = "volume_mean"
     s.goals[1].reduce = "max"
     s.goals[2].reduce = "probe(0, 0, 0)"

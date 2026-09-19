@@ -34,12 +34,6 @@
         "Fuel"
       ],
       "reduce": "probe(0, 0, 0)"
-    },
-    {
-      "id": "g4",
-      "ask": "What is the multiplication factor at that temperature?",
-      "quantity": "k_eff",
-      "where": []
     }
   ],
   "have": [],
