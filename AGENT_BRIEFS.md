@@ -5,7 +5,7 @@ Paste the matching brief as the first message of a session, and give the
 session the exact title in its heading - the agents find each other by title
 (`list_sessions`) and talk with `send_message`.
 
-Set 19 September 2026; Gate's help role added 20 September 2026. `ROADMAP.md` is still the only plan; this file says who
+Set 19 September 2026; Gate's help role added later the same day. `ROADMAP.md` is still the only plan; this file says who
 does what, not what is built.
 
 ---

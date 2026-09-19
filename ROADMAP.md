@@ -10,7 +10,7 @@ the implementation stages in this file remain the current work.
 stages below in the order 5c, 5d, 6, 7, 7b, 8, 9, 10, then the breadth track.
 The SMR specialization waits for that, and its stage 11 will say which breadth
 rows it needs. Stage 5d was added at the end of stage 5c on Gate's
-recommendation, and Casper approved it on 20 September 2026.
+recommendation, and Casper approved it on 19 September 2026.
 
 **Direction set 12 September 2026.** This replaces `MULTIPHYSICS_ROADMAP.md`,
 `problems.md`, `promplems.md` and `SIMULATION_REVIEW.md`, all four deleted in the
@@ -1239,7 +1239,7 @@ What it does not do:
   ships that way with an engine method. A value published only as a field -
   the stress tensor - is not counted as a writer.
 
-### Stage 5d — A saved study reopens as the study that was saved *(added at the end of stage 5c on Gate's recommendation; approved by Casper on 20 September 2026)*
+### Stage 5d — A saved study reopens as the study that was saved *(added at the end of stage 5c on Gate's recommendation; approved by Casper on 19 September 2026)*
 
 It starts after stage 5c closes, on Casper's "go", with its own plan to Gate
 first.

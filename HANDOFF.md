@@ -32,7 +32,7 @@ shipped-study sweep, and moved both indicators (below). Every review of it is
 resolved: `problems_stage5c.md` (milestones 1a and 1c), `_review2.md` (1b,
 three rounds), `_review3.md` (2) and `_review4.md` (3). Next is stage 5d, a
 saved study reopens as the study that was saved. It was added at 5c's end on
-Gate's recommendation and approved by Casper on 20 September 2026.*
+Gate's recommendation and approved by Casper on 19 September 2026.*
 
 *Order of work, reset 19 September 2026: 5c, then 5d, 6, 7, 7b (fluids), 8,
 9, 10 and the breadth track; the SMR specialization waits for those.
@@ -159,7 +159,7 @@ that runs off a figure.
 ### What is next
 
 **Stage 5d - a saved study reopens as the study that was saved**, approved by
-Casper on 20 September 2026. It starts on Casper's "go", with its own plan to Gate
+Casper on 19 September 2026. It starts on Casper's "go", with its own plan to Gate
 first. The rule: resolving a study that is already resolved changes nothing.
 Its starting measurement is `python tests/reopen_sweep.py`, which needs no
 solver and runs in under a minute:
