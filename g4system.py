@@ -141,6 +141,24 @@ def _number(value):
     return float(value) if math.isfinite(value) else float("nan")
 
 
+def _answers_are_held(block):
+    """
+    Whether what this block publishes is its held answer, not a recomputation.
+
+    An engine asked at the coupling boundaries - every macro step, once before
+    the clock starts, or once after it ends - answers into the run's `held`
+    values, and that is where everything reading it has to look. The coupling
+    loop relaxes the held value and measures its residual against it, and a
+    rejected step puts the held value back. Reading the block's own last raw
+    answer instead, which once happened for the engines asked before the clock
+    and after it, handed each partner in a loop the raw iterate while the
+    residual was measured against the relaxed one nobody was given: damping
+    reached no one, invisibly at a relaxation of 1, which is where every run
+    that used them sat.
+    """
+    return block.is_macro() or block.is_initial() or block.is_post()
+
+
 def _finite(values, label):
     """Reject invalid numerical data at the point where it enters a solve."""
     if np is not None and isinstance(values, np.ndarray):
@@ -2969,7 +2987,7 @@ class System:
             if not ports:
                 continue
             block = self.blocks[name]
-            if block.is_macro():
+            if _answers_are_held(block):
                 continue          # its outputs are held, not computed here
             # Inputs are unknown at this point, and by construction these ports
             # do not read them. Defaults keep any incidental reference finite.
@@ -2983,7 +3001,7 @@ class System:
             if name in loop:
                 continue
             block = self.blocks[name]
-            if block.is_macro():
+            if _answers_are_held(block):
                 continue
             u = self._gather_inputs(name, out)
             inputs[name] = u
@@ -3020,7 +3038,7 @@ class System:
                 block = self.blocks[name]
                 u = self._gather_inputs(name, out)
                 inputs[name] = u
-                if block.is_macro():
+                if _answers_are_held(block):
                     continue
                 y = self._slice(state, name)
                 values = block.outputs(t, y, u)
