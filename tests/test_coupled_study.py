@@ -269,9 +269,9 @@ class WhatTheReviewOfMilestone1bFound(unittest.TestCase):
         plan = g4compile.compile_study(study, spec)
         self.assertFalse(plan.wired())
         said = " ".join(plan.problems)
-        self.assertIn("temperature in Fuel would have two writers", said)
-        self.assertIn("domain:heat", said)
-        self.assertIn("engine_meshfem_precompute", said)
+        self.assertIn(f"temperature in Fuel would be written by "
+                      f"'{study.domain('heat').label()}' in the model and by "
+                      f"'{label(study, 'meshfem')}'", said)
 
     def test_f2_an_engine_and_a_domain_on_different_quantities_still_compile(self):
         """Pins what must not change: pellet_study's heat stack and OpenMC."""
@@ -359,20 +359,144 @@ class WhatTheSecondRoundFound(unittest.TestCase):
         plan = g4compile.compile_study(study, study.spec())
         self.assertFalse(plan.wired())
         said = " ".join(plan.problems)
-        self.assertIn("temperature in Fuel would have two writers", said)
-        self.assertIn("engine_meshfem_precompute", said)
-        self.assertIn("engine_analytic_precompute", said)
+        self.assertIn(f"temperature in Fuel would be written by "
+                      f"'{label(study, 'meshfem')}' and by "
+                      f"'{label(study, 'analytic')}'. It has one writer", said)
 
-    def test_r2_f2_two_engines_adding_heat_to_one_body_still_compile(self):
-        """An amount is summed; stage 5b's rule says whose shape it takes."""
+
+def label(study, engine):
+    """An engine use's name on the review page."""
+    return next(e for e in study.engine_uses if e.engine == engine).label()
+
+
+def study_28_plus(domain):
+    study = g4study.Study.load(str(STUDY))
+    study.domains.append(domain)
+    study.resolve(g4catalog.SystemView(study.spec()))
+    return study, g4compile.compile_study(study, study.spec())
+
+
+def edited(flow, usage, params):
+    """The usage dialog on the review page, answered."""
+    target = flow.study.engine_uses[0]
+    flow.domain_tree = SimpleNamespace(selection=lambda: ["row"],
+                                       index=lambda row: 0)
+    flow._run_targets = lambda: [target]
+    flow._refresh_review = lambda: None
+    flow.app.wait_window = lambda dialog: None
+    answer = SimpleNamespace(result=usage, params=params)
+    with patch.object(g4interview, "UsageDialog",
+                      lambda *args, **kwargs: answer):
+        flow._change_method()
+    return target
+
+
+class WhatTheThirdRoundFound(unittest.TestCase):
+    """problems_stage5c_review2.md, round 3: R3-F1 to R3-F5, and a fifth
+    found fixing them."""
+
+    def test_r3_f1_two_engines_heating_one_body_are_refused_by_name(self):
+        """Probe 10: Geant4's heat beside OpenMC's on the fuel reached nothing."""
+        study, plan = study_28_plus(g4study.Domain(
+            "radiation_field", "geant4_live", where=["Fuel"], pinned=True))
+        self.assertFalse(plan.wired())
+        said = " ".join(plan.problems)
+        self.assertIn(f"heat_source in Fuel would come from "
+                      f"'{label(study, 'openmc')}' and from "
+                      f"'{label(study, 'geant4')}', and nothing here adds two "
+                      f"engines' heat_source together", said)
+
+    def test_r3_f1_so_are_two_engines_a_study_names(self):
         study = g4study.Study.load(str(STUDY))
         study.engine_uses.append(g4study.EngineUse(
             "analytic", usage="precompute", produces=["heat_source"],
             params={"formulas": {"heat_source": "10.0"}, "where": ["Fuel"]},
             pinned=True))
         plan = g4compile.compile_study(study, study.spec())
-        self.assertFalse([p for p in plan.problems if "two writers" in p],
+        self.assertIn(f"heat_source in Fuel would come from "
+                      f"'{label(study, 'openmc')}' and from "
+                      f"'{label(study, 'analytic')}'", " ".join(plan.problems))
+
+    def test_r3_f2_a_heat_load_an_engine_reads_beside_an_engine_is_refused(self):
+        """Probe 11: meshfem took the load's number and OpenMC's shape."""
+        study, plan = study_28_plus(g4study.Domain(
+            "heat_load", "profile", where=["Fuel"], pinned=True,
+            params={"shape": "constant", "value": 1000.0, "baseline": 1000.0}))
+        self.assertFalse(plan.wired())
+        self.assertIn(f"'{label(study, 'meshfem')}' would read heat_source in Fuel "
+                      f"from '{study.domain('heat_load').label()}' in the model "
+                      f"and from '{label(study, 'openmc')}'", " ".join(plan.problems))
+
+    def test_r3_f2_one_the_model_alone_reads_still_compiles(self):
+        """Study 15, re-resolved: its heat load and Geant4's heat on the
+        heatsink are summed by the model, the one reader that adds."""
+        flow = opened(os.path.join(ROOT, "studies", "15_chip.json"))
+        flow.study.resolve(flow.view())
+        heating = [e.engine for e in flow.study.engine_uses
+                   if "heat_source" in e.produces
+                   and "Heatsink" in e.regions(flow.view().names())]
+        self.assertEqual(heating, ["geant4"])
+        self.assertIn("heat_load", [d.capability for d in flow.study.domains])
+        plan = g4compile.compile_study(flow.study, flow.spec())
+        self.assertTrue(plan.wired(), plan.problems)
+
+    def test_r3_f3_ok_on_what_was_there_pins_nothing(self):
+        flow = opened(msr_with_monte_carlo())
+        before = flow.study.engine_uses[0]
+        target = edited(flow, before.usage, dict(before.params))
+        self.assertFalse(target.pinned)
+
+    def test_r3_f3_an_edited_engine_goes_with_its_method(self):
+        """Probe 13, with a real edit: the switch used to leave OpenMC running
+        every step beside point kinetics."""
+        flow = opened(msr_with_monte_carlo())
+        edited(flow, "precompute", {"config": "examples/engines/godiva.json"})
+        for domain in flow.study.domains:
+            if domain.capability == "neutronics":
+                domain.method = "point_kinetics"
+        flow.study.resolve(flow.view())
+        self.assertEqual(flow.study.engine_uses, [])
+        self.assertTrue(any("went with it" in n for n in flow.study.notes),
+                        flow.study.notes)
+
+    def test_r3_f3_and_with_the_domain_that_is_no_longer_needed(self):
+        study = g4study.Study.load(os.path.join(ROOT, "studies", "01_msr.json"))
+        study.domains, study.goals = [], []
+        study.engine_uses = [g4study.EngineUse(
+            "openmc", usage="precompute", produces=["k_eff"], pinned=True,
+            adopted_by="domain:neutronics")]
+        study.resolve(g4catalog.SystemView(study.spec()))
+        self.assertEqual(study.engine_uses, [])
+
+    def test_r3_f3_an_engine_the_user_named_is_never_taken_away(self):
+        """Study 28's two engines name no method, and stay."""
+        study = g4study.Study.load(str(STUDY))
+        study.resolve(g4catalog.SystemView(study.spec()))
+        self.assertEqual(sorted(e.engine for e in study.engine_uses),
+                         ["meshfem", "openmc"])
+
+    def test_r3_f4_an_edited_usage_still_compiles(self):
+        """Probe 12: the kept edit blamed the method and could never run."""
+        flow = opened(msr_with_monte_carlo())
+        edited(flow, "precompute", {"config": "examples/engines/godiva.json"})
+        flow._resolve()
+        plan = g4compile.compile_study(flow.study, flow.spec())
+        self.assertFalse([p for p in plan.problems if "nothing implements" in p],
                          plan.problems)
+        self.assertIn("engine:openmc:precompute", plan.engines)
+
+    def test_a_stated_number_for_an_engine_survives_another_answer(self):
+        """Found fixing R3-F3: an answer met on the walk took the name of the
+        chosen engines, and the number stated for one of them was dropped."""
+        path = os.path.join(ROOT, "examples", "engines", "meshfem_fem_study.json")
+        flow = opened(path)
+        flow.study.goals.append(g4study.Goal(quantity="pressure", where=["Fuel"],
+                                             reduce="max"))
+        flow.study.open.append(g4study.Open(quantity="pressure", where="Fuel",
+                                            answer=2.0e5))
+        flow.study.resolve(flow.view())
+        stated = sorted((o.quantity, o.where, o.answer) for o in flow.study.open)
+        self.assertIn(("heat_source", "Fuel", 250.0), stated)
 
 
 class AMachineWithoutTheSolvers(unittest.TestCase):

@@ -435,8 +435,7 @@ def _domains_for(study):
             cap = g4catalog.capability(entry.capability)
             method = cap.method(entry.method) if cap else None
             if method and method.engine:
-                use = next((use for use in study.engine_uses
-                            if use.engine == method.engine and use.usage == method.usage), None)
+                use = _engine_of(study, entry, method)
                 if use is not None:
                     required = set(method.provides or cap.provides)
                     absent = required - set(use.produces)
@@ -757,47 +756,96 @@ def _wire_surrogate_shapes(model, coupled, block):
         model.connect(block.name, shape, coupled.name, shape)
 
 
+def _engine_of(study, domain, method):
+    """The engine use a domain's method runs as: at the method's own usage,
+    or the one the method adopted, set to another on the review page."""
+    return next((use for use in study.engine_uses
+                 if use.engine == method.engine
+                 and (use.usage == method.usage or use.adopted_by == domain.id)),
+                None)
+
+
 def _check_one_writer(plan):
     """
-    Refuse a value in a body that two blocks write: the model and an engine,
-    or two engines.
+    Refuse a quantity whose writers nothing reconciles.
 
-    One body's temperature has one writer (invariant 2). A domain in the model
-    and an engine that both produce it are two answers to one question, and
-    wiring used to settle it without a word: an engine that needed the number
-    took the model's, while its shape and its mesh came from the other engine.
-    Nothing chose that, so it is refused here, naming both (invariant 4 - an
-    ambiguous connection is refused at compile time, not reduced).
+    A value - a body's temperature, k - is written once (invariant 2), whoever
+    writes it: the model and an engine, or two engines. Wiring used to settle
+    two writers without a word: an engine that needed the number took the
+    model's, or the first engine's, while its shape and its mesh came from
+    the other.
+
+    An amount - heat - differs in one way only. The model reads it by adding
+    its own sources to one engine's surrogate, so the model's sources and one
+    engine may both supply it where only the model reads it; study 15's heat
+    load and Geant4's heat on the heatsink are that. Nothing else adds: an
+    engine that reads the amount is handed the model's part or one engine's,
+    never the sum, and nothing adds two engines' together - the second one's
+    watts reached nothing. So an amount is refused with two engine writers,
+    and with the model and an engine where an engine reads it. A residual is
+    each solver's own. What is refused is refused here, at compile time, in the
+    review page's words (invariant 4).
     """
-    writers = {}
+    uses = {use.id: use for use in plan.study.engine_uses}
+    labels = {block.name: uses[use_id].label()
+              for use_id, block in plan.engines.items() if use_id in uses}
+
+    def said(blocks):
+        named = [labels.get(b, b) for b in blocks]
+        return [f"'{n}' ({b})" if named.count(n) > 1 else f"'{n}'"
+                for n, b in zip(named, blocks)]
+
+    model_writers = {}
     for spec in plan.coupled.output_specs():
         if spec.rank != "scalar":
             continue
         quantity, region = g4engine.split_port(spec.name)
-        if region:
-            writers.setdefault(spec.name, []).extend(
-                [d.id for d in plan.study.domains
-                 if region in (d.where or [region])
-                 and quantity in _provided_by(d)] or ["the model"])
+        model_writers[spec.name] = [
+            f"'{d.label()}'" for d in plan.study.domains
+            if (region is None or region in (d.where or [region]))
+            and quantity in _provided_by(d)
+            and not (d.spec() is not None and d.spec().engine)] or ["the model"]
+    engine_writers, engine_readers = {}, {}
     for block in plan.engines.values():
         for spec in block.output_specs():
             if spec.rank == "scalar":
-                writers.setdefault(spec.name, []).append(block.name)
-    for name, who in writers.items():
-        if len(who) < 2:
-            continue
+                engine_writers.setdefault(spec.name, []).append(block.name)
+        for spec in block.input_specs():
+            if spec.rank == "scalar":
+                engine_readers.setdefault(spec.name, []).append(block.name)
+    for name in sorted(engine_writers):
+        engines = engine_writers[name]
+        model = model_writers.get(name, [])
         quantity, region = g4engine.split_port(name)
         entry = g4catalog.QUANTITIES.get(quantity)
-        # An amount two engines each add to a body - heat - is summed, and
-        # stage 5b's rule says which of them its shape comes from. A residual
-        # is each solver's own. A value is written once.
-        if entry is not None and (entry.extensive or entry.balance):
+        if entry is not None and entry.balance:
             continue
-        where = f" in {region}" if region else ""
-        plan.problems.append(
-            f"{quantity}{where} would have two writers: {', '.join(who)}. "
-            f"A body's {quantity} is written once; remove one of them, or "
-            f"give the engine another body.")
+        amount = bool(entry is not None and entry.extensive)
+        what = f"{quantity} in {region}" if region else quantity
+        if len(engines) > 1 and amount:
+            plan.problems.append(
+                f"{what} would come from {' and from '.join(said(engines))}, "
+                f"and nothing here adds two engines' {quantity} together: "
+                f"whatever reads it would take one of them. Keep one engine for "
+                f"it.")
+        elif len(engines) > 1:
+            plan.problems.append(
+                f"{what} would be written by {' and by '.join(said(engines))}. "
+                f"It has one writer; keep one of them.")
+        elif model and not amount:
+            plan.problems.append(
+                f"{what} would be written by {' and by '.join(model)} in the "
+                f"model and by {said(engines)[0]}. It has one writer; keep one "
+                f"of them.")
+        elif model:
+            readers = [b for b in engine_readers.get(name, []) if b not in engines]
+            if readers:
+                plan.problems.append(
+                    f"{' and '.join(said(readers))} would read {what} from "
+                    f"{' and '.join(model)} in the model and from "
+                    f"{said(engines)[0]}, and an engine reading it is handed "
+                    f"one of them, never their sum. Keep one source, or let "
+                    f"only the model read it.")
 
 
 def _provided_by(domain):
@@ -1045,8 +1093,8 @@ def _source_of(plan, coupling):
         domain = next((d for d in plan.study.domains if d.id == coupling.source), None)
         method = domain.spec() if domain else None
         if method and method.engine:
-            use_id = f"engine:{method.engine}:{method.usage}"
-            block = plan.engines.get(use_id)
+            use = _engine_of(plan.study, domain, method)
+            block = plan.engines.get(use.id) if use is not None else None
             if block and port in {p.name for p in block.output_specs()}:
                 return block.name, port
         names = {p.name for p in plan.coupled.output_specs()}

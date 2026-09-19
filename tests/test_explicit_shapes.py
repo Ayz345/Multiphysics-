@@ -283,23 +283,25 @@ class TheSurrogatePathIsAWire(unittest.TestCase):
         plan = compiled(PEAKED)
         self.assertFalse(hasattr(plan.coupled, "field_providers"))
 
-    def test_two_engines_answer_with_one_of_them(self):
-        """The number is the first engine's, so the shape is too.
+    def test_two_engines_heating_one_body_are_refused(self):
+        """The number is the first engine's, so the shape is too - and the
+        pair is refused, since nothing adds the second one's.
 
         With a second engine producing the same quantity in the same body,
         the model's number comes from the first one's surrogate. The lookup
-        this replaces gave the shape to whichever engine was registered last,
-        so the peaked engine's watts were placed by the flat one's cells. Now
-        the pair answers exactly as the first engine alone.
+        this replaced gave the shape to whichever engine was registered last,
+        so the peaked engine's watts were placed by the flat one's cells. This
+        test then pinned that the pair ran as the first engine alone; stage
+        5c's third review (R3-F1) found the second engine's watts reached
+        nothing, so the pair is now refused at compile time, naming both.
         """
-        alone = compiled(PEAKED)
         pair = compiled(PEAKED, FLAT)
         first = list(pair.engines.values())[0]
         self.assertEqual(pair.model.connection_into("model", SHAPE).src,
                          first.name)
-        nodes = lambda result: [result.final(f"model:Fuel:T{i + 1}")
-                                for i in range(8)]
-        self.assertEqual(nodes(pair.run()), nodes(alone.run()))
+        self.assertFalse(pair.ready())
+        self.assertIn("nothing here adds two engines' heat_source together",
+                      " ".join(pair.problems))
 
 
 class BetweenCallsTheShapeFollowsTheNumber(unittest.TestCase):

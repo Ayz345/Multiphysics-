@@ -646,10 +646,14 @@ class Study:
         self.domains = list(pinned)
         self._engine_settings = {(e.engine, e.usage): copy.deepcopy(e.params)
                                  for e in self.engine_uses}
-        chosen = [e for e in self.engine_uses if e.pinned]
+        # An engine the user edited that a method brought in goes with the
+        # method, once the method is switched to one that does not run it.
+        gone = [e for e in self.engine_uses
+                if e.pinned and self._orphaned(e, pinned, complete=False)]
+        chosen = [e for e in self.engine_uses if e.pinned and e not in gone]
         self.engine_uses = list(chosen)
         self.couplings = []
-        self.notes = []
+        self.notes = [self._went(use) for use in gone]
         answered = {(o.quantity, o.where): o.answer
                     for o in self.open if o.answered()}
         stated = [o for o in self.open if o.answered()]
@@ -676,9 +680,12 @@ class Study:
                 self._adopt_engine(method, domain.cap(), domain.why, domain.id)
         # What a chosen engine produces is its body's, so the resolver does not
         # adopt a method that would write the same quantity beside it: two
-        # writers of one body's temperature is invariant 2 broken quietly.
+        # writers of one body's temperature is invariant 2 broken quietly. An
+        # engine a method brought in is claimed by that method's domain, which
+        # the walk below adopts again, and so finds its edited engine.
         for use in chosen:
-            self._claim_engine(owner, use, view)
+            if not use.adopted_by:
+                self._claim_engine(owner, use, view)
 
         seen = set()
         queue = deque()
@@ -723,11 +730,11 @@ class Study:
             prior = answered.get((quantity, where))
 
             if prior is not None:
-                chosen = self._honour_answer(prior, candidates, quantity, where,
+                picked = self._honour_answer(prior, candidates, quantity, where,
                                              why, owner)
-                if chosen is None:
+                if picked is None:
                     continue
-                cap, method = chosen
+                cap, method = picked
             elif not candidates:
                 self._record_gap(quantity, where, why)
                 continue
@@ -735,11 +742,11 @@ class Study:
                 # A source nobody asked for is not an assumption to make
                 # quietly. Offer the candidates, default to the simplest one
                 # that needs nothing itself, and say so.
-                chosen = self._driver_default(candidates)
-                self._record_choice(quantity, where, why, candidates, chosen)
-                if chosen is None:
+                picked = self._driver_default(candidates)
+                self._record_choice(quantity, where, why, candidates, picked)
+                if picked is None:
                     continue
-                cap, method = chosen
+                cap, method = picked
             elif (quantity in {"wall_loss"}
                   and len({cap.id for cap, _method in candidates}) > 1):
                 # A numerical ranking cannot decide which physical phenomenon
@@ -764,6 +771,13 @@ class Study:
             self.notes.append(
                 "Resolution stopped early - the catalog has a requirement cycle.")
 
+        # And an edited engine whose method was not adopted again - nothing
+        # needs it any more - goes too.
+        for use in [e for e in chosen
+                    if self._orphaned(e, self.domains, complete=True)]:
+            chosen.remove(use)
+            self.engine_uses.remove(use)
+            self.notes.append(self._went(use))
         self._keep_what_chosen_engines_read(stated, chosen, owner, view)
         self._derive_couplings(owner, view)
         return self.open
@@ -941,6 +955,29 @@ class Study:
             for where in places:
                 owner.setdefault((quantity, self._scope_of(quantity, where)),
                                  domain.id)
+
+    @staticmethod
+    def _orphaned(use, domains, complete):
+        """
+        Whether the method that brought `use` in no longer runs its engine.
+
+        Its domain is among `domains` with a method that runs another engine
+        or none; or, when `domains` is every domain the study now has, it is
+        not among them. A use no method brought in is the file's or the
+        user's own, and is never orphaned.
+        """
+        if not use.adopted_by:
+            return False
+        owner = next((d for d in domains if d.id == use.adopted_by), None)
+        if owner is None:
+            return complete
+        method = owner.spec()
+        return method is None or method.engine != use.engine
+
+    @staticmethod
+    def _went(use):
+        return (f"{use.label()} was set on the review page for a method this "
+                f"study no longer uses, and went with it.")
 
     def _keep_what_chosen_engines_read(self, stated, chosen, owner, view):
         """

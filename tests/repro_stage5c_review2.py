@@ -35,6 +35,17 @@ Round 2, against the resolution in bfc45ff:
      OpenMC before the clock (R2-F1).
   9. Two engines that write the fuel's temperature: a second engine named in
      the file, and heat by CalculiX chosen on the review page (R2-F2).
+
+Round 3, against d8fd326:
+
+  10. Two engines heating one body (Geant4 beside study 28's OpenMC): does the
+      second engine's heat reach anything (R3-F1)?
+  11. A heat load in the model beside study 28's OpenMC heat: compiled or
+      refused, and where meshfem reads its heat from (R3-F2).
+  12. An adopted engine whose usage is edited on the review page: does the
+      study compile (R3-F3)?
+  13. An adopted engine pinned by the dialog, then its method switched away:
+      does it go (R3-F4)?
 """
 
 import glob
@@ -355,5 +366,87 @@ for how in ("a second engine in the file",
             "heat by CalculiX (the review page: add heat, change method)"):
     attempt(f"9. two writers of the fuel's temperature: {how}",
             lambda h=how: two_engines_one_temperature(h))
+
+
+# ---------------------------------------------------------------------------
+# Round 3 (against d8fd326)
+# 10-11. Two writers of an amount - heat - on one body
+# ---------------------------------------------------------------------------
+
+def study_28_plus(domain):
+    data = json.load(open(STUDY, encoding="utf-8"))
+    study = g4study.Study.from_dict(data)
+    study.domains.append(domain)
+    spec = g4regions.SystemSpec.from_dict(data["model"])
+    study.resolve(g4catalog.SystemView(spec))
+    plan = g4compile.compile_study(study, spec)
+    heat = [(e.id, e.usage) for e in study.engine_uses if "heat_source" in e.produces]
+    print(f"    engines producing heat_source: {heat}")
+    print(f"    wired {plan.wired()}; problems {[p[:140] for p in plan.problems[:2]]}")
+    into_meshfem = wires_into(plan, lambda c: c.dst.startswith("engine_meshfem")
+                              and c.dst_port.startswith("heat_source"))
+    print("    what meshfem reads its heat from:")
+    for line in into_meshfem:
+        print(f"      {line}")
+    for name, block in plan.model.blocks.items():
+        if not name.startswith("engine_") or "meshfem" in name:
+            continue
+        if block.output_spec("heat_source@Fuel") is None:
+            continue
+        out = [c for c in plan.model.connections
+               if c.src == name and c.src_port.startswith("heat_source")]
+        print(f"    {name}'s heat_source goes to: "
+              f"{[f'{c.dst}.{c.dst_port}' for c in out] or 'no wire'}")
+
+
+attempt("10. study 28 + Geant4's heating on the fuel (radiation_field by "
+        "geant4_live): two engines heat one body",
+        lambda: study_28_plus(g4study.Domain(
+            "radiation_field", "geant4_live", where=["Fuel"], pinned=True)))
+
+attempt("11. study 28 + a heat load in the model on the fuel "
+        "(heat_load by profile, 1 kW)",
+        lambda: study_28_plus(g4study.Domain(
+            "heat_load", "profile", where=["Fuel"], pinned=True,
+            params={"shape": "constant", "value": 1000.0, "baseline": 1000.0})))
+
+
+# ---------------------------------------------------------------------------
+# 12-13. An engine a method adopted, then edited on the review page
+# ---------------------------------------------------------------------------
+
+def edited_then(action):
+    data = json.load(open(os.path.join(ROOT, "studies", "01_msr.json"),
+                          encoding="utf-8"))
+    study = g4study.Study.from_dict(data)
+    spec = study.spec()
+    neutronics = next(d for d in study.domains if d.capability == "neutronics")
+    neutronics.method, neutronics.pinned = "monte_carlo", True
+    study.resolve(g4catalog.SystemView(spec))
+    use = study.engine_uses[0]
+    print(f"    adopted: {use.id} usage {use.usage} adopted_by "
+          f"{getattr(use, 'adopted_by', '-')!r}")
+    if action == "usage":
+        # The usage dialog on the review page: a new usage, and the edit pins.
+        use.usage, use.pinned = "precompute", True
+        use.params = {"config": "examples/engines/godiva.json"}
+    else:
+        # The usage dialog answered with nothing changed ("Use this way").
+        use.pinned = True
+        neutronics.method = "point_kinetics"
+    study.resolve(g4catalog.SystemView(spec))
+    print(f"    after the {'usage edit' if action == 'usage' else 'switch to point kinetics'}"
+          f" and a re-resolve: "
+          f"{[(e.id, e.usage, e.pinned, getattr(e, 'adopted_by', '-')) for e in study.engine_uses]}"
+          f"; neutronics {neutronics.method}")
+    plan = g4compile.compile_study(study, spec)
+    print(f"    wired {plan.wired()}; ready {plan.ready()}; problems "
+          f"{[p[:160] for p in plan.problems[:2]]}")
+
+
+attempt("12. a method's own engine, its usage edited on the review page: "
+        "does the study still compile?", lambda: edited_then("usage"))
+attempt("13. a method's own engine, pinned by the dialog, then the method "
+        "switched away: does the engine go?", lambda: edited_then("switch"))
 
 print("\nDONE")

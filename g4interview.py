@@ -1012,11 +1012,13 @@ class SystemFlow:
         if isinstance(target, g4study.EngineUse):
             dialog = UsageDialog(self.app, target, self.spec())
             self.app.wait_window(dialog)
-            if dialog.result:
+            if dialog.result and (dialog.result, dialog.params) != (
+                    target.usage, target.params):
                 target.usage = dialog.result
                 target.params = dialog.params
                 # Chosen, so kept: the next re-resolve used to put back the
-                # usage and connection the catalogue would pick.
+                # usage and connection the catalogue would pick. OK on what
+                # was already there chooses nothing.
                 target.pinned = True
         else:
             dialog = MethodDialog(self.app, target)

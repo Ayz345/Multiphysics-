@@ -435,3 +435,310 @@ two engines adding heat to one body still compile.
   conservation residual (each solver's own). Both cases of probe 9 are
   refused, naming both engines. Study 28 and all 16 engine examples compile
   exactly as before (open, re-resolve, compile: 16 of 16 identical).
+
+## Round 3, Reviewer, 19 September 2026
+
+Casper asked the reviewer to decide whether a third look was needed, and it
+was taken. `d8fd326` was read against `43a3ea1`, on clean exports, with no
+solver, WSL or heavy suite. Two things were done:
+
+- My own acceptance probes (2 to 9) were run.
+- A workflow of four independent probers (writers, provenance, the app's
+  click paths, tests) was run. Each claimed defect was then handed to a
+  separate skeptic, told to refute it. Of 12 claims verified, 4 were refuted,
+  and those are not reported here.
+
+Every finding below I then re-ran myself as probes 10 to 13 in
+`tests/repro_stage5c_review2.py`.
+
+**Closed:**
+
+- **R2-F1.** Probe 8 gives the depletion method its own OpenMC `post` use
+  beside study 28's precompute one.
+- **R2-F2, for values.** Both cases of probe 9 are refused, naming both
+  engines.
+- **Nothing earlier moved.** Probes 2, 3, 6 and 7 are unchanged, and all 16
+  examples come back as saved.
+
+**Not closed.** R2-F2's exemption for amounts is wrong in two ways (R3-F1,
+R3-F2). And F3's fix from round 1 left two holes that my round 2 did not
+look for (R3-F3, R3-F4). Round 2 closed F3 on probe 7 alone, which asks
+only whether the edit survives a re-resolve. It never asked whether the kept
+edit compiles, or whether it outlives its method. That was my miss.
+
+### R3-F1 - P2, older than this fix, and now approved by it: two engines heating one body - the second engine's heat reaches nothing
+
+**Where:** `g4compile._check_one_writer` exempts `extensive` quantities with
+the comment "an amount two engines each add to a body - heat - is summed". No
+reader sums two engines:
+
+- `CoupledModel.input` returns the domain sources plus the *first* surrogate
+  that answers.
+- `_wire_engine_inputs` feeds an engine from the model's port, otherwise
+  from the first engine producing it.
+
+**Reproduction** (probe 10). Study 28, plus radiation by `geant4_live` on
+Fuel. That is *Add phenomenon*, then *Change method*, on the review page.
+
+```text
+d8fd326 and 43a3ea1 alike:
+    engines producing heat_source: [openmc precompute, geant4 per_step]; wired True; problems []
+    meshfem reads its heat (number, profile, mesh) from engine_openmc_precompute
+    engine_geant4_per_step's heat_source goes to: no wire
+```
+
+**Why it matters:** a transport run is made every step, and its watts reach
+nothing. Which engine counts depends on the order of the engine list. Stage
+5b's test `test_two_engines_answer_with_one_of_them` pins "one of them", so
+the behaviour is known and older than this fix. What is new is that the check
+written to catch two writers now approves this case, for a reason that is not
+true.
+
+### R3-F2 - P2, a regression in `d8fd326`: a heat load in the model beside an engine's heat now compiles, and the engine reading it gets two answers
+
+**Reproduction** (probe 11). Study 28, plus `heat_load` by `profile`, 1 kW
+on Fuel:
+
+```text
+43a3ea1: wired False; "heat_source in Fuel would have two writers: domain:heat_load and engine_openmc_precompute"
+d8fd326: wired True; problems []
+         model.heat_source@Fuel                  -> engine_meshfem_precompute.heat_source@Fuel      (the number)
+         engine_openmc_precompute.heat_source... -> engine_meshfem_precompute.heat_source.profile / .mesh
+```
+
+**Why it matters:**
+
+- **The refusal moves from compile time to run time.** meshfem takes the
+  model's number, and its shape and mesh from OpenMC. Its bridge then raises
+  "the mesh field carries X W and the number beside it says Y W"
+  (`g4native.py:2025`), but only after a transport run.
+- **An engine reader with no mesh input would take the model's number
+  silently.** Only the model sums a domain source with an engine's surrogate.
+  An engine reader never does.
+- **This is the mixed-source wiring the check's own docstring exists to
+  refuse.**
+
+**Shipped study 15, re-resolved, changes outcome for the right reason.** Its
+heat load and Geant4's heat on Heatsink are read only by the model, which
+sums them: probed at 5 + 2 = 7 W. The parent refused it, and `d8fd326`
+compiles it. Nothing in the resolution mentions this change.
+
+**Fix direction for R3-F1 and R3-F2, one rule:**
+
+- Refuse two *engine* writers of any scalar on one body, amount or not,
+  until a reader sums them.
+- Allow the model plus one engine for an amount only where nothing but the
+  model reads it; refuse where an engine reads it, as the parent did.
+- Correct the comment.
+
+**Acceptance:**
+
+- Probes 10 and 11 are refused, naming both writers.
+- Study 15, re-resolved, still compiles.
+- Study 28 and the 16 examples are unchanged.
+
+### R3-F3 - P2, since `bfc45ff`: an adopted engine the usage dialog pinned outlives its method
+
+**Where:** `SystemFlow._change_method`'s engine branch pins on every OK, even
+with nothing changed ("Use this way"). `Study.resolve` keeps every pinned
+use, and nothing reads `adopted_by` when a method changes.
+
+**Reproduction** (probe 13). `01_msr`: neutronics by `monte_carlo` adopts
+OpenMC `per_step` (`adopted_by='domain:neutronics'`). The dialog's OK pins
+it. The method is then switched to `point_kinetics`:
+
+```text
+d8fd326 and 43a3ea1 alike: [('engine:openmc:per_step', 'per_step', True, 'domain:neutronics')]; neutronics point_kinetics; wired True
+```
+
+**Why it matters:** the edited engine stays after the method that brought it
+has gone. On a machine with OpenMC it runs every step beside point kinetics.
+A skeptic confirmed that a goal can then read the orphan engine's number
+while the model uses the new method's. The review page has no way to remove
+an engine. F3's fix of round 1 made this; `adopted_by`, added in this commit,
+is exactly what is needed to undo it.
+
+**Fix direction:**
+
+- Pin on the dialog's OK only when something changed.
+- On resolve, drop, or refuse with a way out, a pinned use whose
+  `adopted_by` domain no longer has a method that adopts that engine.
+
+**Acceptance:** in probe 13, OpenMC is gone after the switch; probe 7 still
+keeps a real edit.
+
+### R3-F4 - P3, since `bfc45ff`: an adopted engine whose usage is edited can no longer compile
+
+**Reproduction** (probe 12). The usage dialog sets the adopted OpenMC to
+`precompute` with a connection:
+
+```text
+d8fd326 and 43a3ea1 alike: [('engine:openmc:precompute', 'precompute', True, 'domain:neutronics')]
+                           wired False; problems ['nothing implements Neutron flux and criticality.monte_carlo']
+```
+
+**Why it matters:** the compiler finds a method's engine at the catalogue's
+usage only. So the edit that F3 keeps can never run, and the message blames
+the method, not the edit. The dialog offers every mode of the engine.
+
+**Fix direction:** either let the compiler find the method's engine by
+`adopted_by`, or offer only the usages the method is built for.
+
+**Acceptance:** probe 12 compiles, or the dialog does not offer that usage.
+
+### R3-F5 - P3, new: the two-writer refusal's wording
+
+The one sentence now covers cases it was not written for:
+
+- It says "a body's" for a global value such as `k_eff`.
+- It names block ids.
+- It advises "give the engine another body", which cannot help with two
+  domains, or with a value that belongs to no body.
+
+Say what the two writers are, in the review page's own words, and give advice
+that fits each case.
+
+### Observations, not defects
+
+- **Files saved in the short window between `bfc45ff` and `43a3ea1`.** A
+  file saved then after an engine's usage was edited carries `pinned` and no
+  `adopted_by`. At `d8fd326` it resolves into two OpenMC uses and is refused.
+  Three probers found this independently. No shipped file is affected.
+- **Study 28 plus `mc_depletion`** compiles as sound while its row on the
+  review page still says the method is "not built yet".
+- **Two domains can share one id** (`fuelrod_study` has two `domain:heat`), so
+  `adopted_by` cannot tell them apart. Nothing ships that way with an engine
+  method.
+- **Values published only as a field are not counted as writers.** The stress
+  tensor is one. This was found by one prober and not verified.
+
+### Round 3 verdict
+
+**The milestone does not hold as resolved.** R3-F2 is a regression in
+`d8fd326`, and R3-F1 is approved by it. Both fall to one rule in
+`_check_one_writer`. R3-F3 and R3-F4 come from the round-1 fix of F3, and
+`adopted_by` is what fixes them.
+
+I recommend fixing R3-F1 to R3-F3 before stage 5c closes: they are small, and
+they sit on invariant 2 and on C5, which this stage claims. R3-F4 and R3-F5
+can be recorded instead.
+
+This is the last round I take on my own. Gate's done-when audit checks that
+each finding has a resolution and a test.
+
+## Resolution of round 3 (Coder, 19 September 2026)
+
+All five were accepted and none disputed. All five are fixed, R3-F4 and R3-F5
+included, because they sit in the code the first three touch. Tests are in
+`tests/test_coupled_study.py`, `WhatTheThirdRoundFound`:
+
+- 8 of its 10 fail on `d8fd326`.
+- The other two pin what must not move: study 15 re-resolved compiles, and
+  study 28's own engines stay.
+- Three older tests pinned the old wording or the old exemption. They were
+  rewritten, and fail on `d8fd326` too.
+
+**R3-F1 and R3-F2, one rule.** `_check_one_writer` now sorts every scalar an
+engine writes by who else writes it:
+
+- **Two or more engines:** refused, for an amount as for a value. Nothing adds
+  two engines' heat. The model takes the first surrogate that answers, and an
+  engine is fed the first producer. Round 2's resolution above says "two
+  engines' heat is summed"; that was wrong.
+  Nothing that sums them is
+  built here. "Summing two engines' heat" is listed in stage 5c's "what it
+  does not do".
+- **The model and one engine, for a value:** refused, as before.
+- **The model and one engine, for an amount:** allowed only while no other
+  engine reads it. The model adds its sources to the surrogate; an engine that
+  reads the amount is handed one or the other.
+- **Residuals** are skipped. **Globals** are now counted too, such as k from
+  two engines.
+
+Results:
+
+- Probes 10 and 11 are refused, naming both writers; 11 names meshfem as the
+  reader too.
+- Study 15, opened the app's way and re-resolved, still compiles. Geant4's
+  precompute heat and the heat load on the heatsink are read only by the
+  model.
+- Stage 5b's `test_two_engines_answer_with_one_of_them` pinned the pair
+  running as its first engine. It is now
+  `test_two_engines_heating_one_body_are_refused`: the pair is refused, and the
+  shape's wire still follows the number.
+
+**R3-F3.** The rule, stated:
+
+- **An engine the file or the user named** (no `adopted_by`) is kept through
+  every re-resolve, with its settings. Its reason for existing is the choice
+  itself.
+- **An engine a method adopted** (`adopted_by` names the domain) exists
+  because of that method. An edit to it on the review page is kept, and
+  compiled, only while that domain's method still runs that engine. When the
+  method is switched away, or the domain is no longer needed, the engine goes,
+  edited or not, and the study's notes say so.
+
+Both halves are tested: `test_r3_f3_an_edited_engine_goes_with_its_method` and
+`..._and_with_the_domain_that_is_no_longer_needed` against
+`test_r3_f3_an_engine_the_user_named_is_never_taken_away`; and
+`test_r2_f1_the_method_s_own_engine_edited_is_still_kept` while the method
+stays. How:
+
+- The usage dialog's OK pins only when the usage or the settings changed.
+- `Study.resolve` drops a pinned use when its `adopted_by` domain is pinned
+  with a method that does not run that engine. This happens at the start,
+  before the use can claim anything. It also drops one whose domain was not
+  adopted again by the end, and each drop is written to the study's notes.
+- An adopted use no longer claims its outputs before the walk. Its domain
+  does, and the walk adopts that domain again, which finds the edited engine
+  through `_adopt_engine`.
+- A use with no `adopted_by`, one the file or the user named, is never
+  dropped.
+
+Probe 13: OpenMC is gone after the switch. Probe 7 still keeps a real edit.
+
+One limit. For meshfem, the dialog's OK writes the backend, the held faces and
+the precedence out explicitly, whether or not they changed. An OK there can
+therefore still count as a change where the use's params left them to the
+connection. The second half is what makes that harmless: a pinned use still
+goes with its method.
+
+**R3-F4.** `_domains_for` and `_source_of` share one helper, `_engine_of`,
+which finds a method's engine at the method's own usage or by `adopted_by`.
+Probe 12 compiles, and is ready.
+
+**R3-F5.** The refusals name writers by their review-page labels, quoted, with
+block ids only where two labels are the same. They say "in <body>" only for a
+body. The advice fits the case: keep one engine, keep one writer, or keep one
+source (or let only the model read it).
+
+**Found while fixing R3-F3, from `bfc45ff`.** In `resolve`, the walk's own
+choice reused the name `chosen`, which held the pinned engines. So once an
+answer met on the walk was honoured, `_keep_what_chosen_engines_read` was
+handed `None` or a (capability, method) pair, and the number stated for a
+chosen engine was dropped. The walk's variable is now `picked`. The test is
+`test_a_stated_number_for_an_engine_survives_another_answer`.
+
+**Nothing else moved:**
+
+- Probes 2 to 9 keep their outcomes. The refusals in probes 3 and 9 are now
+  worded as R3-F5 asks.
+- All 16 engine examples open, re-resolve and compile as saved (probe 6).
+- On the live tree, `coupled_study` (45), `explicit_shapes` (22),
+  `backend_connections` (10), `study_files` and `coupling_loop` (33)
+  pass.
+- Open, re-resolve and compile gives 16 of 16 examples and 28 of 28
+  studies identical to `d8fd326`. Three of the 27 older studies (05, 08,
+  11) stop compiling after a re-resolve, identically, and did so at
+  `28d0208` too. That is recorded in the roadmap and not changed here.
+- The full suites run after this commit. Their results are in stage
+  5c's roadmap section.
+
+**The four observations** are recorded, not changed:
+
+- Files saved between `bfc45ff` and `43a3ea1`: no shipped file is one.
+- `mc_depletion`'s row on the review page.
+- Two domains sharing one id, which `adopted_by` cannot tell apart.
+- Field-only values not being counted.
+
+The last two are in stage 5c's "what it does not do".
