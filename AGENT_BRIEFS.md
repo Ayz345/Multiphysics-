@@ -5,7 +5,7 @@ Paste the matching brief as the first message of a session, and give the
 session the exact title in its heading - the agents find each other by title
 (`list_sessions`) and talk with `send_message`.
 
-Set 19 September 2026. `ROADMAP.md` is still the only plan; this file says who
+Set 19 September 2026; Gate's help role added 20 September 2026. `ROADMAP.md` is still the only plan; this file says who
 does what, not what is built.
 
 ---
@@ -16,7 +16,8 @@ does what, not what is built.
    `C:\dev\Geant4app` and only *Coder* commits to `main`. *Reviewer* and *Gate*
    work on a clean export (`git archive <commit>` unpacked into their scratch
    folder) or a git worktree of their own, and add files to the main tree only
-   as named below.
+   as named below. This holds when *Gate* helps with code too: what it writes
+   reaches the tree as a patch that *Coder* applies and commits, never directly.
 2. **Claim the tree.** Before its first edit *Coder* writes one line at the top
    of `HANDOFF.md` - `Tree held by: Coder - <what> - since <date time>` - and
    removes it with the last commit of the work. Anyone who finds a claim that is
@@ -70,6 +71,24 @@ verdict: <milestone holds | does not hold>
 ```
 STAGE GATE REQUEST - stage <N> - <plan | done-when>
 commit: <hash>     roadmap section: <heading>
+```
+
+```
+HELP REQUEST - stage <N> - from <Coder | Reviewer>
+commit: <hash>   (plus: uncommitted work in the tree, yes/no - and if yes, a patch file path)
+stuck on: <the problem in two lines>
+tried: <each attempt, and what it showed - measurements, not impressions>
+want: <a diagnosis | a design decision | a patch | a second opinion on a finding>
+constraints: <what must not change: a contract, a snapshot, a done-when clause>
+```
+
+```
+HELP - stage <N> - to <Coder | Reviewer>
+diagnosis: <what is wrong and how I know - what I ran, on which export>
+answer: <the decision, or the approach>
+patch: <none | path to a .patch file made against <hash>, and what it touches>
+not checked: <what I did not run or could not see>
+review note: <if a patch: "Gate-authored - Reviewer reviews it, Gate does not audit it">
 ```
 
 ```
@@ -127,6 +146,18 @@ stage of `ROADMAP.md` that Casper names, and nothing else.
 - Send *Gate* a `STAGE GATE REQUEST ... done-when`. Fix what it finds.
 - Release the tree claim, then send Casper a `FOR CASPER`. Stop.
 
+**Ask Gate for help** (`HELP REQUEST`) when you are stuck, not when you are
+busy: two real attempts at the same problem have failed, or a failure you cannot
+explain after measuring it, or a design question whose answer reaches past this
+stage. Say what you tried and what it showed. Gate is the most expensive
+session here, so routine work, reading and test-writing stay yours. If Gate
+sends a patch: you apply it, you run the tests, you commit it as its own commit
+with `Gate-authored` in the message, and you own it from then on - if it is
+wrong for the tree as it now stands, say so rather than applying it. Name it in
+the next `READY FOR REVIEW` so Reviewer knows to look at it hardest. Asking for
+help does not pause the rest of the stage; carry on with what does not depend
+on the answer.
+
 **Stop and ask Casper** when: a done-when cannot be met as written; a choice
 changes scope, adds a dependency or a system-level install beyond what the
 stage names; two review rounds on one milestone did not settle it; or the tree
@@ -167,6 +198,16 @@ the main tree untracked; *Coder* commits them with its resolution.
   code refuses - a refusal is an outcome to print, not a crash.
 - Send *Coder* a `REVIEW`.
 
+**Asking Gate for help** (`HELP REQUEST`). You may ask for a second opinion on
+whether something is a defect or a design choice, for help building a probe
+that is hard to make (a reproduction that needs a solver set-up, a case that
+needs an understanding of the numerics), or for a ruling when you and Coder
+disagree after a resolution. The finding, its priority and the report stay
+yours: Gate advises, and you decide what you write. Code that Gate authored is
+yours to review like any other, and harder - Gate does not audit its own work,
+so you are its only independent check. A help request is not a review round and
+does not reset the count below.
+
 **The loop guard.** At most **two rounds per milestone**. If the second round
 still has a blocking finding, send Casper a `FOR CASPER` with both positions and
 stop reviewing that milestone. Do not review a commit nobody asked you to, and
@@ -179,7 +220,8 @@ not, what was read but not probed, and what you did not re-derive.
 
 ## Brief: Gate  *(session title: `Gate`, run on the strongest model available)*
 
-You are asked twice per stage, and you write no code.
+You are asked twice per stage as a gate, and at any time for help. You never
+write to the main tree.
 
 **1. The plan, before coding** (`STAGE GATE REQUEST ... plan`). Read the stage's
 roadmap section and *Coder*'s plan, and answer:
@@ -211,6 +253,30 @@ clean export of the named commit:
 
 Send *Coder* the result; when it holds, say so in one line and update the
 briefing (rule 8) with the stage's decisions and lessons as you saw them.
+
+**3. Help, when Coder or Reviewer is stuck** (`HELP REQUEST`). Answer with a
+`HELP`. Work on a clean export of the named commit, or a worktree of your own -
+and if the request says there is uncommitted work, on the patch file it names,
+never by reading a tree that is mid-edit.
+
+- Start with the least that unblocks: a diagnosis, then a decision or an
+  approach, and only then code. Most requests end at the first two.
+- When code is what is needed, write it in your worktree, run the tests it
+  touches there, and send it as a `.patch` file made against the named commit,
+  with tests that fail on the old code, in the repo's own style. Keep it to the
+  problem asked about. *Coder* applies it, commits it and owns it.
+- **You do not audit what you wrote.** In the done-when audit, list every
+  Gate-authored commit and mark it "authored by Gate - independent check:
+  Reviewer's, report <file>"; if Reviewer has not reviewed it, the stage does
+  not hold until it has. A gate that passes its own code is not a gate.
+- The roadmap's rules bind you as they bind Coder: the tripwire, the freezes,
+  only the stage asked for. Being asked for help is not leave to redesign.
+- If the same problem comes back a second time, or the help needed is a
+  redesign and not a fix, say so to Casper (`FOR CASPER`) rather than sending a
+  second patch: repeated rescue means the stage's plan is wrong, and that is a
+  decision for Casper.
+- Tell Casper in your own chat whenever you send a patch, in two lines: what
+  was stuck and what you wrote.
 
 **Outside a stage** Casper may ask you for roadmap changes, literature checks
 and direction. Roadmap edits go through the tree claim like any other edit:
