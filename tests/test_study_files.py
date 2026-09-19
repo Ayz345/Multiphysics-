@@ -51,6 +51,11 @@ def describe_domains(study):
     return {(d.capability, d.method): plain(d.params) for d in study.domains}
 
 
+def describe_engines(study):
+    return [(e.engine, e.usage, e.tag, tuple(e.produces), plain(e.params))
+            for e in study.engine_uses]
+
+
 def describe_spec(spec):
     """Everything about a model that a round trip could quietly lose."""
     out = {"reactions": (spec.reactions or "").strip(),
@@ -75,8 +80,9 @@ def describe_spec(spec):
 
 
 files = sorted(glob.glob(os.path.join(STUDIES, "*.json")))
-check("the study files are there", len(files) == 27,
+check("the study files are there", len(files) == 28,
       "%d files in studies/" % len(files))
+compiled_only = []
 
 rebuilt = 0
 for path in files:
@@ -112,6 +118,10 @@ for path in files:
     made = maker(*module[2])
     original, original_spec = made[0], made[1]
 
+    same_engines = describe_engines(study) == describe_engines(original)
+    check("%s keeps the solvers it names and every setting on them" % name,
+          same_engines,
+          "" if same_engines else "engine uses differ after the round trip")
     same_domains = describe_domains(study) == describe_domains(original)
     same_model = describe_spec(spec) == describe_spec(original_spec)
     check("%s keeps its methods and every constant on them" % name,
@@ -138,6 +148,14 @@ for path in files:
     except Exception as problem:
         check("%s compiles" % name, False,
               "%s: %s" % (type(problem).__name__, problem))
+        continue
+    # A study that names external solvers is wired here and run by the solver
+    # tier, which knows whether they are installed: this tier never needs
+    # them. Decided by what the study is, not by its number.
+    if study.engine_uses:
+        if check("%s is wired" % name, plan.wired(),
+                 "; ".join(plan.problems[:2])):
+            compiled_only.append(name)
         continue
     if not check("%s compiles" % name, plan.ready(),
                  "; ".join(plan.problems[:2])):
@@ -169,6 +187,9 @@ for claim, ok, detail in CHECKS:
         print("   BAD  %-56s %s" % (claim, detail))
 passed = len(CHECKS) - bad
 print("   %d checks, %d files opened, compiled and ran" % (passed, rebuilt))
+for name in compiled_only:
+    print("   %s names external solvers: opened, kept and wired here, and "
+          "run by tests/run_engines.py" % name)
 print()
 print("ALL OPEN AND RUN" if not bad else "%d did not" % bad)
 raise SystemExit(1 if bad else 0)

@@ -81,6 +81,12 @@ SYSTEMS = [
     # can say how much of its own number is the mesh.
     (27, "s22_converge_plate", (), "Cooled plate: physics answer or mesh answer",
      "converge_plate"),
+    # And the first whose answer is computed by solvers rather than by methods
+    # written here: OpenMC's heating carried onto a finite-element mesh of the
+    # pin, and the temperature solved there carried back, until they agree.
+    (28, "s23_coupled_pin", (),
+     "Fuel pin: Monte Carlo heating and finite-element temperature, both ways",
+     "coupled_pin"),
 ]
 
 
@@ -173,6 +179,12 @@ def _index(written):
         "years and takes a few minutes; the pack runaway and the crash solve a",
         "stiff exotherm and take longer still. The shorter ones - the wind",
         "farm, the turbine, the chip, the vessel - finish in seconds.",
+        "",
+        "The fuel pin, 28, is computed by solvers the app drives rather than",
+        "by its own methods: OpenMC in WSL, preCICE, gmsh and scikit-fem. It",
+        "opens anywhere, and runs where those are installed - the app names",
+        "whichever is missing before anything starts. ENGINE_INTEGRATIONS.md",
+        "says how each is installed.",
     ]
     return "\n".join(lines) + "\n"
 

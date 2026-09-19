@@ -1,0 +1,213 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "Fuel pin: Monte Carlo heating and finite-element temperature, both ways",
+  "study": {
+    "type": "steady_state",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "What is the fuel's mean temperature, with its heating and its temperature solved together?",
+      "quantity": "temperature",
+      "where": [
+        "Fuel"
+      ],
+      "reduce": "volume_mean"
+    },
+    {
+      "id": "g2",
+      "ask": "How hot is the hottest place in the fuel?",
+      "quantity": "temperature",
+      "where": [
+        "Fuel"
+      ],
+      "reduce": "max"
+    },
+    {
+      "id": "g3",
+      "ask": "How hot is the fuel on its axis, half way up?",
+      "quantity": "temperature",
+      "where": [
+        "Fuel"
+      ],
+      "reduce": "probe(0, 0, 0)"
+    },
+    {
+      "id": "g4",
+      "ask": "What is the multiplication factor at that temperature?",
+      "quantity": "k_eff",
+      "where": []
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [],
+  "engines": [
+    {
+      "engine": "openmc",
+      "usage": "precompute",
+      "produces": [
+        "heat_source",
+        "k_eff"
+      ],
+      "params": {
+        "config": "examples/engines/pin_loop.json",
+        "workdir": "engine_runs"
+      },
+      "why": "Where the neutrons deposit their heat, bin by bin on a mesh of its own, at the temperature each axial slice of fuel is at. Iterated with the conduction solve until they agree, which here means one feedback, then agreement within twice the Monte Carlo floor: the coupling tolerance of 0.02 sits over the 0.010 of the watts that move between two transport runs at these histories, measured on this pin.",
+      "pinned": true
+    },
+    {
+      "engine": "meshfem",
+      "usage": "precompute",
+      "produces": [
+        "temperature",
+        "energy_balance"
+      ],
+      "params": {
+        "config": "examples/engines/pin_loop_meshfem.json",
+        "workdir": "engine_runs",
+        "mesh_size": 0.0015,
+        "map": {
+          "heat_source": "scaled-consistent:rbf"
+        }
+      },
+      "why": "The fuel's temperature, which is this solve's and nobody else's: conduction on tetrahedra of the pin, with the heat carried onto their nodes by preCICE and the surface held at 900 K.",
+      "pinned": true
+    }
+  ],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 2.0,
+    "dt": 1.0,
+    "output_every": 60.0,
+    "phases": [],
+    "coupling": "picard",
+    "coupling_tol": 0.02,
+    "coupling_iters": 8,
+    "coupling_relax": 1.0
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 200.0,
+        "half_y": 200.0,
+        "half_z": 200.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Fuel",
+          "shape": "tube",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.41,
+            "half_z": 20.0
+          },
+          "unit": "cm",
+          "material": "G4_WATER",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "color": "0.6 0.6 0.6 0.5",
+          "sensitive": true
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Fuel": {
+        "name": "Fuel",
+        "mixture": {
+          "components": [
+            [
+              "Uranium dioxide (depleted)",
+              1.0
+            ]
+          ],
+          "density": 10.4,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 900.0,
+        "fixed_temperature": true,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": "Its temperature is the finite-element solve's (meshfem) and nobody else's; the model holds this body at its starting temperature and integrates nothing for it."
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

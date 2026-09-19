@@ -2203,19 +2203,25 @@ class SystemFlow:
 
         # Opening a saved study is a request to run its recorded physics.
         # Preserve those choices when later edits request new recommendations.
+        # The solvers it names are part of that physics: a study that couples
+        # OpenMC to a finite-element solve by name has no domain behind either,
+        # and re-resolving it without them would swap them for lumped methods.
         for domain in study.domains:
             domain.pinned = True
+        for use in study.engine_uses:
+            use.pinned = True
         self.study = study
         self._plan = None
         self.result = None
         self._playing = False
-        self._resolved = bool(study.domains)
+        recorded = bool(study.domains or study.engine_uses)
+        self._resolved = recorded
         for panel in self._panels.values():
             panel.destroy()
         self._panels.clear()
         if getattr(self, "title_var", None) is not None:
             self.title_var.set(study.title)
-        self.current = "review" if study.domains else "study_type"
+        self.current = "review" if recorded else "study_type"
         self._render()
 
     def _save_study(self):

@@ -40,6 +40,7 @@ Regenerate them all with `python scenarios/export_studies.py`.
 | 25 | `25_bound_farm.json` | Wind farm: the worst corner |
 | 26 | `26_optimise_farm.json` | Wind farm: the gentlest duty that works |
 | 27 | `27_converge_plate.json` | Cooled plate: physics answer or mesh answer |
+| 28 | `28_coupled_pin.json` | Fuel pin: Monte Carlo heating and finite-element temperature, both ways |
 
 ## What these are, and are not
 
@@ -59,3 +60,9 @@ Some of these clocks are long. The repository runs a hundred thousand
 years and takes a few minutes; the pack runaway and the crash solve a
 stiff exotherm and take longer still. The shorter ones - the wind
 farm, the turbine, the chip, the vessel - finish in seconds.
+
+The fuel pin, 28, is computed by solvers the app drives rather than
+by its own methods: OpenMC in WSL, preCICE, gmsh and scikit-fem. It
+opens anywhere, and runs where those are installed - the app names
+whichever is missing before anything starts. ENGINE_INTEGRATIONS.md
+says how each is installed.

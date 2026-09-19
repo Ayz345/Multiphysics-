@@ -257,7 +257,7 @@ class EngineUse:
     questions, not different codes."""
 
     def __init__(self, engine="", usage="per_step", produces=None, params=None,
-                 why="", tag=""):
+                 why="", tag="", pinned=False):
         self.engine = engine
         self.usage = usage
         self.produces = list(produces or [])
@@ -269,6 +269,33 @@ class EngineUse:
         # coolant loop and a plenum - needs telling apart, and `Study.
         # name_engines` is what assigns it.
         self.tag = str(tag or "")
+        # Chosen, not derived: kept by `Study.resolve` as it stands, the way a
+        # pinned domain is. A study that names its solvers directly - OpenMC
+        # and a finite-element solve, say, which no catalogue method stands
+        # for - would otherwise lose them the first time anything re-resolved
+        # it, and run on whatever the catalogue recommends instead.
+        self.pinned = bool(pinned)
+
+    def regions(self, names):
+        """Which of the bodies `names` this use answers for.
+
+        The compiler's own rule (`g4compile._engine_block`): every body, unless
+        the use or its connection file lists `where`. Read here from the file
+        itself, because the resolver has to know which bodies an engine claims
+        before anything is compiled. A connection that cannot be read claims
+        every body, and compiling it reports why it cannot be read.
+        """
+        chosen = self.params.get("where")
+        if chosen is None and self.params.get("config"):
+            try:
+                with open(os.path.abspath(self.params["config"]),
+                          encoding="utf-8") as handle:
+                    chosen = json.load(handle).get("where")
+            except (OSError, ValueError, AttributeError):
+                chosen = None
+        if isinstance(chosen, list):
+            return [name for name in names if name in chosen]
+        return list(names)
 
     @property
     def id(self):
@@ -290,6 +317,8 @@ class EngineUse:
                  "why": self.why}
         if self.tag:
             entry["tag"] = self.tag
+        if self.pinned:
+            entry["pinned"] = True
         return entry
 
     @classmethod
@@ -298,7 +327,7 @@ class EngineUse:
                    usage=data.get("usage", "per_step"),
                    produces=data.get("produces", []),
                    params=data.get("params", {}), why=data.get("why", ""),
-                   tag=data.get("tag", ""))
+                   tag=data.get("tag", ""), pinned=data.get("pinned", False))
 
 
 class Coupling:
@@ -570,7 +599,8 @@ class Study:
         self.domains = list(pinned)
         self._engine_settings = {(e.engine, e.usage): copy.deepcopy(e.params)
                                  for e in self.engine_uses}
-        self.engine_uses = []
+        chosen = [e for e in self.engine_uses if e.pinned]
+        self.engine_uses = list(chosen)
         self.couplings = []
         self.notes = []
         answered = {(o.quantity, o.where): o.answer
@@ -596,6 +626,11 @@ class Study:
             method = domain.spec()
             if method and method.engine:
                 self._adopt_engine(method, domain.cap(), domain.why)
+        # What a chosen engine produces is its body's, so the resolver does not
+        # adopt a method that would write the same quantity beside it: two
+        # writers of one body's temperature is invariant 2 broken quietly.
+        for use in chosen:
+            self._claim_engine(owner, use, view)
 
         seen = set()
         queue = deque()
@@ -848,6 +883,13 @@ class Study:
             for where in places:
                 owner.setdefault((quantity, self._scope_of(quantity, where)),
                                  domain.id)
+
+    def _claim_engine(self, owner, use, view):
+        places = use.regions(view.names())
+        for quantity in use.produces:
+            for where in ([GLOBAL] if self._scope_of(quantity, "") == GLOBAL
+                          else places):
+                owner.setdefault((quantity, where), use.id)
 
     def _record_gap(self, quantity, where, why):
         spec = g4catalog.quantity(quantity)
