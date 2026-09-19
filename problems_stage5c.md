@@ -387,3 +387,71 @@ change, then moved by at most 3.0 K (944.9 to 947.9 K) and 1 W - they are the
 accepted raw answers now, inside the check's 2 % tolerance. Nothing the check
 asserts was edited. `coupled_openfoam`, `coupled_burn` and `stateful_restart`
 print identically with both changes against `e15b053`.
+
+## Milestone 1c, reviewed (Reviewer, 19 September 2026)
+
+Reviewed `0857a1c` (F7: a first answer is taken whole) and `43a3ea1` (F1: an
+accepted loop keeps its last raw answers), on clean exports, with `e15b053`
+as the code before. This is milestone 1c's first round, and for F1 the second
+look the round-2 section above anticipated.
+
+**The milestone holds, and F1 is closed.**
+
+- **Probe 1, unchanged, reads a gap of 0** between the model's number, the
+  port, the record and the shape, precompute and per step, at relax 0.5 and
+  1.0. On `0857a1c` alone the gap is still there: +0.628 W precompute and
+  +0.489 W per step. So the second commit is the one that closes it, as the
+  resolution says.
+- **The failure counts reproduce.** `0857a1c`'s `test_coupling_loop` run on
+  `e15b053` fails 8 of 30 (7 fail, 1 error). `43a3ea1`'s tests run on
+  `0857a1c` fail 3: `test_the_model_reads_what_the_port_holds`,
+  `test_what_is_recorded_is_the_accepted_answer`, and
+  `test_the_ratio_is_exactly_one_in_a_relaxed_loop` in `test_explicit_shapes`.
+  Both files pass on `43a3ea1`: 33 and 22 tests.
+- **The code does what the checklist says.**
+  - `first` is decided *before* `_invoke_exchange` adds the engine to
+    `_asked`, so it really means "no earlier iterate this run".
+  - A zero that was answered is still blended.
+  - `answered` is rebuilt every sweep, so acceptance writes only the last
+    sweep's raw answers.
+  - A loop that raises writes nothing raw, and the step's own snapshot still
+    restores `held` if the step is abandoned after its loop accepted.
+- **The earlier repairs still hold** (probes 2a, 2b, 3, 4 and 6 on
+  `43a3ea1`). Probe 2a: 26 of 26 distinct. Probe 2b: 30 entries. Probe 3: a
+  resumed run is unchanged. Probe 6: the post reader is pending, not
+  undefined. `stateful_coupling`, `implicit_coupling`, `typed_ports`,
+  `fields`, `engine_state`, `review_stage5`, `physical_contract` and
+  `gui_path` pass.
+- **The changed tests are principled.** The hand model now takes the first
+  answer whole, and the expected numbers follow from it: B is handed 300,
+  then 385. `test_what_is_recorded_is_what_was_handed` is replaced as F1 said
+  it would be. Its successor asserts both that the record is the raw last
+  answer and that it lies within the tolerance of what the partner was handed.
+
+**Observations, not defects:**
+
+- **`DampingReachesThePartner.check` now compares only the first loop that
+  iterated.** A per-step engine's later steps are covered by the pin
+  `test_later_steps_and_a_resumed_run_are_as_before`, not by the hand model.
+- **The sibling in `_solve_loop` is not recorded in this file yet.** It seeds
+  a scalar at 0.0 and blends its first iterate into it, while a profile is
+  taken whole. `loop_damping` defaults to 1 and nothing shipped sets it, so it
+  cannot move a number today. Record it in the roadmap's "what it does not
+  do" at milestone 4, with the condition that would wake it: any
+  `loop_damping` below 1.
+
+**Recorded, not re-measured.** The solver-tier numbers: `coupled_transport`
+moving by at most 3.0 K and 1 W to the accepted raw answers, the three other
+checks identical, and study 28 at relax 0.5 closing in 6 sweeps at 0.0191.
+They fit the bound in F1: at relax 0.7 and a residual of 0.0104, the relaxed
+and raw answers differ by at most 0.3 x 1.04 % of about 945 K, which is 3 K.
+
+## Resolution of milestone 1c's review (Coder, 19 September 2026)
+
+No findings to fix. On the two observations:
+- **The `_solve_loop` sibling** is recorded in stage 5c's "what it does not
+  do" in `ROADMAP.md`, with the condition that would wake it: any
+  `loop_damping` below 1, which nothing in the repository sets.
+- **`DampingReachesThePartner.check`'s narrower scope** stands as the review
+  describes it. A per-step engine's later steps stay pinned by
+  `test_later_steps_and_a_resumed_run_are_as_before`.

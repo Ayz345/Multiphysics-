@@ -7,9 +7,10 @@ uncertainty and quality assurance gates. It is a future specialization plan;
 the implementation stages in this file remain the current work.
 
 **Order of work, set 19 September 2026.** The general engine comes first: the
-stages below in the order 5c, 6, 7, 7b, 8, 9, 10, then the breadth track. The
-SMR specialization waits for that, and its stage 11 will say which breadth rows
-it needs.
+stages below in the order 5c, 5d, 6, 7, 7b, 8, 9, 10, then the breadth track.
+The SMR specialization waits for that, and its stage 11 will say which breadth
+rows it needs. Stage 5d was added at the end of stage 5c on Gate's
+recommendation, and Casper approved it on 20 September 2026.
 
 **Direction set 12 September 2026.** This replaces `MULTIPHYSICS_ROADMAP.md`,
 `problems.md`, `promplems.md` and `SIMULATION_REVIEW.md`, all four deleted in the
@@ -28,10 +29,10 @@ commands in the appendix rather than trusting this table to stay true.
 
 | | Measured |
 |---|---|
-| Degrees of freedom the solver advances, across all 27 shipped studies | **4 to 41**, median 8 |
+| Degrees of freedom the solver advances, across all 27 shipped studies | **4 to 41**, median 8. *(After stage 5c, restated as unknowns solved, engines' meshes included: **2,502** in study 28; the old count is still 41)* |
 | Largest model in the shipped corpus | 6 bodies |
-| Shipped studies that use an external solver | **0 of 27** |
-| Shipped studies that divide any body into cells | **1 of 27** — the cooled plate; the other 26 are lumped |
+| Shipped studies that use an external solver | **0 of 27**. *(After stage 5c: **1 of 28**)* |
+| Shipped studies that divide any body into cells | **1 of 27** — the cooled plate; the other 26 are lumped. *(After stage 5c: 2 of 28 - study 28's pin is 7,975 nodes of an engine's mesh)* |
 | Engine examples that also use an internal domain | 1 of 14 (`pellet_study.json`) |
 | Catalog methods with no engine behind them | **72 of 82** |
 | Cost of the in-process core, 1-D slab, 200 s simulated | Before stage 1: 10 cells 0.29 s → 320 cells 24.8 s, the multiplier still climbing. After: 320 cells 0.60 s, 10,000 cells 14.9 s |
@@ -937,7 +938,11 @@ What changed:
 - `g4engine`: an engine's shapes are its profile ports' answers and nothing
   else reads them; `field_for` stays, for looking, and now says what the engine
   last answered - in a relaxed loop that is the raw iterate, and what the loop
-  converged on is the port's value, in the record. Its inputs' shapes come off
+  converged on is the port's value, in the record. *(Corrected at stage 5c:
+  that "port's value" was the relaxed copy, which the model did not read - it
+  read the raw answer through the surrogate. Since `43a3ea1` an accepted loop
+  holds its last raw answers, so the port, the record, the shape and
+  `field_for` are one value.)* Its inputs' shapes come off
   its profile inputs only. A surrogate can be asked for its number a second
   time without counting it again.
 - `g4domain`: `CoupledModel.shape_of` replaces `field_for_port`, reading the
@@ -982,7 +987,7 @@ What it does not do:
 - The indicator did not move: 41 states, and 0 of 27 shipped studies use an
   external solver. The study files are frozen until stage 8.
 
-### Stage 5c — Ship the first coupled study *(added 19 September 2026)*
+### Stage 5c — Ship the first coupled study *(added and done 19 September 2026)*
 
 Seven stages have closed and neither indicator at the bottom of this file has
 moved, and by this file's own rule that means none of them advanced the product
@@ -1013,6 +1018,294 @@ physics; it makes a saved study of what the checks prove.
 > solve closing a two-way loop, its transfer and energy balances are in
 > `Result.balances`, the 27 older studies are identical, and the indicators read
 > something other than 41 and 0 of 27.
+
+**Done.** The conditions hold, in `tests/check_coupled_study.py` and
+`tests/check_qualified_coupled.py` with the real solvers, `tests/indicators.py`,
+and `tests/study_snapshot.py` against a clean export of `28d0208`. The
+indicators moved, for the first time since this file was written.
+
+| | Measured |
+|---|---|
+| The study | `studies/28_coupled_pin.json`: a 40 cm UO2 pin, 4.9 % enriched, radius 0.41 cm, in a square cell of water. OpenMC tallies its heating on a mesh of its own - 4 rings x 8 sectors x 40 slices, 1,280 bins; preCICE carries the watts onto 7,975 nodes of gmsh tetrahedra of the same pin (`scaled-consistent:rbf`); g4fem solves steady conduction with the surface held at 900 K; and the temperature goes back onto OpenMC's eight axial transport cells as each one's mean by volume. Both engines are asked once before the clock and loop, Picard, tolerance 0.02, no relaxation. Its case, `examples/engines/pin_loop.json`, is `segmented_model.xml` read back with one mesh tally added, so its geometry is segmented's by construction |
+| Runs from the app | opened, saved and reopened by the System workspace's own code, compiled as its Run button compiles, run through the call its run dialog makes |
+| Two ways, and the path checked | read from what each solver was handed, not only what came out: every input OpenMC reads is driven by meshfem, and the fuel's temperature has one writer. OpenMC's 4,027.98 W in 1,280 bins arrive whole on 7,975 nodes and leave through the held surface; the field in OpenMC's last request is the one meshfem solved, and the eight cell temperatures in the model it ran - 955 to 1,069 K - are that field's slice means recomputed from the file, exactly, not the 1,020.8 K scalar beside them |
+| The loop closes | 3 sweeps, residual 0.0105 against 0.02 (g4fem); 3 sweeps, 0.0109, with CalculiX behind meshfem. Convergence here means one feedback, then agreement within twice the measured Monte Carlo floor |
+| The floor is noise, not non-convergence | after one feedback every port plateaus, fixed seed or not, and every column halves for four times the histories. 0.6 / 2.4 / 9.6 million active histories: heat, worst bin 12-18 / 5.5-8.9 / 3.3-4.9 %; heat, watts moved 2.0 / 1.0 / 0.54 %; temperature, worst node 0.87 / 0.45 / 0.24 % (10 / 5 / 3 K); k's deviation 0.00128 / 0.00065 / 0.00033; 11 / 30 / 100 s a transport run. The tolerance, 0.02, sits over the 0.010 at the study's 2.4 million |
+| The return leg | resolved in k and in the total heat, not in the shape of the heating. k at a uniform 900 K against k at the solved field: -368 to -550 pcm in five runs, 4 to 7 sigma each, about -3.8 pcm/K for a 121 K mean rise; the total heat -12 W, about 4 sigma. The heating's shape moved by less than its noise at every number of histories tried (at most 2.6 sigma in any cell at 9.6 million, and no pattern) |
+| Balances in `Result.balances` | transfer 1.1e-16; energy 2.3e-16 under g4fem. Both are exact by construction there - a scaled-consistent carry is rescaled to the source's integral, and g4fem's balance is its own reactions summed - and the check says so. What measures the carry is the scale it needed, **1.0054**: preCICE's interpolation left the integral 0.54 % low before it was corrected. The balance a solver can fail is CalculiX's: 5.2e-10 from its reactions |
+| Goals, and their Monte Carlo spread | mean by volume 1,020.83 K, hottest node 1,288.24 K, on the axis half way up 1,280.84 K; k 1.17615, recorded. With a second seed: 1,020.81 K, 1,286.81 K, 1,279.35 K, 1.17591 |
+| The two backends | CalculiX handed g4fem's own last request - the same nodes and the same carried watts - agrees at every node to 5.0e-4 K; the whole study with CalculiX behind meshfem closes in 3 sweeps |
+| One pin, two descriptions | OpenMC's cells and the mesh agree in length exactly; the mesh is inscribed in OpenMC's cylinder and 1.64 % smaller by volume at 1.5 mm. Recorded, stated among the study's assumptions, and not reconciled |
+| Refined in space | the shipped-study sweep refines the solid's mesh - 3, 2.12 and 1.5 mm, through `engines.meshfem.params.mesh_size` - and not the time step, which nothing the goals read is integrated over. The rungs give the mean temperature 1,001.48, 1,013.57 and 1,020.83 K - steps of 12.1 and 7.3 K, against 0.03 K between two seeds, so the ladder measures the mesh and not the noise. Observed order 1.47 against a formal 2, extrapolated 1,031.8 K, a band of **13.7 K**: 1.33 % of the temperature, and 11 % of the 121 K rise above the held surface. Inside its asymptotic range; balances at rounding; stopped halfway and continued, the same answer to 3.6e-16; nine assumptions carried out with the number |
+| Indicators | first, restated: **2,502 unknowns** solved in study 28 - one model state and 2,501 free nodes of the 7,975 the run solved on, OpenMC's 1,280 tally bins beside the count and not in it. Counted the old way, states only, it is still **41**, in `20_ev_crash`. Second: **1 of 28** shipped studies uses an external solver. `python tests/indicators.py` re-derives both |
+| Suites | after the last code change (`9638361`): `tests/run_all.py` 53 of 53 groups (31 min); `tests/run_engines.py` 27 of 27 with the real solvers, none skipped (68 min); `scenarios/run_all.py` 22 scenarios, 153 of 153 checks (10 min); `test_coupled_study.py` 48 of 48 with the tests added after them. The solver tier also passed 27 of 27 on `d8fd326`, before the last review round |
+| The 27 older studies | identical to `28d0208` in every final number, recorded field, sample count and step count, compared exactly with `tests/study_snapshot.py` |
+
+What changed:
+
+- **The case and the study.** `examples/engines/make_pin_loop_case.py` writes
+  `pin_loop_model.xml` and `pin_loop.json`; `pin_loop_meshfem.json` is
+  meshfem's connection, backend g4fem. `scenarios/s23_coupled_pin.py` builds
+  study 28 and `scenarios/export_studies.py` writes it; the 27 older files
+  export byte-identical.
+- **The coupling loop, four repairs, each a commit** - `f606bab`, `685d406`,
+  `bd905aa`, `0857a1c`, `43a3ea1` (below).
+- **A study runs as it was saved.** An engine use a file or a user names is
+  pinned, kept through every re-resolve with the numbers stated for it, and
+  claims what it produces. One a domain's method adopted records which domain
+  (`adopted_by`) and goes with that method, edited or not; while the method
+  stays, an edit to its usage is kept and compiled. A quantity whose writers
+  nothing reconciles is refused at compile, named as the review page names
+  them: a value with two writers, domains and engines alike; an amount - heat -
+  from two engines; an amount from the model and an engine where an engine
+  reads it. The model is the one reader that adds, its own sources to one
+  engine's surrogate, so that last pair compiles where only the model reads it.
+- **What a machine lacks is named before anything runs** - a solver, gmsh, or
+  preCICE behind a mapped wire or a probe goal, which used to surface only at
+  the first carry, after a transport run - and a trial that cannot run says
+  which.
+- **`engines.<engine>.params.<name>`** is a path every study type can vary,
+  refused in words where it would set nothing a bridge reads.
+- **The shipped-study sweep** refines an engine's own mesh (a ladder of 2x, as
+  a tetrahedron 4x larger is wider than the pin's radius), skips time
+  refinement for a study none of whose goals reaches anything integrated or
+  asked each step, and splits by what a study needs (`--solvers`,
+  `check_qualified_coupled.py`).
+- **A connection states what its model takes for granted** (`"assumptions"`),
+  and the compiler carries it out with the number: a study computed by
+  solvers used to arrive with no conditions at all. No other study or example
+  compiles differently.
+- **`tests/indicators.py`** re-derives the two indicators.
+- **`tests/reopen_sweep.py`** measures what the app gives back of every shipped
+  study and example, with no solver. It is stage 5d's starting point.
+- Tests: `test_coupling_loop.py` and `test_coupled_study.py`, new groups;
+  `check_coupled_study.py` and `check_qualified_coupled.py`, new solver checks.
+
+Corrections to the plan, found by doing it:
+
+- **"Adds no physics" held; "changes no core" did not.** The first shipped
+  loop between two solvers was the first real use of the coupling loop with a
+  Monte Carlo member and a finite-element one, and measuring it found four
+  defects in `g4system`'s loop, each fixed in a commit of its own with Gate's
+  approval: (c) an engine asked before or after the clock published its raw
+  answer, so `coupling_relax` reached none of its partners and the residual
+  was measured against a relaxed value nobody was handed - it hid because
+  every such run was undamped (relax 0.5 and 1.0 gave the same transport
+  answers digit for digit); (a) a conservation residual an engine answers was
+  a loop iterate, so rounding over rounding decided convergence - CalculiX's
+  balance changing sign read as moving 160 %, and no CalculiX loop could ever
+  converge; (b) an amount on a mesh converged on its worst bin, the one with
+  the fewest scores (5-9 % at the study's histories, where 1 % of the watts
+  moved), and now converges on the fraction of it that moved; and, once
+  relaxation reached anyone, a first answer blended into a default of zero
+  while its shape was taken whole, and an accepted loop recorded the relaxed
+  value while the model read the raw one through the surrogate. The algebraic
+  loop solver seeds a scalar the same way; its damping is 1 by default and
+  nothing sets it, and it is recorded rather than changed.
+- **The app did not run what a study saved.** Every re-resolve - any later
+  choice on the review page - emptied a study's engine uses and rebuilt them
+  from the catalogue. Measured over the 16 engine examples: 14 of them ran a
+  different study than their file once the app re-resolved them - godiva's
+  precompute OpenMC came back per-step beside a lumped heat stack, pellet's
+  OpenMC heating as a stated profile - and 4 more lost the numbers stated for
+  their engines and stopped compiling. It is the most user-visible defect this
+  stage found; "runs from the app" meant nothing until a saved study reopened
+  as the study that was saved.
+- **"Iterated to a fixed point" is iterated to a noise floor.** A Picard loop
+  on a Monte Carlo answer cannot settle below its tallies' scatter in any
+  norm; it gets there after one feedback. The tolerance is set against the
+  measured floor, and the answer's spread comes from a second seed.
+- **"A spatial knob"** needed a path to an engine's setting, which nothing
+  had; **"goals that name their numbers"** named three, and a goal on k is
+  accepted and never answered (below), so k is recorded instead.
+- **"r-z bins instead of sectors"**, suggested to cut the noise: a whole ring
+  has no point inside it to stand for it - OpenMC gives its centroid as
+  (-r_mid, 0, z) - so the bins keep their sectors.
+- **The heating's shape** was expected to carry the feedback; above its noise
+  it does not. k does.
+
+`coupled_transport`, the one existing check with a relaxed loop (0.7), is the
+witness to the last two repairs: on `e15b053` 5 sweeps to 0.0134; with the
+first-sweep change alone 5 sweeps to 0.0104 and every printed value the same;
+with both, 5 sweeps to 0.0104 and its printed converged temperatures and powers
+moved by at most 3.0 K (944.9 to 947.9 K) and 1 W - they are the accepted raw
+answers now, inside its 2 % tolerance. No expected value in it was edited.
+`coupled_openfoam`, `coupled_burn`, `stateful_restart`, `mesh_exchange`,
+`openmc_fields` and `fem_study` print identically.
+
+Relaxation, measured for the record (C9): study 28's loop at relax 0.5 takes 6
+sweeps - six transport runs - to 0.0191, against 3 at relax 1, and lands on
+1,020.90 K, 1,287.49 K and k 1.17604, inside the second seed's spread. Damping
+cannot lower a floor measured on raw answers, so study 28 runs undamped.
+
+What it does not do:
+
+- **The return leg does not show in the heating's shape**, above its noise, at
+  any number of histories tried. In a 40 cm pin at about 100 W/cm the Doppler
+  redistribution is smaller than the scatter; raising the power to chase it
+  would have been tuning.
+- **The accepted answer is one Monte Carlo realisation.** Under-relaxation
+  would average noise across sweeps, and taking the last raw answer gives that
+  up; the second seed's spread beside every headline number is what covers it.
+- **An amount's norm is blind to one small bin**: a bin holding 0.5 % of the
+  watts can triple and read 1 %. Study 28's guard is the temperature it heats,
+  a value held to its worst node on its own port; a loop whose only mesh
+  iterate is an amount has no such guard. The profile rank keeps its worst
+  cell for amounts - an asymmetry kept on purpose, since a profile's few cells
+  each carry many scores.
+- **A tally bin that is a whole ring cannot travel as a point with a volume**,
+  because its centroid is not inside it. Stage 7's field container, and any
+  r-z tally, will meet this again.
+- **Two descriptions of one pin, 1.64 % apart in volume**, are recorded and not
+  reconciled; stage 6 keeps them in a checked relationship.
+- **A goal on a quantity no body owns - k - is accepted and never answered.**
+  `goal_parts` looks for `k_eff@<body>` and OpenMC records `<engine>.k_eff`;
+  godiva_study's and pincell_study's only goal is one. Open.
+- **The shipped mesh leaves a tenth of the rise to the mesh.** At 1.5 mm, about
+  three elements through the radius, the mean temperature is 1,020.83 K where
+  the ladder extrapolates to 1,031.8 K; the band says so, and the study's goals
+  are the numbers at its own mesh. The hottest node and the axis probe, which
+  the sweep does not judge, move non-monotonically on the coarse rungs
+  (1,340.8, 1,317.5 and 1,288.2 K; 1,258.4, 1,247.0 and 1,280.8 K). A finer
+  mesh costs every transport call: the temperature field sent to OpenMC was
+  1.7 MB of JSON at 7,975 nodes - stage 7's first data point for a container.
+- **The mesh ladder speaks for this pin's field**, a near-parabola that linear
+  elements err on as h² from 1.4 elements a radius; it says little about stage
+  6's imported parts.
+- **A machine without preCICE asks again at every compile** - its availability
+  is cached only when present. And the loop asks meshfem first only because of
+  its name, so its first solve, with no heat yet, is a wasted sweep.
+- **The HTML report does not carry the assumptions**; the review page and the
+  qualification notes do. Stage 7's.
+- **The algebraic loop solver still blends a first scalar into a seed of
+  zero**, while a profile is taken whole - the first-sweep defect's sibling,
+  probed and left as it is. It is reached only by setting `loop_damping` below
+  1, which nothing in the repository does; study 28's engines are not
+  feedthrough and never enter it.
+- **Nothing adds two engines' heat on one body.** The model adds its sources
+  to one engine's surrogate, and an engine that reads heat is handed one
+  writer's number. So two heating engines on one body are now refused, where
+  stage 5b's pair ran as its first engine and the second one's watts reached
+  nothing. A reader that adds them is open.
+- **Three shipped studies are refused after one re-resolve**, and this
+  predates the stage: `28d0208` does the same. `05_dry_cask`,
+  `08_electrolyzer` and `11_heart` compile as saved and when opened. The first
+  later choice on the review page re-resolves them into a refusal:
+  - 05: *"depletion.bateman in Fuel: cannot configure decay_chain: list at
+    least one nuclide"*
+  - 08: *"thermal_stress.gradient_1d in Stack: this is the stress a
+    temperature gradient through a body causes, and Stack is solved as one
+    temperature, which has no gradient to cause it"*
+  - 11: *"Contact Cell1 / Cell2: nothing says which face of Cell1 it
+    touches"*
+
+  The refusals are the visible part. `tests/reopen_sweep.py`, committed at
+  the end of this stage, compares what each compile would run: the coupled
+  model's domains, their bodies and parameters, the blocks and the
+  connections. It needs no solver. Over all 28 studies and 16 examples:
+  - open alone gives back 44 of 44;
+  - one re-resolve gives back **17**: study 04, study 28, and 15 of the 16
+    examples;
+  - **26 of the 27 older studies come back running other physics**, three of
+    them refused and 23 silently. In `19_satellite`, the 120, 40 and 6 W loads
+    reach nothing and the avionics goes from 200.3 K to 18.9 K (reproduced
+    three times). One run of `14_lpbf` put its track at 169,936 K;
+  - resolving twice equals resolving once in 19;
+  - open, resolve, save gives back the file in 15.
+
+  A first version of the probe compared connections alone and read 39. Most
+  older studies have no connections, so it could not see this.
+
+  A root-cause investigation, with two skeptics for each cause, found three
+  resolver defects, all older than this stage. The first commit has them, and
+  opening a study straight onto the review page (`297634e`) exposed them. Every
+  value a file states survives a re-resolve. What breaks is what the file left
+  unstated, and a scope:
+  - An empty `where`, which means every body, is read by the resolver as one
+    place and then narrowed to the bodies a question named.
+  - Needs the file left unfed are filled with catalogue defaults. These
+    include capability requirements the saved method does not read: 05's
+    decay heat by standard curve reads no activity, yet a depletion chain with
+    no nuclides is adopted for it.
+  - The recommender picks a method the compiler always refuses beside the
+    physics that was kept: 08's gradient stress beside one temperature, and
+    11's one-dimensional stack between touching boxes.
+
+  Study 28 comes back the same from every path
+  (`Study28SurvivesTheReviewPage`, and the probe's fingerprint). The rest is
+  stage 5d's.
+- **`adopted_by` names a domain by its capability**, and two domains of one
+  capability share that id (`fuelrod_study` has two `domain:heat`). Nothing
+  ships that way with an engine method. A value published only as a field -
+  the stress tensor - is not counted as a writer.
+
+### Stage 5d — A saved study reopens as the study that was saved *(added at the end of stage 5c on Gate's recommendation; approved by Casper on 20 September 2026)*
+
+It starts after stage 5c closes, on Casper's "go", with its own plan to Gate
+first.
+
+Stage 5c found the app re-deriving what a file had stated, and filling what
+it had left unstated, again and again:
+- 14 of the 16 engine examples reopened as a different study;
+- 4 of them lost the numbers stated for their engines and stopped compiling;
+- at the stage's end, three shipped studies were refused after one
+  re-resolve, and 23 more silently ran other physics.
+
+Each was fixed or found one at a time, and each fix in that code - resolve,
+pinning, re-derivation - exposed the next: three review rounds on one
+milestone. The rule underneath them was never stated. It is stated here:
+
+> **Resolving a study that is already resolved changes nothing.** Every choice
+> a file states is kept unless the user changes the thing it depends on:
+> methods, engines and their usage, stated inputs, contacts and their faces,
+> parameters. When something is dropped because of such a change, what was
+> dropped is named.
+
+Stage 6 puts imported parts, painted faces and named interfaces into saved
+studies. Study 11's refusal is already that territory: a contact face the
+saved study never needed, demanded by a heat method the resolver adopted
+for it. Building on a resolver that does not give back the
+study it was handed would be building on a side channel again.
+
+The starting measurement is `tests/reopen_sweep.py` at the end of stage 5c,
+comparing what each compile would run:
+- open alone gives back 44 of 44;
+- one re-resolve gives back 17: 04, 28 and 15 of the 16 examples. 05, 08 and
+  11 are refused, and 23 older studies and `pellet_study` are different;
+- resolving twice equals resolving once in 19;
+- open, resolve, save gives back the file in 15.
+
+What the cause is was settled at 5c's end by an investigation with two
+skeptics per cause (`problems_stage5d_start.md`). It is three resolver
+defects, not one. Every stated value survives. What breaks:
+- **(D1)** An empty `where`, which means every body, is read as one place,
+  and the domain is narrowed to the bodies a question named.
+- **(D2)** Needs the file left unfed are filled with catalogue defaults.
+- **(D3)** The recommender picks methods the compiler always refuses beside
+  the kept physics.
+
+Designs for D1 and D2 were built and checked in scratch copies at 5c's end.
+They are not committed, and every one of them had a gap only a skeptic found:
+- a hold on what the file left unfed swallows a goal the user adds later;
+- walking the method's own reads depends on import order.
+
+D3 has no design yet for a stack between touching boxes. The plan has to say
+whether D3 is this stage's or stage 6's.
+
+> **Done when**, for every shipped study and every engine example:
+> - open, resolve, save gives the same file;
+> - resolve twice equals resolve once;
+> - open, re-resolve, compile gives the same plan as compiling as saved;
+> - a sweep in the regression tier enforces all three, with no solver.
+>
+> The 27's numbers are untouched by construction, since the snapshot never
+> resolves, and are shown untouched anyway.
+
+One question to settle at the start. The 27 older files were exported
+unresolved: they carry no derived couplings, and not every domain the
+resolver adds. So their first resolve adds content, and "the same file" can
+only hold for them after one resolve-and-save, or once they are re-exported,
+which unfreezes them.
 
 ### Stage 6 — Close the geometry-to-solver loop for real bodies
 
@@ -1428,7 +1721,11 @@ It is 0/27.
 *(19 September 2026.)* The first indicator counts the model's own states, so it
 cannot see a field an engine solved; stage 5c restates it as the unknowns solved
 in the most capable shipped study, engines' meshes included, and keeps the old
-count beside it. And the breadth track adds a third: **the number of rows in its
+count beside it. **After stage 5c: 2,502 unknowns in study 28 (the old count,
+states only, 41 in `20_ev_crash`), and 1 of 28 shipped studies uses an external
+solver.** `python tests/indicators.py` re-derives both; a Monte Carlo tally's
+bins are listed beside the count and never in it, since they are estimates and
+not unknowns a solve found. And the breadth track adds a third: **the number of rows in its
 map whose "who computes it" is a real solver with a shipped coupled study.**
 
 ---
@@ -1436,6 +1733,14 @@ map whose "who computes it" is a real solver with a shipped coupled study.**
 ## Appendix — re-deriving the baseline
 
 ```bash
+# the indicators as stage 5c restated them: unknowns solved, and studies with
+# an external solver
+python tests/indicators.py
+
+# what the app gives back of every shipped study and example: stage 5d's
+# starting point
+python tests/reopen_sweep.py
+
 # DOF per shipped study, and whether it uses an engine
 python - <<'PY'
 import json, glob, g4blocks, g4study, g4compile, g4regions
