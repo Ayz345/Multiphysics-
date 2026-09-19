@@ -2218,7 +2218,7 @@ class SystemFlow:
                    (domain.spec() for domain in study.domains)
                    if method is not None and method.engine}
         for use in study.engine_uses:
-            if (use.engine, use.usage) not in adopted:
+            if not use.adopted_by and (use.engine, use.usage) not in adopted:
                 use.pinned = True
         self.study = study
         self._plan = None

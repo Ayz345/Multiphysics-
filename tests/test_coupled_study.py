@@ -309,6 +309,72 @@ class WhatTheReviewOfMilestone1bFound(unittest.TestCase):
         self.assertTrue(plan.wired(), plan.problems)
 
 
+class WhatTheSecondRoundFound(unittest.TestCase):
+    """problems_stage5c_review2.md, round 2: R2-F1 and R2-F2."""
+
+    def test_r2_f1_a_method_at_another_usage_gets_its_own_engine(self):
+        """Depletion by OpenMC after the clock, beside study 28's OpenMC
+        before it: two uses, not the depletion folded into the transport."""
+        study = g4study.Study.load(str(STUDY))
+        study.domains.append(g4study.Domain("depletion", "mc_depletion",
+                                            where=["Fuel"], pinned=True))
+        study.resolve(g4catalog.SystemView(study.spec()))
+        uses = {(e.engine, e.usage): e for e in study.engine_uses}
+        self.assertEqual(uses[("openmc", "precompute")].produces,
+                         ["heat_source", "k_eff"])
+        self.assertEqual(uses[("openmc", "post")].produces, ["activity"])
+        self.assertEqual(uses[("openmc", "post")].adopted_by, "domain:depletion")
+
+    def test_r2_f1_the_method_s_own_engine_edited_is_still_kept(self):
+        """Pins what the round-1 fix is for: probe 7's edit survives."""
+        flow = opened(msr_with_monte_carlo())
+        target = flow.study.engine_uses[0]
+        self.assertEqual(target.adopted_by, "domain:neutronics")
+        flow.domain_tree = SimpleNamespace(selection=lambda: ["row"],
+                                           index=lambda row: 0)
+        flow._run_targets = lambda: [target]
+        flow._refresh_review = lambda: None
+        flow.app.wait_window = lambda dialog: None
+        answer = SimpleNamespace(result="precompute",
+                                 params={"config": "examples/engines/godiva.json"})
+        with patch.object(g4interview, "UsageDialog",
+                          lambda *args, **kwargs: answer):
+            flow._change_method()
+        flow._resolve()
+        self.assertEqual([(e.engine, e.usage) for e in flow.study.engine_uses],
+                         [("openmc", "precompute")])
+
+    def test_r2_f1_provenance_is_saved_and_old_files_read_as_before(self):
+        use = g4study.EngineUse("openmc", adopted_by="domain:neutronics")
+        self.assertEqual(g4study.EngineUse.from_dict(use.to_dict()).adopted_by,
+                         "domain:neutronics")
+        self.assertNotIn("adopted_by", g4study.EngineUse("openmc").to_dict())
+
+    def test_r2_f2_two_engines_writing_one_temperature_are_refused(self):
+        study = g4study.Study.load(str(STUDY))
+        study.engine_uses.append(g4study.EngineUse(
+            "analytic", usage="precompute", produces=["temperature"],
+            params={"formulas": {"temperature": "950.0"}, "where": ["Fuel"]},
+            pinned=True))
+        plan = g4compile.compile_study(study, study.spec())
+        self.assertFalse(plan.wired())
+        said = " ".join(plan.problems)
+        self.assertIn("temperature in Fuel would have two writers", said)
+        self.assertIn("engine_meshfem_precompute", said)
+        self.assertIn("engine_analytic_precompute", said)
+
+    def test_r2_f2_two_engines_adding_heat_to_one_body_still_compile(self):
+        """An amount is summed; stage 5b's rule says whose shape it takes."""
+        study = g4study.Study.load(str(STUDY))
+        study.engine_uses.append(g4study.EngineUse(
+            "analytic", usage="precompute", produces=["heat_source"],
+            params={"formulas": {"heat_source": "10.0"}, "where": ["Fuel"]},
+            pinned=True))
+        plan = g4compile.compile_study(study, study.spec())
+        self.assertFalse([p for p in plan.problems if "two writers" in p],
+                         plan.problems)
+
+
 class AMachineWithoutTheSolvers(unittest.TestCase):
     """Roadmap stage 5c, C6: named before anything runs, and nothing runs."""
 
@@ -426,11 +492,14 @@ class AnEngineSettingIsAPathAStudyCanVary(unittest.TestCase):
                        if b.adapter.ID == "meshfem")
         self.assertEqual(meshfem.adapter.options()["mesh_size"], 0.002)
 
-    @unittest.skipUnless(all(__import__("importlib").util.find_spec(m)
-                             for m in ("gmsh", "skfem")),
-                         "needs gmsh and scikit-fem")
+    @unittest.skipUnless(
+        all(__import__("importlib").util.find_spec(m) for m in ("gmsh", "skfem"))
+        and os.path.isfile(os.path.join(ROOT, ".venv-engines", "Scripts",
+                                        "python.exe")),
+        "needs gmsh, scikit-fem and the worker Python meshfem's connection names")
     def test_another_study_type_varies_it_too(self):
-        """A map over an engine's mesh size, on a pellet solved in process."""
+        """A map over an engine's mesh size, on a pellet meshfem solves with
+        the app's backend, in the worker its connection names."""
         example = os.path.join(ROOT, "examples", "engines",
                                "meshfem_fem_study.json")
         study = g4study.Study.load(example)

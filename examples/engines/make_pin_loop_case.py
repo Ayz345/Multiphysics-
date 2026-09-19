@@ -82,7 +82,8 @@ def main(rings=RINGS, sectors=SECTORS, slices=SLICES, out=HERE, stem="pin_loop",
         "The water stays at the temperature the model file gives it; nothing "
         "heats it.",
         "The power is stated, not found: the heating is normalised to a source "
-        "of 2.7e14 neutrons per second, about 4 kW over the 40 cm pin.",
+        "of 2.7e14 neutrons per second, which deposited 4,028 W in the fuel in "
+        "the run that checks this study.",
         "Every tally carries Monte Carlo scatter: at 20,000 particles in 120 "
         "active batches about one watt in a hundred moves between two runs.",
     ]

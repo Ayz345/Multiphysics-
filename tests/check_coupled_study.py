@@ -247,6 +247,18 @@ def main():
           f"{out_line.split(':', 1)[1].strip()[:110]}")
     print(f"      Result.balances: transfer {result.balances[transfer]:.1e}, "
           f"energy {result.balances[balance]:.1e}")
+    # Both of those are exact by construction here: a scaled-consistent carry
+    # is rescaled to the source's integral, and g4fem's balance is its own
+    # reaction rows summed. What measures the interpolation is the scale it
+    # needed, and what a solver can fail is CalculiX's balance, below.
+    scale = carried.transfer.get("scale")
+    assert scale is not None and abs(scale - 1.0) < 0.02, scale
+    print(f"PASS: the carry needed a scale of {scale:.5f} - preCICE's "
+          f"interpolation left the integral {abs(scale - 1) * 100:.2f} % "
+          f"{'low' if scale > 1 else 'high'} before it was corrected, inside the "
+          f"2 % the two meshes of the pin differ by; the two balances above are "
+          f"exact by construction, and the one a solver can fail is "
+          f"CalculiX's, in the last part")
 
     # -- temperature, back ---------------------------------------------------
     solved = fem[-1].response.mesh_fields[("temperature", BODY)]
@@ -273,12 +285,17 @@ def main():
     mean, hottest, axis = answers
     assert abs(mean - final.reduce()) <= 1e-9 * mean
     assert abs(hottest - max(final.values)) <= 1e-9 * hottest
-    assert min(final.values) <= axis <= hottest
+    nearest = min(range(len(final.values)),
+                  key=lambda i: sum(c * c for c in final.mesh.points[i]))
+    rise = hottest - 900.0
+    assert abs(axis - final.values[nearest]) < 0.01 * rise, (
+        axis, final.values[nearest])
     k = result.final(f"{transport.name}.k_eff")
     assert abs(k - k1) <= 1e-12
     print(f"PASS: the goals are the numbers they name: mean by volume "
           f"{mean:.2f} K, hottest node {hottest:.2f} K, on the axis half way up "
-          f"{axis:.2f} K; and k, recorded, {k:.5f}")
+          f"{axis:.2f} K (the node nearest that place reads "
+          f"{final.values[nearest]:.2f} K); and k, recorded, {k:.5f}")
 
     # -- one pin, two descriptions -------------------------------------------
     radius, bottom, top = fuel_geometry(folder / "model.xml", cells)

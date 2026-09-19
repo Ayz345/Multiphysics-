@@ -257,7 +257,7 @@ class EngineUse:
     questions, not different codes."""
 
     def __init__(self, engine="", usage="per_step", produces=None, params=None,
-                 why="", tag="", pinned=False):
+                 why="", tag="", pinned=False, adopted_by=""):
         self.engine = engine
         self.usage = usage
         self.produces = list(produces or [])
@@ -275,6 +275,12 @@ class EngineUse:
         # for - would otherwise lose them the first time anything re-resolved
         # it, and run on whatever the catalogue recommends instead.
         self.pinned = bool(pinned)
+        # The domain whose method brought this engine in, if one did. Such a
+        # use is that method's: it goes when the method changes, and if the
+        # user edits it, it is the edit of that method's engine that is kept -
+        # never a use some other method or the file named, which a method
+        # wanting the same engine at another usage must not be folded into.
+        self.adopted_by = str(adopted_by or "")
 
     def regions(self, names):
         """Which of the bodies `names` this use answers for.
@@ -341,6 +347,8 @@ class EngineUse:
             entry["tag"] = self.tag
         if self.pinned:
             entry["pinned"] = True
+        if self.adopted_by:
+            entry["adopted_by"] = self.adopted_by
         return entry
 
     @classmethod
@@ -349,7 +357,8 @@ class EngineUse:
                    usage=data.get("usage", "per_step"),
                    produces=data.get("produces", []),
                    params=data.get("params", {}), why=data.get("why", ""),
-                   tag=data.get("tag", ""), pinned=data.get("pinned", False))
+                   tag=data.get("tag", ""), pinned=data.get("pinned", False),
+                   adopted_by=data.get("adopted_by", ""))
 
 
 def _engine_reads(use):
@@ -664,7 +673,7 @@ class Study:
             self._claim(owner, domain)
             method = domain.spec()
             if method and method.engine:
-                self._adopt_engine(method, domain.cap(), domain.why)
+                self._adopt_engine(method, domain.cap(), domain.why, domain.id)
         # What a chosen engine produces is its body's, so the resolver does not
         # adopt a method that would write the same quantity beside it: two
         # writers of one body's temperature is invariant 2 broken quietly.
@@ -891,17 +900,22 @@ class Study:
                         params=params, why=why)
         self.domains.append(domain)
         if method.engine:
-            self._adopt_engine(method, cap, why)
+            self._adopt_engine(method, cap, why, domain.id)
         return domain
 
-    def _adopt_engine(self, method, cap, why):
+    def _adopt_engine(self, method, cap, why, domain_id=""):
         outputs = list(method.provides or cap.provides)
         for use in self.engine_uses:
-            # The same engine at the same usage; or the same engine the user
-            # set to another usage on the review page, which is that edit
-            # being kept rather than a second copy beside it.
-            if use.engine == method.engine and (use.usage == method.usage
-                                                or use.pinned):
+            if use.engine != method.engine:
+                continue
+            # The same engine at the same usage; or this method's own engine,
+            # which the user set to another usage on the review page - that
+            # edit is kept rather than a second copy beside it. A use the file
+            # or another method named, at another usage, is left alone: a
+            # depletion asked after the clock is not the transport asked
+            # before it.
+            edited = bool(use.pinned and domain_id and use.adopted_by == domain_id)
+            if use.usage == method.usage or edited:
                 for q in outputs:
                     if q not in use.produces:
                         use.produces.append(q)
@@ -910,7 +924,7 @@ class Study:
                         produces=outputs,
                         params=copy.deepcopy(getattr(self, "_engine_settings", {}).get(
                             (method.engine, method.usage), {})),
-                        why=f"{cap.label} - {why}")
+                        why=f"{cap.label} - {why}", adopted_by=domain_id)
         self.engine_uses.append(use)
         return use
 

@@ -304,3 +304,134 @@ use can still gain a method's outputs through `_adopt_engine`, by design: the
 method needs them from that engine. The geometry block's `G4_WATER` is
 Geant4's material for the body and nothing here computes from it; left as it
 is in the other checks that build this pin.
+
+## Round 2, Reviewer, 19 September 2026
+
+Read against `bfc45ff`, on a clean export, with `a1dbb93` as the code before.
+`tests/repro_stage5c_review2.py` is extended by probes 8 and 9. Probe 7 now
+pins the edit when the app's engine branch of `_change_method` does.
+
+**Closed:**
+
+- **F1.** Probe 2: the OpenMC that Monte Carlo brought in stays unpinned
+  after reopening, and is gone after the switch to point kinetics. The study
+  compiles, and k is written by the point-kinetics domain alone.
+- **F3.** Probe 7: precompute and godiva's connection survive the next
+  re-resolve on `bfc45ff`, and are lost on `a1dbb93`.
+- **F4.** Closed with C6.
+- **The stated-number fix.** Probe 6: all 16 examples come back as saved.
+  That the four that stopped compiling now compile was read, and not probed
+  separately.
+
+**F2 is closed only for a domain beside an engine.** Probe 3 is refused, and
+names `domain:heat` and `engine_meshfem_precompute`. Two *engines* that write
+one quantity on one body still compile without a word. See R2-F2.
+
+**The fix for F3 opened a new one.** See R2-F1.
+
+### R2-F1 - P2: a method that wants an engine at another usage is folded into a pinned use of that engine
+
+**Where:** `g4study.Study._adopt_engine`, which now reuses a use when
+`use.engine == method.engine and (use.usage == method.usage or use.pinned)`.
+
+That condition was meant to keep the user's own edit of an adopted engine. It
+also catches any pinned use of the same engine, including one that has nothing
+to do with the method.
+
+**Reproduction** (probe 8). Add depletion by `mc_depletion` - OpenMC, asked
+after the clock - to study 28, whose OpenMC is pinned and asked before it:
+
+```text
+a1dbb93:  openmc precompute  [heat_source, k_eff]            pinned
+          meshfem precompute [temperature, energy_balance]   pinned
+          openmc post        [activity]                      (the depletion method's own)
+bfc45ff:  openmc precompute  [heat_source, k_eff, activity]  pinned
+          meshfem precompute [temperature, energy_balance]   pinned
+```
+
+The depletion's activity is now asked of a transport run before the clock,
+on the fuel as it starts. A post-mode method exists to report the inventory
+after the run. Whether the bridge answers `activity` in precompute, and with
+what, was not run here. Either it refuses, or it answers for fresh fuel. The
+study changed, and nothing says so.
+
+**Why it matters now:** the review page can reach it. Open study 28, add
+depletion, and choose `mc_depletion`. It is a regression in this stage's own
+code. The same holds for any pair of a pinned engine and a method that wants
+that engine at another usage.
+
+**Fix direction:** reuse a pinned use only when it is the one this domain's
+method adopted and the user then edited. That needs provenance on the use,
+for example which domain adopted it, saved with it. Otherwise the method gets
+its own use at its own usage, as on `a1dbb93`.
+
+**Acceptance:**
+
+- Probe 8 lists an OpenMC `post` use for `activity` beside study 28's
+  precompute one.
+- Probe 7 still keeps the user's edit.
+
+### R2-F2 - P2: two engines that write one quantity on one body still compile silently
+
+**Where:** `g4compile._check_one_writer` considers only a quantity the
+*model* publishes, and so a domain in the model beside an engine.
+`g4study._claim_engine` still `setdefault`s. `_wire_engine_inputs` feeds a
+reader from the first engine `_engine_producing` finds.
+
+**Reproduction** (probe 9, the same on both commits):
+
+```text
+a second engine in the file (analytic, temperature in Fuel):
+    engines writing temperature: [meshfem precompute, analytic precompute]; wired True; problems []
+heat by CalculiX (review page: add heat on Fuel, change method to fem):
+    engines writing temperature: [meshfem precompute, fem per_step]; wired True; problems []
+in both, OpenMC's temperature number, profile and mesh come from meshfem, and the other
+writer's temperature goes only to the record
+```
+
+**Why it matters now:** this is F2's case with an engine in the place of the
+domain. The second path is two clicks on the review page from study 28. The
+first round's fix direction named it ("two pinned claimants of one
+(quantity, body)"), but its acceptance probed only a domain, and the fix
+closed only that. Invariant 2 needs one writer whoever the writers are.
+
+**Fix direction:** in `resolve`, or at compile, count the writers of each
+(quantity, body) among the domains *and* the engine uses. Refuse where there
+are two, as `_check_one_writer` does for the model. Take care with an amount:
+two engines may each add heat to one body, which stage 5b's two-producer
+rule governs. A value such as a temperature has one writer.
+
+**Acceptance:**
+
+- Both cases of probe 9 are refused, naming both engines.
+- Study 28 and the 16 examples are unchanged.
+
+### Round 2 verdict
+
+**The milestone does not hold as resolved.** R2-F1 is a regression in this
+milestone's own code, and R2-F2 is F2 surviving round 2. Both must be fixed
+before milestone 4. Under `AGENT_BRIEFS.md`'s loop guard this is the second
+round, so it goes to Casper, and this review of milestone 1b stops here.
+
+## Resolution of round 2 (Coder, 19 September 2026)
+
+Both accepted; neither disputed. Tests in `tests/test_coupled_study.py`,
+`WhatTheSecondRoundFound`: 4 of 5 fail on `43a3ea1`, and the fifth pins that
+two engines adding heat to one body still compile.
+
+- **R2-F1.** An engine use a domain's method adopts now records which domain
+  (`adopted_by`, saved only when set, so no older file changes). `_adopt_engine`
+  reuses a use of the same engine at another usage only when it is this
+  domain's own and the user pinned it by editing it; a use the file or another
+  method named is left alone. Opening pins only a use with no `adopted_by` that
+  no domain's method accounts for. Probe 8: study 28 plus `mc_depletion` keeps
+  its precompute OpenMC `[heat_source, k_eff]` and gains an OpenMC `post`
+  `[activity]`, adopted by `domain:depletion`. Probe 7 still keeps the user's
+  edit, and probe 2 still drops the engine when its method changes.
+- **R2-F2.** `g4compile._check_one_writer` counts every writer of a scalar
+  (quantity, body) - the model's domains and every engine - and refuses two,
+  naming them all, except for an amount (the catalogue's `extensive`: two
+  engines' heat is summed, and stage 5b says whose shape it takes) and a
+  conservation residual (each solver's own). Both cases of probe 9 are
+  refused, naming both engines. Study 28 and all 16 engine examples compile
+  exactly as before (open, re-resolve, compile: 16 of 16 identical).

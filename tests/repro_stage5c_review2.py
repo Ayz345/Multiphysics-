@@ -26,7 +26,15 @@ say the file is missing.
   6. Every engine example, re-resolved after opening: extra or changed
      engine uses beyond the ones saved (observation).
   7. An engine's usage and connection set on the review page, then any
-     re-resolve (F3).
+     re-resolve (F3). From bfc45ff the edit pins the use, as the app does.
+
+Round 2, against the resolution in bfc45ff:
+
+  8. A method that wants an engine at another usage - depletion by
+     `mc_depletion`, OpenMC after the clock - beside study 28's pinned
+     OpenMC before the clock (R2-F1).
+  9. Two engines that write the fuel's temperature: a second engine named in
+     the file, and heat by CalculiX chosen on the review page (R2-F2).
 """
 
 import glob
@@ -272,9 +280,15 @@ def usage_then_resolve():
             domain.method, domain.pinned = "monte_carlo", True
     study.resolve(g4catalog.SystemView(spec))
     use = study.engine_uses[0]
-    # What `SystemFlow._change_method` does with the usage dialog's answer.
+    # What `SystemFlow._change_method` does with the usage dialog's answer:
+    # before bfc45ff it set usage and params; from bfc45ff it also pins.
     use.usage = "precompute"
     use.params = {"config": "examples/engines/godiva.json"}
+    source = open(os.path.join(ROOT, "g4interview.py"), encoding="utf-8").read()
+    engine_branch = source.split("def _change_method", 1)[1].split(
+        "isinstance(target, g4study.EngineUse):", 1)[1].split("        else:", 1)[0]
+    if "pinned = True" in engine_branch:
+        use.pinned = True
     shown = [(e.id, e.usage, e.params, getattr(e, "pinned", "-"))
              for e in study.engine_uses]
     print(f"    after the usage dialog:    {shown}")
@@ -286,5 +300,60 @@ def usage_then_resolve():
 
 attempt("7. an engine's usage set on the review page, then a re-resolve (F3)",
         usage_then_resolve)
+
+
+# ---------------------------------------------------------------------------
+# Round 2 (against bfc45ff)
+# 8. A method that wants an engine at another usage, beside a pinned use
+# ---------------------------------------------------------------------------
+
+def depletion_beside_study_28():
+    data = json.load(open(STUDY, encoding="utf-8"))
+    study = g4study.Study.from_dict(data)
+    study.domains.append(g4study.Domain("depletion", "mc_depletion",
+                                        where=["Fuel"], pinned=True))
+    spec = g4regions.SystemSpec.from_dict(data["model"])
+    study.resolve(g4catalog.SystemView(spec))
+    print("    study 28 + depletion by mc_depletion (OpenMC, usage 'post'):")
+    for use in study.engine_uses:
+        print(f"      {use.id:28s} usage {use.usage:10s} produces {use.produces} "
+              f"pinned {getattr(use, 'pinned', '-')}")
+
+
+attempt("8. a post-mode method beside study 28's pinned precompute OpenMC",
+        depletion_beside_study_28)
+
+
+# ---------------------------------------------------------------------------
+# 9. Two engines that write one quantity on one body
+# ---------------------------------------------------------------------------
+
+def two_engines_one_temperature(how):
+    data = json.load(open(STUDY, encoding="utf-8"))
+    data["model"]["regions"]["Fuel"]["fixed_temperature"] = False
+    if how == "a second engine in the file":
+        data["engines"].append({
+            "engine": "analytic", "usage": "precompute",
+            "produces": ["temperature"], "pinned": True,
+            "params": {"formulas": {"temperature": "1000.0"}, "where": ["Fuel"]}})
+    study = g4study.Study.from_dict(data)
+    if how == "heat by CalculiX (the review page: add heat, change method)":
+        study.domains.append(g4study.Domain("heat", "fem", where=["Fuel"],
+                                            pinned=True))
+    spec = g4regions.SystemSpec.from_dict(data["model"])
+    study.resolve(g4catalog.SystemView(spec))
+    writers = [e.id for e in study.engine_uses if "temperature" in e.produces]
+    print(f"    engines writing temperature: {writers}")
+    plan = g4compile.compile_study(study, spec)
+    print(f"    wired {plan.wired()}; problems {[p[:120] for p in plan.problems[:2]]}")
+    for line in wires_into(plan, lambda c: c.dst.startswith("engine_openmc")
+                           and "temperature" in c.dst_port):
+        print(f"    {line}")
+
+
+for how in ("a second engine in the file",
+            "heat by CalculiX (the review page: add heat, change method)"):
+    attempt(f"9. two writers of the fuel's temperature: {how}",
+            lambda h=how: two_engines_one_temperature(h))
 
 print("\nDONE")

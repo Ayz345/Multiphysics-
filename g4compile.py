@@ -759,7 +759,8 @@ def _wire_surrogate_shapes(model, coupled, block):
 
 def _check_one_writer(plan):
     """
-    Refuse a quantity in a body that the model and an engine both write.
+    Refuse a value in a body that two blocks write: the model and an engine,
+    or two engines.
 
     One body's temperature has one writer (invariant 2). A domain in the model
     and an engine that both produce it are two answers to one question, and
@@ -768,22 +769,35 @@ def _check_one_writer(plan):
     Nothing chose that, so it is refused here, naming both (invariant 4 - an
     ambiguous connection is refused at compile time, not reduced).
     """
-    model_outputs = {spec.name for spec in plan.coupled.output_specs()}
+    writers = {}
+    for spec in plan.coupled.output_specs():
+        if spec.rank != "scalar":
+            continue
+        quantity, region = g4engine.split_port(spec.name)
+        if region:
+            writers.setdefault(spec.name, []).extend(
+                [d.id for d in plan.study.domains
+                 if region in (d.where or [region])
+                 and quantity in _provided_by(d)] or ["the model"])
     for block in plan.engines.values():
         for spec in block.output_specs():
-            if spec.rank != "scalar" or spec.name not in model_outputs:
-                continue
-            quantity, region = g4engine.split_port(spec.name)
-            if not region:
-                continue
-            writers = [d.id for d in plan.study.domains
-                       if region in (d.where or [region])
-                       and quantity in _provided_by(d)] or ["the model"]
-            plan.problems.append(
-                f"{quantity} in {region} would have two writers: "
-                f"{', '.join(writers)} and {block.name}. A body's {quantity} "
-                f"is written once; remove one of them, or give the engine "
-                f"another body.")
+            if spec.rank == "scalar":
+                writers.setdefault(spec.name, []).append(block.name)
+    for name, who in writers.items():
+        if len(who) < 2:
+            continue
+        quantity, region = g4engine.split_port(name)
+        entry = g4catalog.QUANTITIES.get(quantity)
+        # An amount two engines each add to a body - heat - is summed, and
+        # stage 5b's rule says which of them its shape comes from. A residual
+        # is each solver's own. A value is written once.
+        if entry is not None and (entry.extensive or entry.balance):
+            continue
+        where = f" in {region}" if region else ""
+        plan.problems.append(
+            f"{quantity}{where} would have two writers: {', '.join(who)}. "
+            f"A body's {quantity} is written once; remove one of them, or "
+            f"give the engine another body.")
 
 
 def _provided_by(domain):
