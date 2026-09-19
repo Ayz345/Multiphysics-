@@ -504,6 +504,13 @@ def what_runs(flow):
     plan = g4compile.compile_study(flow.study, flow.spec())
     return {"wired": plan.wired(), "problems": plan.problems,
             "wiring": wiring(plan),
+            # What runs inside the coupled model, which no wire shows.
+            "physics": sorted(json.dumps(
+                [type(d).__name__, sorted(getattr(d, "where", []) or []),
+                 getattr(d, "params", {})], sort_keys=True, default=repr)
+                for d in plan.coupled.domains),
+            "blocks": sorted(f"{name}:{type(block).__name__}"
+                             for name, block in plan.model.blocks.items()),
             "engines": [(e.id, e.usage, json.dumps(e.params, sort_keys=True),
                          list(e.produces), e.pinned, e.adopted_by)
                         for e in flow.study.engine_uses],
