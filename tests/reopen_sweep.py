@@ -46,14 +46,26 @@ app makes:
   method     one domain switched to another built method
   +phen      a phenomenon added in one body
   -goal      the last goal removed
+  method<>   a method switched and switched back
+  +-goal     a goal added and removed again
 
-each one `same` when the edit took effect; every record the file stated and
+each of the first four `same` when the edit took effect; every record the file stated and
 the edit did not touch - domain, engine use, load, stated input, goal, answer,
 pin mark - is as it was, one for one; and whatever went or changed is named by
 a note of a resolve the edit caused: a note that begins with the thing's name
 and says it went or what it was stated as. Whether the edited study still
-compiles is reported beside it and not judged: a user may choose a method the
-rest of the study refuses.
+compiles is reported beside it, and judged only where the choice was the
+resolver's: a user may choose a method the rest of the study refuses, but
+where a goal made the resolver pick one, a refusal has to be one of the known
+ones (`D3_REFUSED`) - the recommender's defect stage 5d measured and handed to
+stage 6 - and a known one has to be refused still, by the same name. When
+stage 6 mends one, this sweep fails until it is taken off the list.
+
+The last two are `same` when an edit undone is undone: the stated records, the
+questions still open and what is held as left unfed are what they were before
+the edit. What is held is decided by the study as it stands, not by the path
+taken to it; `twice` cannot see that, because the state that differed rode in
+the questions.
 
 A plan is `same` when it is wired and what it would run is the saved file's:
 the same domains in the coupled model, each on the same bodies with the same
@@ -110,7 +122,7 @@ FIXED = ("format", "version")
 ADDRESS = re.compile(r" at 0x[0-9A-Fa-f]+")
 COLUMNS = ("saved", "open", "resolve", "twice", "kept", "fixed", "reopen",
            "api", "fresh")
-EDITS = ("+goal", "method", "+phen", "-goal")
+EDITS = ("+goal", "method", "+phen", "-goal", "method<>", "+-goal")
 
 # Goals a hold on what a file left unfed once swallowed (problems_stage5d_start
 # section 4, F2): asked of these files beside the one picked by rule.
@@ -126,6 +138,27 @@ PREFERRED = ["temperature", "stress_vm", "fatigue_usage"]
 # `Study._say_unfed`). A note that only mentions a thing does not name its
 # going.
 NAMING = ("went with it", "was stated")
+
+# Edits after which the resolver's own choice leaves a study the compiler
+# refuses (D3, stage 6's): {(column, file prefix): what the refusal names}.
+# Twelve are a gradient stress recommended beside one temperature; 11 is a
+# one-dimensional stack recommended between touching boxes, which asks for a
+# contact face nothing states.
+GRADIENT = "thermal_stress.gradient_1d"
+D3_REFUSED = {
+    ("+goal", "06_"): GRADIENT, ("+goal", "15_"): GRADIENT,
+    ("+goal", "16_"): GRADIENT, ("+goal", "18_"): GRADIENT,
+    ("+goal", "19_"): GRADIENT, ("+goal", "20_"): GRADIENT,
+    ("+goal", "28_"): GRADIENT, ("+goal", "coupled_study"): GRADIENT,
+    ("+goal", "gradient_study"): GRADIENT,
+    ("+goal", "meshfem_fem_study"): GRADIENT,
+    ("+goal", "meshfem_study"): GRADIENT,
+    ("+phen", "08_"): GRADIENT,
+    ("+goal", "11_"): "nothing says which face",
+}
+# Columns in which the physics after the edit is the resolver's choice. In
+# `method` and `+phen` it is the user's, and a refusal there is an answer.
+RESOLVERS_CHOICE = ("+goal", "-goal")
 
 # The self-test's way in: called on every study the app opens.
 AFTER_OPEN = None
@@ -537,11 +570,37 @@ def edited(flow, action):
     return notes, "compile: wired"
 
 
-def judged(what, said, notes, compile_said):
+def judged(what, said, notes, compile_said, column="", name=""):
     if notes is None:
         return "error", Said([what, compile_said])
+    known = next((text for (col, prefix), text in D3_REFUSED.items()
+                  if col == column and name.startswith(prefix)), None)
+    refused = compile_said.startswith("compile: refused")
+    if known is not None and not (refused and known in compile_said):
+        said = said + [f"on the D3 list as refused by {known!r} and no longer "
+                       f"is: take it off the list"]
+    elif known is None and refused and column in RESOLVERS_CHOICE:
+        said = said + ["the resolver's own choice is refused by the compiler, "
+                       "and it is not a known case (D3_REFUSED)"]
     return (("same" if not said else "different"),
             Said([what] + said + [compile_said]))
+
+
+def standing(flow, excuse=""):
+    """What an edit undone has to give back: every stated record - the edited
+    domain by its method and bodies only, since the dialog seeds constants and
+    marks it chosen, which is the user's doing - the questions still open, and
+    what is held as left unfed."""
+    records = stated(flow.study)
+    if excuse in records:
+        label, content = records[excuse]
+        records[excuse] = (label, {k: content[k] for k in
+                                   ("capability", "method", "where")})
+    return {"stated": {key: value[1] for key, value in records.items()},
+            "questions": sorted((o.quantity, o.where) for o in flow.study.open
+                                if not o.answered()),
+            "held": [(d.capability, q, p)
+                     for d, q, p in flow.study.left_unfed(flow.view())]}
 
 
 def edit_add_goal(path, name):
@@ -568,7 +627,7 @@ def edit_add_goal(path, name):
     if not owner and not asked:
         said.insert(0, f"{quantity}@{where} has no owner and no question")
     what = f"{quantity}@{where} -> {owner or ('asked' if asked else 'nothing')}"
-    return judged(what, said, notes, compile_said)
+    return judged(what, said, notes, compile_said, "+goal", name)
 
 
 def edit_method(path, name):
@@ -598,7 +657,8 @@ def edit_method(path, name):
     said = untouched(before, stated(flow.study), notes or [], but=(mine,))
     if domain not in flow.study.domains or domain.method != other.id:
         said.insert(0, f"{domain.capability} is not on {other.id} after the switch")
-    return judged(f"{domain.capability} -> {other.id}", said, notes, compile_said)
+    return judged(f"{domain.capability} -> {other.id}", said, notes,
+                  compile_said, "method", name)
 
 
 def phenomenon_to_add(flow, name):
@@ -640,7 +700,7 @@ def edit_add_phenomenon(path, name):
     now = flow.study.domain(cap.id)
     if now is None or where not in now.where:
         said.insert(0, f"{cap.id} is not in {where} after it was added")
-    return judged(f"{cap.id}@{where}", said, notes, compile_said)
+    return judged(f"{cap.id}@{where}", said, notes, compile_said, "+phen", name)
 
 
 def edit_remove_goal(path, name):
@@ -656,11 +716,75 @@ def edit_remove_goal(path, name):
     if goal in flow.study.goals:
         said.insert(0, "the goal is still there")
     what = f"without {goal.quantity}@{','.join(goal.where) or 'anywhere'}"
-    return judged(what, said, notes, compile_said)
+    return judged(what, said, notes, compile_said, "-goal", name)
+
+
+def edit_method_and_back(path, name):
+    flow = opened(path)
+    target = None
+    for index, domain in enumerate(flow.study.domains):
+        cap = domain.cap()
+        others = [m for m in (cap.methods if cap else [])
+                  if m.id != domain.method and m.ready()]
+        if others:
+            target, other = (index, domain), others[0]
+            break
+    if target is None:
+        return "none", Said(["no domain here has a second built method"])
+    index, domain = target
+    first, mine = domain.method, key_of(flow.study, "domain", domain)
+    edited(flow, lambda: None)
+    before = standing(flow, mine)
+
+    def switch(method):
+        def action():
+            flow.domain_tree = SimpleNamespace(
+                selection=lambda: ["row"],
+                index=lambda row: flow.study.domains.index(domain))
+            with patch.object(g4interview, "MethodDialog",
+                              lambda *a, **k: SimpleNamespace(result=method,
+                                                              params={})):
+                flow._change_method()
+        return action
+    notes, _said = edited(flow, switch(other.id))
+    if notes is not None:
+        notes, _said = edited(flow, switch(first))
+    if notes is None:
+        return "error", Said([_said])
+    said = differences(plain(before), plain(standing(flow, mine)))
+    return (("same" if not said else "different"),
+            Said([f"{domain.capability}: {first} -> {other.id} -> {first}"] + said))
+
+
+def edit_goal_and_back(path, name):
+    flow = opened(path)
+    picked = goal_to_add(flow, name)
+    if picked is None:
+        return "none", Said(["no quantity here is both unowned and producible"])
+    quantity, where = picked
+    edited(flow, lambda: None)
+    before = standing(flow)
+    goal = g4study.Goal(ask=f"{quantity} in {where}", quantity=quantity,
+                        where=[where])
+
+    def add():
+        with patch.object(g4interview, "GoalDialog",
+                          lambda *a, **k: SimpleNamespace(result=goal)):
+            flow._add_goal()
+    notes, _said = edited(flow, add)
+    if notes is not None:
+        flow._selected_goal = lambda: goal
+        notes, _said = edited(flow, flow._remove_goal)
+    if notes is None:
+        return "error", Said([_said])
+    said = differences(plain(before), plain(standing(flow)))
+    return (("same" if not said else "different"),
+            Said([f"{quantity}@{where} asked, then not"] + said))
 
 
 EDIT = {"+goal": edit_add_goal, "method": edit_method,
-        "+phen": edit_add_phenomenon, "-goal": edit_remove_goal}
+        "+phen": edit_add_phenomenon, "-goal": edit_remove_goal,
+        "method<>": edit_method_and_back, "+-goal": edit_goal_and_back}
 
 
 def measure_edits(path, name):
@@ -770,6 +894,31 @@ def _broken(kind, did):
                         self.notes.append(f"{label} was stated and went with it.")
                     elif kind == "dropped and only mentioned":
                         self.notes.append(f"Something reads what {label} made.")
+        elif kind == "sticky question":
+            # The second review's G1: whatever a resolve asked stays asked,
+            # and answers itself with a domain, whatever the study now says.
+            sticky = getattr(self, "_sticky", None)
+            if sticky is None:
+                sticky = self._sticky = []
+            for hole in self.open:
+                if not hole.answered() and (hole.quantity, hole.where) not in sticky:
+                    sticky.append((hole.quantity, hole.where))
+            for quantity, where in sticky:
+                if not any((o.quantity, o.where) == (quantity, where)
+                           for o in self.open):
+                    self.open.append(g4study.Open(
+                        question="still asked", quantity=quantity, where=where,
+                        blocking=False, why="asked once"))
+                    did.append(kind)
+        elif kind == "stays extended":
+            # G3: a domain a goal extended stays extended when the goal goes.
+            for domain in self.domains:
+                if domain.extended:
+                    domain._stuck = list(domain.where)
+                stuck = getattr(domain, "_stuck", None)
+                if stuck and domain.where != stuck:
+                    domain.where = list(stuck)
+                    did.append(kind)
         elif kind == "cleared pins":
             for thing in list(self.domains) + list(self.engine_uses):
                 if thing.pinned:
@@ -794,11 +943,13 @@ SELFTEST = (("narrowed on open", ("open",)),
             ("dropped input", ("resolve", "kept", "api")),
             ("swallowed goal", ("+goal",)),
             ("swallowed goal, answered none", ("+goal",)),
-            ("dropped unnamed", EDITS),
-            ("dropped and only mentioned", EDITS),
+            ("dropped unnamed", EDITS[:4]),
+            ("dropped and only mentioned", EDITS[:4]),
             ("cleared pins", ("kept",)),
+            ("sticky question", ("method<>",)),
+            ("stays extended", ("+-goal",)),
             ("appended note", ("twice", "fixed", "fresh")))
-KEEPS_THE_RULE = (("dropped and named", EDITS),)
+KEEPS_THE_RULE = (("dropped and named", EDITS[:4]),)
 
 
 def selftest(files):

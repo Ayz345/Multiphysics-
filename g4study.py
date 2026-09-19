@@ -51,10 +51,11 @@ FROM_MIXTURE = {"conductivity", "heat_capacity", "density", "emissivity",
                 "resistivity", "yield_strength", "phase"}
 
 # What every body has without anything producing it: the compiler gives each
-# one its inventory (`g4domain.SpeciesInventory`). The resolver does not know
-# that and would adopt a chemistry model for it - left as it is, since a new
-# study's resolve is not this rule's to change - but a read of it that a file
-# left unfed is not worth a line: it is fed.
+# one its inventory (`g4domain.SpeciesInventory`). So a stated domain's read
+# of it is fed - not left unfed, not held, and not walked: walking it is how
+# a chemistry model, a heat model under that and a contact face under that
+# were adopted for study 11's membranes. A new study's resolve still walks
+# it, as it always has; that is not this rule's to change.
 FROM_BODY = {"moles"}
 
 TIER_ORDER = {"screening": 0, "working": 1, "reference": 2}
@@ -221,12 +222,18 @@ class Domain:
         self.params = dict(params or {})
         self.why = why                      # which goal or need put it here
         self.pinned = pinned                # the user chose it; do not re-derive
-        # The method and bodies a file stated this domain with; None for a
-        # domain made in this session. A file is its author's statement, so
-        # reading one is what keeps it - through the app, a script or a test
-        # alike - and `pinned` is written back as it was read. Never saved:
-        # every domain in a file is stated, so there is nothing to record.
+        # Read from a file: the method and bodies it was stated with; None for
+        # a domain made in this session. Never written, and `to_dict` and
+        # equality of documents ignore it; `from_dict` sets it, a copy keeps
+        # it. A file is its author's statement, so reading one is what keeps
+        # it - through the app, a script or a test alike - and `pinned` is
+        # written back as it was read.
         self.stated = None
+        # Bodies a goal of the user's extended this kept domain to. Worked out
+        # again on every resolve - taken back first, and put back only while
+        # a goal still asks - so a goal added and removed leaves the domain
+        # where it was. In memory only: once saved, its bodies are stated.
+        self.extended = []
 
     @property
     def id(self):
@@ -465,6 +472,10 @@ class Open:
         self.kind = kind                    # "state" or "choice"
         self.options = list(options or [])  # [(capability id, method id, label)]
         self.provisional = provisional      # capability adopted pending an answer
+        # Read from a file, as `Domain.stated` is: never saved. A question the
+        # file holds says its read was never left unfed; one this session
+        # raised says nothing about the file.
+        self.stated = False
 
     def answered(self):
         return self.answer is not None
@@ -478,12 +489,14 @@ class Open:
 
     @classmethod
     def from_dict(cls, data):
-        return cls(question=data.get("question", ""),
+        hole = cls(question=data.get("question", ""),
                    quantity=data.get("quantity", ""), where=data.get("where", ""),
                    blocking=data.get("blocking", True), why=data.get("why", ""),
                    answer=data.get("answer"), kind=data.get("kind", "state"),
                    options=[tuple(o) for o in data.get("options", [])],
                    provisional=data.get("provisional", ""))
+        hole.stated = True
+        return hole
 
 
 class Vary:
@@ -681,6 +694,9 @@ class Study:
         # without this, what a file left unfed depended on import order.
         g4catalog._ensure_registered()
         pinned = [d for d in self.domains if d.kept()]
+        for domain in pinned:
+            domain.where = [w for w in domain.where if w not in domain.extended]
+            domain.extended = []
         self.domains = list(pinned)
         self._engine_settings = {(e.engine, e.usage): copy.deepcopy(e.params)
                                  for e in self.engine_uses}
@@ -738,8 +754,11 @@ class Study:
             cap = domain.cap()
             if cap is not None:
                 for quantity, where in self._reads(domain, view):
-                    if (domain, quantity, where) not in unfed:
-                        push(quantity, where, self._needs_it(domain))
+                    if (domain, quantity, where) in unfed:
+                        continue
+                    if quantity in FROM_BODY and self._on_stated_method(domain):
+                        continue        # fed by the body itself
+                    push(quantity, where, self._needs_it(domain))
 
         for goal in self.goals:
             if not goal.quantity:
@@ -825,6 +844,10 @@ class Study:
             chosen.remove(use)
             self.engine_uses.remove(use)
             self.notes.append(self._went(use))
+        # A question the file held is still the file's when it is asked again.
+        for hole in self.open:
+            if (hole.quantity, hole.where, hole.why) in asked_before:
+                hole.stated = True
         self._keep_what_chosen_engines_read(stated, chosen, owner, view)
         self._say_answers_gone(stated, owner)
         self._derive_couplings(owner, view)
@@ -973,13 +996,29 @@ class Study:
         copied one body's stated power onto its neighbours - and the caller
         asks instead.
         """
-        existing = self.domain(cap.id)
-        if existing is not None:
-            if where == GLOBAL or not existing.where or where in existing.where:
-                return existing, False
+        same = [d for d in self.domains if d.capability == cap.id]
+        if same:
+            for existing in same:
+                if (where == GLOBAL or not existing.where
+                        or where in existing.where):
+                    return existing, False
+            existing = same[0]
+            if len(same) > 1:
+                # Two domains of one capability, each with its own numbers,
+                # and neither is for this body. Extending whichever was listed
+                # first would run the body on that one's constants because of
+                # the order things were named in; the caller asks instead.
+                self.notes.append(
+                    f"{cap.label} is set up {len(same)} times here, for "
+                    + " and for ".join(", ".join(d.where) for d in same)
+                    + f"; neither was extended to {where}. Add it there to "
+                    f"say which.")
+                return None, False
             if existing.kept() and not asked:
                 return None, False
             existing.where.append(where)    # said by `_say_unfed`, every time
+            if existing.kept():
+                existing.extended.append(where)
             return existing, True
 
         params = {p.name: p.default for p in method.params}
@@ -1073,7 +1112,7 @@ class Study:
         """
         out = set()
         for domain in kept:
-            if domain.stated is None or domain.stated[0] != domain.method:
+            if not self._on_stated_method(domain):
                 continue
             # The file's statement is about the bodies it named. A domain a
             # goal extended to another body reads there like any new domain,
@@ -1083,11 +1122,16 @@ class Study:
             why = self._needs_it(domain)
             for quantity, where in self._reads(domain, view):
                 if (where in there and quantity not in FROM_MIXTURE
+                        and quantity not in FROM_BODY
                         and (quantity, where) not in owner
                         and (quantity, where, None) not in asked_before
                         and (quantity, where, why) not in asked_before):
                     out.add((domain, quantity, where))
         return out
+
+    @staticmethod
+    def _on_stated_method(domain):
+        return domain.stated is not None and domain.stated[0] == domain.method
 
     @staticmethod
     def _needs_it(domain):
@@ -1112,9 +1156,21 @@ class Study:
         """The questions on record, by who asked: (quantity, place, why). A
         question a goal raised about a quantity is not one a domain's read of
         it raised, and only the second says the read was never left unfed. An
-        answer feeds whoever reads it, so it is on record for everyone: None."""
-        return {(o.quantity, o.where, None if o.answered() else o.why)
-                for o in self.open}
+        answer feeds whoever reads it, so it is on record for everyone: None.
+
+        Only a question the *file* held counts. One this session raised - for
+        a method the user tried and changed back from - used to count too, and
+        then sustained itself: the read was no longer held, so it was asked
+        again, so it was on record. What is held is decided by the study as it
+        stands, never by the path taken to it."""
+        # A read the file had a question on is never a hold, whatever became
+        # of the question since - answered by the catalogue, say - so what the
+        # file asked is remembered for as long as the study is.
+        self._file_asked = getattr(self, "_file_asked", set()) | {
+            (o.quantity, o.where, o.why) for o in self.open
+            if o.stated and not o.answered()}
+        return self._file_asked | {(o.quantity, o.where, None)
+                                   for o in self.open if o.answered()}
 
     def unfed_lines(self, view):
         """`left_unfed`, in words: what the review page and a compile say."""
@@ -1124,8 +1180,6 @@ class Study:
     def _unfed_lines(rows):
         out = []
         for domain, quantity, places in rows:
-            if quantity in FROM_BODY:
-                continue
             where = ("" if places == [GLOBAL] else " in " + ", ".join(places))
             out.append(
                 f"{domain.label()} is listed as reading {quantity}{where}, and "

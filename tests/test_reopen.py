@@ -268,6 +268,136 @@ class WhatAFileLeftUnfedStaysUnfedAndIsSaid(unittest.TestCase):
             self.assertEqual(fingerprint(shuffled, spec), before)
 
 
+class AnEditUndoneIsUndone(unittest.TestCase):
+    """What is held is decided by the study as it stands, never by the path
+    taken to it (the second review, G1 to G3)."""
+
+    def test_a_method_changed_and_changed_back_is_the_study_it_was(self):
+        # The question recorded while the method was changed counted as "on
+        # record", so the read was no longer held, so it was asked again: a
+        # heat load adopted for good, and the hold's line gone without a word.
+        for name in ("19_satellite", "05_dry_cask"):
+            with self.subTest(study=name):
+                study, _spec, view = loaded(name)
+                heat = study.domain("heat")
+                before = [d[:3] for d in stated(study)]
+                held = [(d.capability, q, p) for d, q, p in study.left_unfed(view)]
+                self.assertTrue([h for h in held if h[0] == "heat"])
+                heat.method, heat.pinned = "stack_1d", True
+                study.resolve(view)
+                self.assertNotEqual([d[:3] for d in stated(study)], before)
+                heat.method = "lumped"
+                study.resolve(view)
+                study.resolve(view)
+                self.assertEqual([d[:3] for d in stated(study)], before)
+                self.assertEqual([(d.capability, q, p)
+                                  for d, q, p in study.left_unfed(view)], held)
+                self.assertTrue([n for n in study.notes
+                                 if n.startswith(heat.label()) and "heat_source" in n])
+                self.assertFalse([o for o in study.open if not o.answered()
+                                  and o.quantity == "heat_source"])
+
+    def test_a_question_the_file_holds_is_still_asked(self):
+        # The other half of the same test: a read the file has a question on
+        # was never left unfed, and stays a question through any number of
+        # resolves - it does not turn into a hold once the session rewrote it.
+        study, _spec, view = loaded("08_electrolyzer")
+        reliability = study.domain("reliability")
+        study.open.append(g4study.Open.from_dict({
+            "quantity": "fatigue_usage", "where": "Stack", "blocking": False,
+            "why": g4study.Study._needs_it(reliability), "kind": "choice"}))
+        for _ in range(3):
+            study.resolve(view)
+            self.assertFalse([r for r in study.left_unfed(view)
+                              if r[1] == "fatigue_usage"])
+            # Walked like any read: here the catalogue can answer it.
+            self.assertTrue(
+                [o for o in study.open if o.quantity == "fatigue_usage"]
+                or reopen_sweep.owner_of(study, "fatigue_usage", "Stack", view))
+
+    def test_a_goal_added_and_removed_leaves_the_domain_where_it_was(self):
+        study, _spec, view = loaded("01_msr")
+        stress = study.domain("thermal_stress")
+        was = list(stress.where)
+        goal = g4study.Goal(quantity="stress_vm", where=["Core"],
+                            id=study.next_goal_id())
+        study.goals.append(goal)
+        study.resolve(view)
+        self.assertEqual(stress.where, was + ["Core"])
+        study.goals.remove(goal)
+        study.resolve(view)
+        self.assertEqual(stress.where, was)
+        self.assertFalse([n for n in study.notes if n.startswith(stress.label())])
+
+    def test_neither_of_two_domains_of_one_capability_is_extended(self):
+        # 02 sets gas release up twice, on Armour and on Breeder, each with
+        # its own constants. A goal in Heatsink extended whichever was listed
+        # first. Now neither: it is asked, and said.
+        for order in (0, 1):
+            study, _spec, view = loaded("02_fusion")
+            if order:
+                study.domains.reverse()
+            before = stated(study)
+            study.goals.append(g4study.Goal(quantity="gas_produced",
+                                            where=["Heatsink"], id="g99"))
+            study.resolve(view)
+            self.assertEqual(stated(study)[:len(before)], before)
+            self.assertTrue([o for o in study.open if not o.answered()
+                             and (o.quantity, o.where) == ("gas_produced", "Heatsink")])
+            self.assertTrue([n for n in study.notes if "neither was extended" in n])
+
+
+class HowTheKeepTravels(unittest.TestCase):
+    """`stated` is read from a file, never written, and ignored by `to_dict`.
+    A clone that lost it would re-create stage 5c's drift inside a sweep."""
+
+    def test_it_is_set_by_reading_kept_by_copying_and_never_written(self):
+        import copy
+        study, _spec, _view = loaded("08_electrolyzer")
+        document = study.to_dict()
+        self.assertNotIn("stated", json.dumps(document))
+        for clone in (copy.copy(study.domains[0]), copy.deepcopy(study).domains[0],
+                      g4study.Study.from_dict(document).domains[0]):
+            self.assertEqual(clone.stated, study.domains[0].stated)
+            self.assertTrue(clone.kept())
+        self.assertTrue(copy.deepcopy(study).open == [] or
+                        all(o.stated for o in copy.deepcopy(study).open))
+
+    def test_every_clone_the_app_makes_resolves_like_its_original(self):
+        # The two places a study is cloned: the study types' `_copy`, which
+        # every sweep, ladder and sample goes through, and autofill's deepcopy.
+        import copy
+        import g4studytypes
+        for name in ("08_electrolyzer", "19_satellite", "pellet_study"):
+            with self.subTest(study=name):
+                study, spec, view = loaded(name)
+                before = fingerprint(study, spec)
+                for clone in (g4studytypes._copy(study), copy.deepcopy(study)):
+                    clone.resolve(view)
+                    self.assertEqual(fingerprint(clone, spec), before)
+
+    def test_a_clone_of_a_study_made_in_this_session_resolves_like_it_too(self):
+        import g4studytypes
+        study = reopen_sweep.stripped(study_file("09_wind_farm"))
+        spec = study.spec()
+        view = g4catalog.SystemView(spec)
+        study.resolve(view)
+        before = fingerprint(study, spec)
+        clone = g4studytypes._copy(study)
+        clone.resolve(view)
+        self.assertEqual(fingerprint(clone, spec), before)
+
+    def test_a_study_built_in_code_and_never_saved_is_still_worked_out_again(self):
+        # The one asymmetry left, and a decision: domains written by hand
+        # without a pin, in a study no file ever held, are the resolver's to
+        # re-derive, as they always were. Passes on the old resolver.
+        study, _spec, view = loaded("09_wind_farm")
+        mine = g4study.Domain("heat", "lumped", ["T1"])
+        study.domains = [mine]
+        study.resolve(view)
+        self.assertNotIn(mine, study.domains)
+
+
 class AnAnswerIsKeptOrItsGoingIsSaid(unittest.TestCase):
 
     def test_an_answer_something_now_produces_goes_and_is_named(self):
