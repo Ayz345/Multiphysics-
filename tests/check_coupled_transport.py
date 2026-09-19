@@ -182,10 +182,11 @@ def the_loop_closes():
                    if "temperature@Fuel" in {p.name for p in block.output_specs()})
     neutronics = next(block for block in plan.engines.values()
                       if block is not thermal)
-    # What the loop converged on is what each engine was handed: the shape
-    # held on the other's profile port, relaxed by coupling_relax with the
-    # number beside it, and recorded under that port. An engine's own last
-    # answer is the iterate before that relaxation, one sweep's residual away.
+    # What the loop converged on is each engine's last answer, which the loop
+    # accepted: once the change is under the tolerance, the raw answers are
+    # what is held, recorded and read through the surrogates (roadmap stage
+    # 5c). What each engine was last handed is that answer relaxed by
+    # coupling_relax, within one sweep's residual of it.
     profile = result.field_series(
         f"{thermal.name}.{g4engine.profile_port_name('temperature', 'Fuel')}")[-1][1]
     power = result.field_series(

@@ -334,3 +334,56 @@ and it is a `local` field, so a moving hot spot reads as its worst node, not as
 a fraction. The small-bin blindness of the amount's norm is recorded for the
 roadmap's "what it does not do", with the condition under which the guard is
 gone.
+
+## Round 2, Reviewer, 19 September 2026
+
+Read against `bfc45ff`, on a clean export, with `tests/repro_stage5c.py`
+unchanged.
+
+- **F2 is closed.** Probe 2a keeps 26 entries, all 26 `(t, sweep, signal)`
+  distinct, one per answer of engine B. Probe 2b keeps 30 entries for the lone
+  engine's 30 answers.
+- **F3 is closed.** Probe 6's post reader records `[nan, nan, nan, 1e-13]`,
+  is not in `invalid_signals`, and raises no "Undefined" message.
+  `Result.balances` holds 1e-13. The precompute and per-step readers carry
+  1e-13 at every record, as before.
+- **F1 is open, and pending, not disputed.** Probe 1 still prints a 0.70058 W
+  gap at relax 0.5, as it should until the Gate-decided commit lands. Nothing
+  shipped relaxes a loop: study 28 runs at relax 1, where the gap is zero. That
+  commit is the next thing to review for this milestone, if Casper or Gate
+  asks for it. Under the brief's loop guard it would be a second look at F1
+  only.
+
+**Verdict:** the milestone holds. F1 is carried to the commit that fixes it
+together with the first-sweep defect.
+
+## Resolution of F1 (Coder, 19 September 2026)
+
+Closed in the commit after `0857a1c`, which is the first-sweep defect Gate
+decided on (an answer with no earlier iterate taken whole, at every rank). The
+two are separate commits so that what each moved can be told apart.
+
+When a loop accepts - its change under the tolerance - each member's last raw
+answer becomes the held value. The residual has just vouched for it, it is
+what the engine's surrogate was fitted to, and everything else the run keeps
+(the deck read back, the statepoint, the balances) describes that solve; a
+blend of two sweeps is the answer to no input. Probe 1 now reads a gap of 0
+between the model's number, the port, the record and the shape, precompute
+and per step, relax 0.5 and 1.0 (it was +0.70058 W and +0.5458 W at 0.5).
+
+Tests, in `tests/test_coupling_loop.py` and `tests/test_explicit_shapes.py`:
+the model reads what the port holds; the record is the accepted answer (this
+replaces `test_what_is_recorded_is_what_was_handed`, as the review said it
+would); stage 5b's ratio at a call is exactly one in a relaxed loop - the test
+that would have caught this; and two pins that pass before and after - a loop
+that raises writes nothing raw, and a step abandoned after its loop accepted
+puts back the step before (invariant 1). Three fail on `0857a1c`.
+
+Measured on the solver tier: `coupled_transport` (relax 0.7) on `e15b053`,
+on `0857a1c` (the first-sweep change alone) and with both: 5 sweeps each; the
+residual 0.0134, then 0.0104 with the first-sweep change, and 0.0104 with
+both; the printed converged temperatures and powers identical until this
+change, then moved by at most 3.0 K (944.9 to 947.9 K) and 1 W - they are the
+accepted raw answers now, inside the check's 2 % tolerance. Nothing the check
+asserts was edited. `coupled_openfoam`, `coupled_burn` and `stateful_restart`
+print identically with both changes against `e15b053`.

@@ -24,7 +24,8 @@ it pins what must not change.
      an engine asked after the clock reported as undefined until it was asked.
   5. And what relaxing the loop found once relaxation reached anyone: a first
      answer blended into a default of zero, so a number and its shape arrived
-     at different fractions of one answer.
+     at different fractions of one answer; and an accepted loop recorded the
+     relaxed value while the model read the raw one through the surrogate.
 
 The engines are stand-ins: x = a + b y and y = c + d x, whose fixed point is
 known, and whose every request is kept so what each was handed can be read.
@@ -207,16 +208,20 @@ class TheResidualIsOnWhatWasHanded(unittest.TestCase):
         self.assertLess(residual, tol)
         self.assertEqual(len(b.handed), count)
 
-    def test_what_is_recorded_is_what_was_handed(self):
-        """The record and the partner see one value: the held one.
+    def test_what_is_recorded_is_the_accepted_answer(self):
+        """Accepted, the last raw answers are held and recorded.
 
-        Pins what must not change: before the repair both saw the raw answer,
-        so they agreed then too - wrongly, together.
+        The residual has just vouched for them: the partner was last handed a
+        value within the tolerance of each. Recording the relaxed value
+        instead split one answer in two, the model reading the raw number
+        through the engine's surrogate while the port held the blend
+        (problems_stage5c.md, F1).
         """
-        model, _a, b = loop("precompute", relax=0.5, tol=1e-3, iters=60)
+        model, a, b = loop("precompute", relax=0.5, tol=1e-3, iters=60)
         result = model.run()
         recorded = result.series(f"A.{port('temperature')}")[0]
-        self.assertAlmostEqual(recorded, b.handed[-1], places=12)
+        self.assertAlmostEqual(recorded, 300.0 + 0.5 * a.handed[-1], places=12)
+        self.assertLess(abs(recorded - b.handed[-1]) / recorded, 1e-3)
 
 
 class ARejectedStepPutsTheHeldAnswerBack(unittest.TestCase):
@@ -583,7 +588,7 @@ class ATransferNotCarriedYetIsNotUndefined(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# 5. A relaxed loop's first answer
+# 5. A relaxed loop's first answer, and the answer it accepts
 # ---------------------------------------------------------------------------
 
 class Shaped(Linear):
@@ -698,6 +703,138 @@ def stepped_loop(t_end):
                              coupling="picard", coupling_tol=1e-9,
                              coupling_iters=200, coupling_relax=0.5))
     return model, a, b
+
+
+class TheAcceptedAnswerIsOneValue(unittest.TestCase):
+    """problems_stage5c.md F1: port, record, shape and surrogate agree."""
+
+    def compiled(self, usage, relax):
+        import g4compile
+        import g4gen
+        import g4molecule
+        import g4regions
+        import g4study
+        config = g4gen.default_config()
+        config["volumes"] = [{
+            "name": "Fuel", "shape": "tube", "mother": "World", "unit": "cm",
+            "params": {"rmax": 0.41, "half_z": 0.63},
+            "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "cm",
+            "material": "G4_WATER", "sensitive": True}]
+        spec = g4regions.SystemSpec.from_config(config)
+        spec.regions["Fuel"].mixture = g4molecule.Mixture(
+            [(g4molecule.lookup("UO2"), 1)], density=10.4)
+        study = g4study.Study("a relaxed loop of two engines")
+        study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+        study.engine_uses = [
+            g4study.EngineUse(
+                "analytic", usage=usage, produces=["heat_source"],
+                params={"shapes": {"heat_source": [
+                    "(250.0 + 0.125*neutron_flux)*(0.5+x)", "total"]},
+                    "cells": 4, "needs": ["neutron_flux"]}),
+            g4study.EngineUse(
+                "analytic", usage=usage, produces=["neutron_flux"],
+                params={"formulas": {"neutron_flux": "200.0 + 0.8*heat_source_Fuel"},
+                        "needs": ["heat_source"]}),
+        ]
+        study.schedule.update(t_end=2, dt=1)
+        plan = g4compile.compile_study(study, spec)
+        self.assertTrue(plan.wired(), plan.problems)
+        plan.model.solver.update(coupling="picard", coupling_relax=relax,
+                                 coupling_tol=1e-3, coupling_iters=200)
+        result = plan.run()
+        heat = next(n for n, b in plan.model.blocks.items()
+                    if b.output_spec("heat_source@Fuel") is not None)
+        coupled = plan.model.blocks["model"]
+        number = result.final(f"{heat}.heat_source@Fuel")
+        shape = result.field_series(f"{heat}.heat_source.profile@Fuel")[-1][1]
+        read = coupled.input({}, "heat_source", "Fuel")
+        shaped = coupled.shape_of({"heat_source.profile@Fuel": shape},
+                                  "heat_source", "Fuel")
+        return number, sum(shape.values), read, sum(shaped.values)
+
+    def test_the_model_reads_what_the_port_holds(self):
+        for usage in ("precompute", "per_step"):
+            for relax in (0.5, 1.0):
+                number, shape, read, shaped = self.compiled(usage, relax)
+                self.assertAlmostEqual(read, number, delta=1e-9 * number)
+                self.assertAlmostEqual(shape, number, delta=1e-9 * number)
+                self.assertAlmostEqual(shaped, read, delta=1e-9 * read)
+
+
+class OnlyAnAcceptedLoopWritesItsRawAnswers(unittest.TestCase):
+    """problems_stage5c.md F1, and what it must not do."""
+
+    def test_a_loop_that_fails_writes_nothing_raw(self):
+        """Pins what must not change: the raw answers are written only when
+        the loop accepts, and one that raises leaves the relaxed values."""
+        caught = {}
+        original = g4system.System._converge_exchange
+
+        def watched(system, group, t, t_next, state, order, loop, held, ctx,
+                    probe=None):
+            try:
+                return original(system, group, t, t_next, state, order, loop,
+                                held, ctx, probe)
+            except g4system.ConvergenceError:
+                caught.update(held)
+                raise
+
+        model, a, _b = loop("precompute", relax=0.5, tol=1e-12, iters=3)
+        with patch.object(g4system.System, "_converge_exchange", watched):
+            with self.assertRaises(g4system.ConvergenceError):
+                model.run()
+        raw = 300.0 + 0.5 * a.handed[-1]
+        held = caught[f"A.{port('temperature')}"]
+        self.assertNotEqual(held, raw)
+        _x, _y = by_hand(0.5, 3)[2:]
+        self.assertAlmostEqual(held, _x, places=9)
+
+    def test_a_step_abandoned_after_its_loop_accepted_puts_back_the_step_before(self):
+        """Invariant 1: what the loop accepted in a step that is then abandoned
+        is not what the run keeps; the values from before the loop are.
+
+        Pins what must not change: it held before the raw answers were
+        written at acceptance, and it holds after.
+        """
+
+        class Rising(Linear):
+            def evaluate(self, request, ctx=None):
+                self.a = 300.0 if request.t0 < 0.5 else 350.0
+                return super().evaluate(request, ctx)
+
+        class Trip(g4system.Block):
+            TYPE = "trip_after_one"
+            OUTPUTS = (g4system.Port("out"),)
+            FEEDTHROUGH = "none"
+
+            def outputs(self, t, y, u):
+                if t > 1.0 + 1e-9:
+                    raise g4system.Cancelled()
+                return {"out": 0.0}
+
+        model = g4system.System("a step abandoned after its loop accepted")
+        a = Rising("a", "temperature", "heat_source", 300.0, 0.5)
+        b = Linear("b", "heat_source", "temperature", 100.0, 0.8)
+        model.add(g4engine.EngineBlock("A", a, "per_step", regions=[REGION],
+                                       wants=[("temperature", REGION)]))
+        model.add(g4engine.EngineBlock("B", b, "per_step", regions=[REGION],
+                                       wants=[("heat_source", REGION)]))
+        model.connect("A", port("temperature"), "B", port("temperature"))
+        model.connect("B", port("heat_source"), "A", port("heat_source"))
+        model.add(Trip("trip"))
+        model.add(g4blocks.Integrator("acc"))
+        model.connect("A", port("temperature"), "acc", "in")
+        model.solver.update(dict(t_start=0.0, t_end=3.0, dt=1.0,
+                                 coupling="picard", coupling_tol=1e-9,
+                                 coupling_iters=400, coupling_relax=0.5))
+        result = model.run()
+        self.assertTrue(result.cancelled)
+        kept = result.restart["held"][f"A.{port('temperature')}"]
+        # The first step's fixed point, x = (300 + 0.5 * 100) / (1 - 0.4), to
+        # the loop's tolerance - not the second step's, which the abandoned
+        # step's loop had accepted before the step was thrown away.
+        self.assertAlmostEqual(kept, FIXED_X, delta=1e-6 * FIXED_X)
+        self.assertGreater(abs(kept - (350.0 + 50.0) / 0.6), 1.0)
 
 
 if __name__ == "__main__":

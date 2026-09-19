@@ -354,6 +354,67 @@ class BetweenCallsTheShapeFollowsTheNumber(unittest.TestCase):
         self.assertIsNone(self.model.shape_of({}, "heat_source", "Fuel"))
 
 
+class AtACallTheShapeHandedOnIsTheShapeSent(unittest.TestCase):
+    """Stage 5b's rule, in a relaxed loop (roadmap stage 5c).
+
+    Between calls the model scales an engine's last shape by the surrogate's
+    number over the number the engine sent with it. At a call that ratio has
+    to be exactly one, so the shape handed on is the shape sent. In a relaxed
+    loop it was not: the surrogate was fitted to the raw answer while the
+    port and the record held the relaxed one (problems_stage5c.md, F1).
+    """
+
+    def compiled(self, usage, relax):
+        import g4compile
+        import g4gen
+        import g4molecule
+        import g4regions
+        import g4study
+        config = g4gen.default_config()
+        config["volumes"] = [{
+            "name": "Fuel", "shape": "tube", "mother": "World", "unit": "cm",
+            "params": {"rmax": 0.41, "half_z": 0.63},
+            "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "cm",
+            "material": "G4_WATER", "sensitive": True}]
+        spec = g4regions.SystemSpec.from_config(config)
+        spec.regions["Fuel"].mixture = g4molecule.Mixture(
+            [(g4molecule.lookup("UO2"), 1)], density=10.4)
+        study = g4study.Study("a relaxed loop of two engines")
+        study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+        study.engine_uses = [
+            g4study.EngineUse(
+                "analytic", usage=usage, produces=["heat_source"],
+                params={"shapes": {"heat_source": [
+                    "(250.0 + 0.125*neutron_flux)*(0.5+x)", "total"]},
+                    "cells": 4, "needs": ["neutron_flux"]}),
+            g4study.EngineUse(
+                "analytic", usage=usage, produces=["neutron_flux"],
+                params={"formulas": {"neutron_flux": "200.0 + 0.8*heat_source_Fuel"},
+                        "needs": ["heat_source"]}),
+        ]
+        study.schedule.update(t_end=2, dt=1)
+        plan = g4compile.compile_study(study, spec)
+        self.assertTrue(plan.wired(), plan.problems)
+        plan.model.solver.update(coupling="picard", coupling_relax=relax,
+                                 coupling_tol=1e-3, coupling_iters=200)
+        result = plan.run()
+        heat = next(n for n, b in plan.model.blocks.items()
+                    if b.output_spec("heat_source@Fuel") is not None)
+        coupled = plan.model.blocks["model"]
+        sent = result.final(f"{heat}.heat_source@Fuel")
+        shape = result.field_series(f"{heat}.heat_source.profile@Fuel")[-1][1]
+        now = coupled.input({}, "heat_source", "Fuel")
+        handed = coupled.shape_of({"heat_source.profile@Fuel": shape},
+                                  "heat_source", "Fuel")
+        return sent, now, shape, handed
+
+    def test_the_ratio_is_exactly_one_in_a_relaxed_loop(self):
+        for usage in ("precompute", "per_step"):
+            sent, now, shape, handed = self.compiled(usage, 0.5)
+            self.assertEqual(now / sent, 1.0, usage)
+            self.assertEqual(list(handed.values), list(shape.values), usage)
+
+
 if __name__ == "__main__":
     loaded = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     outcome = unittest.TextTestRunner(verbosity=2).run(loaded)

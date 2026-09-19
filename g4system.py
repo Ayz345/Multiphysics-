@@ -2818,6 +2818,7 @@ class System:
                 self._rewind_blocks(at_entry)
             before_matter = self.materials.checkpoint()
             worst, where = 0.0, ""
+            answered = {}
             for name in group:
                 # An engine not asked yet this run has no earlier answer: what
                 # is held for its number is the port's default, a zero nobody
@@ -2836,6 +2837,7 @@ class System:
                         held[key] = value
                         self._note_balance(t, key, value)
                         continue
+                    answered[key] = value
                     if kind == "scalar" and first:
                         # Taken whole, as a field with no earlier iterate is.
                         change, held_next = 1.0, value
@@ -2862,6 +2864,13 @@ class System:
             if material_change > worst:
                 worst, where = material_change, "shared composition"
             if worst < tol:
+                # Accepted: the last answers are the answer. Each is within
+                # the tolerance of what its partners were last handed, and it
+                # is what an engine's surrogate was fitted to - so the port,
+                # the record, the shape and the number the model reads through
+                # the surrogate are one value again. Relaxation shaped the
+                # path to here; it does not get to shade the result.
+                held.update(answered)
                 return iteration, worst
         raise ConvergenceError(
             f"the coupling between {', '.join(group)} would not converge at "
