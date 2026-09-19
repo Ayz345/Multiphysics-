@@ -638,11 +638,37 @@ class MeshFieldRank(Rank):
         return mesh_field_step(old, new, weight, label)[0]
 
     def change(self, old, new, label="a mesh field"):
+        """
+        How far one iterate on a mesh moved from the last, as a fraction.
+
+        A value - a temperature at each node - moves by its worst place, as a
+        profile's does: a hot spot that moves is exactly what a coupling loop
+        must not call settled. An amount - watts in each bin of a tally - moves
+        by the part of it that moved, sum |new - old| over the larger of the
+        two sums of sizes. Its worst bin is the bin with the fewest scores:
+        on stage 5c's OpenMC tally, 1,280 bins at 2.4 million histories, the
+        worst bin moved 5 to 9 per cent from one Monte Carlo run to the next
+        where one watt in a hundred moved - both falling as 1/sqrt(N) - so a
+        test on the worst bin measured the scatter of the emptiest bin, not
+        the loop. What stops a moving hot spot hiding in this sum is the
+        temperature it heats, a value on its own port, held to its worst node.
+
+        The profile rank keeps its worst cell for amounts too: a profile's few
+        cells each carry many scores, and nothing measured asks it to change.
+        """
         if old is None and new is None:
             return 0.0
         if old is None or new is None:
             return 1.0
-        return mesh_field_step(old, new, 1.0, label)[1]
+        # First, so that another mesh or another quantity is refused whatever
+        # kind of field it is.
+        worst = mesh_field_step(old, new, 1.0, label)[1]
+        if new.kind != "total":
+            return worst
+        moved = math.fsum(abs(b - a) for a, b in zip(old.values, new.values))
+        sizes = max(math.fsum(abs(a) for a in old.values),
+                    math.fsum(abs(b) for b in new.values), 1e-300)
+        return moved / sizes
 
     def pack(self, value):
         return None if value is None else _packed(value)

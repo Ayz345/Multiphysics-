@@ -15,6 +15,10 @@ it pins what must not change.
      relative change from sweep to sweep - rounding over rounding - decided
      whether the loop had converged, and relaxation blended residuals of
      different solves into a number that was the residual of nothing.
+  3. An amount on a mesh - a Monte Carlo heating tally, watts in 1,280 bins -
+     was converged on its worst bin, which is the bin with the fewest scores:
+     a floor of 5 to 9 per cent at 2.4 million histories, where the fraction
+     of the watts that moved is 1 per cent. It is converged on that fraction.
 
 The engines are stand-ins: x = a + b y and y = c + d x, whose fixed point is
 known, and whose every request is kept so what each was handed can be read.
@@ -36,6 +40,7 @@ import g4blocks           # noqa: F401  (registers the block types)
 import g4catalog
 import g4engine
 import g4system
+from g4meshfield import Mesh, MeshField
 
 REGION = "Core"
 
@@ -327,6 +332,134 @@ class AResidualIsNotAnIterate(unittest.TestCase):
                                  extra={"standin_balance": large})
             result = model.run()
         self.assertEqual(result.balances[f"B.{port('standin_balance')}"], 0.3)
+
+
+# ---------------------------------------------------------------------------
+# 3. An amount on a mesh converges on the fraction of it that moved
+# ---------------------------------------------------------------------------
+
+def bins(measures=(1.0, 1.0, 1.0, 1.0), x=0.0):
+    points = [(x + i, 0.0, 0.0) for i in range(len(measures))]
+    return Mesh(REGION, "body", points, "vertex", measures=list(measures),
+                support="body", name="stand-in bins")
+
+
+def on(mesh, values, kind="total"):
+    return MeshField(mesh, values, kind, "cell", body=REGION)
+
+
+CHANGE = g4system.RANKS["mesh_field"].change
+
+
+class AnAmountOnAMeshMovesByItsFraction(unittest.TestCase):
+
+    def test_the_worst_bin_no_longer_decides(self):
+        """Two small bins swap; one watt in fifty moved, not two thirds of one."""
+        mesh = bins()
+        before = on(mesh, [49.0, 49.0, 1.5, 0.5])
+        after = on(mesh, [49.0, 49.0, 0.5, 1.5])
+        self.assertAlmostEqual(CHANGE(before, after), 2.0 / 100.0, places=15)
+
+    def test_signed_amounts_by_their_sizes(self):
+        """A net flow in and out of a body: sizes, so nothing cancels."""
+        mesh = bins((1.0, 1.0, 1.0))
+        self.assertAlmostEqual(
+            CHANGE(on(mesh, [1.0, -1.0, 2.0]), on(mesh, [1.0, -1.02, 2.0])),
+            0.02 / 4.02, places=15)
+        pair = bins((1.0, 1.0))
+        self.assertAlmostEqual(
+            CHANGE(on(pair, [1.0, -1.0]), on(pair, [-1.0, 1.0])), 2.0, places=15)
+
+    def test_from_nothing_and_to_nothing(self):
+        """Pins what must not change: the edges answer as they always did -
+        an amount from nothing or to nothing fully moved, nothing to nothing
+        not at all - and never as a division by nothing."""
+        mesh = bins((1.0, 1.0))
+        nothing, something = on(mesh, [0.0, 0.0]), on(mesh, [0.0, 3.0])
+        self.assertEqual(CHANGE(nothing, something), 1.0)
+        self.assertEqual(CHANGE(something, nothing), 1.0)
+        self.assertEqual(CHANGE(nothing, nothing), 0.0)
+
+    def test_a_first_answer_is_what_it_was(self):
+        """Pins what must not change: no earlier iterate reads as fully moved."""
+        mesh = bins()
+        self.assertEqual(CHANGE(None, on(mesh, [1.0, 1.0, 1.0, 1.0])), 1.0)
+        self.assertEqual(CHANGE(None, None), 0.0)
+
+    def test_a_value_keeps_its_worst_place(self):
+        """Pins what must not change: a temperature still moves by its worst
+        node, which is what keeps a hot spot that moves from hiding in a
+        smooth norm."""
+        mesh = bins()
+        before = on(mesh, [900.0, 900.0, 900.0, 1200.0], "local")
+        after = on(mesh, [900.0, 900.0, 1200.0, 900.0], "local")
+        self.assertAlmostEqual(CHANGE(before, after), 300.0 / 1200.0, places=15)
+
+    def test_another_mesh_is_still_refused(self):
+        """Pins what must not change: the stage 3 review's contracts."""
+        before = on(bins(), [1.0, 1.0, 1.0, 1.0])
+        moved = on(bins(x=0.5), [1.0, 1.0, 1.0, 1.0])
+        remeasured = on(bins((1.0, 1.0, 1.0, 2.0)), [1.0, 1.0, 1.0, 1.0])
+        with self.assertRaises(g4system.SystemError):
+            CHANGE(before, moved)
+        with self.assertRaises(g4system.SystemError):
+            CHANGE(before, remeasured)
+
+    def test_a_profile_is_not_changed_by_this(self):
+        """Pins what must not change: the profile rank keeps its worst cell.
+
+        Recorded as an asymmetry, not an oversight: a profile's few cells each
+        carry many scores, and nothing measured asks for it to move.
+        """
+        profile = g4system.RANKS["profile"]
+        before = g4engine.Field.uniform([49.0, 49.0, 1.5, 0.5], "total")
+        after = g4engine.Field.uniform([49.0, 49.0, 0.5, 1.5], "total")
+        self.assertAlmostEqual(profile.change(before, after), 2.0 / 3.0,
+                               places=12)
+
+
+class Tally(Linear):
+    """A stand-in that also answers its amount on bins, two of which swap."""
+
+    def mesh_outputs(self):
+        return (self.makes,)
+
+    def mesh_kind(self, quantity):
+        return "total"
+
+    def evaluate(self, request, ctx=None):
+        response = super().evaluate(request, ctx)
+        total = response.values[(self.makes, REGION)]
+        small = [0.015, 0.005] if len(self.handed) % 2 else [0.005, 0.015]
+        shares = [0.49, 0.49] + small
+        response.mesh_fields[(self.makes, REGION)] = on(
+            bins(), [total * share for share in shares])
+        return response
+
+
+class ALoopOnATallySettles(unittest.TestCase):
+
+    def test_it_converges_where_the_amount_has(self):
+        model = g4system.System("a loop with an amount on bins in it")
+        a = Linear("a", "temperature", "heat_source", 300.0, 0.5)
+        b = Tally("b", "heat_source", "temperature", 100.0, 0.8)
+        model.add(g4engine.EngineBlock("A", a, "precompute", regions=[REGION],
+                                       wants=[("temperature", REGION)]))
+        model.add(g4engine.EngineBlock("B", b, "precompute", regions=[REGION],
+                                       wants=[("heat_source", REGION)]))
+        model.connect("A", port("temperature"), "B", port("temperature"))
+        model.connect("B", port("heat_source"), "A", port("heat_source"))
+        model.solver.update(dict(t_start=0.0, t_end=2.0, dt=1.0,
+                                 coupling="picard", coupling_tol=0.05,
+                                 coupling_iters=40, coupling_relax=1.0))
+        result = model.run()
+        sweeps, residual = result.coupling_effort()
+        # The two small bins trade a fiftieth of the watts every call; the
+        # scalar settles in a few sweeps, and then so does the loop.
+        self.assertLess(sweeps, 10)
+        self.assertLess(residual, 0.05)
+        self.assertIsInstance(
+            result.field_series(f"B.heat_source.mesh@{REGION}")[-1][1], MeshField)
 
 
 if __name__ == "__main__":
