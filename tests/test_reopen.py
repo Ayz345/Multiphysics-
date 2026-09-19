@@ -327,6 +327,55 @@ class TheRuleDoesNotDependOnWhatWasImportedFirst(unittest.TestCase):
         self.assertEqual(bare, [held, study.notes, study.to_dict()["domains"]])
 
 
+class ASaveWritesTheFileItRead(unittest.TestCase):
+
+    def test_a_mixture_is_written_with_the_fractions_it_was_read_with(self):
+        # Reading normalises, and fractions that sum to one only to rounding
+        # came back a unit in the last place away: six studies changed on
+        # every save, and 11 took two saves to settle.
+        import g4molecule
+        for name in ("01_msr", "11_heart", "13_bioreactor"):
+            data = reopen_sweep.read(study_file(name))
+            for region, body in data["model"]["regions"].items():
+                written = body.get("mixture")
+                if not written:
+                    continue
+                with self.subTest(study=name, body=region):
+                    mixture = g4molecule.Mixture.from_dict(written)
+                    self.assertEqual(mixture.to_dict(), written)
+                    again = g4molecule.Mixture.from_dict(mixture.to_dict())
+                    self.assertEqual(again.to_dict(), written)
+                    # What is computed with is what it always was.
+                    total = sum(x for _n, x in written["components"])
+                    self.assertEqual([x for _m, x in mixture.components],
+                                     [x / total for _n, x in written["components"]])
+
+    def test_a_mixture_that_was_changed_is_written_as_it_now_is(self):
+        import g4molecule
+        written = reopen_sweep.read(study_file("11_heart"))["model"]["regions"]
+        written = next(b["mixture"] for b in written.values() if b.get("mixture"))
+        mixture = g4molecule.Mixture.from_dict(written)
+        first = mixture.components[0][0]
+        mixture.set_components([(first, 1.0)])
+        self.assertEqual(mixture.to_dict()["components"], [[first.name, 1.0]])
+
+    def test_open_resolve_save_gives_the_file(self):
+        for name in ("11_heart", "19_satellite", "fuelrod_study"):
+            with self.subTest(study=name):
+                original = reopen_sweep.read(study_file(name))
+                study, spec, view = loaded(name)
+                study.resolve(view)
+                path = os.path.join(tempfile.mkdtemp(), name + ".json")
+                study.save(path, spec)
+                self.assertEqual(reopen_sweep.kept(original, reopen_sweep.read(path)), [])
+                again = g4study.Study.load(path)
+                again.resolve(g4catalog.SystemView(again.spec()))
+                second = os.path.join(tempfile.mkdtemp(), name + ".json")
+                again.save(second, again.spec())
+                with open(path, "rb") as a, open(second, "rb") as b:
+                    self.assertEqual(a.read(), b.read())
+
+
 class AnEngineReachesTheModelByOneRoute(unittest.TestCase):
 
     def test_a_re_resolved_pellet_draws_no_second_wire(self):

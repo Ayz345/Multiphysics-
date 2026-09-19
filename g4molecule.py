@@ -614,6 +614,7 @@ class Mixture:
                 pair[1] = pair[1] / pair[0].molar_mass
         total = sum(a for _, a in pairs)
         self.components = [(m, a / total) for m, a in pairs]
+        self._as_read = None
         return self
 
     def molecules(self):
@@ -830,17 +831,41 @@ class Mixture:
 
     # -- persistence ---------------------------------------------------------
     def to_dict(self):
-        return {"components": [[m.name, x] for m, x in self.components],
+        return {"components": self._components_to_write(),
                 "density": self.density, "conductivity": self.conductivity,
                 "specific_heat": self.specific_heat}
+
+    def _components_to_write(self):
+        """
+        The fractions as the file gave them, while they are still what this
+        mixture holds.
+
+        Reading a mixture normalises it, and fractions that already sum to one
+        to rounding come out one unit in the last place away from what was
+        written - so every save of an opened study rewrote them, and study 11
+        took two saves to settle. What is computed with is left alone, since
+        a composition feeds the physics: the file's own figures are written
+        back for as long as normalising them gives exactly the fractions held,
+        and the held ones the moment anything has changed them.
+        """
+        held = [[m.name, x] for m, x in self.components]
+        given = getattr(self, "_as_read", None)
+        if given:
+            total = sum(x for _name, x in given)
+            if [[name, x / total] for name, x in given] == held:
+                return [[name, x] for name, x in given]
+        return held
 
     @classmethod
     def from_dict(cls, data, library=None):
         library = library or MOLECULES
         components = [(library[name] if name in library else lookup(name), x)
                       for name, x in data.get("components", [])]
-        return cls(components, data.get("density"), "mole",
-                   data.get("conductivity"), data.get("specific_heat"))
+        mixture = cls(components, data.get("density"), "mole",
+                      data.get("conductivity"), data.get("specific_heat"))
+        mixture._as_read = [(molecule.name, float(x)) for molecule, x in components
+                            if float(x) > 0]
+        return mixture
 
     def describe(self):
         parts = [f"{m.name} {x * 100:.3g}%" for m, x in self.components]
