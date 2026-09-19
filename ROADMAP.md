@@ -1239,10 +1239,7 @@ What it does not do:
   ships that way with an engine method. A value published only as a field -
   the stress tensor - is not counted as a writer.
 
-### Stage 5d — A saved study reopens as the study that was saved *(added at the end of stage 5c on Gate's recommendation; approved by Casper on 19 September 2026)*
-
-It starts after stage 5c closes, on Casper's "go", with its own plan to Gate
-first.
+### Stage 5d — A saved study reopens as the study that was saved *(added at the end of stage 5c on Gate's recommendation; approved by Casper on 19 September 2026; done 20 September 2026)*
 
 Stage 5c found the app re-deriving what a file had stated, and filling what
 it had left unstated, again and again:
@@ -1284,13 +1281,16 @@ defects, not one. Every stated value survives. What breaks:
 - **(D3)** The recommender picks methods the compiler always refuses beside
   the kept physics.
 
-Designs for D1 and D2 were built and checked in scratch copies at 5c's end.
-They are not committed, and every one of them had a gap only a skeptic found:
-- a hold on what the file left unfed swallows a goal the user adds later;
-- walking the method's own reads depends on import order.
-
-D3 has no design yet for a stack between touching boxes. The plan has to say
-whether D3 is this stage's or stage 6's.
+The plan to Gate answered three questions the text above left open. **D3** was
+split: a method whose own check refuses beside the kept physics was to be
+dropped from the recommendation here by asking that check, and a stack between
+touching boxes was stage 6's; measuring it sent both to stage 6 (below).
+**"The same file"**, for files exported unresolved, is two clauses: every
+value the file states is in the re-saved file and equal, with nothing added but
+the resolver's own account; and a second open-resolve-save gives the same
+bytes. No shipped file was re-exported. **`Study.load` then resolve** is the
+same door as the app's Open, because the rule is the study's and not the
+file dialog's.
 
 > **Done when**, for every shipped study and every engine example:
 > - open, resolve, save gives the same file;
@@ -1301,11 +1301,212 @@ whether D3 is this stage's or stage 6's.
 > The 27's numbers are untouched by construction, since the snapshot never
 > resolves, and are shown untouched anyway.
 
-One question to settle at the start. The 27 older files were exported
-unresolved: they carry no derived couplings, and not every domain the
-resolver adds. So their first resolve adds content, and "the same file" can
-only hold for them after one resolve-and-save, or once they are re-exported,
-which unfreezes them.
+**Done.** All four hold, in `tests/test_reopen_sweep.py` - the sweep's
+self-test, then `reopen_sweep.py --enforce` over the 44 files - and in
+`tests/test_reopen.py`, the rule one case at a time. No solver in either.
+
+| | Measured, 44 files: 28 studies and 16 engine examples |
+|---|---|
+| Same, of 44, at the start (`d04e23d`, the sweep as first widened) and now | open 44 and 44; one re-resolve **17 and 44**; resolving twice, notes included, **19 and 44**; open-resolve-save keeps every stated value, pin marks counted as content, **1 and 44**; a second save is the same bytes, **18 and 44**; the saved file reopens to the same plan, 17 and 44; `Study.load` then resolve - the door scripts and tests use - **1 and 44**; idempotent where nothing is kept, 44 and 44. Now, "the same" is the plan *and* the statement: the blocks and what each is built from, the domains, the connections, the solver settings, and the document beside them |
+| Edits made through the app's own handlers | a goal added on a quantity nothing owns, a method switched, a phenomenon added, a goal removed: `same` when the edit took effect, every other stated record is as it was one for one, and what went or changed is named. Start and now: 19 and 44 of 44; 16 and 28 of 28; 19 and 44 of 44; 24 and 43 of 43 |
+| An edit undone is undone | a method switched and switched back, 28 of 28; a goal added and removed, 44 of 44: the stated records, the questions still open and what is held are what they were. Before the second review's fix: 18 of 28, and 42 of 44 |
+| The three that were refused | 05, 08 and 11 compile to the plan they were saved with after any number of re-resolves, and after a save and a reopen |
+| 19's loads | 120, 40 and 6 W stay wired after a re-resolve; no heat load is adopted over them |
+| The sweep can fail | 28 breakages put into the resolver or the app's open - a narrowed `where`, an engine's number, a load's value, a dropped input, a goal swallowed two ways, a record dropped unnamed or only mentioned, pin marks cleared, a note appended, a question that sustains itself, an extension that stays - each turn a column that was `same` into one that is not, on a named file; a resolver that drops a thing and names it stays `same` in all four edit columns. `--enforce` on a filter that matches no file exits 2 |
+| The 27 older studies | identical to `d04e23d` in every final number, recorded field, sample count and step count (`tests/study_snapshot.py`), after milestone 2, again after the save fix alone, and at the end. `export_studies.py` writes all 28 byte-identical. And compiled as saved, all 44 files give the same blocks in the same order, the same connections and the same problems on `d04e23d` and now (Reviewer's measurement); only the notes gain lines |
+| Study 28 | not bit-identical, and neither is the old code to itself: two runs of `d04e23d` differ by 8.7e-15 of k, the new code from the old by 1.9e-15; step, sample and rejected counts identical. Within its own run-to-run scatter, measured. Its path never resolves. The likely source is the one stage 3 recorded: preCICE's RBF solve differs in its last bit between runs |
+| Suites | on `531f51b`, the last code change, one at a time with nothing else running: `tests/run_all.py` 55 of 55 groups (43 min); `scenarios/run_all.py` 22 scenarios, 153 of 153 checks (10 min); `tests/run_engines.py` 27 of 27 with the real solvers, none skipped (52 min). What the solver checks print was not compared line by line with stage 5c's run |
+| Indicators | **did not move, and were not meant to**: 2,502 unknowns in study 28 (41 the old way), 1 of 28 with an external solver. This stage repairs what every later study is saved through; it adds no study |
+
+To re-derive it:
+
+```
+python tests/reopen_sweep.py                  the table, ~2 min
+python tests/reopen_sweep.py --selftest       the breakages, ~6 min on all 44
+python tests/test_reopen_sweep.py             both, as the regression group runs them
+python tests/test_reopen.py                   the rule, case by case
+python tests/repro_stage5d.py                 the first review's probes
+python tests/repro_stage5d_review2.py         the second's
+python scenarios/export_studies.py ; git status --short studies/
+```
+
+What changed:
+
+- **Reading a file is what keeps it.** A domain, an engine use or a question a
+  file held carries a mark, `stated`: read from a file, never written, ignored
+  by `to_dict`; `from_dict` sets it and a copy keeps it. `Study.resolve` keeps
+  what is stated or pinned as it stands, so the app's Open, a script and a test
+  hold the same study, and `_open_study` marks nothing. The pin mark is written
+  back as it was read and means what it meant: the user chose this by hand.
+  What the resolver adopted itself it still works out again. Both places the
+  app clones a study - the study types' `_copy` and autofill's deepcopy -
+  resolve like their original, tested.
+- **An empty `where` is every body, in the resolver too** (`_places`), as the
+  compiler always read it. A kept domain is never narrowed to the bodies a
+  question named. A stated list of bodies is extended only by a goal of the
+  user's own, said while it lasts and taken back when the goal goes; a
+  driver's default or another domain's need never extends it - that copied one
+  body's stated power onto its neighbours - and asks instead. Of two domains of
+  one capability neither is extended: it is asked, and said.
+- **What a file's domain reads and the file left unfed stays unfed**
+  (`_left_unfed`), held per (domain, quantity, body): a goal, an added
+  phenomenon or an adopted domain asking for the same quantity in the same
+  body is another asker, is worked out as usual, and then feeds the held read
+  too. Held while the domain is on the method the file stated; change the
+  method and what it reads is worked out again, and said; change it back and
+  it is held again. Decided by the study as it stands, never by the path to
+  it: only a question the file held says a read was never left unfed.
+  Independent of list order and of import order. Each held read is said once:
+  in the resolver's notes, by `Study.left_unfed` without resolving, and in the
+  compile notes the contract page prints. What every body has - its inventory
+  - is fed, so a stated domain's read of `moles` is neither held nor walked.
+- **An answer is its author's.** A stated number comes back as the record it
+  was given in; one nothing asks about stays, since the compiler feeds it as it
+  did when the file was saved; one whose quantity something now produces goes,
+  and is named in the resolve in which it goes.
+- **One route from an engine into the model.** The compiler draws no wire
+  beside an engine's surrogate, which carried nothing and was drawn only once a
+  study had been re-resolved (`pellet_study`). No file compiles differently as
+  saved.
+- **A save writes the fractions it read** (`g4molecule.Mixture`). What is
+  computed with is untouched; the file's own figures are written while
+  normalising them gives exactly what is held.
+- **Saving is the moment of statement.** After writing, the session marks
+  what reading the file back would mark, so the session that saved and the
+  file reopened are one study after the next edit too. And a body the user
+  names by hand is theirs: only the resolver's own extension of a stated
+  domain is ever taken back.
+- Tests: `test_reopen.py` (34) and `test_reopen_sweep.py`, new groups. Three
+  existing expectations changed, each with its reason in the test:
+  `r3_f2_one` asserted study 15's drift - a Geant4 run and a heat load a bare
+  re-resolve adopted; they are now added the way a user adds them and what is
+  asserted of them is unchanged - `an_unpinned_engine_is_still_re_derived`
+  stood a loaded use in for the resolver's own, and
+  `open_preserves_all_shipped_physics` asserted every pin mark turned on at
+  open.
+
+Corrections to the plan, found by doing it:
+
+- **"Pin on read" could not be done by the pin.** Gate's correction to the plan
+  was one rule by content - pin what a file holds when it is read - with pin
+  marks ruled content. Both cannot hold over frozen files that write
+  `"pinned": false` on every domain: the first re-save of each would differ,
+  or 43 files would be re-exported. So the keep is a mark in memory, per
+  record, set where a record is read. Gate accepted it, for this reason: the
+  only pair of equal studies that still resolve differently by arrival is one
+  assembled in code with unpinned domains and never serialised against the
+  same content read from a file, and the first behaves as it always has;
+  wherever the in-code study is a fixed point of a fresh resolve - the `fresh`
+  column, 44 of 44 - the two agree. The two arrivals are separate columns.
+- **The instrument needed a review before the resolver did.** The widened
+  sweep went to Reviewer before milestone 2's numbers were read, and came back
+  with four blocking blind spots: an answered question counted as a question;
+  two edit columns reading the notes of a second resolve the app never makes;
+  a plan fingerprint that left out what blocks are built from, so an engine's
+  lost number - stage 5c's own defect - read `same`; and "untouched" matched by
+  mention, by set and by id prefix, over domains and engines only. Fixed, the
+  wider instrument found three defects in the new resolver that the narrower
+  one had passed: **a stated answer rewritten on every re-resolve** (fuelrod's
+  250 W lost its wording and its `blocking`), **an answer dropped without a
+  word** when a phenomenon took its quantity - the old resolver's too - and
+  holds that depended on import order (a bare process held one read too many
+  until backends were registered before owners are read).
+- **"Computed each time, never stored" was not true the first time.** Whether
+  a read had a question on record was read from the questions the last resolve
+  wrote, so a method switched and switched back left a heat load adopted for
+  good in 10 of 28 files, with the hold's line gone and nothing saying why
+  (second review, G1). `twice` could not see it: the state rode in the
+  questions. The edit tier now makes both round trips.
+- **Marks in memory have to be refreshed wherever the statement changes**
+  (third review). A goal extended a stated domain to a body; the user
+  confirmed those bodies by hand; the goal went, and took the body with it,
+  unnamed - the extension was remembered, and nothing had told it the user had
+  since said the same thing. And after a save, the next edit gave one study in
+  the session and another in the file reopened. Assigning `where` now ends an
+  extension, and a save restates the session.
+- **A hold keyed on the quantity swallows a goal; keyed on who reads it, it
+  cannot.** All three scratch designs from 5c's end shared that gap. The sweep
+  adds the three goals that were swallowed (09 + temperature, 05 + dpa,
+  03 + neutron flux) to every run, and Reviewer put a goal on every one of the
+  87 held reads: all 87 get an owner or a question.
+- **A hold must be seen, and the catalogue lists reads a backend does not
+  make.** 05's decay-heat curve is listed as reading an activity it never
+  reads. So the line says "is listed as reading".
+- **The save drift was in the read, not the write.** The plan put it in
+  `g4regions`; it is `Mixture.from_dict` normalising on the way in. Fixing the
+  read would have moved compositions in the last place under an exact
+  snapshot, so the write gives back the file's figures instead.
+- **D3 could not be done by asking the method.** A method's check is asked of
+  a configured model, and mid-walk the model is incomplete: `gradient_1d` is
+  refused in a fresh study before the `stack_1d` that makes it right has been
+  adopted, where the full resolve compiles. A sound version resolves,
+  compiles, and goes back for another candidate - a recommender that
+  backtracks, which is a redesign. Gate's condition for keeping it here was
+  that the check could be asked without restructuring, so it goes to stage 6.
+- **What releases a stated domain cannot be read off the catalogue.** Gate
+  asked for the rule. It is: the user acting on the domain - its method, its
+  bodies, a phenomenon put in its place. Taking away the goal it served
+  releases nothing, because a file states a domain and not why, and the
+  `-goal` column asserts exactly that. Listing the orphans this leaves was
+  tried and taken out: by the catalogue's reads, 20 of the 44 shipped files
+  would list a domain that in fact acts - convection, radiative exchange, a
+  wake - because a contributor to the shared state is read by nobody.
+
+What it does not do:
+
+- **The recommender still picks methods the compiler refuses (D3), one
+  ordinary action away.** A reopened study never reaches the recommender, so
+  no shipped file is refused; an edit can be. The sweep holds the 13 known
+  cases as `D3_REFUSED`, asserted refused by name: `thermal_stress.gradient_1d`
+  recommended beside one temperature for a `stress_vm` goal on 06, 15, 16, 18,
+  19, 20, 28 and four examples and for 08 with fatigue added, and a
+  one-dimensional stack recommended between touching boxes for a temperature
+  goal on 11, which asks for a contact face nothing states. Stage 6's: it
+  starts with a failing target, and the sweep fails until a mended case is
+  taken off the list. A refusal of the resolver's choice that is *not* on the
+  list fails the sweep too. The other 17 refusals among the sweep's edits are
+  the user's own choice - a stack chosen between boxes, a second writer of a
+  temperature an engine owns - and are answers.
+- **A new study's first resolve is as it was.** The capability's reads are
+  walked, not the method's (05 built fresh with a decay-heat curve still adopts
+  a depletion chain with no nuclides); a new study's read of `moles` still
+  adopts a chemistry model; 08's load id `mass_flow` is dropped without a word
+  by resolver and compiler alike. Each predates the stage and is not
+  idempotence.
+- **A study built in code with unpinned domains and never serialised is still
+  re-derived by `resolve`**, as it always was: a decision, with a test. No
+  caller in the repository needs the other behaviour, so no call was added
+  for it.
+- **A study made in the app loses its open "what drives this?" questions on
+  the first resolve after a save** (fourth review, J1). The resolver adopts a
+  default for a driver and records the choice as a question; once saved, the
+  adopted domain is a statement, owns the quantity, and the question is never
+  asked again - without a note. Made from its goals, saved, loaded, resolved
+  and saved, the file is the same in 12 of 44; the plan is the same in all 44,
+  so no number moves, and no shipped file is affected. Since saving became the
+  moment of statement the session does the same as its file. Measured by
+  `tests/repro_stage5d_review4.py` (S1, S4); S1 is the sweep column that would
+  see it - a session-made study saved between two resolves. Open.
+- **The compiler notes a displaced stated load; it does not refuse it.** A
+  re-resolve no longer causes it (19). The one-writer rule for a load and a
+  domain a user adds over it is open.
+- **"Add a phenomenon" on a capability the file already has replaces its
+  stated bodies** with the ones picked, as it always did. It is said; it is not
+  asked.
+- **The sweep drives four of the review page's doors.** Answering a question
+  (Reviewer drove it: only 2 of 44 files have one open, and both hold), editing
+  a goal, an engine's usage dialog and "what varies" are not in it. Autofill's
+  `apply` onto an opened study matches its answers to questions by key, and a
+  held read asks none: read, not probed.
+- **Record kinds the keep rule covers**, and the sweep's stated-kept clause
+  with it: title, study type, goals, stated inputs (`have`), loads, domains
+  with their method, bodies, parameters and pin mark, engine uses likewise,
+  what varies, the schedule, outputs, the model, and answered questions. A
+  contact and its face live in the model and in a domain's parameters, and are
+  covered there. **A new kind of record in a study - stage 6's painted faces
+  and named interfaces - has to be classed in `reopen_sweep.py` as stated or
+  derived in the commit that adds it: the sweep fails every column of a file
+  with a top-level key it does not know.**
 
 ### Stage 6 — Close the geometry-to-solver loop for real bodies
 
@@ -1337,6 +1538,18 @@ sphere. Extend it:
   its mass is kept, and checked. No stage carried this before; in a small fast
   core it is most of the reactivity feedback, so stage 8 and any reactor study
   after it stand on it.
+- *(Handed over by stage 5d, 19 September 2026.)* **The recommender does not
+  pick what the compiler refuses.** Two kinds, 13 measured cases, held in
+  `tests/reopen_sweep.py` as `D3_REFUSED` and asserted refused by name, so
+  this starts with a failing target: a gradient stress recommended beside one
+  temperature (12), and a one-dimensional stack recommended between touching
+  boxes, which asks for a contact face nothing states (study 11, and on a
+  fresh resolve of the goals of twelve older studies). The second is this
+  stage's named-interface work. The first cannot be had by asking a method's
+  own check when it is recommended - the check is asked of a configured model,
+  and mid-walk it refuses what the finished resolve compiles - so it is a
+  recommender that resolves, compiles and goes back. Mending a case means
+  taking it off the list: the sweep fails until it is.
 
 > **Done when** a user imports a real CAD part, paints a boundary condition on a
 > face, and runs it — without writing a solver case by hand anywhere; and a

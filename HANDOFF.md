@@ -30,9 +30,16 @@ resolved. Every suite passes.*
 finite-element solve both ways, runs from the app, is refined in space by the
 shipped-study sweep, and moved both indicators (below). Every review of it is
 resolved: `problems_stage5c.md` (milestones 1a and 1c), `_review2.md` (1b,
-three rounds), `_review3.md` (2) and `_review4.md` (3). Next is stage 5d, a
-saved study reopens as the study that was saved. It was added at 5c's end on
-Gate's recommendation and approved by Casper on 19 September 2026.*
+three rounds), `_review3.md` (2) and `_review4.md` (3).*
+
+*20 September 2026: **stage 5d is done** - a saved study reopens as the
+study that was saved. Resolving a study that is already resolved changes
+nothing, for all 28 studies and 16 engine examples, by the app's door and by
+`Study.load`'s, and a sweep in the regression tier enforces it. Its three
+reviews are resolved: `problems_stage5d.md` (the sweep as an instrument),
+`problems_stage5d_review2.md` (the resolver) and `_review3.md` (the end);
+`_review4.md` closes them and leaves one finding recorded and open, J1. The indicators did not move and
+were not meant to. Next is stage 6.*
 
 *Order of work, reset 19 September 2026: 5c, then 5d, 6, 7, 7b (fluids), 8,
 9, 10 and the breadth track; the SMR specialization waits for those.
@@ -83,6 +90,8 @@ were deleted on purpose; do not revive one from git history.
 | **5 - One finite-element backend** | scikit-fem, adopted as `g4fem`, is the one copy of the operator that heat, matter and a current share. The conduction bar, species transport and a current through a body were three hand-written discretisations; they are one `Operator` on the stack the temperature is solved on, with the same numbers to rounding in every case their tests build (1.3e-13 in any heat case, the step counts held) except two that were wrong - a tube's radial resistance 28 % low, and matter crossing a curved body on an approximation the heat never used. The same operator runs on tetrahedra: exact on a linear field, second order on a tube, on the app's own integrator, and CalculiX's answer on the same mesh to the seven figures it prints. A review then found two defects in a solid's boundary - a face that reported only what crossed it on the way to a free state, and two faces holding one node at whichever value was named last - and both are closed; a saved study now reaches the backend in three dimensions through `meshfem`'s `backend` option | `test_fem_backend.py`, whose section 5 is the review's findings; `domain_snapshot.py` against the code before; `check_fem_calculix.py` and `check_fem_study.py`, with the real solver |
 | **5b - Retire the side channel** | A shape travels on a profile wire and nowhere else. The conduction bar takes its heating shape on `q_in.profile`; a system draws the shape's wire beside every number whose two ends both have one, so a hand-built or previously saved system keeps its shapes; the compiler wires an engine's shape to the model where its surrogate carries the number, from the same engine. Between calls the shape is scaled to the surrogate's number, so the two stay one answer. Doing it found the number and the shape coming from different engines when two produced one quantity in a body - 2.03 K at a hot face - which is closed | `test_explicit_shapes.py`; the review suites, moved onto the port with their assertions unchanged |
 | **5c - Ship the first coupled study** | `studies/28_coupled_pin.json`: OpenMC's heating of a UO2 pin on 1,280 bins of its own, carried by preCICE onto 7,975 nodes, solved by g4fem, and the temperature back onto OpenMC's eight transport cells, looped until the change is within twice the measured Monte Carlo floor - 3 sweeps. It runs from the app, both balances at rounding, the path checked from what each solver was handed; CalculiX agrees at every node to 5e-4 K. Measuring it found three defects in the coupling loop itself (relaxation that reached no one, a residual iterated as though it were an answer, an amount converged on its emptiest bin), and a fourth once relaxation reached anyone; and that the app dropped a study's named solvers on every re-resolve - 14 of the 16 engine examples ran a different study | `check_coupled_study.py` and `check_qualified_coupled.py` with the real solvers; `test_coupling_loop.py`; `test_coupled_study.py`; `indicators.py` |
+
+| **5d - A saved study reopens as saved** | Resolving a study that is already resolved changes nothing. Reading a file is what keeps it - by the app's Open, a script or a test alike - and the pin mark is written back as read. An empty `where` is every body in the resolver too; what a file's domain reads and the file left unfed stays unfed, held for the domain that reads it so a later goal on the same quantity is still worked out, and said by name; an answer is kept as its record, or its going is named; an edit undone is undone. One re-resolve gave back 17 of 44 files by what would run, and gives back 44; `Study.load` then resolve gave back 1, and gives back 44. It could not mend the recommender picking what the compiler refuses: 13 measured cases go to stage 6 as a failing target | `test_reopen_sweep.py`, which breaks the resolver 28 ways before it trusts the sweep, and `test_reopen.py` |
 
 Every stage ended with all 27 shipped studies giving the same numbers as the
 code before it, compared exactly rather than to a tolerance - the method is now
@@ -158,34 +167,19 @@ that runs off a figure.
 
 ### What is next
 
-**Stage 5d - a saved study reopens as the study that was saved**, approved by
-Casper on 19 September 2026. It starts on Casper's "go", with its own plan to Gate
-first. The rule: resolving a study that is already resolved changes nothing.
-Its starting measurement is `python tests/reopen_sweep.py`, which needs no
-solver and runs in under a minute:
-- open alone gives back 44 of 44 files;
-- one re-resolve gives back 17 by what would run: 26 of the 27 older studies
-  run other physics, three are refused and 23 change silently (19's avionics
-  goes from 200.3 K to 18.9 K);
-- resolving twice equals resolving once in 19;
-- open, resolve, save gives back the file in 15.
+**Stage 6 - close the geometry-to-solver loop for real bodies**, on Casper's
+"go", with its own plan to Gate first. It inherits one thing from stage 5d:
+the recommender still picks methods the compiler refuses, one ordinary action
+away from a reopened study - a gradient stress beside one temperature, a
+one-dimensional stack between touching boxes. The 13 measured cases are
+`D3_REFUSED` in `tests/reopen_sweep.py`, asserted refused by name; mending one
+means taking it off the list, and the sweep fails until it is. And one rule:
+**a new kind of record in a study file - a painted face, a named interface -
+has to be classed in `reopen_sweep.py` as stated or derived in the commit that
+adds it.** The sweep fails every column of a file with a top-level key it does
+not know.
 
-The cause is three resolver defects, all older than 5c:
-- an empty `where` is narrowed;
-- needs a file left unfed are filled with defaults;
-- the recommender picks methods the compiler refuses.
-
-Stated values survive. Its done-when makes the three checks above hold for
-every shipped study and example, and puts that sweep in the regression tier.
-Settle first:
-- whether D3, the recommender, is 5d's or stage 6's;
-- what "the same file" means for the 27 older files, which were exported
-  unresolved.
-
-The investigation's evidence is in `problems_stage5d_start.md`, and its
-uncommitted fix designs are in `C:\dev\stage5c_measurements\reopen_investigation`.
-
-**Then stage 6 - close the geometry-to-solver loop for real bodies**. Study 28 is its first consumer: the pin's two descriptions - OpenMC's
+Study 28 is its first consumer: the pin's two descriptions - OpenMC's
 cylinder and meshfem's inscribed tetrahedra - differ by 1.64 % in volume and
 nothing reconciles them, which is stage 6's "one geometry, two descriptions". STEP and BREP
 import through gmsh's OpenCASCADE kernel with boolean operations; named boundary
@@ -305,6 +299,15 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   review page's words: a value with two writers; an amount (heat) from two
   engines, or from the model and an engine where an engine reads it. Only the
   model adds - its sources to one engine's surrogate.
+- **Resolving a study that is already resolved changes nothing** (stage 5d).
+  What a file states is kept by whichever door it is read - `stated`, a mark
+  set in `from_dict`, never written - and only what the resolver adopted is
+  worked out again. An empty `where` is every body. What a file left unfed
+  stays unfed, held for the domain that reads it and said by name. What is
+  held is decided by the study as it stands, never by the path to it: an edit
+  undone is undone; a body the user names by hand is theirs; saving is the
+  moment of statement. What goes is named in the resolve in which it goes.
+  `python tests/reopen_sweep.py` measures all of it on every shipped file.
 - **What a machine lacks is named before anything runs** - a solver, gmsh, or
   preCICE behind a mapped wire or a probe - and a trial that cannot run says
   which.
@@ -319,12 +322,13 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
 ### How to verify
 
 ```
-python tests/run_all.py                  53 regression groups, ~30 min
+python tests/run_all.py                  55 regression groups, ~35 min
 python scenarios/run_all.py              22 scenarios, 153 checks, ~10 min
 python tests/run_engines.py              the 27 checks that drive real solvers
                                          or are too slow for the first tier, ~70 min
 python tests/indicators.py               the two numbers at the bottom of the roadmap
-python tests/reopen_sweep.py             what the app gives back of every study (stage 5d)
+python tests/reopen_sweep.py             what the app gives back of every study; --enforce judges,
+                                         --selftest shows the sweep can fail (stage 5d)
 python tests/run_engines.py --quick      the same, leaving out the long ones
 python tests/run_all.py --engines        the first tier, then the second
 ```
@@ -437,6 +441,25 @@ built that way.
   safe - "two engines' heat is summed" was believed for a round, and nothing
   summed it. Stage 5d exists because the rule was never stated for the rest
   of a study.
+- **A rule about state has to say where the state is.** Stage 5d's hold was
+  "computed each time, never stored", and it was stored - in the questions the
+  last resolve wrote. A method switched and switched back left a heat load
+  adopted for good in 10 of 28 studies, and resolving twice could not see it,
+  because the state that differed rode in the record being compared. Test an
+  edit undone, not only a resolve repeated (stage 5d, second review).
+- **Review the instrument before reading it.** The sweep that judges stage 5d
+  went to review before the resolver it judges, and had four blind spots: an
+  answered question counted as a question, notes read from a resolve the app
+  never makes, a plan fingerprint without what blocks are built from, and
+  "untouched" matched by mention. Mended, it found three defects the narrower
+  one had passed. Its self-test breaks the resolver 28 ways and needs each
+  named - and needs a resolver that keeps the rule to stay green, because an
+  instrument that cannot go green steers the code wrong (stage 5d).
+- **The catalogue cannot tell an orphan from a contributor.** Listing stated
+  domains "nothing asks of" named convection, radiative exchange and a wake
+  field in 20 of 44 shipped files: a domain that adds into the shared state is
+  read by nobody. What releases a stated domain is the user acting on it
+  (stage 5d).
 - **Before trusting "the same", check the comparison can see a difference.**
   The first probe of what a re-resolve gives back compared a plan's
   connections. 21 of the 28 studies have none, so it read 39 of 44 files as
