@@ -218,6 +218,7 @@ class Domain:
                  why="", pinned=False):
         self.capability = capability
         self.method = method
+        self.extended = []
         self.where = list(where or [])
         self.params = dict(params or {})
         self.why = why                      # which goal or need put it here
@@ -229,10 +230,21 @@ class Domain:
         # it - through the app, a script or a test alike - and `pinned` is
         # written back as it was read.
         self.stated = None
-        # Bodies a goal of the user's extended this kept domain to. Worked out
-        # again on every resolve - taken back first, and put back only while
-        # a goal still asks - so a goal added and removed leaves the domain
-        # where it was. In memory only: once saved, its bodies are stated.
+
+    # Bodies a goal of the user's extended this kept domain to (`extended`)
+    # are worked out again on every resolve - taken back first, and put back
+    # only while a goal still asks - so a goal added and removed leaves the
+    # domain where it was. In memory only: once saved, its bodies are stated.
+    # A body set by hand is not an extension: whoever assigns `where` - the
+    # "Add a phenomenon" dialog, a script - has said where the domain is, and
+    # nothing is taken back from that. The resolver's own extension appends.
+    @property
+    def where(self):
+        return self._where
+
+    @where.setter
+    def where(self, bodies):
+        self._where = list(bodies)
         self.extended = []
 
     @property
@@ -1593,7 +1605,28 @@ class Study:
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(self.to_dict(), fh, indent=2)
         self.path = path
+        self._now_stated()
         return path
+
+    def _now_stated(self):
+        """
+        Saving is the moment of statement: what was written is now what a
+        file states, for this session as for whoever opens the file.
+
+        Without it the session and its own file were two studies. A goal
+        added, saved and removed left the domain on the extra body in the
+        file and not in the session; a method changed, saved and changed back
+        left an adopted load in the file only. Marks exactly what `from_dict`
+        would mark on reading the file back.
+        """
+        for domain in self.domains:
+            domain.extended = []
+            domain.stated = (domain.method, tuple(domain.where))
+        for use in self.engine_uses:
+            use.stated = True
+        for hole in self.open:
+            hole.stated = True
+        self._file_asked = set()
 
     def spec(self):
         """The system this study carries, or None if it carries none.

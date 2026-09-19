@@ -347,6 +347,57 @@ class AnEditUndoneIsUndone(unittest.TestCase):
             self.assertTrue([n for n in study.notes if "neither was extended" in n])
 
 
+class WhatTheUserSaidStaysSaid(unittest.TestCase):
+    """The third review: H1 and H2."""
+
+    def test_a_body_named_by_hand_is_not_taken_back_with_the_goal(self):
+        # Three clicks: a goal extends the stress domain to Core; the user
+        # confirms [Vessel, Core] in "Add a phenomenon"; the goal is removed.
+        # Core went with the goal, unnamed: `extended` still listed it.
+        study, _spec, view = loaded("01_msr")
+        stress = study.domain("thermal_stress")
+        goal = g4study.Goal(quantity="stress_vm", where=["Core"], id="g99")
+        study.goals.append(goal)
+        study.resolve(view)
+        self.assertEqual(stress.extended, ["Core"])
+        stress.where, stress.pinned = ["Vessel", "Core"], True   # the dialog
+        self.assertEqual(stress.extended, [])
+        study.resolve(view)
+        study.goals.remove(goal)
+        study.resolve(view)
+        self.assertEqual(stress.where, ["Vessel", "Core"])
+        self.assertTrue([n for n in study.notes if n.startswith(stress.label())
+                         and "Vessel, Core" in n])
+
+    def test_after_a_save_the_session_is_the_study_the_file_is(self):
+        # A goal added, saved, removed: the file states the domain on both
+        # bodies, and the session that wrote it used to take one back.
+        study, spec, view = loaded("01_msr")
+        goal = g4study.Goal(quantity="stress_vm", where=["Core"], id="g99")
+        study.goals.append(goal)
+        study.resolve(view)
+        path = os.path.join(tempfile.mkdtemp(), "saved.json")
+        study.save(path, spec)
+        again = g4study.Study.load(path)
+        for one in (study, again):
+            one.goals = [g for g in one.goals if g.id != "g99"]
+            one.resolve(view)
+        self.assertEqual(study.to_dict(), again.to_dict())
+        self.assertEqual(study.notes, again.notes)
+        # and a method changed, saved, changed back
+        study, spec, view = loaded("19_satellite")
+        heat = study.domain("heat")
+        heat.method, heat.pinned = "stack_1d", True
+        study.resolve(view)
+        study.save(path, spec)
+        again = g4study.Study.load(path)
+        for one in (study, again):
+            one.domain("heat").method = "lumped"
+            one.resolve(view)
+        self.assertEqual(stated(study), stated(again))
+        self.assertEqual(study.notes, again.notes)
+
+
 class HowTheKeepTravels(unittest.TestCase):
     """`stated` is read from a file, never written, and ignored by `to_dict`.
     A clone that lost it would re-create stage 5c's drift inside a sweep."""
