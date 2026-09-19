@@ -24,7 +24,25 @@ rank a run records and writes it out - see "Visual output" below and
 retired the side channel, are done, and every review of them - stage 2
 (`problems.md`), stage 3 (`problems_stage3.md`), stage 4 (`problems_stage4.md`)
 and stage 5, twice (`problems_stage5.md`, `problems_stage5_review2.md`) - is
-resolved. Stage 6 is next. Every suite passes.*
+resolved. Every suite passes.*
+
+*Order of work, reset 19 September 2026: **stage 5c is next, not stage 6** -
+ship the first coupled study - then 6, 7, 7b (fluids), 8, 9, 10 and the breadth
+track; the SMR specialization waits for those. `ROADMAP.md` has each.*
+
+*Who works here.* [`AGENT_BRIEFS.md`](AGENT_BRIEFS.md) holds the standing briefs
+for the three roles - Coder, Reviewer, Gate - and the rules they share. The one
+that matters before anything else: **one writer per tree.** Whoever is editing
+this working tree writes a line here, directly below, before the first edit and
+removes it with the last commit:
+
+`Tree held by: <session title> - <what> - since <date time>`
+
+Anyone who finds a claim that is not theirs does not edit, does not commit and
+does not run the suites in this folder. On 19 September two sessions shared the
+tree unannounced: a review's verification runs were contaminated by a repair
+going on underneath them, and a third session's roadmap edits were committed
+inside the repair's commit.
 
 ### Where this is going
 

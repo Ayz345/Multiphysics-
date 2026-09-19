@@ -1037,7 +1037,13 @@ sphere. Extend it:
   not a mesh. One body has to be able to give both, with the relationship
   checked - the volumes agree - or a transport and a finite-element solve
   quietly describe different parts. Evaluate DAGMC, which lets OpenMC track on
-  the CAD's own surfaces, before writing a converter.
+  the CAD's own surfaces, before writing a converter. The relationship has to
+  survive the body *changing*: a displacement field from a mechanics solve -
+  thermal expansion - moves the mesh, and the transport model must follow it,
+  at first as each region's dimensions and density changed together so that
+  its mass is kept, and checked. No stage carried this before; in a small fast
+  core it is most of the reactivity feedback, so stage 8 and any reactor study
+  after it stand on it.
 
 > **Done when** a user imports a real CAD part, paints a boundary condition on a
 > face, and runs it — without writing a solver case by hand anywhere; and a
@@ -1313,7 +1319,34 @@ anything is adopted, with the alternatives named.
 | Fluid-structure interaction | nothing | **B4** - no new solver: OpenFOAM and CalculiX under stage 7b's preCICE loop, with a moving interface, which is what stage 3's "a moving body is not re-meshed" has been waiting for |
 | Acoustics and vibro-acoustics | nothing | with B1's solver if it is Elmer, otherwise later |
 | Uncertainty, sensitivity, optimisation - a study-type axis, not a physics | the study types' own sweeps and `converge` | **B5** - OpenTURNS or SALib for sampling and sensitivity indices, SciPy or NLopt for optimisation, as engines *of the study types*, so that every bridge above inherits them at once |
-| Atomistic and mesoscale materials | nothing | last, and only as a producer of properties for `properties/`: LAMMPS |
+| Batteries and electrochemical cells | nothing | **B6** - PyBaMM: in process, `pip install`, and it needs a temperature and gives heat, which is a coupling the thermal domains already speak |
+| Wind turbines: aeroelastic loads, and wakes across a farm | six shipped wind-farm studies on hand-written physics | **B7** - FLORIS for wakes, OpenFAST for one turbine's loads. The only row that puts a real solver *under studies that already ship* |
+| Electrical grids: load flow, faults | nothing | **B8** - pandapower, OpenDSS; pairs with B7 and B6 into one energy-system scenario |
+| Orbits and spacecraft environment | nothing | REBOUND, Basilisk, GMAT - when a scenario asks; a reactor in space has a thermal environment an orbit sets |
+| Photonics and wave optics | nothing | Meep, beside B1's openEMS |
+| Semiconductor devices | nothing | DEVSIM; pairs with Geant4 for radiation effects in electronics |
+| Groundwater, porous media, geomechanics | nothing | FloPy with MODFLOW, OpenGeoSys, PFLOTRAN |
+| Process plants and flowsheets | nothing | DWSIM, IDAES - after stage 7b, and only if FMI does not already reach them |
+| Buildings and their plant | nothing | EnergyPlus, which exports through FMI - so stage 7b may cover it with no bridge |
+| Tissue, muscle and bone; neurons | lumped gating-variable models | FEBio, OpenSim; NEURON, Brian2 |
+| Plasma | nothing | not on a desktop: particle-in-cell codes such as WarpX need a cluster. OpenMC already covers a fusion device's neutronics; the plasma itself is said to be out of reach |
+| Atomistic and mesoscale materials | nothing | last, and only as a producer of properties for `properties/`: LAMMPS, OpenMM, PySCF |
+
+Rows without a B-number are on the map so that the answer to "can it do X" is
+written down; they get a number when a scenario asks for them. Every solver
+named above was listed from general knowledge on 19 September 2026 and none has
+been installed or measured here - *evaluate* is the first step of each row, and
+a row may end with "not adopted, and why".
+
+**What no bridge will fix.** Some things are not missing from the app; they are
+missing from the solvers, and the app should say so rather than draw a
+confident picture: the exact course of a chaotic system - one fracture pattern,
+one turbulent eddy, weather past its horizon - where only statistics are
+predictable; phenomena computed from fitted correlations and valid only inside
+their fit - turbulence closures, boiling and critical heat flux, friction, wear,
+corrosion, ageing; the chain from atoms to a component, which every code hands
+across by fitted parameters; and anything with no measurement to validate
+against.
 
 What is deliberately not on the map: anything whose only route is to write the
 solver here. If no credible open solver exists for a physics, the app does not
@@ -1323,8 +1356,10 @@ offer it, and says so.
 ships, and is replaced by this. A bridge is admitted when it arrives with all
 of:
 
-1. fields on `mesh_field` ports on the solver's own mesh, nothing reduced in
-   the bridge, and its numbers named by `g4reduce`;
+1. where the solver computes a field, that field on `mesh_field` ports on the
+   solver's own mesh, nothing reduced in the bridge, and its numbers named by
+   `g4reduce`; a solver of networks or cells, which has no mesh, declares typed
+   scalar and profile ports with units from its own model description;
 2. its checkpoint, restore and commit honouring invariant 1, or a refusal by
    name of the coupling modes it cannot support;
 3. whatever the solver conserves published as a catalogued residual into
@@ -1335,7 +1370,9 @@ of:
    no study is how the app reached 0 of 27.
 
 Order: B5 first, because it multiplies every bridge that exists rather than
-adding one; then B4, which needs no new solver; then B1, B3, B2. Each is a stage
+adding one; then B4, which needs no new solver; then B7, because it replaces
+hand-written physics under studies that already ship, with B6 and B8 beside it
+as the cheap in-process ones; then B1, B3, B2. Each is a stage
 with its own done-when written when it starts, in this file, in the form the
 stages above use.
 
