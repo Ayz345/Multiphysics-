@@ -376,9 +376,9 @@ def study_28_plus(domain):
     return study, g4compile.compile_study(study, study.spec())
 
 
-def edited(flow, usage, params):
+def edited(flow, usage, params, index=0):
     """The usage dialog on the review page, answered."""
-    target = flow.study.engine_uses[0]
+    target = flow.study.engine_uses[index]
     flow.domain_tree = SimpleNamespace(selection=lambda: ["row"],
                                        index=lambda row: 0)
     flow._run_targets = lambda: [target]
@@ -497,6 +497,62 @@ class WhatTheThirdRoundFound(unittest.TestCase):
         flow.study.resolve(flow.view())
         stated = sorted((o.quantity, o.where, o.answer) for o in flow.study.open)
         self.assertIn(("heat_source", "Fuel", 250.0), stated)
+
+
+def what_runs(flow):
+    """Everything a re-resolve could change in study 28, and its plan."""
+    plan = g4compile.compile_study(flow.study, flow.spec())
+    return {"wired": plan.wired(), "problems": plan.problems,
+            "wiring": wiring(plan),
+            "engines": [(e.id, e.usage, json.dumps(e.params, sort_keys=True),
+                         list(e.produces), e.pinned, e.adopted_by)
+                        for e in flow.study.engine_uses],
+            "domains": [d.to_dict() for d in flow.study.domains],
+            "stated": [(o.quantity, o.where, o.answer) for o in flow.study.open],
+            "couplings": [c.to_dict() for c in flow.study.couplings]}
+
+
+class Study28SurvivesTheReviewPage(unittest.TestCase):
+    """What stage 5c owes stage 5d: the shipped coupled study comes back as
+    it was opened from every path the review page takes - the same plan, the
+    same engines, usages and settings, the same stated inputs and claims.
+    Three older studies do not (`tests/reopen_sweep.py`); that is stage 5d's."""
+
+    def setUp(self):
+        self.flow = opened()
+        self.before = what_runs(self.flow)
+        self.assertTrue(self.before["wired"], self.before["problems"])
+
+    def test_a_re_resolve_changes_nothing(self):
+        self.flow._resolve()
+        self.assertEqual(what_runs(self.flow), self.before)
+        self.flow._resolve()
+        self.assertEqual(what_runs(self.flow), self.before)
+
+    def test_each_engine_s_usage_changed_and_changed_back(self):
+        for engine in ("openmc", "meshfem"):
+            index = next(i for i, e in enumerate(self.flow.study.engine_uses)
+                         if e.engine == engine)
+            use = self.flow.study.engine_uses[index]
+            usage, params = use.usage, json.loads(json.dumps(use.params))
+            edited(self.flow, "per_step", json.loads(json.dumps(params)), index)
+            self.flow._resolve()
+            self.assertEqual(
+                [e.usage for e in self.flow.study.engine_uses
+                 if e.engine == engine], ["per_step"])
+            index = next(i for i, e in enumerate(self.flow.study.engine_uses)
+                         if e.engine == engine)
+            edited(self.flow, usage, params, index)
+            self.flow._resolve()
+            self.assertEqual(what_runs(self.flow), self.before, engine)
+
+    def test_saved_after_a_re_resolve_it_is_the_file_it_was(self):
+        self.flow._resolve()
+        path = os.path.join(tempfile.mkdtemp(), STUDY.name)
+        self.flow.study.save(path, self.flow.spec())
+        self.assertEqual(json.loads(Path(path).read_text(encoding="utf-8")),
+                         json.loads(STUDY.read_text(encoding="utf-8")))
+        self.assertEqual(what_runs(opened(path)), self.before)
 
 
 class AMachineWithoutTheSolvers(unittest.TestCase):
