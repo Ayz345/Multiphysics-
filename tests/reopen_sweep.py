@@ -11,23 +11,25 @@ and with `--enforce` it judges it. It needs no solver and runs to the end
 whatever it finds.
 
 For every `studies/*.json` and `examples/engines/*study*.json`, against the
-file compiled as saved (Study.load, then compile - what the snapshot runs):
+file as saved - compiled (Study.load, then compile: what the snapshot runs),
+and as the document it is:
 
-  open       the app's Open study, then compile
+  open       the app's Open study: the same plan, and the same statement
   resolve    open, one re-resolve - what any later choice on the review page
-             does - then compile
+             does: the same plan, and the same statement
   twice      open, resolve, resolve: the study, and the resolver's notes, are
              what they were after one
   kept       open, resolve, save: every value the file states is in the saved
-             file and equal, and nothing is added but derived records
-             (`DERIVED`). A file that already holds derived records - it was
-             exported resolved - is allowed no additions at all. A pin mark is
-             content: it decides what the next resolve does
+             file and equal, and nothing is added but the resolver's account -
+             couplings, and questions still open. An answered question is its
+             author's statement. A file that already holds an account - it
+             was exported resolved - comes back with the same one. A pin mark
+             is content: it decides what the next resolve does
   fixed      open that saved file, resolve, save again: the same bytes
   reopen     that saved file, opened, and opened and resolved: both compile
              to what the original does
-  api        Study.load, resolve, compile - the door scripts and tests use,
-             with no app in it
+  api        Study.load, resolve - the door scripts and tests use, with no app
+             in it: the same plan, and the same statement
   fresh      the file's questions with none of its answers' physics - goals,
              loads, stated inputs, answered questions - resolved once and
              twice: idempotence where nothing is kept. It compares the study
@@ -35,37 +37,44 @@ file compiled as saved (Study.load, then compile - what the snapshot runs):
 
 and an edit tier, driven through the app's own handlers with their dialogs
 answered for them (`SystemFlow._add_goal`, `_change_method`,
-`_add_phenomenon`, `_remove_goal`):
+`_add_phenomenon`, `_remove_goal`), each followed by the one re-resolve the
+app makes:
 
   +goal      a goal on a quantity nothing in the file owns, in one body: after
-             the re-resolve it has an owner or a question - never neither
+             the re-resolve it has an owner or a question still open - never
+             neither, and an answer nobody gave is not a question
   method     one domain switched to another built method
   +phen      a phenomenon added in one body
   -goal      the last goal removed
 
-each one `same` when the edit took effect, every domain and engine use the
-file stated and the edit did not touch is as it was, and whatever went is
-named in the resolver's notes. Whether the edited study still compiles is
-reported beside it and not judged: a user may choose a method the rest of the
-study refuses.
+each one `same` when the edit took effect; every record the file stated and
+the edit did not touch - domain, engine use, load, stated input, goal, answer,
+pin mark - is as it was, one for one; and whatever went or changed is named by
+a note of a resolve the edit caused: a note that begins with the thing's name
+and says it went or what it was stated as. Whether the edited study still
+compiles is reported beside it and not judged: a user may choose a method the
+rest of the study refuses.
 
-A compile is `same` when it is wired and what it would run is the saved
-file's: the same domains in the coupled model, each on the same bodies with
-the same parameters; the same engines and blocks; and the same connections.
-Most shipped studies have no connections at all - their physics is all inside
-the coupled model - so connections alone would call a study that now runs
-other physics the same. "Wired" is asked, not "ready", so a machine without
-the solvers measures the same thing as one with them.
+A plan is `same` when it is wired and what it would run is the saved file's:
+the same domains in the coupled model, each on the same bodies with the same
+parameters; the same blocks, each built from the same numbers - an engine's
+usage and settings, a constant's value; the same connections; the same
+solver settings. Counted, not collected into sets: one of two identical
+things gone is a difference. Most shipped studies have no connections at all -
+their physics is all inside the coupled model - so connections alone would
+call a study that now runs other physics the same. "Wired" is asked, not
+"ready", so a machine without the solvers measures the same thing as one with
+them.
 
 A file with a top-level key this sweep does not know fails every column: a new
 kind of record in a study has to be classed here, stated or derived, in the
 commit that adds it.
 
     python tests/reopen_sweep.py              the table
-    python tests/reopen_sweep.py --json out   and every detail, as JSON
+    python tests/reopen_sweep.py --json out   and every difference, as JSON
     python tests/reopen_sweep.py --enforce    exit 1 on anything not `same`
-    python tests/reopen_sweep.py --selftest   break the resolver four ways and
-                                              check the sweep says so
+    python tests/reopen_sweep.py --selftest   break the resolver and the app's
+                                              open, and check the sweep says so
     python tests/reopen_sweep.py 08 19        only files whose name has 08 or 19
 """
 
@@ -75,6 +84,7 @@ import os
 import re
 import sys
 import tempfile
+from collections import Counter
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -90,7 +100,8 @@ import g4study          # noqa: E402
 
 # What a study file holds, by who says it. STATED is the author's: the keep
 # rule covers it and a re-resolve may not add to it. DERIVED is the
-# resolver's account of the rest, rebuilt from it. FIXED is the envelope.
+# resolver's account of the rest, rebuilt from it - but an answered question
+# in `open` is the author's too (`answers`). FIXED is the envelope.
 STATED = ("title", "study", "goals", "have", "loads", "domains", "engines",
           "vary", "schedule", "outputs", "model")
 DERIVED = ("couplings", "open")
@@ -111,7 +122,10 @@ NAMED_PHENOMENA = {"08_": ("fatigue", "Stack")}
 # Asked first where nothing owns them: what a person adds to a study far more
 # often than the catalogue's first name in the alphabet.
 PREFERRED = ["temperature", "stress_vm", "fatigue_usage"]
-
+# How the resolver says a thing went, or was changed (`Study._went`,
+# `Study._say_unfed`). A note that only mentions a thing does not name its
+# going.
+NAMING = ("went with it", "was stated")
 
 # The self-test's way in: called on every study the app opens.
 AFTER_OPEN = None
@@ -139,6 +153,28 @@ def opened(path):
     return flow
 
 
+def built_from(block):
+    """The numbers a block was built from: its own plain settings, and for an
+    engine the adapter's. A plan that names the same blocks and builds them
+    from other numbers is another plan - stage 5c's defect was exactly an
+    engine's stated numbers lost at a re-resolve."""
+    out = {}
+    for key, value in sorted(vars(block).items()):
+        if key.startswith("_") or callable(value):
+            continue
+        if isinstance(value, (bool, int, float, str, type(None),
+                              list, tuple, dict)):
+            try:
+                out[key] = plain(value)
+            except (TypeError, ValueError):
+                continue
+    adapter = getattr(block, "adapter", None)
+    if adapter is not None:
+        out["adapter"] = [type(adapter).__name__,
+                          plain(getattr(adapter, "params", {}))]
+    return out
+
+
 def compiled(study, spec):
     try:
         plan = g4compile.compile_study(study, spec)
@@ -148,36 +184,68 @@ def compiled(study, spec):
         (json.dumps([type(d).__name__, sorted(getattr(d, "where", []) or []),
                      plain(getattr(d, "params", {}))], sort_keys=True)
          for d in (plan.coupled.domains if plan.coupled is not None else [])))
+    blocks = {} if plan.model is None else plan.model.blocks
     return {"wired": plan.wired(), "problems": list(plan.problems),
-            "wiring": sorted((c.src, c.src_port, c.dst, c.dst_port, str(c.map))
-                             for c in plan.model.connections),
+            "wiring": sorted(str((c.src, c.src_port, c.dst, c.dst_port, str(c.map)))
+                             for c in (plan.model.connections
+                                       if plan.model is not None else [])),
             "domains": domains,
-            "blocks": sorted(f"{name}:{type(block).__name__}"
-                             for name, block in plan.model.blocks.items())}
+            "blocks": sorted(f"{name}:{type(block).__name__} "
+                             + json.dumps(built_from(block), sort_keys=True)
+                             for name, block in blocks.items()
+                             if block is not plan.coupled),
+            "solver": [json.dumps(plain(plan.model.solver), sort_keys=True)]
+            if plan.model is not None else []}
 
 
-def outcome(reference, got):
-    """same, different (with what), or refused (with why)."""
+def outcome(reference, got, original=None, document=None):
+    """same, different (with what), or refused (with why). With a document,
+    the statement is compared beside the plan: what a file states that no
+    block is built from - a goal, a stated input - is part of the study too."""
     if "error" in got:
-        return "refused", got["error"]
+        return "refused", [got["error"]]
     if not got["wired"]:
-        return "refused", (got["problems"] or ["not wired"])[0]
+        return "refused", [(got["problems"] or ["not wired"])[0]]
     said = []
     for key, name in (("domains", "domain"), ("blocks", "block"),
-                      ("wiring", "connection")):
-        before = set(map(str, reference.get(key, [])))
-        after = set(map(str, got[key]))
-        gone, new = sorted(before - after), sorted(after - before)
+                      ("wiring", "connection"), ("solver", "solver setting")):
+        before = Counter(map(str, reference.get(key, [])))
+        after = Counter(map(str, got.get(key, [])))
+        gone = sorted((before - after).elements())
+        new = sorted((after - before).elements())
         if gone or new:
             said.append(f"{len(gone)} {name}(s) gone, {len(new)} new")
-            said += [f"- {short(item)}" for item in gone[:2]]
-            said += [f"+ {short(item)}" for item in new[:2]]
-    return ("same", "") if not said else ("different", "; ".join(said))
+            said += [f"- {item}" for item in gone]
+            said += [f"+ {item}" for item in new]
+    if original is not None:
+        said += [f"statement {d}" for d in kept(original, document)]
+    return ("same", []) if not said else ("different", said)
 
 
-def short(item):
+def short(item, width=110):
     item = str(item)
-    return item if len(item) <= 110 else item[:107] + "..."
+    return item if len(item) <= width else item[:width - 3] + "..."
+
+
+class Said(str):
+    """A verdict's differences as one line, cut to fit - what the table and
+    the review's probes read - with every one of them on `.all` for the JSON."""
+
+    def __new__(cls, details, limit=4):
+        details = [str(d) for d in details]
+        more = f" (+{len(details) - limit} more)" if len(details) > limit else ""
+        text = super().__new__(
+            cls, "; ".join(short(d, 200) for d in details[:limit]) + more)
+        text.all = details
+        return text
+
+
+def said(row):
+    """A row's verdicts as (state, Said): a line to print, all of it to keep."""
+    return {column: ((value[0], Said(value[1]))
+                     if isinstance(value, tuple) and not isinstance(value[1], str)
+                     else value)
+            for column, value in row.items()}
 
 
 def differences(a, b, path=""):
@@ -199,13 +267,11 @@ def differences(a, b, path=""):
         for i, (x, y) in enumerate(zip(a, b)):
             out += differences(x, y, f"{path}[{i}]")
         return out
-    return [] if a == b else [f"{path}: {a!r} -> {b!r}"[:200]]
+    return [] if a == b else [f"{path}: {a!r} -> {b!r}"]
 
 
-def verdict(diffs, limit=4):
-    more = f" (+{len(diffs) - limit} more)" if len(diffs) > limit else ""
-    return (("same", "") if not diffs
-            else ("different", "; ".join(diffs[:limit]) + more))
+def verdict(diffs):
+    return ("same", []) if not diffs else ("different", list(diffs))
 
 
 def read(path):
@@ -217,24 +283,38 @@ def unknown_keys(document):
     return sorted(set(document) - set(STATED) - set(DERIVED) - set(FIXED))
 
 
+def answers(document):
+    """The questions a file answers. An answer is its author's statement, in
+    the record it was given in; a question still open is the resolver's."""
+    return [o for o in document.get("open") or [] if o.get("answer") is not None]
+
+
+def account(document):
+    """The derived records of a file: couplings, and questions still open."""
+    return {"couplings": document.get("couplings") or [],
+            "open": [o for o in document.get("open") or []
+                     if o.get("answer") is None]}
+
+
 def kept(original, saved):
     """The STATED KEPT clause: what differs between a file and its re-save."""
     said = []
-    resolved_export = any(original.get(key) for key in DERIVED)
-    for key in sorted(set(original) | set(saved)):
-        diffs = differences(original.get(key), saved.get(key), f"/{key}")
-        if key in DERIVED and not resolved_export:
-            # Exported unresolved: the first resolve writes its account of the
-            # study. Listed by class on the row, and not a difference.
-            continue
-        said += diffs
+    for key in sorted((set(original) | set(saved)) - set(DERIVED)):
+        said += differences(original.get(key), saved.get(key), f"/{key}")
+    said += differences(answers(original), answers(saved), "/open(answered)")
+    if any(account(original).values()):
+        # Exported resolved: it holds the resolver's account already, and the
+        # account it comes back with is the same one. A file exported
+        # unresolved has its account written by the first resolve - listed by
+        # class on the row, and not a difference.
+        said += differences(account(original), account(saved), "/account")
     return said
 
 
 def derived_added(original, saved):
-    return {key: len(saved.get(key) or []) - len(original.get(key) or [])
-            for key in DERIVED
-            if len(saved.get(key) or []) != len(original.get(key) or [])}
+    before, after = account(original), account(saved)
+    return {key: len(after[key]) - len(before[key]) for key in DERIVED
+            if len(after[key]) != len(before[key])}
 
 
 def stripped(path):
@@ -255,15 +335,17 @@ def measure(path, app_only=False):
     study = g4study.Study.load(path)
     reference = compiled(study, study.spec())
     row["saved"] = ("same" if reference.get("wired") else "refused",
-                    "" if reference.get("wired")
-                    else (reference.get("problems") or [reference.get("error", "")])[0])
+                    [] if reference.get("wired")
+                    else [(reference.get("problems") or [reference.get("error", "")])[0]])
 
     flow = opened(path)
-    row["open"] = outcome(reference, compiled(flow.study, flow.spec()))
+    row["open"] = outcome(reference, compiled(flow.study, flow.spec()),
+                          original, flow.study.to_dict())
 
     flow.study.resolve(flow.view())
     once = dict(flow.study.to_dict(), notes=list(flow.study.notes))
-    row["resolve"] = outcome(reference, compiled(flow.study, flow.spec()))
+    row["resolve"] = outcome(reference, compiled(flow.study, flow.spec()),
+                             original, flow.study.to_dict())
 
     flow.study.resolve(flow.view())
     again = dict(flow.study.to_dict(), notes=list(flow.study.notes))
@@ -286,66 +368,94 @@ def measure(path, app_only=False):
     back.study.save(second, back.spec())
     with open(first, "rb") as a, open(second, "rb") as b:
         identical = a.read() == b.read()
-    row["fixed"] = (("same", "") if identical else
+    row["fixed"] = (("same", []) if identical else
                     verdict(differences(saved, read(second))
                             or ["the bytes differ and the documents do not"]))
     row["reopen"] = (row_reopen if row_reopen[0] != "same" else resolved_reopen)
 
-    if app_only:
-        return row
-    api = g4study.Study.load(path)
-    spec = api.spec()
-    api.resolve(g4catalog.SystemView(spec))
-    row["api"] = outcome(reference, compiled(api, spec))
+    if not app_only:
+        api = g4study.Study.load(path)
+        spec = api.spec()
+        api.resolve(g4catalog.SystemView(spec))
+        row["api"] = outcome(reference, compiled(api, spec), original,
+                             api.to_dict())
 
-    bare = stripped(path)
-    view = g4catalog.SystemView(bare.spec())
-    bare.resolve(view)
-    once = dict(bare.to_dict(), notes=list(bare.notes))
-    bare.resolve(view)
-    row["fresh"] = verdict(differences(
-        once, dict(bare.to_dict(), notes=list(bare.notes))))
+        bare = stripped(path)
+        view = g4catalog.SystemView(bare.spec())
+        bare.resolve(view)
+        once = dict(bare.to_dict(), notes=list(bare.notes))
+        bare.resolve(view)
+        row["fresh"] = verdict(differences(
+            once, dict(bare.to_dict(), notes=list(bare.notes))))
 
     if strangers:
-        said = ("different", "top-level key(s) this sweep does not class as "
-                "stated or derived: " + ", ".join(strangers))
-        row.update({column: said for column in COLUMNS})
-    return row
+        strange = ("different", ["top-level key(s) this sweep does not class "
+                                 "as stated or derived: " + ", ".join(strangers)])
+        row.update({column: strange for column in COLUMNS if column in row})
+    return said(row)
 
 
 # ---------------------------------------------------------------------------
 # The edit tier
 # ---------------------------------------------------------------------------
 def stated(study):
-    """Every domain and engine use, by what decides it is the same one."""
-    out = {}
-    for index, domain in enumerate(study.domains):
-        out[f"{domain.id}#{index}"] = (domain.label(), plain({
-            "capability": domain.capability, "method": domain.method,
-            "where": sorted(domain.where), "params": domain.params}))
+    """Every record a file states, keyed so that two of a kind stay two:
+    {key: (name, content)}. The name is what a note has to begin with."""
+    out, seen = {}, Counter()
+
+    def put(kind, name, label, content):
+        seen[(kind, name)] += 1
+        out[f"{kind} {name} #{seen[(kind, name)]}"] = (label, plain(content))
+
+    for domain in study.domains:
+        put("domain", domain.id, domain.label(), domain.to_dict())
     for use in study.engine_uses:
-        out[use.id] = (use.label(), plain({
-            "engine": use.engine, "usage": use.usage,
-            "produces": sorted(use.produces), "params": use.params}))
+        put("engine", use.id, use.label(), use.to_dict())
+    for applied in study.loads:
+        put("load", applied.id, applied.describe(), applied.to_dict())
+    for have in study.have:
+        put("have", have.quantity, have.describe(), have.to_dict())
+    for goal in study.goals:
+        put("goal", goal.id, goal.describe(), goal.to_dict())
+    for hole in study.open:
+        if hole.answered():
+            put("answer", f"{hole.quantity}@{hole.where}",
+                f"{hole.quantity} in {hole.where}", hole.to_dict())
     return out
 
 
 def untouched(before, after, notes, but=()):
-    """What the edit did not touch is as it was, and what went is named."""
+    """What the edit did not touch is as it was, one for one, and what went
+    or changed is named: a note that begins with its name and says so."""
     said = []
-    now = {json.dumps(value[1], sort_keys=True) for value in after.values()}
     for key, (label, content) in before.items():
-        if any(key.startswith(prefix) for prefix in but):
+        if key in but:
             continue
-        if json.dumps(content, sort_keys=True) in now:
+        now = after.get(key)
+        if now is not None and now[1] == content:
             continue
-        same_key = after.get(key)
-        if same_key is not None:
-            said.append(f"{label} changed: "
-                        + "; ".join(differences(content, same_key[1])[:2]))
-        elif not any(label in note for note in notes):
-            said.append(f"{label} went and no note names it")
+        named = any(note.startswith((label, now[0] if now else label))
+                    and any(word in note for word in NAMING) for note in notes)
+        if named:
+            continue
+        if now is None:
+            said.append(f"{key} ({label}) went and no note names it")
+        else:
+            said.append(f"{key} ({label}) changed and no note names it: "
+                        + "; ".join(differences(content, now[1])[:2]))
     return said
+
+
+def key_of(study, kind, thing):
+    """The `stated` key of one record of `study`, found by identity."""
+    things = {"domain": study.domains, "goal": study.goals}[kind]
+    count = 0
+    for other in things:
+        if other.id == thing.id:
+            count += 1
+        if other is thing:
+            return f"{kind} {thing.id} #{count}"
+    return ""
 
 
 def owner_of(study, quantity, where, view):
@@ -366,6 +476,11 @@ def owner_of(study, quantity, where, view):
         if applied.quantity() == quantity and (not applied.where
                                                or where in applied.where):
             return applied.id
+    for hole in study.open:
+        if ((hole.quantity, hole.where) == (quantity, where)
+                and isinstance(hole.answer, (int, float))
+                and not isinstance(hole.answer, bool)):
+            return f"stated:{quantity}"
     return ""
 
 
@@ -388,43 +503,72 @@ def goal_to_add(flow, name):
     return None
 
 
-def after_edit(flow, reference_note=""):
-    errors = []
+def edited(flow, action):
+    """
+    Make one edit the way the app does, and re-resolve once, as the app does.
+
+    `_change_method` and `_add_phenomenon` re-resolve themselves; after
+    `_add_goal` and `_remove_goal` the review page does it when it is next
+    built. So the re-resolve here is made only if the handler made none, and
+    the notes of every resolve the edit caused are collected: what went is
+    named by the resolve in which it went. Returns (notes, what the compile
+    said), or (None, why) where the resolver raised.
+    """
+    notes, errors, real = [], [], flow._resolve
+
+    def resolve():
+        real()
+        notes.extend(flow.study.notes)
+        resolve.calls += 1
+    resolve.calls = 0
+    flow._resolve = resolve
     with patch.object(g4interview.messagebox, "showerror",
                       lambda title, text, **k: errors.append(text)):
-        flow._resolve()
+        action()
+        if not resolve.calls:
+            flow._resolve()
     if errors:
         return None, f"the resolver raised: {short(errors[0])}"
     got = compiled(flow.study, flow.spec())
     if "error" in got:
-        return got, "compile: refused - " + short(got["error"])
+        return notes, "compile: refused - " + short(got["error"])
     if not got["wired"]:
-        return got, "compile: refused - " + short((got["problems"] or ["not wired"])[0])
-    return got, "compile: wired"
+        return notes, "compile: refused - " + short((got["problems"] or ["not wired"])[0])
+    return notes, "compile: wired"
+
+
+def judged(what, said, notes, compile_said):
+    if notes is None:
+        return "error", Said([what, compile_said])
+    return (("same" if not said else "different"),
+            Said([what] + said + [compile_said]))
 
 
 def edit_add_goal(path, name):
     flow = opened(path)
     picked = goal_to_add(flow, name)
     if picked is None:
-        return "none", "no quantity here is both unowned and producible"
+        return "none", Said(["no quantity here is both unowned and producible"])
     quantity, where = picked
     before = stated(flow.study)
     goal = g4study.Goal(ask=f"{quantity} in {where}", quantity=quantity,
                         where=[where])
-    with patch.object(g4interview, "GoalDialog",
-                      lambda *a, **k: SimpleNamespace(result=goal)):
-        flow._add_goal()
-    _got, compile_said = after_edit(flow)
-    said = untouched(before, stated(flow.study), flow.study.notes)
+
+    def action():
+        with patch.object(g4interview, "GoalDialog",
+                          lambda *a, **k: SimpleNamespace(result=goal)):
+            flow._add_goal()
+    notes, compile_said = edited(flow, action)
+    said = untouched(before, stated(flow.study), notes or [])
     owner = owner_of(flow.study, quantity, where, flow.view())
-    asked = any(o.quantity == quantity and o.where in (where, g4study.GLOBAL)
+    # A question still open. One answered `none` with no owner behind it is
+    # how a hold written as an answer swallows the goal.
+    asked = any((o.quantity, o.where) == (quantity, where) and not o.answered()
                 for o in flow.study.open)
     if not owner and not asked:
         said.insert(0, f"{quantity}@{where} has no owner and no question")
     what = f"{quantity}@{where} -> {owner or ('asked' if asked else 'nothing')}"
-    return (("same" if not said else "different"),
-            "; ".join([what] + said + [compile_said]))
+    return judged(what, said, notes, compile_said)
 
 
 def edit_method(path, name):
@@ -438,24 +582,23 @@ def edit_method(path, name):
             target, other = (index, domain), others[0]
             break
     if target is None:
-        return "none", "no domain here has a second built method"
+        return "none", Said(["no domain here has a second built method"])
     index, domain = target
     before = stated(flow.study)
+    mine = key_of(flow.study, "domain", domain)
     flow.domain_tree = SimpleNamespace(selection=lambda: ["row"],
                                        index=lambda row: index)
-    with patch.object(g4interview, "MethodDialog",
-                      lambda *a, **k: SimpleNamespace(result=other.id, params={})):
-        flow._change_method()
-    _got, compile_said = after_edit(flow)
-    said = untouched(before, stated(flow.study), flow.study.notes,
-                     but=(f"{domain.id}#",))
-    now = next((d for d in flow.study.domains
-                if d.capability == domain.capability), None)
-    if now is None or now.method != other.id:
+
+    def action():
+        with patch.object(g4interview, "MethodDialog",
+                          lambda *a, **k: SimpleNamespace(result=other.id,
+                                                          params={})):
+            flow._change_method()
+    notes, compile_said = edited(flow, action)
+    said = untouched(before, stated(flow.study), notes or [], but=(mine,))
+    if domain not in flow.study.domains or domain.method != other.id:
         said.insert(0, f"{domain.capability} is not on {other.id} after the switch")
-    what = f"{domain.capability} -> {other.id}"
-    return (("same" if not said else "different"),
-            "; ".join([what] + said + [compile_said]))
+    return judged(f"{domain.capability} -> {other.id}", said, notes, compile_said)
 
 
 def phenomenon_to_add(flow, name):
@@ -484,38 +627,36 @@ def edit_add_phenomenon(path, name):
     flow = opened(path)
     picked = phenomenon_to_add(flow, name)
     if picked is None:
-        return "none", "no built phenomenon applies here that the file lacks"
+        return "none", Said(["no built phenomenon applies here that the file lacks"])
     cap, where = picked
     before = stated(flow.study)
-    with patch.object(g4interview, "PhenomenonDialog",
-                      lambda *a, **k: SimpleNamespace(result=(cap, [where]))):
-        flow._add_phenomenon()
-    _got, compile_said = after_edit(flow)
-    said = untouched(before, stated(flow.study), flow.study.notes,
-                     but=(f"domain:{cap.id}#",))
+
+    def action():
+        with patch.object(g4interview, "PhenomenonDialog",
+                          lambda *a, **k: SimpleNamespace(result=(cap, [where]))):
+            flow._add_phenomenon()
+    notes, compile_said = edited(flow, action)
+    said = untouched(before, stated(flow.study), notes or [])
     now = flow.study.domain(cap.id)
     if now is None or where not in now.where:
         said.insert(0, f"{cap.id} is not in {where} after it was added")
-    what = f"{cap.id}@{where}"
-    return (("same" if not said else "different"),
-            "; ".join([what] + said + [compile_said]))
+    return judged(f"{cap.id}@{where}", said, notes, compile_said)
 
 
 def edit_remove_goal(path, name):
     flow = opened(path)
     if not flow.study.goals:
-        return "none", "the file has no goal"
+        return "none", Said(["the file has no goal"])
     goal = flow.study.goals[-1]
     before = stated(flow.study)
+    mine = key_of(flow.study, "goal", goal)
     flow._selected_goal = lambda: goal
-    flow._remove_goal()
-    _got, compile_said = after_edit(flow)
-    said = untouched(before, stated(flow.study), flow.study.notes)
+    notes, compile_said = edited(flow, flow._remove_goal)
+    said = untouched(before, stated(flow.study), notes or [], but=(mine,))
     if goal in flow.study.goals:
         said.insert(0, "the goal is still there")
     what = f"without {goal.quantity}@{','.join(goal.where) or 'anywhere'}"
-    return (("same" if not said else "different"),
-            "; ".join([what] + said + [compile_said]))
+    return judged(what, said, notes, compile_said)
 
 
 EDIT = {"+goal": edit_add_goal, "method": edit_method,
@@ -528,12 +669,13 @@ def measure_edits(path, name):
         try:
             row[column] = EDIT[column](path, os.path.basename(name))
         except Exception as error:      # the sweep runs to the end
-            row[column] = ("error", f"{type(error).__name__}: {error}")
-    return row
+            row[column] = ("error", [f"{type(error).__name__}: {error}"])
+    return said(row)
 
 
 # ---------------------------------------------------------------------------
-# The sweep can fail: four breakages, each of which it has to name
+# The sweep can fail: breakages, each of which it has to name - and one
+# resolver that keeps the rule, which it has to pass
 # ---------------------------------------------------------------------------
 def _narrow(study, view):
     """Put one domain on the first of its bodies. Says whether it could."""
@@ -548,11 +690,20 @@ def _narrow(study, view):
     return False
 
 
+def _swallowed(study):
+    """The goal the edit tier added, if this study holds one: its domains."""
+    goal = study.goals[-1] if study.goals else None
+    if goal is None or not goal.where or goal.ask != f"{goal.quantity} in {goal.where[0]}":
+        return None, []
+    theirs = [d for d in study.domains if not d.kept()]
+    return goal, theirs
+
+
 def _broken(kind, did):
     """`Study.resolve`, with one of stage 5d's defect classes put in after it.
     `did` collects a mark each time the breakage found something to break."""
     real = g4study.Study.resolve
-    calls = [0]
+    calls, studies = [0], []
 
     def resolve(self, view):
         result = real(self, view)
@@ -560,6 +711,19 @@ def _broken(kind, did):
         if kind == "narrowed":
             if _narrow(self, view):
                 did.append(kind)
+        elif kind == "engine number":
+            for use in self.engine_uses:
+                numbers = [k for k, v in sorted(use.params.items())
+                           if isinstance(v, (int, float)) and not isinstance(v, bool)]
+                if numbers:
+                    use.params[numbers[0]] = use.params[numbers[0]] * 3 + 1
+                    did.append(kind)
+                    break
+        elif kind == "load value":
+            for applied in self.loads:
+                applied.value = applied.amount() * 3 + 1
+                did.append(kind)
+                break
         elif kind == "dropped input":
             for thing in list(self.domains) + list(self.engine_uses):
                 if thing.params:
@@ -570,12 +734,47 @@ def _broken(kind, did):
                 if self.loads:
                     self.loads.pop()
                     did.append(kind)
-        elif kind == "swallowed goal":
-            goal = self.goals[-1] if self.goals else None
-            if goal is not None and goal.ask.endswith(tuple(goal.where or ["\0"])):
+        elif kind in ("swallowed goal", "swallowed goal, answered none"):
+            goal, theirs = _swallowed(self)
+            if goal is not None:
                 self.open = [o for o in self.open if o.quantity != goal.quantity]
-                self.domains = [d for d in self.domains if d.pinned]
+                self.domains = [d for d in self.domains if d not in theirs]
+                if kind.endswith("none"):
+                    # The serialized hold's shape: the swallow leaves an
+                    # answer nobody gave where the question would have been.
+                    self.open.append(g4study.Open(
+                        question="", quantity=goal.quantity, where=goal.where[0],
+                        blocking=False, why="held", answer="none", kind="choice"))
                 did.append(kind)
+        elif kind in ("dropped unnamed", "dropped and named",
+                      "dropped and only mentioned"):
+            # One stated record the edit did not touch goes, the first time
+            # each study is resolved: a load, else the last domain the file
+            # stated. Named, the rule is kept.
+            if not any(self is seen for seen in studies):
+                studies.append(self)
+                gone = None
+                if self.loads:
+                    gone = self.loads.pop()
+                    label = gone.describe()
+                else:
+                    kept_domains = [d for d in self.domains if d.stated is not None
+                                    and not d.pinned]
+                    if len(kept_domains) > 1:
+                        gone = kept_domains[-1]
+                        self.domains.remove(gone)
+                        label = gone.label()
+                if gone is not None:
+                    did.append(kind)
+                    if kind == "dropped and named":
+                        self.notes.append(f"{label} was stated and went with it.")
+                    elif kind == "dropped and only mentioned":
+                        self.notes.append(f"Something reads what {label} made.")
+        elif kind == "cleared pins":
+            for thing in list(self.domains) + list(self.engine_uses):
+                if thing.pinned:
+                    thing.pinned = False
+                    did.append(kind)
         elif kind == "appended note":
             self.notes.append(f"resolved {calls[0]} time(s)")
             self.open.append(g4study.Open(
@@ -586,73 +785,99 @@ def _broken(kind, did):
     return resolve
 
 
+# (breakage, the columns that have to stop being `same`). The last entry is
+# the other way round: a resolver that keeps the rule has to stay `same`.
 SELFTEST = (("narrowed on open", ("open",)),
-            ("narrowed", ("resolve",)),
-            ("dropped input", ("resolve", "kept")),
+            ("narrowed", ("resolve", "reopen", "api")),
+            ("engine number", ("resolve", "api", "twice")),
+            ("load value", ("resolve", "api")),
+            ("dropped input", ("resolve", "kept", "api")),
             ("swallowed goal", ("+goal",)),
-            ("appended note", ("twice", "fixed")))
+            ("swallowed goal, answered none", ("+goal",)),
+            ("dropped unnamed", EDITS),
+            ("dropped and only mentioned", EDITS),
+            ("cleared pins", ("kept",)),
+            ("appended note", ("twice", "fixed", "fresh")))
+KEEPS_THE_RULE = (("dropped and named", EDITS),)
 
 
 def selftest(files):
-    """Each breakage turns a column that was `same` into one that is not, on
-    a file the sweep names. A sweep that stays green under any of them cannot
-    be trusted when it is green.
+    """
+    Each breakage turns a column that was `same` into one that is not, on a
+    file the sweep names; and a resolver that keeps the rule - drops a thing
+    and names it - stays `same`. A sweep that stays green under a breakage
+    cannot be trusted when it is green, and one that cannot go green for a
+    correct resolver steers the resolver wrong.
 
     A breakage is shown only on a file whose column was `same` and in which it
     found something to break. Where no such file exists the line says NOT
-    SHOWN and why, and the self-test does not pass on it silently: while
-    every study with a domain on several bodies is already `different` after a
-    re-resolve, narrowing can be shown on the open column alone.
+    SHOWN, and the self-test fails: a class nothing can show is a class
+    nothing checks.
     """
     global AFTER_OPEN
     clean = {}
 
+    def columns_of(path, name, column, resolver=None, after_open=None):
+        global AFTER_OPEN
+        AFTER_OPEN = after_open
+        try:
+            with patch.object(g4study.Study, "resolve",
+                              resolver or g4study.Study.resolve):
+                if column in EDITS:
+                    return measure_edits(path, name)
+                return measure(path, app_only=column not in ("api", "fresh"))
+        except Exception as error:
+            return said({column: ("error", [str(error)])})
+        finally:
+            AFTER_OPEN = None
+
     def unbroken(path, name, column):
-        key = (name, column in EDITS)
+        key = (name, column in EDITS, column in ("api", "fresh"))
         if key not in clean:
-            clean[key] = (measure_edits(path, name) if column in EDITS
-                          else measure(path, app_only=True))
+            clean[key] = columns_of(path, name, column)
         return clean[key][column]
 
     failed = False
-    for kind, columns in SELFTEST:
+    for kind, columns in SELFTEST + KEEPS_THE_RULE:
+        must_break = (kind, columns) in SELFTEST
         for column in columns:
-            caught, broke_something = None, False
+            shown_on, stayed, broke_something = None, None, False
             for path in files:
                 name = os.path.relpath(path, ROOT).replace("\\", "/")
                 if unbroken(path, name, column)[0] != "same":
-                    continue            # it has to go from same to not same
+                    continue            # it has to start from same
                 did = []
                 if kind == "narrowed on open":
-                    AFTER_OPEN = lambda study, view: (
-                        _narrow(study, view) and did.append(kind))
-                    resolver = g4study.Study.resolve
+                    broken = columns_of(path, name, column, after_open=lambda s, v: (
+                        _narrow(s, v) and did.append(kind)))
                 else:
-                    resolver = _broken(kind, did)
-                with patch.object(g4study.Study, "resolve", resolver):
-                    try:
-                        broken = (measure_edits(path, name) if column in EDITS
-                                  else measure(path, app_only=True))
-                    except Exception as error:
-                        broken = {column: ("error", str(error))}
-                    finally:
-                        AFTER_OPEN = None
+                    broken = columns_of(path, name, column, _broken(kind, did))
                 if not did:
                     continue            # nothing in this file to break
                 broke_something = True
                 if broken[column][0] != "same":
-                    caught = (name, broken[column])
+                    shown_on = (name, broken[column])
                     break
-            if caught is None and broke_something:
+                stayed = name
+                if not must_break:
+                    break
+            line = f"{kind:30s} {column:8s}"
+            if not broke_something:
                 failed = True
-                print(f"NOT CAUGHT  {kind:16s} {column:8s} a file that was `same` "
-                      f"was broken and is still `same`")
-            elif caught is None:
-                print(f"NOT SHOWN   {kind:16s} {column:8s} no file that is `same` "
-                      f"in this column has anything for it to break")
+                print(f"NOT SHOWN   {line} no file that is `same` in this "
+                      f"column has anything for it to break")
+            elif must_break and shown_on is None:
+                failed = True
+                print(f"NOT CAUGHT  {line} {stayed} was broken and is still `same`")
+            elif must_break:
+                print(f"caught      {line} {shown_on[0]}: {shown_on[1][0]} - "
+                      f"{short(shown_on[1][1], 150)}")
+            elif shown_on is not None:
+                failed = True
+                print(f"WRONGLY RED {line} {shown_on[0]}: {shown_on[1][0]} - "
+                      f"{short(shown_on[1][1], 150)}")
             else:
-                print(f"caught      {kind:16s} {column:8s} {caught[0]}: "
-                      f"{caught[1][0]} - {short(caught[1][1])}")
+                print(f"stays same  {line} {stayed}")
     print("\nSELF-TEST " + ("FAILED" if failed else "PASSED"))
     return 1 if failed else 0
 
@@ -667,6 +892,9 @@ def main(argv):
              + sorted(glob.glob(os.path.join(ROOT, "examples", "engines", "*study*.json"))))
     if rest:
         files = [f for f in files if any(r in os.path.basename(f) for r in rest)]
+    if not files:
+        print("no study file matches: nothing was measured, so nothing held")
+        return 2
     if "--selftest" in flags:
         return selftest(files)
 
@@ -678,7 +906,8 @@ def main(argv):
         try:
             row = measure(path)
         except Exception as error:      # the sweep runs to the end
-            row = {c: ("error", f"{type(error).__name__}: {error}") for c in COLUMNS}
+            row = said({c: ("error", [f"{type(error).__name__}: {error}"])
+                        for c in COLUMNS})
         row.update(measure_edits(path, name))
         table[name] = row
         print(f"{name[-37:]:38s}" + "".join(f"{row[c][0]:10s}" for c in columns))
@@ -696,12 +925,15 @@ def main(argv):
         print("\n".join(notes))
     if out:
         with open(out, "w", encoding="utf-8") as handle:
-            json.dump(table, handle, indent=1)
+            json.dump({name: {c: ({"state": v[0], "said": v[1].all}
+                                      if isinstance(v, tuple) else v)
+                                  for c, v in row.items()}
+                       for name, row in table.items()}, handle, indent=1)
     if "--enforce" in flags:
         bad = [(name, c, row[c]) for name, row in table.items() for c in columns
                if row[c][0] not in ("same", "none")]
         for name, column, (state, why) in bad:
-            print(f"FAIL {name} / {column}: {state} - {short(why)}")
+            print(f"FAIL {name} / {column}: {state} - {short(why, 200)}")
         print(f"\n{'HELD' if not bad else 'NOT HELD'}: {len(bad)} of "
               f"{sum(asked.values())} checks are not `same`")
         return 1 if bad else 0
