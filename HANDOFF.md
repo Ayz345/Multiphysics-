@@ -20,11 +20,11 @@ finished stages are in `problems.md` (stage 2), `problems_stage3.md` and
 rank a run records and writes it out - see "Visual output" below and
 [`VISUALS.md`](VISUALS.md).*
 
-*As of 18 September 2026: stages 0 to 5 of `ROADMAP.md` and stage 5b, which
+*As of 19 September 2026: stages 0 to 5 of `ROADMAP.md` and stage 5b, which
 retired the side channel, are done, and every review of them - stage 2
 (`problems.md`), stage 3 (`problems_stage3.md`), stage 4 (`problems_stage4.md`)
-and stage 5 (`problems_stage5.md`) - is resolved. Stage 6 is next. Every suite
-passes.*
+and stage 5, twice (`problems_stage5.md`, `problems_stage5_review2.md`) - is
+resolved. Stage 6 is next. Every suite passes.*
 
 ### Where this is going
 
@@ -158,7 +158,7 @@ assembled with.
 ### What the next stage has to keep true
 
 Stages 0 to 5b established these. Each is an invariant further down, 47 to
-65 and 70, with its reasoning; this is the short form.
+65, 70 and 71, with its reasoning; this is the short form.
 
 - **A new kind of value is a new `Rank` class** in `g4system.py`, never a special
   case in the code that moves values. The mesh field is exactly that.
@@ -222,6 +222,11 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   the profile wire beside a number whose ends both have one, and where a
   surrogate carries an engine's number the shape comes from the same engine,
   scaled to that number between calls.
+- **A boundary has one contract whoever solves it.** Two held faces meeting at
+  two values are refused, or settled by a stated precedence, in the bridge
+  before either backend runs; a steady solve with nothing fixing a part of the
+  body refuses rather than answering. Stage 6's painted faces and imported
+  parts arrive on exactly this path.
 
 ### How to verify
 
@@ -330,10 +335,27 @@ built that way.
   each suite actually took showed the surrogate path used by one test, the
   lookup by three test files' hand-built systems, and nothing by any scenario
   or shipped study - which said where a number could move and where to look
-  when one did. Two engine checks did: one only in what it printed, one by the
-  new rule between calls, and each was traced to its cause by switching that
-  one thing off (stage 5b).
+  when one did (stage 5b).
+- **One run is not an attribution.** Stage 5b put a 0.05 % movement in
+  `check_coupled_burn` down to its new rule because one run with the rule
+  moved and one with it switched off matched the old code. The check
+  scatters by that much between runs of the same code, before the stage as
+  well as after, and it never reaches the rule. Repeat a check before
+  crediting a difference to a change, and trace that the change is on its
+  path (second review of stage 5, found while re-running the solver tier).
 
+- **Two backends behind one bridge keep one contract, or the choice between
+  them changes the answer.** meshfem's CalculiX path and its in-process path
+  solved the same mesh to seven figures, and still disagreed about a face that
+  meets another at a different temperature: one refused it, the other let
+  whichever face's name sorted last win. Agreement on every case that was
+  tested said nothing about the case nobody had put to both. Put the rule in
+  the bridge, before either backend runs (second review of stage 5, F1).
+- **A solver answers a question with no answer.** A steady solve on a body
+  with nothing fixing its level returned -6e15 K rather than failing, and a
+  matrix singular only to rounding does the same. Check the structure before
+  solving and the residual after, and say which faces are missing (second
+  review of stage 5, F2).
 - **A boundary is where a finite-element backend is easiest to get wrong.**
   Two of the three defects found in `g4fem` were at one: a face that reported
   only the heat reaching a free state, which read zero on a body one element
@@ -1386,6 +1408,22 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
    evaluation, and at a call the factor is one. What the model derives cell by
    cell and has no port for - reaction heat, stress, the inventory - is kept in
    `recorded_fields` for the record and read by nothing (stage 5b).
+
+71. **A boundary has one contract whoever solves it, and a steady solve with no
+   answer gives none.** Where two held faces meet at different values the
+   meshfem bridge refuses, or applies the connection's `edge_precedence` -
+   the first face listed that holds a node keeps it - and it does so before
+   either backend runs, with `g4volmesh.resolve_held` and
+   `g4fem.Operator._agree` keeping the same rule; `check()` catches two stated
+   numbers on faces that meet from their names alone. A CalculiX deck that a
+   precedence settles holds each node once rather than relying on the order of
+   its lines. A steady
+   solve checks every connected part of the body for a held node or a film
+   above zero, and its own residual afterwards; a mesh refuses a point no cell
+   uses; the reaction at a node two held faces share is split by their areas
+   there; and a coefficient that is negative or not a number is refused. Each
+   of these is the first way a painted face or an imported part would fail
+   (second review of stage 5).
 
 ---
 

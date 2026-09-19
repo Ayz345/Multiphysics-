@@ -48,7 +48,7 @@ import g4viewui
 import g4viz
 import theme
 
-MODULE_VERSION = 12
+MODULE_VERSION = 13
 
 # The card states come from the theme, so a repaint reaches them too.
 HOVER = theme.HOVER
@@ -2928,15 +2928,53 @@ class UsageDialog(tk.Toplevel):
             value = held.get(body, {}).get(face)
             var = tk.StringVar(value="" if value is None else str(value))
             self.boundary_vars[(body, face)] = var
-            ttk.Entry(grid, textvariable=var, width=9).grid(
-                row=index // 3, column=(index % 3) * 2 + 1, sticky="w",
-                padx=(0, 12))
+            box = ttk.Entry(grid, textvariable=var, width=9)
+            box.grid(row=index // 3, column=(index % 3) * 2 + 1, sticky="w",
+                     padx=(0, 12))
+            # Checked as it is left rather than on saving: two faces that meet
+            # held at two temperatures is refused, and the place to find that
+            # out is here, beside the boxes.
+            box.bind("<FocusOut>", lambda _e: self._check_connection())
         ttk.Label(self, text="Kelvin, and what is shown is what will run - the "
                              "connection file's settings with yours on top. "
                              "Clearing a box insulates that face rather than "
                              "putting the file's value back.",
                   style="Muted.TLabel", wraplength=460,
                   justify="left").pack(anchor="w", padx=14, pady=(2, 0))
+        # Which face keeps an edge two held faces share. Blank refuses two
+        # faces that meet at two temperatures - a node has one - in either
+        # backend; a list settles it the same way in both. Asked here because
+        # this is where two such faces are filled in, and a rule kept only in
+        # the connection file is one nobody filling these boxes can see.
+        ttk.Label(self, text="Where two held faces meet at different "
+                             "temperatures, the edge takes the first of").pack(
+            anchor="w", padx=14, pady=(8, 0))
+        self.precedence_var = tk.StringVar(
+            value=_precedence_text(self._effective_precedence(use)))
+        entry = ttk.Entry(self, textvariable=self.precedence_var, width=40)
+        entry.pack(anchor="w", padx=14)
+        entry.bind("<FocusOut>", lambda _e: self._check_connection())
+        ttk.Label(self, text="Face names, first wins - 'x-, y-', or per body "
+                             "'Block: x-, y-; Pin: side'. Blank refuses two "
+                             "faces meeting at two temperatures.",
+                  style="Muted.TLabel", wraplength=460,
+                  justify="left").pack(anchor="w", padx=14, pady=(2, 0))
+
+    def _effective_precedence(self, use):
+        """The precedence that would run: the file's, with the study's on top."""
+        try:
+            import g4engine
+            options = g4engine.make_adapter(use.engine, "probe",
+                                            dict(use.params)).options()
+        except Exception:
+            options = dict(use.params)
+        return options.get("edge_precedence") or []
+
+    def _read_precedence(self):
+        """The precedence box as the connection states it: a list, or by body."""
+        return _precedence_from_text(
+            getattr(self, "precedence_var", None) and self.precedence_var.get()
+            or "")
 
     def _effective_boundaries(self, use):
         """{body: {face: kelvin}} as the solver would see it right now."""
@@ -2996,6 +3034,9 @@ class UsageDialog(tk.Toplevel):
             # body with no held face, which is the right answer: a steady
             # conduction problem with every surface insulated has none.
             self.params["boundary"] = held
+            # Likewise the precedence: blank written as blank, so a file's
+            # own list does not come back once the box is cleared.
+            self.params["edge_precedence"] = self._read_precedence()
         path = self.config_var.get().strip()
         if path:
             try:
@@ -3037,6 +3078,14 @@ class UsageDialog(tk.Toplevel):
             params.pop("config", None)
         if getattr(self, "backend_var", None) is not None:
             params["backend"] = self.backend_var.get()
+        if getattr(self, "boundary_vars", None):
+            # The boxes as they stand, not as last saved: a conflict between
+            # two faces is found while they are being filled in.
+            try:
+                params["boundary"] = self._read_boundaries()
+            except ValueError as error:
+                return False, str(error)
+            params["edge_precedence"] = self._read_precedence()
         try:
             adapter = g4engine.make_adapter(self.use.engine, "check", params)
         except Exception as error:
@@ -3054,6 +3103,31 @@ class UsageDialog(tk.Toplevel):
         usable, detail = self.connection_report()
         self.status.configure(text=("Connected: " if usable else "Not usable yet: ") + detail,
                               foreground=theme.NEUTRAL if usable else theme.DANGER)
+
+
+def _precedence_text(stated):
+    """A precedence as the engine page shows it."""
+    if isinstance(stated, dict):
+        return "; ".join(f"{body}: {', '.join(faces)}"
+                         for body, faces in stated.items() if faces)
+    return ", ".join(stated or [])
+
+
+def _precedence_from_text(text):
+    """What `_precedence_text` shows, read back: a list, or lists by body."""
+    text = (text or "").strip()
+    if not text:
+        return []
+    if ":" in text:
+        found = {}
+        for part in text.split(";"):
+            if not part.strip():
+                continue
+            body, _, faces = part.partition(":")
+            found[body.strip()] = [f.strip() for f in faces.split(",")
+                                   if f.strip()]
+        return found
+    return [f.strip() for f in text.split(",") if f.strip()]
 
 
 class PhenomenonDialog(tk.Toplevel):

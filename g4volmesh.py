@@ -76,6 +76,93 @@ def face_names(volume):
     return ()
 
 
+# Faces of one primitive body that never touch: the two ends of an axis, and
+# the bore and the skin of a shell. Every other pair of its faces shares an
+# edge - a box's x- meets its y-, a tube's side meets both its ends - so which
+# held faces meet is known from their names, before anything is meshed.
+APART = (frozenset(("x-", "x+")), frozenset(("y-", "y+")),
+         frozenset(("z-", "z+")), frozenset(("inner", "outer")))
+
+
+def faces_meet(first, second):
+    """Whether two faces of one body share an edge: True, False, or None.
+
+    None for a name this module did not give - a face painted on an imported
+    part, say - whose neighbours only the mesh can tell. A mesh settles it for
+    any face; this is what can be said without one.
+    """
+    names = set(BOX_FACES) | set(CURVED_FACES)
+    if first not in names or second not in names:
+        return None
+    if first == second:
+        return False
+    return frozenset((first, second)) not in APART
+
+
+def resolve_held(face_nodes, held, precedence=(), label="a body"):
+    """
+    {node: value} for every node a held face holds - one value each.
+
+    Two held faces that meet share the nodes along their edge, and a node has
+    one temperature. Where they agree there is nothing to decide. Where they
+    do not, `precedence` says which face keeps the edge - the first of its
+    faces that holds the node - and a pair that differs with neither face in
+    it is refused, naming both, a node they share and both values. Nothing
+    depends on the order the faces were stated in or on how their names sort,
+    which is what CalculiX's last-line-wins made of a deck with one
+    `*BOUNDARY` line per face.
+
+    The same rule as `g4fem.Operator`, so both of meshfem's backends keep one
+    contract: the bridge asks this before either of them runs.
+    """
+    precedence = tuple(precedence or ())
+    stray = [face for face in precedence if face not in held]
+    if stray:
+        raise MeshError(
+            f"{label}: the precedence names {', '.join(stray)}, which "
+            f"{'is' if len(stray) == 1 else 'are'} not held. It says which "
+            f"held face keeps an edge two of them share.")
+    rank = {face: i for i, face in enumerate(precedence)}
+    holders = {}
+    for face, value in held.items():
+        if face not in face_nodes:
+            raise MeshError(f"{label}: no face called {face!r}. It has "
+                            f"{', '.join(sorted(face_nodes))}.")
+        for node in face_nodes[face]:
+            holders.setdefault(node, []).append((face, float(value)))
+
+    def same(a, b):
+        return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
+
+    clashes = {}
+    values = {}
+    for node, faces in holders.items():
+        ranked = [f for f in faces if f[0] in rank]
+        for i, (face, value) in enumerate(faces):
+            for other, theirs in faces[i + 1:]:
+                if (not same(value, theirs) and face not in rank
+                        and other not in rank):
+                    key = tuple(sorted((face, other)))
+                    if key not in clashes or node < clashes[key][0]:
+                        clashes[key] = (node, dict(faces))
+        if ranked:
+            values[node] = min(ranked, key=lambda f: rank[f[0]])[1]
+        else:
+            # Faces that agree, to rounding: the value of the one whose name
+            # sorts first, so not even the last bit depends on stated order.
+            values[node] = min(faces)[1]
+    if clashes:
+        (first, second), (node, stated) = sorted(clashes.items())[0]
+        raise MeshError(
+            f"{label}: the {first} and {second} faces meet - node {node} among "
+            f"others - and hold {stated[first]:g} and {stated[second]:g} "
+            f"there. One place has one value: hold them at the same one, leave "
+            f"one of the two to exchange rather than hold, or say which face "
+            f"keeps the edge with `edge_precedence`, a list of faces in the "
+            f"order they keep an edge they share.")
+    return values
+
+
 class MeshError(Exception):
     """Raised when a body cannot be meshed, or is meshed into nonsense."""
 
@@ -367,19 +454,39 @@ class Body:
                                   connectivity[per * index:per * (index + 1)]]))
         if not self.elements:
             raise MeshError(f"{self.name}: meshing produced no elements")
+        # Only the nodes a tetrahedron uses. gmsh hands back every node of
+        # every entity, and a part with a stray point - a vertex of an imported
+        # model that no volume uses - brings one that no element touches: a
+        # place with no share of the body that a solver cannot determine.
+        # Numbered again from 1 where any were dropped, because a deck's node
+        # set is written as a run from the first to the last.
+        used = sorted({n for _i, connectivity in self.elements
+                       for n in connectivity})
+        renumber = None
+        if len(used) != len(self.nodes):
+            renumber = {old: new for new, old in enumerate(used, start=1)}
+            self.nodes = {renumber[old]: self.nodes[old] for old in used}
+            self.elements = [(ident, [renumber[n] for n in connectivity])
+                             for ident, connectivity in self.elements]
         self.face_nodes = {}
         self.face_facets = {}
         for face, tag in named.items():
             face_tags, _c, _p = gmsh.model.mesh.getNodes(2, tag,
                                                          includeBoundary=True)
-            self.face_nodes[face] = sorted({int(t) for t in face_tags})
+            ids = {int(t) for t in face_tags}
+            if renumber is not None:
+                ids = {renumber[t] for t in ids if t in renumber}
+            self.face_nodes[face] = sorted(ids)
             # The triangles covering the face, so a mean over it can weigh
             # each node by the area around it rather than count nodes.
             kinds, _ids, corners = gmsh.model.mesh.getElements(2, tag)
-            self.face_facets[face] = [
+            facets = [
                 tuple(int(n) for n in connectivity[3 * i:3 * i + 3])
                 for kind, connectivity in zip(kinds, corners) if int(kind) == 2
                 for i in range(len(connectivity) // 3)]
+            if renumber is not None:
+                facets = [tuple(renumber[n] for n in facet) for facet in facets]
+            self.face_facets[face] = facets
         self.volume_m3 = float(gmsh.model.occ.getMass(3, solid))
 
     def _check_quality(self, gmsh, solid, floor):
@@ -414,7 +521,7 @@ class Body:
 
     # -- writing -------------------------------------------------------------
     def heat_deck(self, conductivity, boundary, source=0.0, initial=293.15,
-                  film=None, loads=None, reactions=False):
+                  film=None, loads=None, reactions=False, precedence=()):
         """
         A self-contained CalculiX deck for steady conduction in this body.
 
@@ -422,6 +529,15 @@ class Body:
         (coefficient, surrounding temperature). A face named in neither is
         adiabatic, which is CalculiX's own default and is stated here so that
         nobody has to infer it.
+
+        Where two held faces meet at different values the deck is refused,
+        unless `precedence` says which keeps the edge - and then each held
+        node is written once, with the one value `resolve_held` gives it. It
+        used to be one `*BOUNDARY` line per face whatever they said, in the
+        order the names sort, and CalculiX lets the last line win at a node
+        two lines name: renaming a face moved the edge's temperature, and every
+        temperature near it. Where every face agrees with its neighbours there
+        is no last line to win, and the deck keeps one line per face.
 
         Self-contained on purpose: the bridge refuses a deck with *INCLUDE,
         because a deck that reads a file the bridge did not write is a deck
@@ -454,9 +570,20 @@ class Body:
                 "*INITIAL CONDITIONS, TYPE=TEMPERATURE", f"NALL, {initial:.10g}",
                 "*STEP", "*HEAT TRANSFER, STEADY STATE"]
         if boundary:
+            held = resolve_held(self.face_nodes, boundary, precedence,
+                                label=self.name)
             out.append("*BOUNDARY")
-            for face, value in sorted(boundary.items()):
-                out.append(f"F_{_set(face)}, 11, 11, {float(value):.10g}")
+            settled = any(
+                abs(held[node] - float(value))
+                > 1e-9 * max(1.0, abs(held[node]), abs(float(value)))
+                for face, value in boundary.items()
+                for node in self.face_nodes[face])
+            if settled:
+                for node in sorted(held):
+                    out.append(f"{node}, 11, 11, {held[node]:.10g}")
+            else:
+                for face, value in sorted(boundary.items()):
+                    out.append(f"F_{_set(face)}, 11, 11, {float(value):.10g}")
         if source:
             out += ["*DFLUX", f"EALL, BF, {float(source):.10g}"]
         if loads:

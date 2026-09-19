@@ -115,6 +115,51 @@ class BackendConnections(unittest.TestCase):
         self.assertEqual(adapter.backend(adapter.options()), 'g4fem')
         self.assertEqual(adapter.needed_executable(adapter.options()), '')
 
+    def test_two_held_faces_that_meet_are_settled_on_the_page(self):
+        """Second review of stage 5, F1: one contract at a shared edge.
+
+        A tube's side and its end meet along a circle. Typed in at two
+        temperatures, the page says so before anything is saved or meshed,
+        in either backend; a precedence typed beside them settles it, and is
+        written into the study's settings the way a held face is.
+        """
+        use = g4study.EngineUse(
+            engine='meshfem', usage='per_step', produces=['temperature'],
+            params={'config': 'examples/engines/meshfem.json',
+                    'backend': 'g4fem'})
+
+        def page(boxes, order):
+            return types.SimpleNamespace(
+                params=dict(use.params), use=use,
+                backend_var=types.SimpleNamespace(get=lambda: 'g4fem'),
+                boundary_vars={('Fuel', 'side'): None},
+                config_var=types.SimpleNamespace(
+                    get=lambda: 'examples/engines/meshfem.json'),
+                var=types.SimpleNamespace(get=lambda: 'per_step'),
+                destroy=lambda: None,
+                _read_boundaries=lambda: boxes,
+                _read_precedence=lambda: g4interview._precedence_from_text(
+                    order))
+
+        clash = {'Fuel': {'side': 900.0, 'z-': 600.0}}
+        usable, why = g4interview.UsageDialog.connection_report(page(clash, ''))
+        self.assertFalse(usable)
+        self.assertIn('side', why)
+        self.assertIn('z-', why)
+        usable, why = g4interview.UsageDialog.connection_report(
+            page(clash, 'side'))
+        self.assertTrue(usable, why)
+        dialog = page(clash, 'Fuel: side, z-')
+        g4interview.UsageDialog._save(dialog)
+        self.assertEqual(dialog.params['edge_precedence'],
+                         {'Fuel': ['side', 'z-']})
+        self.assertEqual(dialog.params['boundary'], clash)
+        # What the page shows reads back as what it stated.
+        for text in ('x-, y-', 'Block: x-, y-; Pin: side', ''):
+            stated = g4interview._precedence_from_text(text)
+            self.assertEqual(g4interview._precedence_from_text(
+                g4interview._precedence_text(stated)), stated)
+
     def test_a_backend_nobody_wrote_is_refused_by_name(self):
         import g4engine
         adapter = g4engine.make_adapter(

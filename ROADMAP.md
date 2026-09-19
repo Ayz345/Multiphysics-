@@ -6,6 +6,11 @@ analysis application, including verification, experimental validation,
 uncertainty and quality assurance gates. It is a future specialization plan;
 the implementation stages in this file remain the current work.
 
+**Order of work, set 19 September 2026.** The general engine comes first: the
+stages below in the order 5c, 6, 7, 7b, 8, 9, 10, then the breadth track. The
+SMR specialization waits for that, and its stage 11 will say which breadth rows
+it needs.
+
 **Direction set 12 September 2026.** This replaces `MULTIPHYSICS_ROADMAP.md`,
 `problems.md`, `promplems.md` and `SIMULATION_REVIEW.md`, all four deleted in the
 same commit. Those were point-in-time reviews of a direction we are no longer
@@ -746,11 +751,12 @@ Six corrections to the plan, found by doing it:
 
 What it does not do:
 
-- No study can reach the backend at ndim = 3. The catalogue and the bridges are
-  frozen until stage 8 and `heat.stack_1d` stays one direction, so a 3-D
-  temperature in a study still comes from meshfem, which is CalculiX. The
-  backend is ready for stage 6's painted faces and stage 8's temperature in
-  3-D; it is not yet offered to anyone.
+- *(Superseded by the review corrections below: `meshfem`'s `backend` option
+  takes a saved study to it.)* No study can reach the backend at ndim = 3. The
+  catalogue and the bridges are frozen until stage 8 and `heat.stack_1d` stays
+  one direction, so a 3-D temperature in a study still comes from meshfem,
+  which is CalculiX. The backend is ready for stage 6's painted faces and stage
+  8's temperature in 3-D; it is not yet offered to anyone.
 - The side channel - `field_out`, `field_in` and the provider lookup behind a
   surrogate's number - is still there, left by stage 4 for this stage and left
   again, measured: the bar's heating would take its shape from a profile port
@@ -759,8 +765,10 @@ What it does not do:
   adding edges to every engine-model loop and so changing how every coupled
   engine check iterates. It is a stage's worth of engine-tier risk and was not
   in this done-when, so it is named in `HANDOFF.md` and has no stage yet.
-- Lines of code went up, not down: `g4fem.py` is 795 lines, about half of them
-  what each part is for. What went down is the number of places the app writes
+  *(Superseded: it became stage 5b, below, and is retired.)*
+- Lines of code went up, not down: `g4fem.py` was 795 lines when this stage
+  ended - 1,057 after both reviews' repairs - about half of them what each part
+  is for. What went down is the number of places the app writes
   a discretisation, from three to one - the measure this stage set - and what
   went up is that the one runs in three dimensions.
 - The indicator did not move: 41 states, and 0 of 27 shipped studies use an
@@ -817,6 +825,60 @@ And the three deferrals, answered:
   unassigned. It was not retired here: the done-when did not ask for it, and
   the work is an integration pass with its own exit test.
 
+**Second review corrections, 19 September 2026.** A second review
+(`problems_stage5_review2.md`), run on clean exports of the three commits,
+reproduced all three parts of the done-when to the digit and found six
+problems, none of them reopening it. Three sat on the call stage 6's painted
+faces and imported parts make first; all six are closed, with tests in section
+6 of `tests/test_fem_backend.py` - 16 of its 19 fail on the code the review
+read, and the other 3 pin what must not change.
+
+- **meshfem's two backends kept two contracts at an edge two held faces
+  share.** The app's backend refused a node held at two values; the CalculiX
+  deck wrote one `*BOUNDARY` line per face in the order the names sort, and
+  CalculiX let the last line win - renaming a face moved its edge's
+  temperature and the field beside it. Now one contract, applied by the bridge
+  before either runs: refused, unless the connection's `edge_precedence` says
+  which face keeps the edge, in which case both hold every shared node at that
+  face's value. `check()` refuses two stated numbers on faces that meet,
+  known from their names before anything is meshed; each solve checks the
+  mesh's own nodes, where a value may be a quantity the model produces; where
+  a precedence settles a node, the deck writes each held node once. On a tube
+  with an end held at 450 K meeting its bore and its skin, both backends
+  refuse without a precedence and, with one, hold the 103 shared nodes alike
+  and agree 1.6e-8 K beyond the figures CalculiX prints. The engine's page has the precedence under the held faces,
+  and reports a clash typed into them before anything is saved.
+- **A steady problem with no answer returned one.** With nothing fixing a
+  body's level - no held face, a film whose coefficient is zero at that call -
+  the solve returned -6e15 K, confidently, or numpy's word for a singular
+  matrix. Each connected part of the body is now checked for a held node or a
+  film above zero before solving, and the answer after solving for how far it
+  misses its own equations; either refuses in words, naming the faces. A film
+  of 1e-300 passes the first and is caught by the second.
+- **A point no element used crashed the backend or made every value NaN.** A
+  mesh now refuses one by name, and `g4volmesh` keeps only the nodes its
+  tetrahedra use, renumbered through its faces and triangles: a gmsh model with
+  a stray vertex, as an imported part brings, meshes, drops it and solves.
+- **The heat at an edge two held faces share went to whichever was named
+  first**, which moved 0.3 % of it between two faces of a cube when they were
+  listed the other way round. A shared node's reaction is split by the area
+  each face has around it: the order changes nothing, and a mesh's mirror image
+  reports the mirror image of its flows, exactly.
+- **The operator took any coefficient.** A negative conductivity turned a
+  heated body held at 300 K colder than 300 K. Negative and non-finite values
+  are refused, naming the element; zero is refused by a steady solve and
+  allowed in a rate, where a species that does not diffuse still takes a
+  stated flux.
+- **The lines above that stage 5b and the review had reversed** are marked as
+  superseded.
+
+Measured after, against a clean export of `a9cc8a1`: the 27 shipped studies
+and the 21 domain cases identical, bit for bit; `run_all.py` 51 of 51; 22
+scenarios with 153 checks; `run_engines.py` 25 of 25, nothing skipped, every
+CalculiX and meshfem check printing what it printed before except the new
+shared-edge case - a deck with no edge in dispute is written as before, byte
+for byte.
+
 ### Stage 5b — Retire the side channel *(done 18 September 2026)*
 
 Stage 4 deferred it to stage 5, stage 5 measured it and did not do it, and the
@@ -858,7 +920,7 @@ suites that moved onto the ports.
 | How the number and the shape stay one answer | between two calls the model hands on the engine's last shape scaled by the surrogate's number over the number the engine sent with it. So the shape reduces to the watts the model is using for that engine at every evaluation, in the proportions the engine last computed; at a call the factor is one and the shape is the one sent. A shape of nothing is not scaled into something. Checked on a surrogate moved 20 % off its call: the shape carries 120 W in the engine's proportions to 1e-12 |
 | Nothing in production reads it | a test reads the source of every module of the app for `field_in`, `field_out`, the provider table and the functions that served them, and finds none |
 | A system saved before the change | a number wired between two blocks that both have a profile port beside it gets a wire for its shape, drawn when the model is checked, from the same block and scaled by the same factor; an offset carries the number only, as before. The wire is among the model's connections and checked with them, and is never written into a saved file, so a file saved before this stage and one saved after read the same. A compiled study wires its shapes explicitly |
-| Engine-coupled checks | `run_engines.py` 25 of 25, nothing skipped. The 21 that touch an engine or a coupling loop were also run on a clean export of `5541841`, keeping everything each printed, and compared line by line with wall times and folder names masked: 17 identical, their loops, relaxation, rollback, restart and balances included. `calphad_integration` and `mesh_exchange` differ in the last digits of a residual - 5e-16 against 2.8e-15, 0 against 1.2e-16 - and so do two runs of the old code. `coupled_transport` printed its converged profiles about 1 % apart, because it printed an engine's own last answer, which the side channel used to overwrite with the relaxed copy; its loop took the same 5 sweeps to the same residual, 0.0134, and read from the port the other engine was handed - which the check now does - it prints the old numbers exactly. `coupled_burn` moved by at most 0.05 % in the uranium a step destroys: it is the one check in which a surrogate carries a moving number beside a shape, and with the scaling between calls switched off it prints the old numbers exactly |
+| Engine-coupled checks | `run_engines.py` 25 of 25, nothing skipped. The 21 that touch an engine or a coupling loop were also run on a clean export of `5541841`, keeping everything each printed, and compared line by line with wall times and folder names masked: 17 identical, their loops, relaxation, rollback, restart and balances included. `calphad_integration` and `mesh_exchange` differ in the last digits of a residual - 5e-16 against 2.8e-15, 0 against 1.2e-16 - and so do two runs of the old code. `coupled_transport` printed its converged profiles about 1 % apart, because it printed an engine's own last answer, which the side channel used to overwrite with the relaxed copy; its loop took the same 5 sweeps to the same residual, 0.0134, and read from the port the other engine was handed - which the check now does - it prints the old numbers exactly. `coupled_burn` printed the uranium a step destroys up to 0.05 % apart. *(Corrected 19 September 2026: this was first put down to the scaling between calls, on one run of each version, with the scaling switched off matching the old code. It is not. The check scatters between runs of the same code by that much - the code before this stage included, one run in six - and it never reaches the scaling at all: traced, `shape_of` is called in none of the solver checks. The rule is exercised by the tests in `test_explicit_shapes.py` and by nothing in the solver tier.)* |
 | Suites | `run_all.py` 51 of 51, with `test_explicit_shapes.py` new - 21 tests, 15 of which fail on the code before; 22 scenarios with 153 checks; `run_engines.py` 25 of 25, nothing skipped |
 | All 27 shipped studies | identical to the code before this stage in every final number, recorded field, sample count and step count, compared exactly with `tests/study_snapshot.py` against a clean export of `5541841`. The 21 cases `tests/domain_snapshot.py` builds through the three spatial domains are identical too, with no difference anywhere |
 
@@ -920,6 +982,38 @@ What it does not do:
 - The indicator did not move: 41 states, and 0 of 27 shipped studies use an
   external solver. The study files are frozen until stage 8.
 
+### Stage 5c — Ship the first coupled study *(added 19 September 2026)*
+
+Seven stages have closed and neither indicator at the bottom of this file has
+moved, and by this file's own rule that means none of them advanced the product
+on its own. The cause is not the work; it is that the study files are frozen
+until stage 8, so everything stages 2 to 5b built is exercised by checks and
+offered to nobody. Stages 6 and 7 would be built the same way: for a consumer
+that does not exist yet.
+
+So one study file is unfrozen, before stage 6, and it is a thin slice of stage
+8 made of parts that already pass: OpenMC's heating on its own mesh, carried by
+preCICE onto the solid's mesh, solved by `meshfem` under either backend, and the
+temperature carried back onto the transport cells, iterated to a fixed point.
+`check_mesh_exchange.py`, `check_openmc_fields.py` and `check_fem_study.py`
+already do each half. This stage adds no bridge, no catalogue method and no
+physics; it makes a saved study of what the checks prove.
+
+- `studies/28_*.json`, opened, saved, reopened and run the way the app does it,
+  with goals that name their numbers (`max`, `volume_mean`, a probe).
+- It goes through `check_qualified_studies.py` with a *spatial* knob - the
+  solid's mesh size - so the sweep has a second study that is `refined` and not
+  `lumped`.
+- The first indicator is restated so that it can see an engine: unknowns solved
+  in the most capable shipped study, the model's states plus the unknowns of
+  every mesh an engine solved on. Counted the old way this study would still
+  read as a handful of states, which is the old way's fault.
+
+> **Done when** study 28 runs from the app with OpenMC and a finite-element
+> solve closing a two-way loop, its transfer and energy balances are in
+> `Result.balances`, the 27 older studies are identical, and the indicators read
+> something other than 41 and 0 of 27.
+
 ### Stage 6 — Close the geometry-to-solver loop for real bodies
 
 Gmsh is wired and works; `g4volmesh.Body.from_volume` handles box, tube and
@@ -930,9 +1024,24 @@ sphere. Extend it:
   across re-meshing the way the primitive face names already are.
 - Mesh-quality reporting, and one geometry carrying several solver-specific
   meshes with the relationship recorded.
+- *(Added 19 September 2026.)* **Several bodies that touch.** An assembly
+  imported as one file has interfaces, and an interface is where every coupled
+  problem in stage 7b and stage 8 lives: a solid against a fluid, a pellet
+  against its cladding. The shared surface is named once and both bodies'
+  meshes know it, conformal or not, with which it is recorded.
+- *(Added 19 September 2026.)* **Repeated geometry.** A part placed many times -
+  a tube bank, a fin array, a lattice of pins, a winding - is described once
+  and placed by a rule, not imported as a thousand solids.
+- *(Added 19 September 2026.)* **One geometry, two descriptions.** The particle
+  transport codes here, OpenMC and Geant4, read constructive solid geometry and
+  not a mesh. One body has to be able to give both, with the relationship
+  checked - the volumes agree - or a transport and a finite-element solve
+  quietly describe different parts. Evaluate DAGMC, which lets OpenMC track on
+  the CAD's own surfaces, before writing a converter.
 
 > **Done when** a user imports a real CAD part, paints a boundary condition on a
-> face, and runs it — without writing a solver case by hand anywhere.
+> face, and runs it — without writing a solver case by hand anywhere; and a
+> two-body assembly runs with its interface named once and used by both sides.
 
 ### Stage 7 — Field-aware results, goals and criteria
 
@@ -944,9 +1053,25 @@ Store field snapshots with their mesh and time. Then: probes, spatial extrema
 *and where they occurred*, integrals, threshold volumes, time-above-limit, and
 location-aware comparison between two runs.
 
+*(Added 19 September 2026.)* **Fields at a size that matters.** A mesh field
+crosses to a worker and back as JSON, preCICE is started as two processes for
+every carry, and the in-process backend is serial. All three are right for a
+pin of eight thousand nodes and none has been measured beyond it. Snapshots
+through time make the question unavoidable here, so it is answered here:
+
+- Snapshots, requests and responses hold their arrays in a binary container -
+  evaluate VTKHDF and XDMF/HDF5, which ParaView reads, before `.npz` - and the
+  JSON keeps only the description.
+- Measure the ceiling and write it down: the largest field that crosses a wire,
+  is mapped, is solved by `g4fem` and is stored, each in under a minute on this
+  machine. That number is the stated trigger for DOLFINx in stage 5's table,
+  which until now said only "when a scenario demands scale".
+
 > **Done when** a study can ask "where did the maximum occur", "how much
 > material exceeded the limit" and "how long was this surface too hot", and the
-> `converge` study type can refine a *spatial* knob that means something.
+> `converge` study type can refine a *spatial* knob that means something; and
+> the size at which each of wire, mapping, backend and store stops being
+> practical is measured and recorded.
 
 **The pictures of it are in place; the questions are not.** *(18 September
 2026, see [VISUALS.md](VISUALS.md).)* `g4viz`, `g4viewui`, `g4vtk` and
@@ -961,6 +1086,63 @@ something the drawing layer should paper over. `g4viz.volume_histogram` already
 weights by cell measure and is the natural thing for `fraction_above` on a mesh
 to reuse.
 
+### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*
+
+Stage 8 says "a coolant channel" and does not say who computes it. Asked the
+question that decides everything in this file - *a user asks for the flow and
+the heat it carries; who computes it?* - the honest answer today is a film
+coefficient from the frozen catalogue, or an OpenFOAM case somebody wrote by
+hand whose patch fields we read. Moving fluid is the widest gap in the app, and
+it is two gaps, because a fluid is modelled at two scales that do not replace
+each other.
+
+**The field scale: conjugate heat transfer, coupled properly.** A solid and the
+flow over it, each on its own mesh, exchanging temperature and heat flux at the
+interface stage 6 names.
+
+- OpenFOAM's cell fields are read, not only its patches (stage 4 left this).
+- The coupling is preCICE's, not ours. Until now preCICE has been used as a
+  mapper: one serial-explicit window per carry. It exists to run the *loop* -
+  implicit coupling with quasi-Newton acceleration, subcycling, checkpointed
+  retries - and it ships a maintained adapter for OpenFOAM and one for
+  CalculiX. Evaluate those adapters in the WSL environment before extending our
+  own exchange: what they need built, whether their checkpoint contract meets
+  invariant 1 below, and whether `g4fem` can sit as a participant through the
+  Python bindings.
+- The orchestrator still owns the study's clock, the ledger and the refusals. A
+  window in which preCICE iterates two solvers is, to the study, one engine
+  step that reports its own residual history.
+
+**The network scale: pipes, pumps, valves, heat exchangers, a loop that
+circulates because one leg is hot.** Nobody meshes a plant. This is a
+differential-algebraic system on a graph, with two-phase properties, and it is
+exactly the kind of thing the catalogue would once have grown forty hand-written
+methods for. Evaluate in this order, measured before adopted, as preCICE was:
+
+| Candidate | Why | Against |
+|---|---|---|
+| **FMI, through `FMPy`, with OpenModelica as the source of models** | `pip install`, runs on Windows in process, and a Functional Mock-up Unit is already a block with typed ports, states, events and rollback. `Modelica.Fluid` and the open power-plant libraries cover networks and two-phase flow. And it is not only fluids: adopting the standard opens every model any tool exports as an FMU - hydraulics, drives, controls, batteries, vehicles - which is the largest single step toward "anything" available to a system simulator | an FMU is a black box: its internal balance has to be published as an output to reach the ledger; co-simulation FMUs own their own step, so rollback needs FMI's get/set-state, which not every export supports - refuse the ones that do not |
+| **MOOSE's thermal-hydraulics module** | a real 1-D two-phase component code, open, and MOOSE brings more behind it | a large build in WSL, a second framework with its own coupling ideas, and no Windows story |
+| **OpenFOAM alone** | already bridged | wrong scale: a loop of pipes as CFD is a week of compute for a number a network gives in a second |
+
+- Fluid properties come from an adopted library - evaluate `CoolProp` - and not
+  from correlations typed into the catalogue. `properties/` records which.
+- An FMU block declares its ports from the FMU's own model description, units
+  included, and the validator treats them like any other port.
+
+> **Done when** (field) a heated solid in a channel flow runs as one saved
+> study with OpenFOAM and a solid solver coupled implicitly at a named
+> interface, the heat leaving the solid and the heat entering the fluid agree in
+> `Result.balances`, and the interface temperature is checked against a case
+> with a published solution; and (network) a closed loop with a heated leg and a
+> cooled leg reaches the circulation rate that the balance of buoyancy against
+> friction gives in closed form, from a model nobody here wrote the equations
+> of, with a rejected step rolled back through the adopted block.
+
+This stage is an exception to the bridge freeze below, decided on purpose: the
+freeze was there to deepen six bridges before adding a seventh, stages 4 to 5b
+did the deepening, and stage 8 cannot be built honestly without this.
+
 ### Stage 8 — The flagship scenario
 
 One scenario carried to full depth is worth more than the other twenty-six put
@@ -969,8 +1151,16 @@ irradiated component with cooling, chemistry and mechanical response.** A fuel
 pin, or a first-wall tile.
 
 OpenMC for transport and depletion; the finite-element backend for temperature
-in 3-D; CalculiX for thermomechanics; a coolant channel; all on one clock, with
-the conservation ledger closing across every interface.
+in 3-D; CalculiX for thermomechanics; a coolant channel, computed by whichever
+of stage 7b's two scales the scenario needs and not by a stated film
+coefficient; all on one clock, with the conservation ledger closing across
+every interface. It grows out of stage 5c's study rather than beside it.
+
+**Choose stage 9's experiment before fixing this scenario** *(added 19
+September 2026)*. A flagship built first and validated afterwards gets compared
+with whatever data happens to exist, at conditions it was not built for. Which
+measured dataset this scenario will be plotted against, and that we can obtain
+it, is settled first, and the scenario is built to its geometry and conditions.
 
 This is also the first time the app's two halves meet. Today: zero of 27 studies
 use an engine, and one of 14 engine examples uses a domain.
@@ -1093,7 +1283,69 @@ not established by this stage. New ranges require new applicability evidence.
 
 ---
 
+## The breadth track — after stage 8 ships *(added 19 September 2026)*
+
+The aim of the app is to simulate as much of engineering as can be simulated
+credibly, in as much detail as the solvers allow. On this road that sentence
+has a precise meaning: **breadth is the number of physics for which the answer
+to "who computes it?" is a real solver behind a typed, field-carrying bridge** -
+not the number of catalogue methods. Stages 0 to 8 build one bridge pattern and
+prove it at depth. This track repeats it across the map.
+
+The map, as it stands. *Evaluate* means what it meant for preCICE and
+scikit-fem: measured on this machine against a case with a known answer before
+anything is adopted, with the alternatives named.
+
+| Physics | Who computes it today | To evaluate |
+|---|---|---|
+| Particle and radiation transport, activation, depletion | Geant4, OpenMC | - |
+| Heat conduction, diffusion, potential, in 1-D and 3-D | `g4fem` (scikit-fem), CalculiX | DOLFINx at stage 7's measured ceiling |
+| Solid mechanics: static, thermal stress | CalculiX, linear tetrahedra only | the rest of CalculiX first - quadratic elements, plasticity, creep, contact, modal and buckling steps - which is deepening, not a new bridge |
+| Solid mechanics: impact, fracture, fragmentation | nothing | stage 10 |
+| Flow and conjugate heat transfer | OpenFOAM, patches only | stage 7b; then turbulence, free surface and multiphase cases through the same bridge |
+| Fluid and thermal networks, plant-scale loops | hand-written films and correlations | stage 7b |
+| Any system model from another tool | nothing | FMI, from stage 7b: once adopted, every exported FMU is a block |
+| Chemistry, combustion, kinetics | Cantera | - |
+| Phase equilibria | pycalphad | - |
+| Electromagnetics: magnetostatics, eddy currents, induction heating, electrostatics | lumped Joule heating | **B1** - Elmer FEM, GetDP; openEMS where waves matter |
+| Electrical networks and power electronics | lumped blocks | **B2** - ngspice; or Modelica's electrical libraries, if stage 7b adopted FMI and they are enough |
+| Multibody dynamics, mechanisms, contact, granular flow | nothing | **B3** - Project Chrono |
+| Fluid-structure interaction | nothing | **B4** - no new solver: OpenFOAM and CalculiX under stage 7b's preCICE loop, with a moving interface, which is what stage 3's "a moving body is not re-meshed" has been waiting for |
+| Acoustics and vibro-acoustics | nothing | with B1's solver if it is Elmer, otherwise later |
+| Uncertainty, sensitivity, optimisation - a study-type axis, not a physics | the study types' own sweeps and `converge` | **B5** - OpenTURNS or SALib for sampling and sensitivity indices, SciPy or NLopt for optimisation, as engines *of the study types*, so that every bridge above inherits them at once |
+| Atomistic and mesoscale materials | nothing | last, and only as a producer of properties for `properties/`: LAMMPS |
+
+What is deliberately not on the map: anything whose only route is to write the
+solver here. If no credible open solver exists for a physics, the app does not
+offer it, and says so.
+
+**The admission rule for a bridge.** The freeze on bridges ends when stage 8
+ships, and is replaced by this. A bridge is admitted when it arrives with all
+of:
+
+1. fields on `mesh_field` ports on the solver's own mesh, nothing reduced in
+   the bridge, and its numbers named by `g4reduce`;
+2. its checkpoint, restore and commit honouring invariant 1, or a refusal by
+   name of the coupling modes it cannot support;
+3. whatever the solver conserves published as a catalogued residual into
+   `Result.balances`;
+4. a `check_*.py` in `run_engines.py` against a closed-form or published
+   solution, skipping cleanly where the solver is absent;
+5. **one shipped study that uses it coupled to something else.** A bridge with
+   no study is how the app reached 0 of 27.
+
+Order: B5 first, because it multiplies every bridge that exists rather than
+adding one; then B4, which needs no new solver; then B1, B3, B2. Each is a stage
+with its own done-when written when it starts, in this file, in the form the
+stages above use.
+
+---
+
 ## Frozen until stage 8 ships
+
+*(19 September 2026: two exceptions are now written into the stages - one
+study file at stage 5c, and the fluid bridges of stage 7b. The catalogue has
+none, and the breadth track above does not thaw it: breadth comes from bridges.)*
 
 - **The catalogue.** 50 capabilities, 82 methods. No new ones. Every added
   correlation lowers the average credibility of the list and adds surface area
@@ -1135,6 +1387,12 @@ the product — whatever else it produced.
 
 The second indicator is the ratio of external-solver studies to total studies.
 It is 0/27.
+
+*(19 September 2026.)* The first indicator counts the model's own states, so it
+cannot see a field an engine solved; stage 5c restates it as the unknowns solved
+in the most capable shipped study, engines' meshes included, and keeps the old
+count beside it. And the breadth track adds a third: **the number of rows in its
+map whose "who computes it" is a real solver with a shipped coupled study.**
 
 ---
 

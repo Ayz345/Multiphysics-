@@ -799,6 +799,29 @@ rather than a mismatch to refuse. A boundary value may also name a quantity
 the model already has - `{"side": {"input": "temperature", "region": "Clad"}}`
 holds a face at the cladding's temperature. Anything not named is adiabatic.
 
+Two held faces that meet - a box's `x-` and `y-`, a tube's `side` and `z-` -
+share the nodes along their edge, and a node has one temperature. Held at the
+same value there is nothing to decide. Held at two, the connection has to say
+which face keeps the edge, or it is refused:
+
+```json
+{"boundary": {"Fuel": {"side": 900.0, "z-": 600.0}},
+ "edge_precedence": ["side"]}
+```
+
+`edge_precedence` lists faces in the order they keep an edge they share - the
+first that holds a node wins it - and may be given per body, like `boundary`.
+One contract for both backends, applied by the bridge before either runs:
+`check()` refuses two stated numbers on faces that meet, which it can tell from
+their names before anything is meshed, and each solve refuses a clash on the
+mesh's own nodes, where a held value may be a quantity the model produces.
+Where a precedence settles a shared node, the CalculiX deck writes each held
+node once, with its one value; it used to write one `*BOUNDARY` line per face
+in the order the names sort, and CalculiX let the last line win at a shared
+node, so renaming a face moved its edge (second review of stage 5, F1). On the engine's page the precedence is a box under the
+held faces - *the edge takes the first of* - and a clash typed into the faces
+is reported there, before anything is saved.
+
 Faces are named from where they are, so a boundary condition survives a change
 of resolution. `tests/check_meshed_heat.py` is the verification; see
 [Scientific validation](SCIENTIFIC_VALIDATION.md) for the numbers and for the

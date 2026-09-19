@@ -35,6 +35,14 @@ element matrix or a shape function written here.
    held face to another through a body one element thick; and two faces
    meeting at a node hold it at one value or are refused, whichever order they
    were named in.
+6. **What a second review found**, pinned shut: both of meshfem's backends
+   keep one contract where two held faces meet - refused, or settled by a
+   stated precedence, never by how the names sort; a steady problem with no
+   answer, or one singular to rounding, is refused in words rather than
+   answered with 1e16 K; a point no element uses is refused by the mesh and
+   left out by the mesher; the heat at an edge two held faces share is split
+   by their areas there, not given to whichever was named first; and a
+   coefficient that is negative or not a number is refused.
 """
 
 import inspect
@@ -829,6 +837,375 @@ class TwoFacesMeetingAtANodeHoldItAtOneValue(unittest.TestCase):
                                        film={"y-": (10.0, 300.0)})
         self.assertLess(abs(math.fsum(crossing.values()))
                         / abs(crossing["x-"]), 1e-10)
+
+
+# ---------------------------------------------------------------------------
+# 6. What a second review of this stage found (problems_stage5_review2.md)
+#
+# Each of these failed, or could not be written, against the code the review
+# read (a9cc8a1).
+# ---------------------------------------------------------------------------
+
+def gmsh_box(half=0.05, size=0.02, name="Block"):
+    import g4volmesh
+    body = g4volmesh.Body.from_volume(
+        {"name": name, "shape": "box", "unit": "m",
+         "params": {"half_x": half, "half_y": half, "half_z": half}})
+    return body.mesh(size=size)
+
+
+def deck_boundary(deck):
+    """{node: value} from a deck's *BOUNDARY block, and how often each node."""
+    lines = deck.splitlines()
+    start = lines.index("*BOUNDARY") + 1
+    found, counts = {}, {}
+    for line in lines[start:]:
+        if line.startswith("*"):
+            break
+        node, _first, _last, value = [part.strip() for part in line.split(",")]
+        counts[int(node)] = counts.get(int(node), 0) + 1
+        found[int(node)] = float(value)
+    return found, counts
+
+
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed here")
+class OneContractWhereTwoHeldFacesMeet(unittest.TestCase):
+    """F1: meshfem's two backends disagreed about an edge two held faces share.
+
+    The app's backend refused it; the CalculiX deck wrote one `*BOUNDARY` line
+    per face in the order the names sort, and CalculiX let the last line win -
+    so renaming a face moved the edge's temperature. Now both refuse it, or
+    both hold each shared node at the face a stated precedence puts first.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.body = gmsh_box()
+        cls.shared = sorted(set(cls.body.face_nodes["x-"])
+                            & set(cls.body.face_nodes["y-"]))
+
+    def test_the_deck_refuses_two_faces_meeting_at_two_values(self):
+        import g4volmesh
+        with self.assertRaises(g4volmesh.MeshError) as caught:
+            self.body.heat_deck(conductivity=10.0,
+                                boundary={"x-": 600.0, "y-": 300.0})
+        said = str(caught.exception)
+        for words in ("x-", "y-", "600", "300", "edge_precedence"):
+            self.assertIn(words, said)
+
+    def test_a_precedence_writes_each_held_node_once_as_its_owner_says(self):
+        deck = self.body.heat_deck(conductivity=10.0,
+                                   boundary={"x-": 600.0, "y-": 300.0},
+                                   precedence=("y-",))
+        found, counts = deck_boundary(deck)
+        self.assertEqual(set(counts.values()), {1})
+        self.assertEqual(set(found), set(self.body.face_nodes["x-"])
+                         | set(self.body.face_nodes["y-"]))
+        self.assertTrue(self.shared)
+        self.assertEqual({found[n] for n in self.shared}, {300.0})
+        only_x = set(self.body.face_nodes["x-"]) - set(self.shared)
+        self.assertEqual({found[n] for n in only_x}, {600.0})
+
+    def test_renaming_a_face_does_not_move_its_edge(self):
+        """The review's probe: y- renamed to sort before x- in the deck."""
+        import copy
+        renamed = copy.copy(self.body)
+        renamed.face_nodes = dict(self.body.face_nodes)
+        renamed.face_nodes["a-cold"] = renamed.face_nodes.pop("y-")
+        before = self.body.heat_deck(conductivity=10.0,
+                                     boundary={"x-": 600.0, "y-": 300.0},
+                                     precedence=("y-",))
+        after = renamed.heat_deck(conductivity=10.0,
+                                  boundary={"x-": 600.0, "a-cold": 300.0},
+                                  precedence=("a-cold",))
+        self.assertEqual(deck_boundary(before)[0], deck_boundary(after)[0])
+
+    def test_the_app_s_backend_holds_the_same_nodes_the_same_way(self):
+        import g4volmesh
+        held = {"x-": 600.0, "y-": 300.0}
+        wanted = g4volmesh.resolve_held(self.body.face_nodes, held, ("y-",))
+        operator = g4fem.Solid(self.body.to_mesh()).operator(
+            held=("x-", "y-"), precedence=("y-",))
+        values = operator._values(np.zeros(operator.states), held)
+        tags = sorted(self.body.nodes)
+        got = {tags[place]: float(values[i])
+               for i, place in enumerate(operator.places)
+               if i >= operator.states}
+        self.assertEqual(got, wanted)
+        # And without the precedence it refuses, as the deck does.
+        with self.assertRaises(g4fem.FemError):
+            g4fem.Solid(self.body.to_mesh()).operator(
+                held=("x-", "y-")).solve(1.0, held=held)
+
+    def test_a_precedence_naming_a_face_nobody_holds_is_refused(self):
+        import g4volmesh
+        with self.assertRaises(g4volmesh.MeshError):
+            self.body.heat_deck(conductivity=10.0, boundary={"x-": 600.0},
+                                precedence=("y-",))
+        with self.assertRaises(g4fem.FemError):
+            g4fem.Solid(self.body.to_mesh()).operator(held=("x-",),
+                                                      precedence=("y-",))
+
+    def meshfem(self, **params):
+        import g4engine
+        settings = {"mesh_size": 0.02, "conductivity": 10.0}
+        settings.update(params)
+        adapter = g4engine.make_adapter("meshfem", "probe", settings)
+        return adapter.check(adapter.options(), None)
+
+    def test_check_refuses_stated_values_before_anything_is_meshed(self):
+        ok, why = self.meshfem(boundary={"x-": 600.0, "y-": 300.0})
+        self.assertFalse(ok)
+        self.assertIn("x-", why)
+        self.assertIn("y-", why)
+        # Opposite faces never meet; a precedence settles faces that do.
+        self.assertTrue(self.meshfem(boundary={"x-": 600.0, "x+": 300.0})[0])
+        self.assertTrue(self.meshfem(boundary={"x-": 600.0, "y-": 300.0},
+                                     edge_precedence=["x-"])[0])
+        self.assertFalse(self.meshfem(boundary={"x-": 600.0},
+                                      edge_precedence=["y-"])[0])
+
+    def test_the_bridge_refuses_a_conflict_that_appears_at_run_time(self):
+        """A held face at a quantity the model produces: checked each solve,
+        on the mesh's own nodes, before either backend runs."""
+        import tempfile
+        from pathlib import Path
+        import g4native
+        request = {
+            "wants": [{"quantity": "temperature", "region": "Block"}],
+            "geometry": {"volumes": [{
+                "name": "Block", "shape": "box", "unit": "m",
+                "params": {"half_x": 0.05, "half_y": 0.05, "half_z": 0.05}}]},
+            "inputs": {"coolant_temperature": {"Block": 300.0}},
+            "regions": []}
+        for backend in ("g4fem", "calculix"):
+            options = {"mesh_size": 0.02, "conductivity": 10.0,
+                       "backend": backend, "executable": "no-such-solver",
+                       "boundary": {"x-": 600.0,
+                                    "y-": {"input": "coolant_temperature"}}}
+            with tempfile.TemporaryDirectory() as folder:
+                with self.assertRaises(ValueError) as caught:
+                    g4native.solve_meshfem(request, options, Path(folder))
+            said = str(caught.exception)
+            self.assertIn("x-", said, backend)
+            self.assertIn("y-", said, backend)
+            self.assertIn("edge_precedence", said, backend)
+
+
+class ASteadyProblemWithNoAnswerSaysSo(unittest.TestCase):
+    """F2: a steady solve with nothing fixing its level returned 1e16 K."""
+
+    def cases(self):
+        for label, solid in (("dense", g4fem.Solid(box(2, 2, 2, 1, 1, 1))),
+                             ("sparse", g4fem.Solid(box(5, 5, 5, 1, 1, 1)))):
+            operator = solid.operator(exchanging=("x-",))
+            yield (f"{label}, a flux in and nothing held",
+                   lambda op=operator: op.solve(1.0, flux={"x-": 10.0}))
+            yield (f"{label}, a source and a film whose h is 0",
+                   lambda op=operator: op.solve(
+                       1.0, film={"x-": (0.0, 300.0)},
+                       source=np.full(op.states, 1.0)))
+        stack = g4fem.Stack("planar", [0.0, 1.0, 2.0, 3.0], 1.0)
+        operator = stack.operator(exchanging=("right",), on="faces")
+        yield ("a stack's potential with neither face held",
+               lambda op=operator: op.solve(1.0, flux={"right": 1.0}))
+
+    def test_each_is_refused_in_words(self):
+        for label, call in self.cases():
+            with self.subTest(label):
+                with self.assertRaises(g4fem.FemError) as caught:
+                    call()
+                said = str(caught.exception)
+                self.assertIn("nothing fixing its level", said)
+                self.assertTrue("held" in said)
+
+    def test_a_system_singular_only_to_rounding_is_refused_too(self):
+        """A film of 1e-300 passes the structure check and fixes nothing."""
+        solid = g4fem.Solid(box(3, 3, 3, 1, 1, 1))
+        operator = solid.operator(exchanging=("x-",))
+        source = solid.measures[np.array(operator.places[:operator.states])]
+        with self.assertRaises(g4fem.FemError) as caught:
+            operator.solve(1.0, film={"x-": (1e-300, 300.0)}, source=source)
+        self.assertIn("misses its own equations", str(caught.exception))
+
+    def test_a_film_that_does_exchange_is_enough(self):
+        solid = g4fem.Solid(box(3, 3, 3, 1, 1, 1))
+        operator = solid.operator(exchanging=("x-",))
+        values = operator.solve(1.0, film={"x-": (10.0, 300.0)})
+        self.assertTrue(np.allclose(values, 300.0, rtol=0, atol=1e-9))
+
+
+class AMeshPointNoElementUses(unittest.TestCase):
+    """F3: a spare point crashed the backend, or made every value NaN."""
+
+    def spare(self, first):
+        described = box(5, 5, 5, 1, 1, 1).to_dict()
+        described.pop("identity", None)
+        if not first:
+            return Mesh.from_dict(dict(
+                described, points=described["points"] + [[5.0, 5.0, 5.0]]))
+
+        def shifted(ids):
+            return [i + 1 for i in ids]
+        return Mesh.from_dict(dict(
+            described, points=[[5.0, 5.0, 5.0]] + described["points"],
+            cells=[shifted(c) for c in described["cells"]],
+            faces={k: shifted(v) for k, v in described["faces"].items()},
+            face_cells={k: [shifted(f) for f in v]
+                        for k, v in described["face_cells"].items()}))
+
+    def test_the_mesh_refuses_it_by_name(self):
+        from g4meshfield import MeshFieldError
+        for first, number in ((False, 216), (True, 0)):
+            with self.subTest(first=first):
+                mesh = self.spare(first)
+                with self.assertRaises(MeshFieldError) as caught:
+                    mesh.usable("probe")
+                self.assertIn(f"point {number} ", str(caught.exception))
+                self.assertIn("belongs to no cell", str(caught.exception))
+                with self.assertRaises(g4fem.FemError):
+                    g4fem.Solid(mesh)
+
+    @unittest.skipUnless(has_gmsh(), "gmsh is not installed here")
+    def test_a_stray_point_of_a_model_is_left_out_and_the_part_solves(self):
+        """A vertex no volume uses - as an imported part brings - and an
+        embedded one the tetrahedra use."""
+        import g4volmesh
+        body = g4volmesh.Body.from_volume(
+            {"name": "Block", "shape": "box", "unit": "m",
+             "params": {"half_x": 0.05, "half_y": 0.05, "half_z": 0.05}})
+        gmsh = g4volmesh._gmsh()
+        gmsh.initialize()
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.model.add("stray")
+            volume = body._build(gmsh)
+            gmsh.model.occ.addPoint(0.2, 0.2, 0.2)
+            inside = gmsh.model.occ.addPoint(0.01, 0.01, 0.01)
+            gmsh.model.occ.synchronize()
+            gmsh.model.mesh.embed(0, [inside], 3, volume)
+            named = body._name_faces(gmsh)
+            gmsh.option.setNumber("Mesh.MeshSizeMax", 0.03)
+            gmsh.model.mesh.generate(3)
+            everything = len(gmsh.model.mesh.getNodes()[0])
+            body._read(gmsh, named, volume)
+        finally:
+            gmsh.finalize()
+        self.assertEqual(len(body.nodes), everything - 1)
+        self.assertEqual(sorted(body.nodes), list(range(1, len(body.nodes) + 1)))
+        self.assertTrue(any(all(abs(c - 0.01) < 1e-12 for c in point)
+                            for point in body.nodes.values()))
+        operator = g4fem.Solid(body.to_mesh()).operator(held=("x-", "x+"))
+        values = operator.solve(1.0, held={"x-": 300.0, "x+": 400.0})
+        self.assertTrue(np.isfinite(values).all())
+        self.assertAlmostEqual(float(values.min()), 300.0, places=9)
+        self.assertAlmostEqual(float(values.max()), 400.0, places=9)
+        # And the deck it writes numbers its nodes as the run it states.
+        deck = body.heat_deck(conductivity=10.0,
+                              boundary={"x-": 300.0, "x+": 400.0})
+        self.assertIn(f"1, {len(body.nodes)}, 1", deck)
+
+
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed here")
+class WhoCarriesTheHeatAtASharedEdge(unittest.TestCase):
+    """F4: a node two held faces share went whole to the face named first."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mesh = gmsh_box(half=0.5, size=0.25).to_mesh()
+
+    @staticmethod
+    def flows(mesh, order):
+        solid = g4fem.Solid(mesh)
+        operator = solid.operator(held=order)
+        places = np.array(operator.places[:operator.states])
+        held = {name: 300.0 for name in order}
+        values = operator.solve(1.0, held=held,
+                                source=solid.measures[places] * 1000.0)
+        return operator.face_flows(1.0, values[:operator.states], held=held)
+
+    def test_the_order_the_faces_are_named_in_changes_nothing(self):
+        first = self.flows(self.mesh, ("x-", "y-"))
+        second = self.flows(self.mesh, ("y-", "x-"))
+        for face in ("x-", "y-"):
+            self.assertAlmostEqual(first[face], second[face], delta=1e-12
+                                   * abs(first[face]))
+
+    def test_a_mirror_image_reports_the_mirror_image(self):
+        """Swap x and y: the x- face of one mesh is the y- face of the other.
+
+        Exact whatever the mesh, because the split follows the geometry. The
+        first-named rule failed it: whichever face came first took the edge in
+        both meshes, so one mesh's x- was not the other's y-.
+        """
+        described = self.mesh.to_dict()
+        described.pop("identity", None)
+        swap = {"x-": "y-", "y-": "x-", "x+": "y+", "y+": "x+"}
+        mirrored = Mesh.from_dict(dict(
+            described,
+            points=[[y, x, z] for x, y, z in described["points"]],
+            # Two corners exchanged, so each tetrahedron keeps its handedness.
+            cells=[[c[1], c[0], c[2], c[3]] for c in described["cells"]],
+            faces={swap.get(k, k): v for k, v in described["faces"].items()},
+            face_cells={swap.get(k, k): v
+                        for k, v in described["face_cells"].items()},
+            face_areas={swap.get(k, k): v
+                        for k, v in (described.get("face_areas") or {}).items()}))
+        here = self.flows(self.mesh, ("x-", "y-"))
+        there = self.flows(mirrored, ("x-", "y-"))
+        self.assertAlmostEqual(here["x-"], there["y-"], delta=1e-9
+                               * abs(here["x-"]))
+        self.assertAlmostEqual(here["y-"], there["x-"], delta=1e-9
+                               * abs(here["y-"]))
+
+    def test_the_faces_still_add_up_to_what_crossed(self):
+        flows = self.flows(self.mesh, ("x-", "y-"))
+        solid = g4fem.Solid(self.mesh)
+        operator = solid.operator(held=("x-", "y-"))
+        places = np.array(operator.places[:operator.states])
+        made = float(np.sum(solid.measures[places])) * 1000.0
+        self.assertAlmostEqual(-math.fsum(flows.values()), made,
+                               delta=1e-9 * made)
+
+
+class ACoefficientThatIsNotAConductivity(unittest.TestCase):
+    """F5: a negative or non-finite coefficient was used as given."""
+
+    def setUp(self):
+        self.solid = g4fem.Solid(box(3, 3, 3, 1, 1, 1))
+        self.operator = self.solid.operator(held=("x-",), exchanging=("x+",))
+        places = np.array(self.operator.places[:self.operator.states])
+        self.source = self.solid.measures[places] * 1000.0
+
+    def solve(self, k):
+        return self.operator.solve(k, held={"x-": 300.0},
+                                   film={"x+": (10.0, 300.0)},
+                                   source=self.source)
+
+    def test_negative_and_not_a_number_are_refused_by_name(self):
+        for k in (-1.0, float("nan"), float("inf")):
+            with self.subTest(k=k):
+                with self.assertRaises(g4fem.FemError) as caught:
+                    self.solve(k)
+                self.assertIn(repr(k), str(caught.exception))
+
+    def test_one_bad_element_is_named(self):
+        c = np.ones(self.operator.elements)
+        c[7] = -2.0
+        with self.assertRaises(g4fem.FemError) as caught:
+            self.solve(c)
+        self.assertIn("element 7", str(caught.exception))
+
+    def test_zero_is_refused_by_a_steady_solve(self):
+        with self.assertRaises(g4fem.FemError) as caught:
+            self.solve(0.0)
+        self.assertIn("zero", str(caught.exception))
+
+    def test_zero_is_still_a_rate(self):
+        """A species that does not diffuse takes a stated flux."""
+        flow = self.operator.flows(0.0, np.full(self.operator.states, 400.0),
+                                   held={"x-": 300.0})
+        self.assertTrue(np.allclose(flow, 0.0))
 
 
 if __name__ == "__main__":

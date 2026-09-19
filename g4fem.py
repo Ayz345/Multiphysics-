@@ -66,18 +66,24 @@ import math
 
 import numpy as np
 from scipy import sparse
+from scipy.sparse import csgraph
 from scipy.sparse import linalg as sparse_linalg
 from skfem import (Basis, BilinearForm, ElementLineP0, ElementLineP1,
                    ElementTetP1, FacetBasis, LinearForm, MeshLine1, MeshTet)
 from skfem.helpers import dot, grad
 
-MODULE_VERSION = 1
+MODULE_VERSION = 2
 
 SHAPES = ("planar", "cylindrical", "spherical")
 # Up to this many unknowns a steady solve is dense, as g4system's integrators
 # are: LAPACK below it, SuperLU above.
 DENSE_LIMIT = 64
 STACK_FACES = ("left", "right")
+# How far a steady solution may miss its own equations, relative to what drives
+# it, before it is refused. A well-posed conduction problem solved by LU misses
+# by rounding times its conditioning - 1e-10 on a mesh of thousands of nodes -
+# and a system that is singular to rounding misses by more than it is driven.
+RESIDUAL_LIMIT = 1e-6
 
 
 class FemError(ValueError):
@@ -172,8 +178,14 @@ class Operator:
     """
 
     def __init__(self, label, ndim, states, size, pairs, elements,
-                 element_nodes, measures, surfaces, places=None):
+                 element_nodes, measures, surfaces, places=None,
+                 precedence=()):
         self.label, self.ndim = label, ndim
+        # Which held face keeps a node it shares with another held face at a
+        # different value: the first of these that holds it. Stated, and saved
+        # with a study, because the alternative is whichever face happened to
+        # be applied last - see `_agree`.
+        self.precedence = tuple(precedence)
         self.states, self.size = int(states), int(size)
         # Which place of the body each node is: a cell of a stack for a state
         # at the cells, a face of a stack at the faces, a point of a solid's
@@ -251,26 +263,39 @@ class Operator:
                                if s.kind == "held"]
         self._exchanging = [s for s in self.surfaces.values()
                             if s.kind != "held"]
-        # Every pair touching each held face's nodes, from either end: what
-        # crosses that face is the reaction there, which is that node's whole
-        # row of the operator - including an edge that runs straight to
+        # What crosses a held face is the reaction at its nodes: each node's
+        # whole row of the operator, including an edge that runs straight to
         # another held face, which carries heat and reaches no state at all.
-        # A pair inside one face appears on both sides and cancels, as it
-        # should. A node two held faces share counts for the first of them,
-        # so the faces' totals add up to what crossed the boundary.
-        self._held = {}
-        self._held_nodes = {}
-        claimed = set()
+        # A node two held faces share is split between them by the area each
+        # face has around it, so a symmetric pair of faces reports a symmetric
+        # pair of flows whichever was named first, and the shares still add up
+        # to what crossed the boundary. It used to go whole to the first face
+        # named, which moved 0.3 % of the heat between two faces of a cube
+        # when they were listed the other way round.
+        weight = {}
         for surface in self.surfaces.values():
             if surface.kind != "held":
                 continue
-            nodes = np.array(sorted(set(int(i) for i in surface.nodes)
-                                    - claimed), dtype=int)
-            claimed.update(int(i) for i in nodes)
-            self._held_nodes[surface.name] = nodes
-            self._held[surface.name] = (
-                np.flatnonzero(np.isin(self._a, nodes)),
-                np.flatnonzero(np.isin(self._b, nodes)))
+            for node, area in zip(surface.nodes, surface.areas):
+                weight.setdefault(int(node), []).append((surface.name,
+                                                         float(area)))
+        self._applied = self._applied_order()
+        self._held_nodes = {}
+        self._held_weights = {}
+        for surface in self.surfaces.values():
+            if surface.kind != "held":
+                continue
+            nodes, shares = [], []
+            for node in sorted(set(int(i) for i in surface.nodes)):
+                faces = weight[node]
+                mine = next(area for name, area in faces
+                            if name == surface.name)
+                total = math.fsum(area for _name, area in faces)
+                nodes.append(node)
+                shares.append(1.0 if len(faces) == 1 else
+                              (mine / total if total > 0 else 1.0 / len(faces)))
+            self._held_nodes[surface.name] = np.array(nodes, dtype=int)
+            self._held_weights[surface.name] = np.array(shares, dtype=float)
         # Which held faces share nodes with which, so a value stated for one
         # can be held against the other's at every call.
         self._shared = []
@@ -288,17 +313,36 @@ class Operator:
     def _values(self, values, held, strict=True):
         u = np.zeros(self.size)
         u[:self.states] = values
-        for surface in self._held_surfaces:
+        for surface in self._applied:
             if held is None or surface.name not in held:
                 if not strict:
                     continue
                 raise FemError(
                     f"{self.label}: the {surface.name} face is held, and no "
                     f"value was given for it.")
-            u[surface.nodes] = float(held[surface.name])
+            value = float(held[surface.name])
+            if not math.isfinite(value):
+                raise FemError(f"{self.label}: the {surface.name} face is held "
+                               f"at {value!r}, which is not a number to hold "
+                               f"anything at.")
+            u[surface.nodes] = value
         if self._shared and strict:
             self._agree(held)
         return u
+
+    def _applied_order(self):
+        """Held faces in the order their values are written.
+
+        The faces no precedence names first - where they share nodes they
+        agree, or `_agree` refuses them - then the named ones, last-named
+        first, so the face a study put first is the one left holding a node
+        it shares. Nothing depends on the order the faces were listed in.
+        """
+        ranked = {name: i for i, name in enumerate(self.precedence)}
+        unranked = [s for s in self._held_surfaces if s.name not in ranked]
+        named = sorted((s for s in self._held_surfaces if s.name in ranked),
+                       key=lambda s: -ranked[s.name])
+        return unranked + named
 
     def _agree(self, held):
         """Two faces meeting at a node must hold it at the same value.
@@ -310,18 +354,26 @@ class Operator:
         checked here, at every call, because a held value may be a number the
         model is producing and two faces can agree at one time and not at the
         next.
+
+        Unless the study said which face keeps the edge: a `precedence` that
+        names either of the two settles it, the same way at every call and in
+        every backend that honours it.
         """
         for name, other, nodes in self._shared:
             mine = float((held or {}).get(name, 0.0))
             theirs = float((held or {}).get(other, 0.0))
-            if abs(mine - theirs) > 1e-9 * max(1.0, abs(mine), abs(theirs)):
-                raise FemError(
-                    f"{self.label}: the {name} and {other} faces meet at "
-                    f"{len(nodes)} node{'s' if len(nodes) > 1 else ''} - node "
-                    f"{nodes[0]} among them - and hold {mine:g} and "
-                    f"{theirs:g} there. One place has one value: hold them at "
-                    f"the same one, or leave one of the two faces to exchange "
-                    f"rather than hold.")
+            if abs(mine - theirs) <= 1e-9 * max(1.0, abs(mine), abs(theirs)):
+                continue
+            if name in self.precedence or other in self.precedence:
+                continue
+            raise FemError(
+                f"{self.label}: the {name} and {other} faces meet at "
+                f"{len(nodes)} node{'s' if len(nodes) > 1 else ''} - node "
+                f"{nodes[0]} among them - and hold {mine:g} and "
+                f"{theirs:g} there. One place has one value: hold them at "
+                f"the same one, leave one of the two faces to exchange "
+                f"rather than hold, or say which face keeps the edge with a "
+                f"precedence that names it.")
 
     def conductances(self, coefficient):
         """Every pair's coupling for this coefficient: W/K for a conductivity."""
@@ -329,13 +381,35 @@ class Operator:
 
     def _scaled(self, coefficient, unit, element):
         if isinstance(coefficient, (int, float)) or np.ndim(coefficient) == 0:
-            return float(coefficient) * unit
+            c = float(coefficient)
+            if not c >= 0.0 or not math.isfinite(c):
+                self._refuse_coefficient(c)
+            return c * unit
         c = np.asarray(coefficient, dtype=float)
         if c.shape != (self.elements,):
             raise FemError(
                 f"{self.label}: a coefficient is one number or one per element "
                 f"({self.elements}), not {c.shape}.")
+        if not (np.isfinite(c).all() and (c >= 0.0).all()):
+            bad = int(np.flatnonzero(~(np.isfinite(c) & (c >= 0.0)))[0])
+            self._refuse_coefficient(float(c[bad]), bad)
         return c[element] * unit
+
+    def _refuse_coefficient(self, value, element=None):
+        """A conductivity, diffusivity or electrical conductivity it cannot use.
+
+        Negative is a body that carries heat from cold to hot - handed one, a
+        body heated inside and held at 300 K came back colder than 300 K - and
+        a value that is not a number makes every value it touches not one.
+        Zero is allowed here: a species that does not diffuse still takes a
+        stated flux. A steady solve refuses it separately.
+        """
+        where = "" if element is None else f" in element {element}"
+        raise FemError(
+            f"{self.label}: a coefficient of {value!r}{where}. A conductivity "
+            f"or a diffusivity is a finite number no less than zero; a "
+            f"negative one runs heat or matter uphill, and one that is not a "
+            f"number turns every value it touches into one that is not either.")
 
     @staticmethod
     def _exchange(conditions, name):
@@ -427,13 +501,16 @@ class Operator:
         for into in applied.values():
             for node, amount in into:
                 elsewhere[node] += amount
-        a, b = self._a, self._b
-        for name, (first, second) in self._held.items():
-            reaction = math.fsum(np.concatenate([
-                g[first] * (u[a[first]] - u[b[first]]),
-                g[second] * (u[b[second]] - u[a[second]])]))
-            found[name] = reaction - math.fsum(
-                elsewhere[self._held_nodes[name]])
+        if self._held_nodes:
+            # Each node's whole row: what conduction carries out of it.
+            a, b = self._a, self._b
+            crossing = g * (u[a] - u[b])
+            row = (np.bincount(a, weights=crossing, minlength=self.size)
+                   - np.bincount(b, weights=crossing, minlength=self.size))
+            for name, nodes in self._held_nodes.items():
+                share = self._held_weights[name]
+                found[name] = (math.fsum(share * row[nodes])
+                               - math.fsum(share * elsewhere[nodes]))
         return found
 
     def surface_flow(self, face, coefficient, value, outside=0.0, h=0.0,
@@ -519,8 +596,17 @@ class Operator:
                 f"unknowns; build the operator for it with on='faces' or from "
                 f"a solid.")
         u = self._values(np.zeros(n), held)
+        g = self.conductances(coefficient)
+        c = np.asarray(coefficient, dtype=float)
+        if (c <= 0.0).any():
+            where = ("" if c.ndim == 0 else
+                     f" in element {int(np.flatnonzero(c <= 0.0)[0])}")
+            raise FemError(
+                f"{self.label}: a steady solve with a coefficient of zero"
+                f"{where}. Something that does not conduct has no steady "
+                f"profile to find: every value it isolates could be anything.")
         rows, cols, pairs, sign = self._matrix_entries
-        data = self.conductances(coefficient)[pairs] * sign
+        data = g[pairs] * sign
         rhs = np.zeros(n)
         if source is not None:
             rhs += np.asarray(source, dtype=float)
@@ -542,6 +628,8 @@ class Operator:
                                    minlength=n)
         free = (rows < n) & (cols < n)
         held_part = (rows < n) & (cols >= n)
+        if n:
+            self._anchored(rows, cols, data, free, held_part, film)
         # What the held values push into the free rows, moved to the right.
         rhs -= np.bincount(rows[held_part],
                            weights=data[held_part] * u[cols[held_part]],
@@ -553,12 +641,87 @@ class Operator:
             matrix = np.bincount(rows[free] * n + cols[free],
                                  weights=data[free],
                                  minlength=n * n).reshape(n, n)
-            u[:n] = np.linalg.solve(matrix, rhs)
+            try:
+                u[:n] = np.linalg.solve(matrix, rhs)
+            except np.linalg.LinAlgError as error:
+                raise FemError(f"{self.label}: the steady system could not be "
+                               f"solved ({error}); it is singular.") from None
         elif n:
             matrix = sparse.csc_matrix((data[free], (rows[free], cols[free])),
                                        shape=(n, n))
             u[:n] = sparse_linalg.spsolve(matrix, rhs)
+        if n:
+            self._solved(matrix, u[:n], rhs)
         return u
+
+    def _anchored(self, rows, cols, data, free, held_part, film):
+        """Refuse a steady problem with no answer, before solving it.
+
+        Every connected part of the body needs something fixing its level: a
+        held node, or a film with a coefficient above zero at this call. A part
+        with neither has no steady state - heat put in has nowhere to go, and
+        with none put in any uniform value is as good as another - and a solver
+        handed one returns a number anyway: 1e16 K, confidently, or numpy's
+        word for a singular matrix. Said here in terms of the faces instead.
+        """
+        n = self.states
+        link = free & (rows != cols) & (data != 0.0)
+        graph = sparse.csr_matrix(
+            (np.ones(int(link.sum())), (rows[link], cols[link])), shape=(n, n))
+        parts, part = csgraph.connected_components(graph, directed=False)
+        anchored = np.zeros(parts, dtype=bool)
+        fixed = held_part & (data != 0.0)
+        anchored[np.unique(part[rows[fixed]])] = True
+        # A film on a free node: its own diagonal, beyond what conduction put
+        # there. Worked out from the faces rather than the matrix, so a film
+        # whose coefficient is zero at this call counts as nothing.
+        for surface in self._exchanging:
+            h = self._exchange({"film": film}, surface.name)[0]
+            if h > 0.0 and surface.film_rows.size:
+                on = surface.film_rows[surface.film_rows < n]
+                anchored[np.unique(part[on])] = True
+        if anchored.all():
+            return
+        loose = int((~anchored[part]).sum())
+        held = sorted(s.name for s in self._held_surfaces)
+        films = sorted(s.name for s in self._exchanging)
+        said = []
+        said.append(f"held faces: {', '.join(held)}" if held
+                    else "no face is held")
+        if films:
+            said.append(f"exchanging faces {', '.join(films)} have no film "
+                        f"above zero at this call")
+        what = ("the body" if parts == 1 else
+                f"{int((~anchored).sum())} of its {parts} separate parts")
+        raise FemError(
+            f"{self.label}: {what} - {loose} of {n} nodes - has nothing "
+            f"fixing its level ({'; '.join(said)}). A steady state needs a "
+            f"held face, or a film that exchanges with something, on every "
+            f"connected part; without one, heat put in has nowhere to go and "
+            f"any uniform value answers as well as another.")
+
+    def _solved(self, matrix, values, rhs):
+        """Refuse a solution that misses its own equations.
+
+        The structure check above catches a body with nothing fixing it; this
+        catches whatever it lets through - a system singular to rounding,
+        which a factorisation turns into a finite, large, wrong answer.
+        """
+        if sparse.issparse(matrix):
+            made = matrix @ values
+        else:
+            made = matrix.dot(values)
+        drive = float(np.max(np.abs(rhs))) if rhs.size else 0.0
+        miss = float(np.max(np.abs(made - rhs))) if rhs.size else 0.0
+        if not np.isfinite(values).all() or (
+                drive > 0.0 and miss > RESIDUAL_LIMIT * drive) or (
+                drive == 0.0 and miss > 0.0):
+            raise FemError(
+                f"{self.label}: the steady solution misses its own equations "
+                f"by {miss:.3g} against a drive of {drive:.3g}. The system is "
+                f"singular or nearly so - a part of the body the faces barely "
+                f"hold, or coefficients too far apart to solve together - so "
+                f"the numbers it gave are not an answer.")
 
     def dissipation(self, coefficient, nodes):
         """Per element, the sum over its pairs of coupling times the
@@ -851,9 +1014,19 @@ class Solid:
         self._faces[name] = found
         return found
 
-    def operator(self, held=(), exchanging=(), on="cells"):
-        """The operator with values at the vertices, whatever `on` says."""
+    def operator(self, held=(), exchanging=(), on="cells", precedence=()):
+        """The operator with values at the vertices, whatever `on` says.
+
+        `precedence` names held faces in the order they keep a node they share
+        with another held face at a different value - see `Operator._agree`.
+        """
         held, exchanging = tuple(held), tuple(exchanging)
+        stray = [name for name in precedence if name not in held]
+        if stray:
+            raise FemError(
+                f"{self.label}: a precedence names {', '.join(stray)}, which "
+                f"{'is' if len(stray) == 1 else 'are'} not held. It says which "
+                f"held face keeps an edge two of them share.")
         if set(held) & set(exchanging):
             raise FemError(f"{self.label}: a face is held or exchanging, not "
                            f"both")
@@ -870,9 +1043,8 @@ class Solid:
         a, b, unit, element = _pairs(self._local, t)
         surfaces = {}
         for name in held:
-            nodes, _areas, _film_t = self.face(name)
-            surfaces[name] = Surface(name, "held", number[nodes],
-                                     np.zeros(len(nodes)))
+            nodes, areas, _film_t = self.face(name)
+            surfaces[name] = Surface(name, "held", number[nodes], areas[nodes])
         for name in exchanging:
             nodes, areas, (rows, cols, values) = self.face(name)
             surfaces[name] = Surface(name, "open", number[nodes],
@@ -882,4 +1054,4 @@ class Solid:
         return Operator(self.label, 3, states, count,
                         (number[a], number[b], unit, element),
                         t.shape[1], number[t.T], measures, surfaces,
-                        places=order)
+                        places=order, precedence=precedence)

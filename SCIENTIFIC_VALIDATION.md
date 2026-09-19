@@ -434,10 +434,11 @@ arrived on `q_in` rather than the surrogate's drift. With a surrogate moved
 20 % off its call, a [10, 20, 30, 40] W shape is handed on as [12, 24, 36, 48] W
 to 1e-12. This holds the distribution fixed between calls: right for a power
 that rises or falls, and not for a peak that moves, which needs the engine
-called more often. Of the solver checks, only `check_coupled_burn` has a
-surrogate moving a number beside a shape, and it moved by at most 0.05 % in the
-uranium a step destroys; with the scaling switched off it is the old answer
-exactly. The number and the shape also come from one engine now; they
+called more often. No solver check reaches this rule: traced, none of them
+hands a shape to a heat stack through a surrogate that moves, so it is held
+only by the tests in `test_explicit_shapes.py`. (This paragraph first said
+`check_coupled_burn` moved 0.05 % because of it. That was run-to-run scatter,
+which the check shows on the code before the rule as well.) The number and the shape also come from one engine now; they
 used to come from the first and the last of two engines producing the same
 quantity in one body, which put a peaked engine's watts in a flat engine's cells
 and read 2.03 K low at the hot face of an eight-cell stack.
@@ -1071,6 +1072,24 @@ times the drop. And two faces meeting at a node held it at whichever value was
 named last, which moved an interior vertex of a sheared box by 21 K when the
 faces were listed the other way round; that is refused now, by name, checked at
 every call.
+
+**What a second review found** (`problems_stage5_review2.md`), pinned in section
+6 of the same file. The review reproduced the done-when to the digit on clean
+exports, and found the boundary contract kept by one backend and not the other:
+CalculiX, given two held faces meeting at 600 K and 300 K, held the shared
+nodes at whichever face's name sorted last - 449.710 K at the centre one way,
+450.000 K with a face renamed. Both backends now refuse that, or hold every
+shared node at the face a stated `edge_precedence` puts first; on a tube whose
+end is held at 450 K where it meets a 700 K bore and a 300 K skin, the two then
+agree to 1.6e-8 K beyond CalculiX's printed figures. A steady solve with
+nothing fixing a body's level returned -6.3e15 K without complaint; it is
+refused now before solving, and a system singular only to rounding is caught
+after, by its own residual. The heat through two held faces meeting at an edge
+no longer depends on which was named first: a shared node's reaction is split
+by each face's area there, and a mesh's mirror image reports the mirrored flows
+exactly - the first-named rule moved 0.3 % of the heat between the two faces of
+a cube. A point no element uses, and a negative or non-finite coefficient, are
+refused in words.
 
 What this does not establish: that the 3-D backend is right for anything but
 conduction-type operators on linear tetrahedra, or for a body a study describes

@@ -293,6 +293,21 @@ class Mesh:
                     return [f"a facet of face {face!r} is flat - its corners "
                             f"coincide or are in a line - so it has no area to "
                             f"share"]
+        # A point no cell uses is a place nothing describes: no cell gives it a
+        # share of anything, a value there is held against nothing, and a
+        # finite-element solve numbers its unknowns without it - so the first
+        # thing it does is index past its own end, or leave a value it cannot
+        # determine that turns every value into NaN. A mesher hands one over
+        # for an embedded or stray point of an imported part.
+        used = set(i for cell in self.cells for i in cell)
+        if len(used) < count:
+            spare = next(i for i in range(count) if i not in used)
+            x, y, z = self.points[spare]
+            return [f"point {spare} at ({x:.6g}, {y:.6g}, {z:.6g}) m belongs "
+                    f"to no cell, and {count - len(used)} point"
+                    f"{'s' if count - len(used) > 1 else ''} in all. A place no "
+                    f"cell covers has no share of the body and no value to "
+                    f"solve for; drop it from the mesh"]
         self._remember("_measures", tuple(measures))
         return []
 

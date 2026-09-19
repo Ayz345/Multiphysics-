@@ -69,9 +69,15 @@ Refused = (ValueError, g4system.SystemError)
 # ---------------------------------------------------------------------------
 
 def triangle_face():
-    """A tetrahedron with a fifth point on its base, so the base's triangles differ in size."""
+    """A tetrahedron with a fifth point on its base, so the base's triangles differ in size.
+
+    Cut into three tetrahedra that meet at that point, so every point is one a
+    cell uses - a mesh refuses a point no cell does (second review of stage 5,
+    F3) - and the base is covered by the same three triangles.
+    """
     points = [(0, 0, 0), (2, 0, 0), (0, 1, 0), (0, 0, 1), (0.1, 0.1, 0)]
-    return Mesh("Wedge", "body", points, "tetra", [[0, 1, 2, 3]],
+    return Mesh("Wedge", "body", points, "tetra",
+                [[0, 1, 4, 3], [1, 2, 4, 3], [2, 0, 4, 3]],
                 faces={"base": [0, 1, 2, 4]},
                 face_cells={"base": [[0, 1, 4], [1, 2, 4], [2, 0, 4]]})
 

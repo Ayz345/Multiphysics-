@@ -820,6 +820,13 @@ class MeshedHeatAdapter(NativeAdapter):
     installed and is the route a study takes into that backend: the two are
     linear tetrahedra either way, and `tests/check_fem_calculix.py` holds them
     to each other on one mesh.
+
+    Two held faces that meet share the nodes along their edge. Held at the same
+    value there is nothing to decide; held at two, the connection says which
+    face keeps the edge - `edge_precedence`, a list of faces in the order they
+    keep one, or per body like `boundary` - or it is refused. One contract for
+    both backends, applied by this bridge before either runs: CalculiX used to
+    let whichever face's name sorted last win, and the app's backend refused.
     """
 
     ID, LABEL = "meshfem", "conduction on a mesh built from the geometry"
@@ -867,6 +874,10 @@ class MeshedHeatAdapter(NativeAdapter):
                 return False, (f"{body} has no held face. Every surface "
                                f"insulated has no steady answer, so state one "
                                f"or take the body out of `where`.")
+        try:
+            _stated_edges_agree(options)
+        except ValueError as error:
+            return False, str(error)
         return True, ""
 
     def mesh_inputs(self):
@@ -1866,7 +1877,8 @@ def solve_openmc(request, options, folder):
     return answer
 
 
-def fem_conduction(body, mesh, held, loads, density, conductivity, label):
+def fem_conduction(body, mesh, held, loads, density, conductivity, label,
+                   precedence=()):
     """
     Steady conduction on this mesh, solved in process by the app's backend.
 
@@ -1886,7 +1898,7 @@ def fem_conduction(body, mesh, held, loads, density, conductivity, label):
     import g4fem
 
     solid = g4fem.Solid(mesh, label=label)
-    operator = solid.operator(held=tuple(held))
+    operator = solid.operator(held=tuple(held), precedence=tuple(precedence))
     tags = sorted(body.nodes)
     if loads is not None:
         per_node = numpy.array([float(loads.get(tag, 0.0)) for tag in tags])
@@ -2021,6 +2033,16 @@ def solve_meshfem(request, options, folder):
         if backend not in ("calculix", "g4fem"):
             raise ValueError(f"meshfem's backend is calculix or g4fem, not "
                              f"{backend!r}")
+        # One contract at an edge two held faces share, checked here on the
+        # mesh's own nodes and before either backend runs - with the values as
+        # they stand now, since a held value may be a quantity the model is
+        # producing. Both backends then apply the same node values.
+        precedence = _precedence_for(options, region)
+        try:
+            g4volmesh.resolve_held(body.face_nodes, held, precedence,
+                                   label=region)
+        except g4volmesh.MeshError as error:
+            raise ValueError(str(error)) from None
         held_nodes = set()
         for face in held:
             held_nodes.update(body.face_nodes[face])
@@ -2028,7 +2050,8 @@ def solve_meshfem(request, options, folder):
             # The app's own finite-element backend, on the same tetrahedra.
             field, crossing, on_held, solved_by = fem_conduction(
                 body, mesh if mesh is not None else body.to_mesh(), held,
-                loads, power / meshed, options["conductivity"], region)
+                loads, power / meshed, options["conductivity"], region,
+                precedence=precedence)
             put_in = (math.fsum(loads.values()) if loads is not None
                       else power)
             # What left through the held faces is their reaction, and the heat
@@ -2047,7 +2070,7 @@ def solve_meshfem(request, options, folder):
                 boundary=held,
                 source=0.0 if loads is not None else power / meshed,
                 initial=region_value(request, "temperature", region),
-                loads=loads, reactions=True)
+                loads=loads, reactions=True, precedence=precedence)
             (folder / "job.inp").write_text(deck, encoding="utf-8")
             output = run_command([options.get("executable", "ccx"), "-i", "job"],
                                  folder, options.get("solver_timeout", 540))
@@ -2166,6 +2189,68 @@ def _boundary_for(boundary, region):
     if nested:
         return boundary.get(region, {})
     return boundary
+
+
+def _precedence_for(options, region):
+    """The faces, in order, that keep an edge two held faces of a body share.
+
+    A list applies to every body; a map names each body's own, as `boundary`
+    does, because two bodies' faces can have the same names.
+    """
+    stated = options.get("edge_precedence") or ()
+    if isinstance(stated, dict):
+        stated = stated.get(region) or ()
+    if isinstance(stated, str) or not all(isinstance(f, str) for f in stated):
+        raise ValueError("edge_precedence is a list of face names, in the order "
+                         "they keep an edge two held faces share - or a map of "
+                         "such lists by body")
+    return tuple(stated)
+
+
+def _stated_edges_agree(options):
+    """Refuse, before anything is meshed, held faces that meet at two values.
+
+    Which faces of a primitive body meet follows from their names
+    (`g4volmesh.faces_meet`), so two stated temperatures that disagree along a
+    shared edge, with no precedence naming either face, are refused here - at
+    `check()`, where a person setting a study up sees it - rather than by the
+    worker at the first step. A value that is a quantity the model produces is
+    checked at every solve instead, on the mesh's own nodes.
+    """
+    import g4volmesh
+    boundary = options.get("boundary") or {}
+    nested = any(isinstance(v, dict) and not {"input", "region"} & set(v)
+                 for v in boundary.values())
+    bodies = (list(boundary) if nested else
+              list(options.get("where") or []) or [None])
+    for body in bodies:
+        faces = _boundary_for(boundary, body) if body else boundary
+        precedence = _precedence_for(options, body)
+        stray = [face for face in precedence if face not in faces]
+        if stray:
+            raise ValueError(
+                f"{body or 'the body'}: edge_precedence names "
+                f"{', '.join(stray)}, which {'is' if len(stray) == 1 else 'are'}"
+                f" not held there. It says which held face keeps an edge two "
+                f"of them share.")
+        stated = {face: float(value) for face, value in faces.items()
+                  if not isinstance(value, dict)}
+        names = sorted(stated)
+        for i, first in enumerate(names):
+            for second in names[i + 1:]:
+                a, b = stated[first], stated[second]
+                if abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b)):
+                    continue
+                if first in precedence or second in precedence:
+                    continue
+                if g4volmesh.faces_meet(first, second):
+                    raise ValueError(
+                        f"{body or 'the body'}: the {first} and {second} faces "
+                        f"meet along an edge and are held at {a:g} K and "
+                        f"{b:g} K. One place has one temperature: hold them "
+                        f"at the same one, leave one to exchange rather than "
+                        f"hold, or say which keeps the edge with "
+                        f"edge_precedence.")
 
 
 def _boundary_value(setting, request, region, face):

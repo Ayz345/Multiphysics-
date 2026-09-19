@@ -18,6 +18,11 @@ only by how each solves it and how many figures CalculiX prints. Three loads:
                            heat source arrives - CalculiX's *CFLUX, and the
                            same numbers on the backend's states
 
+And one contract where two held faces meet at different values (second review
+of stage 5, F1): an end held at its own temperature, meeting both the bore and
+the skin, is refused by both without a precedence and, with one, is held the
+same way at every shared node by both, which then agree node by node again.
+
 Needs gmsh and the CalculiX executable the other checks use.
 
     python tests/check_fem_calculix.py
@@ -44,10 +49,13 @@ K, HOT, COLD = 15.0, 700.0, 300.0
 SOURCE = 4.0e7                        # W/m3
 
 
-def calculix(body, source=0.0, loads=None):
-    deck = body.heat_deck(conductivity=K,
-                          boundary={"inner": HOT, "outer": COLD},
-                          source=source, initial=COLD, loads=loads)
+HELD = {"inner": HOT, "outer": COLD}
+
+
+def calculix(body, source=0.0, loads=None, held=HELD, precedence=()):
+    deck = body.heat_deck(conductivity=K, boundary=held,
+                          source=source, initial=COLD, loads=loads,
+                          precedence=precedence)
     folder = Path(tempfile.mkdtemp(prefix="fem_calculix_"))
     (folder / "job.inp").write_text(deck, encoding="utf-8")
     done = subprocess.run([str(CCX), "-i", "job"], cwd=folder,
@@ -58,17 +66,16 @@ def calculix(body, source=0.0, loads=None):
     return g4volmesh.read_field((folder / "job.dat").read_text(), body.nodes)
 
 
-def backend(body, source=0.0, loads=None):
+def backend(body, source=0.0, loads=None, held=HELD, precedence=()):
     """The same problem through g4fem: (temperature by node id, operator)."""
     tags = sorted(body.nodes)
     solid = g4fem.Solid(body.to_mesh())
-    operator = solid.operator(held=("inner", "outer"))
+    operator = solid.operator(held=tuple(held), precedence=precedence)
     states = [tags[place] for place in operator.places[:operator.states]]
     heat = source * operator.measures
     if loads:
         heat = heat + np.array([loads.get(tag, 0.0) for tag in states])
-    values = operator.solve(K, held={"inner": HOT, "outer": COLD},
-                            source=heat)
+    values = operator.solve(K, held=held, source=heat)
     return ({tags[place]: float(value)
              for place, value in zip(operator.places, values)}, operator)
 
@@ -135,6 +142,37 @@ def main():
     print(f"  heat balance of the backend's own solution: {balance:.1e} of "
           f"the {made:.4g} W made")
     assert balance < 1e-9, balance
+
+    # An end held at its own temperature meets the bore and the skin along
+    # two circles. Without a precedence neither backend will choose.
+    ends = {"inner": HOT, "outer": COLD, "z-": 450.0}
+    try:
+        body.heat_deck(conductivity=K, boundary=ends)
+        raise AssertionError("the deck held two faces' edge at two values")
+    except g4volmesh.MeshError as error:
+        refused_deck = "z-" in str(error)
+    try:
+        backend(body, held=ends)
+        raise AssertionError("g4fem held two faces' edge at two values")
+    except g4fem.FemError as error:
+        refused_fem = "z-" in str(error)
+    assert refused_deck and refused_fem
+    # With one, both hold every shared node at the face it puts first, and the
+    # two solutions are one again.
+    order = ("inner", "outer", "z-")
+    theirs = calculix(body, SOURCE, None, held=ends, precedence=order)
+    ours, _operator = backend(body, SOURCE, None, held=ends, precedence=order)
+    edge = set(body.face_nodes["z-"]) & (set(body.face_nodes["inner"])
+                                         | set(body.face_nodes["outer"]))
+    assert all(theirs[n] in (HOT, COLD) and ours[n] == theirs[n] for n in edge)
+    excess = max(abs(ours[tag] - theirs[tag])
+                 - 0.5 * 10.0 ** (math.floor(math.log10(abs(theirs[tag]))) - 6)
+                 for tag in body.nodes)
+    print(f"  an end held at 450 K meeting both: refused by both without a "
+          f"precedence; with one, the {len(edge)} shared nodes held alike and "
+          f"{max(excess, 0.0):.1e} K beyond the printed figures at worst")
+    assert excess <= 1e-6, excess
+    worst = max(worst, excess)
 
     print(f"\nPASS: g4fem and CalculiX solve one mesh to the same temperatures "
           f"- held, heated evenly and heated node by node - to the seven "
