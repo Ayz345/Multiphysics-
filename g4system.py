@@ -159,6 +159,27 @@ def _answers_are_held(block):
     return block.is_macro() or block.is_initial() or block.is_post()
 
 
+def _is_residual(quantity):
+    """
+    Whether the catalogue marks this quantity a conservation residual.
+
+    A residual - an energy balance, a transfer balance - is how far a solve
+    failed to close, and ought to be zero. It is not an iterate of a coupling
+    loop: nothing reads it to compute anything, and its relative change from
+    one sweep to the next is rounding over rounding. Counted in a loop's
+    residual it decided convergence on its own - CalculiX's balance of 1e-9
+    changing sign between sweeps read as moving by 160 % - and relaxed it
+    became a blend of residuals of different solves, a number that is the
+    residual of nothing.
+    """
+    try:
+        import g4catalog
+    except Exception:
+        return False
+    entry = g4catalog.QUANTITIES.get(str(quantity))
+    return bool(entry is not None and getattr(entry, "balance", False))
+
+
 def _finite(values, label):
     """Reject invalid numerical data at the point where it enters a solve."""
     if np is not None and isinstance(values, np.ndarray):
@@ -1485,6 +1506,12 @@ class Result:
         # One entry per coupling boundary: (t, sweeps, residual left). A
         # coupled answer without its residual is an assertion, not a result.
         self.coupling = []
+        # One entry per sweep of a coupling loop for every conservation
+        # residual an engine in it answered: (t, sweep, signal, value). A
+        # residual is not an iterate - it is left out of the loop's
+        # convergence test and never blended - so this is where one that
+        # drifts from sweep to sweep, or is large, can still be seen.
+        self.sweep_balances = []
         # signal name -> [(time, Field)]. Recorded beside the scalars, so a
         # body solved as a profile can still be asked where and for how long.
         self.fields = {}
@@ -2731,6 +2758,14 @@ class System:
                 for port, value in values.items():
                     key = f"{name}.{port}"
                     kind = self._held_rank(key)
+                    if key in getattr(self, "_residual_keys", ()):
+                        # Recorded as answered, sweep by sweep, and not an
+                        # iterate: see `_is_residual`.
+                        held[key] = value
+                        if kind == "scalar":
+                            getattr(self, "_sweep_balances", []).append(
+                                (t, iteration, key, float(value)))
+                        continue
                     if kind == "scalar":
                         old = held.get(key, 0.0)
                         scale = max(abs(old), abs(value), 1e-12)
@@ -2829,6 +2864,8 @@ class System:
                 t, t_next, list(start), order, loop, held, ctx)
             residual = self._material_change(before_matter)
             for key, value in held.items():
+                if key in getattr(self, "_residual_keys", ()):
+                    continue                # not an iterate; see `_is_residual`
                 kind = self._held_rank(key)
                 if kind == "scalar":
                     old = before.get(key, 0.0)
@@ -3780,6 +3817,11 @@ class System:
         # What shape each held answer is, for everything that has to blend,
         # compare or save one without looking inside it.
         self._held_ranks = {key: p.rank for key, p in held_specs.items()}
+        # Which held answers are conservation residuals, by what the catalogue
+        # says their quantity is and never by what the port is called.
+        self._residual_keys = {key for key, p in held_specs.items()
+                               if _is_residual(p.quantity)}
+        self._sweep_balances = result.sweep_balances
         # Which blocks have been asked for their answers so far this run, and
         # who is in the algebraic loop; see `_answered`.
         self._asked = set()

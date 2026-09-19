@@ -11,6 +11,10 @@ it pins what must not change.
   1. An engine asked before the clock, or after it, published its own raw
      answer rather than its held one - so `coupling_relax` reached no partner,
      and the residual was measured against a relaxed value nobody was handed.
+  2. A conservation residual an engine answers was treated as an iterate: its
+     relative change from sweep to sweep - rounding over rounding - decided
+     whether the loop had converged, and relaxation blended residuals of
+     different solves into a number that was the residual of nothing.
 
 The engines are stand-ins: x = a + b y and y = c + d x, whose fixed point is
 known, and whose every request is kept so what each was handed can be read.
@@ -21,6 +25,7 @@ known, and whose every request is kept so what each was handed can be read.
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -28,6 +33,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import g4blocks           # noqa: F401  (registers the block types)
+import g4catalog
 import g4engine
 import g4system
 
@@ -231,6 +237,96 @@ class ARejectedStepPutsTheHeldAnswerBack(unittest.TestCase):
         self.assertTrue(all(v == 500.0 for v in
                             result.series(f"S.{port('temperature')}")))
         self.assertEqual(source.handed, [7.0])
+
+
+# ---------------------------------------------------------------------------
+# 2. A conservation residual is recorded, not iterated
+# ---------------------------------------------------------------------------
+
+def flipping(n):
+    """A solver's own balance: rounding-sized, and changing sign each call."""
+    return 1e-9 * (-1) ** n
+
+
+# A residual the catalogue has never heard of until a test registers it, so
+# what is tested is the catalogue's flag and not one bridge's quantity.
+MADE_UP = {"standin_balance": g4catalog.Quantity(
+    "standin_balance", "1", kind="residual", balance=True)}
+NOT_ONE = {"wobble_balance": g4catalog.Quantity(
+    "wobble_balance", "1", kind="residual", balance=False)}
+
+
+class AResidualIsNotAnIterate(unittest.TestCase):
+
+    def sweeps_without(self, relax=1.0):
+        model, _a, _b = loop("precompute", relax=relax, tol=1e-9)
+        return model.run().coupling_effort()[0]
+
+    def test_a_catalogued_residual_does_not_decide_convergence(self):
+        with patch.dict(g4catalog.QUANTITIES, MADE_UP):
+            model, _a, _b = loop("precompute", relax=1.0, tol=1e-9,
+                                 extra={"standin_balance": flipping})
+            result = model.run()
+        self.assertEqual(result.coupling_effort()[0], self.sweeps_without())
+
+    def test_meshfem_s_own_residual_the_same_way(self):
+        self.assertTrue(g4catalog.QUANTITIES["energy_balance"].balance)
+        model, _a, _b = loop("per_step", relax=1.0, tol=1e-9,
+                             extra={"energy_balance": flipping})
+        result = model.run()
+        model2, _a, _b = loop("per_step", relax=1.0, tol=1e-9)
+        self.assertEqual(result.coupling_effort()[0],
+                         model2.run().coupling_effort()[0])
+
+    def test_a_name_does_not_make_a_residual(self):
+        """Pins what must not change: only the catalogue's flag decides.
+
+        A quantity called something-balance that the catalogue does not mark
+        as a residual is an iterate like any other, and one that flips sign
+        every call never settles.
+        """
+        with patch.dict(g4catalog.QUANTITIES, NOT_ONE):
+            model, _a, _b = loop("precompute", relax=1.0, tol=1e-9, iters=30,
+                                 extra={"wobble_balance": flipping})
+            with self.assertRaises(g4system.ConvergenceError):
+                model.run()
+
+    def test_it_is_never_blended(self):
+        """1 -> 0.5 -> 0.25 ... was a residual of nothing, and never settled."""
+        first_then_closed = lambda n: 1.0 if n == 1 else 2e-16
+        with patch.dict(g4catalog.QUANTITIES, MADE_UP):
+            model, _a, _b = loop("precompute", relax=0.5, tol=1e-9,
+                                 extra={"standin_balance": first_then_closed})
+            result = model.run()
+        self.assertEqual(result.coupling_effort()[0], self.sweeps_without(0.5))
+        signal = f"B.{port('standin_balance')}"
+        self.assertEqual(result.final(signal), 2e-16)
+        self.assertEqual(result.balances[signal], 2e-16)
+
+    def test_every_sweep_s_answer_is_kept_where_the_loop_is(self):
+        with patch.dict(g4catalog.QUANTITIES, MADE_UP):
+            model, _a, b = loop("precompute", relax=1.0, tol=1e-9,
+                                extra={"standin_balance": flipping})
+            result = model.run()
+        kept = [(sweep, value) for _t, sweep, signal, value
+                in result.sweep_balances if signal == f"B.{port('standin_balance')}"]
+        self.assertEqual([sweep for sweep, _v in kept],
+                         list(range(1, len(b.handed) + 1)))
+        self.assertEqual([value for _s, value in kept],
+                         [flipping(n) for n in range(1, len(b.handed) + 1)])
+
+    def test_it_still_lands_in_the_ledger(self):
+        """Invariant 5: a converged answer and a closed one travel together.
+
+        Pins what must not change: taken out of the loop's test, a residual
+        is still recorded and still reaches `Result.balances`, however large.
+        """
+        large = lambda n: 0.3
+        with patch.dict(g4catalog.QUANTITIES, MADE_UP):
+            model, _a, _b = loop("precompute", relax=1.0, tol=1e-9,
+                                 extra={"standin_balance": large})
+            result = model.run()
+        self.assertEqual(result.balances[f"B.{port('standin_balance')}"], 0.3)
 
 
 if __name__ == "__main__":
