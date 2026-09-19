@@ -135,10 +135,14 @@ class TheFileSurvivesTheApp(unittest.TestCase):
         self.assertEqual(writers_of_temperature(flow.study), [])
 
     def test_an_unpinned_engine_is_still_re_derived(self):
-        """What the resolver chose itself, it may choose again."""
+        """What the resolver chose itself, it may choose again.
+
+        Stage 5d: a use read from a file is kept for that alone, whatever its
+        pin mark says, so the resolver's own choice is made here as one - not
+        pinned, and not stated by a file."""
         study = g4study.Study.load(str(STUDY))
         for use in study.engine_uses:
-            use.pinned = False
+            use.pinned = use.stated = False
         saved = {e.id for e in study.engine_uses}
         spec = study.spec()
         study.resolve(g4interview.g4catalog.SystemView(spec))
@@ -428,9 +432,24 @@ class WhatTheThirdRoundFound(unittest.TestCase):
                       f"and from '{label(study, 'openmc')}'", " ".join(plan.problems))
 
     def test_r3_f2_one_the_model_alone_reads_still_compiles(self):
-        """Study 15, re-resolved: its heat load and Geant4's heat on the
-        heatsink are summed by the model, the one reader that adds."""
+        """Study 15 with a Geant4 field and a heat load added: the load and
+        Geant4's heat on the heatsink are summed by the model, the one reader
+        that adds.
+
+        Until stage 5d this test took both from a bare re-resolve of the file,
+        which adopted them for reads the file had left unfed - the drift that
+        stage removed (15 as saved has no engine, and comes back with none).
+        They are added here the way a user adds them, and what is asserted of
+        them is unchanged."""
         flow = opened(os.path.join(ROOT, "studies", "15_chip.json"))
+        for capability, method, where in (
+                ("radiation_field", "geant4_table", ["Die"]),
+                ("heat_load", "profile", ["Heatsink"])):
+            spec = g4catalog.capability(capability).method(method)
+            flow.study.domains.append(g4study.Domain(
+                capability=capability, method=method, where=where,
+                params={p.name: p.default for p in spec.params},
+                why="you asked for it", pinned=True))
         flow.study.resolve(flow.view())
         heating = [e.engine for e in flow.study.engine_uses
                    if "heat_source" in e.produces

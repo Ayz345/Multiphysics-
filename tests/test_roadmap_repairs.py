@@ -262,7 +262,12 @@ class SavedStudiesReachTheUI(unittest.TestCase):
                 def physics(study):
                     return [(d.capability,d.method,d.where,d.params) for d in study.domains]
                 self.assertEqual(physics(flow.study),physics(expected))
-                self.assertTrue(all(d.pinned for d in flow.study.domains))
+                # Stage 5d: kept because a file stated it, by whichever door
+                # it was read; the pin mark stays as the file wrote it, since
+                # turning it on made every re-save a different file.
+                self.assertTrue(all(d.kept() for d in flow.study.domains))
+                self.assertEqual([d.pinned for d in flow.study.domains],
+                                 [d.pinned for d in expected.domains])
                 self.assertTrue(g4compile.compile_study(flow.study,flow.spec()).wired())
 
 class GapReporting(unittest.TestCase):

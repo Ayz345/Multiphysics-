@@ -305,7 +305,11 @@ class SystemFlow:
         if self.study.goals and self._resolved:
             for index, hole in enumerate(self.study.open):
                 steps.append(Step(
-                    f"open:{index}", "model", hole.question,
+                    f"open:{index}", "model",
+                    # A stated answer is kept as its file wrote it, and a file
+                    # written by hand may hold the number without the wording.
+                    hole.question or self.study._state_question(
+                        hole.quantity, hole.where),
                     self._hole_hint(hole),
                     build=lambda parent, h=hole: self._build_open(parent, h),
                     footer=None if hole.kind == "choice" else "Next"))
@@ -2206,22 +2210,10 @@ class SystemFlow:
                 "loaded is what it will run against."
                 % os.path.basename(path))
 
-        # Opening a saved study is a request to run its recorded physics.
-        # Preserve those choices when later edits request new recommendations.
-        # The solvers it names are part of that physics: a study that couples
-        # OpenMC to a finite-element solve by name has no domain behind either,
-        # and re-resolving it without them would swap them for lumped methods.
-        for domain in study.domains:
-            domain.pinned = True
-        # An engine a method brought in stays that method's: it goes if the
-        # method is changed, as it always did. Only an engine nothing in the
-        # study accounts for - named by the file or the user - is pinned.
-        adopted = {(method.engine, method.usage) for method in
-                   (domain.spec() for domain in study.domains)
-                   if method is not None and method.engine}
-        for use in study.engine_uses:
-            if not use.adopted_by and (use.engine, use.usage) not in adopted:
-                use.pinned = True
+        # Opening a saved study is a request to run its recorded physics, and
+        # reading the file is what keeps it (`g4study.Domain.stated`): the
+        # rule is the study's, so a script that loads a file and the app that
+        # opens it hold the same study. Nothing is marked here.
         self.study = study
         self._plan = None
         self.result = None

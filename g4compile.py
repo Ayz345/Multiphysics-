@@ -217,6 +217,18 @@ def _build(plan, runtime_config):
             quantity, region = g4engine.split_port(port)
             plan.notes.append(
                 f"{quantity} in {region} has nothing feeding it, so it is zero.")
+    # And what a file's domain reads that the file never supplied, which a
+    # re-resolve now leaves as it was saved: said by who reads it, because a
+    # read that is no input port of the model - an inventory, an activity -
+    # is not in the list above, and silence would pass for completeness.
+    said = set(plan.notes)
+    rows = [(domain, quantity, [
+                place for place in places
+                if f"{quantity} in {place} has nothing feeding it, "
+                   f"so it is zero." not in said])
+            for domain, quantity, places
+            in study.left_unfed(g4catalog.SystemView(spec))]
+    plan.notes.extend(study._unfed_lines([row for row in rows if row[2]]))
 
     # One pass: validating configures every block, and for an engine that means
     # asking the machine whether its solver is there, which can cost a
@@ -659,6 +671,17 @@ def _wire(plan):
         if coupling.target.startswith("domain:"):
             if target_port not in inputs:
                 continue                # provided inside the coupled model
+            block = plan.engines.get(coupling.source)
+            if (block is not None and block.surrogate is not None
+                    and not block.is_post()     # refused below, by its wire
+                    and coupling.quantity in block.surrogate.produces
+                    and coupling.where in list(block.surrogate.regions) + ["*"]):
+                # An engine's number reaches the model through its surrogate,
+                # which `CoupledModel.input` asks before any wire. A wire
+                # beside it carried nothing, and was drawn only once a study
+                # had been re-resolved - so the study that came back was not
+                # the one that was saved.
+                continue
             destination = ("model", target_port)
         elif coupling.target in plan.engines:
             destination = (plan.engines[coupling.target].name, target_port)

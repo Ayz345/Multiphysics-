@@ -50,6 +50,13 @@ FORMAT = "g4study"
 FROM_MIXTURE = {"conductivity", "heat_capacity", "density", "emissivity",
                 "resistivity", "yield_strength", "phase"}
 
+# What every body has without anything producing it: the compiler gives each
+# one its inventory (`g4domain.SpeciesInventory`). The resolver does not know
+# that and would adopt a chemistry model for it - left as it is, since a new
+# study's resolve is not this rule's to change - but a read of it that a file
+# left unfed is not worth a line: it is fed.
+FROM_BODY = {"moles"}
+
 TIER_ORDER = {"screening": 0, "working": 1, "reference": 2}
 COST_ORDER = {"free": 0, "seconds": 1, "minutes": 2, "hours": 3}
 
@@ -214,10 +221,26 @@ class Domain:
         self.params = dict(params or {})
         self.why = why                      # which goal or need put it here
         self.pinned = pinned                # the user chose it; do not re-derive
+        # The method and bodies a file stated this domain with; None for a
+        # domain made in this session. A file is its author's statement, so
+        # reading one is what keeps it - through the app, a script or a test
+        # alike - and `pinned` is written back as it was read. Never saved:
+        # every domain in a file is stated, so there is nothing to record.
+        self.stated = None
 
     @property
     def id(self):
         return f"domain:{self.capability}"
+
+    def kept(self):
+        """Whether `Study.resolve` keeps this domain as it stands: a file
+        stated it, or the user chose it. Anything else the resolver adopted,
+        and adopts again from what asks for it."""
+        return bool(self.pinned or self.stated is not None)
+
+    def as_stated(self):
+        """Whether this is still the method, on the bodies, a file stated."""
+        return self.stated == (self.method, tuple(self.where))
 
     def cap(self):
         return g4catalog.capability(self.capability)
@@ -243,10 +266,12 @@ class Domain:
 
     @classmethod
     def from_dict(cls, data):
-        return cls(capability=data.get("capability", ""),
-                   method=data.get("method", ""), where=data.get("where", []),
-                   params=data.get("params", {}), why=data.get("why", ""),
-                   pinned=data.get("pinned", False))
+        domain = cls(capability=data.get("capability", ""),
+                     method=data.get("method", ""), where=data.get("where", []),
+                     params=data.get("params", {}), why=data.get("why", ""),
+                     pinned=data.get("pinned", False))
+        domain.stated = (domain.method, tuple(domain.where))
+        return domain
 
 
 class EngineUse:
@@ -281,6 +306,8 @@ class EngineUse:
         # never a use some other method or the file named, which a method
         # wanting the same engine at another usage must not be folded into.
         self.adopted_by = str(adopted_by or "")
+        # Read from a file, as `Domain.stated` is: never saved.
+        self.stated = False
 
     def regions(self, names):
         """Which of the bodies `names` this use answers for.
@@ -353,12 +380,14 @@ class EngineUse:
 
     @classmethod
     def from_dict(cls, data):
-        return cls(engine=data.get("engine", ""),
-                   usage=data.get("usage", "per_step"),
-                   produces=data.get("produces", []),
-                   params=data.get("params", {}), why=data.get("why", ""),
-                   tag=data.get("tag", ""), pinned=data.get("pinned", False),
-                   adopted_by=data.get("adopted_by", ""))
+        use = cls(engine=data.get("engine", ""),
+                  usage=data.get("usage", "per_step"),
+                  produces=data.get("produces", []),
+                  params=data.get("params", {}), why=data.get("why", ""),
+                  tag=data.get("tag", ""), pinned=data.get("pinned", False),
+                  adopted_by=data.get("adopted_by", ""))
+        use.stated = True
+        return use
 
 
 def _engine_reads(use):
@@ -639,10 +668,19 @@ class Study:
         """
         Work out what would have to run to answer the goals.
 
-        Keeps anything the user pinned, rebuilds everything else. Returns the
-        list of open questions, which is also left on `self.open`.
+        Resolving a study that is already resolved changes nothing. What a
+        file stated or the user chose is kept as it stands - a domain with its
+        method, its bodies and its numbers; an engine use - and only what the
+        resolver itself adopted is worked out again, from what asks for it.
+        What a file's domain reads and the file left unfed stays unfed
+        (`_left_unfed`), and is said. Returns the list of open questions,
+        which is also left on `self.open`.
         """
-        pinned = [d for d in self.domains if d.pinned]
+        # What a method provides is merged in as its backend registers, and
+        # who owns what is read before the walk asks the catalogue anything:
+        # without this, what a file left unfed depended on import order.
+        g4catalog._ensure_registered()
+        pinned = [d for d in self.domains if d.kept()]
         self.domains = list(pinned)
         self._engine_settings = {(e.engine, e.usage): copy.deepcopy(e.params)
                                  for e in self.engine_uses}
@@ -650,31 +688,29 @@ class Study:
         # method, once the method is switched to one that does not run it.
         gone = [e for e in self.engine_uses
                 if e.pinned and self._orphaned(e, pinned, complete=False)]
-        chosen = [e for e in self.engine_uses if e.pinned and e not in gone]
+        # An engine a stated method brought in stays that method's: it goes if
+        # the method is changed, as it always did, and comes back with its
+        # numbers while the method stays. Only a use nothing in the file
+        # accounts for - named by the file or the user - is kept by itself.
+        brought = {(method.engine, method.usage) for method in
+                   (self._stated_method(d) for d in pinned)
+                   if method is not None and method.engine}
+        chosen = [e for e in self.engine_uses if e not in gone and (
+            e.pinned or (e.stated and not e.adopted_by
+                         and (e.engine, e.usage) not in brought))]
         self.engine_uses = list(chosen)
         self.couplings = []
         self.notes = [self._went(use) for use in gone]
-        answered = {(o.quantity, o.where): o.answer
+        answered = {(o.quantity, o.where): o
                     for o in self.open if o.answered()}
         stated = [o for o in self.open if o.answered()]
+        asked_before = self._asked()
         self.open = []
 
         owner = {}
-        for applied in self.loads:
-            quantity = applied.quantity()
-            if not quantity:
-                continue
-            spec = g4catalog.quantity(quantity)
-            if spec is not None and spec.scope == "global":
-                places = [GLOBAL]
-            else:
-                places = applied.where or [r.name for r in view.filled()]
-            if not places:
-                places = [GLOBAL]
-            for where in places:
-                owner[(quantity, self._scope_of(quantity, where))] = applied.id
+        self._claim_loads(owner, view)
         for domain in pinned:
-            self._claim(owner, domain)
+            self._claim(owner, domain, view)
             method = domain.spec()
             if method and method.engine:
                 self._adopt_engine(method, domain.cap(), domain.why, domain.id)
@@ -690,35 +726,36 @@ class Study:
         seen = set()
         queue = deque()
 
-        def push(quantity, where, why):
+        def push(quantity, where, why, asked=False):
             key = (quantity, where)
             if key in seen:
                 return
             seen.add(key)
-            queue.append((quantity, where, why))
+            queue.append((quantity, where, why, asked))
 
+        unfed = self._left_unfed(pinned, owner, asked_before, view)
         for domain in pinned:
-            cap, method = domain.cap(), domain.spec()
+            cap = domain.cap()
             if cap is not None:
-                for quantity in list(cap.requires) + list(method.requires if method else []):
-                    for where in domain.where or [GLOBAL]:
-                        push(quantity, self._scope_of(quantity, where),
-                             f"{cap.label} needs it")
+                for quantity, where in self._reads(domain, view):
+                    if (domain, quantity, where) not in unfed:
+                        push(quantity, where, self._needs_it(domain))
 
         for goal in self.goals:
             if not goal.quantity:
                 continue
             for where in self._goal_regions(goal, view):
-                push(goal.quantity, where, f"goal {goal.id or '?'}")
+                push(goal.quantity, where, f"goal {goal.id or '?'}", asked=True)
             crit = g4catalog.criterion(goal.against)
             if crit and crit.quantity != goal.quantity:
                 for where in self._goal_regions(goal, view):
-                    push(crit.quantity, where, f"criterion for goal {goal.id}")
+                    push(crit.quantity, where, f"criterion for goal {goal.id}",
+                         asked=True)
 
         guard = 0
         while queue and guard < 500:
             guard += 1
-            quantity, where, why = queue.popleft()
+            quantity, where, why, asked = queue.popleft()
             if (quantity, where) in owner:
                 continue
 
@@ -761,10 +798,20 @@ class Study:
             else:
                 cap, method = self._recommend(candidates)
 
-            domain = self._adopt(cap, method, where, why)
-            self._claim(owner, domain)
+            domain, extended = self._adopt(cap, method, where, why, view, asked)
+            if domain is not None:
+                self._claim(owner, domain, view)
+            if (quantity, where) not in owner:
+                # Kept physics that does not reach this far: a stated domain
+                # on other bodies that only a question of the user's may
+                # extend, or on a method that does not produce this quantity.
+                self._record_gap(quantity, where, why)
+                continue
+            if not extended:
+                continue        # a kept domain's reads were settled with it
+            cap, method = domain.cap(), domain.spec()
 
-            for extra in list(cap.requires) + list(method.requires):
+            for extra in list(cap.requires) + list(method.requires if method else []):
                 push(extra, self._scope_of(extra, where), f"{cap.label} needs it")
 
         if guard >= 500:
@@ -779,7 +826,13 @@ class Study:
             self.engine_uses.remove(use)
             self.notes.append(self._went(use))
         self._keep_what_chosen_engines_read(stated, chosen, owner, view)
+        self._say_answers_gone(stated, owner)
         self._derive_couplings(owner, view)
+        # Said last, of the study as it now stands: a goal may have extended a
+        # stated domain during the walk, and a second resolve has to say the
+        # same as the first.
+        self._say_unfed(pinned, {edge for edge in unfed
+                                 if (edge[1], edge[2]) not in owner}, view)
         return self.open
 
     # -- resolution helpers --------------------------------------------------
@@ -873,8 +926,14 @@ class Study:
                 f"{quantity}{place} is zero - nothing simple produces it"
                 f"{unit and ', and no value was stated'}.")
 
-    def _honour_answer(self, answer, candidates, quantity, where, why, owner):
-        """Re-apply what the user already decided about this quantity."""
+    def _honour_answer(self, prior, candidates, quantity, where, why, owner):
+        """Re-apply what the user already decided about this quantity.
+
+        A stated number is kept as the record it was given in - its wording
+        and its reason are the author's, and a file that states one comes
+        back as the file. A choice is written out again with the candidates
+        the catalogue has now."""
+        answer = prior.answer
         record = Open(question=self._state_question(quantity, where),
                       quantity=quantity, where=where, blocking=False, why=why,
                       answer=answer)
@@ -898,15 +957,30 @@ class Study:
                     self.open.append(record)
                     return (cap, method)
         owner[(quantity, where)] = f"stated:{quantity}"
-        self.open.append(record)
+        self.open.append(prior)
         return None
 
-    def _adopt(self, cap, method, where, why):
+    def _adopt(self, cap, method, where, why, view, asked=False):
+        """
+        The domain that answers for `cap` in `where`, and whether this call
+        put it there - made it, or extended it to the body.
+
+        A domain the resolver adopted grows to the bodies that ask. A kept one
+        is its author's: an empty `where` already means every body and is
+        never narrowed to the ones a question named, and a stated list is
+        extended only by a question of the user's own, which is said. A
+        driver's default or another domain's need never extends it - that
+        copied one body's stated power onto its neighbours - and the caller
+        asks instead.
+        """
         existing = self.domain(cap.id)
         if existing is not None:
-            if where != GLOBAL and where not in existing.where:
-                existing.where.append(where)
-            return existing
+            if where == GLOBAL or not existing.where or where in existing.where:
+                return existing, False
+            if existing.kept() and not asked:
+                return None, False
+            existing.where.append(where)    # said by `_say_unfed`, every time
+            return existing, True
 
         params = {p.name: p.default for p in method.params}
         domain = Domain(capability=cap.id, method=method.id,
@@ -915,7 +989,7 @@ class Study:
         self.domains.append(domain)
         if method.engine:
             self._adopt_engine(method, cap, why, domain.id)
-        return domain
+        return domain, True
 
     def _adopt_engine(self, method, cap, why, domain_id=""):
         outputs = list(method.provides or cap.provides)
@@ -942,7 +1016,173 @@ class Study:
         self.engine_uses.append(use)
         return use
 
-    def _claim(self, owner, domain):
+    @staticmethod
+    def _stated_method(domain):
+        """The method a file stated for `domain`, or the one it has."""
+        cap = domain.cap()
+        if cap is None:
+            return None
+        return cap.method(domain.stated[0] if domain.stated else domain.method)
+
+    @staticmethod
+    def _places(domain, view):
+        """
+        The bodies a domain acts in, read as the compiler reads them
+        (`g4domain.Domain.regions`): an empty `where` is every body. The
+        resolver used to read it as one place, `*`, so a question about a body
+        missed the domain that already answered for it, and the domain was
+        then narrowed to the bodies that had been asked about.
+        """
+        if domain.where:
+            return list(domain.where)
+        if view is None:
+            return [GLOBAL]
+        return ([r.name for r in view.filled()] or list(view.names())
+                or [GLOBAL])
+
+    def _reads(self, domain, view):
+        """Every (quantity, place) a domain reads, as the catalogue says."""
+        cap, method = domain.cap(), domain.spec()
+        if cap is None:
+            return []
+        out = []
+        for quantity in list(cap.requires) + list(method.requires if method else []):
+            for where in self._places(domain, view):
+                key = (quantity, self._scope_of(quantity, where))
+                if key not in out:
+                    out.append(key)
+        return out
+
+    def _left_unfed(self, kept, owner, asked_before, view):
+        """
+        What a file's domains read and the file left unfed: every
+        (domain, quantity, place) that nothing the study keeps supplies and no
+        recorded question covers. It stays unfed. Filling it from the
+        catalogue's defaults is what turned 26 of the 27 shipped studies into
+        other physics on their first re-resolve: a depletion chain with no
+        nuclides behind a decay-heat curve that reads no activity, a second
+        heat model under a membrane.
+
+        Held for the domain that reads it, not for the quantity: a goal, a
+        phenomenon the user adds, or an adopted domain asking for the same
+        quantity in the same body is another asker and is worked out as
+        usual, and then feeds this one too. Held while the domain is on the
+        method the file stated, in the bodies the file stated: change its
+        method and what it reads is worked out again. Computed from the study
+        each time, never stored.
+        """
+        out = set()
+        for domain in kept:
+            if domain.stated is None or domain.stated[0] != domain.method:
+                continue
+            # The file's statement is about the bodies it named. A domain a
+            # goal extended to another body reads there like any new domain,
+            # and what it left unfed where the file put it stays so.
+            was = Domain(capability=domain.capability, where=domain.stated[1])
+            there = set(self._places(was, view)) | {GLOBAL}
+            why = self._needs_it(domain)
+            for quantity, where in self._reads(domain, view):
+                if (where in there and quantity not in FROM_MIXTURE
+                        and (quantity, where) not in owner
+                        and (quantity, where, None) not in asked_before
+                        and (quantity, where, why) not in asked_before):
+                    out.add((domain, quantity, where))
+        return out
+
+    @staticmethod
+    def _needs_it(domain):
+        cap = domain.cap()
+        return f"{cap.label if cap else domain.capability} needs it"
+
+    def left_unfed(self, view):
+        """`_left_unfed` for whoever shows a study: [(domain, quantity, [places])]
+        in the study's own order, without resolving anything."""
+        g4catalog._ensure_registered()
+        kept = [d for d in self.domains if d.kept()]
+        owner = {}
+        self._claim_loads(owner, view)
+        for domain in self.domains:
+            self._claim(owner, domain, view)
+        for use in self.engine_uses:
+            self._claim_engine(owner, use, view)
+        held = self._left_unfed(kept, owner, self._asked(), view)
+        return self._by_domain(kept, held, view)
+
+    def _asked(self):
+        """The questions on record, by who asked: (quantity, place, why). A
+        question a goal raised about a quantity is not one a domain's read of
+        it raised, and only the second says the read was never left unfed. An
+        answer feeds whoever reads it, so it is on record for everyone: None."""
+        return {(o.quantity, o.where, None if o.answered() else o.why)
+                for o in self.open}
+
+    def unfed_lines(self, view):
+        """`left_unfed`, in words: what the review page and a compile say."""
+        return self._unfed_lines(self.left_unfed(view))
+
+    @staticmethod
+    def _unfed_lines(rows):
+        out = []
+        for domain, quantity, places in rows:
+            if quantity in FROM_BODY:
+                continue
+            where = ("" if places == [GLOBAL] else " in " + ", ".join(places))
+            out.append(
+                f"{domain.label()} is listed as reading {quantity}{where}, and "
+                f"nothing in the file produces it: left as it was saved. Add "
+                f"what produces it, or ask for it as a goal, to have it "
+                f"worked out.")
+        return out
+
+    def _by_domain(self, kept, held, view):
+        rows = []
+        for domain in kept:
+            for quantity in dict.fromkeys(q for q, _w in self._reads(domain, view)):
+                places = [w for q, w in self._reads(domain, view)
+                          if q == quantity and (domain, q, w) in held]
+                if places:
+                    rows.append((domain, quantity, places))
+        return rows
+
+    def _say_unfed(self, kept, held, view):
+        """One line for each thing left as the file had it, and one for each
+        stated domain the user changed - derived on every resolve from the
+        study as it stands, so resolving twice says what resolving once did."""
+        self.notes.extend(self._unfed_lines(self._by_domain(kept, held, view)))
+        for domain in kept:
+            if domain.stated is None or domain.as_stated():
+                continue
+            method, where = domain.stated
+            if method != domain.method:
+                old = domain.cap().method(method) if domain.cap() else None
+                self.notes.append(
+                    f"{domain.label()} was stated as "
+                    f"{old.label if old else method} and the method has been "
+                    f"changed, so what it reads is worked out again and "
+                    f"nothing is left unfed for it.")
+            if tuple(where) != tuple(domain.where):
+                self.notes.append(
+                    f"{domain.label()} was stated for "
+                    f"{', '.join(where) or 'every body'} and is now for "
+                    f"{', '.join(domain.where) or 'every body'}; what it reads "
+                    f"in a body the file did not name is worked out.")
+
+    def _claim_loads(self, owner, view):
+        for applied in self.loads:
+            quantity = applied.quantity()
+            if not quantity:
+                continue
+            spec = g4catalog.quantity(quantity)
+            if spec is not None and spec.scope == "global":
+                places = [GLOBAL]
+            else:
+                places = applied.where or [r.name for r in view.filled()]
+            if not places:
+                places = [GLOBAL]
+            for where in places:
+                owner[(quantity, self._scope_of(quantity, where))] = applied.id
+
+    def _claim(self, owner, domain, view=None):
         cap = domain.cap()
         method = domain.spec()
         if cap is None:
@@ -950,7 +1190,9 @@ class Study:
         # A method must not claim outputs supplied only by a different method
         # of the same capability (e.g. Cantera temperature vs ordinary kinetics).
         provided = list(method.provides if method and method.provides else cap.provides)
-        places = domain.where or [GLOBAL]
+        # A whole-model domain answers for every body and for the model: a
+        # later ask at either must find it, or a second writer is adopted.
+        places = self._places(domain, view) + ([] if domain.where else [GLOBAL])
         for quantity in provided:
             for where in places:
                 owner.setdefault((quantity, self._scope_of(quantity, where)),
@@ -1009,6 +1251,38 @@ class Study:
                 self.open.append(hole)
                 owner[key] = f"stated:{hole.quantity}"
 
+    def _say_answers_gone(self, stated, owner):
+        """
+        Keep every answer nothing has taken the place of, and name the rest.
+
+        The walk keeps an answer where something asks its question. One that
+        nothing asks about is still the author's statement - the compiler
+        feeds it to the model as it did when the file was saved - so it stays
+        as it was given. One whose quantity something else now produces goes:
+        a pellet's stated 250 W went without a word the moment a heat load was
+        added to it, and the study ran on the load's default instead. It still
+        goes - the user changed what it depended on - and now it is said, in
+        the resolve in which it went.
+        """
+        still = {(o.quantity, o.where) for o in self.open if o.answered()}
+        for hole in stated:
+            key = (hole.quantity, hole.where)
+            if key in still:
+                continue
+            if key not in owner:
+                self.open.append(hole)
+                if not isinstance(hole.answer, str):
+                    owner[key] = f"stated:{hole.quantity}"
+                continue
+            place = "" if hole.where in (None, "", GLOBAL) else f" in {hole.where}"
+            by = owner.get(key, "")
+            thing = next((d.label() for d in self.domains if d.id == by), "") \
+                or next((e.label() for e in self.engine_uses if e.id == by), "") \
+                or by
+            self.notes.append(
+                f"{hole.quantity}{place} was stated as {hole.answer!r}: "
+                f"{thing} now produces it, and the stated value went with it.")
+
     def _claim_engine(self, owner, use, view):
         places = use.regions(view.names())
         for quantity in use.produces:
@@ -1044,20 +1318,17 @@ class Study:
             cap, method = domain.cap(), domain.spec()
             if cap is None:
                 continue
-            needs = list(cap.requires) + list(method.requires if method else [])
-            for quantity in needs:
-                for where in (domain.where or [GLOBAL]):
-                    scope = self._scope_of(quantity, where)
-                    source = owner.get((quantity, scope))
-                    if not source or source == domain.id:
-                        continue
-                    key = (quantity, source, domain.id, scope)
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    self.couplings.append(Coupling(
-                        quantity=quantity, source=source, target=domain.id,
-                        where=scope, cadence=self._cadence(source)))
+            for quantity, scope in self._reads(domain, view):
+                source = owner.get((quantity, scope))
+                if not source or source == domain.id:
+                    continue
+                key = (quantity, source, domain.id, scope)
+                if key in seen:
+                    continue
+                seen.add(key)
+                self.couplings.append(Coupling(
+                    quantity=quantity, source=source, target=domain.id,
+                    where=scope, cadence=self._cadence(source)))
 
     def _cadence(self, source):
         if source == "system":
