@@ -22,6 +22,9 @@ it pins what must not change.
   4. What the review of those three found (problems_stage5c.md): the record of
      a residual's answers under an implicit step, and a transfer balance into
      an engine asked after the clock reported as undefined until it was asked.
+  5. And what relaxing the loop found once relaxation reached anyone: a first
+     answer blended into a default of zero, so a number and its shape arrived
+     at different fractions of one answer.
 
 The engines are stand-ins: x = a + b y and y = c + d x, whose fixed point is
 known, and whose every request is kept so what each was handed can be read.
@@ -29,6 +32,7 @@ known, and whose every request is kept so what each was handed can be read.
     python tests/test_coupling_loop.py
 """
 
+import json
 import os
 import sys
 import unittest
@@ -102,19 +106,20 @@ def loop(usage, relax, tol=1e-10, iters=400, extra=None, **solver):
 def by_hand(relax, sweeps):
     """The same Gauss-Seidel, written out: what each engine is handed.
 
-    A is asked first (the group runs in name order), reading B's held answer;
-    each raw answer is blended into the held value with `relax`, from the
-    default of zero before the first.
+    A is asked first (the group runs in name order), reading B's held answer,
+    which before B has answered is the port's default of zero. An engine's
+    first answer is taken whole - there is no earlier iterate to blend it with
+    - and every later one is blended into the held value with `relax`.
     """
     held_x = held_y = 0.0
     handed_a, handed_b = [], []
-    for _ in range(sweeps):
+    for sweep in range(sweeps):
         handed_a.append(held_y)
         x = 300.0 + 0.5 * held_y
-        held_x = held_x + relax * (x - held_x)
+        held_x = x if sweep == 0 else held_x + relax * (x - held_x)
         handed_b.append(held_x)
         y = 100.0 + 0.8 * held_x
-        held_y = held_y + relax * (y - held_y)
+        held_y = y if sweep == 0 else held_y + relax * (y - held_y)
     return handed_a, handed_b, held_x, held_y
 
 
@@ -132,11 +137,14 @@ class DampingReachesThePartner(unittest.TestCase):
     def check(self, usage):
         model, a, b = loop(usage, relax=0.5)
         result = model.run()
-        self.assertGreater(len(b.handed), 5)
-        handed_a, handed_b, _x, _y = by_hand(0.5, len(b.handed))
-        for got, want in zip(b.handed, handed_b):
+        # The first loop that iterated: a per_step engine is asked again at
+        # the next step, from the answer the first one accepted.
+        sweeps = next(c[1] for c in result.coupling if c[1] > 1)
+        self.assertGreater(sweeps, 5)
+        handed_a, handed_b, _x, _y = by_hand(0.5, sweeps)
+        for got, want in zip(b.handed[:sweeps], handed_b):
             self.assertAlmostEqual(got, want, places=9)
-        for got, want in zip(a.handed, handed_a):
+        for got, want in zip(a.handed[:sweeps], handed_a):
             self.assertAlmostEqual(got, want, places=9)
         return model, result
 
@@ -149,15 +157,17 @@ class DampingReachesThePartner(unittest.TestCase):
     def test_after_the_clock(self):
         self.check("post")
 
-    def test_every_step_was_already_right(self):
-        """Pins what must not change: a per_step loop always relaxed this way."""
+    def test_every_step_relaxes_the_same_way(self):
+        """A per_step loop is handed the blend too, from its second sweep."""
         self.check("per_step")
 
-    def test_the_first_partner_sees_half_the_first_answer(self):
-        """The plainest case: A answers 300, B is handed 0 + 0.5 * 300."""
+    def test_the_second_partner_sees_the_blend(self):
+        """The plainest case. A answers 300 and B is handed all of it; A then
+        answers 300 + 0.5 * 340 = 470, and B is handed 300 + 0.5 * (470 - 300)."""
         _model, _a, b = loop("precompute", relax=0.5)
         _model.run()
-        self.assertAlmostEqual(b.handed[0], 150.0, places=12)
+        self.assertAlmostEqual(b.handed[0], 300.0, places=12)
+        self.assertAlmostEqual(b.handed[1], 385.0, places=12)
 
     def test_undamped_the_answers_are_what_they_always_were(self):
         """At relax 1 held and raw are one value: every run that used these."""
@@ -184,11 +194,13 @@ class TheResidualIsOnWhatWasHanded(unittest.TestCase):
         held_x = held_y = 0.0
         for count in range(1, 200):
             x = 300.0 + 0.5 * held_y
-            change_x = abs(x - held_x) / max(abs(x), abs(held_x), 1e-12)
-            held_x += 0.5 * (x - held_x)
+            change_x = (1.0 if count == 1 else
+                        abs(x - held_x) / max(abs(x), abs(held_x), 1e-12))
+            held_x = x if count == 1 else held_x + 0.5 * (x - held_x)
             y = 100.0 + 0.8 * held_x
-            change_y = abs(y - held_y) / max(abs(y), abs(held_y), 1e-12)
-            held_y += 0.5 * (y - held_y)
+            change_y = (1.0 if count == 1 else
+                        abs(y - held_y) / max(abs(y), abs(held_y), 1e-12))
+            held_y = y if count == 1 else held_y + 0.5 * (y - held_y)
             if max(change_x, change_y) < tol:
                 break
         self.assertEqual(sweeps, count)
@@ -568,6 +580,124 @@ class ATransferNotCarriedYetIsNotUndefined(unittest.TestCase):
             result = self.carried(usage)
             signal = f"R.heat_source.mesh@{REGION}.transfer_balance"
             self.assertEqual(result.series(signal), [1e-13] * len(result.t))
+
+
+# ---------------------------------------------------------------------------
+# 5. A relaxed loop's first answer
+# ---------------------------------------------------------------------------
+
+class Shaped(Linear):
+    """Answers its amount as a number and a shape of four cells."""
+
+    def evaluate(self, request, ctx=None):
+        response = super().evaluate(request, ctx)
+        total = response.values[(self.makes, REGION)]
+        response.fields[(self.makes, REGION)] = g4engine.Field.uniform(
+            [total * share for share in (0.1, 0.4, 0.4, 0.1)], "total",
+            axis="z", body=REGION)
+        return response
+
+
+class Checking(Linear):
+    """Refuses a number and a shape that are not one answer, as meshfem does."""
+
+    def evaluate(self, request, ctx=None):
+        shape = (request.fields.get(self.reads) or {}).get(REGION)
+        number = request.inputs[self.reads][REGION]
+        if shape is not None and abs(shape.reduce() - number) > 1e-9 * abs(number):
+            raise ValueError(f"the shape carries {shape.reduce()} and the "
+                             f"number beside it says {number}")
+        return super().evaluate(request, ctx)
+
+
+class TheFirstAnswerIsTakenWhole(unittest.TestCase):
+    """An engine not asked yet has no earlier iterate: nothing to blend into."""
+
+    def relaxed(self, usage):
+        model = g4system.System(f"a relaxed {usage} loop with a shape in it")
+        heat = Shaped("h", "heat_source", "temperature", 4000.0, 0.1)
+        solid = Checking("s", "temperature", "heat_source", 900.0, 0.03)
+        model.add(g4engine.EngineBlock("H", heat, usage, regions=[REGION],
+                                       wants=[("heat_source", REGION)]))
+        model.add(g4engine.EngineBlock("S", solid, usage, regions=[REGION],
+                                       wants=[("temperature", REGION)]))
+        model.connect("H", port("heat_source"), "S", port("heat_source"))
+        model.connect("S", port("temperature"), "H", port("temperature"))
+        model.solver.update(dict(t_start=0.0, t_end=2.0, dt=1.0,
+                                 coupling="picard", coupling_tol=1e-9,
+                                 coupling_iters=200, coupling_relax=0.5))
+        return model.run(), solid
+
+    def test_a_number_and_its_shape_arrive_as_one_answer(self):
+        """The number used to arrive at half the first answer, its shape
+        whole, and a bridge that checks them against each other refused."""
+        for usage in ("precompute", "per_step"):
+            result, solid = self.relaxed(usage)
+            self.assertLess(result.coupling_effort()[1], 1e-9)
+            self.assertGreater(len(solid.handed), 3)
+
+    def test_a_zero_that_was_answered_is_still_blended(self):
+        """Decided by whether the engine was asked, never by the value.
+
+        B answers 0 W in the first step and 100 W in the second. Its 0 is an
+        answer, held; so in the second step its 100 is blended into it, and A
+        is handed 50 - not the 100 a rule reading "0.0 means nothing yet"
+        would have handed it whole.
+        """
+        model, a, _b = stepped_loop(2.0)
+        model.run()
+        self.assertEqual(a.handed[:3], [0.0, 0.0, 0.0])
+        self.assertEqual(a.handed[3], 50.0)
+
+    def test_a_first_sweep_never_counts_as_converged(self):
+        """Taken whole, a first answer still reads as fully moved: two engines
+        that answer the same thing every time settle at the second sweep."""
+        for usage in ("precompute", "per_step"):
+            model, _a, _b = loop(usage, relax=0.5, tol=0.5)
+            model.blocks["A"].adapter.b = 0.0
+            model.blocks["B"].adapter.b = 0.0
+            result = model.run()
+            self.assertEqual(result.coupling[0][1], 2, usage)
+
+    def test_later_steps_and_a_resumed_run_are_as_before(self):
+        """A per_step loop's later steps already hold an iterate, and so does
+        a run resumed from a record: both blend from the first sweep, and the
+        resumed run is handed exactly what the uninterrupted one was.
+
+        Pins what must not change: it held before the repair too.
+        """
+        whole, a_whole, _ = stepped_loop(3.0)
+        step_one = whole.run().coupling[0][1]     # the first step's sweeps
+        first, _a, _b = stepped_loop(1.0)
+        record = json.loads(json.dumps(first.run().restart))
+        second, a_resumed, _ = stepped_loop(3.0)
+        second.run(resume=record)
+        self.assertEqual(a_resumed.handed, a_whole.handed[step_one:])
+
+
+class Stepped(Linear):
+    """Answers 0 before t = 0.5 and 100 after, whatever it reads."""
+
+    def evaluate(self, request, ctx=None):
+        self.handed.append(request.inputs[self.reads][REGION])
+        value = 0.0 if request.t0 < 0.5 else 100.0
+        return g4engine.Response({(self.makes, REGION): value})
+
+
+def stepped_loop(t_end):
+    model = g4system.System("a loop whose second engine answers zero first")
+    a = Linear("a", "temperature", "heat_source", 300.0, 0.0)
+    b = Stepped("b", "heat_source", "temperature", 0.0, 0.0)
+    model.add(g4engine.EngineBlock("A", a, "per_step", regions=[REGION],
+                                   wants=[("temperature", REGION)]))
+    model.add(g4engine.EngineBlock("B", b, "per_step", regions=[REGION],
+                                   wants=[("heat_source", REGION)]))
+    model.connect("A", port("temperature"), "B", port("temperature"))
+    model.connect("B", port("heat_source"), "A", port("heat_source"))
+    model.solver.update(dict(t_start=0.0, t_end=t_end, dt=1.0,
+                             coupling="picard", coupling_tol=1e-9,
+                             coupling_iters=200, coupling_relax=0.5))
+    return model, a, b
 
 
 if __name__ == "__main__":

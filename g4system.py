@@ -2819,6 +2819,12 @@ class System:
             before_matter = self.materials.checkpoint()
             worst, where = 0.0, ""
             for name in group:
+                # An engine not asked yet this run has no earlier answer: what
+                # is held for its number is the port's default, a zero nobody
+                # computed. Blending into that handed a partner a fraction of
+                # the first answer as a number while its shape arrived whole,
+                # and a bridge that checks the two against each other refused.
+                first = name not in getattr(self, "_asked", set())
                 values = self._invoke_exchange(name, t, t_next, state, order,
                                                loop, held, ctx, probe)
                 for port, value in values.items():
@@ -2830,7 +2836,10 @@ class System:
                         held[key] = value
                         self._note_balance(t, key, value)
                         continue
-                    if kind == "scalar":
+                    if kind == "scalar" and first:
+                        # Taken whole, as a field with no earlier iterate is.
+                        change, held_next = 1.0, value
+                    elif kind == "scalar":
                         old = held.get(key, 0.0)
                         scale = max(abs(old), abs(value), 1e-12)
                         change = abs(value - old) / scale
