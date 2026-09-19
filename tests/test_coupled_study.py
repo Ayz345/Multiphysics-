@@ -19,6 +19,13 @@ holds is everything around the run that needs none of them:
                               it names what is missing before anything runs -
                               preCICE included, which used to be found only
                               at the first carry, minutes into a transport run
+  an engine's own settings    `engines.<engine>.params.<name>` is a path every
+                              study type can vary - the solid's mesh size, so
+                              a refinement ladder can reach it - and a path
+                              that names nothing is refused in words
+  the sweep over it           the shipped-study sweep refines the solid's mesh
+                              and not the time step, which nothing the goals
+                              read is integrated over, and says so
 
     python tests/test_coupled_study.py
 """
@@ -42,6 +49,7 @@ os.chdir(ROOT)
 import g4catalog        # noqa: E402
 import g4compile        # noqa: E402
 import g4interview      # noqa: E402
+import g4qualify        # noqa: E402
 import g4mapping        # noqa: E402
 import g4native         # noqa: E402
 import g4study          # noqa: E402
@@ -351,6 +359,147 @@ class AMachineWithoutTheSolvers(unittest.TestCase):
         error = outcome.runs[0].error
         for name in ("OpenMC", "gmsh", "preCICE"):
             self.assertIn(name, error)
+
+
+class AnEngineSettingIsAPathAStudyCanVary(unittest.TestCase):
+    """Roadmap stage 5c, C8: `engines.<engine>.params.<name>`."""
+
+    def setUp(self):
+        self.study = g4study.Study.load(str(STUDY))
+
+    def test_it_sets_the_one_use_and_reads_back(self):
+        path = "engines.meshfem.params.mesh_size"
+        self.assertEqual(g4studytypes.read_assignment(self.study, path), 0.0015)
+        self.assertTrue(g4studytypes.apply_assignment(self.study, path, 0.002))
+        meshfem = next(e for e in self.study.engine_uses if e.engine == "meshfem")
+        self.assertEqual(meshfem.params["mesh_size"], 0.002)
+        self.assertEqual(g4studytypes.read_assignment(self.study, path), 0.002)
+
+    def test_a_setting_only_the_connection_has_can_be_varied(self):
+        path = "engines.meshfem.params.conductivity"
+        self.assertEqual(g4studytypes.read_assignment(self.study, path), 3.0)
+        self.assertTrue(g4studytypes.apply_assignment(self.study, path, 2.5))
+
+    def test_an_engine_the_study_does_not_use_is_refused_by_name(self):
+        with self.assertRaises(g4studytypes.AssignmentError) as said:
+            g4studytypes.apply_assignment(self.study, "engines.cantera.params.x", 1)
+        self.assertIn("no engine called 'cantera'", str(said.exception))
+        self.assertIn("meshfem, openmc", str(said.exception))
+        self.assertIsNone(g4studytypes.read_assignment(
+            self.study, "engines.cantera.params.x"))
+
+    def test_a_setting_nothing_reads_is_refused_by_name(self):
+        """The typo that would make every trial the same run."""
+        with self.assertRaises(g4studytypes.AssignmentError) as said:
+            g4studytypes.apply_assignment(
+                self.study, "engines.meshfem.params.mesh_sise", 0.002)
+        self.assertIn("'mesh_sise'", str(said.exception))
+
+    def test_two_uses_of_one_engine_are_refused(self):
+        second = g4study.EngineUse.from_dict(self.study.engine_uses[1].to_dict())
+        second.usage = "per_step"
+        self.study.engine_uses.append(second)
+        with self.assertRaises(g4studytypes.AssignmentError) as said:
+            g4studytypes.apply_assignment(
+                self.study, "engines.meshfem.params.mesh_size", 0.002)
+        self.assertIn("engine:meshfem:precompute", str(said.exception))
+        self.assertIn("engine:meshfem:per_step", str(said.exception))
+
+    def test_a_trial_says_why_it_did_not_run(self):
+        runner = g4studytypes.Runner(self.study, self.study.spec())
+        run = runner.trial("typo", {"engines.meshfem.params.mesh_sise": 0.002})
+        self.assertFalse(run.ok())
+        self.assertIn("'mesh_sise'", run.error)
+
+    def test_the_path_survives_being_saved_and_the_setting_reaches_the_bridge(self):
+        self.study.vary = [g4study.Vary(target="engines.meshfem.params.mesh_size",
+                                        kind="list", values=[0.003, 0.002, 0.0015])]
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "varied.json")
+            self.study.save(path, self.study.spec())
+            again = g4study.Study.load(path)
+        self.assertEqual(again.vary[0].target, "engines.meshfem.params.mesh_size")
+        self.assertTrue(g4studytypes.apply_assignment(
+            again, again.vary[0].target, 0.002))
+        plan = g4compile.compile_study(again, again.spec())
+        meshfem = next(b for b in plan.engines.values()
+                       if b.adapter.ID == "meshfem")
+        self.assertEqual(meshfem.adapter.options()["mesh_size"], 0.002)
+
+    @unittest.skipUnless(all(__import__("importlib").util.find_spec(m)
+                             for m in ("gmsh", "skfem")),
+                         "needs gmsh and scikit-fem")
+    def test_another_study_type_varies_it_too(self):
+        """A map over an engine's mesh size, on a pellet solved in process."""
+        example = os.path.join(ROOT, "examples", "engines",
+                               "meshfem_fem_study.json")
+        study = g4study.Study.load(example)
+        study.study_type = "map"
+        study.vary = [g4study.Vary(target="engines.meshfem.params.mesh_size",
+                                   kind="list", values=[0.0009, 0.0007])]
+        study.schedule["workers"] = 1
+        outcome = g4studytypes.run_study(study, study.spec())
+        done = [run for run in outcome.runs if run.ok()]
+        self.assertEqual(len(done), 2, outcome.describe())
+        hottest = [g4studytypes.goal_value(run.result, study.goals[0])
+                   for run in done]
+        self.assertNotEqual(hottest[0], hottest[1])
+        nodes = [len(run.result.field_series(name)[-1][1].values)
+                 for run in done for name in run.result.field_names()
+                 if name.endswith("temperature.mesh@Fuel")]
+        self.assertLess(nodes[0], nodes[1])
+
+
+class TheSweepRefinesTheMeshNotTheClock(unittest.TestCase):
+    """Roadmap stage 5c: a spatial knob, and no ladder flat by construction."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, HERE)
+        import check_qualified_studies
+        cls.sweep = check_qualified_studies
+
+    def load(self, name):
+        study = g4study.Study.load(os.path.join(ROOT, "studies", name))
+        return study, study.spec()
+
+    def test_study_28_gets_its_mesh_and_not_its_clock(self):
+        study, spec = self.load("28_coupled_pin.json")
+        self.assertFalse(self.sweep.advances_in_time(study, spec))
+        entries = self.sweep.ladders(study, 4.0, in_time=False)
+        self.assertEqual([e.target for e in entries],
+                         ["engines.meshfem.params.mesh_size"])
+        self.assertEqual([round(v, 9) for v in entries[0].values],
+                         [0.003, round(0.0015 * 2 ** 0.5, 9), 0.0015])
+
+    def test_the_mesh_knob_refines_space(self):
+        knob = g4qualify.knob_for("engines.meshfem.params.mesh_size",
+                                  [0.003, 0.002, 0.0015])
+        self.assertTrue(knob.refines_space())
+        self.assertEqual(knob.label, "meshfem mesh size")
+        self.assertEqual(knob.formal_order, 2.0)
+
+    def test_a_study_whose_goals_integrate_keeps_its_clock(self):
+        """Pins what must not change: the other 27 keep a time-step ladder."""
+        for name in ("27_converge_plate.json", "20_ev_crash.json",
+                     "01_msr.json"):
+            study, spec = self.load(name)
+            self.assertTrue(self.sweep.advances_in_time(study, spec), name)
+            self.assertIn("schedule.dt",
+                          [e.target for e in self.sweep.ladders(study)])
+
+    def test_an_engine_asked_every_step_keeps_the_clock_too(self):
+        """Time refinement matters once anything is asked per step."""
+        study, spec = self.load("28_coupled_pin.json")
+        for use in study.engine_uses:
+            use.usage = "per_step"
+        self.assertTrue(self.sweep.advances_in_time(study, spec))
+
+    def test_the_tiers_split_by_what_a_study_needs(self):
+        files = sorted(f for f in os.listdir(os.path.join(ROOT, "studies"))
+                       if f.endswith(".json"))
+        with_solvers = [f for f in files if self.sweep.names_solvers(f)]
+        self.assertEqual(with_solvers, ["28_coupled_pin.json"])
 
 
 if __name__ == "__main__":

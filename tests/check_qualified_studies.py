@@ -3,6 +3,9 @@ Every study file the app ships, refined until it says what its answer is worth.
 
     python tests/check_qualified_studies.py
     python tests/check_qualified_studies.py 3 14      only those
+    python tests/check_qualified_studies.py --no-solvers   the files that name
+                                                     no external solver
+    python tests/check_qualified_studies.py --solvers      only those that do
 
 `check_qualified.py` establishes that the machinery works, against closed forms
 and on the coupled workflow. This is the other half of what stage 7 asks for:
@@ -67,7 +70,14 @@ STEPS = 12
 # The settings worth refining, and how to build a ladder around whatever the
 # file already sets. Each ladder has to contain the study's own value, because
 # that is what the correction is measured from.
-def ladders(study, spread=4.0):
+# How much coarser the coarsest rung of an engine's mesh is. A time step can be
+# made four times longer and still be a time step; a tetrahedron four times
+# larger than a pin's 1.5 mm is wider than its radius, and a ladder whose
+# coarsest level is not a mesh of the body measures nothing.
+MESH_SPREAD = 2.0
+
+
+def ladders(study, spread=4.0, in_time=True):
     """Three-level ladders for every discretisation setting this study has.
 
     `spread` is how much coarser the coarsest rung is. Four is the usual
@@ -80,10 +90,23 @@ def ladders(study, spread=4.0):
     """
     out = []
     dt = float(study.schedule.get("dt", 0.0) or 0.0)
-    if dt > 0:
+    if dt > 0 and in_time:
         out.append(g4study.Vary(target="schedule.dt", kind="list",
                                 values=[spread * dt, math.sqrt(spread) * dt, dt],
                                 source="the file's own step, and two coarser"))
+    # The mesh an engine solves a body on, where the study states its size,
+    # refined by the path any study type can vary (roadmap stage 5c).
+    engines = [use.engine for use in study.engine_uses]
+    for use in study.engine_uses:
+        size = use.params.get("mesh_size")
+        if (not isinstance(size, (int, float)) or size <= 0
+                or engines.count(use.engine) != 1):
+            continue
+        wide = min(spread, MESH_SPREAD)
+        out.append(g4study.Vary(
+            target=f"engines.{use.engine}.params.mesh_size", kind="list",
+            values=[wide * size, math.sqrt(wide) * size, size],
+            source="the file's own mesh size, and two coarser"))
     for domain in study.domains:
         for name in ("nodes", "cells"):
             value = domain.params.get(name)
@@ -113,7 +136,7 @@ def prepared(path, spread=4.0):
         return None, None, "has no macro step to refine"
     study.schedule["t_end"] = min(float(study.schedule.get("t_end", 0.0)),
                                   start + STEPS * dt)
-    entries = ladders(study, spread)
+    entries = ladders(study, spread, in_time=advances_in_time(study, spec))
     if not entries:
         return None, None, "has no discretisation setting to refine"
     # Whatever the file was asking - a map, a fit, a worst corner - this run
@@ -129,6 +152,49 @@ def prepared(path, spread=4.0):
     # the only way "reproducible" is a measurement rather than a hope.
     study.schedule["check_restart"] = True
     return study, spec, None
+
+
+def advances_in_time(study, spec):
+    """Whether anything a goal reads is integrated in time or asked each step.
+
+    A goal read off engines asked once before the clock starts - a steady
+    coupled solve - is the same number at every step and every step size, so
+    a time-step ladder on it comes back flat by construction: a band of
+    nothing printed beside a real one. So each goal's signal is followed back
+    along the wires, and time refinement is offered only where that reaches a
+    block that carries state or an engine asked every step. A goal that
+    cannot be followed counts as reaching one.
+    """
+    import g4compile
+    import g4reduce
+    try:
+        plan = g4compile.compile_study(study, spec)
+    except Exception:
+        return True
+    model = getattr(plan, "model", None)
+    if model is None or not plan.wired():
+        return True
+    feeders = {}
+    for c in model.connections:
+        feeders.setdefault(c.dst, set()).add(c.src)
+    regions = [r.name for r in spec.region_list()]
+    starts = set()
+    for goal in study.goals:
+        if not goal.reduce:
+            return True
+        for region in goal.where or regions:
+            starts.add(g4reduce.block_name(goal.quantity, region, goal.reduce))
+    seen, stack = set(), list(starts)
+    while stack:
+        name = stack.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        block = model.blocks.get(name)
+        if block is None or block.is_macro() or block.state_names():
+            return True
+        stack.extend(feeders.get(name, ()))
+    return False
 
 
 def _too_coarse(result):
@@ -147,11 +213,18 @@ def _too_coarse(result):
     return False
 
 
-def sweep(numbers=()):
+def names_solvers(name):
+    """Whether a shipped study file names an external solver."""
+    return bool(g4study.Study.load(os.path.join(STUDIES, name)).engine_uses)
+
+
+def sweep(numbers=(), solvers=None):
     files = sorted(name for name in os.listdir(STUDIES)
                    if name.endswith(".json"))
     if numbers:
         files = [f for f in files if int(f.split("_", 1)[0]) in numbers]
+    if solvers is not None:
+        files = [f for f in files if names_solvers(f) == solvers]
 
     print(__doc__.strip().split("\n\n")[0])
     print()
@@ -159,12 +232,14 @@ def sweep(numbers=()):
           f"{'balance':>9} {'restart':>9} {'said':>5}  {'s':>5}")
     print("-" * 110)
 
-    rows, skipped, broken = [], [], []
+    rows, skipped, broken, untimed = [], [], [], []
     for name in files:
         study, spec, why = prepared(os.path.join(STUDIES, name))
         if why:
             skipped.append((name, why))
             continue
+        if not any(v.target == "schedule.dt" for v in study.vary):
+            untimed.append(name)
         began = time.time()
         note = ""
         try:
@@ -199,6 +274,10 @@ def sweep(numbers=()):
               f"{took:5.1f}{note}")
 
     print()
+    for name in untimed:
+        print(f"   not refined in time: {name} - its goals read only answers "
+              f"solved before the clock starts, so a time step has nothing to "
+              f"refine and a ladder on it would be flat by construction")
     for name, why in skipped:
         print(f"   not refined: {name} {why}")
     for name, why in broken:
@@ -207,8 +286,8 @@ def sweep(numbers=()):
     return rows, skipped, broken
 
 
-def main(numbers=()):
-    rows, skipped, broken = sweep(numbers)
+def main(numbers=(), solvers=None):
+    rows, skipped, broken = sweep(numbers, solvers)
     if not rows:
         print("FAIL: no study file produced an estimate")
         return 1
@@ -305,7 +384,8 @@ def main(numbers=()):
             f"what: " + ", ".join(r[0] for r in unknown))
     expected = {name for name in os.listdir(STUDIES)
                 if name.endswith(".json")
-                and (not numbers or int(name.split("_", 1)[0]) in numbers)}
+                and (not numbers or int(name.split("_", 1)[0]) in numbers)
+                and (solvers is None or names_solvers(name) == solvers)}
     completed = {row[0] for row in rows}
     if completed != expected or len(completed) != len(rows):
         failures.append("the sweep did not cover each requested study exactly once")
@@ -335,4 +415,8 @@ def main(numbers=()):
 
 
 if __name__ == "__main__":
-    sys.exit(main(tuple(int(a) for a in sys.argv[1:])))
+    flags = [a for a in sys.argv[1:] if a.startswith("--")]
+    chosen = (True if "--solvers" in flags else
+              False if "--no-solvers" in flags else None)
+    sys.exit(main(tuple(int(a) for a in sys.argv[1:] if not a.startswith("--")),
+                  chosen))

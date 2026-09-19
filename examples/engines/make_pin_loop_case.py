@@ -71,6 +71,21 @@ def main(rings=RINGS, sectors=SECTORS, slices=SLICES, out=HERE, stem="pin_loop",
     # centre is in the model, in cm - stated, as the cells' origin is.
     entry["meshes"] = {"heat_source": {"tally": MESH_TALLY,
                                        "origin": list(entry["origin"])}}
+    # What this model takes for granted, carried out with every number a
+    # study computes from it.
+    connection["assumptions"] = [
+        "The geometry is fixed: the pin does not expand as it heats, so the "
+        "reactivity that expansion would take away is not in k.",
+        "Each of the eight axial slices of fuel takes one temperature, its mean "
+        "over the slice; the radial profile inside a slice is not seen by the "
+        "transport.",
+        "The water stays at the temperature the model file gives it; nothing "
+        "heats it.",
+        "The power is stated, not found: the heating is normalised to a source "
+        "of 2.7e14 neutrons per second, about 4 kW over the 40 cm pin.",
+        "Every tally carries Monte Carlo scatter: at 20,000 particles in 120 "
+        "active batches about one watt in a hundred moves between two runs.",
+    ]
     (out / f"{stem}.json").write_text(json.dumps(connection, indent=2) + "\n",
                                       encoding="utf-8")
     print(f"wrote {stem}_model.xml and {stem}.json: {segmented.SEGMENTS} "

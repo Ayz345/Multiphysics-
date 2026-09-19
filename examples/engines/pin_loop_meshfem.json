@@ -15,5 +15,11 @@
   "min_quality": 0.05,
   "executable": "../../tools/solvers/calculix/ccx_static.exe",
   "python": "../../.venv-engines/Scripts/python.exe",
-  "timeout": 900
+  "timeout": 900,
+  "assumptions": [
+    "Steady conduction with one conductivity, 3.0 W/m/K, at every temperature.",
+    "The pin's surface is held at 900 K: no gap, cladding or coolant film is modelled.",
+    "The two ends of the pin are insulated.",
+    "The tetrahedra are inscribed in the cylinder, so the body solved here is slightly smaller than the one the transport sees: 1.6 % by volume at 1.5 mm."
+  ]
 }

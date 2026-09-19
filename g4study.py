@@ -286,16 +286,38 @@ class EngineUse:
         every body, and compiling it reports why it cannot be read.
         """
         chosen = self.params.get("where")
-        if chosen is None and self.params.get("config"):
-            try:
-                with open(os.path.abspath(self.params["config"]),
-                          encoding="utf-8") as handle:
-                    chosen = json.load(handle).get("where")
-            except (OSError, ValueError, AttributeError):
-                chosen = None
+        if chosen is None:
+            chosen = self._connection().get("where")
         if isinstance(chosen, list):
             return [name for name in names if name in chosen]
         return list(names)
+
+    def setting(self, name):
+        """(True, value) where this use or its connection sets `name`.
+
+        What a study may change about an engine: a setting it already has, in
+        the study or in the connection file behind it. A name neither sets is
+        one the bridge would never read, and a sweep over it would come back
+        flat and look like an answer.
+        """
+        if name in self.params:
+            return True, self.params[name]
+        connection = self._connection()
+        if name in connection:
+            return True, connection[name]
+        return False, None
+
+    def _connection(self):
+        """The connection file's settings, or {} where there is none to read."""
+        if not self.params.get("config"):
+            return {}
+        try:
+            with open(os.path.abspath(self.params["config"]),
+                      encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
 
     @property
     def id(self):

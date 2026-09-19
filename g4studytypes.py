@@ -107,6 +107,26 @@ class StudyResult:
 # Changing a study, and reading an answer out of a run
 # ===========================================================================
 
+class AssignmentError(ValueError):
+    """A dotted path that cannot be set, and why, in words for the run's error."""
+
+
+def _engine_use(study, engine):
+    """The one use of `engine` that `engines.<engine>` means."""
+    uses = [use for use in study.engine_uses if use.engine == engine]
+    if not uses:
+        named = sorted({use.engine for use in study.engine_uses})
+        raise AssignmentError(
+            f"engines.{engine}: this study uses no engine called {engine!r}"
+            + (f"; it uses {', '.join(named)}" if named else "; it uses none"))
+    if len(uses) > 1:
+        raise AssignmentError(
+            f"engines.{engine}: this study uses {engine} {len(uses)} times "
+            f"({', '.join(use.id for use in uses)}), and the path does not say "
+            f"which; one setting cannot be varied on two engines at once")
+    return uses[0]
+
+
 def apply_assignment(study, target, value):
     """
     Set one dotted path on a study. Returns True if anything was set.
@@ -114,8 +134,24 @@ def apply_assignment(study, target, value):
     The paths are the ones the Vary dialog offers, and nothing else is
     accepted: a typo should fail loudly here rather than run a hundred
     identical trials and report a suspiciously flat sensitivity.
+
+    `engines.<engine>.params.<name>` sets one of an engine's settings - a
+    mesh size, a particle count - and only one the study or the engine's
+    connection already has; anything else is refused with an
+    `AssignmentError` that says why, because a setting nothing reads is the
+    flat sweep this rule exists to prevent.
     """
     parts = str(target).split(".")
+    if parts[0] == "engines" and len(parts) == 4 and parts[2] == "params":
+        use = _engine_use(study, parts[1])
+        known, _value = use.setting(parts[3])
+        if not known:
+            raise AssignmentError(
+                f"{target}: neither this study nor {parts[1]}'s connection sets "
+                f"{parts[3]!r}, so nothing would read it and every trial would "
+                f"be the same run")
+        use.params[parts[3]] = value
+        return True
     if parts[0] == "schedule" and len(parts) == 2:
         study.schedule[parts[1]] = value
         return True
@@ -152,6 +188,11 @@ def read_assignment(study, target):
     measured from the wrong place.
     """
     parts = str(target).split(".")
+    if parts[0] == "engines" and len(parts) == 4 and parts[2] == "params":
+        try:
+            return _engine_use(study, parts[1]).setting(parts[3])[1]
+        except AssignmentError:
+            return None
     if parts[0] == "schedule" and len(parts) == 2:
         return study.schedule.get(parts[1])
     if parts[0] == "study" and len(parts) == 2:
@@ -665,8 +706,12 @@ def _run_job(payload):
     study, spec, runtime, label, assignments = payload
     try:
         for target, value in assignments.items():
-            if not apply_assignment(study, target, value):
-                return label, assignments, f"nothing to set at {target!r}", None
+            try:
+                if not apply_assignment(study, target, value):
+                    return (label, assignments,
+                            f"nothing to set at {target!r}", None)
+            except AssignmentError as error:
+                return label, assignments, str(error), None
         plan = g4compile.compile_study(study, spec, runtime)
         if not plan.ready():
             return (label, assignments,
@@ -699,9 +744,13 @@ class Runner:
         assignments = dict(assignments or {})
         trial = _copy(self.study)
         for target, value in assignments.items():
-            if not apply_assignment(trial, target, value):
-                run = Run(label, assignments,
-                          error=f"nothing to set at {target!r}")
+            try:
+                applied = apply_assignment(trial, target, value)
+                refused = None if applied else f"nothing to set at {target!r}"
+            except AssignmentError as error:
+                refused = str(error)
+            if refused:
+                run = Run(label, assignments, error=refused)
                 self.runs.append(run)
                 return run
         if mutate:

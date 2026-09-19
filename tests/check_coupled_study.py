@@ -301,6 +301,17 @@ def main():
           f"smaller by volume - the faceting of {len(final.mesh.points):,} "
           f"nodes, and a difference the two solvers do not reconcile")
 
+    # -- what the restated indicator counts ----------------------------------
+    sys.path.insert(0, str(ROOT / "tests"))
+    import indicators
+    row = indicators.count(str(STUDY))
+    (_engine, _body, nodes, free), = row["meshes"]
+    assert nodes == len(final.mesh.points), (nodes, len(final.mesh.points))
+    print(f"PASS: the restated indicator counts {row['unknowns']:,} unknowns here - "
+          f"{row['states']} model state and {free:,} free nodes of the "
+          f"{nodes:,} the run actually solved on - with OpenMC's "
+          f"{row['bins'][0][2]:,} tally bins beside the count, not in it")
+
     # -- where it can be looked at -------------------------------------------
     look = Path(tempfile.mkdtemp())
     report = g4report.write(str(look / "study_28.html"), result,

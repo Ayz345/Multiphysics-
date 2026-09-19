@@ -61,5 +61,12 @@
   "container_python": "/opt/conda/envs/omc/bin/python",
   "executable": "/opt/conda/envs/omc/bin/openmc",
   "cross_sections": "/opt/nucdata/hdf5/cross_sections.xml",
-  "timeout": 3000
+  "timeout": 3000,
+  "assumptions": [
+    "The geometry is fixed: the pin does not expand as it heats, so the reactivity that expansion would take away is not in k.",
+    "Each of the eight axial slices of fuel takes one temperature, its mean over the slice; the radial profile inside a slice is not seen by the transport.",
+    "The water stays at the temperature the model file gives it; nothing heats it.",
+    "The power is stated, not found: the heating is normalised to a source of 2.7e14 neutrons per second, about 4 kW over the 40 cm pin.",
+    "Every tally carries Monte Carlo scatter: at 20,000 particles in 120 active batches about one watt in a hundred moves between two runs."
+  ]
 }

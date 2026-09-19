@@ -234,7 +234,8 @@ def knob_for(target, levels):
     if last in KNOWN_PARAMS:
         finer, order, label = KNOWN_PARAMS[last]
         parts = target.split(".")
-        where = parts[1] if len(parts) > 2 and parts[0] == "domains" else ""
+        where = (parts[1] if len(parts) > 2 and parts[0] in ("domains", "engines")
+                 else "")
         full = f"{where} {label}".strip()
         return Knob(target, levels, finer=finer, label=full, formal_order=order)
     return None

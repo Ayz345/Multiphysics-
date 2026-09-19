@@ -104,7 +104,12 @@ CHECKS = [
      [("geant4",)], ["tests/transport_validation"], 10),
     ("cooled_component", "app numerics", "app", [], [], 1),
     ("stateful_restart", "app numerics", "app", [], [], 1),
-    ("qualified_studies", "app numerics", "app", [], [], 6),
+    ("qualified_studies", "app numerics", "app", [], ["--no-solvers"], 6),
+    # The same sweep over the shipped studies that name external solvers.
+    ("qualified_coupled", "OpenMC", "app",
+     [("connection", "openmc", "examples/engines/pin_loop.json"),
+      ("connection", "meshfem", "examples/engines/pin_loop_meshfem.json"),
+      ("module", "gmsh"), ("module", "skfem"), ("mapper",)], [], 30),
     ("manufactured", "app numerics", "app", [], [], 10),
     ("qualified", "app numerics", "app", [], [], 20),
 ]

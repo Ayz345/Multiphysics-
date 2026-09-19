@@ -238,6 +238,20 @@ def _build(plan, runtime_config):
             plan.notes.extend(domain.assumptions(coupled))
         except Exception:
             continue
+    # And what an engine's own model takes for granted, as its connection
+    # states it. A study computed by solvers has no domain to ask, and its
+    # number used to arrive with no conditions at all - which a surface held
+    # at a fixed temperature, or a pin that does not expand, certainly are.
+    for block in plan.engines.values():
+        options = getattr(block.adapter, "options", None)
+        if options is None:
+            continue
+        try:
+            stated = options().get("assumptions") or []
+        except Exception:
+            continue
+        plan.notes.extend(f"{block.name}: {line}" for line in stated
+                          if isinstance(line, str) and line.strip())
 
 
 def _check_goals_are_readable(plan, study, coupled):
