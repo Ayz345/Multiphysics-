@@ -17,10 +17,14 @@ file compiled as saved (Study.load, then compile - what the snapshot runs):
   twice      open, resolve, resolve: is the study the same as after one?
   save       open, resolve, save: is the file the file that was opened?
 
-A compile is `same` when it is wired and its connections are the saved
-file's, `different` with what differs, or `refused` with the first reason.
-"Wired" is asked, not "ready", so a machine without the solvers measures the
-same thing as one with them.
+A compile is `same` when it is wired and what it would run is the saved
+file's: the same domains in the coupled model, each on the same bodies with
+the same parameters; the same engines and blocks; and the same connections. It
+is `different` when any of that differs, with what differs, and `refused` with
+the first reason. Most shipped studies have no connections at all - their
+physics is all inside the coupled model - so connections alone would call a
+study that now runs other physics the same. "Wired" is asked, not "ready", so
+a machine without the solvers measures the same thing as one with them.
 
     python tests/reopen_sweep.py              the table
     python tests/reopen_sweep.py --json out   and every detail, as JSON
@@ -29,6 +33,7 @@ same thing as one with them.
 import glob
 import json
 import os
+import re
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -46,6 +51,13 @@ import g4study          # noqa: E402
 # Recorded by opening, and nothing else: the pin that keeps a file's choices,
 # and which domain brought an engine in. Reported apart from content.
 BOOKKEEPING = ("pinned", "adopted_by")
+ADDRESS = re.compile(r" at 0x[0-9A-Fa-f]+")
+
+
+def plain(value):
+    """JSON-safe, with object addresses taken out."""
+    return json.loads(ADDRESS.sub("", json.dumps(value, sort_keys=True,
+                                                   default=repr)))
 
 
 def opened(path):
@@ -64,9 +76,16 @@ def compiled(study, spec):
         plan = g4compile.compile_study(study, spec)
     except Exception as error:          # the probe runs to the end
         return {"error": f"{type(error).__name__}: {error}"}
+    domains = sorted(
+        (json.dumps([type(d).__name__, sorted(getattr(d, "where", []) or []),
+                     plain(getattr(d, "params", {}))], sort_keys=True)
+         for d in (plan.coupled.domains if plan.coupled is not None else [])))
     return {"wired": plan.wired(), "problems": list(plan.problems),
             "wiring": sorted((c.src, c.src_port, c.dst, c.dst_port, str(c.map))
-                             for c in plan.model.connections)}
+                             for c in plan.model.connections),
+            "domains": domains,
+            "blocks": sorted(f"{name}:{type(block).__name__}"
+                             for name, block in plan.model.blocks.items())}
 
 
 def outcome(reference, got):
@@ -75,14 +94,21 @@ def outcome(reference, got):
         return "refused", got["error"]
     if not got["wired"]:
         return "refused", (got["problems"] or ["not wired"])[0]
-    if reference.get("wiring") == got["wiring"]:
-        return "same", ""
-    before, after = set(map(tuple, reference.get("wiring", []))), set(map(tuple, got["wiring"]))
-    gone, new = sorted(before - after), sorted(after - before)
-    said = [f"{len(gone)} connection(s) gone, {len(new)} new"]
-    said += [f"- {c[0]}.{c[1]} -> {c[2]}.{c[3]}" for c in gone[:3]]
-    said += [f"+ {c[0]}.{c[1]} -> {c[2]}.{c[3]}" for c in new[:3]]
-    return "different", "; ".join(said)
+    said = []
+    for key, name in (("domains", "domain"), ("blocks", "block"),
+                      ("wiring", "connection")):
+        before = set(map(str, reference.get(key, [])))
+        after = set(map(str, got[key]))
+        gone, new = sorted(before - after), sorted(after - before)
+        if gone or new:
+            said.append(f"{len(gone)} {name}(s) gone, {len(new)} new")
+            said += [f"- {short(item)}" for item in gone[:2]]
+            said += [f"+ {short(item)}" for item in new[:2]]
+    return ("same", "") if not said else ("different", "; ".join(said))
+
+
+def short(item):
+    return item if len(item) <= 110 else item[:107] + "..." 
 
 
 def differences(a, b, path=""):
@@ -152,7 +178,7 @@ def main(argv):
              + sorted(glob.glob(os.path.join(ROOT, "examples", "engines", "*study*.json"))))
     columns = ("saved", "open", "resolve", "twice", "save")
     table, notes = {}, []
-    print(f"{'file':34s}" + "".join(f"{c:11s}" for c in columns))
+    print(f"{'file':44s}" + "".join(f"{c:11s}" for c in columns))
     for path in files:
         name = os.path.relpath(path, ROOT).replace("\\", "/")
         try:
@@ -160,7 +186,7 @@ def main(argv):
         except Exception as error:      # the probe runs to the end
             row = {c: ("error", f"{type(error).__name__}: {error}") for c in columns}
         table[name] = row
-        print(f"{name[-34:]:34s}" + "".join(f"{row[c][0]:11s}" for c in columns))
+        print(f"{name:44s}" + "".join(f"{row[c][0]:11s}" for c in columns))
         notes += [f"  {name} / {c}: {row[c][1]}" for c in columns if row[c][1]]
     print()
     counts = {c: sum(1 for r in table.values() if r[c][0] == "same") for c in columns}
