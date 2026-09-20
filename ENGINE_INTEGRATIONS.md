@@ -827,6 +827,107 @@ of resolution. `tests/check_meshed_heat.py` is the verification; see
 [Scientific validation](SCIENTIFIC_VALIDATION.md) for the numbers and for the
 three limits that come with it.
 
+## A part from a CAD file
+
+Roadmap stage 6. A box, a tube and a sphere are what the geometry can describe
+exactly; a real part arrives as a STEP or BREP file. `g4cad` opens one through
+gmsh's OpenCASCADE kernel, and a body of shape `cad` is that part:
+
+```json
+{"name": "Bracket", "shape": "cad", "unit": "m",
+ "params": {"file": "bracket.step",
+            "digest": "2e4cd65c...c014",
+            "declared_unit": "millimetre",
+            "box_m": [0, 0, 0, 0.06, 0.04, 0.022],
+            "volume_m3": 2.528e-05, "area_m2": 0.00796,
+            "faces": {"hot":  [{"type": "Plane", "area": 2.01e-4,
+                                "centre": [0.045, 0.02, 0.022], "box": [...]}],
+                      "cold": [{"type": "Plane", "area": 2.29e-3,
+                                "centre": [0.0307, 0.02, 0.0], "box": [...]}]}}}
+```
+
+`g4cad.describe(path)` makes the record and lists every face's signature for
+whoever is about to name some; `examples/engines/make_cad_parts.py` writes the
+parts the examples use, and `make_studies.py` names their faces by saying
+where they are, which is what the geometry page will do by pointing.
+
+**A name is kept by what its faces are.** OpenCASCADE reports each face's
+surface type, area, centre of mass and bounding box, in metres, in the part's
+own frame; a name is a list of those, never a mesh entity and never a gmsh tag.
+Each time the part is opened every stored face has to be found again, exactly
+once, among the faces of the body's own solid, within 1e-9 of the part's size.
+Measured first: a signature survives a STEP or BREP round trip to 7e-15, and
+the nearest other face of the test bracket is 0.13 away. So:
+
+- re-meshing cannot move a name - names exist before any mesh, become physical
+  groups, and the mesh's face sets follow them;
+- an edit elsewhere in the part renumbers every tag and moves no name;
+- an edit *of a named face* - a hole through it moves its area and its centre -
+  makes it a different face, and the name is refused: what was named, and what
+  is nearest now. Nothing is ever bound to the nearest face. That is the safe
+  side and it costs the person a second naming;
+- a face answers to one name, and a face nobody named is insulated and cannot
+  be held.
+
+A face's *name in the CAD file* does not arrive: measured on gmsh 4.15.2 with
+`Geometry.OCCImportLabels` on, a STEP's `PRODUCT` name comes through as the
+solid's label and the names on its `ADVANCED_FACE` entities do not.
+
+**Units.** A STEP file declares its length unit and OpenCASCADE converts on
+import - to whatever `Geometry.OCCTargetUnit` was last set to *in this
+process*, since the setting outlives a gmsh session. `g4cad` sets metres before
+every import. A BREP file has no unit, so its record states one (`"unit":
+"mm"`), applied by OpenCASCADE's STEP translator: scaling the shape in the
+kernel (`dilate`) was measured to turn every plane and cylinder into a B-spline
+and to move the test bracket's volume by 1.6e-4. `box_m` is the part's bounding
+box in metres as OpenCASCADE reported it - the number to check a unit against.
+A `unit` stated for a STEP is refused rather than ignored.
+
+**The file.** The part is referenced where it is and never copied. A study
+saved beside its part, or above it, writes the path relative to itself, so the
+two move together; reading the study resolves it against the study's own folder
+and no other. `digest` is the SHA-256 of the file: a file that differs is a
+changed part, whose names are matched again. A part that is not there is named
+when the study compiles, before anything runs.
+
+From there a part takes the path a box takes: `g4volmesh.Body.from_volume`,
+`meshfem`, either backend, the same boundary by face name -
+
+```json
+{"backend": "g4fem", "mesh_size": 0.003, "conductivity": 22.0,
+ "where": ["Bracket"], "boundary": {"Bracket": {"hot": 310.0, "cold": 300.0}}}
+```
+
+In the app the engine's page offers a part's own names as its held faces, the
+way it offers a box its `x+`. Two named faces that meet at two temperatures
+are refused or settled by `edge_precedence` exactly as a box's are, on the
+mesh's own nodes; which of a part's faces meet is not known from their names,
+so that refusal comes when it is solved rather than when it is typed.
+
+`examples/engines/bracket_study.json` and `tube_part_study.json` are saved
+studies of it, and `tests/check_cad_part.py` runs them with the real solvers:
+
+- both tube files - one declaring millimetres, one metres - arrive 20.000 mm
+  across and 40.000 mm long;
+- every node a name holds lies on the surface the name was given to - all 43
+  nodes of `hot` at z = 22 mm, all 1,100 of `bore` at r = 5 mm to 1e-18 m -
+  and `hot`'s area is OpenCASCADE's, pi 8^2 mm2;
+- the hollow cylinder, 6,257 nodes, sits within 2.49 K (1.25 % of its 200 K
+  span) of the closed form for uniform generation between two held surfaces,
+  where the heat inside lifts mid-wall by 8.9 K; the same cylinder described as
+  the app's own `tube` is 2.39 K from it and agrees with the part to 2.3e-3 K
+  in the mean, so the distance is the mesh's and the import took the path a
+  primitive takes;
+- the bracket's hottest place, 319.8 K, is inside the plate and hotter than
+  either held face; its energy balance is at rounding;
+- CalculiX, by the study's own `backend` setting, answers the bracket's mesh
+  at every node to 5.0e-5 K of the app's backend - the seven figures it prints.
+
+What it does not do yet: one file is one solid (an assembly is refused, by
+count); a part solved by a `meshfem` worker in a container would not find its
+file, since the path is this machine's; and the geometry preview draws nothing
+for a part.
+
 ## Values on a mesh, between two meshes
 
 Roadmap stage 3. A port's third rank, `mesh_field`, carries a

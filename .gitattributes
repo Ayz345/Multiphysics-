@@ -3,3 +3,9 @@
 *.ico binary
 *.zip binary
 *.exe binary
+# CAD parts: a study keeps the SHA-256 of its part's bytes, so a checkout
+# that rewrote their line endings would hand it a changed part.
+*.step -text
+*.stp -text
+*.brep -text
+*.brp -text

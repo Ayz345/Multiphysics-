@@ -880,6 +880,20 @@ class MeshedHeatAdapter(NativeAdapter):
             return False, str(error)
         return True, ""
 
+    def lacks(self, regions, geometry):
+        """A CAD part whose file is not where its record says it is."""
+        import g4cad
+        volumes = {v.get("name"): v for v in (geometry or {}).get("volumes", [])}
+        for region in regions:
+            volume = volumes.get(region) or {}
+            if volume.get("shape") not in g4cad.SHAPES:
+                continue
+            try:
+                g4cad.locate(volume.get("params") or {}, region)
+            except g4cad.CadError as error:
+                return str(error)
+        return ""
+
     def mesh_inputs(self):
         """Heat, as watts at the nodes of the mesh this bridge solves on."""
         return ("heat_source",)
@@ -1975,6 +1989,7 @@ def solve_meshfem(request, options, folder):
             body = g4volmesh.Body.from_volume(volumes[region])
             body.mesh(size=positive(options["mesh_size"]),
                       min_quality=finite(options.get("min_quality", 0.05)))
+            notes.extend(body.notes)
 
         held = {}
         for face, setting in _boundary_for(options["boundary"], region).items():

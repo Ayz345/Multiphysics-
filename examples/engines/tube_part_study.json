@@ -1,0 +1,256 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "A hollow cylinder from a STEP file, against its closed form",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "",
+      "ask": "",
+      "quantity": "temperature",
+      "where": [
+        "Tube"
+      ],
+      "reduce": "max"
+    },
+    {
+      "id": "",
+      "ask": "",
+      "quantity": "temperature",
+      "where": [
+        "Tube"
+      ],
+      "reduce": "volume_mean"
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [],
+  "engines": [
+    {
+      "engine": "meshfem",
+      "usage": "per_step",
+      "produces": [
+        "temperature",
+        "energy_balance"
+      ],
+      "params": {
+        "config": "examples/engines/tube_part_meshfem.json",
+        "workdir": "tests/meshfem_runs"
+      },
+      "why": "Meshes the cylinder out of its STEP file and solves conduction between its bore, held at 600 K, and its skin, at 400 K. The closed form for that is what the check holds it to."
+    }
+  ],
+  "couplings": [],
+  "vary": [],
+  "open": [
+    {
+      "question": "",
+      "quantity": "heat_source",
+      "where": "Tube",
+      "blocking": true,
+      "why": "",
+      "answer": 400.0,
+      "kind": "state",
+      "options": [],
+      "provisional": ""
+    }
+  ],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 1,
+    "dt": 1,
+    "output_every": 60.0,
+    "phases": []
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 1.0,
+        "half_y": 1.0,
+        "half_z": 1.0,
+        "unit": "m",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Tube",
+          "shape": "cad",
+          "mother": "World",
+          "unit": "m",
+          "params": {
+            "file": "tube_part.step",
+            "digest": "009ec0590dd21ac419f323fff67612f5edd8a0aa442ca1dab522e2ed6d8436a3",
+            "declared_unit": "millimetre",
+            "box_m": [
+              -0.0100001,
+              -0.0100001,
+              -0.0200001,
+              0.0100001,
+              0.0100001,
+              0.0200001
+            ],
+            "volume_m3": 9.424777960769586e-06,
+            "area_m2": 0.004241150082346469,
+            "faces": {
+              "bore": [
+                {
+                  "type": "Cylinder",
+                  "area": 0.001256637061436,
+                  "centre": [
+                    3.2873009869760494e-16,
+                    -1.294192228017915e-19,
+                    -1.0784758441376774e-19
+                  ],
+                  "box": [
+                    -0.0050001,
+                    -0.0050001,
+                    -0.0200001,
+                    0.0050001,
+                    0.0050001,
+                    0.0200001
+                  ]
+                }
+              ],
+              "skin": [
+                {
+                  "type": "Cylinder",
+                  "area": 0.002513274122872,
+                  "centre": [
+                    6.574601973952099e-16,
+                    -2.5883844560458297e-19,
+                    -1.0784758441376774e-19
+                  ],
+                  "box": [
+                    -0.0100001,
+                    -0.0100001,
+                    -0.0200001,
+                    0.0100001,
+                    0.0100001,
+                    0.0200001
+                  ]
+                }
+              ]
+            }
+          },
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "m",
+          "material": "G4_Ti",
+          "sensitive": true
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Tube": {
+        "name": "Tube",
+        "mixture": {
+          "components": [
+            [
+              "Iron",
+              0.6490093431911672
+            ],
+            [
+              "Chromium",
+              0.1823059629139172
+            ],
+            [
+              "Nickel",
+              0.11400314314670701
+            ],
+            [
+              "Molybdenum",
+              0.014528370854415655
+            ],
+            [
+              "Manganese",
+              0.020299205409460588
+            ],
+            [
+              "Silicon",
+              0.019853974484332307
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 400.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

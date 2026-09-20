@@ -32,8 +32,9 @@ import reopen_sweep         # noqa: E402
 # Files in which every breakage of the self-test finds something to break: a
 # study with whole-model domains and loads, one with stated inputs, the
 # coupled pin with its engines' numbers and pin marks, and two examples with
-# an engine beside a domain and with stated answers.
-SELFTEST_ON = ["01_", "02_", "28_", "pellet", "fuelrod"]
+# an engine beside a domain and with stated answers - and, since stage 6, a
+# study of a CAD part, which is the one kind with a named face to drop.
+SELFTEST_ON = ["01_", "02_", "28_", "pellet", "fuelrod", "bracket"]
 
 
 class TheSweepIsEnforced(unittest.TestCase):

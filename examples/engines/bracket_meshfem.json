@@ -1,0 +1,25 @@
+{
+  "backend": "g4fem",
+  "mesh_size": 0.003,
+  "conductivity": 22.0,
+  "where": [
+    "Bracket"
+  ],
+  "boundary": {
+    "Bracket": {
+      "hot": 310.0,
+      "cold": 300.0
+    }
+  },
+  "axis": "z",
+  "cells": 6,
+  "min_quality": 0.05,
+  "executable": "../../tools/solvers/calculix/ccx_static.exe",
+  "python": "../../.venv-engines/Scripts/python.exe",
+  "timeout": 900,
+  "assumptions": [
+    "Steady conduction with one conductivity, 22 W/m/K, titanium's, at every temperature.",
+    "The boss's top is held at 310 K and the plate's underside at 300 K; every other face of the bracket, the hole's wall included, is insulated.",
+    "150 W is released evenly through the bracket's volume."
+  ]
+}

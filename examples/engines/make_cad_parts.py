@@ -1,0 +1,95 @@
+"""Write the CAD parts the stage 6 studies and checks import.
+
+    python examples/engines/make_cad_parts.py
+
+A real part is wanted - a STEP file, with faces nobody here can name from a
+shape - and downloading one needs permission this repository does not assume.
+So the parts are built with gmsh's OpenCASCADE kernel, by boolean operations,
+and written out as STEP: what a CAD system would hand over, made where it can
+be made again.
+
+    bracket.step       a plate 60 x 40 x 10 mm with a 12 mm hole through it
+                       and a boss 16 mm across standing 12 mm proud - nine
+                       faces, none of which a box, a tube or a sphere has
+    tube_part.step     a hollow cylinder, bore 10 mm, skin 20 mm, 40 mm long:
+                       the one part here with a closed form, so that an import
+                       is held to an answer nobody chose. Declares millimetres
+    tube_part_m.step   the same cylinder in a file that declares METRES. The
+                       two must arrive the same size (roadmap stage 6: a part a
+                       thousand times too large must not run silently)
+
+Two things gmsh's STEP writer does that a maker has to know (both measured):
+it declares millimetres whatever the numbers meant, so parts are built here in
+millimetre numbers and the file is true; and it stamps the time into the
+header, so the stamp is fixed here - a study keeps its part's SHA-256, and a
+part that changed every time it was made again would be a changed part every
+time. The metre file is the millimetre text with its one unit token restated
+and its numbers a thousandth: OpenCASCADE honours the declaration, which is the
+point of the test.
+
+Needs gmsh. Writes beside itself, and prints each file's digest.
+"""
+import hashlib
+from pathlib import Path
+import re
+import sys
+
+HERE = Path(__file__).resolve().parent
+STAMP = "2026-09-20T00:00:00"
+
+
+def bracket(occ, scale=1.0):
+    s = scale
+    plate = occ.addBox(0, 0, 0, 60 * s, 40 * s, 10 * s)
+    hole = occ.addCylinder(15 * s, 20 * s, 0, 0, 0, 10 * s, 6 * s)
+    boss = occ.addCylinder(45 * s, 20 * s, 10 * s, 0, 0, 12 * s, 8 * s)
+    cut, _ = occ.cut([(3, plate)], [(3, hole)])
+    occ.fuse(cut, [(3, boss)])
+
+
+def tube(occ, scale=1.0):
+    s = scale
+    skin = occ.addCylinder(0, 0, -20 * s, 0, 0, 40 * s, 10 * s)
+    bore = occ.addCylinder(0, 0, -20 * s, 0, 0, 40 * s, 5 * s)
+    occ.cut([(3, skin)], [(3, bore)])
+
+
+def written(build, name, scale=1.0, declare_metres=False):
+    import gmsh
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        # Said every time: OpenCASCADE keeps the last unit for the life of the
+        # process. Under "MM" the numbers are written as they were built.
+        gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+        gmsh.model.add(name)
+        build(gmsh.model.occ, scale)
+        gmsh.model.occ.synchronize()
+        path = HERE / name
+        gmsh.write(str(path))
+    finally:
+        gmsh.finalize()
+    text = path.read_text(encoding="utf-8")
+    text, stamped = re.subn(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d", STAMP, text)
+    if stamped != 1:
+        raise SystemExit(f"{name}: expected one time stamp, found {stamped}")
+    if declare_metres:
+        if text.count("SI_UNIT(.MILLI.,.METRE.)") != 1:
+            raise SystemExit(f"{name}: expected one millimetre declaration")
+        text = text.replace("SI_UNIT(.MILLI.,.METRE.)", "SI_UNIT($,.METRE.)")
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return path
+
+
+def main():
+    made = [written(bracket, "bracket.step"),
+            written(tube, "tube_part.step"),
+            written(tube, "tube_part_m.step", scale=1e-3, declare_metres=True)]
+    for path in made:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        print(f"{path.name:<20} {path.stat().st_size:>7} bytes  {digest}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

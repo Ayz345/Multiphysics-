@@ -1,0 +1,25 @@
+{
+  "backend": "g4fem",
+  "mesh_size": 0.0012,
+  "conductivity": 15.0,
+  "where": [
+    "Tube"
+  ],
+  "boundary": {
+    "Tube": {
+      "bore": 600.0,
+      "skin": 400.0
+    }
+  },
+  "axis": "r",
+  "cells": 6,
+  "min_quality": 0.05,
+  "executable": "../../tools/solvers/calculix/ccx_static.exe",
+  "python": "../../.venv-engines/Scripts/python.exe",
+  "timeout": 900,
+  "assumptions": [
+    "Steady conduction with one conductivity, 15 W/m/K, a stainless steel's, at every temperature.",
+    "The bore is held at 600 K and the skin at 400 K; the two ends are insulated, so the field is radial and has a closed form.",
+    "400 W is released evenly through the wall."
+  ]
+}

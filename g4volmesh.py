@@ -14,6 +14,7 @@ internal numbering:
     box       x-  x+  y-  y+  z-  z+
     tube      side (or inner and outer, hollow), z- and z+ for the ends
     sphere    surface (or inner and outer, hollow)
+    cad       the names somebody gave its faces, kept by `g4cad`
 
 Those names are what a boundary condition attaches to, and they are stable:
 re-meshing at a different resolution, or on another machine, produces the same
@@ -30,10 +31,13 @@ is actually wanted - the rest of the app runs without it, as it did before.
 CalculiX solves the result, which is the bridge that already exists rather than
 a new one: it is installed, it is verified, and it does conduction.
 
-What this is not: a general CAD workflow. Three primitive shapes are handled,
-because those are the three the geometry can describe exactly. An imported
-STL is a surface mesh and stays `g4mesh`'s business until something can fill
-one with tetrahedra.
+Three primitive shapes are handled because those are the three the geometry
+can describe exactly, and their faces are named from where they are. A part
+from a CAD file (roadmap stage 6) is the fourth: OpenCASCADE reads the STEP or
+BREP file, and its faces carry the names somebody gave them, each found again
+by what the face is - see `g4cad`. From the named faces on, a part takes the
+path a box takes. An imported STL is a surface mesh and stays `g4mesh`'s
+business until something can fill one with tetrahedra.
 """
 
 import math
@@ -65,6 +69,11 @@ def face_names(volume):
     params = volume.get("params") or {}
     if shape == "box":
         return BOX_FACES
+    if shape == "cad":
+        # The names somebody gave the part's faces, which its record holds:
+        # known, like a box's, before anything is opened or meshed.
+        named = params.get("faces")
+        return tuple(sorted(named)) if isinstance(named, dict) else ()
     try:
         hollow = float(params.get("rmin", 0.0)) > 0
     except (TypeError, ValueError):
@@ -202,6 +211,11 @@ def _degenerate(low, high, tolerance):
     return abs(high - low) <= tolerance
 
 
+def _tags(found):
+    """The surfaces behind one face name: one for a primitive, any for a part."""
+    return list(found) if isinstance(found, (list, tuple)) else [found]
+
+
 class Body:
     """One body from the geometry, ready to be meshed and named."""
 
@@ -217,17 +231,24 @@ class Body:
         self.face_area = {}      # face name -> m2
         self.volume_m3 = 0.0
         self.quality = None      # worst element shape, signed; 1 is perfect
+        self.notes = []          # what whoever solves on this should be told
 
     # -- construction --------------------------------------------------------
     @classmethod
     def from_volume(cls, volume):
         """Read one entry from the geometry's volume list."""
         shape = volume.get("shape")
+        if shape == "cad":
+            # A part is in metres once OpenCASCADE has read its file, whatever
+            # the volume's own unit says about where it is placed.
+            return cls(volume.get("name", "body"), shape,
+                       volume.get("params") or {}, 1.0)
         if shape not in ("box", "tube", "sphere"):
             raise MeshError(
                 f"{volume.get('name')}: {shape!r} cannot be meshed here. Only "
                 f"a box, a tube or a sphere is described exactly enough by the "
-                f"geometry to build without guessing; an imported mesh is a "
+                f"geometry to build without guessing, and a part from a STEP "
+                f"or BREP file is read as it is; an imported mesh is a "
                 f"surface and has no interior to fill.")
         return cls(volume.get("name", "body"), shape, volume.get("params") or {},
                    g4regions._scale(volume))
@@ -302,6 +323,8 @@ class Body:
 
     def _build(self, gmsh):
         """Put the solid into gmsh's kernel and return its 3D tag."""
+        if self.shape == "cad":
+            return self._bring_in(gmsh)
         d = self._dimensions()
         if self.shape == "box":
             return gmsh.model.occ.addBox(-d["x"], -d["y"], -d["z"],
@@ -323,7 +346,48 @@ class Body:
         cut, _ = gmsh.model.occ.cut([(3, outer)], [(3, inner)])
         return cut[0][1]
 
+    def _bring_in(self, gmsh):
+        """The part's one solid, read from its file by OpenCASCADE."""
+        import g4cad
+        try:
+            solids = g4cad.bring_in(gmsh, self.params, self.name)
+        except g4cad.CadError as error:
+            raise MeshError(str(error)) from None
+        if len(solids) != 1:
+            raise MeshError(
+                f"{self.name}: its part file holds {len(solids)} solids. One "
+                f"body is one solid here; an assembly is several bodies and "
+                f"the faces they share, which this does not build.")
+        return solids[0]
+
     # -- naming --------------------------------------------------------------
+    def _name_part(self, gmsh, solid):
+        """
+        {name: [surface tags]} for a part: the names its record states, each
+        found again on the solid by what the face is (`g4cad.named_faces`).
+
+        Tags are this session's and go no further than the physical groups
+        made from them. A face nobody named gets no group: it is insulated,
+        and it cannot be held.
+        """
+        import g4cad
+        try:
+            named = g4cad.named_faces(gmsh, solid,
+                                      self.params.get("faces") or {}, self.name)
+            if g4cad.changed(self.params, self.name):
+                self.notes.append(
+                    f"{self.name}: its part file is not the one its faces "
+                    f"were named on - the digest differs. Every name still "
+                    f"matches one face of the part as it is now, so they are "
+                    f"kept"
+                    + (": " + ", ".join(sorted(named)) if named else "") + ".")
+        except g4cad.CadError as error:
+            raise MeshError(str(error)) from None
+        for name, tags in named.items():
+            self.face_area[name] = math.fsum(
+                float(gmsh.model.occ.getMass(2, tag)) for tag in tags)
+        return named
+
     def _name_faces(self, gmsh):
         """
         A stable name for every boundary surface, from where it is.
@@ -420,11 +484,12 @@ class Body:
             gmsh.model.add(self.name)
             solid = self._build(gmsh)
             gmsh.model.occ.synchronize()
-            named = self._name_faces(gmsh)
+            named = (self._name_part(gmsh, solid) if self.shape == "cad"
+                     else self._name_faces(gmsh))
             # Physical groups are what survive into the written mesh as named
             # sets, which is how a boundary condition finds its face again.
-            for face, tag in named.items():
-                group = gmsh.model.addPhysicalGroup(2, [tag])
+            for face, found in named.items():
+                group = gmsh.model.addPhysicalGroup(2, _tags(found))
                 gmsh.model.setPhysicalName(2, group, face)
             group = gmsh.model.addPhysicalGroup(3, [solid])
             gmsh.model.setPhysicalName(3, group, "body")
@@ -470,20 +535,25 @@ class Body:
                              for ident, connectivity in self.elements]
         self.face_nodes = {}
         self.face_facets = {}
-        for face, tag in named.items():
-            face_tags, _c, _p = gmsh.model.mesh.getNodes(2, tag,
-                                                         includeBoundary=True)
-            ids = {int(t) for t in face_tags}
+        for face, found in named.items():
+            # One surface for a primitive's face; a name on a part may cover
+            # several, and its nodes and triangles are all of theirs.
+            ids, facets = set(), []
+            for tag in _tags(found):
+                face_tags, _c, _p = gmsh.model.mesh.getNodes(
+                    2, tag, includeBoundary=True)
+                ids.update(int(t) for t in face_tags)
+                # The triangles covering the face, so a mean over it can weigh
+                # each node by the area around it rather than count nodes.
+                kinds, _ids, corners = gmsh.model.mesh.getElements(2, tag)
+                facets += [
+                    tuple(int(n) for n in connectivity[3 * i:3 * i + 3])
+                    for kind, connectivity in zip(kinds, corners)
+                    if int(kind) == 2
+                    for i in range(len(connectivity) // 3)]
             if renumber is not None:
                 ids = {renumber[t] for t in ids if t in renumber}
             self.face_nodes[face] = sorted(ids)
-            # The triangles covering the face, so a mean over it can weigh
-            # each node by the area around it rather than count nodes.
-            kinds, _ids, corners = gmsh.model.mesh.getElements(2, tag)
-            facets = [
-                tuple(int(n) for n in connectivity[3 * i:3 * i + 3])
-                for kind, connectivity in zip(kinds, corners) if int(kind) == 2
-                for i in range(len(connectivity) // 3)]
             if renumber is not None:
                 facets = [tuple(renumber[n] for n in facet) for facet in facets]
             self.face_facets[face] = facets

@@ -831,6 +831,14 @@ class Adapter:
         """The `g4meshfield.Mesh` it solves a body on, or None if it has none."""
         return None
 
+    def lacks(self, regions, geometry):
+        """What this machine has not got that these bodies need, or ''.
+
+        Beyond the solver itself, which `available()` answers for: a file a
+        body's description refers to, say. Asked when the study compiles.
+        """
+        return ""
+
     def mesh_support(self, quantity):
         """Where a quantity it answers on a mesh lives: 'body', or 'face' for a
         boundary patch. The port says so, and the field is held to it."""
@@ -1781,6 +1789,10 @@ class EngineBlock(Block):
             # not here. Compilation keeps the two apart so the app can say
             # which one it is.
             raise Unavailable(why)
+        lacking = self.adapter.lacks(
+            list(self.regions), self.geometry_at(0.0) if self.geometry_at else {})
+        if lacking:
+            raise Unavailable(lacking)
         self.adapter.prepare()
         # Numbers only. A profile port's answer is whatever shape the last
         # call sent, and a held 0.0 under its name would be a number wearing a

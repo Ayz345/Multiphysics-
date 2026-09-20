@@ -1660,8 +1660,15 @@ class Study:
         """Write the study, and the system it is about if one is given."""
         if spec is not None:
             self.model = spec.to_dict()
+        data = self.to_dict()
+        if data.get("model"):
+            # A CAD part is referenced where it is, by a path relative to this
+            # file where the part is beside it or below (`g4cad.written`).
+            import g4cad
+            data["model"] = g4cad.written(
+                data["model"], os.path.dirname(os.path.abspath(path)))
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump(self.to_dict(), fh, indent=2)
+            json.dump(data, fh, indent=2)
         self.path = path
         self._now_stated()
         return path
@@ -1706,4 +1713,9 @@ class Study:
             raise ValueError(f"{os.path.basename(path)} is not a study file")
         study = cls.from_dict(data)
         study.path = path
+        if study.model:
+            # A part's path written relative means beside this file, and is
+            # held in memory as the file it means.
+            import g4cad
+            g4cad.resolved(study.model, os.path.dirname(os.path.abspath(path)))
         return study

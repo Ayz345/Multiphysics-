@@ -184,7 +184,9 @@ class EveryEngineExampleKeepsItsSolvers(unittest.TestCase):
     def test_each_keeps_what_it_was_saved_with(self):
         files = sorted(glob.glob(os.path.join(ROOT, "examples", "engines",
                                               "*study*.json")))
-        self.assertEqual(len(files), 16)
+        # Sixteen when stage 5c measured them; stage 6 added the two studies
+        # of a CAD part, held to the same rule.
+        self.assertEqual(len(files), 18)
         for path in files:
             with self.subTest(example=os.path.basename(path)):
                 as_saved = g4study.Study.load(path)

@@ -88,6 +88,18 @@ A file with a top-level key this sweep does not know fails every column: a new
 kind of record in a study has to be classed here, stated or derived, in the
 commit that adds it.
 
+Stage 6's records - a CAD part as a body, and the names on its faces - are
+inside `model`, which is stated and compared all the way down, so they are
+kept or the file is `different`; `bracket_study.json` and
+`tube_part_study.json` are in the corpus so that there is one to keep, and the
+self-test drops a named face on the way to the file and needs that caught. One
+thing about a part is compared as what it means and not as it is spelled: its
+path. A study writes it relative to itself where the part is beside it, and
+this sweep saves into other folders, where the same file is written where it
+is. Every document is read here with its parts' paths resolved against its own
+folder, so `same` means the same file. That a study saved beside its part is
+the same bytes is `tests/test_cad_parts.py`'s.
+
     python tests/reopen_sweep.py              the table
     python tests/reopen_sweep.py --json out   and every difference, as JSON
     python tests/reopen_sweep.py --enforce    exit 1 on anything not `same`
@@ -111,6 +123,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
+import g4cad            # noqa: E402
 import g4catalog        # noqa: E402
 import g4compile        # noqa: E402
 import g4interview      # noqa: E402
@@ -150,7 +163,9 @@ NAMING = ("went with it", "was stated")
 # refuses (D3, stage 6's): {(column, file prefix): what the refusal names}.
 # Twelve are a gradient stress recommended beside one temperature; 11 is a
 # one-dimensional stack recommended between touching boxes, which asks for a
-# contact face nothing states.
+# contact face nothing states. Stage 6's two CAD examples are the same first
+# case again - a body meshfem solves, one temperature beside it - and joined
+# the list with the files; they leave it with the other twelve.
 GRADIENT = "thermal_stress.gradient_1d"
 D3_REFUSED = {
     ("+goal", "06_"): GRADIENT, ("+goal", "15_"): GRADIENT,
@@ -160,6 +175,8 @@ D3_REFUSED = {
     ("+goal", "gradient_study"): GRADIENT,
     ("+goal", "meshfem_fem_study"): GRADIENT,
     ("+goal", "meshfem_study"): GRADIENT,
+    ("+goal", "bracket_study"): GRADIENT,
+    ("+goal", "tube_part_study"): GRADIENT,
     ("+phen", "08_"): GRADIENT,
     ("+goal", "11_"): "nothing says which face",
 }
@@ -315,8 +332,13 @@ def verdict(diffs):
 
 
 def read(path):
+    """The document, with each CAD part's path as the file it means - which is
+    what `Study.load` holds, and what two saves in two folders have in common."""
     with open(path, encoding="utf-8") as handle:
-        return json.load(handle)
+        document = json.load(handle)
+    g4cad.resolved(document.get("model"),
+                   os.path.dirname(os.path.abspath(path)))
+    return document
 
 
 def unknown_keys(document):
@@ -965,6 +987,26 @@ def _broken(kind, did):
     return resolve
 
 
+def _drops_a_name(did, kind):
+    """`g4cad.written`, losing one name off a part's faces on the way to the
+    file - stage 6's record, broken where a model is turned into what a file
+    holds, which is the newest code on that path."""
+    real = g4cad.written
+
+    def written(model, folder):
+        out = real(model, folder)
+        for volume in (out.get("geometry") or {}).get("volumes") or []:
+            faces = (volume.get("params") or {}).get("faces")
+            if volume.get("shape") == "cad" and faces:
+                # A new mapping: the one in hand is the live model's.
+                volume["params"]["faces"] = {
+                    name: faces[name] for name in sorted(faces)[1:]}
+                did.append(kind)
+                break
+        return out
+    return written
+
+
 # (breakage, the columns that have to stop being `same`). The last entry is
 # the other way round: a resolver that keeps the rule has to stay `same`.
 SELFTEST = (("narrowed on open", ("open",)),
@@ -980,7 +1022,8 @@ SELFTEST = (("narrowed on open", ("open",)),
             ("question dropped", ("made",)),
             ("sticky question", ("method<>",)),
             ("stays extended", ("+-goal",)),
-            ("appended note", ("twice", "fixed", "fresh")))
+            ("appended note", ("twice", "fixed", "fresh")),
+            ("named face dropped", ("kept", "made")))
 KEEPS_THE_RULE = (("dropped and named", EDITS[:4]),)
 
 
@@ -1000,12 +1043,14 @@ def selftest(files):
     global AFTER_OPEN
     clean = {}
 
-    def columns_of(path, name, column, resolver=None, after_open=None):
+    def columns_of(path, name, column, resolver=None, after_open=None,
+                   written=None):
         global AFTER_OPEN
         AFTER_OPEN = after_open
         try:
             with patch.object(g4study.Study, "resolve",
-                              resolver or g4study.Study.resolve):
+                              resolver or g4study.Study.resolve), \
+                    patch.object(g4cad, "written", written or g4cad.written):
                 if column in EDITS:
                     return measure_edits(path, name)
                 return measure(path, app_only=column not in NO_APP)
@@ -1033,6 +1078,9 @@ def selftest(files):
                 if kind == "narrowed on open":
                     broken = columns_of(path, name, column, after_open=lambda s, v: (
                         _narrow(s, v) and did.append(kind)))
+                elif kind == "named face dropped":
+                    broken = columns_of(path, name, column,
+                                        written=_drops_a_name(did, kind))
                 else:
                     broken = columns_of(path, name, column, _broken(kind, did))
                 if not did:

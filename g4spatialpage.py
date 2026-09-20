@@ -530,6 +530,14 @@ class SpatialWorkspace:
         if volume["shape"] == "tube":
             inner = p.get("rmin", 0)
             return f'r {inner}-{p["rmax"]}, hz {p["half_z"]} {u}'
+        if volume["shape"] == "cad":
+            box, named = p.get("box_m") or [], p.get("faces") or {}
+            if len(box) != 6:
+                return "a CAD part"
+            return (" x ".join(f"{(box[i + 3] - box[i]) * 1e3:.4g}"
+                               for i in range(3))
+                    + f" mm, {len(named)} named face"
+                    + ("" if len(named) == 1 else "s"))
         if volume["shape"] == "mesh":
             try:
                 mesh = g4mesh.cached_for_volume(volume)

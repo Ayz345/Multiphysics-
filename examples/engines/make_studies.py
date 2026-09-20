@@ -51,6 +51,32 @@ def spec_for(name, shape, params, mixture, temperature, unit="cm"):
     return spec
 
 
+def spec_for_part(name, step, faces, mixture, temperature):
+    """A one-body model whose body is a CAD part, with names on its faces.
+
+    `faces` maps a name to a test of a face's signature - what a person does
+    on the geometry page by pointing, done here by saying where the face is.
+    Each test has to pick exactly one face, so a part that changed under this
+    script fails here and not in a solver.
+    """
+    import g4cad
+    record, found = g4cad.describe(str(HERE / step))
+    for label, fits in faces.items():
+        chosen = [signature for _tag, signature in found if fits(signature)]
+        if len(chosen) != 1:
+            raise SystemExit(f"{step}: {len(chosen)} faces fit {label!r}, not one")
+        record["faces"][label] = chosen
+    config = g4gen.default_config()
+    config["volumes"] = [{
+        "name": name, "shape": "cad", "mother": "World", "unit": "m",
+        "params": record, "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "m",
+        "material": "G4_Ti", "sensitive": True}]
+    spec = g4regions.SystemSpec.from_config(config)
+    spec.regions[name].mixture = mixture
+    spec.regions[name].temperature = temperature
+    return spec
+
+
 def uranium_metal():
     """Godiva's HEU alloy, as a density and an element."""
     return g4molecule.Mixture([(g4molecule.lookup("U"), 1)], density=18.74)
@@ -416,8 +442,84 @@ def meshed_pellet_in_process():
     return "meshfem_fem_study.json", study, spec
 
 
+def cad_bracket():
+    """A real CAD part: a bracket from a STEP file, two of its faces named.
+
+    Roadmap stage 6's first slice. `bracket.step` - a plate with a hole through
+    it and a boss standing on it, written by `make_cad_parts.py` - is a body
+    here as a file, a digest and what OpenCASCADE measured of it. Two of its
+    nine faces carry names, kept by what each face *is* (`g4cad`): the boss's
+    top is `hot`, the plate's underside is `cold`. The connection holds them at
+    310 K and 300 K and insulates the rest, and 150 W is released inside - enough
+    that the hottest place is inside the plate and not on a held face, so the
+    study's first goal is a number of the field. No solver case exists anywhere:
+    `meshfem` meshes the part and solves it, in process or with CalculiX.
+
+    `tests/check_cad_part.py` runs it. Needs gmsh and scikit-fem.
+    """
+    spec = spec_for_part(
+        "Bracket", "bracket.step",
+        {"hot": lambda face: abs(face["centre"][2] - 0.022) < 1e-9,
+         "cold": lambda face: abs(face["centre"][2]) < 1e-9},
+        g4molecule.material("Titanium").mixture(), 300.0)
+    study = g4study.Study("A bracket from a STEP file, held by two named faces")
+    study.goals = [g4study.Goal(quantity="temperature", where=["Bracket"],
+                                reduce="max"),
+                   g4study.Goal(quantity="temperature", where=["Bracket"],
+                                reduce="volume_mean")]
+    study.open = [g4study.Open(quantity="heat_source", where="Bracket",
+                               answer=150.0)]
+    study.engine_uses = [g4study.EngineUse(
+        "meshfem", usage="per_step", produces=["temperature",
+                                               "energy_balance"],
+        params={"config": "examples/engines/bracket_meshfem.json",
+                "workdir": "tests/meshfem_runs"},
+        why="Meshes the bracket out of its STEP file and solves conduction on "
+            "it, holding the face named hot at 310 K and the one named cold "
+            "at 300 K. The names are this study's own, on the part's own "
+            "faces; nobody wrote a solver case.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "bracket_study.json", study, spec
+
+
+def cad_tube():
+    """The one imported part with a closed form: a hollow cylinder.
+
+    From `tube_part.step`, its `bore` held at 600 K and its `skin` at 400 K,
+    with 400 W released in the wall. The ends are insulated, so the field is
+    radial and `tests/check_cad_part.py` holds every node to T(r) - and to the
+    same cylinder described as the app's own `tube`, run by the path that
+    already worked.
+    """
+    spec = spec_for_part(
+        "Tube", "tube_part.step",
+        {"bore": lambda face: (face["type"] == "Cylinder"
+                               and face["box"][3] - face["box"][0] < 0.015),
+         "skin": lambda face: (face["type"] == "Cylinder"
+                               and face["box"][3] - face["box"][0] > 0.015)},
+        g4molecule.material("316 stainless steel").mixture(), 400.0)
+    study = g4study.Study("A hollow cylinder from a STEP file, against its closed form")
+    study.goals = [g4study.Goal(quantity="temperature", where=["Tube"],
+                                reduce="max"),
+                   g4study.Goal(quantity="temperature", where=["Tube"],
+                                reduce="volume_mean")]
+    study.open = [g4study.Open(quantity="heat_source", where="Tube",
+                               answer=400.0)]
+    study.engine_uses = [g4study.EngineUse(
+        "meshfem", usage="per_step", produces=["temperature",
+                                               "energy_balance"],
+        params={"config": "examples/engines/tube_part_meshfem.json",
+                "workdir": "tests/meshfem_runs"},
+        why="Meshes the cylinder out of its STEP file and solves conduction "
+            "between its bore, held at 600 K, and its skin, at 400 K. The "
+            "closed form for that is what the check holds it to.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "tube_part_study.json", study, spec
+
+
 BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
-            pellet, fuel_rod, meshed_pellet, meshed_pellet_in_process)
+            pellet, fuel_rod, meshed_pellet, meshed_pellet_in_process,
+            cad_bracket, cad_tube)
 
 
 def volume_disagreement(study, region, volume_m3):

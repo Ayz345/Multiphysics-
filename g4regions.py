@@ -42,7 +42,9 @@ No GUI dependencies. Nothing is written on import.
 
 import json
 import math
+import os
 
+import g4cad
 import g4mesh
 import g4molecule
 import g4motion
@@ -69,9 +71,26 @@ def _scale(volume):
     return UNIT_M.get(volume.get("unit", "cm"), 1e-2)
 
 
+def _measured(volume, key):
+    """What OpenCASCADE measured of a CAD part when it was described.
+
+    Kept in the part's record (`g4cad.describe`), so a model with a part in it
+    knows how much there is of it on a machine with no mesher - and in metres
+    already, whatever the volume's own unit says about where it stands.
+    """
+    value = (volume.get("params") or {}).get(key)
+    if not isinstance(value, (int, float)) or not value > 0:
+        raise SystemError(
+            f"{volume.get('name')}: its part's record holds no {key}. It is "
+            f"written when the part is imported; import it again.")
+    return float(value)
+
+
 def shape_volume(volume):
     """Volume in cubic metres, hollow shells included."""
     shape, p, s = volume["shape"], volume["params"], _scale(volume)
+    if shape == "cad":
+        return _measured(volume, "volume_m3")
     if shape == "mesh":
         # A mesh is held in millimetres, whatever the volume's own length unit
         # says - the export unit was applied when it was read.
@@ -90,6 +109,8 @@ def shape_volume(volume):
 def outer_area(volume):
     """Outer surface area in square metres."""
     shape, p, s = volume["shape"], volume["params"], _scale(volume)
+    if shape == "cad":
+        return _measured(volume, "area_m2")
     if shape == "mesh":
         return g4mesh.cached_for_volume(volume).area_mm2() * 1e-6
     if shape == "box":
@@ -871,8 +892,11 @@ class SystemSpec:
         }
 
     def save(self, path):
+        # A part's path is written relative to the file that holds it, where
+        # the part is beside it or below, so the two move together.
+        folder = os.path.dirname(os.path.abspath(path))
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump(self.to_dict(), fh, indent=2)
+            json.dump(g4cad.written(self.to_dict(), folder), fh, indent=2)
         return path
 
     @classmethod
@@ -903,7 +927,9 @@ class SystemSpec:
     @classmethod
     def load(cls, path):
         with open(path, encoding="utf-8") as fh:
-            return cls.from_dict(json.load(fh))
+            data = json.load(fh)
+        return cls.from_dict(
+            g4cad.resolved(data, os.path.dirname(os.path.abspath(path))))
 
     @classmethod
     def from_config(cls, config):
