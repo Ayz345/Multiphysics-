@@ -258,7 +258,93 @@ def bring_in(gmsh, params, label="the part"):
         raise CadError(
             f"{label}: {os.path.basename(path)} holds no solid. A surface or a "
             f"wireframe has no interior to fill with elements.")
-    return solids
+    if len(solids) > 1:
+        # Several solids in one file are seen fragmented, always: where two
+        # touch, OpenCASCADE makes the two coincident faces one face that both
+        # own - which splits a face a smaller neighbour sits on, and gmsh hands
+        # back no lineage for faces. So a name is given, kept and found on the
+        # assembly as it will be meshed, and a body meshed alone has the faces
+        # it has when meshed with its neighbour, the shared one among them.
+        gmsh.model.occ.fragment([(3, tag) for tag in solids], [])
+        gmsh.model.occ.synchronize()
+        solids = [tag for dim, tag in gmsh.model.getEntities(3)]
+    wanted = params.get("solid")
+    if wanted is None:
+        return solids
+    solid = picked(gmsh, solids, wanted, label)
+    others = [(3, tag) for tag in solids if tag != solid]
+    if others:
+        # Its neighbours go, and what they alone owned; a face they shared
+        # with this body is this body's still.
+        gmsh.model.occ.remove(others, recursive=True)
+        gmsh.model.occ.synchronize()
+    return [solid]
+
+
+def solid_signature(gmsh, solid):
+    """What OpenCASCADE says solid `solid` is: which body of a file it is."""
+    return {"volume_m3": float(gmsh.model.occ.getMass(3, solid)),
+            "centre": [float(c) for c in
+                       gmsh.model.occ.getCenterOfMass(3, solid)],
+            "box_m": [float(c) for c in gmsh.model.getBoundingBox(3, solid)]}
+
+
+def picked(gmsh, solids, wanted, label="the part"):
+    """The one of `solids` a record's `solid` describes, or CadError.
+
+    A body of a file of several is kept the way a face is: by what it is -
+    its volume, its centre of mass, its box - never by the order the file
+    lists it in or the tag gmsh gave it.
+    """
+    low = [min(gmsh.model.getBoundingBox(3, tag)[k] for tag in solids)
+           for k in (0, 1, 2)]
+    high = [max(gmsh.model.getBoundingBox(3, tag)[k + 3] for tag in solids)
+            for k in (0, 1, 2)]
+    size = math.dist(low, high) or 1.0
+    ok = (isinstance(wanted, dict)
+          and isinstance(wanted.get("volume_m3"), (int, float))
+          and all(isinstance(wanted.get(key), (list, tuple))
+                  and len(wanted[key]) == count
+                  for key, count in (("centre", 3), ("box_m", 6))))
+    if not ok:
+        raise CadError(f"{label}: which solid of its file it is, is recorded as "
+                       f"{wanted!r}: a solid is kept as its volume, its centre "
+                       f"and its box, in metres")
+    close = []
+    for tag in solids:
+        now = solid_signature(gmsh, tag)
+        off = max(abs(now["volume_m3"] - wanted["volume_m3"]) / size ** 3,
+                  max(abs(a - b) for a, b in
+                      zip(now["centre"], wanted["centre"])) / size,
+                  max(abs(a - b) for a, b in
+                      zip(now["box_m"], wanted["box_m"])) / size)
+        if off <= MATCH_TOLERANCE:
+            close.append(tag)
+    if len(close) != 1:
+        x, y, z = (c * 1e3 for c in wanted["centre"])
+        raise CadError(
+            f"{label}: its file holds {len(solids)} solids and "
+            f"{'none' if not close else len(close)} of them "
+            f"{'is' if len(close) < 2 else 'are'} the one it was imported as - "
+            f"{wanted['volume_m3'] * 1e6:.6g} cm3 centred at ({x:.6g}, {y:.6g}, "
+            f"{z:.6g}) mm. The assembly has been edited: import it again.")
+    return close[0]
+
+
+def shared_faces(gmsh, solids):
+    """{(solid, solid): [face tags]} for every face two of `solids` both own.
+
+    Asked of OpenCASCADE's topology after a fragment - a face whose upward
+    adjacency is two volumes - and never by comparing coordinates here.
+    """
+    found = {}
+    for tag in sorted({face for solid in solids
+                       for face in faces_of(gmsh, solid)}):
+        up, _down = gmsh.model.getAdjacencies(2, tag)
+        owners = sorted(int(u) for u in up if int(u) in solids)
+        if len(owners) == 2:
+            found.setdefault(tuple(owners), []).append(tag)
+    return found
 
 
 _UNIT_TOKEN = {"mm": ".MILLI.", "cm": ".CENTI."}
@@ -806,8 +892,8 @@ def describe(path, unit=None):
         if len(solids) != 1:
             raise CadError(
                 f"{os.path.basename(path)} holds {len(solids)} solids. One "
-                f"body is one solid here; an assembly is imported as several "
-                f"bodies with their interfaces, which is not built yet.")
+                f"body is one solid; `describe_all` brings an assembly in as "
+                f"several bodies and the faces they share.")
         solid = solids[0]
         faces = [(tag, signature(gmsh, tag)) for tag in faces_of(gmsh, solid)]
         record = {
@@ -826,3 +912,60 @@ def describe(path, unit=None):
     finally:
         gmsh.finalize()
     return record, faces
+
+
+def interface_name(first, second):
+    """What the face two bodies share is called until somebody calls it
+    something else: their two names, in the order they sort. Not the order the
+    bodies were imported in, listed in, or tagged in - a boundary condition
+    that refers to it has to find the same face in a file written before and
+    after any of those changed."""
+    return "|".join(sorted((str(first), str(second))))
+
+
+def describe_all(path, unit=None):
+    """
+    Every solid of a file, as bodies, and the faces they share.
+
+        bodies, interfaces = g4cad.describe_all("wall.step")
+
+    `bodies` is [(name, record, faces)] - `record` as `describe` makes one,
+    with `solid` saying which solid of the file it is; `name` from the CAD where
+    the file names its parts (a STEP PRODUCT's name survives gmsh's import, a
+    face's does not), else ''. `interfaces` is [{"between": (i, j), "faces":
+    [signature]}], `i` and `j` indexing `bodies`. A file of one solid gives one
+    body whose record has no `solid`, exactly as `describe` does.
+    """
+    path = os.path.abspath(path)
+    if not os.path.isfile(path):
+        raise CadError(f"there is no file at {path}")
+    params = {"file": path, "digest": digest(path)}
+    if unit is not None:
+        params["unit"] = unit
+    gmsh = _gmsh()
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("assembly")
+        solids = bring_in(gmsh, params, os.path.basename(path))
+        bodies = []
+        for solid in solids:
+            faces = [(tag, signature(gmsh, tag)) for tag in faces_of(gmsh, solid)]
+            record = {
+                "file": path.replace("\\", "/"), "digest": params["digest"],
+                **({"unit": unit} if unit is not None else
+                   {"declared_unit": declared_unit(path)}),
+                **measured(gmsh, solid), "faces": {}}
+            if len(solids) > 1:
+                record["solid"] = solid_signature(gmsh, solid)
+            said = str(gmsh.model.getEntityName(3, solid) or "").split("/")[-1]
+            if said.startswith("Open CASCADE STEP translator"):
+                said = ""           # the writer's default, not somebody's name
+            bodies.append((said, record, faces))
+        interfaces = [
+            {"between": (solids.index(a), solids.index(b)),
+             "faces": [signature(gmsh, tag) for tag in tags]}
+            for (a, b), tags in sorted(shared_faces(gmsh, solids).items())]
+    finally:
+        gmsh.finalize()
+    return bodies, interfaces

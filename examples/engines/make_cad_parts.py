@@ -17,6 +17,12 @@ be made again.
     tube_part_m.step   the same cylinder in a file that declares METRES. The
                        two must arrive the same size (roadmap stage 6: a part a
                        thousand times too large must not run silently)
+    wall.step          an assembly: two slabs 20 x 20 mm, one 5 mm thick and
+                       one 10 mm, stacked so that they touch on z = 5 mm. Two
+                       solids in one file, each named in it - `Lower`, `Upper` -
+                       the way a CAD system names the parts of an assembly. A
+                       wall of two layers has a closed form, so the face they
+                       share is held to an answer nobody chose
 
 Two things gmsh's STEP writer does that a maker has to know (both measured):
 it declares millimetres whatever the numbers meant, so parts are built here in
@@ -54,7 +60,13 @@ def tube(occ, scale=1.0):
     occ.cut([(3, skin)], [(3, bore)])
 
 
-def written(build, name, scale=1.0, declare_metres=False):
+def wall(occ, scale=1.0):
+    s = scale
+    occ.addBox(0, 0, 0, 20 * s, 20 * s, 5 * s)
+    occ.addBox(0, 0, 5 * s, 20 * s, 20 * s, 10 * s)
+
+
+def written(build, name, scale=1.0, declare_metres=False, products=()):
     import gmsh
     gmsh.initialize()
     try:
@@ -77,6 +89,18 @@ def written(build, name, scale=1.0, declare_metres=False):
         if text.count("SI_UNIT(.MILLI.,.METRE.)") != 1:
             raise SystemExit(f"{name}: expected one millimetre declaration")
         text = text.replace("SI_UNIT(.MILLI.,.METRE.)", "SI_UNIT($,.METRE.)")
+    # gmsh names every part of an assembly after its own STEP writer. A CAD
+    # system writes the part's own name there, and that name survives the
+    # import (measured), so the file says which solid is which.
+    # (It numbers its writes within a process, so the fourth file's parts are
+    # "... 7.8 4.1" and "... 4.2": matched by their place, not by that count.)
+    for index, product in enumerate(products, start=1):
+        default = re.compile(r"'Open CASCADE STEP translator [0-9.]+ [0-9]+\."
+                             + str(index) + "'")
+        if len(default.findall(text)) != 2:     # a PRODUCT's id and its name
+            raise SystemExit(f"{name}: expected part {index} named twice, "
+                             f"found {len(default.findall(text))}")
+        text = default.sub(f"'{product}'", text)
     path.write_text(text, encoding="utf-8", newline="\n")
     return path
 
@@ -84,7 +108,8 @@ def written(build, name, scale=1.0, declare_metres=False):
 def main():
     made = [written(bracket, "bracket.step"),
             written(tube, "tube_part.step"),
-            written(tube, "tube_part_m.step", scale=1e-3, declare_metres=True)]
+            written(tube, "tube_part_m.step", scale=1e-3, declare_metres=True),
+            written(wall, "wall.step", products=("Lower", "Upper"))]
     for path in made:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         print(f"{path.name:<20} {path.stat().st_size:>7} bytes  {digest}")

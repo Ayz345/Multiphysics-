@@ -323,7 +323,7 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
 ### How to verify
 
 ```
-python tests/run_all.py                  57 regression groups, ~35 min
+python tests/run_all.py                  58 regression groups, ~35 min
 python scenarios/run_all.py              22 scenarios, 153 checks, ~10 min
 python tests/run_engines.py              the 28 checks that drive real solvers
                                          or are too slow for the first tier, ~70 min
