@@ -2438,6 +2438,18 @@ def _solve_together(group, request, options, folder, volumes, wanted):
     if not held:
         raise ValueError(f"{label} has no face held at a temperature, so there "
                          f"is nothing for a steady solve to answer.")
+    left_out = []
+    for entry in interfaces:
+        pair = [str(b) for b in entry.get("between") or ()]
+        mine = [b for b in pair if b in group]
+        if len(pair) == 2 and len(mine) == 1 \
+                and union.key_of.get((mine[0], str(entry.get("name")))) not in held:
+            other = next(b for b in pair if b != mine[0])
+            left_out.append(
+                f"{mine[0]}: {entry.get('name')}, the face it shares with "
+                f"{other}, is insulated in this solve - {other} is not solved "
+                f"with it and nothing is held there. Hold it, or solve "
+                f"{other} too.")
     precedence = tuple(union.key_of.get((body, face), f"{body}:{face}")
                        for body in group
                        for face in _precedence_for(options, body))
@@ -2489,9 +2501,9 @@ def _solve_together(group, request, options, folder, volumes, wanted):
     for face in held:
         held_nodes[[i - 1 for i in union.face_nodes[face]]] = True
 
-    out = {"values": {}, "mesh_fields": {}, "fields": {}, "notes": [],
+    out = {"values": {}, "mesh_fields": {}, "fields": {}, "notes": list(left_out),
            "records": {}, "output": output, "solved_by": solved_by}
-    whole_in, whole_out = 0.0, 0.0
+    whole_in, whole_out, largest = 0.0, 0.0, 0.0
     for body in group:
         mine = bodies[body]
         own = density[body] * solid.measures_of(cells[body])
@@ -2508,6 +2520,7 @@ def _solve_together(group, request, options, folder, volumes, wanted):
             + math.fsum(across.values())
         whole_in += put_in
         whole_out += math.fsum(through.values()) + on_held
+        largest = max([largest] + [abs(value) for value in through.values()])
         scale = max(abs(put_in), abs(taken_out),
                     math.fsum(abs(v) for v in across.values()))
         balance = (put_in - taken_out) / scale if scale > 0 else 0.0
@@ -2533,7 +2546,10 @@ def _solve_together(group, request, options, folder, volumes, wanted):
                 cells=int(options.get("cells", 8)))
             out["fields"].setdefault("temperature", {})[body] = profile.to_dict()
         out["records"].update(mine.record_lines())
-    scale = max(abs(whole_in), abs(whole_out))
+    # Scaled by the largest flow through a held face too: with nothing put
+    # in, what goes in one face comes out another, the net is rounding, and
+    # rounding over rounding read "a balance of 1" (fourth review, L2b).
+    scale = max(abs(whole_in), abs(whole_out), largest)
     out["notes"].append(
         f"{label}: solved as one system on one conformal mesh, "
         f"{len(mesh.points)} nodes, {len(mesh.cells)} elements, sharing "

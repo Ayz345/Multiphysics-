@@ -221,6 +221,30 @@ class ThermalStack(unittest.TestCase):
             self.assertEqual(len(said), 1, plan.notes)
             self.assertIn(f"the box's own {length:.6g} m long", said[0])
 
+    def test_a_stated_length_wins_and_the_plan_says_that_one(self):
+        """Stage 6, fourth review, L1: a stated `length` or `area` overrides,
+        as it always did - and the plan went on saying "the box's own 0.1 m
+        long", which the block then was not."""
+        for stated, word in (({'length': 0.5}, 'length 0.5 m'),
+                             ({'area': 2.0}, 'area 2.0 m2')):
+            plan = self.plan(self.touching_boxes(), params=stated)
+            self.assertTrue(plan.ready(), plan.problems)
+            domain = next(d for d in plan.coupled.domains
+                          if isinstance(d, g4domain.HeatStack1D))
+            block = domain._blocks['Core'][0]
+            for knob, value in stated.items():
+                self.assertAlmostEqual(block.p(knob), value)
+            said = [n for n in plan.notes if 'profile runs along x' in n]
+            self.assertEqual(len(said), 1, plan.notes)
+            self.assertNotIn("the box's own", said[0])
+            self.assertIn('as stated instead', said[0])
+            self.assertIn(word, said[0])
+            self.assertIn('The box is 0.1 m long on that axis', said[0])
+        # and with nothing stated, the sentence it had
+        plain = self.plan(self.touching_boxes())
+        said = [n for n in plain.notes if 'profile runs along x' in n]
+        self.assertIn("the box's own 0.1 m long", said[0])
+
     def test_a_box_that_touches_nothing_is_the_slab_it_always_was(self):
         """No contact, no direction: volume over surface, as before."""
         plan = self.plan(body())

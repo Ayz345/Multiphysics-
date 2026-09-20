@@ -1050,6 +1050,16 @@ what the two-body refusal advises - and when it is not, the run says that it
 is insulated in this solve and which neighbour was left out. A conductivity
 stated by body is that body's on either path.
 
+**More than two.** Three slabs of one file with `A|B` and `B|C` stated are one
+system like two: the middle body has two shared faces and gives its own
+account of each (a line from 300 to 400 K is exact at every node, 20 W across
+each face from each side). A face is *inside* a solve only when both its
+bodies are in it: with `where: ["A", "B"]`, `B|C` is on the outside of that
+mesh - it can be held, and when it is not the run says it is insulated and
+that `C` was left out (fourth review, L2a; it was a raw solver error). The
+whole's balance is scaled by the largest flow through a held face, so nothing
+put in and rounding out does not read "a balance of 1" (L2b).
+
 **Whose word is whose.** In the union a body's own face is looked up -
 `union.key_of[(body, face)]` - and a shared face is one the geometry's
 `interfaces` stated, listed in `union.shared`. Nothing is told from how a key

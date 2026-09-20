@@ -653,6 +653,107 @@ class NobodysWordDecidesWhatIsShared(unittest.TestCase):
         self.assertEqual(sorted(volumes[0]["params"]["faces"]), ["under"])
 
 
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
+class ThreeInAChain(unittest.TestCase):
+    """Stage 6, fourth review, L2: three slabs of one file, A|B and B|C
+    stated. 20 x 20 mm, 5, 10 and 5 mm thick, k = 10 everywhere; 300 K under
+    and 400 K on top is a line from 300 to 400 K and 20 W through every face."""
+
+    @classmethod
+    def setUpClass(cls):
+        import gmsh
+        cls.folder = tempfile.mkdtemp(prefix="g4cad_")
+        path = os.path.join(cls.folder, "chain.step")
+        gmsh.initialize()
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.model.add("chain")
+            for low, high in ((0, 5), (5, 15), (15, 20)):          # millimetres
+                gmsh.model.occ.addBox(0, 0, low, 20, 20, high - low)
+            gmsh.model.occ.synchronize()
+            g4cad.write_part(gmsh, path)
+        finally:
+            gmsh.finalize()
+        bodies, shared = g4cad.describe_all(path)
+        order = sorted(range(len(bodies)),
+                       key=lambda i: bodies[i][1]["solid"]["centre"][2])
+        names = {index: name for index, name in zip(order, "ABC")}
+        cls.volumes = []
+        for index, (_name, record, faces) in enumerate(bodies):
+            for name, label, height in (("A", "under", 0.0), ("C", "top", 0.020)):
+                if names[index] == name:
+                    record["faces"] = {label: [
+                        sig for _t, sig in faces
+                        if abs(sig["centre"][2] - height) < 1e-12]}
+            cls.volumes.append({"name": names[index], "shape": "cad",
+                                "unit": "m", "params": record})
+        cls.interfaces = [
+            {"name": g4cad.interface_name(*(names[i] for i in entry["between"])),
+             "between": sorted(names[i] for i in entry["between"]),
+             "faces": entry["faces"], "conformal": True} for entry in shared]
+        cls.options = {"backend": "g4fem", "mesh_size": 0.002, "axis": "z",
+                       "cells": 4, "where": ["A", "B", "C"],
+                       "conductivity": {"A": 10.0, "B": 10.0, "C": 10.0},
+                       "boundary": {"A": {"under": 300.0}, "C": {"top": 400.0}}}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def test_all_three_are_one_system_and_the_middle_one_has_two_shared_faces(self):
+        self.assertEqual(sorted(i["name"] for i in self.interfaces),
+                         ["A|B", "B|C"])
+        answer, spans = solved(self, self.volumes, self.interfaces,
+                               self.options, {"A": 0.0, "B": 0.0, "C": 0.0},
+                               ("A", "B", "C"))
+        for body, (low, high) in (("A", (300.0, 325.0)), ("B", (325.0, 375.0)),
+                                  ("C", (375.0, 400.0))):
+            self.assertAlmostEqual(spans[body][0], low, delta=1e-8)
+            self.assertAlmostEqual(spans[body][1], high, delta=1e-8)
+            self.assertLess(abs(answer["values"]["energy_balance"][body]), 1e-9)
+        middle = [line for line in answer["log"] if line.startswith("B: ")][0]
+        self.assertIn("across A|B 20 W by B's own elements", middle)
+        self.assertIn("B|C -20 W by B's own elements", middle)
+
+    def test_nothing_put_in_is_not_a_balance_of_one(self):
+        # L2b: "0 W put in and -1.56e-13 W out ... a balance of 1".
+        answer, _spans = solved(self, self.volumes, self.interfaces,
+                                self.options, {"A": 0.0, "B": 0.0, "C": 0.0},
+                                ("A", "B", "C"))
+        whole = [line for line in answer["log"] if "solved as one system" in line]
+        self.assertEqual(len(whole), 1, answer["log"])
+        balance = float(whole[0].split("a balance of ")[1].split(" ")[0])
+        self.assertLess(abs(balance), 1e-9, whole[0])
+
+    def test_two_of_the_three_solve_and_say_the_third_was_left_out(self):
+        # L2a: B|C was taken for a face inside A + B, and `crossing` asked of
+        # an outer face: "FemError: that face is on the outside of the mesh".
+        options = dict(self.options, where=["A", "B"],
+                       conductivity={"A": 10.0, "B": 10.0},
+                       boundary={"A": {"under": 300.0}})
+        answer, spans = solved(self, self.volumes, self.interfaces, options,
+                               {"A": 0.0, "B": 5.0}, ("A", "B"))
+        self.assertAlmostEqual(spans["A"][0], 300.0, delta=1e-9)
+        self.assertGreater(spans["B"][1], spans["A"][1])
+        said = [line for line in answer["log"] if "insulated" in line]
+        self.assertEqual(len(said), 1, answer["log"])
+        self.assertIn("B|C", said[0])
+        self.assertIn("C is not solved with it", said[0])
+        # and that face can be held, which is what the note advises
+        options["boundary"] = {"A": {"under": 300.0}, "B": {"B|C": 375.0}}
+        answer, spans = solved(self, self.volumes, self.interfaces, options,
+                               {"A": 0.0, "B": 0.0}, ("A", "B"))
+        self.assertAlmostEqual(spans["B"][1], 375.0, delta=1e-9)
+        self.assertAlmostEqual(spans["A"][1], 325.0, delta=1e-6)
+        self.assertFalse([line for line in answer["log"] if "insulated" in line])
+        # A|B is still inside, and still nothing is held there
+        options["boundary"] = {"A": {"under": 300.0, "A|B": 320.0}}
+        with self.assertRaises(ValueError) as refused:
+            solved(self, self.volumes, self.interfaces, options,
+                   {"A": 0.0, "B": 0.0}, ("A", "B"))
+        self.assertIn("inside the solve", str(refused.exception))
+
+
 if __name__ == "__main__":
     loaded = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     outcome = unittest.TextTestRunner(verbosity=1).run(loaded)

@@ -1000,6 +1000,14 @@ def mesh_together(volumes, interfaces, size, min_quality=0.05):
             gmsh.model.occ.remove(others, recursive=True)
             gmsh.model.occ.synchronize()
         named = {}
+        # Inside the union only where both sides are here. A face shared with
+        # a body that is left out of this group is on the outside of the mesh:
+        # still named, so it can be held, and not something `crossing` can be
+        # asked of (stage 6, fourth review, L2a - two of a chain's three).
+        here = {str(v.get("name")) for v in volumes}
+        inside = {str(entry.get("name")) for entry in interfaces or ()
+                  if len(entry.get("between") or ()) == 2
+                  and set(map(str, entry.get("between"))) <= here}
         for volume in volumes:
             body = Body.from_volume(volume)
             body.alone = False
@@ -1014,7 +1022,7 @@ def mesh_together(volumes, interfaces, size, min_quality=0.05):
             body.params = dict(body.params, faces={**stated, **shared})
             named[body.name] = body._name_part(gmsh, chosen[body.name])
             body.params = dict(body.params, faces=stated)
-            body.shared_names = tuple(sorted(shared))
+            body.shared_names = tuple(sorted(n for n in shared if n in inside))
             bodies[body.name] = body
         gmsh.option.setNumber("Mesh.MeshSizeMax", size)
         gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)

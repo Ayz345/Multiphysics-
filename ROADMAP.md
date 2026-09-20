@@ -1596,6 +1596,7 @@ Milestones 4 to 6 are not done; each is gated on its own.
 | Mesh quality, and a mesh against its geometry | every mesh is recorded under its body's name in the run's provenance: the part's digest, the mesh's own fingerprint, the size asked for, the share of the volume its elements enclose (the bracket at 3 mm: 99.96 %), each named face's triangles against OpenCASCADE's area, and gmsh's `minSICN` of every element - worst and where, the lowest tenth, the median, how many under the floor, the count by tenths. Two engines meshing one body leave two records of one geometry. On the mapped path the record is made where the mesh is and travels beside it; study 28's pin reads -1.634 % there, the number stage 5c handed over |
 | Two bodies that touch | `wall_study.json`: `wall.step`'s two slabs, named in the file, the face they share stated once as `Lower\|Upper`. One conformal mesh, one system, a conductivity and a source each, both backends. Shared face 312.107 K against the closed form's 312.121, read the same to the last digit from both bodies at the same 144 places; every node within 2.1 % of the wall's 56 K rise; Upper's hottest node 356.37 K inside it, closed form 356.20; CalculiX, two materials in one deck, to 5.0e-5 K at every node of both |
 | A balance that can fail | each body's `energy_balance` is its own account of the shared face, by its own elements' gradient - scikit-fem's one-sided facet basis. Lower's, whose field is linear: the closed form's 14.55 W to 0.31 %. Upper's, which carries the source: 0.114 at 2 mm and 0.057 at 1 mm, halving with the mesh. The whole's reactions balance to 7e-15 and the notes say that is by construction |
+| Three in a chain | found by the fourth review's probe and pinned since: three slabs of one file, `A\|B` and `B\|C` stated, 300 K under and 400 K on top - a line from 300 to 400 K exact at every node, 20 W across each face by each side's own elements, balances at 1e-14. Two of the three solve too: the face shared with the one left out is an outer face, holdable, and said to be insulated when it is not held |
 | Meshed from both sides | the shared face as two meshes of one object, 144 points against 342: linear-cell-interpolation carries a 70 K field to 1.6e-12 K, nearest-neighbor to 2.7 K, and rbf stops preCICE's participant on a flat face - refused by name now. One measured case; no UI |
 | A body made of others | cut, fuse, common, OpenCASCADE's; the study keeps the recipe. `bracket.step`'s recipe made again from a box and two tubes: the file's volume to 1e-12. Combine on the geometry page makes one where the two bodies stand |
 | D3b | two boxes that meet face to face say which face themselves, derived each time and never written; study 11 with a temperature goal added compiles, and the plan states the direction nobody stated; off `D3_REFUSED`. 15 remain, all the gradient-stress case (milestone 4) - 12 handed over, and one for each of the three new example studies |
@@ -1666,7 +1667,10 @@ Corrections to the plan, found by doing it:
   no colon, and by two bodies spelling a face alike. An interface called
   `steel:oxide` was nobody's, and two faces became one key, held at the wrong
   value with no error. A key is looked up and never read; a shared face is one
-  the geometry's interfaces state.
+  the geometry's interfaces state. The test that puts every printable mark
+  into every name at once then found one more of the kind: two interfaces of
+  one body under one name were one entry, the second over the first - refused
+  by name now.
 - **A key that is written has to be read** (K3): `conformal: false` was solved
   as conformal. Refused by the interface's name now.
 - **Curvature sizing does not close the pin's 1.64 %** any cheaper than uniform

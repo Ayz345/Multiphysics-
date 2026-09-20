@@ -2662,6 +2662,20 @@ class HeatStack1D(MaterialBlockDomain):
                 long = (f" It is the box's own {along[1]:.6g} m long on that "
                         f"axis, and its own cross-section across it."
                         if along else "")
+                # A stated length or area wins, as it always did - and then
+                # the sentence above is not true (fourth review, L1).
+                stated = {knob: self._block_params()[knob]
+                          for knob in ("length", "area")
+                          if knob in self._block_params()}
+                if along and stated:
+                    long = (f" The box is {along[1]:.6g} m long on that axis; "
+                            f"the profile is as stated instead - "
+                            + " and ".join(
+                                f"{knob} {stated[knob]}"
+                                + (" m" if knob == "length" else " m2")
+                                for knob in stated)
+                            + " - and that is what heat is conducted through, "
+                              "whatever the box measures.")
                 said.append(
                     f"{region.name}'s profile runs along {axis}, from its "
                     f"{axis}- face (the front, its first cell) to its {axis}+ "
