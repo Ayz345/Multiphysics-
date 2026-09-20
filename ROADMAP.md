@@ -1746,7 +1746,11 @@ Q2, Q3 of its answer to stage 6's plan) stand.
   `g4mech`'s own check. *Latest:* before stage 7 changes how a goal reaches a
   method, since that is this code; at the latest before stage 8 ships, where a
   user will ask a stress of a body an engine heats. This is its second move -
-  5d could not mend it, stage 6 did not reach it.
+  5d could not mend it, stage 6 did not reach it. *(Gate, at stage 6's audit:)*
+  **stage 7's plan answers, as its first question to Gate, whether the stage
+  touches how a goal reaches a method** - new kinds of goal on fields almost
+  certainly do. If it does, this piece is stage 7's first milestone, not a
+  latest point somebody may remember.
 - **One geometry, two descriptions** (milestone 5): a record of the
   relationship between a body's mesh and its constructive-solid description,
   the faceting deficit published so a criterion can name it, and DAGMC
@@ -1764,9 +1768,12 @@ Q2, Q3 of its answer to stage 6's plan) stand.
   it is the same machinery: **a part is meshed in its file's own frame** -
   nothing reads a `pos` or a rotation against a `cad` body, so an assembly
   built in the app from two separate files cannot be placed (one file of
-  several solids works). *Latest:* when a scenario needs a lattice or a
-  two-file assembly - stage 8 if the flagship is more than one pin, otherwise
-  the breadth track.
+  several solids works). *Latest:* **stage 8's opening if the flagship has
+  repeated parts or more than one file - which the candidate flagship does**
+  *(Gate, at stage 6's audit: the validation target Casper and Gate have
+  discussed is a heat-pipe microreactor, a ring of heat pipes around a core,
+  several bodies)*; then it opens stage 8 together with the two-descriptions
+  piece and the displacement text. Otherwise the breadth track.
 
 ### Stage 7 — Field-aware results, goals and criteria
 

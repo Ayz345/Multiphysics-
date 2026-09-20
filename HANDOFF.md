@@ -199,7 +199,9 @@ plans stage 7 or 8 has to look at it, because each piece has a latest point:
   mending one means taking it off the list, and the sweep fails until it is.
   Measured read-only: in all 14 `+goal` cases the next candidate,
   `thermal_stress/constrained_1d`, compiles. *Latest: before stage 7 changes
-  how a goal reaches a method; at the latest before stage 8 ships.* Gate's
+  how a goal reaches a method; at the latest before stage 8 ships.* **Stage
+  7's plan answers this first, to Gate: does the stage touch how a goal
+  reaches a method? If it does, this is stage 7's first milestone.** Gate's
   conditions (C6): resolve twice is resolve once, the candidate order is
   fixed, the 28 studies export byte for byte, no import cycle between
   `g4study` and `g4compile`, and the other 17 refusals stay, each named.
@@ -216,7 +218,15 @@ plans stage 7 or 8 has to look at it, because each piece has a latest point:
   tube-bank example. And with it: a `cad` body is meshed in its file's own
   frame - nothing reads a `pos` or a rotation against it - so an assembly
   built from two separate files cannot be placed; one file of several solids
-  works. *Latest: when a scenario needs a lattice or a two-file assembly.*
+  works. *Latest: stage 8's opening if the flagship has repeated parts or more
+  than one file - which the candidate flagship (a heat-pipe microreactor, a
+  ring of heat pipes around a core) does; otherwise the breadth track.*
+
+**Who measured stage 6's solver numbers.** Reviewer ran no solver in any of
+stage 6's four reviews: every CalculiX number in the stage has one measurer,
+Coder, plus Gate's two CAD checks (`cad_part`, `cad_assembly`). A stage with
+solver-side changes asks Reviewer for at least one re-measurement of the
+solver tier, arranged with Coder so that only one heavy run is on the machine.
 
 One rule from stage 5d stands for all of it: **a new kind of record in a study
 file has to be classed in `reopen_sweep.py` as stated or derived in the commit
