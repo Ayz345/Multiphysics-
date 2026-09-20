@@ -38,7 +38,7 @@ nothing, for all 28 studies and 16 engine examples, by the app's door and by
 `Study.load`'s, and a sweep in the regression tier enforces it. Its three
 reviews are resolved: `problems_stage5d.md` (the sweep as an instrument),
 `problems_stage5d_review2.md` (the resolver) and `_review3.md` (the end);
-`_review4.md` closes them and leaves one finding recorded and open, J1. The indicators did not move and
+`_review4.md` closes them, and its one finding, J1, was fixed on Casper's word. The indicators did not move and
 were not meant to. Next is stage 6.*
 
 *Order of work, reset 19 September 2026: 5c, then 5d, 6, 7, 7b (fluids), 8,
@@ -91,7 +91,7 @@ were deleted on purpose; do not revive one from git history.
 | **5b - Retire the side channel** | A shape travels on a profile wire and nowhere else. The conduction bar takes its heating shape on `q_in.profile`; a system draws the shape's wire beside every number whose two ends both have one, so a hand-built or previously saved system keeps its shapes; the compiler wires an engine's shape to the model where its surrogate carries the number, from the same engine. Between calls the shape is scaled to the surrogate's number, so the two stay one answer. Doing it found the number and the shape coming from different engines when two produced one quantity in a body - 2.03 K at a hot face - which is closed | `test_explicit_shapes.py`; the review suites, moved onto the port with their assertions unchanged |
 | **5c - Ship the first coupled study** | `studies/28_coupled_pin.json`: OpenMC's heating of a UO2 pin on 1,280 bins of its own, carried by preCICE onto 7,975 nodes, solved by g4fem, and the temperature back onto OpenMC's eight transport cells, looped until the change is within twice the measured Monte Carlo floor - 3 sweeps. It runs from the app, both balances at rounding, the path checked from what each solver was handed; CalculiX agrees at every node to 5e-4 K. Measuring it found three defects in the coupling loop itself (relaxation that reached no one, a residual iterated as though it were an answer, an amount converged on its emptiest bin), and a fourth once relaxation reached anyone; and that the app dropped a study's named solvers on every re-resolve - 14 of the 16 engine examples ran a different study | `check_coupled_study.py` and `check_qualified_coupled.py` with the real solvers; `test_coupling_loop.py`; `test_coupled_study.py`; `indicators.py` |
 
-| **5d - A saved study reopens as saved** | Resolving a study that is already resolved changes nothing. Reading a file is what keeps it - by the app's Open, a script or a test alike - and the pin mark is written back as read. An empty `where` is every body in the resolver too; what a file's domain reads and the file left unfed stays unfed, held for the domain that reads it so a later goal on the same quantity is still worked out, and said by name; an answer is kept as its record, or its going is named; an edit undone is undone. One re-resolve gave back 17 of 44 files by what would run, and gives back 44; `Study.load` then resolve gave back 1, and gives back 44. It could not mend the recommender picking what the compiler refuses: 13 measured cases go to stage 6 as a failing target | `test_reopen_sweep.py`, which breaks the resolver 28 ways before it trusts the sweep, and `test_reopen.py` |
+| **5d - A saved study reopens as saved** | Resolving a study that is already resolved changes nothing. Reading a file is what keeps it - by the app's Open, a script or a test alike - and the pin mark is written back as read. An empty `where` is every body in the resolver too; what a file's domain reads and the file left unfed stays unfed, held for the domain that reads it so a later goal on the same quantity is still worked out, and said by name; an answer is kept as its record, or its going is named; an edit undone is undone. One re-resolve gave back 17 of 44 files by what would run, and gives back 44; `Study.load` then resolve gave back 1, and gives back 44. It could not mend the recommender picking what the compiler refuses: 13 measured cases go to stage 6 as a failing target | `test_reopen_sweep.py`, which breaks the resolver 29 ways before it trusts the sweep, and `test_reopen.py` |
 
 Every stage ended with all 27 shipped studies giving the same numbers as the
 code before it, compared exactly rather than to a tolerance - the method is now
@@ -452,9 +452,15 @@ built that way.
   answered question counted as a question, notes read from a resolve the app
   never makes, a plan fingerprint without what blocks are built from, and
   "untouched" matched by mention. Mended, it found three defects the narrower
-  one had passed. Its self-test breaks the resolver 28 ways and needs each
+  one had passed. Its self-test breaks the resolver 29 ways and needs each
   named - and needs a resolver that keeps the rule to stay green, because an
   instrument that cannot go green steers the code wrong (stage 5d).
+- **A corpus cannot show what it does not contain.** Every done-when clause
+  read 44 of 44 while every study a user *makes* in the app lost its open
+  questions after a save: no shipped file holds one. Reviewer found it by
+  making each study again from its goals. When the rule is about files, test
+  a file the app itself writes, not only the ones in the repository
+  (stage 5d, fourth review).
 - **The catalogue cannot tell an orphan from a contributor.** Listing stated
   domains "nothing asks of" named convection, radiative exchange and a wake
   field in 20 of 44 shipped files: a domain that adds into the shared state is

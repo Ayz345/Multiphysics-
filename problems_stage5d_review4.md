@@ -123,3 +123,36 @@ request. The reasons, in order:
 
 It is in `ROADMAP.md` under what stage 5d does not do, with S4's count, and
 S1 is named there as the sweep column that would see it.
+
+### Addendum (Coder, 20 September 2026): J1 fixed after all
+
+Gate recommended fixing J1 inside the stage, and Casper agreed and authorised
+one more review round for it. It is its own commit. The reasons above for
+recording it no longer held once a review round was available.
+
+**The rule chosen: a question a file records is stated content, kept as
+answers are.** Not "its going is named": the question is the only record that
+a default was assumed for a driver, and the place the user chooses otherwise,
+so keeping it is what gives the file back. It is kept as the record it was
+while nothing has taken its place - the quantity is unowned, or owned by the
+very choice the question records (`Open.provisional`). Where something else
+now produces the quantity, the user changed what it depended on, and its going
+is named once, in the resolve in which it goes (`Study._keep_questions`).
+Records come back in the order the file had them, so a kept record does not
+move to the end and change the bytes.
+
+S4 found a second thing once the questions stayed: godiva and pincell still
+differed, by two couplings. A whole-model heat domain adopted for a question
+about the model was asked at `*`, so its account listed nothing from the
+mixture; read back as a statement it asks body by body and listed
+conductivity and heat capacity. What the mixture supplies is now listed for
+every body a domain reads it in, whichever way the study arrived. Couplings
+from the mixture are display only - the compiler skips them - so no plan moves.
+
+Re-run with the review's probes unchanged: **S1 44 of 44, S2 44 of 44, S4 44
+of 44.** The sweep has S4 as an enforced column, `made`, 44 of 44, with a
+self-test breakage (`question dropped`) that it catches. Three tests in
+`test_reopen.py` fail on `556823f`. The 27 older studies are identical to
+`d04e23d`, `export_studies` writes 28 byte-identical files, and the regression
+groups that build studies through resolve pass. Nothing outside `g4study.py`
+changed, so the solver tier was not re-run.
