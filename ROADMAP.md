@@ -1523,7 +1523,19 @@ What it does not do:
   derived in the commit that adds it: the sweep fails every column of a file
   with a top-level key it does not know.**
 
-### Stage 6 — Close the geometry-to-solver loop for real bodies
+### Stage 6 — Close the geometry-to-solver loop for real bodies *(part A done 20 September 2026; gated in parts)*
+
+*(Gated in parts, on Gate's correction to the plan, 20 September 2026. **Part A**
+- milestones 1 to 3 - is the done-when as written: import a real part, put a
+condition on a face, run it; and two bodies that touch. It has its own audit and
+a checkpoint for Casper. **Milestone 4** is the recommender that goes back (the
+gradient-stress refusals), **5** one geometry with two descriptions, **6**
+repeated geometry; each ends with a short audit of its own, and Casper may
+reorder or drop them at the checkpoint. The last sentences of the sixth bullet -
+the transport geometry following a displacement field - moved to the opening of
+stage 8: their only consumer is the flagship, they need the OpenMC case to
+become parametric, and the validation target chosen there decides what has to
+move.)*
 
 Gmsh is wired and works; `g4volmesh.Body.from_volume` handles box, tube and
 sphere. Extend it:
@@ -1546,13 +1558,10 @@ sphere. Extend it:
   not a mesh. One body has to be able to give both, with the relationship
   checked - the volumes agree - or a transport and a finite-element solve
   quietly describe different parts. Evaluate DAGMC, which lets OpenMC track on
-  the CAD's own surfaces, before writing a converter. The relationship has to
-  survive the body *changing*: a displacement field from a mechanics solve -
-  thermal expansion - moves the mesh, and the transport model must follow it,
-  at first as each region's dimensions and density changed together so that
-  its mass is kept, and checked. No stage carried this before; in a small fast
-  core it is most of the reactivity feedback, so stage 8 and any reactor study
-  after it stand on it.
+  the CAD's own surfaces, before writing a converter. *(The rest of this
+  bullet - the relationship surviving the body changing, a transport model
+  that follows a displacement field - moved to the opening of stage 8 on 20
+  September 2026, in its own words.)*
 - *(Handed over by stage 5d, 19 September 2026.)* **The recommender does not
   pick what the compiler refuses.** Two kinds, 13 measured cases, held in
   `tests/reopen_sweep.py` as `D3_REFUSED` and asserted refused by name, so
@@ -1569,6 +1578,111 @@ sphere. Extend it:
 > **Done when** a user imports a real CAD part, paints a boundary condition on a
 > face, and runs it — without writing a solver case by hand anywhere; and a
 > two-body assembly runs with its interface named once and used by both sides.
+
+**Part A done (20 September 2026).** Both clauses of the done-when hold, each by
+something that is run with the real solvers: `tests/check_cad_part.py` and
+`tests/check_cad_assembly.py`, over saved studies opened the way the app opens
+one; and through the app's own handlers in `tests/test_cad_gui.py`.
+Milestones 4 to 6 are not done; each is gated on its own.
+
+| | Measured |
+|---|---|
+| A real CAD part, a condition on a face, a run | `examples/engines/bracket_study.json`: `bracket.step` - a plate with a hole through it and a boss on it, nine faces - two faces named, held at 310 K and 300 K, 150 W inside. 1,466 nodes; every node a name holds lies on the surface the name was given to (all 43 of `hot` at z = 22 mm); `hot`'s area is OpenCASCADE's, pi 8^2 mm2; hottest node 319.8 K, inside the plate; balance at rounding; CalculiX by the study's own `backend` answers every node to 5.0e-5 K. No solver case exists anywhere |
+| Held to an answer nobody chose | `tube_part_study.json`, a hollow cylinder from a STEP file, 400 W in its wall between 600 K and 400 K: every one of 6,257 nodes within 2.49 K (1.25 % of the span) of the closed form; the same cylinder as the app's own `tube` is 2.39 K from it and agrees with the part to 2.3e-3 K in the mean - the distance is the mesh's, and the import took the path a primitive takes |
+| The unit | the same cylinder from a file declaring millimetres and one declaring metres arrives 20.000 mm across and 40.000 mm long from both; `unit` in the study is what was applied |
+| A name is kept by what the face is | OpenCASCADE's type, area, centre and box, matched among the body's own faces to 1e-9 of its size. Measured first: a signature survives a STEP or BREP round trip to 7e-15; the nearest other face of the bracket is 0.13 away. An edit elsewhere renumbers every tag and moves no name; an edit of a named face refuses the name, saying what it was and what is nearest. A name written on a face *inside* a STEP file does not arrive through gmsh 4.15.2 (a part's PRODUCT name does) |
+| Named in the app | Import part shows the part's size in millimetres before importing; Name faces gives names from the face list or by clicking the part, every name makeable, editable and removable from the list alone; a face given to a second name is moved and said to be. Driven through the real handlers, two real canvas clicks among them. Re-meshed at 4 mm and at 2 mm the names are the same faces, and their triangles' area closes on OpenCASCADE's as h^2 (the boss's top -3.85 % and -0.97 %) |
+| The part's file | referenced, never copied: relative in the study file when it sits by the study, found again when the two move together, named when it is missing, refused with both sizes when it has changed size, run with a note when it was only saved again. Its SHA-256 is its identity, so part files are kept byte for byte (`.gitattributes`) |
+| Mesh quality, and a mesh against its geometry | every mesh is recorded under its body's name in the run's provenance: the part's digest, the mesh's own fingerprint, the size asked for, the share of the volume its elements enclose (the bracket at 3 mm: 99.96 %), each named face's triangles against OpenCASCADE's area, and gmsh's `minSICN` of every element - worst and where, the lowest tenth, the median, how many under the floor, the count by tenths. Two engines meshing one body leave two records of one geometry. On the mapped path the record is made where the mesh is and travels beside it; study 28's pin reads -1.634 % there, the number stage 5c handed over |
+| Two bodies that touch | `wall_study.json`: `wall.step`'s two slabs, named in the file, the face they share stated once as `Lower\|Upper`. One conformal mesh, one system, a conductivity and a source each, both backends. Shared face 312.107 K against the closed form's 312.121, read the same to the last digit from both bodies at the same 144 places; every node within 2.1 % of the wall's 56 K rise; Upper's hottest node 356.37 K inside it, closed form 356.20; CalculiX, two materials in one deck, to 5.0e-5 K at every node of both |
+| A balance that can fail | each body's `energy_balance` is its own account of the shared face, by its own elements' gradient - scikit-fem's one-sided facet basis. Lower's, whose field is linear: the closed form's 14.55 W to 0.31 %. Upper's, which carries the source: 0.114 at 2 mm and 0.057 at 1 mm, halving with the mesh. The whole's reactions balance to 7e-15 and the notes say that is by construction |
+| Meshed from both sides | the shared face as two meshes of one object, 144 points against 342: linear-cell-interpolation carries a 70 K field to 1.6e-12 K, nearest-neighbor to 2.7 K, and rbf stops preCICE's participant on a flat face - refused by name now. One measured case; no UI |
+| A body made of others | cut, fuse, common, OpenCASCADE's; the study keeps the recipe. `bracket.step`'s recipe made again from a box and two tubes: the file's volume to 1e-12. Combine on the geometry page makes one where the two bodies stand |
+| D3b | two boxes that meet face to face say which face themselves, derived each time and never written; study 11 with a temperature goal added compiles, and the plan states the direction nobody stated; off `D3_REFUSED`. 15 remain, all the gradient-stress case (milestone 4) - 12 handed over, and one for each of the three new example studies |
+| The 5d sweep | 0 of 713 over 47 files; the three new studies `same` in every column, `made` included; a named face and an interface are STATED KEPT, compared deeply inside `model`; its self-test breaks the code 33 ways (29 before) and needs each caught where named |
+| What did not move | 27 of 27 older studies and 21 of 21 domain cases identical to `7c44418`, largest relative difference 0; study 28 comes back as saved; `make_studies.py` rewrites the 16 older examples byte for byte |
+| The suites | `tests/run_all.py` 58 of 58 groups (55 before; `cad_parts`, `cad_gui`, `cad_assembly`), `scenarios/run_all.py` 22 scenarios and 153 checks, `tests/run_engines.py` 29 passed, none skipped, none failed (27 at `7c44418`; `cad_part`, `cad_assembly`) |
+| The solver tier's log, start against end | line for line the same but the two new checks and one line: `openmc_profile`'s re-celled total reads 0 W where the start's read 1.78e-15 W - one unit in the last place of a sum of Monte Carlo tallies. Both readings are in logs from before this stage (stage 5d's final two read 1.78e-15), so it is the run's, not the code's; it was not traced further. The 27 shared checks took 3,195 s at the start and 3,390 s at the end. The one large mover, `qualified_studies` (198 s, then 350 s), was measured again: alone through the runner 302 s and then 231 s, and its script run directly, back to back, 212 s on `7c44418`'s export and 195 s on this tree - study by study within 0.5 s of each other but `03_repository`, 158.7 s and 142.5 s. It is the machine after two hours of load, not the code. (The start's `manufactured` and `qualified` overlapped the baseline snapshots, so those two timings are ratios) |
+
+What changed: `g4cad.py` and `g4cadui.py` are new; `g4volmesh` gained the `cad`
+shape, meshing together, the multi-material deck, the record and the face mesh;
+`g4fem.Solid` `measures_of` and `crossing`; the meshfem bridge solves bodies
+that share a stated interface as one; an engine adapter can say what a machine
+lacks beyond its solver, what it refuses, and what it remarks on, all at
+compile; `g4regions.touching_faces` and the stack's derived direction in
+`g4domain`; `g4mapping` refuses an rbf map of a face; the geometry page has
+Import part, Name faces and Combine. No catalogue method, no study file, no
+bridge, nothing in `g4system`. Two reviews, `problems_stage6.md` and
+`problems_stage6_review2.md`, each finding resolved with a test that fails on
+the code before.
+
+Corrections to the plan, found by doing it:
+
+- **gmsh writes every STEP as millimetres, and OpenCASCADE's target unit
+  outlives a gmsh session.** After one import in metres a later "default"
+  import is in metres too. The unit is set before every import, and test parts
+  are built in millimetre numbers so the file is true.
+- **Scaling a unit-less BREP in the kernel is not harmless**: `dilate` turned
+  every plane and cylinder into a B-spline and moved the bracket's volume by
+  1.6e-4. OpenCASCADE's STEP translator applies the unit instead.
+- **A name made safe is a name made ambiguous, again** (first review, F1): a
+  deck's node set spelled from a face's name made `Hot` and `hot` one set to
+  CalculiX, which ran and gave neither face its value. Sets are numbered. The
+  same held for a body's name on the deck's heading line, which my own test
+  found.
+- **"Names that still fit are kept" is not "so mesh the changed part"** (F2):
+  the model weighed a lengthened part by its old record. A part whose size is
+  no longer its record's is refused with both numbers; a file merely saved
+  again runs with a note; Name faces is what measures a changed part again.
+- **Fragment splits faces and gmsh keeps no lineage for them**, so a file of
+  several solids is seen fragmented by everything - importer, painter, mesher.
+- **The sweep could not see a lost interface in what would run**: its plan
+  fingerprint never read the geometry an engine meshes from. Found by its own
+  self-test not catching its own breakage.
+- **On the mapped path the mesh record compared the mesh with itself** (second
+  review, H6) and read -0.000 %.
+- **preCICE's rbf has no answer on a flat face and does not say so.** Stage
+  7b's interfaces are surfaces; they are carried by linear-cell-interpolation.
+- **D3b's refusal was a contract a test pinned on purpose** - "a box cannot".
+  It was mended by changing the contract in the open: a box touched on one
+  axis has a direction, the plan states it, and touched on two it is refused
+  as before, now saying why.
+- **Curvature sizing does not close the pin's 1.64 %** any cheaper than uniform
+  refinement; it falls as h^2 either way (0.41 % costs 49,000 nodes). It is
+  bounded and published, not reconciled - milestone 5 says what it does to an
+  answer.
+- **A Tk double-click binding swallows the second of two quick clicks**, so
+  give-then-take-out on one face did nothing; the painter has a button instead.
+
+What part A does not do:
+
+- **An edit that changes a named face refuses its name** - a hole put through
+  it moves its area and centre. That is the safe side, and it costs a second
+  naming.
+- **Two solvers iterating across an interface** is stage 7b's; here two bodies
+  that share a face are one solve, and a held face may not be the shared one.
+  Bodies from separate files, or the app's own shapes, are each meshed alone.
+- **Boundary values are one number per face**; a field on a face as a boundary
+  value arrives with 7b's exchange.
+- **A part's place.** A part is meshed in its file's own frame; nothing in
+  part A reads a `pos` or a rotation against it, and an assembly's bodies are
+  in one file's frame. (A recipe's operands are placed by their `pos`.)
+- **A box's stack still uses its slab-equivalent thickness**, not its true
+  length along the axis its contacts gave it.
+- **A study moved "with its part" does not take its solver connection with
+  it**: an engine's `config` path is relative to the repository, as it always
+  was.
+- The geometry preview draws a part as the box measured around it; the Geant4
+  generator refuses the shape by name; a `meshfem` worker in a container would
+  not find a part's file.
+- Face **colours** in a STEP file were not measured: nothing here writes them.
+- The test parts are made by gmsh's own OpenCASCADE kernel
+  (`examples/engines/make_cad_parts.py`); no file from another CAD system has
+  been through the importer.
+
+**The indicators did not move**, and were not expected to: study files are
+frozen until stage 8, and the three new studies are examples. 2,502 unknowns
+(old count 41) and 1 of 28, re-derived by `tests/indicators.py` at the end.
 
 ### Stage 7 — Field-aware results, goals and criteria
 
@@ -1688,6 +1802,19 @@ September 2026)*. A flagship built first and validated afterwards gets compared
 with whatever data happens to exist, at conditions it was not built for. Which
 measured dataset this scenario will be plotted against, and that we can obtain
 it, is settled first, and the scenario is built to its geometry and conditions.
+
+**The transport geometry follows a displacement field** *(moved here from
+stage 6's sixth bullet on 20 September 2026, and this stage opens with it)*.
+Stage 6 records the relationship between a body's two descriptions - the
+volumes agree, or by how much they do not. That relationship has to survive
+the body *changing*: a displacement field from a mechanics solve - thermal
+expansion - moves the mesh, and the transport model must follow it, at first
+as each region's dimensions and density changed together so that its mass is
+kept, and checked. No stage carried this before; in a small fast core it is
+most of the reactivity feedback, so this stage and any reactor study after it
+stand on it. It sits here because its only consumer is this scenario, because
+it needs the OpenMC case to become parametric, and because the experiment
+chosen below decides what has to move.
 
 This is also the first time the app's two halves meet. Today: zero of 27 studies
 use an engine, and one of 14 engine examples uses a domain.

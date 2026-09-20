@@ -42,6 +42,16 @@ reviews are resolved: `problems_stage5d.md` (the sweep as an instrument),
 and closed by `_review5.md`. The indicators did not move and
 were not meant to. Next is stage 6.*
 
+*Also 20 September 2026: **stage 6, part A is done** - the stage's done-when as
+written. A STEP or BREP part is imported, its faces named in the app, a
+condition put on a face and the study run under both backends with no solver
+case written anywhere; two bodies from one file run as one system with the
+face they share named once and used by both. Stage 6 is gated in parts
+(`ROADMAP.md` says how): milestone 4, the recommender that goes back, 5, one
+geometry with two descriptions, and 6, repeated geometry, remain, and Casper
+may reorder or drop them. Its reviews so far, `problems_stage6.md` and
+`problems_stage6_review2.md`, are resolved. The indicators did not move.*
+
 *Order of work, reset 19 September 2026: 5c, then 5d, 6, 7, 7b (fluids), 8,
 9, 10 and the breadth track; the SMR specialization waits for those.
 `ROADMAP.md` has each.*
@@ -93,6 +103,7 @@ were deleted on purpose; do not revive one from git history.
 | **5c - Ship the first coupled study** | `studies/28_coupled_pin.json`: OpenMC's heating of a UO2 pin on 1,280 bins of its own, carried by preCICE onto 7,975 nodes, solved by g4fem, and the temperature back onto OpenMC's eight transport cells, looped until the change is within twice the measured Monte Carlo floor - 3 sweeps. It runs from the app, both balances at rounding, the path checked from what each solver was handed; CalculiX agrees at every node to 5e-4 K. Measuring it found three defects in the coupling loop itself (relaxation that reached no one, a residual iterated as though it were an answer, an amount converged on its emptiest bin), and a fourth once relaxation reached anyone; and that the app dropped a study's named solvers on every re-resolve - 14 of the 16 engine examples ran a different study | `check_coupled_study.py` and `check_qualified_coupled.py` with the real solvers; `test_coupling_loop.py`; `test_coupled_study.py`; `indicators.py` |
 
 | **5d - A saved study reopens as saved** | Resolving a study that is already resolved changes nothing. Reading a file is what keeps it - by the app's Open, a script or a test alike - and the pin mark is written back as read. An empty `where` is every body in the resolver too; what a file's domain reads and the file left unfed stays unfed, held for the domain that reads it so a later goal on the same quantity is still worked out, and said by name; an answer is kept as its record, or its going is named; an edit undone is undone. One re-resolve gave back 17 of 44 files by what would run, and gives back 44; `Study.load` then resolve gave back 1, and gives back 44. It could not mend the recommender picking what the compiler refuses: 13 measured cases go to stage 6 as a failing target | `test_reopen_sweep.py`, which breaks the resolver 29 ways before it trusts the sweep, and `test_reopen.py` |
+| **6, part A - A real part, a face, a run; two bodies that touch** | `g4cad` is the contract for a CAD part: gmsh's OpenCASCADE kernel imports it, in the unit the file declares, and a face's name is kept by what the face is - type, area, centre and box, matched among the body's own faces - never by a tag, so an edit elsewhere moves no name and an edit of the face refuses it by name. Import part, Name faces and Combine on the geometry page; the part's file is referenced, never copied, and its digest is its identity. Every mesh leaves a record against its geometry - volume enclosed, each named face's area, gmsh's element quality. A file of several solids is several bodies, the face two share stated once as `A\|B`; they solve as one conformal system under both backends, each body's balance its own elements' account of the shared face. A hollow cylinder from a STEP file sits within 1.25 % of its closed form at every node; the two-slab wall's shared face reads 312.107 K against 312.121. Study 11's refusal (touching boxes with no stated face) is mended; 15 gradient-stress refusals remain for milestone 4 | `test_cad_parts.py`, `test_cad_gui.py`, `test_cad_assembly.py`; `check_cad_part.py` and `check_cad_assembly.py` with the real solvers; the reopen sweep, which now breaks the code 33 ways |
 
 Every stage ended with all 27 shipped studies giving the same numbers as the
 code before it, compared exactly rather than to a tolerance - the method is now
@@ -168,34 +179,51 @@ that runs off a figure.
 
 ### What is next
 
-**Stage 6 - close the geometry-to-solver loop for real bodies**, on Casper's
-"go", with its own plan to Gate first. It inherits one thing from stage 5d:
-the recommender still picks methods the compiler refuses, one ordinary action
-away from a reopened study - a gradient stress beside one temperature, a
-one-dimensional stack between touching boxes. The 13 measured cases are
-`D3_REFUSED` in `tests/reopen_sweep.py`, asserted refused by name; mending one
-means taking it off the list, and the sweep fails until it is. And one rule:
-**a new kind of record in a study file - a painted face, a named interface -
-has to be classed in `reopen_sweep.py` as stated or derived in the commit that
-adds it.** The sweep fails every column of a file with a top-level key it does
-not know.
+**The rest of stage 6**, after Casper's word at the part A checkpoint: he may
+keep, reorder or drop what follows, and each milestone ends with its own short
+audit by Gate.
 
-Study 28 is its first consumer: the pin's two descriptions - OpenMC's
-cylinder and meshfem's inscribed tetrahedra - differ by 1.64 % in volume and
-nothing reconciles them, which is stage 6's "one geometry, two descriptions". STEP and BREP
-import through gmsh's OpenCASCADE kernel with boolean operations; named boundary
-regions a user paints onto a surface in the UI, stable across re-meshing the
-way the primitive face names already are; mesh-quality reporting, and one
-geometry carrying several solver-specific meshes with the relationship
-recorded. It is done when a user imports a real CAD part, paints a boundary
-condition on a face, and runs it, without writing a solver case by hand
-anywhere. Stage 5 left it a solver that needs no case and a way in: `g4fem.Solid`
-takes a mesh with named faces and the triangles covering them, which is what a
-painted face becomes, and `meshfem`'s `backend` option runs it from a saved
-study - `examples/engines/meshfem_fem_study.json`, checked by
-`tests/check_fem_study.py`. So stage 6 is the geometry, not the plumbing:
-import, paint, keep the names across a remesh, and run through the path that
-already works.
+- **Milestone 4 - the recommender resolves, compiles and goes back.** The
+  recommender still picks a gradient stress beside one temperature, which the
+  compiler refuses, one ordinary action away from a reopened study. The 15
+  measured cases - 12 handed over by stage 5d and one for each of part A's
+  three example studies - are `D3_REFUSED` in `tests/reopen_sweep.py`, asserted
+  refused by name; mending one means taking it off the list, and the sweep
+  fails until it is. Gate's conditions for it (C6) are in the plan's answer:
+  resolve twice is resolve once, the candidate order is fixed, the 28 studies
+  export byte for byte, no import cycle between `g4study` and `g4compile`, and
+  the other 17 refusals stay, each named.
+- **Milestone 5 - one geometry, two descriptions.** A record of the
+  relationship between a body's mesh and its constructive-solid description,
+  the faceting deficit published so a criterion can name it (study 28's pin:
+  -1.634 %, bounded, not reconciled - it falls as h^2 and curvature sizing buys
+  nothing), and DAGMC measured against writing CSG, in a throwaway conda
+  environment in WSL that is not `omc`. Adoption, if it is adopted, is its own
+  commit and its own line to Casper.
+- **Milestone 6 - repeated geometry.** A part described once and placed by a
+  rule. The accessor move for `config["volumes"]` is its own commit, with the
+  snapshots and both sweeps run on it alone; a tube-bank example study ships
+  with it.
+
+The transport geometry following a displacement field moved to the opening of
+stage 8. One rule from stage 5d stands for all of it: **a new kind of record in
+a study file has to be classed in `reopen_sweep.py` as stated or derived in the
+commit that adds it.** The sweep fails every column of a file with a top-level
+key it does not know; a named face and a stated interface are STATED KEPT.
+
+Study 28 is milestone 5's first consumer: the pin's two descriptions - OpenMC's
+cylinder and meshfem's inscribed tetrahedra - differ by 1.64 % in volume, and
+part A records that number beside the mesh where it is made without yet
+reconciling or bounding what it does to an answer.
+
+What stages 7 and 7b take from part A: the per-body mesh record, keyed by
+`g4meshfield.Mesh`'s identity rule, in a run's provenance; and the interface as
+a named face geometry in one place - `geometry["interfaces"]`, its name the two
+bodies' names sorted and joined by `|`, its two sides and its faces stated
+once - which `Body.face_mesh` gives as a surface mesh of its own geometry, so
+the two bodies' cuts of it are two meshes of one object. A value crosses it by
+`linear-cell-interpolation`; an `rbf` map of a face is refused, because
+preCICE's stops without a message on points that lie in one plane.
 
 Linear elasticity stays with CalculiX. This backend solves a scalar operator; a
 vector one is a different assembly with its own boundary conditions, stage 8
@@ -319,6 +347,31 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   before either backend runs; a steady solve with nothing fixing a part of the
   body refuses rather than answering. Stage 6's painted faces and imported
   parts arrive on exactly this path.
+- **A face's name is kept by what the face is** (stage 6): OpenCASCADE's type,
+  area, centre and box, in metres, matched among the body's own solid's faces
+  to 1e-9 of the part's size - never a gmsh tag, which an edit anywhere
+  renumbers. A name whose face is gone, or fits two, is refused by name; two
+  names claiming one face are both set aside. `g4cad` is the only place that
+  knows any of this.
+- **A part's file is referenced, never copied, and its digest is its
+  identity.** Absolute in memory, relative in the file when it sits by the
+  study (`g4cad.resolved` at load, `g4cad.written` at save). A part whose size
+  is no longer its record's is refused with both numbers; one merely saved
+  again runs with a note. Part files are `-text` in `.gitattributes`: a line
+  ending is a different part.
+- **The unit is set before every import.** gmsh writes every STEP as
+  millimetres and OpenCASCADE's target unit outlives a gmsh session; a BREP
+  gets its unit through the STEP translator, never `dilate`, which turns
+  planes and cylinders into B-splines.
+- **A file of several solids is always seen fragmented** - by the importer,
+  the painter and the mesher alike - because fragmenting splits faces and
+  gmsh keeps no lineage for them. An interface is stated once; a derived name
+  is never written, and is the sorted body names.
+- **A solver's set names are numbered, never spelled from a user's name.**
+  `Hot` and `hot` were one set to CalculiX, which ran and gave neither its
+  value. The user's name travels in a comment.
+- **A mesh's record is made where the mesh is** and travels beside it; made
+  at the receiving end it compares the mesh with itself.
 
 ### How to verify
 
@@ -1610,7 +1663,7 @@ studies        27 files, each carrying its own model: 4 to 41 states, median 8;
                resolved for a shortened run, reproducible, and with stated
                assumptions - 26 of them resolved in time alone
 settings       367 method parameters, all reachable from the interview
-roadmap        ROADMAP.md: stages 0-5 and 5b done; stage 6 next
+roadmap        ROADMAP.md: stages 0-5d done; stage 6 part A done, milestones 4-6 next
 ```
 
 Buildable means a domain or a stated source exists. The fourteen that are not
