@@ -38,7 +38,8 @@ nothing, for all 28 studies and 16 engine examples, by the app's door and by
 `Study.load`'s, and a sweep in the regression tier enforces it. Its three
 reviews are resolved: `problems_stage5d.md` (the sweep as an instrument),
 `problems_stage5d_review2.md` (the resolver) and `_review3.md` (the end);
-`_review4.md` closes them, and its one finding, J1, was fixed on Casper's word. The indicators did not move and
+`_review4.md` closes them, and its one finding, J1, was fixed on Casper's word
+and closed by `_review5.md`. The indicators did not move and
 were not meant to. Next is stage 6.*
 
 *Order of work, reset 19 September 2026: 5c, then 5d, 6, 7, 7b (fluids), 8,

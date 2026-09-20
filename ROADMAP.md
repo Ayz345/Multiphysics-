@@ -1316,7 +1316,7 @@ self-test, then `reopen_sweep.py --enforce` over the 44 files - and in
 | The sweep can fail | 29 breakages put into the resolver or the app's open - a narrowed `where`, an engine's number, a load's value, a dropped input, a goal swallowed two ways, a record dropped unnamed or only mentioned, pin marks cleared, a note appended, a question that sustains itself, an extension that stays, a recorded question dropped - each turn a column that was `same` into one that is not, on a named file; a resolver that drops a thing and names it stays `same` in all four edit columns. `--enforce` on a filter that matches no file exits 2 |
 | The 27 older studies | identical to `d04e23d` in every final number, recorded field, sample count and step count (`tests/study_snapshot.py`), after milestone 2, again after the save fix alone, and at the end. `export_studies.py` writes all 28 byte-identical. And compiled as saved, all 44 files give the same blocks in the same order, the same connections and the same problems on `d04e23d` and now (Reviewer's measurement); only the notes gain lines |
 | Study 28 | not bit-identical, and neither is the old code to itself: two runs of `d04e23d` differ by 8.7e-15 of k, the new code from the old by 1.9e-15; step, sample and rejected counts identical. Within its own run-to-run scatter, measured. Its path never resolves. The likely source is the one stage 3 recorded: preCICE's RBF solve differs in its last bit between runs |
-| Suites | on `531f51b`, one at a time with nothing else running: `tests/run_all.py` 55 of 55 groups (43 min); `scenarios/run_all.py` 22 scenarios, 153 of 153 checks (10 min); `tests/run_engines.py` 27 of 27 with the real solvers, none skipped (52 min). What the solver checks print was not compared line by line with stage 5c's run: no log of it was kept. The fix for J1 came after, in `g4study.py` alone; after it the enforcing sweep, `test_reopen.py`, the ten regression groups that build studies through resolve, the snapshot of the 27 and the exporter were re-run, and the solver tier was not |
+| Suites | on `3b61e14`, the last code change, one at a time with nothing else running: `tests/run_all.py` 55 of 55 groups (25 min); `scenarios/run_all.py` 22 scenarios, 153 of 153 checks (9 min); `tests/run_engines.py` 27 of 27 with the real solvers, none skipped (62 min). The same three had passed on `531f51b`, before the fourth and fifth reviews' fixes, with every solver check's verdict the same. What the solver checks print was not compared line by line with stage 5c's run: no log of it was kept - the next stage keeps the solver tier's full log from its start |
 | Indicators | **did not move, and were not meant to**: 2,502 unknowns in study 28 (41 the old way), 1 of 28 with an external solver. This stage repairs what every later study is saved through; it adds no study |
 
 To re-derive it:
@@ -1381,7 +1381,7 @@ What changed:
   kept as the record it was, in the file's order, while the quantity is
   unowned or owned by the choice the question records; named when something
   else takes its place.
-- Tests: `test_reopen.py` (37) and `test_reopen_sweep.py`, new groups. Three
+- Tests: `test_reopen.py` (39) and `test_reopen_sweep.py`, new groups. Three
   existing expectations changed, each with its reason in the test:
   `r3_f2_one` asserted study 15's drift - a Geant4 run and a heat load a bare
   re-resolve adopted; they are now added the way a user adds them and what is
@@ -1443,7 +1443,11 @@ Corrections to the plan, found by doing it:
   something else now produces the quantity, its going is named. The sweep's
   `made` column is that case for all 44, enforced. It found one more thing:
   a whole-model domain adopted for a question about the model gave a different
-  account of what the mixture supplies once read back as a statement.
+  account of what the mixture supplies once read back as a statement. The
+  review of that fix closed it and found two slips in its own few lines - a
+  kept question naming a method no longer in force, and the mixture named
+  before a domain that produces the quantity - both mended, with no review
+  round left behind them.
 - **A hold keyed on the quantity swallows a goal; keyed on who reads it, it
   cannot.** All three scratch designs from 5c's end shared that gap. The sweep
   adds the three goals that were swallowed (09 + temperature, 05 + dpa,
