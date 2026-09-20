@@ -444,7 +444,33 @@ def refreshed(params, faces=None):
     area are the file's again, and `faces` are the ones given - or the
     record's own, where none are.
     """
-    record, _found = describe(locate(params), unit=params.get("unit"))
+    bodies, _shared = describe_all(locate(params), unit=params.get("unit"))
+    if params.get("solid") is None and len(bodies) == 1:
+        record = bodies[0][1]
+    else:
+        # A body of a file of several: the one its record says it is, by the
+        # same measure `picked` uses. One that is no longer there is not
+        # guessed at - the assembly was edited, and is imported again.
+        wanted = params.get("solid") or {}
+        low = [min(r["box_m"][k] for _n, r, _f in bodies) for k in range(3)]
+        high = [max(r["box_m"][k + 3] for _n, r, _f in bodies) for k in range(3)]
+        size = math.dist(low, high) or 1.0
+        fits = [r for _n, r, _f in bodies
+                if isinstance(r.get("solid"), dict) and isinstance(wanted, dict)
+                and isinstance(wanted.get("volume_m3"), (int, float))
+                and abs(r["solid"]["volume_m3"] - wanted["volume_m3"])
+                <= MATCH_TOLERANCE * size ** 3
+                and len(wanted.get("centre") or ()) == 3
+                and max(abs(a - b) for a, b in zip(r["solid"]["centre"],
+                                                   wanted["centre"]))
+                <= MATCH_TOLERANCE * size]
+        if len(fits) != 1:
+            raise CadError(
+                f"its file holds {len(bodies)} solids and "
+                f"{'none' if not fits else len(fits)} of them is the one this "
+                f"body was imported as. The assembly has been edited: import "
+                f"it again.")
+        record = fits[0]
     record["faces"] = dict(params.get("faces") or {}) if faces is None \
         else dict(faces)
     return record

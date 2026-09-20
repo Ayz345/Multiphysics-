@@ -957,11 +957,82 @@ studies of it, and `tests/check_cad_part.py` runs them with the real solvers:
 - CalculiX, by the study's own `backend` setting, answers the bracket's mesh
   at every node to 5.0e-5 K of the app's backend - the seven figures it prints.
 
-What it does not do yet: one file is one solid (an assembly is refused, by
-count); a part solved by a `meshfem` worker in a container would not find its
+What it does not do yet: a part solved by a `meshfem` worker in a container would not find its
 file, since the path is this machine's; the geometry preview draws a part as
 the box that was measured around it, not as its silhouette; and the Geant4
 generator refuses the shape by name.
+
+### Several bodies that touch
+
+An assembly imported as one file has interfaces, and an interface is where
+every coupled problem after this lives. Read as they are, two solids of one
+STEP file touch as two coincident faces; after OpenCASCADE's *fragment* they
+touch as one face that both own - measured: one signature seen from either
+side, identical from session to session. So `g4cad` sees a file of several
+solids **fragmented, always**. Fragment splits a face a smaller neighbour sits
+on and gmsh hands back no lineage for faces, so a name is given, kept and found
+on the assembly as it will be meshed - and a body meshed alone then has the
+faces it has beside its neighbour, the shared one among them.
+
+Each solid is a body. Its record says which solid of the file it is by what
+the solid is - `"solid": {"volume_m3", "centre", "box_m"}` - never by the order
+the file lists it in, and a body is named from the file where the file names
+its parts (a STEP `PRODUCT`'s name survives the import). The faces two bodies
+share are found from the topology - a face whose upward adjacency is two
+volumes - and stated **once**, in the geometry:
+
+```json
+"interfaces": [{"name": "Lower|Upper", "between": ["Lower", "Upper"],
+                "faces": [{"type": "Plane", "area": 4e-4, ...}],
+                "conformal": true}]
+```
+
+The name is the two bodies' names in the order they sort, whatever order
+anything else is in, until somebody calls it something else. *Import part*
+does all of this for a file of several solids, and says what it found before
+importing: the size over all, each body's volume, each shared face's area.
+
+`meshfem` solves bodies that share a stated interface **as one system**: meshed
+as one conformal mesh (`g4volmesh.mesh_together` - the nodes on the shared face
+are both bodies', by construction, and nothing matches nodes by where they
+are), a conductivity and a heat source for each, under either backend - one
+operator with a coefficient per element in process, two materials in one deck
+for CalculiX, whose set and material names are numbered like a part's faces.
+Each body answers on its own part of the mesh, with the shared face on it
+under its one name, so a goal can ask for `surface_mean(Lower|Upper)` of either.
+
+```json
+{"backend": "g4fem", "mesh_size": 0.002, "where": ["Lower", "Upper"],
+ "conductivity": {"Lower": 15.0, "Upper": 3.0},
+ "boundary": {"Lower": {"under": 300.0}, "Upper": {"top": 350.0}}}
+```
+
+**Each body's `energy_balance` is its own account of the face it shares**: what
+was put into it against what left through its held faces and what crossed the
+shared face *by its own elements' gradient* - scikit-fem's, on its one-sided
+facet basis (`g4fem.Solid.crossing`); no gradient is written here. In one
+conformal solve what leaves one body and enters the other agree at the shared
+nodes by construction, and a balance built on that cannot fail. The two sides'
+own accounts are two numbers for one flow: they differ by what the mesh leaves
+unresolved, close as it is refined, and can disagree. The whole's reactions,
+which balance to rounding whatever the mesh, are in the notes and are said to
+be exact by construction.
+
+`examples/engines/wall_study.json` is the saved study - 5 mm of steel under
+10 mm of uranium dioxide with 20 W in it, held at 300 K under and 350 K on top -
+and `tests/check_cad_assembly.py` holds it to the closed form of a wall of two
+layers: the shared face at 312.107 K against 312.121; every node of both bodies
+within 2.1 % of the wall's 56 K rise; Upper's hottest node, 356.37 K, inside it
+where the closed form has 356.20; by Lower's own elements 14.50 W crosses the
+face, the closed form's 14.55 to 0.31 %, since its field is linear; by Upper's,
+which carries the source, 12.26 W - so Upper's balance is 0.114 at 2 mm and
+0.057 at 1 mm, halving with the mesh; and CalculiX answers every node of both
+bodies to 5.0e-5 K of the app's backend.
+
+What it does not do: two solvers iterating across an interface is stage 7b's
+(preCICE's own loop); a held face may not be the shared one in a solve of both;
+bodies from separate files, or the app's own shapes, are each meshed alone;
+and a field carried onto the app's mesh of one body of a pair is refused.
 
 ## Values on a mesh, between two meshes
 

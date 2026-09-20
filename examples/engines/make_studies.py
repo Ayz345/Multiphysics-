@@ -77,6 +77,43 @@ def spec_for_part(name, step, faces, mixture, temperature):
     return spec
 
 
+def spec_for_assembly(step, bodies):
+    """A model whose bodies are the solids of one CAD file, and the faces they
+    share named once, in the geometry, the way the app's Import part does it.
+
+    `bodies` maps each solid's name in the file to (mixture, temperature,
+    {face name: test of a signature}).
+    """
+    import g4cad
+    found, shared = g4cad.describe_all(str(HERE / step))
+    names = [name for name, _record, _faces in found]
+    if sorted(names) != sorted(bodies):
+        raise SystemExit(f"{step} holds {names}, not {sorted(bodies)}")
+    config = g4gen.default_config()
+    config["volumes"] = []
+    for name, record, faces in found:
+        for label, fits in bodies[name][2].items():
+            chosen = [sig for _tag, sig in faces if fits(sig)]
+            if len(chosen) != 1:
+                raise SystemExit(f"{step}: {len(chosen)} faces of {name} fit "
+                                 f"{label!r}, not one")
+            record["faces"][label] = chosen
+        config["volumes"].append({
+            "name": name, "shape": "cad", "mother": "World", "unit": "m",
+            "params": record, "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "m",
+            "material": "G4_Fe", "sensitive": True})
+    config["interfaces"] = [
+        {"name": g4cad.interface_name(names[i], names[j]),
+         "between": sorted((names[i], names[j])), "faces": entry["faces"],
+         "conformal": True}
+        for entry in shared for i, j in [entry["between"]]]
+    spec = g4regions.SystemSpec.from_config(config)
+    for name, (mixture, temperature, _faces) in bodies.items():
+        spec.regions[name].mixture = mixture
+        spec.regions[name].temperature = temperature
+    return spec
+
+
 def uranium_metal():
     """Godiva's HEU alloy, as a density and an element."""
     return g4molecule.Mixture([(g4molecule.lookup("U"), 1)], density=18.74)
@@ -517,9 +554,48 @@ def cad_tube():
     return "tube_part_study.json", study, spec
 
 
+def cad_wall():
+    """Two bodies that touch, from one CAD file, their interface named once.
+
+    Roadmap stage 6's second done-when. `wall.step` holds two slabs - `Lower`,
+    5 mm of steel, under `Upper`, 10 mm of uranium dioxide with 20 W released in
+    it - enough that its hottest place is inside it and not on a held face - named in the file and touching on one face. The face is in the
+    geometry once, as `Lower|Upper`, and both bodies use it: `meshfem` meshes
+    them as one conformal mesh and solves them as one system, each with its
+    own conductivity, and each answers on its own part. Held at 300 K under
+    and 350 K on top, a wall of two layers has a closed form, which is what
+    `tests/check_cad_assembly.py` holds the shared face to.
+    """
+    spec = spec_for_assembly("wall.step", {
+        "Lower": (g4molecule.material("316 stainless steel").mixture(), 300.0,
+                  {"under": lambda face: abs(face["centre"][2]) < 1e-9}),
+        "Upper": (uranium_dioxide(), 350.0,
+                  {"top": lambda face: abs(face["centre"][2] - 0.015) < 1e-9})})
+    study = g4study.Study("A wall of two layers from one CAD file")
+    study.goals = [g4study.Goal(quantity="temperature", where=["Upper"],
+                                reduce="max"),
+                   g4study.Goal(quantity="temperature", where=["Lower"],
+                                reduce="surface_mean(Lower|Upper)")]
+    study.open = [g4study.Open(quantity="heat_source", where="Upper",
+                               answer=20.0),
+                  g4study.Open(quantity="heat_source", where="Lower",
+                               answer=0.0)]
+    study.engine_uses = [g4study.EngineUse(
+        "meshfem", usage="per_step", produces=["temperature",
+                                               "energy_balance"],
+        params={"config": "examples/engines/wall_meshfem.json",
+                "workdir": "tests/meshfem_runs"},
+        why="Meshes the two slabs as one conformal mesh out of their one STEP "
+            "file and solves conduction through both, the face they share "
+            "inside the solve. Each body's balance is its own account of that "
+            "face, so it measures the mesh.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "wall_study.json", study, spec
+
+
 BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
             pellet, fuel_rod, meshed_pellet, meshed_pellet_in_process,
-            cad_bracket, cad_tube)
+            cad_bracket, cad_tube, cad_wall)
 
 
 def volume_disagreement(study, region, volume_m3):

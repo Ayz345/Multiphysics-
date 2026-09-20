@@ -234,6 +234,9 @@ class Body:
         self.quality_report = None   # gmsh's measure of every element, summed up
         self.size = None         # the element size that was asked for, metres
         self.notes = []          # what whoever solves on this should be told
+        self.alone = True        # the only solid in its gmsh session
+        self.mesher_tags = {}    # node id -> gmsh's own tag, where they differ
+        self.element_sets = {}   # a union's: body name -> [element ids]
 
     # -- construction --------------------------------------------------------
     @classmethod
@@ -531,7 +534,11 @@ class Body:
         self.nodes = {int(tag): tuple(coordinates[3 * i:3 * i + 3])
                       for i, tag in enumerate(tags)}
         self.elements = []
-        kinds, element_tags, node_tags = gmsh.model.mesh.getElements(3)
+        # Every element of the session, which is this body's while it is the
+        # only solid there; its own solid's where several were meshed as one.
+        kinds, element_tags, node_tags = (
+            gmsh.model.mesh.getElements(3) if self.alone
+            else gmsh.model.mesh.getElements(3, solid))
         for kind, ids, connectivity in zip(kinds, element_tags, node_tags):
             per = {4: 4, 11: 10}.get(int(kind))
             if per is None:
@@ -551,8 +558,10 @@ class Body:
         used = sorted({n for _i, connectivity in self.elements
                        for n in connectivity})
         renumber = None
+        self.mesher_tags = {tag: tag for tag in used}
         if len(used) != len(self.nodes):
             renumber = {old: new for new, old in enumerate(used, start=1)}
+            self.mesher_tags = {new: old for old, new in renumber.items()}
             self.nodes = {renumber[old]: self.nodes[old] for old in used}
             self.elements = [(ident, [renumber[n] for n in connectivity])
                              for ident, connectivity in self.elements]
@@ -584,7 +593,8 @@ class Body:
 
     def _check_quality(self, gmsh, solid, floor):
         """Refuse a mesh with elements too misshapen to solve on."""
-        kinds, tags, _n = gmsh.model.mesh.getElements(3)
+        kinds, tags, _n = (gmsh.model.mesh.getElements(3) if self.alone
+                           else gmsh.model.mesh.getElements(3, solid))
         worst, where, every = 1.0, None, []
         for ids in tags:
             if not len(ids):
@@ -762,10 +772,28 @@ class Body:
                 raise MeshError(
                     f"{self.name}: no face called {face!r}. It has "
                     f"{', '.join(sorted(self.face_nodes))}.")
-        if conductivity <= 0:
-            raise MeshError(f"{self.name}: conductivity must be positive")
+        # Several bodies joined in one mesh (`joined`) have a conductivity and
+        # a source each, by body; one body has one of each.
+        parts = sorted(self.element_sets)
+        if parts:
+            if not isinstance(conductivity, dict) or sorted(conductivity) != parts:
+                raise MeshError(
+                    f"{self.name}: state a conductivity for each of "
+                    f"{', '.join(parts)}")
+            if source and (not isinstance(source, dict)
+                           or not set(source) <= set(parts)):
+                raise MeshError(f"{self.name}: a source is stated by body")
+        elif isinstance(conductivity, dict) or isinstance(source, dict):
+            raise MeshError(f"{self.name}: one body has one conductivity and "
+                            f"one source, not one by name")
+        for value in (conductivity.values() if parts else [conductivity]):
+            if not value > 0:
+                raise MeshError(f"{self.name}: conductivity must be positive")
         kind = "C3D4" if len(self.elements[0][1]) == 4 else "C3D10"
-        out = ["*HEADING", f" {self.name}, meshed from the app geometry", "*NODE"]
+        # The body's name is somebody's word, so it goes in a comment: a name
+        # beginning with an asterisk on the heading's line would be a keyword.
+        out = [f"** {self.name!r}", "*HEADING",
+               " a body meshed from the app geometry", "*NODE"]
         for ident in sorted(self.nodes):
             x, y, z = self.nodes[ident]
             out.append(f"{ident}, {x:.10g}, {y:.10g}, {z:.10g}")
@@ -783,9 +811,24 @@ class Body:
             ids = self.face_nodes[face]
             for start in range(0, len(ids), 8):
                 out.append(", ".join(str(n) for n in ids[start:start + 8]))
-        out += ["*MATERIAL, NAME=BODY", "*CONDUCTIVITY", f"{conductivity:.10g}",
-                "*SOLID SECTION, ELSET=EALL, MATERIAL=BODY",
-                "*INITIAL CONDITIONS, TYPE=TEMPERATURE", f"NALL, {initial:.10g}",
+        if parts:
+            # Numbered, like a part's faces: a body's name is somebody's word.
+            for index, part in enumerate(parts, start=1):
+                out.append(f"** B_{index} is the body named {part!r}")
+                out.append(f"*ELSET, ELSET=B_{index}")
+                ids = self.element_sets[part]
+                for start in range(0, len(ids), 8):
+                    out.append(", ".join(str(i) for i in ids[start:start + 8]))
+            for index, part in enumerate(parts, start=1):
+                out += [f"*MATERIAL, NAME=BODY_{index}", "*CONDUCTIVITY",
+                        f"{float(conductivity[part]):.10g}",
+                        f"*SOLID SECTION, ELSET=B_{index}, "
+                        f"MATERIAL=BODY_{index}"]
+        else:
+            out += ["*MATERIAL, NAME=BODY", "*CONDUCTIVITY",
+                    f"{conductivity:.10g}",
+                    "*SOLID SECTION, ELSET=EALL, MATERIAL=BODY"]
+        out += ["*INITIAL CONDITIONS, TYPE=TEMPERATURE", f"NALL, {initial:.10g}",
                 "*STEP", "*HEAT TRANSFER, STEADY STATE"]
         if boundary:
             held = resolve_held(self.face_nodes, boundary, precedence,
@@ -802,7 +845,13 @@ class Body:
             else:
                 for face, value in sorted(boundary.items()):
                     out.append(f"{sets[face]}, 11, 11, {float(value):.10g}")
-        if source:
+        if source and parts:
+            lines = [f"B_{index}, BF, {float(source[part]):.10g}"
+                     for index, part in enumerate(parts, start=1)
+                     if source.get(part)]
+            if lines:
+                out += ["*DFLUX"] + lines
+        elif source:
             out += ["*DFLUX", f"EALL, BF, {float(source):.10g}"]
         if loads:
             # Watts at nodes, the way a mapped heat source arrives: a
@@ -829,6 +878,138 @@ class Body:
 
 def _set(face):
     return face.replace("-", "M").replace("+", "P")
+
+
+def interfaces_of(name, interfaces):
+    """{interface name: [signatures]} for the faces body `name` shares."""
+    found = {}
+    for entry in interfaces or ():
+        if name in (entry.get("between") or ()):
+            found[str(entry.get("name"))] = list(entry.get("faces") or ())
+    return found
+
+
+def mesh_together(volumes, interfaces, size, min_quality=0.05):
+    """
+    {body name: Body} for bodies of one CAD file, meshed as ONE conformal mesh.
+
+    Roadmap stage 6: several bodies that touch. OpenCASCADE's fragment makes
+    the face two solids share one face that both own (`g4cad.bring_in` does it
+    for any file of several solids), so gmsh meshes it once and the nodes on it
+    belong to both bodies' tetrahedra - the mesh is conformal by construction,
+    and nothing here matches nodes by where they are. Each body comes back a
+    `Body` of its own - its nodes, its elements, the faces somebody named on
+    it, and every interface it has under that interface's one name - with
+    `mesher_tags` saying which of gmsh's nodes each of its nodes is, which is
+    how `joined` puts them back together.
+    """
+    import g4cad
+    gmsh = _gmsh()
+    volumes = list(volumes)
+    if len(volumes) < 2:
+        raise MeshError("meshing bodies together takes at least two")
+    files = {(str((v.get("params") or {}).get("file")),
+              (v.get("params") or {}).get("digest")) for v in volumes}
+    if any(v.get("shape") != "cad" or not (v.get("params") or {}).get("solid")
+           for v in volumes) or len(files) != 1:
+        raise MeshError(
+            f"{', '.join(str(v.get('name')) for v in volumes)}: bodies are "
+            f"meshed as one where they are solids of one CAD file, which is "
+            f"what makes the face between them one face. Bodies from separate "
+            f"files, or the app's own shapes, are each meshed alone.")
+    if size <= 0:
+        raise MeshError("a mesh size must be positive")
+    bodies = {}
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("together")
+        whole = dict(volumes[0]["params"])
+        whole.pop("solid", None)
+        label = " and ".join(str(v.get("name")) for v in volumes)
+        try:
+            solids = g4cad.bring_in(gmsh, whole, label)
+            chosen = {v["name"]: g4cad.picked(gmsh, solids, v["params"]["solid"],
+                                              v["name"]) for v in volumes}
+        except g4cad.CadError as error:
+            raise MeshError(str(error)) from None
+        others = [(3, tag) for tag in solids if tag not in chosen.values()]
+        if others:
+            gmsh.model.occ.remove(others, recursive=True)
+            gmsh.model.occ.synchronize()
+        named = {}
+        for volume in volumes:
+            body = Body.from_volume(volume)
+            body.alone = False
+            stated = dict(body.params.get("faces") or {})
+            shared = interfaces_of(body.name, interfaces)
+            both = sorted(set(stated) & set(shared))
+            if both:
+                raise MeshError(
+                    f"{body.name}: {', '.join(both)} is the name of a face it "
+                    f"shares with another body and of a face named on it. One "
+                    f"name is one face: rename one.")
+            body.params = dict(body.params, faces={**stated, **shared})
+            named[body.name] = body._name_part(gmsh, chosen[body.name])
+            body.params = dict(body.params, faces=stated)
+            bodies[body.name] = body
+        gmsh.option.setNumber("Mesh.MeshSizeMax", size)
+        gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)
+        gmsh.option.setNumber("Mesh.ElementOrder", 1)
+        gmsh.model.mesh.generate(3)
+        for name, body in bodies.items():
+            body.size = float(size)
+            body._check_quality(gmsh, chosen[name], min_quality)
+            body._read(gmsh, named[name], chosen[name])
+            body._place_worst()
+    finally:
+        gmsh.finalize()
+    return bodies
+
+
+def joined(bodies):
+    """
+    One body out of several that were meshed together, for one solve.
+
+    Its nodes are gmsh's, each once - a node two bodies share is one node - and
+    its elements are all of theirs, in the bodies' order, with `element_sets`
+    saying whose are whose. A face is called `<body>:<face>`, since two bodies
+    may both have a `hot`; the face two bodies share keeps its one name and is
+    inside the union, where nothing can be held on it.
+    """
+    union = Body(" + ".join(bodies), "union", {}, 1.0)
+    number = {}
+    for body in bodies.values():
+        for node in sorted(body.nodes):
+            tag = body.mesher_tags.get(node, node)
+            if tag not in number:
+                number[tag] = len(number) + 1
+                union.nodes[number[tag]] = body.nodes[node]
+    seen, count = {}, 0
+    for name, body in bodies.items():
+        local = {node: number[body.mesher_tags.get(node, node)]
+                 for node in body.nodes}
+        ids = []
+        for _ident, connectivity in body.elements:
+            count += 1
+            union.elements.append((count, [local[n] for n in connectivity]))
+            ids.append(count)
+        union.element_sets[name] = ids
+        for face, nodes in body.face_nodes.items():
+            inner = face in seen or any(
+                face in other.face_nodes for other_name, other in bodies.items()
+                if other_name != name)
+            key = face if inner else f"{name}:{face}"
+            seen[face] = True
+            union.face_nodes[key] = sorted({local[n] for n in nodes})
+            union.face_facets[key] = [tuple(local[n] for n in facet)
+                                      for facet in body.face_facets.get(face, ())]
+            union.face_area[key] = body.face_area.get(face)
+        union.volume_m3 += body.volume_m3
+    # Which of the union's nodes each of gmsh's is: how a body's own node
+    # finds its value in an answer on the union.
+    union.number_of = number
+    return union
 
 
 # How a point's position along each supported direction is measured. The

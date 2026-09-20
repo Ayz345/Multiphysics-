@@ -631,6 +631,44 @@ class TheGeometryPage(unittest.TestCase):
         self.assertGreater(after["volume_m3"], before["volume_m3"])
         self.assertFalse(g4cad.changed(after))
 
+    def test_a_file_of_two_solids_comes_in_as_two_bodies_and_their_face(self):
+        """Roadmap stage 6: an assembly imported as one file has interfaces.
+        What the app makes of wall.step is what the shipped study holds."""
+        import g4cadui
+        wall = os.path.join(PARTS, "wall.step")
+        seen = {}
+
+        def answer(dialog):
+            if isinstance(dialog, g4cadui.PartDialog):
+                dialog.path_var.set(wall)
+                dialog._reload()
+                seen["said"] = dialog.report.cget("text")
+                dialog._import()
+            else:
+                seen["painter"] = True      # not opened for several bodies
+
+        workspace = self.workspace(answer)
+        workspace._import_part()
+        self.assertIn("20 x 20 x 15 mm over all", seen["said"])
+        self.assertIn("2 solids, each a body: Lower 2 cm3, Upper 4 cm3",
+                      seen["said"])
+        self.assertIn("Lower|Upper: the face they share, 400 mm2", seen["said"])
+        self.assertNotIn("painter", seen)
+        config = workspace.spec.config
+        self.assertEqual([v["name"] for v in config["volumes"]],
+                         ["Lower", "Upper"])
+        shipped = g4study.Study.load(os.path.join(
+            PARTS, "wall_study.json")).spec().config
+        self.assertEqual(config["interfaces"], shipped["interfaces"])
+        for made, kept in zip(config["volumes"], shipped["volumes"]):
+            self.assertEqual(made["params"]["solid"], kept["params"]["solid"])
+            self.assertEqual(made["params"]["digest"], kept["params"]["digest"])
+        # and a body of it can have its faces named, and its record measured
+        # again, like any part
+        record = g4cad.refreshed(config["volumes"][1]["params"])
+        self.assertEqual(record["solid"], config["volumes"][1]["params"]["solid"])
+        self.assertAlmostEqual(record["volume_m3"], 4e-6, delta=1e-15)
+
     def test_name_faces_on_a_box_says_why_not(self):
         workspace = self.workspace(lambda dialog: None)
         workspace.spec.config["volumes"].append(

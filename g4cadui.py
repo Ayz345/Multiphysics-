@@ -430,6 +430,9 @@ class PartDialog(tk.Toplevel):
         self.existing = list(existing_names)
         self.record = None
         self.found = []
+        self.bodies = []            # [(name in the file, record, faces)]
+        self.shared = []            # the faces two of them share
+        self.interfaces = []        # what `_import` makes of `shared`
         self.grab_set()
 
         ttk.Label(self, text="STEP or BREP file", style="Heading.TLabel").grid(
@@ -438,7 +441,8 @@ class PartDialog(tk.Toplevel):
                   text="Any CAD system writes STEP (File -> Save As -> STEP). "
                        "OpenCASCADE reads it as the solid it is - its faces "
                        "stay faces, so a boundary condition can be put on one. "
-                       "One file is one solid for now.",
+                       "A file of several solids comes in as several bodies, "
+                       "and the faces they share are named once.",
                   style="Muted.TLabel", wraplength=470, justify="left").grid(
             row=1, column=0, columnspan=3, sticky="w", padx=12)
         self.path_var = tk.StringVar()
@@ -525,10 +529,12 @@ class PartDialog(tk.Toplevel):
         self.unit_box.configure(state="readonly" if self._unitless()
                                 else "disabled")
         try:
-            self.record, self.found = g4cad.describe(
+            self.bodies, self.shared = g4cad.describe_all(
                 path, unit=self.unit_var.get() if self._unitless() else None)
+            _said, self.record, self.found = self.bodies[0]
         except g4cad.CadError as error:
             self.record, self.found, self.source = None, [], ""
+            self.bodies, self.shared = [], []
             self.ok_button.configure(state="disabled")
             self.report.configure(text=str(error), foreground=theme.DANGER)
             return
@@ -541,6 +547,8 @@ class PartDialog(tk.Toplevel):
 
     def summary(self):
         """What was found, its size first: a wrong unit is a factor on this line."""
+        if len(self.bodies) > 1:
+            return self._summary_of_several()
         box = self.record["box_m"]
         size = " x ".join(f"{(box[i + 3] - box[i]) * 1e3:.4g}" for i in range(3))
         kinds = {}
@@ -557,10 +565,74 @@ class PartDialog(tk.Toplevel):
                             in sorted(kinds.items()))
                 + ".\nNo face has a name yet. Import it, then Name faces.")
 
+    def names(self):
+        """What each solid will be called: its name in the file where it has
+        one, else the dialog's name and its place in the file."""
+        stem = _safe_name(self.name_var.get().strip())
+        if len(self.bodies) == 1:
+            return [stem]
+        return [_safe_name(said) or f"{stem}_{index}"
+                for index, (said, _r, _f) in enumerate(self.bodies, start=1)]
+
+    def _summary_of_several(self):
+        low = [min(r["box_m"][k] for _n, r, _f in self.bodies) for k in range(3)]
+        high = [max(r["box_m"][k + 3] for _n, r, _f in self.bodies)
+                for k in range(3)]
+        size = " x ".join(f"{(high[k] - low[k]) * 1e3:.4g}" for k in range(3))
+        unit = self.record.get("declared_unit")
+        said = (f"the file declares {unit}s" if unit else
+                f"taken as {self.record.get('unit')}, which you stated")
+        names = self.names()
+        lines = [f"{size} mm over all - {said}. Check that against the drawing.",
+                 f"{len(self.bodies)} solids, each a body: " + ", ".join(
+                     f"{name} {record['volume_m3'] * 1e6:.4g} cm3"
+                     for name, (_s, record, _f) in zip(names, self.bodies))]
+        for entry in self.shared:
+            i, j = entry["between"]
+            area = sum(sig["area"] for sig in entry["faces"]) * 1e6
+            lines.append(f"{g4cad.interface_name(names[i], names[j])}: the "
+                         f"face they share, {area:.4g} mm2, named once and on "
+                         f"both.")
+        if not self.shared:
+            lines.append("No two of them share a face: they do not touch.")
+        return "\n".join(lines)
+
+    def _import_several(self):
+        names = self.names()
+        taken = [name for name in names if name in self.existing or not name]
+        if taken or len(set(names)) != len(names):
+            messagebox.showerror(
+                "Import", "The bodies would be called " + ", ".join(names)
+                + ", and a name is missing, repeated or already used. Change the "
+                  "name above, which names the ones the file does not.",
+                parent=self)
+            return
+        try:
+            position = {axis: float(var.get())
+                        for axis, var in zip("xyz", self.pos_vars)}
+        except ValueError:
+            messagebox.showerror("Import", "The position has to be numbers.",
+                                 parent=self)
+            return
+        self.result = [{
+            "name": name, "shape": "cad", "unit": "m", "params": dict(record),
+            "material": "G4_Fe", "mother": self.mother_var.get() or "World",
+            "pos": position, "pos_unit": self.pos_unit_var.get(),
+            "color": "0.55 0.60 0.66 0.55", "sensitive": False}
+            for name, (_said, record, _faces) in zip(names, self.bodies)]
+        self.interfaces = [
+            {"name": g4cad.interface_name(names[i], names[j]),
+             "between": sorted((names[i], names[j])),
+             "faces": list(entry["faces"]), "conformal": True}
+            for entry in self.shared for i, j in [entry["between"]]]
+        self.destroy()
+
     # -- committing ----------------------------------------------------------------
     def _import(self):
         if not self.record:
             return
+        if len(self.bodies) > 1:
+            return self._import_several()
         name = _safe_name(self.name_var.get().strip())
         if not name:
             messagebox.showerror("Import", "Give the body a name.", parent=self)

@@ -396,11 +396,19 @@ class SpatialWorkspace:
         if not dialog.result:
             return
         self.spec.config.setdefault("volumes", []).extend(dialog.result)
+        if dialog.interfaces:
+            # The faces the file's solids share: stated once, here, and used
+            # by every body that has one.
+            self.spec.config.setdefault("interfaces", []).extend(
+                dialog.interfaces)
         self._geometry_changed()
         names = ", ".join(v["name"] for v in dialog.result)
-        self.app._log_write(f"Imported {names} from "
-                            f"{os.path.basename(dialog.source)}", "ok")
-        self._name_faces(dialog.result[0]["name"])
+        self.app._log_write(
+            f"Imported {names} from {os.path.basename(dialog.source)}"
+            + ("; they share " + ", ".join(i["name"] for i in dialog.interfaces)
+               if dialog.interfaces else ""), "ok")
+        if len(dialog.result) == 1:
+            self._name_faces(dialog.result[0]["name"])
 
     def _name_faces(self, name=None):
         """Name the faces of a CAD part: the selected body, or the one named."""

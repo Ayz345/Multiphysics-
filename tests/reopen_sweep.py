@@ -165,7 +165,8 @@ NAMING = ("went with it", "was stated")
 # one-dimensional stack recommended between touching boxes, which asks for a
 # contact face nothing states. Stage 6's two CAD examples are the same first
 # case again - a body meshfem solves, one temperature beside it - and joined
-# the list with the files; they leave it with the other twelve.
+# the list with the files, as the two-body wall did; they leave it with the
+# other twelve.
 GRADIENT = "thermal_stress.gradient_1d"
 D3_REFUSED = {
     ("+goal", "06_"): GRADIENT, ("+goal", "15_"): GRADIENT,
@@ -177,6 +178,7 @@ D3_REFUSED = {
     ("+goal", "meshfem_study"): GRADIENT,
     ("+goal", "bracket_study"): GRADIENT,
     ("+goal", "tube_part_study"): GRADIENT,
+    ("+goal", "wall_study"): GRADIENT,
     ("+phen", "08_"): GRADIENT,
     ("+goal", "11_"): "nothing says which face",
 }
@@ -229,6 +231,23 @@ def built_from(block):
     if adapter is not None:
         out["adapter"] = [type(adapter).__name__,
                           plain(getattr(adapter, "params", {}))]
+        # And the bodies it is given, as the geometry describes them, with the
+        # faces they share: an engine that meshes a body is built from that
+        # body. Without it a saved file that had lost the face two bodies
+        # share compiled "to the same plan" - one solve of two bodies had
+        # become two solves of one (stage 6: found by this sweep's self-test
+        # not catching its own breakage).
+        geometry_at = getattr(block, "geometry_at", None)
+        if geometry_at:
+            geometry = geometry_at(0.0) or {}
+            mine = set(getattr(block, "regions", None) or ())
+            out["bodies"] = plain(
+                [[v.get("name"), v.get("shape"), v.get("unit"), v.get("params")]
+                 for v in geometry.get("volumes") or []
+                 if v.get("name") in mine])
+            out["shared"] = plain(
+                [i for i in geometry.get("interfaces") or []
+                 if mine & set(i.get("between") or ())])
     return out
 
 
@@ -1007,6 +1026,21 @@ def _drops_a_name(did, kind):
     return written
 
 
+def _drops_an_interface(did, kind):
+    """`g4cad.written`, losing the face two bodies share on the way to the
+    file: stated once, in the geometry, and both bodies' solve stands on it."""
+    real = g4cad.written
+
+    def written(model, folder):
+        out = real(model, folder)
+        geometry = out.get("geometry") or {}
+        if geometry.get("interfaces"):
+            out["geometry"] = dict(geometry, interfaces=geometry["interfaces"][1:])
+            did.append(kind)
+        return out
+    return written
+
+
 # (breakage, the columns that have to stop being `same`). The last entry is
 # the other way round: a resolver that keeps the rule has to stay `same`.
 SELFTEST = (("narrowed on open", ("open",)),
@@ -1023,7 +1057,10 @@ SELFTEST = (("narrowed on open", ("open",)),
             ("sticky question", ("method<>",)),
             ("stays extended", ("+-goal",)),
             ("appended note", ("twice", "fixed", "fresh")),
-            ("named face dropped", ("kept", "made")))
+            ("named face dropped", ("kept", "made")),
+            # Not `made`: a file with one shared face has none left to lose
+            # by its second save, so the two saves are the same file.
+            ("interface dropped", ("kept", "reopen")))
 KEEPS_THE_RULE = (("dropped and named", EDITS[:4]),)
 
 
@@ -1081,6 +1118,9 @@ def selftest(files):
                 elif kind == "named face dropped":
                     broken = columns_of(path, name, column,
                                         written=_drops_a_name(did, kind))
+                elif kind == "interface dropped":
+                    broken = columns_of(path, name, column,
+                                        written=_drops_an_interface(did, kind))
                 else:
                     broken = columns_of(path, name, column, _broken(kind, did))
                 if not did:

@@ -175,6 +175,120 @@ class ABodyOfAnAssembly(unittest.TestCase):
         self.assertIn("the record says 1.0", str(caught.exception))
 
 
+def wall_volumes():
+    bodies, shared = g4cad.describe_all(WALL)
+    volumes = [{"name": name, "shape": "cad", "unit": "m", "params": record}
+               for name, record, _faces in bodies]
+    for volume, (_n, _r, faces), (label, height) in zip(
+            volumes, bodies, (("under", 0.0), ("top", 0.015))):
+        volume["params"]["faces"] = {label: [
+            sig for _t, sig in faces if abs(sig["centre"][2] - height) < 1e-12]}
+    interfaces = [{"name": g4cad.interface_name("Upper", "Lower"),
+                   "between": ["Lower", "Upper"], "faces": shared[0]["faces"],
+                   "conformal": True}]
+    return volumes, interfaces
+
+
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
+class MeshedTogether(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.volumes, cls.interfaces = wall_volumes()
+        cls.bodies = g4volmesh.mesh_together(cls.volumes, cls.interfaces, 0.003)
+        cls.union = g4volmesh.joined(cls.bodies)
+
+    def test_each_body_has_its_own_faces_and_the_one_they_share(self):
+        self.assertEqual(sorted(self.bodies["Lower"].faces()),
+                         ["Lower|Upper", "under"])
+        self.assertEqual(sorted(self.bodies["Upper"].faces()),
+                         ["Lower|Upper", "top"])
+
+    def test_the_shared_face_s_nodes_are_both_bodies_own(self):
+        """Conformal by construction: gmsh's node, once, in both."""
+        tags = {name: {body.mesher_tags[n]
+                       for n in body.face_nodes["Lower|Upper"]}
+                for name, body in self.bodies.items()}
+        self.assertEqual(tags["Lower"], tags["Upper"])
+        self.assertGreater(len(tags["Lower"]), 20)
+        total = sum(len(body.nodes) for body in self.bodies.values())
+        self.assertEqual(len(self.union.nodes), total - len(tags["Lower"]))
+
+    def test_the_union_encloses_both_and_is_a_usable_mesh(self):
+        mesh = self.union.to_mesh().usable("the wall")
+        self.assertAlmostEqual(mesh.total_measure(), 6e-6, delta=1e-15)
+        self.assertEqual(sorted(self.union.face_nodes),
+                         ["Lower:under", "Lower|Upper", "Upper:top"])
+        self.assertEqual(sorted(self.union.element_sets), ["Lower", "Upper"])
+        self.assertEqual(sum(len(ids) for ids in
+                             self.union.element_sets.values()),
+                         len(self.union.elements))
+
+    def test_a_name_that_is_also_the_shared_face_s_is_refused(self):
+        volumes, interfaces = wall_volumes()
+        volumes[0]["params"]["faces"]["Lower|Upper"] = \
+            volumes[0]["params"]["faces"].pop("under")
+        with self.assertRaises(g4volmesh.MeshError) as caught:
+            g4volmesh.mesh_together(volumes, interfaces, 0.003)
+        self.assertIn("One name is one face", str(caught.exception))
+
+    def test_bodies_that_are_not_one_file_s_are_not_meshed_as_one(self):
+        volumes, interfaces = wall_volumes()
+        box = {"name": "Wall", "shape": "box", "unit": "m",
+               "params": {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0}}
+        with self.assertRaises(g4volmesh.MeshError) as caught:
+            g4volmesh.mesh_together([volumes[0], box], interfaces, 0.003)
+        self.assertIn("solids of one CAD file", str(caught.exception))
+
+    def test_the_deck_has_a_material_for_each_and_nobody_s_word_in_it(self):
+        deck = self.union.heat_deck(
+            {"Lower": 15.0, "Upper": 3.0},
+            {"Lower:under": 300.0, "Upper:top": 350.0},
+            source={"Upper": 5e6})
+        self.assertIn("*ELSET, ELSET=B_1", deck)
+        self.assertIn("*SOLID SECTION, ELSET=B_2, MATERIAL=BODY_2", deck)
+        self.assertIn("B_2, BF, 5000000", deck)
+        self.assertNotIn("B_1, BF", deck)
+        for line in deck.splitlines():
+            if not line.startswith("**"):
+                self.assertNotIn("Lower", line)
+                self.assertNotIn("Upper", line)
+        with self.assertRaises(g4volmesh.MeshError):
+            self.union.heat_deck(15.0, {"Lower:under": 300.0})
+        with self.assertRaises(g4volmesh.MeshError):
+            self.bodies["Lower"].heat_deck({"Lower": 15.0}, {"under": 300.0})
+
+    def test_each_side_s_account_of_the_face_is_scikit_fem_s_and_its_own(self):
+        """A linear field through two conductivities: the flux is one number
+        and each body's own elements give it, with the sign of which way is
+        out of that body."""
+        import numpy
+        import g4fem
+        mesh = self.union.to_mesh()
+        solid = g4fem.Solid(mesh, label="Wall")
+        cells = {name: [i - 1 for i in ids]
+                 for name, ids in self.union.element_sets.items()}
+        # T = 300 + 1000 z below the face, continuous and five times steeper
+        # above: k dT/dz is 15000 W/m2 on both sides, downward.
+        values = numpy.array([300 + 1000 * z if z <= 0.005
+                              else 305 + 5000 * (z - 0.005)
+                              for _x, _y, z in mesh.points])
+        triangles = [[i - 1 for i in facet]
+                     for facet in self.union.face_facets["Lower|Upper"]]
+        out_of_lower = solid.crossing(triangles, cells["Lower"], 15.0, values)
+        out_of_upper = solid.crossing(triangles, cells["Upper"], 3.0, values)
+        self.assertAlmostEqual(out_of_lower, -15000 * 4e-4, delta=1e-9)
+        self.assertAlmostEqual(out_of_upper, +15000 * 4e-4, delta=1e-9)
+        shares = solid.measures_of(cells["Upper"])
+        self.assertAlmostEqual(float(shares.sum()), 4e-6, delta=1e-18)
+        self.assertEqual(float(shares[[i for i, p in enumerate(mesh.points)
+                                       if p[2] < 0.005 - 1e-9]].sum()), 0.0)
+        with self.assertRaises(g4fem.FemError):
+            solid.crossing([[i - 1 for i in facet] for facet in
+                            self.union.face_facets["Lower:under"]],
+                           cells["Lower"], 15.0, values)
+
+
 if __name__ == "__main__":
     loaded = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     outcome = unittest.TextTestRunner(verbosity=1).run(loaded)

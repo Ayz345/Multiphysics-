@@ -1,0 +1,32 @@
+{
+  "backend": "g4fem",
+  "mesh_size": 0.002,
+  "conductivity": {
+    "Lower": 15.0,
+    "Upper": 3.0
+  },
+  "where": [
+    "Lower",
+    "Upper"
+  ],
+  "boundary": {
+    "Lower": {
+      "under": 300.0
+    },
+    "Upper": {
+      "top": 350.0
+    }
+  },
+  "axis": "z",
+  "cells": 5,
+  "min_quality": 0.05,
+  "executable": "../../tools/solvers/calculix/ccx_static.exe",
+  "python": "../../.venv-engines/Scripts/python.exe",
+  "timeout": 900,
+  "assumptions": [
+    "Steady conduction, 15 W/m/K in the steel and 3 W/m/K in the uranium dioxide, each at every temperature.",
+    "The two slabs are in perfect contact over the whole face they share: no gap and no contact resistance is modelled.",
+    "The underside is held at 300 K and the top at 350 K; the four sides are insulated, so the field runs through the wall and has a closed form.",
+    "20 W is released evenly through the uranium dioxide and none in the steel."
+  ]
+}

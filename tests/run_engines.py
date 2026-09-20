@@ -66,6 +66,10 @@ CHECKS = [
     ("cad_part", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/bracket_meshfem.json")], [], 1),
+    # Two bodies of one CAD file, the face they share inside one solve.
+    ("cad_assembly", "meshfem", "app",
+     [("module", "gmsh"), ("module", "skfem"),
+      ("connection", "meshfem", "examples/engines/wall_meshfem.json")], [], 1),
     ("openfoam_couette", "OpenFOAM", "engines",
      [("connection", "cfd", "examples/engines/couette.json")], [], 3),
     ("coupled_openfoam", "OpenFOAM", "engines",

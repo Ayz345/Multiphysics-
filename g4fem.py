@@ -69,7 +69,8 @@ from scipy import sparse
 from scipy.sparse import csgraph
 from scipy.sparse import linalg as sparse_linalg
 from skfem import (Basis, BilinearForm, ElementLineP0, ElementLineP1,
-                   ElementTetP1, FacetBasis, LinearForm, MeshLine1, MeshTet)
+                   ElementTetP1, FacetBasis, Functional, InteriorFacetBasis,
+                   LinearForm, MeshLine1, MeshTet)
 from skfem.helpers import dot, grad
 
 MODULE_VERSION = 2
@@ -98,6 +99,12 @@ def _stiffness(u, v, w):
 @BilinearForm
 def _film(u, v, w):
     return u * v
+
+
+@Functional
+def _outflow(w):
+    """-grad u . n on a facet: scikit-fem evaluates both."""
+    return -dot(grad(w["u"]), w.n)
 
 
 @LinearForm
@@ -1013,6 +1020,73 @@ class Solid:
         found = (nodes, areas, (film.row, film.col, film.data))
         self._faces[name] = found
         return found
+
+    def measures_of(self, cells):
+        """
+        Each node's share of the volume of `cells` alone, in m3.
+
+        What `measures` is for the whole mesh, for some of its elements: a
+        body's own part of a mesh several bodies share. A heat spread evenly
+        through that body is this, times its density - scikit-fem's integral
+        of each node's basis function over those elements and no others.
+        """
+        chosen = np.array(sorted(int(i) for i in cells), dtype=int)
+        if not chosen.size:
+            return np.zeros(len(self.mesh.points))
+        basis = Basis(self._skmesh, ElementTetP1(), elements=chosen)
+        return np.asarray(_measure.assemble(basis), dtype=float)
+
+    def crossing(self, triangles, inside, coefficient, values):
+        """
+        What crosses an inner face, out of the body whose elements `inside`
+        are, by those elements alone: the integral of -k grad u . n over
+        `triangles`, in the units of the coefficient times the value per metre
+        times m2 - watts, for a conductivity and kelvin.
+
+        Two bodies solved as one system share the nodes of the face between
+        them, so what leaves one and enters the other agree there by
+        construction, and a balance built on that cannot fail. This is the
+        other number: each side's own account of the face, from its own
+        elements' gradient - scikit-fem's, on its one-sided facet basis; no
+        gradient is written here. The two differ by what the mesh leaves
+        unresolved, close as it is refined, and can disagree.
+
+        `values` is one per mesh point, `coefficient` one number for that body.
+        """
+        inside = set(int(i) for i in inside)
+        index = self._facet_index()
+        facets = []
+        for triangle in triangles:
+            key = tuple(sorted(int(i) for i in triangle))
+            if key not in index:
+                raise FemError(f"{self.label}: a triangle of the inner face is "
+                               f"not a face of any tetrahedron")
+            facets.append(index[key])
+        facets = np.array(facets, dtype=int)
+        owners = self._skmesh.f2t[:, facets]
+        if (owners < 0).any():
+            raise FemError(f"{self.label}: that face is on the outside of the "
+                           f"mesh; what crosses it is its reaction")
+        values = np.asarray(values, dtype=float)
+        k = float(coefficient)
+        total = 0.0
+        for side in (0, 1):
+            mine = np.array([int(t) in inside for t in owners[side]], dtype=bool)
+            other = np.array([int(t) in inside for t in owners[1 - side]],
+                             dtype=bool)
+            if (mine & other).any():
+                raise FemError(f"{self.label}: that face has the same body on "
+                               f"both sides, so nothing crosses out of it")
+            chosen = facets[mine]
+            if not chosen.size:
+                continue
+            basis = InteriorFacetBasis(self._skmesh, ElementTetP1(),
+                                       facets=chosen, side=side)
+            part = float(_outflow.assemble(basis, u=basis.interpolate(values)))
+            # scikit-fem's normal leaves side 0's element. Out of this body is
+            # that where this body is side 0, and against it where it is not.
+            total += k * (part if side == 0 else -part)
+        return total
 
     def operator(self, held=(), exchanging=(), on="cells", precedence=()):
         """The operator with values at the vertices, whatever `on` says.

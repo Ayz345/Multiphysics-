@@ -2002,7 +2002,26 @@ def solve_meshfem(request, options, folder):
     for _quantity, region in wanted:
         if region not in regions:
             regions.append(region)
+    # Bodies that share a stated interface are one problem: meshed as one
+    # conformal mesh and solved as one system, each answering on its own part.
+    together = {}
+    for group in _groups(regions, volumes, request["geometry"]):
+        solved = _solve_together(group, request, options, folder, volumes,
+                                 wanted)
+        output = solved.pop("output") or output
+        solved_by = solved.pop("solved_by") or solved_by
+        notes.extend(solved.pop("notes"))
+        records.update(solved.pop("records"))
+        for quantity, per_body in solved.pop("values").items():
+            values.setdefault(quantity, {}).update(per_body)
+        for quantity, per_body in solved.pop("mesh_fields").items():
+            mesh_fields.setdefault(quantity, {}).update(per_body)
+        for quantity, per_body in solved.pop("fields").items():
+            fields.setdefault(quantity, {}).update(per_body)
+        together.update({body: True for body in group})
     for region in regions:
+        if region in together:
+            continue
         if region not in volumes:
             raise ValueError(
                 f"the geometry has no body called {region}; meshfem builds its "
@@ -2224,6 +2243,207 @@ def solve_meshfem(request, options, folder):
     if mesh_fields:
         answer["mesh_fields"] = mesh_fields
     return answer
+
+
+def _groups(regions, volumes, geometry):
+    """The bodies among `regions` to solve as one: joined by stated interfaces."""
+    joined = {}
+    for entry in geometry.get("interfaces") or []:
+        pair = [body for body in entry.get("between") or [] if body in regions]
+        if len(pair) == 2 and all(
+                (volumes.get(body) or {}).get("shape") == "cad" for body in pair):
+            first, second = (joined.get(body, {body}) for body in pair)
+            merged = first | second
+            for body in merged:
+                joined[body] = merged
+    seen, groups = set(), []
+    for region in regions:
+        group = joined.get(region)
+        if group and region not in seen:
+            seen |= group
+            groups.append([body for body in regions if body in group])
+    return groups
+
+
+def _conductivity_for(options, region):
+    """One conductivity, or a body's own from a map by body."""
+    stated = options["conductivity"]
+    if isinstance(stated, dict):
+        if region not in stated:
+            raise ValueError(f"conductivity is stated by body and {region} has "
+                             f"none: {', '.join(sorted(stated))}")
+        stated = stated[region]
+    return positive(stated)
+
+
+def _solve_together(group, request, options, folder, volumes, wanted):
+    """
+    Conduction in several bodies that touch, as one system (roadmap stage 6).
+
+    The face two of them share is named once, in the geometry, and both use
+    it: they are meshed as one conformal mesh (`g4volmesh.mesh_together`), so
+    the nodes on it are both bodies', the temperature is continuous across it
+    and the heat leaving one enters the other. Each body has its own
+    conductivity and its own heat, and answers on its own part of the mesh.
+
+    Each body's `energy_balance` is its own account: what was put into it,
+    against what left through its held faces and what crossed each shared face
+    *by its own elements' gradient* (`g4fem.Solid.crossing`, scikit-fem's). The
+    two sides of a face give two numbers for one flow; they differ by what the
+    mesh leaves unresolved, close as it is refined, and can disagree - where
+    the reactions of the whole, which the notes give beside them, balance by
+    construction whatever the mesh is.
+    """
+    import numpy
+    import g4fem
+    import g4volmesh
+    from g4meshfield import MeshField
+
+    label = " + ".join(group)
+    if any((request.get("meshes") or {}).get(body) is not None for body in group):
+        raise ValueError(
+            f"{label}: bodies that share a face are meshed together here, and "
+            f"a field carried onto the app's own mesh of one of them is not "
+            f"built yet. Take the mapped input off, or solve one body.")
+    interfaces = request["geometry"].get("interfaces") or []
+    try:
+        bodies = g4volmesh.mesh_together(
+            [volumes[body] for body in group], interfaces,
+            size=positive(options["mesh_size"]),
+            min_quality=finite(options.get("min_quality", 0.05)))
+    except g4volmesh.MeshError as error:
+        raise ValueError(str(error)) from None
+    union = g4volmesh.joined(bodies)
+    shared = [face for face in union.face_nodes if ":" not in face]
+
+    held, conductivity, power, density = {}, {}, {}, {}
+    source = request.get("inputs", {}).get("heat_source")
+    for body in group:
+        for face, setting in _boundary_for(options["boundary"], body).items():
+            if face in shared:
+                raise ValueError(
+                    f"{body}: {face} is the face it shares with another body "
+                    f"solved with it, which is inside the solve. Nothing is "
+                    f"held there; hold an outer face, or solve {body} alone.")
+            held[f"{body}:{face}"] = _boundary_value(setting, request, body, face)
+        conductivity[body] = _conductivity_for(options, body)
+        power[body] = (finite(source.get(body, 0.0)) if isinstance(source, dict)
+                       else finite(source) if source is not None else 0.0)
+        meshed = math.fsum(g4volmesh._tetra_volume(
+            [bodies[body].nodes[n] for n in connectivity[:4]])
+            for _i, connectivity in bodies[body].elements)
+        density[body] = power[body] / meshed
+    if not held:
+        raise ValueError(f"{label} has no face held at a temperature, so there "
+                         f"is nothing for a steady solve to answer.")
+    precedence = tuple(f"{body}:{face}" for body in group
+                       for face in _precedence_for(options, body))
+    try:
+        g4volmesh.resolve_held(union.face_nodes, held, precedence, label=label)
+    except g4volmesh.MeshError as error:
+        raise ValueError(str(error)) from None
+
+    mesh = union.to_mesh()
+    solid = g4fem.Solid(mesh, label=label)
+    cells = {body: [i - 1 for i in union.element_sets[body]] for body in group}
+    per_element = numpy.empty(len(mesh.cells))
+    per_node = numpy.zeros(len(mesh.points))
+    for body in group:
+        per_element[cells[body]] = conductivity[body]
+        per_node += density[body] * solid.measures_of(cells[body])
+    backend = str(options.get("backend", "calculix")).lower()
+    output, solved_by = "", None
+    operator = solid.operator(held=tuple(held), precedence=precedence)
+    places = numpy.array(operator.places[:operator.states], dtype=int)
+    if backend == "g4fem":
+        import skfem
+        answer = operator.solve(per_element, held=held,
+                                source=per_node[places] if places.size else None)
+        temperature = numpy.empty(len(mesh.points))
+        temperature[numpy.array(operator.places, dtype=int)] = answer
+        solved_by = {"solver": f"g4fem {g4fem.MODULE_VERSION} on scikit-fem "
+                               f"{skfem.__version__}",
+                     "elements": "linear tetrahedra"}
+    else:
+        deck = union.heat_deck(conductivity=conductivity, boundary=held,
+                               source=density,
+                               initial=region_value(request, "temperature",
+                                                    group[0]),
+                               precedence=precedence)
+        (folder / "job.inp").write_text(deck, encoding="utf-8")
+        output = run_command([options.get("executable", "ccx"), "-i", "job"],
+                             folder, options.get("solver_timeout", 540))
+        if "*ERROR" in output.upper():
+            raise ValueError("CalculiX reported *ERROR; see solver.log")
+        read = g4volmesh.read_field((folder / "job.dat").read_text(), union.nodes)
+        temperature = numpy.array([read[node] for node in sorted(union.nodes)])
+
+    # What crosses each held face: the reactions of the one operator, on the
+    # temperatures whichever backend found - so the two backends are judged by
+    # one account, and the whole balances by construction.
+    crossing = operator.face_flows(per_element, temperature[places], held=held)
+    held_nodes = numpy.zeros(len(mesh.points), dtype=bool)
+    for face in held:
+        held_nodes[[i - 1 for i in union.face_nodes[face]]] = True
+
+    out = {"values": {}, "mesh_fields": {}, "fields": {}, "notes": [],
+           "records": {}, "output": output, "solved_by": solved_by}
+    whole_in, whole_out = 0.0, 0.0
+    for body in group:
+        mine = bodies[body]
+        own = density[body] * solid.measures_of(cells[body])
+        on_held = float(own[held_nodes].sum())
+        through = {face: -crossing[f"{body}:{face}"]
+                   for face in mine.face_nodes if f"{body}:{face}" in held}
+        across = {face: solid.crossing(
+                      [[i - 1 for i in facet] for facet in union.face_facets[face]],
+                      cells[body], conductivity[body], temperature)
+                  for face in shared if face in mine.face_nodes}
+        put_in = power[body]
+        taken_out = math.fsum(through.values()) + on_held \
+            + math.fsum(across.values())
+        whole_in += put_in
+        whole_out += math.fsum(through.values()) + on_held
+        scale = max(abs(put_in), abs(taken_out),
+                    math.fsum(abs(v) for v in across.values()))
+        balance = (put_in - taken_out) / scale if scale > 0 else 0.0
+        if ("energy_balance", body) in wanted:
+            out["values"].setdefault("energy_balance", {})[body] = balance
+        out["notes"].append(
+            f"{body}: {put_in:.9g} W put in; out through its held faces "
+            + (", ".join(f"{face} {value:.6g} W"
+                         for face, value in sorted(through.items())) or "none")
+            + "; across "
+            + ", ".join(f"{face} {value:.6g} W by {body}'s own elements"
+                        for face, value in sorted(across.items()))
+            + f"; balance {balance:.3g} - which is this body's own account of "
+              f"the face it shares, and measures the mesh")
+        if ("temperature", body) in wanted:
+            field = {node: float(temperature[i]) for node, i in (
+                (node, _union_place(mine, union, node)) for node in mine.nodes)}
+            out["mesh_fields"].setdefault("temperature", {})[body] = MeshField(
+                mine.to_mesh(), [field[node] for node in sorted(mine.nodes)],
+                "local", "point", body=body).to_dict()
+            profile = g4volmesh.to_field(
+                mine, field, axis=str(options.get("axis", "r")),
+                cells=int(options.get("cells", 8)))
+            out["fields"].setdefault("temperature", {})[body] = profile.to_dict()
+        out["records"].update(mine.record_lines())
+    scale = max(abs(whole_in), abs(whole_out))
+    out["notes"].append(
+        f"{label}: solved as one system on one conformal mesh, "
+        f"{len(mesh.points)} nodes, {len(mesh.cells)} elements, sharing "
+        f"{', '.join(shared)}; {whole_in:.9g} W put in and {whole_out:.9g} W out "
+        f"through every held face, a balance of "
+        f"{((whole_in - whole_out) / scale if scale > 0 else 0.0):.3g} that is "
+        f"exact by construction - the operator's rows sum to zero - and says "
+        f"nothing about the mesh")
+    return out
+
+
+def _union_place(body, union, node):
+    """Where a body's node is in an answer on the union: by gmsh's own tag."""
+    return union.number_of[body.mesher_tags.get(node, node)] - 1
 
 
 def _boundary_for(boundary, region):
