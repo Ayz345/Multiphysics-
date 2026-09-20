@@ -184,6 +184,57 @@ class ThermalStack(unittest.TestCase):
         view = catalog.SystemView(pair)
         self.assertFalse(catalog.applies('isolated_thermal_profile', view.region('Core'), view))
 
+    def test_a_box_given_a_direction_is_as_long_as_it_is_along_it(self):
+        """Stage 6, third review, K5.
+
+        A box with no direction is an equivalent slab, volume over surface. A
+        box whose contacts gave it one was still measured that way: study 11's
+        2 x 2 x 1 cm cell stacked on z resisted heat four times too little,
+        and a plate touched edge-on ten thousand times. With a direction, the
+        profile is the box's own length along it and its own cross-section.
+        """
+        import g4regions
+        for half, axis in (((1.0, 1.0, 0.5), 'z'), ((50.0, 50.0, 0.5), 'x'),
+                           ((0.5, 0.5, 50.0), 'z')):
+            pair = self.touching_boxes()
+            k = 'xyz'.index(axis)
+            for volume, shift in zip(pair.config['volumes'], (0.0, 2 * half[k])):
+                volume['params'] = dict(zip(('half_x', 'half_y', 'half_z'), half))
+                volume['pos'] = dict({'x': 0, 'y': 0, 'z': 0}, **{axis: shift})
+                volume['unit'] = volume['pos_unit'] = 'cm'
+            spec = g4regions.SystemSpec.from_config(pair.config)
+            for region in spec.regions.values():
+                region.mixture = copy.deepcopy(pair.regions['Core'].mixture)
+            plan = self.plan(spec)
+            self.assertTrue(plan.ready(), plan.problems)
+            domain = next(d for d in plan.coupled.domains
+                          if isinstance(d, g4domain.HeatStack1D))
+            block = domain._blocks['Core'][0]
+            length = 2 * half[k] * 1e-2
+            across = 1.0
+            for j in range(3):
+                if j != k:
+                    across *= 2 * half[j] * 1e-2
+            self.assertAlmostEqual(block.p('length'), length, delta=1e-12)
+            self.assertAlmostEqual(block.p('area'), across, delta=1e-12 * across + 1e-15)
+            said = [n for n in plan.notes if f'profile runs along {axis}' in n]
+            self.assertEqual(len(said), 1, plan.notes)
+            self.assertIn(f"the box's own {length:.6g} m long", said[0])
+
+    def test_a_box_that_touches_nothing_is_the_slab_it_always_was(self):
+        """No contact, no direction: volume over surface, as before."""
+        plan = self.plan(body())
+        domain = next(d for d in plan.coupled.domains
+                      if isinstance(d, g4domain.HeatStack1D))
+        block = domain._blocks['Core'][0]
+        region = plan.coupled.spec.region('Core') if hasattr(
+            plan.coupled.spec, 'region') else None
+        self.assertEqual(getattr(domain, '_along', {}), {})
+        if region is not None:
+            self.assertAlmostEqual(
+                block.p('length'), 2.0 * g4domain.characteristic_length(region),
+                delta=1e-12)
+
     def test_a_box_touched_on_two_axes_still_has_to_be_told(self):
         """A profile along one line cannot say where the second one's heat
         comes in, so that is refused as it always was, and says why."""

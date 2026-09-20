@@ -1043,6 +1043,27 @@ map of a face mesh is refused by name, before preCICE is asked, and says which
 method to use. One measured case, in `check_cad_assembly.py`; two solvers
 iterating across the face is stage 7b's.
 
+**One body of a pair, alone.** An engine whose `where` names one of the two
+solves that body by itself, and the face it shares is still a face of it, under
+the interface's name (`g4volmesh.with_interfaces`): it can be held - which is
+what the two-body refusal advises - and when it is not, the run says that it
+is insulated in this solve and which neighbour was left out. A conductivity
+stated by body is that body's on either path.
+
+**Whose word is whose.** In the union a body's own face is looked up -
+`union.key_of[(body, face)]` - and a shared face is one the geometry's
+`interfaces` stated, listed in `union.shared`. Nothing is told from how a key
+is spelled: two bodies may each have an `outside`, and a colon in a body's, a
+face's or an interface's name changes nothing (third review, K1 and K2 - an
+interface called `steel:oxide` was nobody's, and `Lower`'s `a:b` was
+`Lower:a`'s `b`, held at the wrong value with no error).
+
+**Stated as not conformal.** `"conformal": false` says the two bodies are
+meshed apart. Heat crosses such a face only by an exchange between two solves,
+which is stage 7b's, so an engine asked for both bodies is refused by the
+interface's name - when the study compiles, and again by the solve - rather
+than solved as the opposite of what the file states.
+
 What it does not do: two solvers iterating across an interface is stage 7b's
 (preCICE's own loop); a held face may not be the shared one in a solve of both;
 bodies from separate files, or the app's own shapes, are each meshed alone;

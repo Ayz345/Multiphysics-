@@ -895,8 +895,12 @@ class MeshedHeatAdapter(NativeAdapter):
             volume = volumes.get(region)
             if volume is None:
                 continue
-            has = set(g4volmesh.face_names(volume)) | set(
-                g4volmesh.interfaces_of(region, (geometry or {}).get("interfaces")))
+            try:
+                shared = g4volmesh.interfaces_of(
+                    region, (geometry or {}).get("interfaces"))
+            except g4volmesh.MeshError as error:
+                return str(error)
+            has = set(g4volmesh.face_names(volume)) | set(shared)
             if not has:
                 continue                # a shape this cannot name the faces of
             try:
@@ -910,7 +914,7 @@ class MeshedHeatAdapter(NativeAdapter):
                         f"has {', '.join(sorted(has))}. A face is held by its "
                         f"name, so a name that was changed or taken away has "
                         f"to be cleared on the engine's page, or given back.")
-        return ""
+        return _apart(regions, geometry)
 
     def remarks(self, regions, geometry):
         """A CAD part whose file is no longer the one its record describes.
@@ -979,7 +983,8 @@ class MeshedHeatAdapter(NativeAdapter):
         volumes = {v["name"]: v for v in (geometry or {}).get("volumes", [])}
         if region not in volumes:
             raise ValueError(f"the geometry has no body called {region} to mesh")
-        body = g4volmesh.Body.from_volume(volumes[region])
+        body = g4volmesh.Body.from_volume(g4volmesh.with_interfaces(
+            volumes[region], (geometry or {}).get("interfaces")))
         body.mesh(size=positive(options["mesh_size"]),
                   min_quality=finite(options.get("min_quality", 0.05)))
         # Recorded here, where OpenCASCADE is: how much of the geometry the
@@ -2047,6 +2052,10 @@ def solve_meshfem(request, options, folder):
     # Bodies that share a stated interface are one problem: meshed as one
     # conformal mesh and solved as one system, each answering on its own part.
     together = {}
+    apart = _apart(regions, request["geometry"])
+    if apart:
+        raise ValueError(apart)
+    interfaces = request["geometry"].get("interfaces") or []
     for group in _groups(regions, volumes, request["geometry"]):
         solved = _solve_together(group, request, options, folder, volumes,
                                  wanted)
@@ -2075,7 +2084,11 @@ def solve_meshfem(request, options, folder):
             body = g4volmesh.Body.from_mesh(mesh, region)
         else:
             mesh = None
-            body = g4volmesh.Body.from_volume(volumes[region])
+            try:
+                body = g4volmesh.Body.from_volume(
+                    g4volmesh.with_interfaces(volumes[region], interfaces))
+            except g4volmesh.MeshError as error:
+                raise ValueError(str(error)) from None
             body.mesh(size=positive(options["mesh_size"]),
                       min_quality=finite(options.get("min_quality", 0.05)))
             notes.extend(body.notes)
@@ -2102,6 +2115,18 @@ def solve_meshfem(request, options, folder):
                 f"insulated and a source inside is a body that never reaches "
                 f"a steady state, so there is nothing for a steady solve to "
                 f"answer.")
+        # A face it shares with a body that is not solved with it: no heat
+        # crosses it here unless it is held, and that is said, not assumed.
+        for entry in interfaces:
+            if region in (entry.get("between") or ()) \
+                    and str(entry.get("name")) not in held:
+                other = ", ".join(b for b in entry.get("between") or ()
+                                  if b != region)
+                notes.append(
+                    f"{region}: {entry.get('name')}, the face it shares with "
+                    f"{other}, is insulated in this solve - {other} is not "
+                    f"solved with it and nothing is held there. Hold it, or "
+                    f"solve both.")
         # Heat is what the model already computed for this body, spread over
         # the mesh's own volume rather than the geometry's - they differ by
         # the faceting of a curved surface, and using the wrong one would put
@@ -2167,8 +2192,8 @@ def solve_meshfem(request, options, folder):
             # The app's own finite-element backend, on the same tetrahedra.
             field, crossing, on_held, solved_by = fem_conduction(
                 body, mesh if mesh is not None else body.to_mesh(), held,
-                loads, power / meshed, options["conductivity"], region,
-                precedence=precedence)
+                loads, power / meshed, _conductivity_for(options, region),
+                region, precedence=precedence)
             put_in = (math.fsum(loads.values()) if loads is not None
                       else power)
             # What left through the held faces is their reaction, and the heat
@@ -2183,7 +2208,7 @@ def solve_meshfem(request, options, folder):
                   "solver's residual, which is what CalculiX's reactions give")
         else:
             deck = body.heat_deck(
-                conductivity=positive(options["conductivity"]),
+                conductivity=_conductivity_for(options, region),
                 boundary=held,
                 source=0.0 if loads is not None else power / meshed,
                 initial=region_value(request, "temperature", region),
@@ -2292,10 +2317,35 @@ def solve_meshfem(request, options, folder):
     return answer
 
 
+def _apart(regions, geometry):
+    """
+    Why two of `regions` cannot be answered by one solve, or "".
+
+    An interface stated as not conformal says its two bodies are meshed apart.
+    Heat crosses such a face only by an exchange between two solves, which is
+    stage 7b's; solved as one conformal mesh the statement would be ignored,
+    and solved apart with nothing crossing the face would be insulated without
+    anybody having said so. Refused, when the study compiles and again by the
+    solve (stage 6, third review, K3).
+    """
+    for entry in (geometry or {}).get("interfaces") or []:
+        pair = [body for body in entry.get("between") or [] if body in regions]
+        if len(pair) == 2 and entry.get("conformal") is False:
+            return (f"{entry.get('name')}: the face {pair[0]} and {pair[1]} "
+                    f"share is stated as not conformal, so the two are meshed "
+                    f"apart, and heat crosses it only by an exchange between "
+                    f"two solves, which this build does not run. State it "
+                    f"conformal to solve them as one system, or solve one of "
+                    f"them and hold that face.")
+    return ""
+
+
 def _groups(regions, volumes, geometry):
     """The bodies among `regions` to solve as one: joined by stated interfaces."""
     joined = {}
     for entry in geometry.get("interfaces") or []:
+        if entry.get("conformal") is False:
+            continue                    # meshed apart: `_apart` has refused it
         pair = [body for body in entry.get("between") or [] if body in regions]
         if len(pair) == 2 and all(
                 (volumes.get(body) or {}).get("shape") == "cad" for body in pair):
@@ -2361,7 +2411,7 @@ def _solve_together(group, request, options, folder, volumes, wanted):
     except g4volmesh.MeshError as error:
         raise ValueError(str(error)) from None
     union = g4volmesh.joined(bodies)
-    shared = [face for face in union.face_nodes if ":" not in face]
+    shared = list(union.shared)
 
     held, conductivity, power, density = {}, {}, {}, {}
     source = request.get("inputs", {}).get("heat_source")
@@ -2372,7 +2422,12 @@ def _solve_together(group, request, options, folder, volumes, wanted):
                     f"{body}: {face} is the face it shares with another body "
                     f"solved with it, which is inside the solve. Nothing is "
                     f"held there; hold an outer face, or solve {body} alone.")
-            held[f"{body}:{face}"] = _boundary_value(setting, request, body, face)
+            if (body, face) not in union.key_of:
+                raise ValueError(
+                    f"{body}: no face called {face!r}. It has "
+                    f"{', '.join(sorted(f for b, f in union.key_of if b == body))}.")
+            held[union.key_of[(body, face)]] = _boundary_value(
+                setting, request, body, face)
         conductivity[body] = _conductivity_for(options, body)
         power[body] = (finite(source.get(body, 0.0)) if isinstance(source, dict)
                        else finite(source) if source is not None else 0.0)
@@ -2383,7 +2438,8 @@ def _solve_together(group, request, options, folder, volumes, wanted):
     if not held:
         raise ValueError(f"{label} has no face held at a temperature, so there "
                          f"is nothing for a steady solve to answer.")
-    precedence = tuple(f"{body}:{face}" for body in group
+    precedence = tuple(union.key_of.get((body, face), f"{body}:{face}")
+                       for body in group
                        for face in _precedence_for(options, body))
     try:
         g4volmesh.resolve_held(union.face_nodes, held, precedence, label=label)
@@ -2440,8 +2496,9 @@ def _solve_together(group, request, options, folder, volumes, wanted):
         mine = bodies[body]
         own = density[body] * solid.measures_of(cells[body])
         on_held = float(own[held_nodes].sum())
-        through = {face: -crossing[f"{body}:{face}"]
-                   for face in mine.face_nodes if f"{body}:{face}" in held}
+        through = {face: -crossing[union.key_of[(body, face)]]
+                   for face in mine.face_nodes
+                   if union.key_of.get((body, face)) in held}
         across = {face: solid.crossing(
                       [[i - 1 for i in facet] for facet in union.face_facets[face]],
                       cells[body], conductivity[body], temperature)

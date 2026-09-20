@@ -451,6 +451,208 @@ class ABodyMadeOfOthers(unittest.TestCase):
                       answer["provenance"]["mesh of Holed"])
 
 
+WALL_OPTIONS = {"backend": "g4fem", "mesh_size": 0.003, "axis": "z",
+                "cells": 4, "conductivity": {"Lower": 15.0, "Upper": 3.0},
+                "where": ["Lower", "Upper"],
+                "boundary": {"Lower": {"under": 300.0}, "Upper": {"top": 350.0}}}
+
+
+def solved(case, volumes, interfaces, options, heat, bodies):
+    """The bridge's own solve, in process: (the answer, each body's range)."""
+    import g4engine
+    import g4native
+    from pathlib import Path
+    adapter = g4engine.make_adapter("meshfem", "probe", dict(options))
+    geometry = {"volumes": volumes, "interfaces": interfaces}
+    request = g4engine.Request(
+        [(q, body) for body in bodies
+         for q in ("temperature", "energy_balance")], [],
+        geometry=geometry).to_dict()
+    request["inputs"] = {"heat_source": heat}
+    folder = tempfile.mkdtemp(prefix="g4cad_")
+    case.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+    answer = g4native.solve_meshfem(request, adapter.options(), Path(folder))
+    spans = {}
+    for body in bodies:
+        values = answer["mesh_fields"]["temperature"][body]["values"]
+        spans[body] = (min(values), max(values))
+    return answer, spans
+
+
+def renamed(volumes, body, old, new):
+    for volume in volumes:
+        if volume["name"] == body:
+            faces = volume["params"]["faces"]
+            faces[new] = faces.pop(old)
+
+
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
+class NobodysWordDecidesWhatIsShared(unittest.TestCase):
+    """Stage 6, third review, K1-K4."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.heat = {"Lower": 0.0, "Upper": 20.0}
+        volumes, interfaces = wall_volumes()
+        case = cls("test_two_bodies_may_each_call_a_face_of_their_own_the_same")
+        answer, cls.shipped = solved(case, volumes, interfaces, WALL_OPTIONS,
+                                     cls.heat, ("Lower", "Upper"))
+        cls.shipped_balance = dict(answer["values"]["energy_balance"])
+        case.doCleanups()
+
+    def test_two_bodies_may_each_call_a_face_of_their_own_the_same(self):
+        # K1: both outer faces called `outside` were taken for the shared
+        # face - one body's vanished from the union and the solve refused.
+        volumes, interfaces = wall_volumes()
+        renamed(volumes, "Lower", "under", "outside")
+        renamed(volumes, "Upper", "top", "outside")
+        bodies = g4volmesh.mesh_together(volumes, interfaces, 0.003)
+        union = g4volmesh.joined(bodies)
+        self.assertEqual(union.shared, ["Lower|Upper"])
+        self.assertEqual(sorted(union.key_of),
+                         [("Lower", "outside"), ("Upper", "outside")])
+        for body, height in (("Lower", 0.0), ("Upper", 0.015)):
+            nodes = union.face_nodes[union.key_of[(body, "outside")]]
+            self.assertTrue(nodes)
+            for node in nodes:
+                self.assertAlmostEqual(union.nodes[node][2], height, delta=1e-12)
+        options = dict(WALL_OPTIONS, boundary={"Lower": {"outside": 300.0},
+                                               "Upper": {"outside": 350.0}})
+        _answer, spans = solved(self, volumes, interfaces, options, self.heat,
+                                ("Lower", "Upper"))
+        for body in spans:
+            for got, want in zip(spans[body], self.shipped[body]):
+                self.assertAlmostEqual(got, want, delta=1e-9)
+
+    def test_a_colon_in_anybody_s_word_changes_nothing(self):
+        # K2: a shared face was told by having no colon in its key, and a
+        # body's face was `<body>:<face>` - so an interface called
+        # `steel:oxide` was nobody's (each balance -1 and +0.727), and
+        # `Lower`'s `a:b` was `Lower:a`'s `b` (433 K where 356 K is right).
+        volumes, interfaces = wall_volumes()
+        interfaces[0]["name"] = "steel:oxide"
+        answer, spans = solved(self, volumes, interfaces, WALL_OPTIONS,
+                               self.heat, ("Lower", "Upper"))
+        for body in spans:
+            for got, want in zip(spans[body], self.shipped[body]):
+                self.assertAlmostEqual(got, want, delta=1e-9)
+        self.assertLess(abs(answer["values"]["energy_balance"]["Lower"]), 0.05)
+        self.assertTrue(any("across steel:oxide" in line
+                            for line in answer["log"]), answer["log"])
+
+        volumes, interfaces = wall_volumes()
+        for volume in volumes:
+            if volume["name"] == "Upper":
+                volume["name"] = "Lower:a"
+        interfaces[0]["between"] = ["Lower", "Lower:a"]
+        renamed(volumes, "Lower", "under", "a:b")
+        renamed(volumes, "Lower:a", "top", "b")
+        bodies = g4volmesh.mesh_together(volumes, interfaces, 0.003)
+        union = g4volmesh.joined(bodies)
+        keys = [union.key_of[("Lower", "a:b")], union.key_of[("Lower:a", "b")]]
+        self.assertEqual(len(set(keys)), 2, keys)
+        options = dict(WALL_OPTIONS, where=["Lower", "Lower:a"],
+                       conductivity={"Lower": 15.0, "Lower:a": 3.0},
+                       boundary={"Lower": {"a:b": 300.0},
+                                 "Lower:a": {"b": 350.0}})
+        _answer, spans = solved(self, volumes, interfaces, options,
+                                {"Lower": 0.0, "Lower:a": 20.0},
+                                ("Lower", "Lower:a"))
+        for got, want in zip(spans["Lower:a"], self.shipped["Upper"]):
+            self.assertAlmostEqual(got, want, delta=1e-9)
+        for got, want in zip(spans["Lower"], self.shipped["Lower"]):
+            self.assertAlmostEqual(got, want, delta=1e-9)
+
+    def test_no_character_in_a_name_is_a_separator(self):
+        # Gate, on K2: every printable candidate, in a body's, a face's and
+        # an interface's name, and the shipped wall's numbers to the digit.
+        for mark in ":|/\\,;.-_ =+#@*'\"()[]{}<>&%$!?~^`":
+            volumes, interfaces = wall_volumes()
+            upper = f"Up{mark}per"
+            for volume in volumes:
+                if volume["name"] == "Upper":
+                    volume["name"] = upper
+            interfaces[0]["between"] = ["Lower", upper]
+            interfaces[0]["name"] = f"steel{mark}oxide"
+            renamed(volumes, "Lower", "under", f"a{mark}b")
+            renamed(volumes, upper, "top", f"b{mark}")
+            options = dict(WALL_OPTIONS, where=["Lower", upper],
+                           conductivity={"Lower": 15.0, upper: 3.0},
+                           boundary={"Lower": {f"a{mark}b": 300.0},
+                                     upper: {f"b{mark}": 350.0}})
+            answer, spans = solved(self, volumes, interfaces, options,
+                                   {"Lower": 0.0, upper: 20.0},
+                                   ("Lower", upper))
+            self.assertEqual(spans["Lower"], self.shipped["Lower"], mark)
+            self.assertEqual(spans[upper], self.shipped["Upper"], mark)
+            self.assertEqual(answer["values"]["energy_balance"][upper],
+                             self.shipped_balance["Upper"], mark)
+            self.assertEqual(answer["values"]["energy_balance"]["Lower"],
+                             self.shipped_balance["Lower"], mark)
+
+    def test_two_interfaces_of_one_body_by_one_name_are_refused(self):
+        volumes, interfaces = wall_volumes()
+        interfaces.append(dict(interfaces[0]))
+        with self.assertRaises(g4volmesh.MeshError) as refused:
+            g4volmesh.interfaces_of("Lower", interfaces)
+        self.assertIn("both called Lower|Upper", str(refused.exception))
+        import g4engine
+        adapter = g4engine.make_adapter("meshfem", "probe", dict(WALL_OPTIONS))
+        self.assertIn("both called", adapter.refuses(
+            ["Lower", "Upper"], {"volumes": volumes, "interfaces": interfaces}))
+
+    def test_an_interface_stated_as_not_conformal_is_not_solved_as_if_it_were(self):
+        # K3: `conformal` was written and read by nothing - false gave the
+        # conformal answer to the last digit and the record said nothing.
+        import g4engine
+        volumes, interfaces = wall_volumes()
+        interfaces[0]["conformal"] = False
+        with self.assertRaises(ValueError) as refused:
+            solved(self, volumes, interfaces, WALL_OPTIONS, self.heat,
+                   ("Lower", "Upper"))
+        self.assertIn("not conformal", str(refused.exception))
+        self.assertIn("Lower|Upper", str(refused.exception))
+        # and when the study compiles, before any mesher
+        adapter = g4engine.make_adapter("meshfem", "probe", dict(WALL_OPTIONS))
+        geometry = {"volumes": volumes, "interfaces": interfaces}
+        self.assertIn("not conformal",
+                      adapter.refuses(["Lower", "Upper"], geometry))
+        self.assertEqual(adapter.refuses(["Upper"], geometry), "")
+        interfaces[0]["conformal"] = True
+        self.assertEqual(adapter.refuses(["Lower", "Upper"], geometry), "")
+
+    def test_one_body_of_a_pair_is_solved_alone_and_its_shared_face_is_said(self):
+        # K4: a conductivity stated by body was a TypeError alone; the face it
+        # shares was insulated and nobody said so; and holding that face - the
+        # two-body refusal's own advice - found no face of that name.
+        volumes, interfaces = wall_volumes()
+        options = dict(WALL_OPTIONS, where=["Upper"],
+                       boundary={"Upper": {"top": 350.0}})
+        answer, spans = solved(self, volumes, interfaces, options,
+                               {"Upper": 20.0}, ("Upper",))
+        self.assertAlmostEqual(spans["Upper"][0], 350.0, delta=1e-9)
+        self.assertGreater(spans["Upper"][1], 400.0)      # nowhere else to go
+        said = [line for line in answer["log"] if "insulated" in line]
+        self.assertTrue(said and "Lower|Upper" in said[0] and "Lower" in said[0],
+                        answer["log"])
+
+        options["boundary"] = {"Upper": {"Lower|Upper": 320.0, "top": 350.0}}
+        answer, spans = solved(self, volumes, interfaces, options,
+                               {"Upper": 20.0}, ("Upper",))
+        self.assertAlmostEqual(spans["Upper"][0], 320.0, delta=1e-9)
+        self.assertLess(spans["Upper"][1], 400.0)
+        self.assertFalse([line for line in answer["log"] if "insulated" in line])
+
+    def test_a_body_that_shares_nothing_comes_back_as_it_was(self):
+        volumes, interfaces = wall_volumes()
+        alone = dict(volumes[0], name="Elsewhere")
+        self.assertIs(g4volmesh.with_interfaces(alone, interfaces), alone)
+        named = g4volmesh.with_interfaces(volumes[0], interfaces)
+        self.assertEqual(sorted(named["params"]["faces"]),
+                         ["Lower|Upper", "under"])
+        self.assertEqual(sorted(volumes[0]["params"]["faces"]), ["under"])
+
+
 if __name__ == "__main__":
     loaded = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     outcome = unittest.TextTestRunner(verbosity=1).run(loaded)

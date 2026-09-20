@@ -41,6 +41,9 @@ import re
 import sys
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+
+import g4cad                                              # noqa: E402
 STAMP = "2026-09-20T00:00:00"
 
 
@@ -78,7 +81,7 @@ def written(build, name, scale=1.0, declare_metres=False, products=()):
         build(gmsh.model.occ, scale)
         gmsh.model.occ.synchronize()
         path = HERE / name
-        gmsh.write(str(path))
+        g4cad.write_part(gmsh, path)
     finally:
         gmsh.finalize()
     text = path.read_text(encoding="utf-8")

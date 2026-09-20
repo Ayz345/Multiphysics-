@@ -1643,10 +1643,32 @@ Corrections to the plan, found by doing it:
   review, H6) and read -0.000 %.
 - **preCICE's rbf has no answer on a flat face and does not say so.** Stage
   7b's interfaces are surfaces; they are carried by linear-cell-interpolation.
-- **D3b's refusal was a contract a test pinned on purpose** - "a box cannot".
-  It was mended by changing the contract in the open: a box touched on one
-  axis has a direction, the plan states it, and touched on two it is refused
-  as before, now saying why.
+- **D3b's refusal was a contract a test pinned on purpose.**
+  `test_a_box_contact_must_say_which_face_it_touches`
+  (`tests/test_method_contracts.py`) held the old contract: a contact between
+  two boxes is refused until `contact_face` says which face, because "a box
+  cannot" say it. It was mended by changing the contract in the open, and the
+  test became three: `test_two_boxes_that_meet_face_to_face_say_which_face_
+  themselves` - touched on one axis a box has a direction, the minus face its
+  front, and the plan states it; `test_a_box_touched_on_two_axes_still_has_to_
+  be_told` - refused as before, now saying why; and `test_which_faces_of_two_
+  boxes_touch`. The old test's last lines (with conduction off the plan is
+  ready) went with it.
+- **A direction derived is a length owed** (third review, K5). D3b gave a
+  touching box its axis and named the box's own faces as the profile's ends,
+  while the profile stayed the equivalent slab: a quarter of the resistance
+  for study 11's cells, a ten-thousandth for a plate touched edge-on. Where
+  the contacts give the axis, the block is the box's extent along it and its
+  cross-section, and the plan says the length. No shipped study stacks a box
+  that touches another - measured - and the snapshots did not move.
+- **Two people's words joined into one string, a third time** (K2, K1): the
+  union keyed a face `<body>:<face>` and told a shared face by its key having
+  no colon, and by two bodies spelling a face alike. An interface called
+  `steel:oxide` was nobody's, and two faces became one key, held at the wrong
+  value with no error. A key is looked up and never read; a shared face is one
+  the geometry's interfaces state.
+- **A key that is written has to be read** (K3): `conformal: false` was solved
+  as conformal. Refused by the interface's name now.
 - **Curvature sizing does not close the pin's 1.64 %** any cheaper than uniform
   refinement; it falls as h^2 either way (0.41 % costs 49,000 nodes). It is
   bounded and published, not reconciled - milestone 5 says what it does to an
@@ -1667,8 +1689,9 @@ What part A does not do:
 - **A part's place.** A part is meshed in its file's own frame; nothing in
   part A reads a `pos` or a rotation against it, and an assembly's bodies are
   in one file's frame. (A recipe's operands are placed by their `pos`.)
-- **A box's stack still uses its slab-equivalent thickness**, not its true
-  length along the axis its contacts gave it.
+- **A box that touches nothing is still its equivalent slab** - volume over
+  surface - since nothing gives it a direction. One whose contacts give it a
+  direction is the box's own length along it (third review, K5, below).
 - **A study moved "with its part" does not take its solver connection with
   it**: an engine's `config` path is relative to the repository, as it always
   was.
@@ -1770,6 +1793,16 @@ methods for. Evaluate in this order, measured before adopted, as preCICE was:
   from correlations typed into the catalogue. `properties/` records which.
 - An FMU block declares its ports from the FMU's own model description, units
   included, and the validator treats them like any other port.
+
+*(Inherited from stage 6, part A, 20 September 2026.)* An interface here is a
+surface, and preCICE's `rbf` mapping has no answer for points that all lie in
+one plane: asked to carry a value across the flat face two slabs share, its
+participant stopped with a stack trace and no message. `g4mapping` refuses an
+`rbf` map of a face mesh by name. A face is carried by
+`linear-cell-interpolation` - measured on that face, 144 points to 342, a 70 K
+linear field to 1.6e-12 K - or by `nearest-neighbor` (2.7 K on the same). The
+interface itself is already a named geometry: `geometry["interfaces"]`, and
+`g4volmesh.Body.face_mesh(name, geometry=name)` from either side.
 
 > **Done when** (field) a heated solid in a channel flow runs as one saved
 > study with OpenFOAM and a solid solver coupled implicitly at a named

@@ -2658,11 +2658,16 @@ class HeatStack1D(MaterialBlockDomain):
         for region in self.regions(model):
             axis = getattr(model, "stack_directions", {}).get(region.name)
             if axis:
+                along = getattr(self, "_along", {}).get(region.name)
+                long = (f" It is the box's own {along[1]:.6g} m long on that "
+                        f"axis, and its own cross-section across it."
+                        if along else "")
                 said.append(
                     f"{region.name}'s profile runs along {axis}, from its "
                     f"{axis}- face (the front, its first cell) to its {axis}+ "
                     f"face (the back): nothing stated a direction, and that "
-                    f"is the axis on which it touches the bodies beside it. "
+                    f"is the axis on which it touches the bodies beside it."
+                    f"{long} "
                     f"Anything set on its front or back - a held face, a "
                     f"cooled one - is on those faces.")
         for region in self.regions(model):
@@ -2842,6 +2847,17 @@ class HeatStack1D(MaterialBlockDomain):
         # an unstated temperature is fixed to 0 K - a boundary condition that
         # is both catastrophic and quiet. Stating a face temperature is what
         # turns that face on.
+        # A box whose contacts gave its profile a direction is as long as it
+        # is along that direction, and as wide as it is across it. The
+        # equivalent slab - volume over surface - is what a body with no
+        # direction has; given one and still measured that way, study 11's
+        # 2 x 2 x 1 cm cell stacked on z resisted heat four times too little,
+        # and a plate touched edge-on ten thousand times (stage 6, third
+        # review, K5). Length times area is the material's volume either way.
+        along = getattr(self, "_along", {}).get(region.name)
+        if along is not None and along[1] > 0:
+            thickness = along[1]
+            area = region.volume_m3() / thickness
         params = {"length": thickness, "area": max(area, 1e-9),
                   "k": max(region.conductivity(temperature), 1e-6),
                   "rho": max(region.density() * 1000.0, 1e-3),
@@ -3211,6 +3227,34 @@ class HeatStack1D(MaterialBlockDomain):
             return 0                 # my inner surface is their outer one
         return None
 
+    def _contact_axis(self, model, region):
+        """
+        (axis, the box's length along it in metres) for a box that touches
+        other boxes on exactly one axis; None for anything else.
+
+        The one rule for a box's direction: `_box_face` answers which end a
+        contact is on by it, and the block is built as long as the box is
+        along it. Touched on two axes, or on none, there is no direction.
+        """
+        spec = getattr(model, "spec", None)
+        if spec is None or not isinstance(getattr(region, "volume", None), dict):
+            return None
+        volumes = [other.volume for other in spec.region_list()
+                   if isinstance(getattr(other, "volume", None), dict)]
+        by_name = {volume.get("name"): volume for volume in volumes}
+        axes = set()
+        for other in volumes:
+            if other is region.volume:
+                continue
+            found = g4regions.touching_faces(region.volume, other, by_name)
+            if found is not None:
+                axes.add(found[0][0])
+        if len(axes) != 1:
+            return None
+        axis = axes.pop()
+        low, high = g4regions._box_extent(region.volume, by_name)["xyz".index(axis)]
+        return axis, high - low
+
     def _box_face(self, model, here, there, last):
         """
         Which end of a box's profile touches a neighbouring box, or None.
@@ -3230,14 +3274,8 @@ class HeatStack1D(MaterialBlockDomain):
                    if isinstance(getattr(region, "volume", None), dict)]
         by_name = {volume.get("name"): volume for volume in volumes}
         found = g4regions.touching_faces(here.volume, there.volume, by_name)
-        if found is None:
+        if found is None or self._contact_axis(model, here) is None:
             return None
-        for other in volumes:
-            if other is here.volume:
-                continue
-            also = g4regions.touching_faces(here.volume, other, by_name)
-            if also is not None and also[0][0] != found[0][0]:
-                return None
         # Kept, to be said: a direction nobody stated is one the reader of the
         # answer has to be told, since `left_temperature`, a cooled face and
         # `temperature_back` all mean an end of it.
@@ -3424,6 +3462,13 @@ class HeatStack1D(MaterialBlockDomain):
                 "length_z": max(volume / span, 1e-12) if span > 0 else 1e-12}
 
     def claim(self, model):
+        # Before any block is made: which boxes have a direction, and how long
+        # each is along it.
+        self._along = {}
+        for region in self.regions(model):
+            found = self._contact_axis(model, region)
+            if found is not None:
+                self._along[region.name] = found
         super().claim(model)
         how = str(self.p("reduction", "mean") or "mean")
         if how not in model.REDUCTIONS:

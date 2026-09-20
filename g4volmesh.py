@@ -918,8 +918,37 @@ def interfaces_of(name, interfaces):
     found = {}
     for entry in interfaces or ():
         if name in (entry.get("between") or ()):
+            if str(entry.get("name")) in found:
+                raise MeshError(
+                    f"{name} shares two faces that are both called "
+                    f"{entry.get('name')}. One name is one face: rename one "
+                    f"of the interfaces.")
             found[str(entry.get("name"))] = list(entry.get("faces") or ())
     return found
+
+
+def with_interfaces(volume, interfaces):
+    """
+    The body with every face it shares named on it, under the interface's name.
+
+    An interface is stated once, in the geometry, and a body's own record does
+    not hold it. A body meshed alone still has that face: named here, it can be
+    held when its neighbour is not solved with it, it is said to be insulated
+    when it is not, and its triangles can be given as a mesh of the interface
+    (`Body.face_mesh`). A body that shares nothing comes back as it was given.
+    """
+    shared = interfaces_of(volume.get("name"), interfaces)
+    if not shared:
+        return volume
+    stated = dict((volume.get("params") or {}).get("faces") or {})
+    both = sorted(set(stated) & set(shared))
+    if both:
+        raise MeshError(
+            f"{volume.get('name')}: {', '.join(both)} is the name of a face it "
+            f"shares with another body and of a face named on it. One name is "
+            f"one face: rename one.")
+    return dict(volume, params=dict(volume.get("params") or {},
+                                    faces={**stated, **shared}))
 
 
 def mesh_together(volumes, interfaces, size, min_quality=0.05):
@@ -985,6 +1014,7 @@ def mesh_together(volumes, interfaces, size, min_quality=0.05):
             body.params = dict(body.params, faces={**stated, **shared})
             named[body.name] = body._name_part(gmsh, chosen[body.name])
             body.params = dict(body.params, faces=stated)
+            body.shared_names = tuple(sorted(shared))
             bodies[body.name] = body
         gmsh.option.setNumber("Mesh.MeshSizeMax", size)
         gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)
@@ -1006,11 +1036,26 @@ def joined(bodies):
 
     Its nodes are gmsh's, each once - a node two bodies share is one node - and
     its elements are all of theirs, in the bodies' order, with `element_sets`
-    saying whose are whose. A face is called `<body>:<face>`, since two bodies
-    may both have a `hot`; the face two bodies share keeps its one name and is
-    inside the union, where nothing can be held on it.
+    saying whose are whose. Two bodies may both have a `hot`, so a body's own
+    face has a key of the union's - `key_of[(body, face)]`, which reads
+    `<body>:<face>` - and the face two bodies share keeps its one name
+    (`shared`) and is inside the union, where nothing can be held on it.
+
+    A face is shared because the geometry stated an interface, which
+    `mesh_together` put on the body as `shared_names` - never because two
+    bodies happened to call a face of their own the same thing, which made one
+    body's `outside` vanish into the other's, and never because its key has no
+    colon in it, which a colon in anybody's word undid (stage 6, third review,
+    K1 and K2). A key is looked up in `key_of` and never taken apart; where
+    two would read the same - `Lower`'s `a:b` and `Lower:a`'s `b` - the later
+    one is numbered.
     """
     union = Body(" + ".join(bodies), "union", {}, 1.0)
+    union.key_of, union.shared = {}, []
+    for body in bodies.values():
+        for face in getattr(body, "shared_names", ()):
+            if face not in union.shared:
+                union.shared.append(face)
     number = {}
     for body in bodies.values():
         for node in sorted(body.nodes):
@@ -1029,11 +1074,17 @@ def joined(bodies):
             ids.append(count)
         union.element_sets[name] = ids
         for face, nodes in body.face_nodes.items():
-            inner = face in seen or any(
-                face in other.face_nodes for other_name, other in bodies.items()
-                if other_name != name)
-            key = face if inner else f"{name}:{face}"
-            seen[face] = True
+            if face in getattr(body, "shared_names", ()):
+                key = face
+                if key in seen:
+                    continue            # the other side's, already here
+            else:
+                key, again = f"{name}:{face}", 1
+                while key in seen or key in union.shared:
+                    again += 1
+                    key = f"{name}:{face} ({again})"
+                union.key_of[(name, face)] = key
+            seen[key] = True
             union.face_nodes[key] = sorted({local[n] for n in nodes})
             union.face_facets[key] = [tuple(local[n] for n in facet)
                                       for facet in body.face_facets.get(face, ())]

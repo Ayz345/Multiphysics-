@@ -78,7 +78,7 @@ def written_bracket(path, extra_hole=False, thicker_boss=False):
         cut, _ = occ.cut([(3, plate)], tools)
         occ.fuse(cut, [(3, boss)])
         occ.synchronize()
-        gmsh.write(path)
+        g4cad.write_part(gmsh, path)
     finally:
         gmsh.finalize()
     return path
@@ -700,7 +700,7 @@ class TheMesh(unittest.TestCase):
             gmsh.model.occ.addBox(0, 0, 0, 10, 10, 10)
             gmsh.model.occ.addBox(20, 0, 0, 10, 10, 10)
             gmsh.model.occ.synchronize()
-            gmsh.write(path)
+            g4cad.write_part(gmsh, path)
         finally:
             gmsh.finalize()
         with self.assertRaises(g4cad.CadError) as caught:
@@ -1068,7 +1068,7 @@ class FacesThatMeetAtACorner(unittest.TestCase):
                     [around[i], up[(i + 1) % 4], up[i]])]))
             occ.addVolume([occ.addSurfaceLoop(faces)])
             occ.synchronize()
-            gmsh.write(path)
+            g4cad.write_part(gmsh, path)
         finally:
             gmsh.finalize()
         return path
@@ -1111,6 +1111,57 @@ class TwoNamesOneFace(unittest.TestCase):
             self.assertEqual(sorted(naming.refused), sorted((first, second)))
             self.assertIn("Both are set aside", naming.refused[first])
             self.assertIsNone(naming.owner(0))
+
+
+class ACadFileIsWrittenOneWay(unittest.TestCase):
+    """Gate's audit of part A: the unit a STEP file declares is a static of
+    the process, and a writer that forgets it writes a part a thousand times
+    too large. So there is one writer, and the source is read for another."""
+
+    def test_no_cad_file_is_written_by_a_bare_gmsh_write(self):
+        import re
+        bare = re.compile(r"\bgmsh\.write\(")
+        found = []
+        for folder in (ROOT, os.path.join(ROOT, "tests"),
+                       os.path.join(ROOT, "examples", "engines"),
+                       os.path.join(ROOT, "scenarios")):
+            for name in sorted(os.listdir(folder)):
+                # Reviewer's probes are Reviewer's files, kept as they came.
+                if not name.endswith(".py") or name.startswith("repro_"):
+                    continue
+                path = os.path.join(folder, name)
+                with open(path, encoding="utf-8") as stream:
+                    lines = stream.read().splitlines()
+                inside = False
+                for number, line in enumerate(lines, 1):
+                    if line.startswith("def "):
+                        inside = (name == "g4cad.py"
+                                  and line.startswith("def write_part("))
+                    if bare.search(line) and not inside \
+                            and not line.lstrip().startswith("#") \
+                            and "bare = re.compile" not in line:
+                        found.append(f"{os.path.relpath(path, ROOT)}:{number}")
+        self.assertEqual(found, [], "write a CAD file with g4cad.write_part")
+
+    @unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
+    def test_a_part_written_after_an_import_is_still_its_own_size(self):
+        import gmsh
+        folder = tempfile.mkdtemp(prefix="g4cad_")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        g4cad.describe(os.path.join(PARTS, "bracket.step"), None)  # sets "M"
+        path = os.path.join(folder, "block.step")
+        gmsh.initialize()
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.model.add("block")
+            gmsh.model.occ.addBox(0, 0, 0, 30, 10, 10)
+            gmsh.model.occ.synchronize()
+            g4cad.write_part(gmsh, path)
+        finally:
+            gmsh.finalize()
+        record, _faces = g4cad.describe(path, None)
+        self.assertAlmostEqual(record["volume_m3"], 30e-3 * 10e-3 * 10e-3,
+                               delta=1e-15)
 
 
 if __name__ == "__main__":

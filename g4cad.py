@@ -457,6 +457,22 @@ def shared_faces(gmsh, solids):
 _UNIT_TOKEN = {"mm": ".MILLI.", "cm": ".CENTI."}
 
 
+def write_part(gmsh, path):
+    """
+    Write the current model as a CAD file, its numbers as they stand.
+
+    The only way a STEP or BREP file is written here. OpenCASCADE's target
+    unit is a static that outlives `gmsh.finalize()`: after any import in this
+    process - every import here sets "M" - a plain `gmsh.write` declares
+    metres, and a 30 mm block built in millimetre numbers becomes a 30 m one
+    (Gate's audit of stage 6, part A, ran into exactly that). "MM" writes the
+    numbers as they were built and declares millimetres. A test scans the
+    source for a CAD file written any other way.
+    """
+    gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+    gmsh.write(str(path))
+
+
 def _restated(gmsh, path, unit, label):
     """
     A unit-less part as a STEP file that declares `unit`, for the import proper.
@@ -482,7 +498,7 @@ def _restated(gmsh, path, unit, label):
         gmsh.model.occ.synchronize()
         handle, scratch = tempfile.mkstemp(prefix="g4cad_", suffix=".step")
         os.close(handle)
-        gmsh.write(scratch)
+        write_part(gmsh, scratch)
     finally:
         gmsh.model.remove()
         gmsh.model.setCurrent(current)
