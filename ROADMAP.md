@@ -10,7 +10,10 @@ the implementation stages in this file remain the current work.
 stages below in the order 5c, 5d, 6, 7, 7b, 8, 9, 10, then the breadth track.
 The SMR specialization waits for that, and its stage 11 will say which breadth
 rows it needs. Stage 5d was added at the end of stage 5c on Gate's
-recommendation, and Casper approved it on 19 September 2026.
+recommendation, and Casper approved it on 19 September 2026. On 21 September
+2026, at stage 6's checkpoint, Casper moved the rest of stage 6 - its
+milestones 4 to 6 - out "for now": they are **stage 6b, parked**, below stage
+6, each with the latest point by which it has to be done. Next is stage 7.
 
 **Direction set 12 September 2026.** This replaces `MULTIPHYSICS_ROADMAP.md`,
 `problems.md`, `promplems.md` and `SIMULATION_REVIEW.md`, all four deleted in the
@@ -1523,7 +1526,7 @@ What it does not do:
   derived in the commit that adds it: the sweep fails every column of a file
   with a top-level key it does not know.**
 
-### Stage 6 — Close the geometry-to-solver loop for real bodies *(part A done 20 September 2026; gated in parts)*
+### Stage 6 — Close the geometry-to-solver loop for real bodies *(done 21 September 2026, as its done-when is written; three of its bullets parked as stage 6b on Casper's word)*
 
 *(Gated in parts, on Gate's correction to the plan, 20 September 2026. **Part A**
 - milestones 1 to 3 - is the done-when as written: import a real part, put a
@@ -1531,7 +1534,11 @@ condition on a face, run it; and two bodies that touch. It has its own audit and
 a checkpoint for Casper. **Milestone 4** is the recommender that goes back (the
 gradient-stress refusals), **5** one geometry with two descriptions, **6**
 repeated geometry; each ends with a short audit of its own, and Casper may
-reorder or drop them at the checkpoint. The last sentences of the sixth bullet -
+reorder or drop them at the checkpoint. **At that checkpoint, on 21 September
+2026, Casper moved milestones 4, 5 and 6 out for now; they are stage 6b, below,
+parked and not dropped. Stage 6 closes on part A, which is its done-when as
+written; what the bullets above asked for and part A does not do is said
+there, plainly.** The last sentences of the sixth bullet -
 the transport geometry following a displacement field - moved to the opening of
 stage 8: their only consumer is the flagship, they need the OpenMC case to
 become parametric, and the validation target chosen there decides what has to
@@ -1579,11 +1586,15 @@ sphere. Extend it:
 > face, and runs it — without writing a solver case by hand anywhere; and a
 > two-body assembly runs with its interface named once and used by both sides.
 
-**Part A done (20 September 2026).** Both clauses of the done-when hold, each by
+**Done (21 September 2026), as part A.** Both clauses of the done-when hold, each by
 something that is run with the real solvers: `tests/check_cad_part.py` and
 `tests/check_cad_assembly.py`, over saved studies opened the way the app opens
 one; and through the app's own handlers in `tests/test_cad_gui.py`.
-Milestones 4 to 6 are not done; each is gated on its own.
+Milestones 4 to 6 are not done: Casper parked them as stage 6b at the
+checkpoint. Of the bullets above, that leaves the recommender, "one geometry,
+two descriptions" and "repeated geometry" undone, and the mesh-quality bullet's
+"relationship recorded" done for a mesh against its geometry but not yet for a
+mesh against a constructive-solid description.
 
 | | Measured |
 |---|---|
@@ -1604,6 +1615,7 @@ Milestones 4 to 6 are not done; each is gated on its own.
 | What did not move | 27 of 27 older studies and 21 of 21 domain cases identical to `7c44418`, largest relative difference 0; study 28 comes back as saved; `make_studies.py` rewrites the 16 older examples byte for byte |
 | The suites | `tests/run_all.py` 58 of 58 groups (55 before; `cad_parts`, `cad_gui`, `cad_assembly`), `scenarios/run_all.py` 22 scenarios and 153 checks, `tests/run_engines.py` 29 passed, none skipped, none failed (27 at `7c44418`; `cad_part`, `cad_assembly`) |
 | The solver tier's log, start against end | line for line the same but the two new checks and one line: `openmc_profile`'s re-celled total reads 0 W where the start's read 1.78e-15 W - one unit in the last place of a sum of Monte Carlo tallies. Both readings are in logs from before this stage (stage 5d's final two read 1.78e-15), so it is the run's, not the code's; it was not traced further. The 27 shared checks took 3,195 s at the start and 3,390 s at the end. The one large mover, `qualified_studies` (198 s, then 350 s), was measured again: alone through the runner 302 s and then 231 s, and its script run directly, back to back, 212 s on `7c44418`'s export and 195 s on this tree - study by study within 0.5 s of each other but `03_repository`, 158.7 s and 142.5 s. It is the machine after two hours of load, not the code. (The start's `manufactured` and `qualified` overlapped the baseline snapshots, so those two timings are ratios) |
+| The solver tier once more, on the last code | the whole tier on `e58e862`, after the third and fourth reviews' fixes: 29 passed, none skipped, none failed; against the start's log the same two new lines and the same one line, `openmc_profile` reading 0 W. `qualified` read 1,564 s there against 893 s and 869 s before, and was not left at that: alone it took 964 s straight after the tier, the code before the reviews' fixes 852 s next, and this code again with the machine idle 837 s; a compile of a stack study costs 2.5 ms on either. The machine, not the code - and what made the machine slow that once was not found |
 
 What changed: `g4cad.py` and `g4cadui.py` are new; `g4volmesh` gained the `cad`
 shape, meshing together, the multi-material deck, the record and the face mesh;
@@ -1713,6 +1725,48 @@ What part A does not do:
 **The indicators did not move**, and were not expected to: study files are
 frozen until stage 8, and the three new studies are examples. 2,502 unknowns
 (old count 41) and 1 of 28, re-derived by `tests/indicators.py` at the end.
+
+### Stage 6b — The rest of the geometry loop *(parked 21 September 2026 on Casper's word; not scheduled, not dropped)*
+
+Three pieces of stage 6 that its done-when did not need. Each has a consumer
+and a latest point; none blocks stage 7 or 7b. Whoever picks one up sends Gate
+a short plan first, as for any milestone. Gate's conditions for each (C6, C7,
+Q2, Q3 of its answer to stage 6's plan) stand.
+
+- **The recommender resolves, compiles and goes back** (stage 6's milestone 4;
+  handed over by stage 5d). The recommender still picks a gradient stress
+  beside one temperature, which the compiler refuses - one ordinary action
+  away from a reopened study. **15 measured cases** are `D3_REFUSED` in
+  `tests/reopen_sweep.py`, asserted refused by name, so the suites stay green
+  and the defect stays visible; mending one means taking it off the list.
+  Measured, read-only, on 20 September: in all 14 `+goal` cases the
+  recommender's next candidate in its own order,
+  `thermal_stress/constrained_1d`, compiles, and one compile costs 0 to 4.5 s
+  (study 28 meshes); the fifteenth is a `+phen` on study 08. The refusal is
+  `g4mech`'s own check. *Latest:* before stage 7 changes how a goal reaches a
+  method, since that is this code; at the latest before stage 8 ships, where a
+  user will ask a stress of a body an engine heats. This is its second move -
+  5d could not mend it, stage 6 did not reach it.
+- **One geometry, two descriptions** (milestone 5): a record of the
+  relationship between a body's mesh and its constructive-solid description,
+  the faceting deficit published so a criterion can name it, and DAGMC
+  measured against writing CSG (in a throwaway conda environment in WSL, not
+  `omc`; adoption its own commit and its own line to Casper). Part A already
+  records the deficit beside the mesh where it is made - study 28's pin reads
+  -1.634 % - and measured that curvature sizing closes it no cheaper than
+  uniform refinement (h^2 either way). *Latest:* the opening of stage 8, beside
+  "the transport geometry follows a displacement field", which moved there
+  first and has the same consumer.
+- **Repeated geometry, and a part's place** (milestone 6): a part described
+  once and placed by a rule - a tube bank, a fin array, a lattice of pins; the
+  accessor move for `config["volumes"]` as its own commit with the snapshots
+  and both sweeps run on it alone; a tube-bank example study. With it, because
+  it is the same machinery: **a part is meshed in its file's own frame** -
+  nothing reads a `pos` or a rotation against a `cad` body, so an assembly
+  built in the app from two separate files cannot be placed (one file of
+  several solids works). *Latest:* when a scenario needs a lattice or a
+  two-file assembly - stage 8 if the flagship is more than one pin, otherwise
+  the breadth track.
 
 ### Stage 7 — Field-aware results, goals and criteria
 
