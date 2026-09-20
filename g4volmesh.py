@@ -234,6 +234,7 @@ class Body:
         self.quality_report = None   # gmsh's measure of every element, summed up
         self.size = None         # the element size that was asked for, metres
         self.notes = []          # what whoever solves on this should be told
+        self.measured = True     # its geometry's own volume and areas are known
         self.alone = True        # the only solid in its gmsh session
         self.mesher_tags = {}    # node id -> gmsh's own tag, where they differ
         self.element_sets = {}   # a union's: body name -> [element ids]
@@ -281,6 +282,9 @@ class Body:
                 f"{label}: a heat deck is written for linear tetrahedra that "
                 f"fill a body, not {mesh.cell_type} cells on a {mesh.support}")
         body = cls(label, "mesh", {}, 1.0)
+        # Nothing here measured the geometry this is a mesh of: a record of it
+        # says so, and gives no percentage of a volume it does not know.
+        body.measured = False
         body.nodes = {index + 1: tuple(point)
                       for index, point in enumerate(mesh.points)}
         body.elements = [(index + 1, [i + 1 for i in cell])
@@ -670,9 +674,10 @@ class Body:
             "mesh": mesh.fingerprint(), "mesher": f"gmsh {gmsh_version()}",
             "size_m": self.size, "nodes": len(self.nodes),
             "elements": len(self.elements),
-            "volume_m3": self.volume_m3, "meshed_m3": enclosed,
+            "volume_m3": self.volume_m3 if self.measured else None,
+            "meshed_m3": enclosed,
             "deficit": ((self.volume_m3 - enclosed) / self.volume_m3
-                        if self.volume_m3 else None),
+                        if self.measured and self.volume_m3 else None),
             "faces": faces, "quality": self.quality_report}
 
     def record_lines(self):
@@ -685,10 +690,13 @@ class Body:
             f"{record['mesher']}, {record['nodes']} nodes, "
             f"{record['elements']} linear tetrahedra{size}{part}; "
             f"mesh {str(record['mesh'])[:12]}; encloses "
-            f"{record['meshed_m3']:.6g} m3 of the geometry's "
-            f"{record['volume_m3']:.6g} ("
-            f"{-100 * record['deficit']:+.3f} %)")}
-        if record["faces"]:
+            f"{record['meshed_m3']:.6g} m3"
+            + (f" of the geometry's {record['volume_m3']:.6g} ("
+               f"{-100 * record['deficit']:+.3f} %)"
+               if record["deficit"] is not None else
+               "; the geometry it is a mesh of was not measured where this "
+               "was written, so nothing is said of how much of it that is"))}
+        if record["faces"] and self.measured:
             lines[f"faces of {label}"] = "; ".join(
                 f"{face} {entry['area_m2'] * 1e6:.6g} mm2, its triangles "
                 f"{entry['meshed_m2'] * 1e6:.6g}"

@@ -136,6 +136,13 @@ class SystemFlow:
         self.fonts = app.fonts
         self.spatial = spatial
         self.study = g4study.Study()
+        # The geometry page changes a part's face names, and an engine holds a
+        # face by its name: it asks here which engines there are, so that a
+        # rename is carried through and a held face that went is said.
+        try:
+            spatial.engine_uses = lambda: self.study.engine_uses
+        except AttributeError:
+            pass                        # a stand-in with no room for it
         self.current = "welcome"
         self._index = 0
         self._panels = {}               # cached panels, by step id
@@ -2909,12 +2916,22 @@ class UsageDialog(tk.Toplevel):
             return
         import g4volmesh
         rows = []
+        held = self._effective_boundaries(use)
+        self.not_faces = set()
         for volume in (self.spec.config.get("volumes") or []):
             name = volume.get("name")
             if use.params.get("where") and name not in use.params["where"]:
                 continue
-            for face in g4volmesh.face_names(volume):
+            faces = list(g4volmesh.face_names(volume))
+            for face in faces:
                 rows.append((name, face))
+            # And what is held on it that is not one of its faces - a name
+            # somebody has since changed or taken away. Shown, because it is
+            # what would run; marked, because it can only be cleared.
+            for face in sorted(held.get(name) or {}):
+                if face not in faces:
+                    rows.append((name, face))
+                    self.not_faces.add((name, face))
         if not rows:
             return
         ttk.Label(self, text="Held faces (blank means insulated)").pack(
@@ -2923,12 +2940,13 @@ class UsageDialog(tk.Toplevel):
         # with the study's own on top. Showing only the overrides left a face
         # the file holds at 900 K looking untouched, and clearing a box
         # brought that 900 K back instead of insulating anything.
-        held = self._effective_boundaries(use)
         bodies = {body for body, _face in rows}
         grid = ttk.Frame(self)
         grid.pack(fill="x", padx=14)
         for index, (body, face) in enumerate(rows):
             label = face if len(bodies) == 1 else f"{body} {face}"
+            if (body, face) in self.not_faces:
+                label += " (not a face)"
             ttk.Label(grid, text=label, width=16).grid(row=index // 3,
                                                        column=(index % 3) * 2,
                                                        sticky="w", pady=2)
@@ -3151,8 +3169,9 @@ def _part_edges_clash(spec, held, precedence):
                 continue
             if first in ranked or second in ranked:
                 continue
-            return (f"{body}: the {first} and {second} faces meet along an "
-                    f"edge and are held at {a:g} K and {b:g} K. One place "
+            return (f"{body}: the {first} and {second} faces meet - along an "
+                    f"edge, or at a corner, which is a place too - and are "
+                    f"held at {a:g} K and {b:g} K. One place "
                     f"has one temperature: hold them at the same one, "
                     f"leave one to exchange rather than hold, or say which "
                     f"keeps the edge in the box below.")

@@ -95,7 +95,8 @@ class Request:
 
     def __init__(self, wants, regions, geometry=None, inputs=None,
                  t0=0.0, t1=0.0, usage="per_step", params=None, fields=None,
-                 state=None, materials=None, mesh_fields=None, meshes=None):
+                 state=None, materials=None, mesh_fields=None, meshes=None,
+                 mesh_records=None):
         self.wants = list(wants)        # [(quantity, region or None)]
         self.regions = list(regions)    # [RegionSnapshot]
         self.geometry = geometry or {}  # the volume list, moved to t0
@@ -111,6 +112,10 @@ class Request:
         # request is the request it always was.
         self.mesh_fields = mesh_fields or {}
         self.meshes = meshes or {}
+        # {region: {what: which}} - what whoever made such a mesh recorded of
+        # it against its geometry, where the geometry could be measured. Beside
+        # the mesh and not in it: a mesh's identity is its points and cells.
+        self.mesh_records = mesh_records or {}
         # What this engine left behind at the end of its last call, when it is
         # one of the few that is allowed to leave anything. Empty otherwise,
         # and empty on the first call of every run.
@@ -157,6 +162,7 @@ class Request:
             **({"meshes": {region: mesh.to_dict()
                            for region, mesh in self.meshes.items()}}
                if self.meshes else {}),
+            **({"mesh_records": self.mesh_records} if self.mesh_records else {}),
         }
 
 
@@ -831,9 +837,23 @@ class Adapter:
         """The `g4meshfield.Mesh` it solves a body on, or None if it has none."""
         return None
 
+    def mesh_record(self, region):
+        """{what: which} about the mesh `mesh_for` last made of a body, against
+        the geometry it was made from - or {} where it keeps none."""
+        return {}
+
     def remarks(self, regions, geometry):
         """What whoever reads the plan should be told about these bodies: []."""
         return []
+
+    def refuses(self, regions, geometry):
+        """Why this study cannot be run as it stands on these bodies, or ''.
+
+        A mistake in the study, where `lacks` is something the machine has not
+        got: a setting that names a face a body does not have, say. Asked when
+        the study compiles, so it is said before anything runs.
+        """
+        return ""
 
     def lacks(self, regions, geometry):
         """What this machine has not got that these bodies need, or ''.
@@ -1672,6 +1692,7 @@ class EngineBlock(Block):
         self._profiles = {}
         self.mesh_out = {}          # output port -> MeshField, when one was sent
         self._meshes = {}           # region -> the Mesh this engine solves on
+        self._mesh_records = {}     # region -> what was recorded of it
         self._mesh_declared = None  # (taken on a mesh, answered on a mesh)
         self.carried = {}           # what the adapter left at its last call
         self._state_time = None     # the time that carried state describes
@@ -1787,6 +1808,10 @@ class EngineBlock(Block):
             raise SystemError(f"{self.name}: unknown engine usage {self.usage!r}")
         if self.adapter is None:
             raise SystemError(f"{self.name} has no adapter behind it")
+        geometry = self.geometry_at(0.0) if self.geometry_at else {}
+        refused = self.adapter.refuses(list(self.regions), geometry)
+        if refused:
+            raise SystemError(refused)
         usable, why = self.adapter.available()
         # And what these bodies need beyond the solver - a part's file, say.
         # Asked whether or not the solver is here, so that a machine lacking
@@ -1808,6 +1833,7 @@ class EngineBlock(Block):
         self._profiles = {}
         self.mesh_out = {}
         self._meshes = {}
+        self._mesh_records = {}
         # Emptied on every configure, which is once per run. A second run
         # inheriting the first one's inventory would be the worst kind of
         # wrong: reproducible only until somebody ran the study twice.
@@ -2123,6 +2149,11 @@ class EngineBlock(Block):
                     f"{region} and could not say which mesh that is, so there "
                     f"is nothing to carry them onto.")
             self._meshes[region] = mesh
+            # What was measured of it where it was made goes with it: the
+            # worker is handed a mesh and has no geometry to measure against.
+            record = self.adapter.mesh_record(region)
+            if record:
+                self._mesh_records[region] = dict(record)
         return mesh
 
     def _incoming_mesh_fields(self, u):
@@ -2178,7 +2209,8 @@ class EngineBlock(Block):
                           params=dict(self.params), fields=self._incoming_fields(u),
                           state=self.carried, materials=shared,
                           mesh_fields=self._incoming_mesh_fields(u),
-                          meshes=dict(self._meshes))
+                          meshes=dict(self._meshes),
+                          mesh_records=dict(self._mesh_records))
         response = self.adapter.evaluate(request, ctx)
         if not isinstance(response, Response):
             raise SystemError(f"{self.name}: adapter must return a Response")

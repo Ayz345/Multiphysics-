@@ -669,6 +669,81 @@ class TheGeometryPage(unittest.TestCase):
         self.assertEqual(record["solid"], config["volumes"][1]["params"]["solid"])
         self.assertAlmostEqual(record["volume_m3"], 4e-6, delta=1e-15)
 
+    def held_study(self):
+        study = g4study.Study.load(os.path.join(PARTS, "bracket_study.json"))
+        study.engine_uses[0].params.update(
+            boundary={"Bracket": {"hot": 310.0, "cold": 300.0}},
+            edge_precedence=["hot"])
+        return study
+
+    def test_a_renamed_face_takes_what_was_held_on_it_with_it(self):
+        """Second review, H1: `hot` renamed `heated` showed `heated` insulated
+        on the engine's page while a held `hot` was what would run."""
+        import g4cadui
+        study = self.held_study()
+
+        def answer(dialog):
+            if isinstance(dialog, g4cadui.FacePainter):
+                dialog._select_name("hot")
+                dialog.name_var.set("heated")
+                dialog._rename()
+                dialog._save()
+
+        workspace = self.workspace(answer)
+        workspace.engine_uses = lambda: study.engine_uses
+        workspace.spec.config["volumes"].append(
+            study.spec().config["volumes"][0])
+        workspace._geometry_changed()
+        workspace._name_faces("Bracket")
+        params = study.engine_uses[0].params
+        self.assertEqual(params["boundary"],
+                         {"Bracket": {"heated": 310.0, "cold": 300.0}})
+        self.assertEqual(params["edge_precedence"], ["heated"])
+        self.assertTrue(any("now holds on heated" in line
+                            for line in self.root.logged), self.root.logged)
+
+    def test_a_held_face_that_was_taken_away_is_said_and_refused_at_compile(self):
+        import g4cadui
+        import g4interview
+        study = self.held_study()
+
+        def answer(dialog):
+            if isinstance(dialog, g4cadui.FacePainter):
+                dialog._select_name("hot")
+                dialog._remove_name()
+                dialog._save()
+
+        workspace = self.workspace(answer)
+        workspace.engine_uses = lambda: study.engine_uses
+        spec = study.spec()
+        workspace.spec.config["volumes"].append(spec.config["volumes"][0])
+        workspace._geometry_changed()
+        with patch("g4spatialpage.messagebox.showinfo") as shown:
+            workspace._name_faces("Bracket")
+        self.assertIn("holds hot of Bracket", shown.call_args[0][1])
+        # it compiles to a refusal that names the face - no mesher needed
+        spec.config["volumes"][0] = workspace.spec.config["volumes"][0]
+        study.engine_uses[0].params["edge_precedence"] = []
+        plan = g4compile.compile_study(study, spec)
+        refused = [line for line in plan.problems if "no face called hot" in line]
+        self.assertEqual(len(refused), 1, plan.problems)
+        self.assertIn("it has cold", refused[0])
+        # the engine's page shows what would run, marked, and it can be cleared
+        dialog = g4interview.UsageDialog(self.root, study.engine_uses[0], spec)
+        dialog.withdraw()
+        self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+        self.assertEqual(sorted(dialog.boundary_vars),
+                         [("Bracket", "cold"), ("Bracket", "hot")])
+        self.assertEqual(dialog.not_faces, {("Bracket", "hot")})
+        self.assertEqual(float(dialog.boundary_vars[("Bracket", "hot")].get()),
+                         310.0)
+        dialog.boundary_vars[("Bracket", "hot")].set("")
+        dialog._save()
+        study.engine_uses[0].params = dialog.params
+        plan = g4compile.compile_study(study, spec)
+        self.assertFalse([line for line in plan.problems if "no face" in line],
+                         plan.problems)
+
     def test_name_faces_on_a_box_says_why_not(self):
         workspace = self.workspace(lambda dialog: None)
         workspace.spec.config["volumes"].append(
@@ -770,21 +845,21 @@ class TheEnginePage(unittest.TestCase):
         dialog.boundary_vars[("Bracket", "rim")].set("300")
         usable, why = dialog.connection_report()
         self.assertFalse(usable)
-        self.assertIn("the lid and rim faces meet along an edge", why)
+        self.assertIn("the lid and rim faces meet", why)
         self.assertIn("400 K and 300 K", why)
         # the same value: nothing to decide
         dialog.boundary_vars[("Bracket", "rim")].set("400")
-        self.assertNotIn("meet along", dialog.connection_report()[1])
+        self.assertNotIn("faces meet", dialog.connection_report()[1])
         # a precedence settles it, exactly as it does for a box
         dialog.boundary_vars[("Bracket", "rim")].set("300")
         dialog.precedence_var.set("rim")
-        self.assertNotIn("meet along", dialog.connection_report()[1])
+        self.assertNotIn("faces meet", dialog.connection_report()[1])
 
     def test_two_names_that_do_not_meet_may_differ(self):
         dialog = self.page({"lid": [dict(z=0.022)], "foot": [dict(z=0.0)]})
         dialog.boundary_vars[("Bracket", "lid")].set("400")
         dialog.boundary_vars[("Bracket", "foot")].set("300")
-        self.assertNotIn("meet along", dialog.connection_report()[1])
+        self.assertNotIn("faces meet", dialog.connection_report()[1])
 
 
 if __name__ == "__main__":

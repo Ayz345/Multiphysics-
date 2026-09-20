@@ -880,6 +880,38 @@ class MeshedHeatAdapter(NativeAdapter):
             return False, str(error)
         return True, ""
 
+    def refuses(self, regions, geometry):
+        """A held face, or one in `edge_precedence`, that a body does not have.
+
+        Known from the geometry with no mesher - a box's faces from its shape,
+        a part's from its record, and the faces bodies share from the
+        geometry's interfaces - so it is refused when the study compiles and
+        not by the solve (stage 6, second review, H1).
+        """
+        import g4volmesh
+        options = self.options()
+        volumes = {v.get("name"): v for v in (geometry or {}).get("volumes", [])}
+        for region in regions:
+            volume = volumes.get(region)
+            if volume is None:
+                continue
+            has = set(g4volmesh.face_names(volume)) | set(
+                g4volmesh.interfaces_of(region, (geometry or {}).get("interfaces")))
+            if not has:
+                continue                # a shape this cannot name the faces of
+            try:
+                named = list(_boundary_for(options.get("boundary") or {}, region)) \
+                    + list(_precedence_for(options, region))
+            except ValueError:
+                continue                # `check` says what is wrong with those
+            stray = sorted({face for face in named if face not in has})
+            if stray:
+                return (f"{region} has no face called {', '.join(stray)}; it "
+                        f"has {', '.join(sorted(has))}. A face is held by its "
+                        f"name, so a name that was changed or taken away has "
+                        f"to be cleared on the engine's page, or given back.")
+        return ""
+
     def remarks(self, regions, geometry):
         """A CAD part whose file is no longer the one its record describes.
 
@@ -948,7 +980,15 @@ class MeshedHeatAdapter(NativeAdapter):
         body = g4volmesh.Body.from_volume(volumes[region])
         body.mesh(size=positive(options["mesh_size"]),
                   min_quality=finite(options.get("min_quality", 0.05)))
+        # Recorded here, where OpenCASCADE is: how much of the geometry the
+        # elements enclose, each face, and gmsh's quality of every element.
+        # The worker is sent the mesh and cannot measure any of that.
+        self._records = getattr(self, "_records", {})
+        self._records[region] = body.record_lines()
         return body.to_mesh()
+
+    def mesh_record(self, region):
+        return dict(getattr(self, "_records", {}).get(region) or {})
 
 
 class OpenFOAMAdapter(NativeAdapter):
@@ -2042,9 +2082,14 @@ def solve_meshfem(request, options, folder):
         # under the body's name, so that two engines meshing one body leave
         # two records of one geometry. A mesh the app sent has its quality
         # where it was made, on the mesh's own label.
-        records.update(body.record_lines())
-        if mesh is not None and mesh.name:
-            records[f"mesh of {region}"] += f"; made by the app: {mesh.name}"
+        sent = (request.get("mesh_records") or {}).get(region)
+        if mesh is not None and isinstance(sent, dict) and sent:
+            # The app made this mesh and recorded it where the geometry could
+            # be measured; that record is the one written, as it was sent.
+            records.update({str(what): str(which)
+                            for what, which in sent.items()})
+        else:
+            records.update(body.record_lines())
 
         held = {}
         for face, setting in _boundary_for(options["boundary"], region).items():

@@ -414,6 +414,9 @@ class FacePainter(tk.Toplevel):
         except g4cad.CadError as error:
             self._say(str(error), theme.DANGER)
             return
+        # For whoever holds a condition on one of these faces by its old word.
+        self.renamed = {was: now for was, now in self.naming.renamed.items()
+                        if was != now and now in self.result}
         self.destroy()
 
 

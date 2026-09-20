@@ -453,6 +453,52 @@ class SpatialWorkspace:
             f"{', '.join(sorted(dialog.result)) or '(none)'}"
             + (f"; were {', '.join(before)}" if before
                and before != sorted(dialog.result) else ""), "ok")
+        self._carry_names(volume["name"], before, sorted(dialog.result),
+                          getattr(dialog, "renamed", {}))
+
+    def _carry_names(self, body, before, after, renamed):
+        """
+        What the engines hold on this body's faces, after its names changed.
+
+        An engine holds a face by its name. A rename is carried through - the
+        held value, and the face's place in `edge_precedence` - and said; a
+        held face that is simply gone is said too, with where to clear it. The
+        engine page used to show the new name insulated while the old one was
+        what would run, and nothing said so until the solve refused it (stage
+        6, second review, H1). `self.engine_uses` is set by whoever embeds this
+        page and has a study; without one there is nothing to carry.
+        """
+        uses = self.engine_uses() if callable(
+            getattr(self, "engine_uses", None)) else []
+        gone = [name for name in before if name not in after
+                and name not in renamed]
+        for use in uses:
+            held = (use.params or {}).get("boundary")
+            if not isinstance(held, dict):
+                continue
+            faces = held.get(body) if isinstance(held.get(body), dict) else (
+                held if not any(isinstance(v, dict) and not {"input", "region"}
+                                & set(v) for v in held.values()) else None)
+            if not isinstance(faces, dict):
+                continue
+            for was, now in renamed.items():
+                if was in faces:
+                    faces[now] = faces.pop(was)
+                    self.app._log_write(
+                        f"{use.engine}: what it held on {body}'s {was} it now "
+                        f"holds on {now}", "ok")
+            order = use.params.get("edge_precedence")
+            order = order.get(body) if isinstance(order, dict) else order
+            if isinstance(order, list):
+                order[:] = [renamed.get(face, face) for face in order]
+            still = [name for name in gone if name in faces]
+            if still:
+                messagebox.showinfo(
+                    "Name faces",
+                    f"{use.engine} holds {', '.join(still)} of {body}, which "
+                    f"{'is' if len(still) == 1 else 'are'} no longer among its "
+                    f"faces. The study will not compile until that is cleared "
+                    f"on the engine's page, where the row is marked.")
 
     def _selected_index(self):
         selection = self.geo_tree.selection()

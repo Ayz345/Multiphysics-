@@ -71,10 +71,6 @@ READABLE = (".step", ".stp", ".brep", ".brp")
 UNITLESS = (".brep", ".brp")
 UNIT_M = {"mm": 1e-3, "cm": 1e-2, "m": 1.0}
 
-# How many folders up from a study its part may be and still be written
-# relative to it (`written_path`).
-NEAR = 2
-
 # How far a face may sit from its stored signature and still be that face, as
 # a fraction of the part's bounding-box diagonal (areas against its square).
 MATCH_TOLERANCE = 1e-9
@@ -143,14 +139,18 @@ def locate(params, label="the part"):
 def written_path(path, folder):
     """How a study saved in `folder` writes this part's path.
 
-    Relative where the two plainly belong to one project - the part in the
-    study's folder, below it, or reached by going up at most `NEAR` folders,
-    which is `../parts/bracket.step` beside `studies/` - so that the project
-    moves as one and a study that stated such a path still states it after
-    being opened and saved. As it stands otherwise: a part in somebody's
-    downloads is not part of the project, and a long climb of `..` to it would
-    break on the first move where the whole path would not. Forward slashes, so
-    a file written on one system reads on another.
+    Relative where the two plainly belong to one project: the part in the
+    study's folder or anywhere below it, or in a folder beside the study's -
+    one step up and at most one down, which is `../parts/bracket.step` beside
+    `studies/`. Then the project moves as one, and a study that stated such a
+    path still states it after being opened and saved. As it stands otherwise.
+    The first rule here counted only the steps up, so a study in
+    `Documents/studies` wrote a part in `Downloads` as `../../Downloads/x.step`
+    and one at `C:/work` wrote every part on the drive relative (stage 6,
+    second review, H7): a part in somebody's downloads is not part of the
+    project, and a climb to it breaks on the first move where the whole path
+    would not. Forward slashes, so a file written on one system reads on
+    another.
     """
     path = os.path.abspath(path)
     try:
@@ -158,7 +158,8 @@ def written_path(path, folder):
     except ValueError:              # another drive
         return path.replace("\\", "/")
     parts = relative.replace("\\", "/").split("/")
-    if sum(1 for part in parts if part == "..") > NEAR:
+    up = sum(1 for part in parts if part == "..")
+    if up > 1 or (up == 1 and len(parts) - up > 2):
         return path.replace("\\", "/")
     return "/".join(parts)
 
@@ -622,7 +623,8 @@ _MEETING = {}          # (digest, names) -> pairs, so a dialog asks once
 
 def meeting_names(params, label="the part"):
     """
-    [(name, name)] for every two of a part's names with faces sharing an edge.
+    [(name, name)] for every two of a part's names with faces that meet - along
+    an edge, or at a corner.
 
     What `g4volmesh.faces_meet` tells of a box from its names, asked here of
     OpenCASCADE's topology, because a part's names say nothing about where
@@ -644,12 +646,17 @@ def meeting_names(params, label="the part"):
                                f"solids; one body is one solid here")
             named = named_faces(gmsh, solids[0], params.get("faces") or {},
                                 label)
+            # Down to the points: two faces that share a corner and no edge
+            # share a node of any mesh, and a node has one value. Asked of
+            # curves alone, two opposite flanks of a pyramid passed the typed
+            # check and were refused at the solve (second review, H2).
             around = {}
             for name, tags in named.items():
                 for tag in tags:
-                    for _dim, curve in gmsh.model.getBoundary(
-                            [(2, tag)], combined=False, oriented=False):
-                        around.setdefault(abs(curve), set()).add(name)
+                    for dim, part in gmsh.model.getBoundary(
+                            [(2, tag)], combined=False, oriented=False,
+                            recursive=True):
+                        around.setdefault((dim, abs(part)), set()).add(name)
             _MEETING[key] = sorted({tuple(sorted((a, b)))
                                     for names in around.values()
                                     for a in names for b in names if a < b})
@@ -695,9 +702,10 @@ def surface(params, label="the part", fineness=40.0):
         index = {tag: i for i, tag in enumerate(tags)}
         edges = {}
         for tag in tags:
-            for _dim, curve in gmsh.model.getBoundary([(2, tag)], combined=False,
-                                                      oriented=False):
-                edges.setdefault(abs(curve), set()).add(index[tag])
+            # to the points: faces that share only a corner share a node
+            for dim, part in gmsh.model.getBoundary(
+                    [(2, tag)], combined=False, oriented=False, recursive=True):
+                edges.setdefault((dim, abs(part)), set()).add(index[tag])
         meets = {frozenset((a, b)) for around in edges.values()
                  for a in around for b in around if a < b}
         gmsh.option.setNumber("Mesh.MeshSizeMax", size / float(fineness))
@@ -755,6 +763,7 @@ class Naming:
         self.label = label
         self.names = {}             # name -> [face index], in the order given
         self.refused = {}           # name -> why it was set aside on reading
+        self.renamed = {}           # name as it was read -> what it is now
         present = dict(enumerate(self.faces))
         for name in sorted(stated or {}, key=str):
             try:
@@ -764,9 +773,17 @@ class Naming:
                 continue
             taken = [i for i in found[name] if self.owner(i) is not None]
             if taken:
-                self.refused[name] = (
-                    f"{label}: a face of {name!r} already answers to "
-                    f"{self.owner(taken[0])!r}, and a face answers to one name")
+                # Both are set aside, which is the mesher's rule. Keeping
+                # whichever name sorts first would be a choice made by how
+                # names sort, and this codebase has been bitten by that twice.
+                other = self.owner(taken[0])
+                why = (f"{label}: one face - {_said(self.faces[taken[0]])} - "
+                       f"is named both {other!r} and {name!r}, and a face "
+                       f"answers to one name. Both are set aside: give the "
+                       f"face to the one that is meant.")
+                self.refused[other] = why
+                self.refused[name] = why
+                del self.names[other]
                 continue
             self.names[name] = list(found[name])
 
@@ -791,6 +808,11 @@ class Naming:
             raise CadError(f"{self.label}: there is no name {old!r}")
         if new != old and new in self.names:
             raise CadError(f"{self.label}: there is already a name {new!r}")
+        # What it was called when this began, for whoever holds a condition
+        # on the old word: {name as read: name now}.
+        first = next((was for was, now in self.renamed.items() if now == old),
+                     old)
+        self.renamed[first] = new
         self.names = {(new if name == old else name): members
                       for name, members in self.names.items()}
         return new

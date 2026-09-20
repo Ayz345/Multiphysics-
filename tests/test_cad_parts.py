@@ -539,8 +539,11 @@ class TheMesh(unittest.TestCase):
                          .mesh(size=0.002).to_mesh().fingerprint())
         given = g4volmesh.Body.from_mesh(mesh, "Bracket")
         lines = given.record_lines()
-        self.assertNotIn("mesh quality of Bracket", lines)
-        self.assertIn("faces of Bracket", lines)
+        # It can say which mesh it is, and nothing about a geometry it was
+        # never shown (second review, H6): the record proper is made where the
+        # mesh is, and sent beside it.
+        self.assertEqual(sorted(lines), ["mesh of Bracket"])
+        self.assertIn("was not measured", lines["mesh of Bracket"])
         self.assertEqual(given.record()["mesh"], self.fine.record()["mesh"])
 
     def test_a_name_on_several_faces_holds_all_of_them(self):
@@ -960,6 +963,154 @@ class TheAppSide(unittest.TestCase):
         use.params = dialog.params
         plan = g4compile.compile_study(study, spec)
         self.assertTrue(plan.wired(), plan.problems)
+
+
+class WhatIsWrittenRelative(unittest.TestCase):
+    """Second review, H7: the rule counted the steps up and not the way down,
+    and one of its tests passed or failed by where the checkout was."""
+
+    def test_the_whole_relative_path_is_bounded(self):
+        study = os.path.join(os.sep, "home", "me", "project", "studies")
+        here = os.path.abspath(study)
+        for part, written in (
+                (os.path.join(here, "bracket.step"), "bracket.step"),
+                (os.path.join(here, "a", "b", "c", "x.step"), "a/b/c/x.step"),
+                (os.path.join(here, "..", "parts", "x.step"), "../parts/x.step"),
+                (os.path.join(here, "..", "x.step"), "../x.step")):
+            self.assertEqual(g4cad.written_path(part, study), written)
+        for part in (os.path.join(here, "..", "parts", "old", "x.step"),
+                     os.path.join(here, "..", "..", "Downloads", "x.step"),
+                     os.path.join(here, "..", "..", "a", "b", "c", "d", "x.step")):
+            whole = g4cad.written_path(part, study)
+            self.assertTrue(os.path.isabs(whole), whole)
+            self.assertEqual(os.path.normpath(whole), os.path.normpath(part))
+
+
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
+class TheRecordOfAMeshThatWasSent(unittest.TestCase):
+    """Second review, H6: on the mapped path - study 28's - the record compared
+    the mesh with itself and read -0.000 %, a measurement nobody made."""
+
+    PIN = {"name": "Fuel", "shape": "tube", "unit": "m",
+           "params": {"rmin": 0.0, "rmax": 0.0041, "half_z": 0.02}}
+
+    def adapter(self):
+        import g4engine
+        return g4engine.make_adapter(
+            "meshfem", "probe",
+            {"backend": "g4fem", "mesh_size": 0.0015, "conductivity": 3.0,
+             "where": ["Fuel"], "boundary": {"Fuel": {"side": 900.0}},
+             "axis": "z", "cells": 4})
+
+    def test_a_body_made_from_a_mesh_says_what_it_did_not_measure(self):
+        body = g4volmesh.Body.from_volume(self.PIN).mesh(size=0.0015)
+        given = g4volmesh.Body.from_mesh(body.to_mesh(), "Fuel")
+        record = given.record()
+        self.assertIsNone(record["volume_m3"])
+        self.assertIsNone(record["deficit"])
+        line = given.record_lines()["mesh of Fuel"]
+        self.assertNotIn("%", line)
+        self.assertIn("was not measured where this was written", line)
+        self.assertNotIn("faces of Fuel", given.record_lines())
+
+    def test_the_record_is_made_where_the_mesh_is_and_travels_beside_it(self):
+        import g4engine
+        import g4native
+        adapter = self.adapter()
+        self.assertEqual(adapter.mesh_record("Fuel"), {})
+        mesh = adapter.mesh_for("Fuel", {"volumes": [self.PIN]})
+        made = adapter.mesh_record("Fuel")
+        self.assertIn("(-1.6", made["mesh of Fuel"])       # the pin's faceting
+        self.assertIn("minSICN by gmsh", made["mesh quality of Fuel"])
+        request = g4engine.Request(
+            [("temperature", "Fuel")], [], geometry={"volumes": [self.PIN]},
+            meshes={"Fuel": mesh}, mesh_records={"Fuel": made})
+        sent = request.to_dict()
+        self.assertEqual(sent["mesh_records"], {"Fuel": made})
+        self.assertNotIn("mesh_records", g4engine.Request(
+            [("temperature", "Fuel")], []).to_dict())
+        folder = tempfile.mkdtemp(prefix="g4cad_")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        from pathlib import Path
+        sent["inputs"] = {"heat_source": {"Fuel": 10.0}}
+        answer = g4native.solve_meshfem(sent, adapter.options(), Path(folder))
+        written = answer["provenance"]
+        self.assertEqual(written["mesh of Fuel"], made["mesh of Fuel"])
+        self.assertEqual(written["mesh quality of Fuel"],
+                         made["mesh quality of Fuel"])
+        # and with no record sent, the worker says what it cannot know
+        del sent["mesh_records"]
+        bare = g4native.solve_meshfem(sent, adapter.options(), Path(folder))
+        self.assertIn("was not measured", bare["provenance"]["mesh of Fuel"])
+
+
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
+class FacesThatMeetAtACorner(unittest.TestCase):
+    """Second review, H2: two flanks of a pyramid share its apex and no edge."""
+
+    def pyramid(self, folder):
+        import gmsh
+        path = os.path.join(folder, "pyramid.step")
+        gmsh.initialize()
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+            gmsh.model.add("pyramid")
+            occ = gmsh.model.occ
+            base = [occ.addPoint(x, y, 0) for x, y in
+                    ((0, 0), (20, 0), (20, 20), (0, 20))]
+            apex = occ.addPoint(10, 10, 15)
+            around = [occ.addLine(base[i], base[(i + 1) % 4]) for i in range(4)]
+            up = [occ.addLine(base[i], apex) for i in range(4)]
+            faces = [occ.addPlaneSurface([occ.addCurveLoop(around)])]
+            for i in range(4):
+                faces.append(occ.addPlaneSurface([occ.addCurveLoop(
+                    [around[i], up[(i + 1) % 4], up[i]])]))
+            occ.addVolume([occ.addSurfaceLoop(faces)])
+            occ.synchronize()
+            gmsh.write(path)
+        finally:
+            gmsh.finalize()
+        return path
+
+    def test_they_are_named_as_meeting(self):
+        folder = tempfile.mkdtemp(prefix="g4cad_")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        record, faces = g4cad.describe(self.pyramid(folder))
+        flanks = sorted((sig for _t, sig in faces if sig["centre"][2] > 1e-6),
+                        key=lambda sig: (sig["centre"][1], sig["centre"][0]))
+        south, north = flanks[0], flanks[-1]
+        self.assertAlmostEqual(south["centre"][0], north["centre"][0])
+        record["faces"] = {"south": [south], "north": [north]}
+        self.assertEqual(g4cad.meeting_names(record, "Pyramid"),
+                         [("north", "south")])
+        surface = g4cad.surface(record, "Pyramid")
+        naming = g4cad.Naming(surface["faces"], record["faces"], surface["size"])
+        self.assertEqual(naming.meeting(surface["meets"]), [("north", "south")])
+        body = g4volmesh.Body.from_volume(
+            {"name": "Pyramid", "shape": "cad", "params": record}).mesh(0.004)
+        self.assertEqual(len(set(body.face_nodes["south"])
+                             & set(body.face_nodes["north"])), 1)
+
+
+class TwoNamesOneFace(unittest.TestCase):
+    """From the second review's answers: a hand-made record in which two names
+    claim one face kept whichever name sorted first."""
+
+    FACE = {"type": "Plane", "area": 1e-4, "centre": [0.0, 0.0, 0.01],
+            "box": [0, 0, 0.01, 0.01, 0.01, 0.01]}
+    OTHER = {"type": "Plane", "area": 2e-4, "centre": [0.0, 0.0, 0.0],
+             "box": [0, 0, 0, 0.01, 0.02, 0]}
+
+    def test_both_are_set_aside_whichever_sorts_first(self):
+        for first, second in (("also", "hot"), ("hot", "zz-later")):
+            naming = g4cad.Naming([self.FACE, self.OTHER],
+                                  {first: [self.FACE], second: [self.FACE],
+                                   "base": [self.OTHER]}, 0.03)
+            self.assertEqual(list(naming.names), ["base"])
+            self.assertEqual(sorted(naming.refused), sorted((first, second)))
+            self.assertIn("Both are set aside", naming.refused[first])
+            self.assertIsNone(naming.owner(0))
 
 
 if __name__ == "__main__":
