@@ -448,6 +448,32 @@ class AQuestionTheFileRecordsIsItsAuthors(unittest.TestCase):
                 if n.startswith(f"heat_source in {hole.where}") and "went with it" in n]
         self.assertEqual(len(said), 1, back.notes)
 
+    def test_a_kept_question_says_the_method_now_in_force(self):
+        # The fifth review, K1: the page marks `provisional` as the standing
+        # choice, and it went on saying "profile" over a load switched to
+        # "stated".
+        made, path = self.made_and_saved("01_msr")
+        back = g4study.Study.load(path)
+        load = back.domain("heat_load")
+        self.assertEqual(load.method, "profile")
+        load.method, load.pinned = "stated", True
+        back.resolve(g4catalog.SystemView(back.spec()))
+        hole = next(o for o in back.open if o.quantity == "heat_source"
+                    and not o.answered())
+        self.assertEqual(hole.provisional, "heat_load/stated")
+
+    def test_the_account_names_a_domain_that_makes_what_a_mixture_would(self):
+        # K2: `system` is the fallback, not the first answer.
+        study, _spec, view = loaded("17_pressure_vessel")
+        method = g4catalog.capability("material_state").method("local_mixture")
+        study.domains.append(g4study.Domain(
+            "material_state", "local_mixture", ["Vessel"],
+            {p.name: p.default for p in method.params}, pinned=True))
+        study.resolve(view)
+        sources = {c.source for c in study.couplings
+                   if (c.quantity, c.where) == ("conductivity", "Vessel")}
+        self.assertEqual(sources, {"domain:material_state"})
+
     def test_a_made_study_gives_one_account_whichever_way_it_arrived(self):
         # godiva: a whole-model heat domain adopted for a question about the
         # model listed no coupling from the mixture; read back, it listed two.

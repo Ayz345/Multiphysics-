@@ -1350,6 +1350,11 @@ class Study:
             by = owner.get(key, "")
             chosen = hole.provisional.split("/")[0] if hole.provisional else ""
             if not by or by == f"domain:{chosen}":
+                # Still that choice - on whatever method the user has since
+                # put it: the page marks `provisional` as the one in force.
+                now = next((d for d in self.domains if d.id == by), None)
+                if now is not None:
+                    hole.provisional = f"{now.capability}/{now.method}"
                 self.open.append(hole)
                 present.add(key)
                 continue
@@ -1434,8 +1439,11 @@ class Study:
                 # about the model was asked at `*`, and its account has to
                 # read the same once the domain is a statement and asks body
                 # by body.
-                source = ("system" if quantity in FROM_MIXTURE
-                          else owner.get((quantity, scope)))
+                # Whoever owns it first: a domain can produce what a mixture
+                # otherwise supplies (`material_state` and conductivity).
+                source = owner.get((quantity, scope))
+                if quantity in FROM_MIXTURE and (not source or source == "system"):
+                    source = "system"
                 if not source or source == domain.id:
                     continue
                 key = (quantity, source, domain.id, scope)
