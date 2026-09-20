@@ -1613,9 +1613,12 @@ lacks beyond its solver, what it refuses, and what it remarks on, all at
 compile; `g4regions.touching_faces` and the stack's derived direction in
 `g4domain`; `g4mapping` refuses an rbf map of a face; the geometry page has
 Import part, Name faces and Combine. No catalogue method, no study file, no
-bridge, nothing in `g4system`. Two reviews, `problems_stage6.md` and
-`problems_stage6_review2.md`, each finding resolved with a test that fails on
-the code before.
+bridge, nothing in `g4system`. Four reviews - `problems_stage6.md` (milestone
+1), `_review2.md` (2), `_review3.md` and `_review4.md` (3, two rounds) - each
+finding resolved with a test that fails on the code before. Gate's audit held
+on `275e58c` and closed part A on `98548e4`, the third review's resolution;
+the fourth review's three P3 fixes (`e58e862`) have no review round behind
+them, and Gate checked them on a clean export in place of one.
 
 Corrections to the plan, found by doing it:
 
