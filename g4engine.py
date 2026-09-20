@@ -1784,15 +1784,17 @@ class EngineBlock(Block):
         if self.adapter is None:
             raise SystemError(f"{self.name} has no adapter behind it")
         usable, why = self.adapter.available()
-        if not usable:
+        # And what these bodies need beyond the solver - a part's file, say.
+        # Asked whether or not the solver is here, so that a machine lacking
+        # both is told both, not the second after the first is mended.
+        lacking = self.adapter.lacks(
+            list(self.regions), self.geometry_at(0.0) if self.geometry_at else {})
+        if not usable or lacking:
             # Not a mistake in the study: the wiring is fine and the solver is
             # not here. Compilation keeps the two apart so the app can say
             # which one it is.
-            raise Unavailable(why)
-        lacking = self.adapter.lacks(
-            list(self.regions), self.geometry_at(0.0) if self.geometry_at else {})
-        if lacking:
-            raise Unavailable(lacking)
+            raise Unavailable("; ".join(
+                said for said in ("" if usable else why, lacking) if said))
         self.adapter.prepare()
         # Numbers only. A profile port's answer is whatever shape the last
         # call sent, and a held 0.0 under its name would be a number wearing a

@@ -657,6 +657,19 @@ class TheStudyAndItsPart(unittest.TestCase):
         self.assertIn(os.path.join(os.path.dirname(path), "bracket.step"),
                       missing[0])
 
+    def test_a_machine_lacking_the_solver_and_the_part_is_told_both(self):
+        """Not the part only once the solver is mended - which is what a clean
+        export of this repository, with no solver interpreter, first showed."""
+        path = self.moved(with_part=False)
+        study = g4study.Study.load(path)
+        study.engine_uses[0].params["python"] = os.path.join(
+            self.folder, "no_such_python.exe")
+        plan = g4compile.compile_study(study, study.spec())
+        self.assertTrue(plan.wired(), plan.problems)
+        self.assertEqual(len(plan.unavailable), 1, plan.unavailable)
+        self.assertIn("no_such_python.exe", plan.unavailable[0])
+        self.assertIn("part file", plan.unavailable[0])
+
     @unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
     def test_a_part_changed_under_it_keeps_the_names_that_fit_and_says_so(self):
         path = self.moved(with_part=False)
