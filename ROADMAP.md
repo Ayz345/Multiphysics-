@@ -1447,7 +1447,8 @@ Corrections to the plan, found by doing it:
   review of that fix closed it and found two slips in its own few lines - a
   kept question naming a method no longer in force, and the mixture named
   before a domain that produces the quantity - both mended, with no review
-  round left behind them.
+  round left behind them: Gate, who wrote neither, read them in place of one
+  at the done-when.
 - **A hold keyed on the quantity swallows a goal; keyed on who reads it, it
   cannot.** All three scratch designs from 5c's end shared that gap. The sweep
   adds the three goals that were swallowed (09 + temperature, 05 + dpa,
