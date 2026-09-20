@@ -15,6 +15,9 @@ script can do by calling, and the tests drive these handlers, not a copy.
                     the part. Everything can be done from the list alone; the
                     picture is the faster way, not the only one
     PartView        the part's outside, each face in the colour of its name
+    CombineDialog   a body made of two others - one cut out of the other, the
+                    two fused, or what they have in common - by OpenCASCADE,
+                    with its size on the page before it is made
 
 A face that answers to another name and is given a new one is *moved*, and the
 line under the picture says so. A name left with no face is refused when the
@@ -659,6 +662,130 @@ class PartDialog(tk.Toplevel):
             "pos": position, "pos_unit": self.pos_unit_var.get(),
             "color": "0.55 0.60 0.66 0.55", "sensitive": False,
         }]
+        self.destroy()
+
+
+class CombineDialog(tk.Toplevel):
+    """Make a body of two others: cut, fuse, or what they have in common."""
+
+    WORDS = {"cut": "cut the second out of the first",
+             "fuse": "fuse the two into one",
+             "common": "keep what the two have in common"}
+
+    def __init__(self, parent, volumes, centres):
+        super().__init__(parent)
+        self.title("Combine two bodies")
+        self.resizable(False, False)
+        theme.style_dialog(self)
+        self.result = None
+        self.record = None
+        self.volumes = {v["name"]: v for v in volumes}
+        self.centres = dict(centres)        # name -> (x, y, z) in metres
+        self.grab_set()
+
+        ttk.Label(self, text="A body made of two others",
+                  style="Heading.TLabel").grid(row=0, column=0, columnspan=4,
+                                               sticky="w", padx=12, pady=(12, 2))
+        ttk.Label(self,
+                  text="OpenCASCADE does the cutting. The new body keeps the "
+                       "recipe - the two bodies as they are now, where they "
+                       "are now - so editing or deleting them afterwards does "
+                       "not change it. Its faces are new faces: name them "
+                       "next.",
+                  style="Muted.TLabel", wraplength=470, justify="left").grid(
+            row=1, column=0, columnspan=4, sticky="w", padx=12)
+        names = list(self.volumes)
+        self.first_var = tk.StringVar(value=names[0] if names else "")
+        self.second_var = tk.StringVar(value=names[1] if len(names) > 1 else "")
+        self.op_var = tk.StringVar(value="cut")
+        self.name_var = tk.StringVar()
+        for row, (label, var, values) in enumerate((
+                ("First", self.first_var, names),
+                ("What to do", self.op_var, list(g4cad.OPERATIONS)),
+                ("Second", self.second_var, names)), start=2):
+            ttk.Label(self, text=label).grid(row=row, column=0, sticky="e",
+                                             padx=(12, 6), pady=3)
+            box = ttk.Combobox(self, textvariable=var, values=values, width=22,
+                               state="readonly")
+            box.grid(row=row, column=1, sticky="w")
+            box.bind("<<ComboboxSelected>>", lambda e: self._changed())
+        ttk.Label(self, text="Call it").grid(row=5, column=0, sticky="e",
+                                             padx=(12, 6), pady=3)
+        ttk.Entry(self, textvariable=self.name_var, width=24).grid(
+            row=5, column=1, sticky="w")
+        self.report = ttk.Label(self, text="", style="Muted.TLabel",
+                                wraplength=470, justify="left")
+        self.report.grid(row=6, column=0, columnspan=4, sticky="w", padx=12,
+                         pady=(10, 0))
+        buttons = ttk.Frame(self)
+        buttons.grid(row=7, column=0, columnspan=4, pady=12)
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(
+            side="left", padx=6)
+        ttk.Button(buttons, text="Work it out", command=self._work_out).pack(
+            side="left", padx=6)
+        self.ok_button = ttk.Button(buttons, text="Make it",
+                                    style="Accent.TButton", state="disabled",
+                                    command=self._make)
+        self.ok_button.pack(side="left", padx=6)
+        self._changed()
+
+    def _changed(self):
+        self.record = None
+        self.ok_button.configure(state="disabled")
+        self.report.configure(
+            text=f"This will {self.WORDS.get(self.op_var.get(), '...')}. "
+                 f"Work it out to see what comes of it.",
+            foreground=theme.TEXT_MUTED)
+
+    def operand(self, name):
+        """A body as the recipe keeps it: whole, and placed where it is now."""
+        import json
+        volume = json.loads(json.dumps(self.volumes[name]))
+        x, y, z = self.centres.get(name, (0.0, 0.0, 0.0))
+        volume.update(pos={"x": x, "y": y, "z": z}, pos_unit="m")
+        volume.pop("mother", None)
+        return volume
+
+    def recipe(self):
+        return {"op": self.op_var.get(),
+                "of": self.operand(self.first_var.get()),
+                "with": [self.operand(self.second_var.get())]}
+
+    def _work_out(self):
+        first, second = self.first_var.get(), self.second_var.get()
+        if not first or not second or first == second:
+            self.report.configure(text="Choose two different bodies.",
+                                  foreground=theme.DANGER)
+            return
+        try:
+            self.record, found = g4cad.describe_boolean(
+                self.recipe(), self.name_var.get().strip() or "the new body")
+        except g4cad.CadError as error:
+            self.record = None
+            self.ok_button.configure(state="disabled")
+            self.report.configure(text=str(error), foreground=theme.DANGER)
+            return
+        box = self.record["box_m"]
+        size = " x ".join(f"{(box[i + 3] - box[i]) * 1e3:.4g}" for i in range(3))
+        self.report.configure(
+            text=f"One solid, {size} mm, {self.record['volume_m3'] * 1e6:.4g} "
+                 f"cm3, {len(found)} faces. No face has a name yet.",
+            foreground=theme.NEUTRAL)
+        self.ok_button.configure(state="normal")
+
+    def _make(self):
+        if not self.record:
+            return
+        name = _safe_name(self.name_var.get().strip())
+        if not name or name in self.volumes:
+            messagebox.showerror("Combine", "Give the new body a name no other "
+                                            "body has.", parent=self)
+            return
+        self.result = {
+            "name": name, "shape": "cad", "unit": "m",
+            "params": dict(self.record), "material": "G4_Fe",
+            "mother": "World", "pos": {"x": 0.0, "y": 0.0, "z": 0.0},
+            "pos_unit": "m", "color": "0.55 0.60 0.66 0.55", "sensitive": False}
         self.destroy()
 
 

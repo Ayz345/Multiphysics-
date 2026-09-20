@@ -58,6 +58,17 @@ The digest is the identity: a file that differs is a changed part, its names
 are matched again, the ones that still fit are kept and the change is said; a
 file that is not there is named, with where it was looked for.
 
+**A body made of others.** A `cad` body may be a recipe where another is a
+file: `"boolean": {"op": "cut", "of": <body>, "with": [<body>, ...]}`, each
+operand one of the app's own shapes or a CAD part, described as the geometry
+describes a body and placed where its `pos` says. OpenCASCADE cuts, fuses or
+intersects them (`cut`, `fuse`, `common`), and the result is a part like any
+other: faces named on it, kept by what they are. Its `digest` is of the recipe
+- with each operand's file as that file's own digest - so a changed operand is
+a changed part. The recipe holds its operands whole and refers to no other
+body by name: a body it was made from can be edited or removed afterwards
+without this one quietly becoming something else.
+
 gmsh is imported only when a part is actually opened, as in `g4volmesh`.
 """
 
@@ -179,10 +190,11 @@ def resolved(model, folder):
     relative is relative to the file that holds it, and to nothing else.
     """
     for volume in _parts_of(model):
-        file = str(volume["params"].get("file") or "")
-        if file and not os.path.isabs(file):
-            volume["params"]["file"] = os.path.normpath(
-                os.path.join(os.path.abspath(folder), file)).replace("\\", "/")
+        for params in files_of(volume["params"]):
+            file = str(params.get("file") or "")
+            if file and not os.path.isabs(file):
+                params["file"] = os.path.normpath(os.path.join(
+                    os.path.abspath(folder), file)).replace("\\", "/")
     return model
 
 
@@ -199,17 +211,109 @@ def written(model, folder):
     out["geometry"]["volumes"] = volumes = []
     for volume in model["geometry"]["volumes"]:
         if volume in _parts_of(model):
-            volume = dict(volume, params=dict(volume["params"]))
-            file = str(volume["params"].get("file") or "")
-            if file:
-                volume["params"]["file"] = written_path(file, folder)
+            # Copied all the way down where a recipe has operands with files
+            # of their own, so the live model keeps its whole paths.
+            volume = json.loads(json.dumps(volume))
+            for params in files_of(volume["params"]):
+                params["file"] = written_path(str(params["file"]), folder)
         volumes.append(volume)
     return out
 
 
+OPERATIONS = ("cut", "fuse", "common")
+
+
+def _operands(recipe):
+    return [recipe.get("of")] + list(recipe.get("with") or [])
+
+
+def files_of(params):
+    """Every params dict, this one and any operand's, that names a file."""
+    found = [params] if params.get("file") else []
+    for operand in _operands(params.get("boolean") or {}):
+        if isinstance(operand, dict) and isinstance(operand.get("params"), dict):
+            found += files_of(operand["params"])
+    return found
+
+
+def source_digest(params, label="the part"):
+    """Which part this is: its file's digest, or its recipe's.
+
+    A recipe's is the SHA-256 of the recipe as JSON with keys sorted, each
+    operand's file replaced by that file's digest - so it does not move when
+    the study does, and does when an operand's file changes.
+    """
+    recipe = params.get("boolean")
+    if not recipe:
+        return digest(locate(params, label))
+
+    def plain(value):
+        if isinstance(value, dict):
+            out = {key: plain(item) for key, item in sorted(value.items())
+                   if key not in ("digest", "faces", "box_m", "volume_m3",
+                                  "area_m2", "declared_unit")}
+            if value.get("file"):
+                out["file"] = digest(locate(value, label))
+            return out
+        if isinstance(value, (list, tuple)):
+            return [plain(item) for item in value]
+        return value
+
+    text = json.dumps(plain(recipe), sort_keys=True)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def changed(params, label="the part"):
-    """Whether the file is no longer the one the record describes."""
-    return digest(locate(params, label)) != params.get("digest")
+    """Whether the part is no longer the one the record describes."""
+    return source_digest(params, label) != params.get("digest")
+
+
+def _combined(gmsh, recipe, label):
+    """The solids a recipe makes, in the current gmsh model."""
+    import g4volmesh
+    op = recipe.get("op")
+    if op not in OPERATIONS or not isinstance(recipe.get("of"), dict) \
+            or not recipe.get("with"):
+        raise CadError(
+            f"{label}: a body made of others says `op`, one of "
+            f"{', '.join(OPERATIONS)}, `of` one body and `with` at least one "
+            f"more - not {recipe!r}")
+    built = []
+    for operand in _operands(recipe):
+        name = str(operand.get("name") or "an operand")
+        params = operand.get("params") or {}
+        if operand.get("shape") in SHAPES:
+            tags = bring_in(gmsh, params, f"{label}'s {name}")
+        else:
+            try:
+                tags = [g4volmesh.Body.from_volume(operand)._build(gmsh)]
+            except g4volmesh.MeshError as error:
+                raise CadError(f"{label}: {error}") from None
+        if len(tags) != 1:
+            raise CadError(f"{label}: {name} is {len(tags)} solids, and an "
+                           f"operand is one")
+        place = operand.get("pos") or {}
+        scale = UNIT_M.get(operand.get("pos_unit", "cm"), 1e-2)
+        shift = [float(place.get(axis, 0.0)) * scale for axis in "xyz"]
+        if any(shift):
+            gmsh.model.occ.translate([(3, tags[0])], *shift)
+        built.append((3, tags[0]))
+    act = {"cut": gmsh.model.occ.cut, "fuse": gmsh.model.occ.fuse,
+           "common": gmsh.model.occ.intersect}[op]
+    try:
+        act(built[:1], built[1:])
+    except Exception as error:
+        raise CadError(f"{label}: OpenCASCADE could not {op} them: "
+                       f"{error}") from error
+    gmsh.model.occ.synchronize()
+    solids = [tag for dim, tag in gmsh.model.getEntities(3)]
+    if len(solids) != 1:
+        raise CadError(
+            f"{label}: to {op} those leaves {len(solids)} solids, and a body "
+            f"is one - "
+            + ("nothing is left of it" if not solids else
+               "they do not touch, or the cut went right through"))
+    return solids
 
 
 # -- in an open gmsh session ---------------------------------------------------
@@ -221,6 +325,8 @@ def bring_in(gmsh, params, label="the part"):
     The target unit is set every time: OpenCASCADE keeps the last one for the
     life of the process, so "unset" means whatever ran before.
     """
+    if params.get("boolean"):
+        return _combined(gmsh, params["boolean"], label)
     path = locate(params, label)
     extension = os.path.splitext(path)[1].lower()
     if extension not in READABLE:
@@ -445,6 +551,11 @@ def refreshed(params, faces=None):
     area are the file's again, and `faces` are the ones given - or the
     record's own, where none are.
     """
+    if params.get("boolean"):
+        record, _found = describe_boolean(params["boolean"])
+        record["faces"] = dict(params.get("faces") or {}) if faces is None \
+            else dict(faces)
+        return record
     bodies, _shared = describe_all(locate(params), unit=params.get("unit"))
     if params.get("solid") is None and len(bodies) == 1:
         record = bodies[0][1]
@@ -632,7 +743,7 @@ def meeting_names(params, label="the part"):
     temperatures be refused while they are being typed; the mesh's own nodes
     stay the judge when it is solved, as they are for a box.
     """
-    key = (digest(locate(params, label)),
+    key = (source_digest(params, label),
            json.dumps(params.get("faces") or {}, sort_keys=True))
     if key not in _MEETING:
         gmsh = _gmsh()
@@ -1017,3 +1128,31 @@ def describe_all(path, unit=None):
     finally:
         gmsh.finalize()
     return bodies, interfaces
+
+
+def describe_boolean(recipe, label="the body"):
+    """
+    The record of a body made of others, and its faces for naming.
+
+        record, faces = g4cad.describe_boolean(
+            {"op": "cut", "of": plate, "with": [hole]})
+
+    As `describe` makes one for a file, with the recipe where the file would
+    be. No face has a name: the faces of what was cut, fused or intersected
+    are new faces, and whoever made the body says what they are for.
+    """
+    params = {"boolean": recipe}
+    gmsh = _gmsh()
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("made")
+        solid = bring_in(gmsh, params, label)[0]
+        faces = [(tag, signature(gmsh, tag)) for tag in faces_of(gmsh, solid)]
+        record = {"boolean": json.loads(json.dumps(recipe)),
+                  "digest": source_digest(params, label),
+                  **measured(gmsh, solid), "faces": {}}
+    finally:
+        gmsh.finalize()
+    return record, faces
+

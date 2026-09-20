@@ -161,9 +161,11 @@ NAMING = ("went with it", "was stated")
 
 # Edits after which the resolver's own choice leaves a study the compiler
 # refuses (D3, stage 6's): {(column, file prefix): what the refusal names}.
-# Twelve are a gradient stress recommended beside one temperature; 11 is a
-# one-dimensional stack recommended between touching boxes, which asks for a
-# contact face nothing states. Stage 6's two CAD examples are the same first
+# Twelve are a gradient stress recommended beside one temperature. The
+# thirteenth was 11's one-dimensional stack recommended between touching
+# boxes, which asked for a contact face nothing stated: stage 6 mended it -
+# two boxes that meet face to face say which face themselves - and it is off
+# the list. Stage 6's two CAD examples are the same first
 # case again - a body meshfem solves, one temperature beside it - and joined
 # the list with the files, as the two-body wall did; they leave it with the
 # other twelve.
@@ -180,7 +182,6 @@ D3_REFUSED = {
     ("+goal", "tube_part_study"): GRADIENT,
     ("+goal", "wall_study"): GRADIENT,
     ("+phen", "08_"): GRADIENT,
-    ("+goal", "11_"): "nothing says which face",
 }
 # Columns in which the physics after the edit is the resolver's choice. In
 # `method` and `+phen` it is the user's, and a refusal there is an answer.

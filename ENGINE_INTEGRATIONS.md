@@ -1029,10 +1029,51 @@ which carries the source, 12.26 W - so Upper's balance is 0.114 at 2 mm and
 0.057 at 1 mm, halving with the mesh; and CalculiX answers every node of both
 bodies to 5.0e-5 K of the app's backend.
 
+**Meshed from both sides.** Each body meshed alone, at its own size, has the
+shared face on it too, cut differently: `Body.face_mesh("Lower|Upper",
+geometry="Lower|Upper")` is that face as a surface mesh of the *interface* -
+two meshes of one object, so a value crosses between them by a mapping a wire
+can name, like any other. Measured on the wall's face, 144 points from one
+side and 342 from the other, a linear field of 70 K: `linear-cell-interpolation`
+- for a surface, preCICE's projection onto its triangles - arrives within
+1.6e-12 K; `nearest-neighbor` within 2.7 K; and `rbf` **stops preCICE's
+participant**, with a stack trace for a message, because a radial-basis map in
+three dimensions has no answer for points that all lie in one plane. So an rbf
+map of a face mesh is refused by name, before preCICE is asked, and says which
+method to use. One measured case, in `check_cad_assembly.py`; two solvers
+iterating across the face is stage 7b's.
+
 What it does not do: two solvers iterating across an interface is stage 7b's
 (preCICE's own loop); a held face may not be the shared one in a solve of both;
 bodies from separate files, or the app's own shapes, are each meshed alone;
 and a field carried onto the app's mesh of one body of a pair is refused.
+
+### A body made of others
+
+Boolean operations are OpenCASCADE's. A `cad` body may be a recipe where
+another is a file -
+
+```json
+{"name": "Holed", "shape": "cad", "unit": "m",
+ "params": {"boolean": {"op": "cut", "of": {"name": "Plate", "shape": "box", ...},
+                        "with": [{"name": "Hole", "shape": "tube", ...}]},
+            "digest": "...", "box_m": [...], "volume_m3": ..., "faces": {...}}}
+```
+
+- `cut`, `fuse` or `common`, each operand one of the app's own shapes or a CAD
+part (or another recipe), described as the geometry describes a body and
+placed where its `pos` says. The result has to be one solid, or it is refused
+saying how many it was. It is then a part like any other: its faces are named
+on it and kept by what they are, it is held to its record, meshed and solved
+by the same path. Its `digest` is the recipe's, with each operand's file as
+that file's own digest, so it does not move when the study does and does when
+an operand changes. The recipe holds its operands whole and refers to no other
+body by name: a body it was made from can be edited or deleted afterwards
+without this one quietly becoming something else. *Combine* on the geometry
+page makes one of two bodies where they stand in the model, shows what comes of
+it - one solid, its size, its volume - before making it, and goes straight on
+to its faces, which are new faces with no names. `bracket.step`'s own recipe,
+made again from a box and two tubes, has the STEP file's volume to 1e-12.
 
 ## Values on a mesh, between two meshes
 

@@ -244,6 +244,8 @@ class SpatialWorkspace:
                    command=self._import_part).pack(side="left", padx=(0, 8))
         ttk.Button(shapes, text="Name faces", style="Small.TButton",
                    command=self._name_faces).pack(side="left", padx=(0, 8))
+        ttk.Button(shapes, text="Combine", style="Small.TButton",
+                   command=self._combine).pack(side="left", padx=(0, 8))
         ttk.Button(shapes, text="Edit shape", style="Small.TButton",
                    command=self._edit_shape).pack(side="left")
         ttk.Button(shapes, text="Delete", style="Small.TButton",
@@ -409,6 +411,31 @@ class SpatialWorkspace:
                if dialog.interfaces else ""), "ok")
         if len(dialog.result) == 1:
             self._name_faces(dialog.result[0]["name"])
+
+    def _combine(self):
+        """A body made of two others - cut, fused, or what they share - and
+        then straight on to its faces, which are new and have no names."""
+        import g4cadui
+        volumes = [v for v in self.spec.config.get("volumes", [])
+                   if v.get("shape") in ("box", "tube", "sphere", "cad")]
+        if len(volumes) < 2:
+            messagebox.showinfo("Combine", "Combining takes two bodies: boxes, "
+                                           "tubes, spheres or CAD parts.")
+            return
+        by_name = {v["name"]: v for v in self.spec.config.get("volumes", [])}
+        centres = {v["name"]: g4regions.absolute_centre(v, by_name)
+                   for v in volumes}
+        dialog = g4cadui.CombineDialog(self.app, volumes, centres)
+        self.app.wait_window(dialog)
+        if not dialog.result:
+            return
+        self.spec.config.setdefault("volumes", []).append(dialog.result)
+        self._geometry_changed()
+        recipe = dialog.result["params"]["boolean"]
+        self.app._log_write(
+            f"{dialog.result['name']}: {recipe['of']['name']} and "
+            f"{recipe['with'][0]['name']}, {recipe['op']}", "ok")
+        self._name_faces(dialog.result["name"])
 
     def _name_faces(self, name=None):
         """Name the faces of a CAD part: the selected body, or the one named."""
@@ -652,12 +679,14 @@ class SpatialWorkspace:
             return f'r {inner}-{p["rmax"]}, hz {p["half_z"]} {u}'
         if volume["shape"] == "cad":
             box, named = p.get("box_m") or [], p.get("faces") or {}
+            made = (p.get("boolean") or {}).get("op")
             if len(box) != 6:
                 return "a CAD part"
             return (" x ".join(f"{(box[i + 3] - box[i]) * 1e3:.4g}"
                                for i in range(3))
                     + f" mm, {len(named)} named face"
-                    + ("" if len(named) == 1 else "s"))
+                    + ("" if len(named) == 1 else "s")
+                    + (f", made by {made}" if made else ""))
         if volume["shape"] == "mesh":
             try:
                 mesh = g4mesh.cached_for_volume(volume)

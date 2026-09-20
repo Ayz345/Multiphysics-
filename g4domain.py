@@ -2656,6 +2656,16 @@ class HeatStack1D(MaterialBlockDomain):
     def assumptions(self, model):
         said = []
         for region in self.regions(model):
+            axis = getattr(model, "stack_directions", {}).get(region.name)
+            if axis:
+                said.append(
+                    f"{region.name}'s profile runs along {axis}, from its "
+                    f"{axis}- face (the front, its first cell) to its {axis}+ "
+                    f"face (the back): nothing stated a direction, and that "
+                    f"is the axis on which it touches the bodies beside it. "
+                    f"Anything set on its front or back - a held face, a "
+                    f"cooled one - is on those faces.")
+        for region in self.regions(model):
             if not self._has_live_gap(model, region.name):
                 continue
             if self._contact_on(model, region.name):
@@ -3190,6 +3200,8 @@ class HeatStack1D(MaterialBlockDomain):
         if here is None or there is None:
             return None
         mine, theirs = _region_shape(here), _region_shape(there)
+        if mine[0] == "planar" and theirs[0] == "planar":
+            return self._box_face(model, here, there, last)
         if mine[0] == "planar" or theirs[0] == "planar":
             return None
         (inner, outer), (other_in, other_out) = mine[1], theirs[1]
@@ -3198,6 +3210,42 @@ class HeatStack1D(MaterialBlockDomain):
         if inner > 0 and abs(inner - other_out) <= 1e-9 * max(inner, 1.0):
             return 0                 # my inner surface is their outer one
         return None
+
+    def _box_face(self, model, here, there, last):
+        """
+        Which end of a box's profile touches a neighbouring box, or None.
+
+        A box's slab has no direction of its own, which is why this used to
+        answer None for every box, and why a stack recommended between touching
+        boxes was then refused for a contact face nothing stated (stage 5d's
+        D3b). The geometry does say which faces touch (`g4regions.
+        touching_faces`), and a contact gives the slab its direction: it runs
+        along the axis the contact is on, from the body's minus face - the
+        front, cell 0 - to its plus face. That holds only while every box this
+        body touches is on that one axis; touched on two, a profile along one
+        line cannot say where the other's heat comes in, and the answer is
+        still None - refused, with `contact_face` the way to state it.
+        """
+        volumes = [region.volume for region in model.spec.region_list()
+                   if isinstance(getattr(region, "volume", None), dict)]
+        by_name = {volume.get("name"): volume for volume in volumes}
+        found = g4regions.touching_faces(here.volume, there.volume, by_name)
+        if found is None:
+            return None
+        for other in volumes:
+            if other is here.volume:
+                continue
+            also = g4regions.touching_faces(here.volume, other, by_name)
+            if also is not None and also[0][0] != found[0][0]:
+                return None
+        # Kept, to be said: a direction nobody stated is one the reader of the
+        # answer has to be told, since `left_temperature`, a cooled face and
+        # `temperature_back` all mean an end of it.
+        directions = getattr(model, "stack_directions", None)
+        if directions is None:
+            directions = model.stack_directions = {}
+        directions[here.name] = found[0][0]
+        return 0 if found[0].endswith("-") else last
 
     def gap_at(self, model, y, region_name):
         """
@@ -4514,9 +4562,12 @@ class CoupledModel(Block):
                         f"Contact {a} / {b}: nothing says which face of {near} "
                         f"it touches. Its temperature is a profile, so heat "
                         f"crossing into the wrong face enters at the far side "
-                        f"of the body. Nest the bodies so they share a radius, "
-                        f"or set contact_face on {near}'s heat method to "
-                        f"'front' or 'back'.")
+                        f"of the body. Two boxes that meet face to face say it "
+                        f"themselves, as two shells that share a radius do - "
+                        f"unless {near} is touched on more than one axis, "
+                        f"which a profile along one line cannot hold. "
+                        f"Otherwise set contact_face on {near}'s heat method "
+                        f"to 'front' or 'back'.")
                 self.contact_faces[(near, far)] = face
 
     def face_of(self, near, far):

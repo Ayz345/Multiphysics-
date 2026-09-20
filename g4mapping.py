@@ -131,6 +131,20 @@ def map_field(field, target, spec, label="a mesh field"):
                 f"onto one of {what} {theirs!r}. Mapping moves values between "
                 f"two meshes of the same object in the same coordinates; these "
                 f"are not that.")
+    if method == "rbf" and source.support == "face":
+        # Measured (roadmap stage 6): the face two slabs share is flat, every
+        # point of it at one z, and a radial-basis map in three dimensions has
+        # no answer for points in one plane - preCICE's target participant did
+        # not refuse it, it stopped, with a stack trace for a message. On the
+        # same face linear-cell-interpolation, which for a surface is preCICE's
+        # projection onto its triangles, carried a linear field to 1.6e-12 K,
+        # and nearest-neighbor to 2.7 K of 70.
+        raise MappingError(
+            f"{label} is on a surface, and an rbf map is built in three "
+            f"dimensions: on a flat face its points all lie in one plane and "
+            f"the map has no answer - preCICE stops rather than saying so. "
+            f"Carry a field on a face by linear-cell-interpolation, which "
+            f"places each value on the triangle it falls on.")
     if constraint == "conservative" and field.kind != "total":
         raise MappingError(
             f"{label} holds values at places ('local'), and a conservative map "

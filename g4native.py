@@ -948,7 +948,9 @@ class MeshedHeatAdapter(NativeAdapter):
             if volume.get("shape") not in g4cad.SHAPES:
                 continue
             try:
-                g4cad.locate(volume.get("params") or {}, region)
+                # its own file, or the files of what it was made of
+                for params in g4cad.files_of(volume.get("params") or {}):
+                    g4cad.locate(params, region)
             except g4cad.CadError as error:
                 return str(error)
         return ""

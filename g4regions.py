@@ -272,6 +272,33 @@ def _sibling_contact(a, b, by_name, tolerance):
     return 0.0
 
 
+def touching_faces(a, b, by_name, tolerance=1e-9):
+    """
+    Which face of box `a` touches which face of box `b`: ('z+', 'z-'), or None.
+
+    The interface between two of the app's own boxes, as `_sibling_contact`
+    finds it - face to face along one axis, overlapping in the other two - but
+    saying *which* faces, in the names `g4volmesh` gives them. Derived from the
+    geometry each time and never written: a file's re-save must not grow a
+    record nobody stated. None for anything that is not two boxes meeting that
+    way.
+    """
+    if a.get("shape") != "box" or b.get("shape") != "box" \
+            or a.get("mother") != b.get("mother"):
+        return None
+    ea, eb = _box_extent(a, by_name), _box_extent(b, by_name)
+    for axis in range(3):
+        others = [k for k in range(3) if k != axis]
+        if any(min(ea[k][1], eb[k][1]) - max(ea[k][0], eb[k][0]) <= 0
+               for k in others):
+            continue
+        if abs(ea[axis][1] - eb[axis][0]) < tolerance:
+            return f"{'xyz'[axis]}+", f"{'xyz'[axis]}-"
+        if abs(eb[axis][1] - ea[axis][0]) < tolerance:
+            return f"{'xyz'[axis]}-", f"{'xyz'[axis]}+"
+    return None
+
+
 def _distance(a, b):
     return math.dist(a, b)
 

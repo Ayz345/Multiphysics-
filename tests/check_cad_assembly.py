@@ -30,8 +30,14 @@ What is checked:
                       in the notes and are said to
   the two backends    CalculiX on the same conformal mesh, two materials in one
                       deck, by the study's own `backend` setting
+  not conformal       each body meshed alone, at its own size: the shared face
+                      is then two meshes of one object - the interface, under
+                      its one name - and a value crosses between them by the
+                      mapping a wire would name, preCICE's, with its residual.
+                      One measured case; two solvers iterating across it is
+                      stage 7b's
 
-Needs gmsh and scikit-fem. CalculiX only for the last.
+Needs gmsh and scikit-fem. CalculiX for the backends, preCICE for the carry.
 
     python tests/check_cad_assembly.py
 """
@@ -190,6 +196,55 @@ def main():
         print(f"\nPASS: CalculiX, two materials in one deck on the same "
               f"conformal mesh, in {wall:.1f} s: every node of both bodies to "
               f"{gap:.1e} K of the app's backend")
+
+    # -- not conformal: the shared face, meshed from both sides ------------------------
+    import g4mapping
+    import g4volmesh
+    from g4meshfield import MeshField
+    if not g4mapping.available():
+        print("\n      preCICE is not here, so the carry across a face meshed "
+              "from both sides was not measured")
+    else:
+        volumes = {v["name"]: v for v in geometry["volumes"]}
+        alone = {"Lower": g4volmesh.Body.from_volume(volumes["Lower"]).mesh(0.002),
+                 "Upper": g4volmesh.Body.from_volume(volumes["Upper"]).mesh(0.0013)}
+        shared = {}
+        for body, meshed in alone.items():
+            names = g4volmesh.interfaces_of(body, geometry["interfaces"])
+            part = dict(volumes[body], params=dict(
+                volumes[body]["params"],
+                faces={**volumes[body]["params"]["faces"], **names}))
+            again = g4volmesh.Body.from_volume(part).mesh(meshed.size)
+            shared[body] = again.face_mesh("Lower|Upper", geometry="Lower|Upper")
+        assert not shared["Lower"].same(shared["Upper"])
+        assert len(shared["Lower"].points) != len(shared["Upper"].points)
+
+        def plane(point):               # a field the face can be held to
+            return 300.0 + 2000.0 * point[0] - 1500.0 * point[1]
+
+        field = MeshField(shared["Lower"],
+                          [plane(p) for p in shared["Lower"].points],
+                          "local", "point")
+        try:
+            g4mapping.map_field(field, shared["Upper"], "consistent:rbf",
+                                label="the face's temperature")
+            raise AssertionError("an rbf map of a flat face was not refused")
+        except g4mapping.MappingError as error:
+            assert "linear-cell-interpolation" in str(error), error
+        carried = g4mapping.map_field(
+            field, shared["Upper"], "consistent:linear-cell-interpolation",
+            label="the face's temperature")
+        off = max(abs(value - plane(point)) for point, value
+                  in zip(shared["Upper"].points, carried.values))
+        span = 2000.0 * 0.02 + 1500.0 * 0.02
+        assert off < 1e-9 * span, off
+        print(f"\nPASS: meshed alone, Lower at 2 mm and Upper at 1.3 mm, the "
+              f"face they share is {len(shared['Lower'].points)} points from "
+              f"one side and {len(shared['Upper'].points)} from the other - two "
+              f"meshes of `Lower|Upper`. A temperature carried across by "
+              f"preCICE (consistent:linear-cell-interpolation) arrives within "
+              f"{off:.1e} K of a {span:g} K field; an rbf map of a face is "
+              f"refused by name, since on a flat one preCICE stops instead")
 
     print("\nPASS: two bodies from one CAD file run as one system, the face "
           "between them named once and on both, held to a wall's closed form")

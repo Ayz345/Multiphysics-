@@ -718,6 +718,31 @@ class Body:
                 + " ".join(str(count) for count in quality["tenths"]))
         return lines
 
+    def face_mesh(self, face, geometry=None):
+        """
+        One named face as a mesh of its own: its triangles, on a surface.
+
+        `geometry` is what it is a mesh *of*. For the face two bodies share
+        that is the interface's one name, given by both - which is what makes
+        the two bodies' meshes of it, each cut at its own body's size, two
+        meshes of one object, and a value carried between them a mapping the
+        wire can name like any other. Nothing here places one side's values at
+        the other's points: that is the mapper's.
+        """
+        from g4meshfield import Mesh
+        facets = self.face_facets.get(face)
+        if not facets:
+            raise MeshError(
+                f"{self.name}: no triangles are known for a face called "
+                f"{face!r}; it has {', '.join(sorted(self.face_facets))}.")
+        order = sorted({node for facet in facets for node in facet})
+        index = {node: i for i, node in enumerate(order)}
+        return Mesh(geometry or face, "body",
+                    [self.nodes[node] for node in order], "triangle",
+                    [[index[node] for node in facet] for facet in facets],
+                    support="face",
+                    name=f"{face} of {self.name}, {len(facets)} triangles")
+
     def face_sets(self):
         """
         {face: the node set it is in a deck}. Never made from a person's word.

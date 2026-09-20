@@ -146,23 +146,85 @@ class ThermalStack(unittest.TestCase):
             region.mixture = copy.deepcopy(spec.regions['Core'].mixture)
         return pair
 
-    def test_a_box_contact_must_say_which_face_it_touches(self):
-        """Two boxes: nothing in the model says which end of either they meet.
+    def test_two_boxes_that_meet_face_to_face_say_which_face_themselves(self):
+        """Roadmap stage 6, the D3b handed over by stage 5d.
 
-        A profile has two faces and heat crossing into the wrong one enters at
-        the far side of the body, so this is refused rather than guessed. A
-        nested pair answers it from geometry; a box cannot.
+        This used to be refused: a box's slab has no direction in the model,
+        and a stack recommended between touching boxes then asked for a contact
+        face nothing stated - study 11 was refused one added goal away. The
+        geometry does say which faces touch (`g4regions.touching_faces`), and a
+        contact gives the slab its direction: along the axis it is on, from the
+        minus face, the front, to the plus face. It is not guessed silently -
+        the plan states the direction, since a held or a cooled end means a
+        face of it.
         """
         pair = self.touching_boxes()
         plan = self.plan(pair)
-        self.assertFalse(plan.ready())
-        complaint = ' '.join(plan.problems)
-        self.assertIn('which face', complaint)
-        self.assertIn('contact_face', complaint)
+        self.assertTrue(plan.ready(), plan.problems)
+        # Core has the profile; Next, beside it on +x, is one temperature.
+        domain = next(d for d in plan.coupled.domains
+                      if isinstance(d, g4domain.HeatStack1D))
+        last = len(domain._blocks['Core'][0]._centres) - 1
+        self.assertGreater(last, 0)
+        self.assertEqual(plan.coupled.contact_faces,
+                         {('Core', 'Next'): last})           # Core's x+ face
+        said = [line for line in plan.notes if 'profile runs along x' in line]
+        self.assertEqual(len(said), 1, plan.notes)
+        self.assertIn("Core's profile runs along x, from its x- face (the "
+                      "front", said[0])
+        # and seen from the other side, Core's x- face is its front
+        mirrored = self.touching_boxes()
+        mirrored.config['volumes'][1]['pos']['x'] = -10
+        import g4regions
+        flipped = g4regions.SystemSpec.from_config(mirrored.config)
+        for region in flipped.regions.values():
+            region.mixture = copy.deepcopy(pair.regions['Core'].mixture)
+        self.assertEqual(self.plan(flipped).coupled.contact_faces,
+                         {('Core', 'Next'): 0})
         view = catalog.SystemView(pair)
         self.assertFalse(catalog.applies('isolated_thermal_profile', view.region('Core'), view))
-        pair.conduction = False
-        self.assertTrue(self.plan(pair).ready())
+
+    def test_a_box_touched_on_two_axes_still_has_to_be_told(self):
+        """A profile along one line cannot say where the second one's heat
+        comes in, so that is refused as it always was, and says why."""
+        pair = self.touching_boxes()
+        above = copy.deepcopy(pair.config['volumes'][0])
+        above['name'] = 'Above'
+        above['pos'] = dict(above['pos'], z=10)
+        pair.config['volumes'].append(above)
+        import g4regions
+        three = g4regions.SystemSpec.from_config(pair.config)
+        for region in three.regions.values():
+            region.mixture = copy.deepcopy(pair.regions['Core'].mixture)
+        plan = self.plan(three)
+        self.assertFalse(plan.ready())
+        complaint = ' '.join(plan.problems)
+        self.assertIn('which face of Core', complaint)
+        self.assertIn('more than one axis', complaint)
+        self.assertIn('contact_face', complaint)
+
+    def test_which_faces_of_two_boxes_touch(self):
+        import g4regions
+        def box(name, x=0, y=0, z=0, half=5.0):
+            return {'name': name, 'shape': 'box', 'unit': 'cm', 'mother': 'World',
+                    'params': {'half_x': half, 'half_y': half, 'half_z': half},
+                    'pos': {'x': x, 'y': y, 'z': z}, 'pos_unit': 'cm'}
+        a = box('A')
+        for other, wanted in ((box('B', x=10), ('x+', 'x-')),
+                              (box('B', x=-10), ('x-', 'x+')),
+                              (box('B', y=10), ('y+', 'y-')),
+                              (box('B', z=-10), ('z-', 'z+')),
+                              (box('B', x=10, y=3), ('x+', 'x-')),
+                              (box('B', x=10.001), None),      # a gap
+                              (box('B', x=10, y=10), None),    # an edge, no face
+                              (box('B', x=4), None)):          # overlapping
+            by_name = {'A': a, 'B': other}
+            self.assertEqual(g4regions.touching_faces(a, other, by_name), wanted)
+            back = g4regions.touching_faces(other, a, by_name)
+            self.assertEqual(back, wanted and wanted[::-1])
+        tube = dict(box('T', x=10), shape='tube',
+                    params={'rmax': 5.0, 'half_z': 5.0})
+        self.assertIsNone(g4regions.touching_faces(a, tube, {'A': a, 'T': tube}))
 
     def test_naming_the_face_is_what_makes_it_run(self):
         pair = self.touching_boxes()

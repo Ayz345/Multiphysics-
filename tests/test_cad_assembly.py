@@ -258,6 +258,28 @@ class MeshedTogether(unittest.TestCase):
         with self.assertRaises(g4volmesh.MeshError):
             self.bodies["Lower"].heat_deck({"Lower": 15.0}, {"under": 300.0})
 
+    def test_the_shared_face_is_a_mesh_of_its_own_from_either_side(self):
+        """Two meshes of one object - the interface, under its one name - so a
+        value crosses between them by a mapping a wire can name."""
+        import g4mapping
+        from g4meshfield import MeshField
+        sides = {name: body.face_mesh("Lower|Upper", geometry="Lower|Upper")
+                 for name, body in self.bodies.items()}
+        for mesh in sides.values():
+            mesh.usable("the shared face")
+            self.assertEqual((mesh.geometry, mesh.support, mesh.cell_type),
+                             ("Lower|Upper", "face", "triangle"))
+            self.assertAlmostEqual(mesh.total_measure(), 4e-4, delta=1e-15)
+        with self.assertRaises(g4volmesh.MeshError):
+            self.bodies["Lower"].face_mesh("nowhere")
+        # and an rbf map of a face is refused before preCICE is asked: on a
+        # flat one its participant stops, with a stack trace for a message
+        field = MeshField(sides["Lower"], [300.0] * len(sides["Lower"].points),
+                          "local", "point")
+        with self.assertRaises(g4mapping.MappingError) as caught:
+            g4mapping.map_field(field, sides["Upper"], "consistent:rbf")
+        self.assertIn("linear-cell-interpolation", str(caught.exception))
+
     def test_each_side_s_account_of_the_face_is_scikit_fem_s_and_its_own(self):
         """A linear field through two conductivities: the flux is one number
         and each body's own elements give it, with the sign of which way is
@@ -287,6 +309,146 @@ class MeshedTogether(unittest.TestCase):
             solid.crossing([[i - 1 for i in facet] for facet in
                             self.union.face_facets["Lower:under"]],
                            cells["Lower"], 15.0, values)
+
+
+PLATE = {"name": "Plate", "shape": "box", "unit": "mm",
+         "params": {"half_x": 30.0, "half_y": 20.0, "half_z": 5.0},
+         "pos": {"x": 30.0, "y": 20.0, "z": 5.0}, "pos_unit": "mm"}
+HOLE = {"name": "Hole", "shape": "tube", "unit": "mm",
+        "params": {"rmin": 0.0, "rmax": 6.0, "half_z": 5.0},
+        "pos": {"x": 15.0, "y": 20.0, "z": 5.0}, "pos_unit": "mm"}
+BOSS = {"name": "Boss", "shape": "tube", "unit": "mm",
+        "params": {"rmin": 0.0, "rmax": 8.0, "half_z": 6.0},
+        "pos": {"x": 45.0, "y": 20.0, "z": 16.0}, "pos_unit": "mm"}
+PLATE_M3 = 0.06 * 0.04 * 0.01
+HOLE_M3 = math.pi * 0.006 ** 2 * 0.01
+BOSS_M3 = math.pi * 0.008 ** 2 * 0.012
+
+
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
+class ABodyMadeOfOthers(unittest.TestCase):
+    """Boolean operations are OpenCASCADE's; the study keeps the recipe."""
+
+    def test_a_cut_a_fuse_and_what_two_have_in_common(self):
+        for op, others, volume in (
+                ("cut", [HOLE], PLATE_M3 - HOLE_M3),
+                ("fuse", [BOSS], PLATE_M3 + BOSS_M3),
+                ("common", [dict(HOLE, params=dict(HOLE["params"], half_z=9.0))],
+                 HOLE_M3)):
+            with self.subTest(op=op):
+                record, faces = g4cad.describe_boolean(
+                    {"op": op, "of": PLATE, "with": others})
+                self.assertAlmostEqual(record["volume_m3"], volume,
+                                       delta=1e-12 * volume)
+                self.assertEqual(record["faces"], {})
+                self.assertGreater(len(faces), 2)
+
+    def test_the_maker_s_bracket_made_again_in_the_app_s_own_shapes(self):
+        """The plate, less the hole, with the boss: bracket.step's recipe."""
+        holed = {"name": "Holed", "shape": "cad", "unit": "m",
+                 "params": {"boolean": {"op": "cut", "of": PLATE,
+                                        "with": [HOLE]}}}
+        record, faces = g4cad.describe_boolean(
+            {"op": "fuse", "of": holed, "with": [BOSS]})
+        shipped, theirs = g4cad.describe(BRACKET)
+        self.assertAlmostEqual(record["volume_m3"], shipped["volume_m3"],
+                               delta=1e-12 * shipped["volume_m3"])
+        self.assertEqual(len(faces), len(theirs))
+        for got, wanted in zip(record["box_m"], shipped["box_m"]):
+            self.assertAlmostEqual(got, wanted, delta=2e-7)
+
+    def test_what_is_not_one_solid_is_refused_and_says_which(self):
+        far = dict(BOSS, pos={"x": 500.0, "y": 0.0, "z": 0.0})
+        for recipe, word in (
+                ({"op": "fuse", "of": PLATE, "with": [far]}, "2 solids"),
+                ({"op": "common", "of": PLATE, "with": [far]}, "0 solids"),
+                ({"op": "glue", "of": PLATE, "with": [BOSS]}, "one of cut"),
+                ({"op": "cut", "of": PLATE, "with": []}, "at least one")):
+            with self.assertRaises(g4cad.CadError) as caught:
+                g4cad.describe_boolean(recipe, "Made")
+            self.assertIn(word, str(caught.exception))
+
+    def test_its_digest_is_the_recipe_s_and_a_changed_operand_changes_it(self):
+        recipe = {"op": "cut", "of": PLATE, "with": [HOLE]}
+        record, _faces = g4cad.describe_boolean(recipe)
+        self.assertFalse(g4cad.changed(record))
+        again, _faces = g4cad.describe_boolean(json.loads(json.dumps(recipe)))
+        self.assertEqual(again["digest"], record["digest"])
+        wider = json.loads(json.dumps(record))
+        wider["boolean"]["with"][0]["params"]["rmax"] = 7.0
+        self.assertTrue(g4cad.changed(wider))
+        # and the body is then held to its record like any part (review 1, F2)
+        volume = {"name": "Made", "shape": "cad", "unit": "m", "params": wider}
+        with self.assertRaises(g4volmesh.MeshError) as caught:
+            g4volmesh.Body.from_volume(volume).mesh(0.004)
+        self.assertIn("is not the part its record describes",
+                      str(caught.exception))
+
+    def test_an_operand_that_is_a_file_moves_with_the_study(self):
+        folder = tempfile.mkdtemp(prefix="g4cad_")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        shutil.copy(BRACKET, os.path.join(folder, "bracket.step"))
+        part = {"name": "Bracket", "shape": "cad", "unit": "m",
+                "params": {"file": os.path.join(folder, "bracket.step")}}
+        slot = dict(HOLE, pos={"x": 30.0, "y": 8.0, "z": 5.0},
+                    params=dict(HOLE["params"], rmax=3.0))
+        record, _faces = g4cad.describe_boolean(
+            {"op": "cut", "of": part, "with": [slot]})
+        model = {"geometry": {"volumes": [
+            {"name": "Slotted", "shape": "cad", "unit": "m", "params": record}]}}
+        said = g4cad.written(model, folder)
+        inner = said["geometry"]["volumes"][0]["params"]["boolean"]["of"]
+        self.assertEqual(inner["params"]["file"], "bracket.step")
+        self.assertTrue(os.path.isabs(record["boolean"]["of"]["params"]["file"]))
+        back = g4cad.resolved(json.loads(json.dumps(said)), folder)
+        params = back["geometry"]["volumes"][0]["params"]
+        self.assertFalse(g4cad.changed(params))
+        # the digest did not move with the path, and does with the file
+        self.assertEqual(g4cad.source_digest(params), record["digest"])
+        os.remove(os.path.join(folder, "bracket.step"))
+        with self.assertRaises(g4cad.CadError) as caught:
+            g4cad.source_digest(params, "Slotted")
+        self.assertIn("is not at", str(caught.exception))
+
+    def test_it_is_named_meshed_and_solved_like_any_part(self):
+        """Through the bridge's own solve, in process: no solver, no case."""
+        import g4engine
+        import g4native
+        from pathlib import Path
+        record, faces = g4cad.describe_boolean(
+            {"op": "cut", "of": PLATE, "with": [HOLE]})
+        record["faces"] = {
+            "cold": [sig for _t, sig in faces if abs(sig["centre"][2]) < 1e-9],
+            "bore": [sig for _t, sig in faces if sig["type"] == "Cylinder"]}
+        volume = {"name": "Holed", "shape": "cad", "unit": "m", "params": record}
+        self.assertEqual(g4cad.meeting_names(record, "Holed"),
+                         [("bore", "cold")])
+        body = g4volmesh.Body.from_volume(volume).mesh(0.004)
+        self.assertEqual(sorted(body.faces()), ["bore", "cold"])
+        for node in body.face_nodes["bore"]:
+            x, y, _z = body.nodes[node]
+            self.assertAlmostEqual(math.hypot(x - 0.015, y - 0.020), 0.006,
+                                   delta=1e-9)
+        adapter = g4engine.make_adapter(
+            "meshfem", "probe",
+            {"backend": "g4fem", "mesh_size": 0.004, "conductivity": 22.0,
+             "where": ["Holed"], "axis": "x", "cells": 4,
+             "boundary": {"Holed": {"bore": 350.0, "cold": 300.0}},
+             "edge_precedence": ["cold"]})
+        self.assertEqual(adapter.refuses(["Holed"], {"volumes": [volume]}), "")
+        request = g4engine.Request(
+            [("temperature", "Holed"), ("energy_balance", "Holed")], [],
+            geometry={"volumes": [volume]}).to_dict()
+        request["inputs"] = {"heat_source": {"Holed": 5.0}}
+        folder = tempfile.mkdtemp(prefix="g4cad_")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        answer = g4native.solve_meshfem(request, adapter.options(), Path(folder))
+        field = answer["mesh_fields"]["temperature"]["Holed"]["values"]
+        self.assertGreater(max(field), 300.0)
+        self.assertLessEqual(max(field), 350.0 + 1.0)
+        self.assertLess(abs(answer["values"]["energy_balance"]["Holed"]), 1e-9)
+        self.assertIn(record["digest"][:12],
+                      answer["provenance"]["mesh of Holed"])
 
 
 if __name__ == "__main__":

@@ -744,6 +744,58 @@ class TheGeometryPage(unittest.TestCase):
         self.assertFalse([line for line in plan.problems if "no face" in line],
                          plan.problems)
 
+    def test_two_bodies_are_combined_into_one_and_its_faces_named(self):
+        """Boolean operations, through the page's own Combine: a plate with a
+        tube cut out of it, where the two stand in the model."""
+        import g4cadui
+        seen = {}
+
+        def answer(dialog):
+            if isinstance(dialog, g4cadui.CombineDialog):
+                dialog.first_var.set("Plate")
+                dialog.op_var.set("cut")
+                dialog.second_var.set("Hole")
+                dialog.name_var.set("Holed")
+                dialog._make()                   # nothing worked out yet
+                seen["early"] = dialog.result
+                dialog._work_out()
+                seen["said"] = dialog.report.cget("text")
+                dialog._make()
+            elif isinstance(dialog, g4cadui.FacePainter):
+                seen["faces"] = len(dialog.surface["faces"])
+                dialog.destroy()
+
+        workspace = self.workspace(answer)
+        workspace.spec.config["volumes"] += [
+            {"name": "Plate", "shape": "box", "unit": "mm", "mother": "World",
+             "params": {"half_x": 30.0, "half_y": 20.0, "half_z": 5.0},
+             "pos": {"x": 3.0, "y": 2.0, "z": 0.5}, "pos_unit": "cm",
+             "material": "G4_Fe"},
+            {"name": "Hole", "shape": "tube", "unit": "mm", "mother": "World",
+             "params": {"rmin": 0.0, "rmax": 6.0, "half_z": 5.0},
+             "pos": {"x": 1.5, "y": 2.0, "z": 0.5}, "pos_unit": "cm",
+             "material": "G4_Fe"}]
+        workspace._geometry_changed()
+        workspace._combine()
+        self.assertIsNone(seen["early"])
+        self.assertIn("One solid, 60 x 40 x 10 mm", seen["said"])
+        self.assertEqual(seen["faces"], 7)       # six of the plate, and the bore
+        made = workspace.spec.config["volumes"][-1]
+        self.assertEqual((made["name"], made["shape"]), ("Holed", "cad"))
+        recipe = made["params"]["boolean"]
+        self.assertEqual((recipe["op"], recipe["of"]["name"],
+                          recipe["with"][0]["name"]), ("cut", "Plate", "Hole"))
+        self.assertEqual(recipe["of"]["pos_unit"], "m")
+        self.assertAlmostEqual(recipe["with"][0]["pos"]["x"], 0.015)
+        self.assertAlmostEqual(
+            made["params"]["volume_m3"],
+            0.06 * 0.04 * 0.01 - math.pi * 0.006 ** 2 * 0.01, delta=1e-15)
+        # the recipe holds its bodies whole: deleting one changes nothing
+        workspace.spec.config["volumes"][:] = [made]
+        self.assertFalse(g4cad.changed(made["params"]))
+        row = workspace._size_text(made)
+        self.assertIn("made by cut", row)
+
     def test_name_faces_on_a_box_says_why_not(self):
         workspace = self.workspace(lambda dialog: None)
         workspace.spec.config["volumes"].append(
