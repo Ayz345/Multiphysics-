@@ -849,7 +849,22 @@ gmsh's OpenCASCADE kernel, and a body of shape `cad` is that part:
 `g4cad.describe(path)` makes the record and lists every face's signature for
 whoever is about to name some; `examples/engines/make_cad_parts.py` writes the
 parts the examples use, and `make_studies.py` names their faces by saying
-where they are, which is what the geometry page will do by pointing.
+where they are.
+
+**In the app** (`g4cadui`): *Import part* on the geometry page reads the file
+and shows what OpenCASCADE found - the part's size in millimetres first, since
+a wrong unit is a factor of a thousand and that line is the cheapest place to
+catch it - and *Name faces* opens the part itself: a list of its faces, a list
+of names, and the part drawn beside them, each face in its name's colour. A
+name is given from the list or by clicking the face; everything can be done
+from the list alone, and the picture is the faster way, not the only one. A
+face given to a second name is moved and the dialog says so; a name left with
+no face is refused when the names are used. Both dialogs call `g4cad.Naming`
+and `g4cad.describe` and hold no rule of their own, so the tests drive their
+handlers (`tests/test_cad_gui.py`, two real canvas clicks among them). The part
+is drawn from gmsh's own surface triangles, culled by their winding - which
+`g4cad.surface` checks against the part's volume each time rather than trusting
+(measured: outward on gmsh 4.15.2, to 0.05 % of the volume).
 
 **A name is kept by what its faces are.** OpenCASCADE reports each face's
 surface type, area, centre of mass and bounding box, in metres, in the part's
@@ -900,9 +915,28 @@ From there a part takes the path a box takes: `g4volmesh.Body.from_volume`,
 
 In the app the engine's page offers a part's own names as its held faces, the
 way it offers a box its `x+`. Two named faces that meet at two temperatures
-are refused or settled by `edge_precedence` exactly as a box's are, on the
-mesh's own nodes; which of a part's faces meet is not known from their names,
-so that refusal comes when it is solved rather than when it is typed.
+are refused or settled by `edge_precedence` exactly as a box's are. Which of a
+box's faces meet is told from their names; a part's names say nothing about
+where they are, so the page asks OpenCASCADE's topology which of them share an
+edge (`g4cad.meeting_names`, no mesh made) and refuses the clash while it is
+being typed. Each solve still judges it on the mesh's own nodes. A part's face
+may not take a name a box, a tube or a sphere gives its own (`x-`, `side`...),
+so that a name alone never claims to know.
+
+**Every mesh is recorded against the geometry it is a mesh of**
+(`g4volmesh.Body.record`), and the record is in the run's provenance under the
+body's name: which part (its digest), the mesh's own identity
+(`Mesh.fingerprint`, the one a field on it is held to), the size asked for,
+how much of the geometry's volume the elements enclose and how much of each
+named face their triangles cover, against what OpenCASCADE measured of the
+solid. Two engines meshing one body at two sizes leave two records of one
+geometry, and what relates them is what each says about it. With it goes the
+mesh's quality as gmsh measured it - `minSICN` of every element, not only the
+worst: its worst element and where that is, the value a tenth of the elements
+fall under, the median, how many are under the floor, and the count in each
+tenth - because one sliver in a good mesh and a mesh of slivers have the same
+minimum. The bracket at 3 mm: 1,466 nodes, 5,317 tetrahedra enclosing 99.96 %
+of the part; worst 0.302, a tenth under 0.668, none under the 0.05 floor.
 
 `examples/engines/bracket_study.json` and `tube_part_study.json` are saved
 studies of it, and `tests/check_cad_part.py` runs them with the real solvers:
@@ -925,8 +959,9 @@ studies of it, and `tests/check_cad_part.py` runs them with the real solvers:
 
 What it does not do yet: one file is one solid (an assembly is refused, by
 count); a part solved by a `meshfem` worker in a container would not find its
-file, since the path is this machine's; and the geometry preview draws nothing
-for a part.
+file, since the path is this machine's; the geometry preview draws a part as
+the box that was measured around it, not as its silhouette; and the Geant4
+generator refuses the shape by name.
 
 ## Values on a mesh, between two meshes
 

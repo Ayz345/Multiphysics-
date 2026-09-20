@@ -231,6 +231,8 @@ class Body:
         self.face_area = {}      # face name -> m2
         self.volume_m3 = 0.0
         self.quality = None      # worst element shape, signed; 1 is perfect
+        self.quality_report = None   # gmsh's measure of every element, summed up
+        self.size = None         # the element size that was asked for, metres
         self.notes = []          # what whoever solves on this should be told
 
     # -- construction --------------------------------------------------------
@@ -305,7 +307,12 @@ class Body:
             face_areas=dict(self.face_area),
             face_cells={face: [[index[n] for n in facet] for facet in facets]
                         for face, facets in self.face_facets.items()},
-            name=f"gmsh {gmsh_version()}, {len(self.elements)} linear tetrahedra")
+            # A label, outside the mesh's identity: who made it, and how good
+            # its worst element is, for whoever is sent it and cannot ask gmsh.
+            name=(f"gmsh {gmsh_version()}, {len(self.elements)} linear "
+                  f"tetrahedra"
+                  + ("" if self.quality is None
+                     else f", worst element {self.quality:.3f}")))
 
     def _dimensions(self):
         """This body's defining lengths, in metres."""
@@ -374,15 +381,29 @@ class Body:
         try:
             named = g4cad.named_faces(gmsh, solid,
                                       self.params.get("faces") or {}, self.name)
-            if g4cad.changed(self.params, self.name):
-                self.notes.append(
-                    f"{self.name}: its part file is not the one its faces "
-                    f"were named on - the digest differs. Every name still "
-                    f"matches one face of the part as it is now, so they are "
-                    f"kept"
-                    + (": " + ", ".join(sorted(named)) if named else "") + ".")
+            changed = g4cad.changed(self.params, self.name)
+            differing = g4cad.stale(self.params, g4cad.measured(gmsh, solid))
         except g4cad.CadError as error:
             raise MeshError(str(error)) from None
+        if differing:
+            # The model weighs the part by its record and this meshes it from
+            # its file. Names that still fit do not make those one part.
+            raise MeshError(
+                f"{self.name}: the part that was opened is not the part its "
+                f"record describes - {differing}. "
+                + ("Its file has changed since it was described. "
+                   if changed else
+                   "Its file has not changed, so the record was altered. ")
+                + "Open Name faces on it, or import it again: the record is "
+                  "measured again from the file, and every name that still "
+                  "fits a face is kept.")
+        if changed:
+            self.notes.append(
+                f"{self.name}: its part file is not the one its faces were "
+                f"named on - the digest differs - but it is the same part: "
+                f"OpenCASCADE measures the volume, area and box its record "
+                f"holds, and every name still matches one face"
+                + (": " + ", ".join(sorted(named)) if named else "") + ".")
         for name, tags in named.items():
             self.face_area[name] = math.fsum(
                 float(gmsh.model.occ.getMass(2, tag)) for tag in tags)
@@ -497,8 +518,10 @@ class Body:
             gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)
             gmsh.option.setNumber("Mesh.ElementOrder", 1)
             gmsh.model.mesh.generate(3)
+            self.size = float(size)
             self._check_quality(gmsh, solid, min_quality)
             self._read(gmsh, named, solid)
+            self._place_worst()
         finally:
             gmsh.finalize()
         return self
@@ -562,16 +585,31 @@ class Body:
     def _check_quality(self, gmsh, solid, floor):
         """Refuse a mesh with elements too misshapen to solve on."""
         kinds, tags, _n = gmsh.model.mesh.getElements(3)
-        worst, where = 1.0, None
+        worst, where, every = 1.0, None, []
         for ids in tags:
             if not len(ids):
                 continue
             quality = gmsh.model.mesh.getElementQualities(
                 [int(t) for t in ids], "minSICN")
             for tag, value in zip(ids, quality):
+                every.append(float(value))
                 if value < worst:
                     worst, where = float(value), int(tag)
         self.quality = worst
+        # The whole distribution, not only its worst member: one sliver in a
+        # good mesh and a mesh of slivers have the same minimum. gmsh measured
+        # every element; this only counts them into tenths.
+        every.sort()
+        tenths = [0] * 10
+        for value in every:
+            tenths[min(9, max(0, int(value * 10)))] += 1
+        self.quality_report = {
+            "measure": "minSICN", "by": f"gmsh {gmsh_version()}",
+            "elements": len(every), "worst": worst, "worst_element": where,
+            "median": every[len(every) // 2] if every else None,
+            "lowest_tenth": every[len(every) // 10] if every else None,
+            "under_floor": sum(1 for value in every if value < floor),
+            "floor": float(floor), "tenths": tenths, "worst_at": None}
         if where is not None and worst < floor:
             raise MeshError(
                 f"{self.name}: element {where} has a shape quality of "
@@ -579,6 +617,112 @@ class Body:
                 + ("It is inside out." if worst <= 0 else "It is a sliver.")
                 + " Solving on it would give an answer whose error is the "
                   "mesh rather than the physics; change the size and remesh.")
+
+    def _place_worst(self):
+        """Where the worst element is: the mean of its corners, in metres."""
+        report = self.quality_report
+        if not report or report.get("worst_element") is None:
+            return
+        for ident, connectivity in self.elements:
+            if ident == report["worst_element"]:
+                corners = [self.nodes[n] for n in connectivity[:4]]
+                report["worst_at"] = [sum(p[k] for p in corners) / len(corners)
+                                      for k in (0, 1, 2)]
+                return
+
+    def record(self):
+        """
+        This mesh, against the geometry it is a mesh of.
+
+        One body may be meshed several times - once for each engine that
+        solves on it, at that engine's own size - and each of those is one of
+        these, under the same `geometry` and `part`. What relates them is what
+        each says about the one geometry: how much of its volume the elements
+        enclose, how much of each named face their triangles cover, against
+        what OpenCASCADE measured of the solid itself. `mesh` is the mesh's own
+        identity (`g4meshfield.Mesh.fingerprint`), the same one a field on it
+        is held to.
+        """
+        from g4meshfield import _triangle_area
+        mesh = self.to_mesh()
+        enclosed = mesh.total_measure()
+        faces = {}
+        for face in sorted(self.face_nodes):
+            covered = math.fsum(
+                _triangle_area(*(self.nodes[n] for n in facet))
+                for facet in self.face_facets.get(face, ()))
+            faces[face] = {"nodes": len(self.face_nodes[face]),
+                           "area_m2": self.face_area.get(face),
+                           "meshed_m2": covered}
+        return {
+            "geometry": self.name, "shape": self.shape,
+            "part": self.params.get("digest") if self.shape == "cad" else None,
+            "mesh": mesh.fingerprint(), "mesher": f"gmsh {gmsh_version()}",
+            "size_m": self.size, "nodes": len(self.nodes),
+            "elements": len(self.elements),
+            "volume_m3": self.volume_m3, "meshed_m3": enclosed,
+            "deficit": ((self.volume_m3 - enclosed) / self.volume_m3
+                        if self.volume_m3 else None),
+            "faces": faces, "quality": self.quality_report}
+
+    def record_lines(self):
+        """The record as `{what: which}` strings, for a run's provenance."""
+        record = self.record()
+        label = self.name
+        size = (f" at {record['size_m'] * 1e3:g} mm" if record["size_m"] else "")
+        part = (f"; part {record['part'][:12]}" if record["part"] else "")
+        lines = {f"mesh of {label}": (
+            f"{record['mesher']}, {record['nodes']} nodes, "
+            f"{record['elements']} linear tetrahedra{size}{part}; "
+            f"mesh {str(record['mesh'])[:12]}; encloses "
+            f"{record['meshed_m3']:.6g} m3 of the geometry's "
+            f"{record['volume_m3']:.6g} ("
+            f"{-100 * record['deficit']:+.3f} %)")}
+        if record["faces"]:
+            lines[f"faces of {label}"] = "; ".join(
+                f"{face} {entry['area_m2'] * 1e6:.6g} mm2, its triangles "
+                f"{entry['meshed_m2'] * 1e6:.6g}"
+                for face, entry in record["faces"].items()
+                if entry["area_m2"])
+        quality = record["quality"]
+        if quality:
+            where = quality.get("worst_at")
+            lines[f"mesh quality of {label}"] = (
+                f"{quality['measure']} by {quality['by']}, 1 is a regular "
+                f"tetrahedron: worst {quality['worst']:.3f}"
+                + (f" at ({where[0] * 1e3:.4g}, {where[1] * 1e3:.4g}, "
+                   f"{where[2] * 1e3:.4g}) mm" if where else "")
+                + f", a tenth of the elements under "
+                  f"{quality['lowest_tenth']:.3f}, median "
+                  f"{quality['median']:.3f}; {quality['under_floor']} of "
+                  f"{quality['elements']} under the {quality['floor']:g} "
+                  f"floor; by tenths "
+                + " ".join(str(count) for count in quality["tenths"]))
+        return lines
+
+    def face_sets(self):
+        """
+        {face: the node set it is in a deck}. Never made from a person's word.
+
+        The ten names this module gives keep their spelling - `F_side`,
+        `F_xM` - which is known to stay ten names however a solver folds them.
+        A part's faces are called whatever somebody typed, and a set name made
+        from that is a name made safe, which is a name made ambiguous: `end-a`
+        and `endMa` were one set, and so, to CalculiX, which reads upper case
+        and drops blanks, were `Hot` and `hot`. Both held values were written
+        against one set, CalculiX ran, and neither face came out at its own
+        (stage 6, first review, F1 - stage 4's F1 again). So a part's faces are
+        numbered, in the order their names sort, and the name stays here.
+        """
+        given = set(BOX_FACES) | set(CURVED_FACES)
+        sets, count = {}, 0
+        for face in sorted(self.face_nodes):
+            if face in given:
+                sets[face] = f"F_{_set(face)}"
+            else:
+                count += 1
+                sets[face] = f"F_{count}"
+        return sets
 
     def faces(self):
         return dict(self.face_nodes)
@@ -630,8 +774,12 @@ class Body:
             out.append(f"{ident}, " + ", ".join(str(n) for n in connectivity))
         out.append("*NSET, NSET=NALL, GENERATE")
         out.append(f"{min(self.nodes)}, {max(self.nodes)}, 1")
+        sets = self.face_sets()
         for face in sorted(self.face_nodes):
-            out.append(f"*NSET, NSET=F_{face.replace('-', 'M').replace('+', 'P')}")
+            if sets[face] != f"F_{_set(face)}":
+                # A comment, for whoever reads the deck: CalculiX does not.
+                out.append(f"** {sets[face]} is the face named {face!r}")
+            out.append(f"*NSET, NSET={sets[face]}")
             ids = self.face_nodes[face]
             for start in range(0, len(ids), 8):
                 out.append(", ".join(str(n) for n in ids[start:start + 8]))
@@ -653,7 +801,7 @@ class Body:
                     out.append(f"{node}, 11, 11, {held[node]:.10g}")
             else:
                 for face, value in sorted(boundary.items()):
-                    out.append(f"F_{_set(face)}, 11, 11, {float(value):.10g}")
+                    out.append(f"{sets[face]}, 11, 11, {float(value):.10g}")
         if source:
             out += ["*DFLUX", f"EALL, BF, {float(source):.10g}"]
         if loads:
@@ -674,7 +822,7 @@ class Body:
         if reactions:
             # What conduction took out through each held face, for a balance.
             for face in sorted(boundary):
-                out += [f"*NODE PRINT, NSET=F_{_set(face)}", "RFL"]
+                out += [f"*NODE PRINT, NSET={sets[face]}", "RFL"]
         out += ["*END STEP", ""]
         return "\n".join(out)
 

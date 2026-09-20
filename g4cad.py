@@ -13,6 +13,11 @@ So a name on a part is kept by what the face *is*, as OpenCASCADE reports it:
     {"type": "Plane", "area": 2.01e-4, "centre": [0.045, 0.02, 0.022],
      "box": [...]}
 
+(the box is OpenCASCADE's own, of the face's surface, not of any triangulation
+of it: with gmsh's `Geometry.OCCBoundsUseStl` on it moves by 1.3e-6 of the
+part's size, over the tolerance below. Nothing here sets that option, and it
+does not outlive a gmsh session - the first review of stage 6 measured both.)
+
 in metres, in the part's own frame. A name is a set of such faces - a fillet
 is several patches and one boundary condition - and every time the part is
 opened each stored face must be found again, once, among the faces of the
@@ -57,6 +62,7 @@ gmsh is imported only when a part is actually opened, as in `g4volmesh`.
 """
 
 import hashlib
+import json
 import math
 import os
 
@@ -64,6 +70,10 @@ SHAPES = ("cad",)
 READABLE = (".step", ".stp", ".brep", ".brp")
 UNITLESS = (".brep", ".brp")
 UNIT_M = {"mm": 1e-3, "cm": 1e-2, "m": 1.0}
+
+# How many folders up from a study its part may be and still be written
+# relative to it (`written_path`).
+NEAR = 2
 
 # How far a face may sit from its stored signature and still be that face, as
 # a fraction of the part's bounding-box diagonal (areas against its square).
@@ -113,7 +123,15 @@ def locate(params, label="the part"):
     written = str(params.get("file") or "")
     if not written:
         raise CadError(f"{label}: the record names no file")
-    place = os.path.normpath(os.path.abspath(written))
+    if not os.path.isabs(written):
+        # Not tried against the working directory: whether a study finds its
+        # part must not depend on where the process was started from.
+        raise CadError(
+            f"{label}: its part file is written as {written!r}, relative, and "
+            f"nothing has said relative to what. A path in a study means "
+            f"beside that study: read the file with Study.load or "
+            f"SystemSpec.load, which resolve it, or state the whole path.")
+    place = os.path.normpath(written)
     if not os.path.isfile(place):
         raise CadError(
             f"{label}: its part file is not at {place}. A study refers to its "
@@ -125,18 +143,24 @@ def locate(params, label="the part"):
 def written_path(path, folder):
     """How a study saved in `folder` writes this part's path.
 
-    Relative when the part is in that folder or below it, so the two move
-    together; as it stands otherwise. Forward slashes, so a file written on
-    one system reads on another.
+    Relative where the two plainly belong to one project - the part in the
+    study's folder, below it, or reached by going up at most `NEAR` folders,
+    which is `../parts/bracket.step` beside `studies/` - so that the project
+    moves as one and a study that stated such a path still states it after
+    being opened and saved. As it stands otherwise: a part in somebody's
+    downloads is not part of the project, and a long climb of `..` to it would
+    break on the first move where the whole path would not. Forward slashes, so
+    a file written on one system reads on another.
     """
     path = os.path.abspath(path)
     try:
         relative = os.path.relpath(path, os.path.abspath(folder))
     except ValueError:              # another drive
         return path.replace("\\", "/")
-    if relative.startswith(".."):
+    parts = relative.replace("\\", "/").split("/")
+    if sum(1 for part in parts if part == "..") > NEAR:
         return path.replace("\\", "/")
-    return relative.replace("\\", "/")
+    return "/".join(parts)
 
 
 def _parts_of(model):
@@ -282,6 +306,64 @@ def _restated(gmsh, path, unit, label):
     return scratch
 
 
+def measured(gmsh, solid):
+    """What a record keeps of a solid's size, as OpenCASCADE has it now."""
+    return {"box_m": [float(c) for c in gmsh.model.getBoundingBox(3, solid)],
+            "volume_m3": float(gmsh.model.occ.getMass(3, solid)),
+            "area_m2": math.fsum(float(gmsh.model.occ.getMass(2, tag))
+                                 for tag in faces_of(gmsh, solid))}
+
+
+def stale(params, now):
+    """
+    How the part that was opened differs from what its record says, in words;
+    '' where it does not.
+
+    A model takes a part's volume and area from its record, so that it needs
+    no mesher to know how much there is of it; the mesh is made from the file.
+    Where the two have come apart they describe two parts - a block lengthened
+    from 30 to 60 mm kept its one name, was meshed at 12 cm3 and weighed at 6
+    (stage 6, first review, F2). Compared as the faces are: to
+    `MATCH_TOLERANCE` of the part's size.
+    """
+    box = now["box_m"]
+    size = math.sqrt(sum((box[i + 3] - box[i]) ** 2 for i in range(3))) or 1.0
+    said = []
+    for key, unit, power in (("volume_m3", "m3", 3), ("area_m2", "m2", 2)):
+        recorded = params.get(key)
+        if not isinstance(recorded, (int, float)) or \
+                abs(recorded - now[key]) > MATCH_TOLERANCE * size ** power:
+            said.append(f"its {key.split('_')[0]} is {now[key]:.9g} {unit} and "
+                        f"the record says {recorded!r}")
+    recorded = params.get("box_m")
+    if not isinstance(recorded, (list, tuple)) or len(recorded) != 6 or any(
+            abs(a - b) > MATCH_TOLERANCE * size for a, b in zip(recorded, box)):
+        said.append("its box is "
+                    + " x ".join(f"{(box[i + 3] - box[i]) * 1e3:.6g}"
+                                 for i in range(3))
+                    + " mm and the record's is "
+                    + (" x ".join(f"{(recorded[i + 3] - recorded[i]) * 1e3:.6g}"
+                                  for i in range(3)) + " mm"
+                       if isinstance(recorded, (list, tuple))
+                       and len(recorded) == 6 else repr(recorded)))
+    return "; ".join(said)
+
+
+def refreshed(params, faces=None):
+    """
+    The record measured again from the file as it is now, the names kept.
+
+    What the app does when somebody has looked at a changed part and said
+    which names stand (`FacePainter`): the digest, the box, the volume and the
+    area are the file's again, and `faces` are the ones given - or the
+    record's own, where none are.
+    """
+    record, _found = describe(locate(params), unit=params.get("unit"))
+    record["faces"] = dict(params.get("faces") or {}) if faces is None \
+        else dict(faces)
+    return record
+
+
 def faces_of(gmsh, solid):
     """The faces bounding one solid - the only ones a name of its is sought in."""
     boundary = gmsh.model.getBoundary([(3, solid)], combined=False,
@@ -321,9 +403,10 @@ def apart(first, second, size):
 
 
 def _said(sig):
-    x, y, z = sig["centre"]
-    return (f"a {sig['type'].lower()} of {sig['area']:.6g} m2 centred at "
-            f"({x:.6g}, {y:.6g}, {z:.6g}) m")
+    """A face in words, in the millimetres a drawing is read in."""
+    x, y, z = (c * 1e3 for c in sig["centre"])
+    return (f"a {sig['type'].lower()} of {sig['area'] * 1e6:.6g} mm2 centred "
+            f"at ({x:.6g}, {y:.6g}, {z:.6g}) mm")
 
 
 def _well_formed(name, sig, label):
@@ -341,30 +424,49 @@ def _well_formed(name, sig, label):
             f"metres, as OpenCASCADE reported them when it was named.")
 
 
+def usable_name(name, label="the part"):
+    """The name, or CadError saying why a face cannot be called that."""
+    if not isinstance(name, str) or not name.strip():
+        raise CadError(f"{label}: a face's name is a word, not {name!r}")
+    if name in RESERVED:
+        raise CadError(
+            f"{label}: {name!r} is what a box, a tube or a sphere calls one "
+            f"of its own faces, and which of those meet is told from the "
+            f"name. Call a part's face something else - what it is for, "
+            f"say.")
+    return name
+
+
 def named_faces(gmsh, solid, stated, label="the part"):
     """
     {name: [face tags]} for every name the record states, found on this solid.
 
-    Each stored face must match exactly one face of the solid, and a face
-    answers to one name. Anything else is refused by name - nothing is bound to
-    the nearest face, because a boundary condition on the wrong surface is an
-    answer to a different problem with nothing to show for it.
+    The faces looked among are the solid's own and no others: in an assembly
+    the two sides of a contact are one face or two coincident ones, and a match
+    across bodies is an ambiguity refused for the wrong reason.
+    """
+    return matched({tag: signature(gmsh, tag) for tag in faces_of(gmsh, solid)},
+                   stated, size_of(gmsh, solid), label)
+
+
+def matched(present, stated, size, label="the part"):
+    """
+    {name: [keys of `present`]} for every name `stated`, each face found again.
+
+    `present` is {key: signature} for the faces a name may be found among, and
+    `size` the length differences are judged against. Each stored face must
+    match exactly one of them, and a face answers to one name. Anything else is
+    refused by name - nothing is bound to the nearest face, because a boundary
+    condition on the wrong surface is an answer to a different problem with
+    nothing to show for it. One rule, asked by the mesher of a part it has just
+    opened and by the dialog somebody names faces in.
     """
     if not isinstance(stated, dict):
         raise CadError(f"{label}: `faces` maps a name to the faces it covers")
-    size = size_of(gmsh, solid)
-    present = {tag: signature(gmsh, tag) for tag in faces_of(gmsh, solid)}
     named, owner = {}, {}
-    for name in sorted(stated):
+    for name in sorted(stated, key=str):
         members = stated[name]
-        if not isinstance(name, str) or not name.strip():
-            raise CadError(f"{label}: a face's name is a word, not {name!r}")
-        if name in RESERVED:
-            raise CadError(
-                f"{label}: {name!r} is what a box, a tube or a sphere calls one "
-                f"of its own faces, and which of those meet is told from the "
-                f"name. Call a part's face something else - what it is for, "
-                f"say.")
+        usable_name(name, label)
         if not isinstance(members, (list, tuple)) or not members:
             raise CadError(f"{label}: the name {name!r} covers no face")
         tags = []
@@ -401,6 +503,249 @@ def named_faces(gmsh, solid, stated, label="the part"):
             owner[tag] = name
         named[name] = sorted(tags)
     return named
+
+
+_MEETING = {}          # (digest, names) -> pairs, so a dialog asks once
+
+
+def meeting_names(params, label="the part"):
+    """
+    [(name, name)] for every two of a part's names with faces sharing an edge.
+
+    What `g4volmesh.faces_meet` tells of a box from its names, asked here of
+    OpenCASCADE's topology, because a part's names say nothing about where
+    they are. No mesh is made. It lets two held faces that meet at two
+    temperatures be refused while they are being typed; the mesh's own nodes
+    stay the judge when it is solved, as they are for a box.
+    """
+    key = (digest(locate(params, label)),
+           json.dumps(params.get("faces") or {}, sort_keys=True))
+    if key not in _MEETING:
+        gmsh = _gmsh()
+        gmsh.initialize()
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.model.add("meeting")
+            solids = bring_in(gmsh, params, label)
+            if len(solids) != 1:
+                raise CadError(f"{label}: its part file holds {len(solids)} "
+                               f"solids; one body is one solid here")
+            named = named_faces(gmsh, solids[0], params.get("faces") or {},
+                                label)
+            around = {}
+            for name, tags in named.items():
+                for tag in tags:
+                    for _dim, curve in gmsh.model.getBoundary(
+                            [(2, tag)], combined=False, oriented=False):
+                        around.setdefault(abs(curve), set()).add(name)
+            _MEETING[key] = sorted({tuple(sorted((a, b)))
+                                    for names in around.values()
+                                    for a in names for b in names if a < b})
+        finally:
+            gmsh.finalize()
+    return list(_MEETING[key])
+
+
+# -- a part to look at, and names given by pointing -------------------------------
+
+def surface(params, label="the part", fineness=40.0):
+    """
+    The part's outside as triangles, each knowing which face it is a piece of.
+
+        {"points": [(x, y, z)], "triangles": [(i, j, k)], "face": [index],
+         "faces": [signature], "meets": {frozenset((a, b))}, "size": metres,
+         "volume_m3": ..., "outward": True}
+
+    For drawing a part and pointing at it, nothing else: gmsh's own surface
+    mesh, at a size of the part's diagonal over `fineness` and finer where it
+    curves. `face` indexes `faces`, which is in gmsh's tag order for this call -
+    an index is this call's, like a tag, and is never stored. `meets` is which
+    faces share an edge, asked of OpenCASCADE's topology.
+
+    `outward` says whether the triangles are wound outward, which is what lets
+    a view drop the far side of the part without a volume mesh. Measured on
+    gmsh 4.15.2: they are - the divergence theorem over them gives the part's
+    volume to the faceting. It is checked again here each time, against
+    OpenCASCADE's volume, and said rather than assumed.
+    """
+    gmsh = _gmsh()
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("surface")
+        solids = bring_in(gmsh, params, label)
+        if len(solids) != 1:
+            raise CadError(f"{label}: its part file holds {len(solids)} solids; "
+                           f"one body is one solid here")
+        solid = solids[0]
+        size = size_of(gmsh, solid)
+        tags = faces_of(gmsh, solid)
+        index = {tag: i for i, tag in enumerate(tags)}
+        edges = {}
+        for tag in tags:
+            for _dim, curve in gmsh.model.getBoundary([(2, tag)], combined=False,
+                                                      oriented=False):
+                edges.setdefault(abs(curve), set()).add(index[tag])
+        meets = {frozenset((a, b)) for around in edges.values()
+                 for a in around for b in around if a < b}
+        gmsh.option.setNumber("Mesh.MeshSizeMax", size / float(fineness))
+        gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 16)
+        gmsh.model.mesh.generate(2)
+        node_tags, coordinates, _ = gmsh.model.mesh.getNodes()
+        place = {int(tag): i for i, tag in enumerate(node_tags)}
+        points = [tuple(float(c) for c in coordinates[3 * i:3 * i + 3])
+                  for i in range(len(node_tags))]
+        triangles, face = [], []
+        for tag in tags:
+            kinds, _ids, corners = gmsh.model.mesh.getElements(2, tag)
+            for kind, connectivity in zip(kinds, corners):
+                if int(kind) != 2:
+                    continue
+                for i in range(len(connectivity) // 3):
+                    triangles.append(tuple(place[int(node)] for node in
+                                           connectivity[3 * i:3 * i + 3]))
+                    face.append(index[tag])
+        volume = float(gmsh.model.occ.getMass(3, solid))
+        enclosed = math.fsum(_signed(points[a], points[b], points[c])
+                             for a, b, c in triangles)
+        return {"points": points, "triangles": triangles, "face": face,
+                "faces": [signature(gmsh, tag) for tag in tags],
+                "meets": meets, "size": size, "volume_m3": volume,
+                "outward": abs(enclosed - volume) <= 0.05 * volume}
+    finally:
+        gmsh.finalize()
+
+
+def _signed(a, b, c):
+    """A sixth of a . (b x c): this triangle's share of the enclosed volume."""
+    return (a[0] * (b[1] * c[2] - b[2] * c[1])
+            - a[1] * (b[0] * c[2] - b[2] * c[0])
+            + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
+
+
+class Naming:
+    """
+    The names on one part's faces while somebody is giving them.
+
+    No window and no mesher in it: faces are this session's indexes into
+    `faces` (as `surface` hands them over), and what comes out is the record a
+    `cad` volume keeps - each name as the signatures of its faces. A dialog
+    drives it by index; so does a test.
+
+    A record read in is matched by the one rule (`matched`). A name that no
+    longer fits the part is not dropped and not re-bound: it is set aside in
+    `refused` with the reason, for the person to give again or let go.
+    """
+
+    def __init__(self, faces, stated=None, size=1.0, label="the part"):
+        self.faces = list(faces)
+        self.size = float(size)
+        self.label = label
+        self.names = {}             # name -> [face index], in the order given
+        self.refused = {}           # name -> why it was set aside on reading
+        present = dict(enumerate(self.faces))
+        for name in sorted(stated or {}, key=str):
+            try:
+                found = matched(present, {name: stated[name]}, self.size, label)
+            except CadError as error:
+                self.refused[str(name)] = str(error)
+                continue
+            taken = [i for i in found[name] if self.owner(i) is not None]
+            if taken:
+                self.refused[name] = (
+                    f"{label}: a face of {name!r} already answers to "
+                    f"{self.owner(taken[0])!r}, and a face answers to one name")
+                continue
+            self.names[name] = list(found[name])
+
+    def owner(self, face):
+        """The name this face answers to, or None."""
+        for name, members in self.names.items():
+            if face in members:
+                return name
+        return None
+
+    def add(self, name):
+        name = usable_name((name or "").strip(), self.label)
+        if name in self.names:
+            raise CadError(f"{self.label}: there is already a name {name!r}")
+        self.names[name] = []
+        self.refused.pop(name, None)
+        return name
+
+    def rename(self, old, new):
+        new = usable_name((new or "").strip(), self.label)
+        if old not in self.names:
+            raise CadError(f"{self.label}: there is no name {old!r}")
+        if new != old and new in self.names:
+            raise CadError(f"{self.label}: there is already a name {new!r}")
+        self.names = {(new if name == old else name): members
+                      for name, members in self.names.items()}
+        return new
+
+    def remove(self, name):
+        self.names.pop(name, None)
+        self.refused.pop(name, None)
+
+    def give(self, face, name):
+        """Put a face under a name. Says what happened, for the dialog to show.
+
+        A face that answers to another name is *moved*, and said to be: a
+        person who points at a face and says what it is means it, and leaving
+        it under both would be the one state a record refuses.
+        """
+        if name not in self.names:
+            raise CadError(f"{self.label}: there is no name {name!r}")
+        if not 0 <= face < len(self.faces):
+            raise CadError(f"{self.label}: there is no face {face}")
+        before = self.owner(face)
+        if before == name:
+            return f"{_said(self.faces[face])} is already {name!r}"
+        if before is not None:
+            self.names[before].remove(face)
+        self.names[name].append(face)
+        if before is not None:
+            left = ("" if self.names[before] else
+                    f", which leaves {before!r} with no face")
+            return (f"moved from {before!r} to {name!r}: "
+                    f"{_said(self.faces[face])}{left}")
+        return f"{name!r} now covers {_said(self.faces[face])}"
+
+    def take(self, face):
+        """Take a face out of whatever name it answers to."""
+        before = self.owner(face)
+        if before is None:
+            return "that face has no name"
+        self.names[before].remove(face)
+        return f"taken out of {before!r}: {_said(self.faces[face])}"
+
+    def toggle(self, face, name):
+        """What a click on a face does: in if it was out, out if it was in."""
+        return (self.take(face) if self.owner(face) == name
+                else self.give(face, name))
+
+    def meeting(self, meets):
+        """Pairs of names with faces that share an edge, from `surface`'s."""
+        pairs = set()
+        for pair in meets:
+            a, b = tuple(pair)
+            first, second = self.owner(a), self.owner(b)
+            if first and second and first != second:
+                pairs.add(tuple(sorted((first, second))))
+        return sorted(pairs)
+
+    def record(self):
+        """{name: [signatures]} as a `cad` volume keeps it, or CadError."""
+        empty = [name for name, members in self.names.items() if not members]
+        if empty:
+            raise CadError(
+                f"{self.label}: {', '.join(repr(n) for n in empty)} "
+                f"cover{'s' if len(empty) == 1 else ''} no face. Give "
+                f"{'it' if len(empty) == 1 else 'each'} a face or remove "
+                f"{'it' if len(empty) == 1 else 'them'}: a name with nothing "
+                f"under it is a boundary condition on nowhere.")
+        return {name: [dict(self.faces[i]) for i in sorted(members)]
+                for name, members in self.names.items()}
 
 
 # -- on its own ------------------------------------------------------------------

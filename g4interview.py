@@ -3096,6 +3096,11 @@ class UsageDialog(tk.Toplevel):
             except ValueError as error:
                 return False, str(error)
             params["edge_precedence"] = self._read_precedence()
+            clash = _part_edges_clash(getattr(self, "spec", None),
+                                      params["boundary"],
+                                      params["edge_precedence"])
+            if clash:
+                return False, clash
         try:
             adapter = g4engine.make_adapter(self.use.engine, "check", params)
         except Exception as error:
@@ -3113,6 +3118,45 @@ class UsageDialog(tk.Toplevel):
         usable, detail = self.connection_report()
         self.status.configure(text=("Connected: " if usable else "Not usable yet: ") + detail,
                               foreground=theme.NEUTRAL if usable else theme.DANGER)
+
+
+def _part_edges_clash(spec, held, precedence):
+    """Two named faces of a CAD part that meet, held at two temperatures.
+
+    The adapter's own check knows which faces of a box meet from their
+    names. A part's names say nothing about where they are, so which of
+    them share an edge is asked of OpenCASCADE (`g4cad.meeting_names`) -
+    here, where the two numbers are being typed. Where the part cannot be
+    opened on this machine nothing is said: each solve still refuses a
+    clash on the mesh's own nodes.
+    """
+    import g4cad
+    for volume in ((spec.config.get("volumes") or [])
+                   if spec is not None else []):
+        body = volume.get("name")
+        faces = held.get(body) or {}
+        if volume.get("shape") not in g4cad.SHAPES or len(faces) < 2:
+            continue
+        try:
+            pairs = g4cad.meeting_names(volume.get("params") or {}, body)
+        except g4cad.CadError:
+            continue
+        ranked = (precedence.get(body) or [] if isinstance(precedence, dict)
+                  else precedence or [])
+        for first, second in pairs:
+            if first not in faces or second not in faces:
+                continue
+            a, b = faces[first], faces[second]
+            if abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b)):
+                continue
+            if first in ranked or second in ranked:
+                continue
+            return (f"{body}: the {first} and {second} faces meet along an "
+                    f"edge and are held at {a:g} K and {b:g} K. One place "
+                    f"has one temperature: hold them at the same one, "
+                    f"leave one to exchange rather than hold, or say which "
+                    f"keeps the edge in the box below.")
+    return ""
 
 
 def _precedence_text(stated):

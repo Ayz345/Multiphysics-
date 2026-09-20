@@ -91,6 +91,33 @@ def mesh_outline(vol):
     }
 
 
+def part_outline(vol):
+    """
+    A CAD part's drawable form: the box OpenCASCADE measured around it.
+
+    From the part's record, so it is drawn on a machine with no mesher and
+    without opening the file. A box and not the part's own silhouette, and
+    drawn about the placement point like a mesh, since the part's origin is
+    wherever its CAD file put it and not its middle. The part itself is seen
+    where its faces are named. None for a record with no box.
+    """
+    box = (vol.get("params") or {}).get("box_m") or []
+    if len(box) != 6:
+        return None
+    lo_x, lo_y, lo_z, hi_x, hi_y, hi_z = (c * 1e3 for c in box)
+    corners = [(x, y, z) for x in (lo_x, hi_x) for y in (lo_y, hi_y)
+               for z in (lo_z, hi_z)]
+    edges = [(a, b) for i, a in enumerate(corners) for b in corners[i + 1:]
+             if sum(1 for k in (0, 1, 2) if a[k] != b[k]) == 1]
+    return {
+        "hx": max(abs(lo_x), abs(hi_x)),
+        "hz": max(abs(lo_z), abs(hi_z)),
+        "outline": [((lo_z, lo_x), (hi_z, lo_x)), ((hi_z, lo_x), (hi_z, hi_x)),
+                    ((hi_z, hi_x), (lo_z, hi_x)), ((lo_z, hi_x), (lo_z, lo_x))],
+        "edges": edges,
+    }
+
+
 def volume_center_mm(vol):
     pos, pu = vol.get("pos", {}), vol.get("pos_unit", "cm")
     return (to_mm(pos.get("z", 0), pu), to_mm(pos.get("x", 0), pu))
@@ -145,6 +172,14 @@ def compute_scene(config):
             if drawn is None:
                 warnings.append(f"{vol.get('name')}: the mesh file could not "
                                 "be read, so it is not drawn")
+                continue
+            entry.update(drawn)
+            hz, hx = entry["hz"], entry["hx"]
+        elif vol.get("shape") == "cad":
+            drawn = part_outline(vol)
+            if drawn is None:
+                warnings.append(f"{vol.get('name')}: its part's record holds "
+                                "no size, so it is not drawn")
                 continue
             entry.update(drawn)
             hz, hx = entry["hz"], entry["hx"]
@@ -427,9 +462,10 @@ class GeometryPreview(tk.Canvas):
         color = s["color"]
         outline = theme.VIOLET if s["sensitive"] else color
         width = 2 if s["sensitive"] else 1
-        if s["shape"] == "mesh":
-            # The real cross-section, sliced from the facets, rather than the
-            # bounding box - the whole point of importing the CAD body.
+        if s["shape"] in ("mesh", "cad"):
+            # For a mesh the real cross-section, sliced from the facets, rather
+            # than the bounding box - the whole point of importing the CAD
+            # body. For a part, the box OpenCASCADE measured (`part_outline`).
             for (z1, x1), (z2, x2) in s.get("outline", ()):
                 self.create_line(sx(s["cz"] + z1), sy(s["cx"] + x1),
                                  sx(s["cz"] + z2), sy(s["cx"] + x2),
@@ -530,7 +566,7 @@ class GeometryPreview(tk.Canvas):
             # square cross-section for boxes.
             cy = 0.0
             centre = (s["cx"], cy, s["cz"])
-            if s["shape"] == "mesh":
+            if s["shape"] in ("mesh", "cad"):
                 for (ax, ay, az), (bx, by, bz) in s.get("edges", ()):
                     add([(s["cx"] + ax, cy + ay, s["cz"] + az),
                          (s["cx"] + bx, cy + by, s["cz"] + bz)], colour, 1)

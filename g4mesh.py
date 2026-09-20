@@ -60,8 +60,6 @@ READABLE = (".stl", ".obj", ".ply")
 UNREADABLE = {
     ".sldprt": "a native SolidWorks part",
     ".sldasm": "a native SolidWorks assembly",
-    ".step": "a STEP file",
-    ".stp": "a STEP file",
     ".iges": "an IGES file",
     ".igs": "an IGES file",
     ".x_t": "a Parasolid file",
@@ -123,6 +121,11 @@ def load(path, unit="mm", weld=True):
     carries no units and SolidWorks writes whatever the export dialog was set to.
     """
     extension = os.path.splitext(path)[1].lower()
+    if extension in (".step", ".stp", ".brep", ".brp"):
+        raise MeshError(
+            f"{os.path.basename(path)} is a solid, not a surface mesh. Use "
+            f"Import part on the geometry page: OpenCASCADE reads it as the "
+            f"part it is, with faces a boundary condition can be put on.")
     if extension in UNREADABLE:
         what = UNREADABLE[extension]
         raise MeshError(

@@ -658,6 +658,39 @@ def shell(field, azimuth=35.0, elevation=22.0):
     return drawn
 
 
+def part_shell(points, triangles, azimuth=35.0, elevation=22.0, outward=True):
+    """The visible outside of a part's surface triangles, back to front.
+
+    Returns [(polygon in view coordinates, triangle index, depth)]. What
+    `shell` does for a mesh field, for a surface with no cells behind it: the
+    far side is dropped by the triangles' own winding, which the caller says is
+    outward or not (`g4cad.surface` checks it against the part's volume rather
+    than trusting a mesher's habit). Where it is not, nothing is dropped and the
+    sort alone decides, which is right for a convex part and merely untidy for
+    any other.
+    """
+    seen = project(points, azimuth, elevation)
+    a, e = math.radians(azimuth), math.radians(elevation)
+    towards = (-math.sin(a) * math.cos(e), math.cos(a) * math.cos(e),
+               math.sin(e))
+    drawn = []
+    for index, corners in enumerate(triangles):
+        if outward:
+            p, q, r = (points[i] for i in corners)
+            edge1 = tuple(q[k] - p[k] for k in (0, 1, 2))
+            edge2 = tuple(r[k] - p[k] for k in (0, 1, 2))
+            normal = (edge1[1] * edge2[2] - edge1[2] * edge2[1],
+                      edge1[2] * edge2[0] - edge1[0] * edge2[2],
+                      edge1[0] * edge2[1] - edge1[1] * edge2[0])
+            if sum(normal[k] * towards[k] for k in (0, 1, 2)) <= 0:
+                continue
+        flat = [(seen[i][0], seen[i][1]) for i in corners]
+        depth = sum(seen[i][2] for i in corners) / len(corners)
+        drawn.append((flat, index, depth))
+    drawn.sort(key=lambda item: item[2])
+    return drawn
+
+
 def value_span(field_series, pad=0.0):
     """The range one signal covers across every moment it was recorded.
 

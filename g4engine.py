@@ -831,6 +831,10 @@ class Adapter:
         """The `g4meshfield.Mesh` it solves a body on, or None if it has none."""
         return None
 
+    def remarks(self, regions, geometry):
+        """What whoever reads the plan should be told about these bodies: []."""
+        return []
+
     def lacks(self, regions, geometry):
         """What this machine has not got that these bodies need, or ''.
 

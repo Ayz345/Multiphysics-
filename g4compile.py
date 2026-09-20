@@ -264,6 +264,18 @@ def _build(plan, runtime_config):
             continue
         plan.notes.extend(f"{block.name}: {line}" for line in stated
                           if isinstance(line, str) and line.strip())
+    # And what an engine has to say about the bodies it was given - a CAD part
+    # whose file has changed since it was described, say.
+    for block in plan.engines.values():
+        remarks = getattr(block.adapter, "remarks", None)
+        if remarks is None:
+            continue
+        try:
+            plan.notes.extend(remarks(
+                list(block.regions),
+                block.geometry_at(0.0) if block.geometry_at else {}))
+        except Exception:
+            continue
 
 
 def _check_goals_are_readable(plan, study, coupled):

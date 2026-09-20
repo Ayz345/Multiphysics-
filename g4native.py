@@ -880,6 +880,33 @@ class MeshedHeatAdapter(NativeAdapter):
             return False, str(error)
         return True, ""
 
+    def remarks(self, regions, geometry):
+        """A CAD part whose file is no longer the one its record describes.
+
+        Said when the study compiles, from the digest, which needs no mesher -
+        so it is said whichever path meshes the part: the worker's, which has
+        notes of its own, or the app's (`mesh_for`), which hands on a mesh and
+        has nowhere to put one (stage 6, first review, F3).
+        """
+        import g4cad
+        volumes = {v.get("name"): v for v in (geometry or {}).get("volumes", [])}
+        said = []
+        for region in regions:
+            volume = volumes.get(region) or {}
+            if volume.get("shape") not in g4cad.SHAPES:
+                continue
+            try:
+                if g4cad.changed(volume.get("params") or {}, region):
+                    said.append(
+                        f"{region}: its part file has changed since its faces "
+                        f"were named and its size recorded - the digest "
+                        f"differs. It is opened as it is now: names that no "
+                        f"longer fit a face, or a size that is no longer the "
+                        f"record's, stop the run and say so.")
+            except g4cad.CadError:
+                continue            # a file that is not there is `lacks`'s
+        return said
+
     def lacks(self, regions, geometry):
         """A CAD part whose file is not where its record says it is."""
         import g4cad
@@ -1968,6 +1995,7 @@ def solve_meshfem(request, options, folder):
                              f"balance, not {quantity}")
     volumes = {v["name"]: v for v in request["geometry"].get("volumes", [])}
     values, fields, mesh_fields, notes = {}, {}, {}, []
+    records = {}           # each body's mesh, against its geometry
     output = ""            # the last solver's own banner, for the record
     solved_by = None       # what answered, where it was not CalculiX
     regions = []
@@ -1990,6 +2018,14 @@ def solve_meshfem(request, options, folder):
             body.mesh(size=positive(options["mesh_size"]),
                       min_quality=finite(options.get("min_quality", 0.05)))
             notes.extend(body.notes)
+        # How this mesh stands to the geometry it is a mesh of - its volume,
+        # each named face, and where it was made here its elements' quality -
+        # under the body's name, so that two engines meshing one body leave
+        # two records of one geometry. A mesh the app sent has its quality
+        # where it was made, on the mesh's own label.
+        records.update(body.record_lines())
+        if mesh is not None and mesh.name:
+            records[f"mesh of {region}"] += f"; made by the app: {mesh.name}"
 
         held = {}
         for face, setting in _boundary_for(options["boundary"], region).items():
@@ -2177,6 +2213,7 @@ def solve_meshfem(request, options, folder):
                   "elements": "linear tetrahedra"}
     if solved_by is not None:
         provenance.update(solved_by)
+    provenance.update(records)
     answer = {"values": values,
               "provenance": provenance,
               "log": [f"{provenance['solver']} on a mesh built from the app "

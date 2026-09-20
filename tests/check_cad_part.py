@@ -219,6 +219,16 @@ def main():
     assert abs(balance) < 1e-9, balance
     print(f"PASS: its energy balance is {balance:.1e}")
 
+    # -- the mesh, recorded against the geometry ----------------------------------
+    said = result.provenance[engine.name]
+    part = opened.spec().config["volumes"][0]["params"]["digest"]
+    assert part[:12] in said["mesh of Bracket"], said["mesh of Bracket"]
+    assert "minSICN by gmsh" in said["mesh quality of Bracket"]
+    assert "hot 201.062 mm2" in said["faces of Bracket"], said["faces of Bracket"]
+    print(f"PASS: the run records its mesh against the part it is a mesh of - "
+          f"{said['mesh of Bracket']}")
+    print(f"      {said['mesh quality of Bracket']}")
+
     # -- the two backends ----------------------------------------------------------
     other = g4study.Study.load(str(BRACKET))
     other.engine_uses[0].params["backend"] = "calculix"
@@ -238,6 +248,34 @@ def main():
         print(f"\nPASS: CalculiX on the same mesh, in {wall:.1f} s, agrees at "
               f"every node to {gap:.1e} K - two solvers, one imported part, "
               f"one named face, no case written by hand")
+
+    # -- two names one word apart, under both backends ------------------------------
+    # First review, F1: `Hot` and `hot` were one node set to CalculiX, which
+    # ran and gave neither face its own value. Held to the app's backend here.
+    if usable:
+        import tempfile
+        from g4native import run_command
+        sys.path.insert(0, str(ROOT / "tests"))
+        import test_cad_parts
+        volume = test_cad_parts.bracket_volume({"Hot": [dict(z=0.022)],
+                                                "hot": [dict(z=0.0)]})
+        body = g4volmesh.Body.from_volume(volume).mesh(size=0.004)
+        held = {"Hot": 400.0, "hot": 300.0}
+        folder = Path(tempfile.mkdtemp(prefix="cad_f1_"))
+        (folder / "job.inp").write_text(body.heat_deck(22.0, held),
+                                        encoding="utf-8")
+        executable = probe.options().get("executable", "ccx")
+        output = run_command([executable, "-i", "job"], folder, 300)
+        assert "*ERROR" not in output.upper(), output[-400:]
+        theirs = g4volmesh.read_field((folder / "job.dat").read_text(),
+                                      body.nodes)
+        for face, kelvin in held.items():
+            wrong = max(abs(theirs[node] - kelvin)
+                        for node in body.face_nodes[face])
+            assert wrong < 1e-6, (face, wrong)
+        print(f"PASS: faces named `Hot` and `hot` - one word to CalculiX - are "
+              f"two node sets in the deck ({', '.join(sorted(body.face_sets().values()))}) "
+              f"and CalculiX holds each at its own temperature")
 
     # -- as saved ----------------------------------------------------------------
     for path in (BRACKET, TUBE):

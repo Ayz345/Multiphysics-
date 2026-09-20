@@ -32,7 +32,12 @@ import sys
 import tempfile
 import unittest
 
-import g4cad
+HERE = os.path.dirname(os.path.abspath(__file__))
+for folder in (os.path.dirname(HERE), HERE):
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+
+import g4cad                                              # noqa: E402
 import g4catalog
 import g4compile
 import g4regions
@@ -115,12 +120,34 @@ class TheFile(unittest.TestCase):
             g4cad.written_path(path, os.path.join(self.folder, "study")),
             "parts/part.step")
 
+    def test_a_part_in_the_project_beside_the_studies_is_written_relative(self):
+        """First review, F6: `parts/` beside `studies/` is the usual shape of
+        a project, and it has to stay movable after its first save."""
+        path = self.part("home", "parts")
+        self.assertEqual(
+            g4cad.written_path(path, os.path.join(self.folder, "home",
+                                                  "studies")),
+            "../parts/part.step")
+
     def test_a_part_somewhere_else_is_written_where_it_is(self):
         path = self.part("cad")
-        written = g4cad.written_path(path, os.path.join(self.folder, "study"))
+        study = os.path.join(self.folder, "a", "b", "c", "study")
+        written = g4cad.written_path(path, study)
         self.assertTrue(os.path.isabs(written))
         self.assertNotIn("\\", written)
         self.assertEqual(os.path.normpath(written), os.path.normpath(path))
+
+    def test_a_path_nothing_resolved_is_refused_not_tried_against_the_cwd(self):
+        """F6: from the repo root a raw document's part was refused, and from
+        examples/engines it was found."""
+        held = os.getcwd()
+        self.addCleanup(os.chdir, held)
+        os.chdir(PARTS)
+        self.assertTrue(os.path.isfile("bracket.step"))
+        with self.assertRaises(g4cad.CadError) as caught:
+            g4cad.locate({"file": "bracket.step"}, "Bracket")
+        self.assertIn("nothing has said relative to what",
+                      str(caught.exception))
 
     def test_a_relative_path_means_beside_the_file_that_holds_it(self):
         path = self.part("study")
@@ -151,11 +178,14 @@ class TheFile(unittest.TestCase):
         self.assertEqual(model["geometry"]["volumes"][0]["params"]["file"], held)
         self.assertIs(out["geometry"]["volumes"][1],
                       model["geometry"]["volumes"][1])
-        # saved somewhere the part is not below: where it is
-        elsewhere = g4cad.written(model, os.path.join(self.folder, "other"))
+        # saved in a folder beside the part's: still one project
+        beside = g4cad.written(model, os.path.join(self.folder, "other"))
+        self.assertEqual(beside["geometry"]["volumes"][0]["params"]["file"],
+                         "../study/part.step")
+        # and far from it: where it is
+        far = g4cad.written(model, os.path.join(self.folder, "a", "b", "c", "d"))
         self.assertEqual(
-            os.path.normpath(
-                elsewhere["geometry"]["volumes"][0]["params"]["file"]),
+            os.path.normpath(far["geometry"]["volumes"][0]["params"]["file"]),
             os.path.normpath(path))
 
     def test_a_model_with_no_part_is_written_as_it_is(self):
@@ -452,6 +482,67 @@ class TheMesh(unittest.TestCase):
         self.assertLess(mesh.total_measure(), self.fine.volume_m3)
         self.assertGreater(mesh.total_measure(), 0.99 * self.fine.volume_m3)
 
+    def test_two_meshes_of_one_part_are_two_records_of_one_geometry(self):
+        """One geometry, several solver-specific meshes, each related to it."""
+        coarse, fine = self.coarse.record(), self.fine.record()
+        for record in (coarse, fine):
+            self.assertEqual(record["geometry"], "Bracket")
+            self.assertEqual(record["part"], self.volume["params"]["digest"])
+            self.assertEqual(record["volume_m3"],
+                             self.volume["params"]["volume_m3"])
+        self.assertNotEqual(coarse["mesh"], fine["mesh"])
+        self.assertEqual(coarse["mesh"], self.coarse.to_mesh().fingerprint())
+        self.assertEqual((coarse["size_m"], fine["size_m"]), (0.004, 0.002))
+        # what relates each to the geometry: the volume its elements enclose,
+        # and how much of each named face its triangles cover
+        self.assertGreater(abs(coarse["deficit"]), abs(fine["deficit"]))
+        self.assertLess(abs(fine["deficit"]), 1e-3)
+        for record in (coarse, fine):
+            hot = record["faces"]["hot"]
+            self.assertAlmostEqual(hot["area_m2"], math.pi * 0.008 ** 2,
+                                   delta=1e-12)
+            self.assertLess(hot["meshed_m2"], hot["area_m2"])
+        self.assertLess(
+            fine["faces"]["hot"]["area_m2"] - fine["faces"]["hot"]["meshed_m2"],
+            coarse["faces"]["hot"]["area_m2"]
+            - coarse["faces"]["hot"]["meshed_m2"])
+
+    def test_a_mesh_s_quality_is_reported_whole_and_is_gmsh_s(self):
+        quality = self.fine.quality_report
+        self.assertEqual(quality["measure"], "minSICN")
+        self.assertTrue(quality["by"].startswith("gmsh "))
+        self.assertEqual(quality["elements"], len(self.fine.elements))
+        self.assertEqual(sum(quality["tenths"]), quality["elements"])
+        self.assertEqual(quality["worst"], self.fine.quality)
+        self.assertLessEqual(quality["worst"], quality["lowest_tenth"])
+        self.assertLessEqual(quality["lowest_tenth"], quality["median"])
+        self.assertEqual(quality["under_floor"], 0)
+        # where the worst element is: inside the part's box, in metres
+        low, high = self.volume["params"]["box_m"][:3], \
+            self.volume["params"]["box_m"][3:]
+        for value, a, b in zip(quality["worst_at"], low, high):
+            self.assertTrue(a <= value <= b, quality["worst_at"])
+        lines = self.fine.record_lines()
+        self.assertEqual(sorted(lines), ["faces of Bracket",
+                                         "mesh of Bracket",
+                                         "mesh quality of Bracket"])
+        self.assertIn("by tenths", lines["mesh quality of Bracket"])
+        self.assertIn("part " + self.volume["params"]["digest"][:12],
+                      lines["mesh of Bracket"])
+
+    def test_a_mesh_that_was_sent_keeps_its_maker_s_word_on_quality(self):
+        """The worker that is handed a mesh cannot ask gmsh about it."""
+        mesh = self.fine.to_mesh()
+        self.assertIn(f"worst element {self.fine.quality:.3f}", mesh.name)
+        self.assertEqual(mesh.fingerprint(),
+                         g4volmesh.Body.from_volume(self.volume)
+                         .mesh(size=0.002).to_mesh().fingerprint())
+        given = g4volmesh.Body.from_mesh(mesh, "Bracket")
+        lines = given.record_lines()
+        self.assertNotIn("mesh quality of Bracket", lines)
+        self.assertIn("faces of Bracket", lines)
+        self.assertEqual(given.record()["mesh"], self.fine.record()["mesh"])
+
     def test_a_name_on_several_faces_holds_all_of_them(self):
         volume = bracket_volume({"boss": [dict(z=0.022), BOSS_SIDE]})
         body = g4volmesh.Body.from_volume(volume).mesh(size=0.004)
@@ -484,6 +575,40 @@ class TheMesh(unittest.TestCase):
                               precedence=("rim",))
         self.assertIn("*BOUNDARY", deck)
 
+    def test_names_that_fold_to_one_word_stay_two_faces_in_the_deck(self):
+        """First review, F1. `end-a` and `endMa` were one node set, and to
+        CalculiX - upper case, blanks dropped - so were `Hot` and `hot`."""
+        for first, second in (("end-a", "endMa"), ("in+", "inP"),
+                              ("Hot", "hot"), ("hot face", "hotface"),
+                              ("top, left", "a*b")):
+            with self.subTest(names=(first, second)):
+                volume = bracket_volume({first: [dict(z=0.022)],
+                                         second: [dict(z=0.0)]})
+                body = g4volmesh.Body.from_volume(volume).mesh(size=0.004)
+                deck = body.heat_deck(22.0, {first: 400.0, second: 300.0},
+                                      reactions=True)
+                sets = body.face_sets()
+                self.assertEqual(sorted(sets.values()), ["F_1", "F_2"])
+                declared = [line for line in deck.splitlines()
+                            if line.startswith("*NSET, NSET=F_")]
+                self.assertEqual(len({line.upper().replace(" ", "")
+                                      for line in declared}), 2, declared)
+                self.assertIn(f"{sets[first]}, 11, 11, 400", deck)
+                self.assertIn(f"{sets[second]}, 11, 11, 300", deck)
+                # no line of the deck but a comment carries the person's word
+                for line in deck.splitlines():
+                    if not line.startswith("**"):
+                        self.assertNotIn(first, line)
+
+    def test_a_primitive_s_sets_keep_their_spelling(self):
+        tube = g4volmesh.Body.from_volume(
+            {"name": "Fuel", "shape": "tube", "unit": "m",
+             "params": {"rmin": 0.002, "rmax": 0.004, "half_z": 0.006}})
+        tube.mesh(size=0.002)
+        self.assertEqual(tube.face_sets(),
+                         {"inner": "F_inner", "outer": "F_outer",
+                          "z+": "F_zP", "z-": "F_zM"})
+
     def test_a_face_nobody_named_cannot_be_held(self):
         with self.assertRaises(g4volmesh.MeshError) as caught:
             self.coarse.heat_deck(22.0, {"bore": 300.0})
@@ -501,18 +626,63 @@ class TheMesh(unittest.TestCase):
             g4volmesh.Body.from_volume(volume).mesh(size=0.004)
         self.assertIn("'hot'", str(caught.exception))
 
-    def test_a_changed_part_whose_names_still_fit_is_meshed_and_said(self):
+    def test_the_same_part_in_a_file_saved_again_is_meshed_and_said(self):
+        """A CAD system stamps the time into every STEP it writes: a digest
+        that differs is not yet a part that differs."""
+        folder = tempfile.mkdtemp(prefix="g4cad_")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        again = os.path.join(folder, "bracket.step")
+        with open(BRACKET, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertEqual(text.count("2026-09-20T00:00:00"), 1)
+        with open(again, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text.replace("2026-09-20T00:00:00",
+                                      "2027-01-01T12:00:00"))
+        volume = bracket_volume({"hot": [dict(z=0.022)]})
+        volume["params"]["file"] = again            # the digest is the old one
+        self.assertTrue(g4cad.changed(volume["params"]))
+        body = g4volmesh.Body.from_volume(volume).mesh(size=0.004)
+        self.assertEqual(sorted(body.faces()), ["hot"])
+        self.assertEqual(len(body.notes), 1)
+        self.assertIn("the digest differs - but it is the same part",
+                      body.notes[0])
+        self.assertEqual(self.coarse.notes, [])
+
+    def test_a_part_edited_away_from_its_record_is_not_meshed_as_it_is_now(self):
+        """First review, F2: a block lengthened from 30 to 60 mm kept its one
+        name, was meshed at 12 cm3, and weighed by the model at 6."""
         folder = tempfile.mkdtemp(prefix="g4cad_")
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         edited = written_bracket(os.path.join(folder, "hole.step"),
                                  extra_hole=True)
-        volume = bracket_volume({"hot": [dict(z=0.022)]})
-        volume["params"]["file"] = edited           # the digest is the old one
+        volume = bracket_volume({"hot": [dict(z=0.022)]})   # a face it kept
+        recorded = volume["params"]["volume_m3"]
+        volume["params"]["file"] = edited
+        with self.assertRaises(g4volmesh.MeshError) as caught:
+            g4volmesh.Body.from_volume(volume).mesh(size=0.004)
+        said = str(caught.exception)
+        self.assertIn("is not the part its record describes", said)
+        self.assertIn(repr(recorded), said)                 # both volumes
+        self.assertIn("its volume is 2.49990", said)
+        self.assertIn("Its file has changed since it was described", said)
+        self.assertIn("every name that still fits a face is kept", said)
+        # measured again, with the name that still fits, it is a part again
+        volume["params"] = g4cad.refreshed(volume["params"])
+        self.assertLess(volume["params"]["volume_m3"], recorded)
+        self.assertFalse(g4cad.changed(volume["params"]))
         body = g4volmesh.Body.from_volume(volume).mesh(size=0.004)
-        self.assertEqual(sorted(body.faces()), ["hot"])
-        self.assertEqual(len(body.notes), 1)
-        self.assertIn("the digest differs", body.notes[0])
-        self.assertEqual(self.coarse.notes, [])
+        self.assertEqual((sorted(body.faces()), body.notes), (["hot"], []))
+
+    def test_a_record_somebody_typed_a_size_into_is_refused(self):
+        """F2's second case: the file untouched, `volume_m3` typed as 1.0 -
+        used as 1.0, meshed at 2.5e-05, and nothing said."""
+        volume = bracket_volume({"hot": [dict(z=0.022)]})
+        volume["params"]["volume_m3"] = 1.0
+        self.assertFalse(g4cad.changed(volume["params"]))
+        with self.assertRaises(g4volmesh.MeshError) as caught:
+            g4volmesh.Body.from_volume(volume).mesh(size=0.004)
+        self.assertIn("the record says 1.0", str(caught.exception))
+        self.assertIn("so the record was altered", str(caught.exception))
 
     def test_a_file_with_no_solid_or_several_is_refused(self):
         import gmsh
@@ -682,11 +852,53 @@ class TheStudyAndItsPart(unittest.TestCase):
         with self.assertRaises(g4volmesh.MeshError) as caught:
             g4volmesh.Body.from_volume(volume).mesh(size=0.004)
         self.assertIn("'cold'", str(caught.exception))
-        # `hot`, which the edit did not touch, is kept, and the change is said.
+        # The change is said when the study compiles, from the digest alone,
+        # so whichever path meshes the part (first review, F3) ...
+        plan = g4compile.compile_study(study, study.spec())
+        said = [line for line in plan.notes if "digest differs" in line]
+        self.assertEqual(len(said), 1, plan.notes)
+        self.assertIn("Bracket: its part file has changed", said[0])
+        # ... and the app's own meshing, which hands on a mesh and has nowhere
+        # to put a note, cannot mesh a part that is not its record's either.
+        block = next(iter(plan.engines.values()))
+        with self.assertRaises(Exception) as caught:
+            block.adapter.mesh_for("Bracket", study.spec().config)
+        self.assertIn("'cold'", str(caught.exception))
+        # `hot`, which the edit did not touch, is kept once the record is
+        # measured again - which is what Name faces does in the app.
         del volume["params"]["faces"]["cold"]
+        volume["params"] = g4cad.refreshed(volume["params"])
         body = g4volmesh.Body.from_volume(volume).mesh(size=0.004)
-        self.assertEqual(sorted(body.faces()), ["hot"])
-        self.assertIn("the digest differs", body.notes[0])
+        self.assertEqual((sorted(body.faces()), body.notes), (["hot"], []))
+
+    def test_an_unchanged_part_is_not_remarked_on(self):
+        study = g4study.Study.load(BRACKET_STUDY)
+        plan = g4compile.compile_study(study, study.spec())
+        self.assertFalse([line for line in plan.notes if "digest" in line])
+
+    def test_a_project_of_parts_beside_studies_moves_as_one(self):
+        """First review, F6: opened and saved, `../parts/bracket.step` became
+        a whole path, and a copy of the project read the original's part."""
+        home = os.path.join(self.folder, "home")
+        os.makedirs(os.path.join(home, "parts"))
+        os.makedirs(os.path.join(home, "studies"))
+        shutil.copy(BRACKET, os.path.join(home, "parts", "bracket.step"))
+        with open(BRACKET_STUDY, encoding="utf-8") as handle:
+            document = json.load(handle)
+        document["model"]["geometry"]["volumes"][0]["params"]["file"] = \
+            "../parts/bracket.step"
+        path = os.path.join(home, "studies", "study.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(document, handle)
+        study = g4study.Study.load(path)
+        study.save(path, study.spec())
+        self.assertEqual(self.text_of(path)["file"], "../parts/bracket.step")
+        copy = os.path.join(self.folder, "copy")
+        shutil.copytree(home, copy)
+        moved = g4study.Study.load(os.path.join(copy, "studies", "study.json"))
+        self.assertEqual(
+            os.path.normpath(self.part_of(moved)["file"]),
+            os.path.normpath(os.path.join(copy, "parts", "bracket.step")))
 
     def test_a_model_file_keeps_its_part_the_same_way(self):
         study = g4study.Study.load(BRACKET_STUDY)

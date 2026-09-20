@@ -237,6 +237,13 @@ class SpatialWorkspace:
                    command=self._add_layered).pack(side="left", padx=8)
         ttk.Button(shapes, text="Import CAD",
                    command=self._import_mesh).pack(side="left", padx=(0, 8))
+        # A STEP or BREP file, read as the solid it is (roadmap stage 6): its
+        # faces stay faces, which is what a boundary condition needs. The
+        # button beside it reads a surface mesh, for transport.
+        ttk.Button(shapes, text="Import part",
+                   command=self._import_part).pack(side="left", padx=(0, 8))
+        ttk.Button(shapes, text="Name faces", style="Small.TButton",
+                   command=self._name_faces).pack(side="left", padx=(0, 8))
         ttk.Button(shapes, text="Edit shape", style="Small.TButton",
                    command=self._edit_shape).pack(side="left")
         ttk.Button(shapes, text="Delete", style="Small.TButton",
@@ -379,6 +386,65 @@ class SpatialWorkspace:
         names = ", ".join(v["name"] for v in dialog.result)
         self.app._log_write(f"Imported {names} from "
                             f"{os.path.basename(dialog.source)}", "ok")
+
+    def _import_part(self):
+        """A body from a STEP or BREP file, then straight on to its faces: a
+        part none of whose faces has a name has nothing a condition can hold."""
+        import g4cadui
+        dialog = g4cadui.PartDialog(self.app, self._volume_names())
+        self.app.wait_window(dialog)
+        if not dialog.result:
+            return
+        self.spec.config.setdefault("volumes", []).extend(dialog.result)
+        self._geometry_changed()
+        names = ", ".join(v["name"] for v in dialog.result)
+        self.app._log_write(f"Imported {names} from "
+                            f"{os.path.basename(dialog.source)}", "ok")
+        self._name_faces(dialog.result[0]["name"])
+
+    def _name_faces(self, name=None):
+        """Name the faces of a CAD part: the selected body, or the one named."""
+        import g4cadui
+        volumes = self.spec.config.get("volumes", [])
+        if name is None:
+            index = self._selected_index()
+            volume = volumes[index] if index is not None else None
+        else:
+            volume = next((v for v in volumes if v.get("name") == name), None)
+        if volume is None:
+            messagebox.showinfo("Name faces", "Select a body first.")
+            return
+        if volume.get("shape") != "cad":
+            messagebox.showinfo(
+                "Name faces",
+                f"{volume['name']} is a {volume.get('shape')}, whose faces have "
+                f"their names from its shape. Faces are named by hand on a "
+                f"part imported from a STEP or BREP file.")
+            return
+        try:
+            dialog = g4cadui.FacePainter(self.app, volume, self.fonts)
+        except Exception as error:
+            messagebox.showerror("Name faces", str(error))
+            return
+        self.app.wait_window(dialog)
+        if dialog.result is None:
+            return
+        before = sorted((volume.get("params") or {}).get("faces") or {})
+        import g4cad
+        try:
+            # Measured again from the file as it is: somebody has just looked
+            # at the part and said which names stand, so its digest and its
+            # size are the file's again and not what they once were.
+            volume["params"] = g4cad.refreshed(volume["params"], dialog.result)
+        except g4cad.CadError as error:
+            messagebox.showerror("Name faces", str(error))
+            return
+        self._geometry_changed()
+        self.app._log_write(
+            f"{volume['name']}: faces named "
+            f"{', '.join(sorted(dialog.result)) or '(none)'}"
+            + (f"; were {', '.join(before)}" if before
+               and before != sorted(dialog.result) else ""), "ok")
 
     def _selected_index(self):
         selection = self.geo_tree.selection()
@@ -1280,9 +1346,10 @@ class MeshImportDialog(tk.Toplevel):
         row += 1
         ttk.Label(self,
                   text="SolidWorks: File -> Save As -> STL. Set the units to "
-                       "millimetres and the resolution to Fine. Native .SLDPRT "
-                       "and .SLDASM cannot be read - nor can STEP or Parasolid - "
-                       "because evaluating them needs the CAD kernel itself.",
+                       "millimetres and the resolution to Fine. Native .SLDPRT, "
+                       ".SLDASM and Parasolid cannot be read: evaluating them "
+                       "needs the CAD kernel itself. A STEP or BREP file is "
+                       "read as a solid by Import part, not here.",
                   style="Muted.TLabel", wraplength=470,
                   justify="left").grid(row=row, column=0, columnspan=3,
                                        sticky="w", padx=12)
