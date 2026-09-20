@@ -34,6 +34,12 @@ and as the document it is:
              loads, stated inputs, answered questions - resolved once and
              twice: idempotence where nothing is kept. It compares the study
              with itself, not with the file
+  made       a file the app itself would write: that study made from its
+             questions, resolved and saved; then Study.load, resolve, save -
+             the same bytes, and the same plan. The shipped files hold almost
+             no open questions; a study made here does - "what is heating it?
+             provisionally, a heat load" - and they are its author's record
+             that a default was assumed
 
 and an edit tier, driven through the app's own handlers with their dialogs
 answered for them (`SystemFlow._add_goal`, `_change_method`,
@@ -121,7 +127,8 @@ FIXED = ("format", "version")
 
 ADDRESS = re.compile(r" at 0x[0-9A-Fa-f]+")
 COLUMNS = ("saved", "open", "resolve", "twice", "kept", "fixed", "reopen",
-           "api", "fresh")
+           "api", "fresh", "made")
+NO_APP = ("api", "fresh", "made")       # columns that never open the app
 EDITS = ("+goal", "method", "+phen", "-goal", "method<>", "+-goal")
 
 # Goals a hold on what a file left unfed once swallowed (problems_stage5d_start
@@ -420,6 +427,22 @@ def measure(path, app_only=False):
         bare.resolve(view)
         row["fresh"] = verdict(differences(
             once, dict(bare.to_dict(), notes=list(bare.notes))))
+
+        made = stripped(path)
+        spec = made.spec()
+        made.resolve(g4catalog.SystemView(spec))
+        wrote = os.path.join(tempfile.mkdtemp(), os.path.basename(path))
+        made.save(wrote, spec)
+        back = g4study.Study.load(wrote)
+        back.resolve(g4catalog.SystemView(back.spec()))
+        again = os.path.join(tempfile.mkdtemp(), os.path.basename(path))
+        back.save(again, back.spec())
+        diffs = differences(read(wrote), read(again))
+        before, after = compiled(made, spec), compiled(back, back.spec())
+        if "error" not in before and before.get("wired"):
+            state, plan_said = outcome(before, after)
+            diffs += list(plan_said) if state != "same" else []
+        row["made"] = verdict(diffs)
 
     if strangers:
         strange = ("different", ["top-level key(s) this sweep does not class "
@@ -919,6 +942,14 @@ def _broken(kind, did):
                 if stuck and domain.where != stuck:
                     domain.where = list(stuck)
                     did.append(kind)
+        elif kind == "question dropped":
+            # The fourth review's J1: a question the file records goes once
+            # the default it records has become a statement.
+            for hole in list(self.open):
+                if hole.stated and not hole.answered():
+                    self.open.remove(hole)
+                    did.append(kind)
+                    break
         elif kind == "cleared pins":
             for thing in list(self.domains) + list(self.engine_uses):
                 if thing.pinned:
@@ -946,6 +977,7 @@ SELFTEST = (("narrowed on open", ("open",)),
             ("dropped unnamed", EDITS[:4]),
             ("dropped and only mentioned", EDITS[:4]),
             ("cleared pins", ("kept",)),
+            ("question dropped", ("made",)),
             ("sticky question", ("method<>",)),
             ("stays extended", ("+-goal",)),
             ("appended note", ("twice", "fixed", "fresh")))
@@ -976,14 +1008,14 @@ def selftest(files):
                               resolver or g4study.Study.resolve):
                 if column in EDITS:
                     return measure_edits(path, name)
-                return measure(path, app_only=column not in ("api", "fresh"))
+                return measure(path, app_only=column not in NO_APP)
         except Exception as error:
             return said({column: ("error", [str(error)])})
         finally:
             AFTER_OPEN = None
 
     def unbroken(path, name, column):
-        key = (name, column in EDITS, column in ("api", "fresh"))
+        key = (name, column in EDITS, column in NO_APP)
         if key not in clean:
             clean[key] = columns_of(path, name, column)
         return clean[key][column]

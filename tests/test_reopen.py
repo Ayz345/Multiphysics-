@@ -398,6 +398,66 @@ class WhatTheUserSaidStaysSaid(unittest.TestCase):
         self.assertEqual(study.notes, again.notes)
 
 
+class AQuestionTheFileRecordsIsItsAuthors(unittest.TestCase):
+    """The fourth review, J1: every study made in the app lost these."""
+
+    def made_and_saved(self, name):
+        made = reopen_sweep.stripped(study_file(name))
+        spec = made.spec()
+        made.resolve(g4catalog.SystemView(spec))
+        path = os.path.join(tempfile.mkdtemp(), name + ".json")
+        made.save(path, spec)
+        return made, path
+
+    def test_a_driver_question_outlives_the_default_becoming_a_statement(self):
+        for name in ("01_msr", "04_proton_therapy", "05_dry_cask"):
+            with self.subTest(study=name):
+                made, path = self.made_and_saved(name)
+                asked = [o.to_dict() for o in made.open if not o.answered()]
+                self.assertTrue(asked)
+                back = g4study.Study.load(path)
+                back.resolve(g4catalog.SystemView(back.spec()))
+                self.assertEqual([o.to_dict() for o in back.open
+                                  if not o.answered()], asked)
+                again = os.path.join(tempfile.mkdtemp(), name + ".json")
+                back.save(again, back.spec())
+                with open(path, "rb") as a, open(again, "rb") as b:
+                    self.assertEqual(a.read(), b.read())
+                made.resolve(g4catalog.SystemView(made.spec()))   # the session too
+                self.assertEqual([o.to_dict() for o in made.open
+                                  if not o.answered()], asked)
+
+    def test_a_question_something_else_now_answers_goes_and_is_named(self):
+        made, path = self.made_and_saved("01_msr")
+        back = g4study.Study.load(path)
+        view = g4catalog.SystemView(back.spec())
+        hole = next(o for o in back.open if not o.answered() and o.provisional
+                    and o.quantity == "heat_source")
+        chosen = hole.provisional.split("/")[0]
+        back.domains = [d for d in back.domains if d.capability != chosen]
+        other = next(c for c, m in back._candidates("heat_source", hole.where, view)
+                     if c.id != chosen and m.ready())
+        method = next(m for m in other.methods if m.ready())
+        back.domains.append(g4study.Domain(
+            other.id, method.id, [hole.where],
+            {p.name: p.default for p in method.params}, pinned=True))
+        back.resolve(view)
+        self.assertFalse([o for o in back.open if not o.answered() and
+                          (o.quantity, o.where) == ("heat_source", hole.where)])
+        said = [n for n in back.notes
+                if n.startswith(f"heat_source in {hole.where}") and "went with it" in n]
+        self.assertEqual(len(said), 1, back.notes)
+
+    def test_a_made_study_gives_one_account_whichever_way_it_arrived(self):
+        # godiva: a whole-model heat domain adopted for a question about the
+        # model listed no coupling from the mixture; read back, it listed two.
+        made, path = self.made_and_saved("godiva_study")
+        back = g4study.Study.load(path)
+        back.resolve(g4catalog.SystemView(back.spec()))
+        self.assertEqual([c.to_dict() for c in back.couplings],
+                         [c.to_dict() for c in made.couplings])
+
+
 class HowTheKeepTravels(unittest.TestCase):
     """`stated` is read from a file, never written, and ignored by `to_dict`.
     A clone that lost it would re-create stage 5c's drift inside a sweep."""

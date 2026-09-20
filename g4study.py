@@ -732,6 +732,8 @@ class Study:
         answered = {(o.quantity, o.where): o
                     for o in self.open if o.answered()}
         stated = [o for o in self.open if o.answered()]
+        file_questions = [o for o in self.open if o.stated and not o.answered()]
+        recorded_order = [(o.quantity, o.where) for o in self.open]
         asked_before = self._asked()
         self.open = []
 
@@ -862,6 +864,14 @@ class Study:
                 hole.stated = True
         self._keep_what_chosen_engines_read(stated, chosen, owner, view)
         self._say_answers_gone(stated, owner)
+        self._keep_questions(file_questions, owner)
+        # What the file recorded, in the order it recorded it; what is new,
+        # after. The walk asks in its own order, and a record kept rather than
+        # asked again would otherwise move to the end and change the file.
+        place = {key: index for index, key in reversed(
+            list(enumerate(recorded_order)))}
+        self.open.sort(key=lambda o: place.get((o.quantity, o.where),
+                                               len(recorded_order)))
         self._derive_couplings(owner, view)
         # Said last, of the study as it now stands: a goal may have extended a
         # stated domain during the walk, and a second resolve has to say the
@@ -1317,6 +1327,40 @@ class Study:
                 self.open.append(hole)
                 owner[key] = f"stated:{hole.quantity}"
 
+    def _keep_questions(self, file_questions, owner):
+        """
+        A question a file records is stated content, kept as answers are.
+
+        The resolver adopts a default for a driver and records the choice as
+        a question: "what is heating it? - provisionally, a heat load". Once
+        the study is saved the adopted domain is a statement and owns the
+        quantity, so the walk never asks again, and the question - the only
+        record that a default was assumed, and the place to choose otherwise -
+        went without a word from every study made in the app. It is kept as
+        the record it was while nothing has taken its place: the quantity is
+        unowned, or owned by the very choice the question records. Where
+        something else now produces the quantity the user changed what it
+        depended on, and its going is named, in the resolve in which it goes.
+        """
+        present = {(o.quantity, o.where) for o in self.open}
+        for hole in file_questions:
+            key = (hole.quantity, hole.where)
+            if key in present:
+                continue
+            by = owner.get(key, "")
+            chosen = hole.provisional.split("/")[0] if hole.provisional else ""
+            if not by or by == f"domain:{chosen}":
+                self.open.append(hole)
+                present.add(key)
+                continue
+            place = "" if hole.where in (None, "", GLOBAL) else f" in {hole.where}"
+            thing = next((d.label() for d in self.domains if d.id == by), "") \
+                or next((e.label() for e in self.engine_uses if e.id == by), "") \
+                or by
+            self.notes.append(
+                f"{hole.quantity}{place} was a question the file held: "
+                f"{thing} now produces it, and the question went with it.")
+
     def _say_answers_gone(self, stated, owner):
         """
         Keep every answer nothing has taken the place of, and name the rest.
@@ -1385,7 +1429,13 @@ class Study:
             if cap is None:
                 continue
             for quantity, scope in self._reads(domain, view):
-                source = owner.get((quantity, scope))
+                # What the mixture supplies it supplies in every body, asked
+                # there or not: a whole-model domain adopted for a question
+                # about the model was asked at `*`, and its account has to
+                # read the same once the domain is a statement and asks body
+                # by body.
+                source = ("system" if quantity in FROM_MIXTURE
+                          else owner.get((quantity, scope)))
                 if not source or source == domain.id:
                     continue
                 key = (quantity, source, domain.id, scope)
