@@ -384,24 +384,48 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   value. The user's name travels in a comment.
 - **A mesh's record is made where the mesh is** and travels beside it; made
   at the receiving end it compares the mesh with itself.
-- **What the resolver adopts, the compiler takes** (stage 6b). A resolve
-  walks copies of the study, asks each the compiler's own model step
-  (`g4compile.refusal`, the `_model_step` every compile starts with), and
-  sets aside, in those bodies, a method of its own choosing whose check says
-  it cannot mean anything there; then it walks the study itself once. A
-  refusal is traced to its domain by the object (`g4domain._said_by`), never
-  by its words. What the file or the user chose is never set aside; a
-  refusal while a method is configured - an input nobody gave - is the
-  user's to answer, and stays the compile's to say; what the machine lacks
-  (`Unavailable`) is never gone back from, and a resolve that could not ask
-  says so. What a compile refuses after the model step - an engine block, a
-  wire, `_check_one_writer`, `validate`, a goal's reduction - is not asked at
-  resolve time.
+- **What the resolver adopts, the compiler takes - unless it asks for an
+  input** (stage 6b). A resolve walks copies of the study, asks each the
+  compiler's own model step (`g4compile.refusal`, the `_model_step` every
+  compile starts with), and sets aside a method of its own choosing that the
+  step refuses as unfit for a body - in that body alone, which then gets a
+  domain of its own - and walks the study itself once. What a refusal is, is
+  said where it is raised: `g4system.Unfit` (the method cannot mean anything
+  in this body) or `g4system.NeedsInput` (something nobody gave); whose, by
+  the object (`g4domain._said_by`); never by its words. Only `Unfit` is gone
+  back from, in a claim or a check alike. An input asked for is the user's to
+  give and stays the compile's to say; so is any refusal that says neither,
+  and one of what the file or the user chose in a body they chose it for - a
+  body the resolver extended their domain to is the resolver's. What the
+  machine lacks (`Unavailable`) is never gone back from, and a resolve that
+  could not ask says so. Not asked at resolve time: what a compile refuses
+  after the model step (an engine block, a wire, `_check_one_writer`,
+  `validate`, a goal's reduction), and a refusal of the file's own domain
+  that a choice of the resolver's elsewhere caused (11_heart's inventory per
+  cell, six goals) - stage 7 inherits both by name. A capability is split
+  between bodies only there, on the go-back's path, and the split is said:
+  "<body> is now computed separately from <bodies>". A new refusal on the
+  model step's path is raised as one of the two kinds or left plain on
+  purpose, and `test_go_back`'s checked list (`ON_THE_MODEL_STEP`, found from
+  the source by `tests/refusal_paths.py`) fails until it is listed with its
+  class.
+- **What every door seeds is what nothing stated is** (stage 6b, review N1).
+  The resolver, the chooser, the method dialog and Add phenomenon write every
+  catalogue default into a domain. A parameter whose words give its zero or
+  its blank a meaning is read that way where it is used (`Domain.stated_or`
+  for a number); a parameter whose words say "blank" defaults to a blank; a
+  constant a stress needs that neither the method nor the material gives is
+  asked for. `tests/test_review_stage6b.py` holds the scan
+  (`seeded_defaults.scan`) to its lists: a new mismatch fails until a person
+  has read it, and the ones known and not yet mended - fatigue, crack growth,
+  corrosion, the flow networks, every schedule's stop, Norton creep, a
+  drive's start - are `KNOWN_DEFECTIVE`, each asserted still so until stage
+  6b's M1b takes it off the list.
 
 ### How to verify
 
 ```
-python tests/run_all.py                  59 regression groups, ~35 min
+python tests/run_all.py                  60 regression groups, ~35 min
 python scenarios/run_all.py              22 scenarios, 153 checks, ~10 min
 python tests/run_engines.py              the 29 checks that drive real solvers
                                          or are too slow for the first tier, ~70 min
@@ -2011,10 +2035,29 @@ operator at every evaluation, took three times as long.
 - **Dark-theme assumptions.** `parse_color` used to lighten dark colours and
   `shade` faded toward black. Both were backwards on paper.
 - **Writing patch scripts through a shell heredoc mangles backslashes.** Write
-  the patch to a file and run it, or use an editor. It has now done this six
-  times across two sessions — `"\n"` becoming a literal newline — most recently
+  the patch to a file and run it, or use an editor. It has now done this seven
+  times across three sessions — `"\n"` becoming a literal newline — most recently
   in a dialog whose help text was full of them. The file still *parses*,
   because a string literal may span lines, so it fails later and elsewhere.
+  On 21 September a doubled `\\b` in a test's regex came out as a backspace:
+  the regex matched nothing, and the test passed without testing anything.
+  A test that loops over what it found should count what it checked.
+- **A `>` passed through `wsl.exe` is the WSL shell's redirect.** On 21
+  September `wsl -d Ubuntu-24.04 -- conda search "moab>=5.5"` wrote 1.2 MB of
+  search output into the repo root, as a file named `=5.5`; `git status` caught
+  it before a commit. Pin a version with `==`, or put the command in a script
+  file and run that; and read `git status` before every commit.
+- **A catalogue default is a statement.** Every door that makes a domain - the
+  resolver, the chooser's answer, the method dialog, Add phenomenon - writes
+  every catalogue default in, so a zero whose words say "takes the material's
+  own", or a blank that says "this body", reaches the domain as a present
+  value, and `self.p(key, fallback)` reads a present zero as zero. The first
+  review of stage 6b found a stress of 0 Pa that way, and the scan behind it
+  found the same in a dozen more methods: a fatigue with no swing, a crack
+  with no wall, a schedule stopped at the first instant, an activation energy
+  declared in kJ/mol and read in J/mol. Read such a number with
+  `Domain.stated_or`, and give a "blank" a blank default;
+  `tests/test_review_stage6b.py` holds the table and the list still to mend.
 - **A NaN passes every bounds check.** Every comparison against NaN is False,
   so `low <= v <= high` says nothing and the value is reported as fine. Test
   `v != v` first. A claimed group with nothing writing its port produced

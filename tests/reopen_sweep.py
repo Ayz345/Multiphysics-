@@ -152,7 +152,10 @@ EDITS = ("+goal", "method", "+phen", "-goal", "method<>", "+-goal")
 # Goals a hold on what a file left unfed once swallowed (problems_stage5d_start
 # section 4, F2): asked of these files beside the one picked by rule.
 NAMED_GOALS = {"09_": ("temperature", "T1"), "05_": ("dpa", "Fuel"),
-               "03_": ("neutron_flux", "Waste")}
+               "03_": ("neutron_flux", "Waste"),
+               # The built rod's point: a stress asked of its lumped cladding,
+               # beside the gradient its file states in the fuel (`built_cases`).
+               "rod_split_study": ("stress_vm", "Clad")}
 # Stage 5c's second refusal: 08 with fatigue added, which adopts a stress
 # method the kept heat model refuses.
 NAMED_PHENOMENA = {"08_": ("fatigue", "Stack")}
@@ -203,6 +206,9 @@ USER_REFUSED = {
     ("method", "15_"): "Contact Heatsink / Lid: nothing says which face of Heatsink",
     ("method", "16_"): "chemistry.local_kinetics in Substrate",
     ("method", "19_"): "Contact Bus / Avionics: nothing says which face of Bus",
+    # The built rod (`built_cases`): its fuel switched to one temperature,
+    # under the gradient stress its file states there.
+    ("method", "rod_split_study"): "thermal_stress.gradient_1d in Fuel",
 }
 
 # The self-test's way in: called on every study the app opens.
@@ -1110,6 +1116,76 @@ def _drops_an_interface(did, kind):
     return written
 
 
+# Studies the sweep builds rather than finds, by where it built them: {path:
+# the name it shows}. Written under the temporary folder, never the tree.
+BUILT = {}
+
+
+def built_cases():
+    """
+    Shapes no shipped file has that a rule still needs checked, built from a
+    shipped file each time the sweep runs.
+
+    The fuel rod with its cladding solved as one temperature and a gradient
+    stress stated in its fuel: a stress goal on the cladding (the `+goal`
+    edit's pick) has the resolver give the cladding a stress domain of its
+    own beside the file's - the one way stage 6b's go-back splits a
+    capability between bodies (roadmap stage 6b; Gate's condition on review
+    N2 and N3). No shipped file states a gradient stress, so without this row
+    nothing in the sweep would split, and nothing would show a split undone.
+    """
+    folder = tempfile.mkdtemp(prefix="reopen_sweep_built_")
+    with open(os.path.join(ROOT, "examples", "engines", "fuelrod_study.json"),
+              encoding="utf-8") as handle:
+        data = json.load(handle)
+    for entry in data["domains"]:
+        if entry.get("capability") == "heat" and entry.get("where") == ["Clad"]:
+            entry["method"], entry["params"] = "lumped", {}
+    data["domains"].append({"capability": "thermal_stress",
+                            "method": "gradient_1d", "where": ["Fuel"],
+                            "params": {}, "why": "stated by the sweep",
+                            "pinned": False})
+    path = os.path.join(folder, "built_rod_split_study.json")
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=1)
+    BUILT[path] = "built/rod_split_study.json"
+    return [path]
+
+
+def shown(path):
+    """The name a file goes by in the table."""
+    return BUILT.get(path) or os.path.relpath(path, ROOT).replace("\\", "/")
+
+
+def _without_split(did, kind):
+    """
+    `Study.resolve` with `_adopt` as it was before stage 6b split a
+    capability between bodies: whatever the go-back set aside, a body joins
+    the domain of its capability already there - so the method refused in it
+    comes back to it, and the go-back stops with the study refused. `did`
+    gets a mark whenever a split would have been made.
+    """
+    real_resolve = g4study.Study.resolve
+    real_adopt = g4study.Study._adopt
+
+    def adopt(self, cap, method, where, why, view, asked=False):
+        aside = getattr(self, "_aside", [])
+        if any(c == cap.id for c, _m, _b in aside) and any(
+                d.capability == cap.id and d.where and where not in d.where
+                for d in self.domains):
+            did.append(kind)
+        self._aside = []
+        try:
+            return real_adopt(self, cap, method, where, why, view, asked)
+        finally:
+            self._aside = aside
+
+    def resolve(self, view):
+        with patch.object(g4study.Study, "_adopt", adopt):
+            return real_resolve(self, view)
+    return resolve
+
+
 # (breakage, the columns that have to stop being `same`). The last entry is
 # the other way round: a resolver that keeps the rule has to stay `same`.
 SELFTEST = (("narrowed on open", ("open",)),
@@ -1133,7 +1209,10 @@ SELFTEST = (("narrowed on open", ("open",)),
             # Stage 6b: a resolver that no longer asks the compiler is the
             # recommender of before - in a goal's column and in 08's, where
             # the stress under a user's fatigue is the resolver's pick.
-            ("go-back off", ("+goal", "+phen")))
+            ("go-back off", ("+goal", "+phen")),
+            # And where the go-back splits a capability between bodies, the
+            # split undone: the refused method comes back to the body.
+            ("split off", ("+goal",)))
 KEEPS_THE_RULE = (("dropped and named", EDITS[:4]),)
 
 
@@ -1181,7 +1260,7 @@ def selftest(files):
         for column in columns:
             shown_on, stayed, broke_something = None, None, False
             for path in files:
-                name = os.path.relpath(path, ROOT).replace("\\", "/")
+                name = shown(path)
                 if unbroken(path, name, column)[0] != "same":
                     continue            # it has to start from same
                 did = []
@@ -1197,6 +1276,9 @@ def selftest(files):
                 elif kind == "go-back off":
                     broken = columns_of(path, name, column,
                                         _without_go_back(did, kind))
+                elif kind == "split off":
+                    broken = columns_of(path, name, column,
+                                        _without_split(did, kind))
                 else:
                     broken = columns_of(path, name, column, _broken(kind, did))
                 if not did:
@@ -1236,7 +1318,8 @@ def main(argv):
     if "--json" in flags:
         out = rest.pop(0)
     files = (sorted(glob.glob(os.path.join(ROOT, "studies", "*.json")))
-             + sorted(glob.glob(os.path.join(ROOT, "examples", "engines", "*study*.json"))))
+             + sorted(glob.glob(os.path.join(ROOT, "examples", "engines", "*study*.json")))
+             + built_cases())
     if rest:
         files = [f for f in files if any(r in os.path.basename(f) for r in rest)]
     if not files:
@@ -1249,7 +1332,7 @@ def main(argv):
     table, notes = {}, []
     print(f"{'file':38s}" + "".join(f"{c:10s}" for c in columns))
     for path in files:
-        name = os.path.relpath(path, ROOT).replace("\\", "/")
+        name = shown(path)
         try:
             row = measure(path)
         except Exception as error:      # the sweep runs to the end

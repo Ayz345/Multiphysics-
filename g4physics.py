@@ -23,7 +23,7 @@ import math
 import re
 
 from g4blocks import GAS_CONSTANT, BOLTZMANN_EV, compile_expr, eval_expr, parse_pairs
-from g4system import Block, Param, Port, SystemError, register
+from g4system import Block, NeedsInput, Param, Port, SystemError, register
 
 MODULE_VERSION = 1
 
@@ -263,7 +263,7 @@ class ReactionNetwork(Block):
     def configure(self):
         rows = parse_pairs(self.p("species"), "species")
         if not rows:
-            raise SystemError("list at least one species")
+            raise NeedsInput("list at least one species")
         names = [n for n, _ in rows]
         if len(set(names)) != len(names):
             dupes = sorted({n for n in names if names.count(n) > 1})
@@ -419,7 +419,7 @@ class Radiolysis(Block):
     def configure(self):
         rows = parse_pairs(self.p("g_values"), "species")
         if not rows:
-            raise SystemError("give at least one G value")
+            raise NeedsInput("give at least one G value")
         self._g = [(name, value * G_TO_MOL_PER_J) for name, value in rows]
 
     def outputs(self, t, y, u):
@@ -1076,7 +1076,7 @@ class DecayChain(Block):
             names.append(name)
             lambdas.append(0.0 if math.isinf(half_life) else LN2 / half_life)
         if not names:
-            raise SystemError("list at least one nuclide")
+            raise NeedsInput("list at least one nuclide")
         index = {n: i for i, n in enumerate(names)}
 
         initial = [0.0] * len(names)

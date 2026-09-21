@@ -130,6 +130,33 @@ class Unavailable(SystemError):
     """
 
 
+class Unfit(SystemError):
+    """This method cannot mean anything in this body, whatever numbers it is
+    given - a gradient asked of a body solved as one temperature, say.
+
+    Said by the kind of the error where it is raised, never by its words
+    (roadmap stage 6b): the resolver goes back on a method of its own choosing
+    refused this way, in the body named here, and on nothing else. `region`
+    is that body, where the refusal knows it."""
+
+    def __init__(self, message, region=None):
+        super().__init__(message)
+        self.region = region
+
+
+class NeedsInput(SystemError):
+    """A refusal that asks for something nobody gave - a face, a length, a
+    nuclide list. The method would fit; the study is missing a statement.
+
+    The user's to answer, never the resolver's to go back on: taking another
+    method in its place would hide the question behind different physics
+    (roadmap stage 6b)."""
+
+    def __init__(self, message, region=None):
+        super().__init__(message)
+        self.region = region
+
+
 class Cancelled(Exception):
     """Raised inside run() when the caller's cancel callback returns True."""
 

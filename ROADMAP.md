@@ -1738,8 +1738,10 @@ Q2, Q3 of its answer to stage 6's plan) stand.
 stage 6b can be fixed right now") unparked it; Gate approved the plan with
 conditions, in the order below: milestone 1 the recommender, 2 the two
 descriptions, 3 repeated geometry and a part's place (reviewed as 3a+3b and
-3c). **Milestone 1 is built** - the recommender's bullet says what it does and
-what was measured; the stage's measured table comes with its end.
+3c); and, on Gate's ruling during milestone 1's review, M1b between 1 and 2.
+**Milestone 1 is built, and its first review resolved** - the recommender's
+bullet says what it does and what was measured; the stage's measured table
+comes with its end.
 
 - **The recommender resolves, compiles and goes back** (stage 6's milestone 4;
   handed over by stage 5d). The recommender still picks a gradient stress
@@ -1759,30 +1761,68 @@ what was measured; the stage's measured table comes with its end.
   touches how a goal reaches a method** - new kinds of goal on fields almost
   certainly do. If it does, this piece is stage 7's first milestone, not a
   latest point somebody may remember.
-  **Built as stage 6b's milestone 1 (21 September).** The resolver walks a
-  copy, asks the compiler's own model step (`g4compile.refusal`, the
-  `_model_step` every compile runs first) of what it adopted, sets aside a
-  method of its own choosing whose check refuses it in those bodies, walks
-  again, and then walks the study itself once; each set-aside is said in the
-  compiler's words, with whatever else the refusal was about. All 15 cases are
-  off `D3_REFUSED` - each goes back to `thermal_stress/constrained_1d` and
-  compiles - and the 14 refusals that are the user's own answers stay refused,
-  each asserted by its words (`USER_REFUSED`). Measured before any code: the
-  model step costs 9.6 ms over all 47 files (study 27's first call, 127 ms,
-  is scikit-fem's first import, not the build); which module is imported first
-  changes no candidate and no pick (four orders, 0 of 369 picks); and a resolve
-  is the same on a machine without Cantera, gmsh or OpenMC. Found in the doing:
-  the go-back acts on a method's *check* - can it mean anything here - and not
-  on *configuring* it: set loose on the claims, it set aside a decay chain for
-  "list at least one nuclide", an input only the user can give, and left two
-  studies with nothing to compute; and a missing library (NumPy, scikit-fem)
-  now says `Unavailable` all the way out, as the integrator's already did, so
-  what a machine lacks is never gone back from. Built from their goals alone,
-  the 47 shipped files were refused by the compiler 12 times; now 7 - the
-  five contact faces nobody states are gone back from, and what remains is
-  three decay chains with no nuclide listed, two studies with nothing
-  computable, and two goals on a field nothing publishes, which stage 7 is
-  handed by name.
+  **Built as stage 6b's milestone 1 (21 September), and mended on its first
+  review.** The resolver walks a copy, asks the compiler's own model step
+  (`g4compile.refusal`, the `_model_step` every compile runs first) of what it
+  adopted, sets aside a method of its own choosing that the step refuses as
+  unfit for a body (`g4system.Unfit`) - in that body alone, which then gets a
+  domain of its own - walks again, and then walks the study itself once; each
+  set-aside is said in the compiler's words, with whatever else the refusal
+  was about. All 15 cases are off `D3_REFUSED` - each goes back to
+  `thermal_stress/constrained_1d` and compiles - and the 14 refusals that are
+  the user's own answers stay refused, each asserted by its words
+  (`USER_REFUSED`). Measured before any code: the model step costs 9.6 ms over
+  all 47 files (study 27's first call, 127 ms, is scikit-fem's first import,
+  not the build); which module is imported first changes no candidate and no
+  pick (four orders, 0 of 369 picks); and a resolve is the same on a machine
+  without Cantera, gmsh or OpenMC. A missing library (NumPy, scikit-fem) says
+  `Unavailable` all the way out, so what a machine lacks is never gone back
+  from.
+  *(Its first review, problems_stage6b.md.)* The line between going back and
+  not was first drawn by phase - a method's check, never its claim - which is
+  not what a refusal is: of every goal a person could add to a shipped file,
+  one at a time (9,692), 390 went back from a refusal asking for an input and
+  72 stayed refused on the resolver's own choice that could not fit. Now a
+  refusal says its kind where it is raised - `Unfit` (a gradient in one
+  temperature, a method on the cells of a body that has none, a second writer
+  the resolver brought) or `NeedsInput` (a face, a length, a nuclide list, the
+  contact geometry) - and only `Unfit` is gone back from, in a claim or a
+  check alike. A set-aside is per body, and a body the resolver extended a
+  stated or answered domain to is the resolver's to take back. Over the 9,692
+  goals, none is left refused on an unfit choice of the resolver's own; 940
+  stay refused on an input nobody gave, which is the user's, and nothing
+  unfit waits behind any of them; six on 11_heart are the file's own domain
+  made unfit by the resolver's inventory per cell, handed to stage 7 by name.
+  Built from their goals alone, 12 of the 47 files are refused - the same
+  twelve as before this stage, each asserted by what it asks: five contact
+  faces nobody states, three decay chains with no nuclide listed, two with
+  nothing computable, and two goals on a field nothing publishes. The review
+  also found (N1) that a zero the catalogue says "takes the material's own"
+  was read as the number zero by the stress domains, which every door seeds:
+  the resolver's gradient computed 0 Pa on study 27's wall, where the same
+  method stated with no numbers computed 133 MPa. The stress methods now
+  read such a zero as the material's own (`Domain.stated_or`), a constant
+  neither the method nor the material gives is asked for by name, and the
+  seeded stress-free temperature is the body's own start, as stated-with-
+  nothing always was; no shipped file moves. The same scan, set against every
+  ready method's defaults, found the defect in a dozen more methods -
+  fatigue, crack growth, corrosion, both flow networks, every schedule's
+  stop, a drive's start, and an activation energy declared in kJ/mol and read
+  in J/mol (Norton creep). By Gate's ruling they are not this milestone's:
+  they are `KNOWN_DEFECTIVE` in `tests/test_review_stage6b.py`, each asserted
+  still so, and mended by milestone M1b below.
+- **M1b - a zero that means "the material's own" is read that way wherever
+  the catalogue says so** *(added 21 September 2026, on Gate's authority under
+  Casper's go for stage 6's ongoing problems: these are wrong numbers a user
+  gets silently - a schedule stopped at t = 0 is a dead study)*. Parameter
+  handling only - no new method, no new numerics; each change with a test that
+  fails on the code before it; `KNOWN_DEFECTIVE` shrinks to empty or to named
+  leftovers. **Hard line:** if any of the 27 snapshots, the 21 domain cases,
+  the 28 exported files or a solver-tier number moves, it goes to Gate before
+  any commit - a shipped number moving means a shipped study was computing
+  from a misread parameter, and that is Casper's to hear first. The Norton
+  creep unit is a physics judgement, laid before Gate first. Reviewed as its
+  own milestone, two rounds: five milestones in all.
 - **One geometry, two descriptions** (milestone 5): a record of the
   relationship between a body's mesh and its constructive-solid description,
   the faceting deficit published so a criterion can name it, and DAGMC
@@ -1854,8 +1894,17 @@ to reuse.
 gone back from.** Stage 6b's resolver asks the compiler's model step
 (`g4compile.refusal`: the `_model_step` every compile begins with - each
 domain claimed and asked its own check, no engine built, nothing meshed) of
-what it adopted, and goes back on a method of its own choosing that cannot
-mean anything there. It asks nothing a compile refuses after that step: an
+what it adopted, and goes back on a method of its own choosing that the step
+refuses as unfit for a body (`g4system.Unfit`). It does not go back on the
+file's own domain when a choice of the resolver's elsewhere made it unfit:
+built with a goal on `composition_spread` in one of its cells, 11_heart's
+stated electrophysiology, which reads one composition per body, is refused
+beside the inventory per cell the resolver adopts (six goals, asserted in
+`tests/test_go_back.py`). And a refusal that asks for an input nobody gave
+(`g4system.NeedsInput`) stays a refused study, by Gate's word at stage 6b: 940
+of the 9,692 goals a person could add to a shipped file end on one. Whether it
+should reach the user as an open question instead - the better door - is
+stage 7's to decide. It asks nothing a compile refuses after that step: an
 engine block (`_engine_block`), a wire (`_wire`, `_wire_engine_inputs`,
 `_wire_engine_fields`), `_check_one_writer`, `validate`, or a goal's
 reduction (`_wire_goal_reductions`). Asking would be a whole compile on every

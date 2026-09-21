@@ -63,9 +63,11 @@ COST_ORDER = {"free": 0, "seconds": 1, "minutes": 2, "hours": 3}
 
 GLOBAL = "*"
 
-# How many times one resolve may set aside a method it chose and walk again
-# (roadmap stage 6b). Each try sets aside a method it had not, or stops; the
-# catalogue offers a handful of methods for any one quantity.
+# How many times one resolve may set aside a method it chose and walk again,
+# for each body (roadmap stage 6b). Each try sets aside, in one body, a
+# method it had not, or stops; the catalogue offers a handful of methods for
+# any one quantity. Measured over every shipped file, as saved and built
+# fresh, with a goal on every body: at most 7 tries, 11_heart's six cells.
 GO_BACK_LIMIT = 12
 
 
@@ -716,16 +718,19 @@ class Study:
         (`_left_unfed`), and is said. Returns the list of open questions,
         which is also left on `self.open`.
 
-        And what the resolver adopts is what the compiler takes (roadmap
-        stage 6b). Whether a method compiles depends on the finished study -
-        a gradient stress needs its body solved as a profile, which nothing
-        halfway through the walk can know - so the walk is first tried on a
-        copy and the compiler's own model step asked of the result
-        (`_go_back`). A method of the resolver's choosing that it refuses is
-        set aside in those bodies and the walk tried again; then the study
-        itself is walked once, with what was set aside, and each set-aside is
-        said in the compiler's words. What the file or the user chose is
-        never set aside: refused, it stays refused, and the compile says so.
+        And what the resolver adopts is what the compiler takes, where the
+        compiler says it cannot mean anything (roadmap stage 6b). Whether a
+        method fits depends on the finished study - a gradient stress needs
+        its body solved as a profile, which nothing halfway through the walk
+        can know - so the walk is first tried on a copy and the compiler's own
+        model step asked of the result (`_go_back`). A method of the
+        resolver's choosing refused as unfit for a body (`g4system.Unfit`) is
+        set aside in that body and the walk tried again; then the study itself
+        is walked once, with what was set aside, and each set-aside is said in
+        the compiler's words. A refusal that asks for an input nobody gave
+        (`g4system.NeedsInput`) is the user's to answer, and so is one of what
+        the file or the user chose, in the bodies they chose it for: refused,
+        it stays refused, and the compile says so.
         """
         aside, said = self._go_back(view)
         self._walk(view, aside)
@@ -741,18 +746,25 @@ class Study:
         itself is walked once, after, so everything a walk names as gone is
         named in the resolve in which it went. Each try is put to the
         compiler's model step, `g4compile.refusal` - every domain claimed and
-        asked its own check, no engine built, nothing meshed. A refusal of a
-        domain the resolver adopted, and not on a user's answer, sets that
-        method aside in the domain's bodies and the walk is tried again.
-        Anything else ends it: nothing refused; a refusal of what the file or
-        the user chose, which is theirs; one that is no one domain's; or what
-        this machine lacks, which is never gone back from - a resolve that
-        did would pick other physics on another computer. That, and a
-        resolver that cannot ask at all, is said rather than passed over.
+        asked its own check, no engine built, nothing meshed. A method refused
+        as unfit for a body the resolver chose it for sets that method aside
+        in that body (`_resolvers`), and the walk is tried again. Anything
+        else ends it: nothing refused; an input nobody gave; any refusal that
+        does not say it is unfit; one of what the file or the user chose, in
+        a body they chose it for; one that is no one domain's; or what this
+        machine lacks, which is never gone back from - a resolve that did
+        would pick other physics on another computer. The first refusal is
+        the one the step raises, so an input asked for ends the go-back before
+        anything unfit after it is found; that is gone back from once the
+        input is given. What the machine lacks, and a resolver that cannot ask
+        at all, is said rather than passed over.
         """
         spec = getattr(view, "spec", None)
         if spec is None:
-            return [], []
+            return [], [(None, (
+                "The go-back was not asked: there is no system to ask about, "
+                "so whether the methods the resolver picked compile is "
+                "decided once there is one."), ())]
         try:
             import g4compile
         except Exception as error:
@@ -761,7 +773,8 @@ class Study:
                 f"{error}): whether the methods the resolver picked compile "
                 f"was not asked, so the compile may still refuse one."), ())]
         aside, said = [], []
-        for _try in range(GO_BACK_LIMIT):
+        bodies = len(view.names()) if hasattr(view, "names") else 1
+        for _try in range(GO_BACK_LIMIT * max(1, bodies)):
             trial = self._trial()
             trial._walk(view, aside)
             found = g4compile.refusal(trial, spec)
@@ -774,15 +787,14 @@ class Study:
                     f"the methods the resolver picked compile beyond it is "
                     f"decided on a machine that has it."), ()))
                 return aside, said
-            record = found.record
-            if (record is None or record.kept()
-                    or any(record is chosen for chosen in trial._on_answer)):
+            key = trial._resolvers(found)
+            if key is None:
                 return aside, said
-            key = (record.capability, record.method, tuple(record.where))
             if key in aside:
                 break           # no way forward; said below
             aside.append(key)
-            said.append((key, found.words, trial._involved(record)))
+            said.append((key, found.words,
+                         trial._involved(found.record, key[2])))
         said.append((None, (
             f"The resolver stopped going back after {len(aside)} "
             f"set-aside(s); what it adopted last may still be refused at "
@@ -799,12 +811,73 @@ class Study:
                                        self.couplings, self.open, self.notes))
         return trial
 
-    def _involved(self, record):
+    def _resolvers(self, found):
         """
-        Who answers, in a refused domain's bodies, for what its method reads:
-        [(quantity, body, the label, whose choice)]. A refusal is usually
-        about two choices - a gradient stress refused because heat there is
-        one temperature is about the heat model too - and both are named.
+        What the go-back may set aside for the compiler's refusal `found` -
+        (capability id, method id, the bodies it was refused in) - or None
+        when it is not the resolver's to go back on.
+
+        Only a method that cannot mean anything in a body is: the refusal
+        says so by its kind (`g4system.Unfit`), where it was raised, and
+        names the body. It is set aside in that body alone - one domain may
+        answer for several bodies, and the others did not refuse it. And only
+        in a body the resolver chose it for (`_theirs`): a domain the file
+        states, or one adopted on the user's answer, may still have been
+        extended by the resolver to a body nobody chose it for, and that body
+        is the resolver's to take back. A refusal that does not name its body
+        is about every body the domain has, so it is the resolver's only if
+        all of them are.
+        """
+        record = found.record
+        if found.kind != "unfit" or record is None:
+            return None
+        theirs = self._theirs(record)
+        if theirs is None:
+            return None
+        if found.region is not None:
+            if found.region in theirs:
+                return None
+            return (record.capability, record.method, (found.region,))
+        if theirs:
+            return None
+        return (record.capability, record.method, tuple(record.where))
+
+    def _theirs(self, record):
+        """
+        The bodies the file or the user chose `record` for: None when that
+        is every body - a kept domain with no list of its own, or an answer
+        for the whole system. A kept domain's own list, less the bodies the
+        resolver extended it to; the bodies an answer adopted it for; none
+        for a domain that is the resolver's alone.
+        """
+        if record.kept():
+            if not record.where:
+                return None
+            return [w for w in record.where if w not in record.extended]
+        answered = [where for domain, where in getattr(self, "_on_answer", ())
+                    if domain is record]
+        if GLOBAL in answered:
+            return None
+        return answered
+
+    def _answering(self, by, where):
+        """The domain `by` - an owner's id, as the walk records it - names in
+        `where`. A domain's id names its capability, and a capability set up
+        for some bodies one way and for others another has one domain per
+        body: the first of them is not the one answering everywhere."""
+        found = [d for d in self.domains if d.id == by]
+        for domain in found:
+            if where == GLOBAL or not domain.where or where in domain.where:
+                return domain
+        return found[0] if found else None
+
+    def _involved(self, record, bodies=None):
+        """
+        Who answers, in the bodies a domain was refused in, for what its
+        method reads: [(quantity, body, the label, whose choice)]. A refusal
+        is usually about two choices - a gradient stress refused because heat
+        there is one temperature is about the heat model too - and both are
+        named.
         """
         cap, method = record.cap(), record.spec()
         wanted = list(cap.requires if cap else []) + list(
@@ -812,12 +885,12 @@ class Study:
         owners = getattr(self, "_owners", {})
         out, seen = [], set()
         for quantity in wanted:
-            for where in (record.where or [GLOBAL]):
+            for where in (list(bodies or ()) or record.where or [GLOBAL]):
                 by = owners.get((quantity, self._scope_of(quantity, where)))
                 if not by or by == record.id or (quantity, where) in seen:
                     continue
                 seen.add((quantity, where))
-                domain = next((d for d in self.domains if d.id == by), None)
+                domain = self._answering(by, where)
                 use = next((e for e in self.engine_uses if e.id == by), None)
                 if domain is not None:
                     label = domain.label()
@@ -846,18 +919,43 @@ class Study:
             for quantity, where, label, whose in involved:
                 at = "" if where in (None, "", GLOBAL) else f" in {where}"
                 line += f" Its {quantity}{at} comes from {label}, {whose}."
-            instead = next((d for d in self.domains
-                            if d.capability == capability
-                            and d.method != method
-                            and (not bodies or not d.where
-                                 or set(bodies) & set(d.where))), None)
-            if instead is not None:
-                line += f" In its place: {capability}.{instead.method}."
-            else:
-                line += (" Nothing else the catalogue offers for it compiles "
-                         "here, so it is asked instead.")
-            notes.append(line)
+            notes.append(line + self._in_its_place(capability, method, bodies))
         return notes
+
+    def _in_its_place(self, capability, method, bodies):
+        """What a note on a set-aside says took the method's place: whatever
+        now answers, in those bodies, for what it gave - of its own
+        capability or another's - or that it is asked, and whether the
+        catalogue offered anything else for it there at all."""
+        owners = getattr(self, "_owners", {})
+        cap = g4catalog.capability(capability)
+        spec = cap.method(method) if cap else None
+        gave = list((spec.provides if spec else None)
+                    or (cap.provides if cap else ()))
+        now = []
+        for where in bodies:
+            for quantity in gave:
+                by = owners.get((quantity, self._scope_of(quantity, where)))
+                domain = self._answering(by, where)
+                if domain is None:
+                    continue
+                name = f"{domain.capability}.{domain.method}"
+                if name != f"{capability}.{method}" and name not in now:
+                    now.append(name)
+        if not bodies:
+            now = [f"{capability}.{d.method}" for d in self.domains
+                   if d.capability == capability and d.method != method][:1]
+        if now:
+            return f" In its place: {', '.join(now)}."
+        asked = [o for o in self.open
+                 if o.kind == "choice" and (not bodies or o.where in bodies)
+                 and any(option[0] == capability and option[1] == method
+                         for option in o.options)]
+        if asked and all(len(o.options) == 1 for o in asked):
+            return (" The catalogue offers nothing else for it here, so it "
+                    "is asked instead.")
+        return (" Nothing else the catalogue offers for it compiles here, so "
+                "it is asked instead.")
 
     def _walk(self, view, aside=()):
         """
@@ -866,9 +964,11 @@ class Study:
         found the compiler refuses: never recommended there again, though a
         user's own answer is honoured as given.
         """
-        # In memory only, for the go-back: the domains adopted on a user's
-        # answer, which are the user's choice; and who owns what.
+        # In memory only, for the go-back: each domain adopted on a user's
+        # answer, with the body the answer was for, which is the user's
+        # choice; what is set aside in this walk; and who owns what.
         self._on_answer = []
+        self._aside = list(aside)
         # What a method provides is merged in as its backend registers, and
         # who owns what is read before the walk asks the catalogue anything:
         # without this, what a file left unfed depended on import order.
@@ -1015,7 +1115,7 @@ class Study:
             if domain is not None:
                 self._claim(owner, domain, view)
                 if prior is not None:
-                    self._on_answer.append(domain)
+                    self._on_answer.append((domain, where))
             if (quantity, where) not in owner:
                 # Kept physics that does not reach this far: a stated domain
                 # on other bodies that only a question of the user's may
@@ -1207,6 +1307,13 @@ class Study:
         driver's default or another domain's need never extends it - that
         copied one body's stated power onto its neighbours - and the caller
         asks instead.
+
+        Where the go-back set a method of this capability aside (roadmap
+        stage 6b), each body takes the method recommended for it: the domain
+        of that method grows to the body, or the body gets a domain of its
+        own. Extending whichever domain of the capability came first would
+        put a method back on a body it was refused in, or - walked in another
+        order - keep a body off the method that fits it.
         """
         same = [d for d in self.domains if d.capability == cap.id]
         if same:
@@ -1214,6 +1321,23 @@ class Study:
                 if (where == GLOBAL or not existing.where
                         or where in existing.where):
                     return existing, False
+            aside = getattr(self, "_aside", ())
+            if any(capability == cap.id for capability, _m, _b in aside):
+                fit = [d for d in same if d.method == method.id]
+                if not fit:
+                    # Said, every time: one capability now answers for these
+                    # bodies in two domains, and nothing about the study as
+                    # saved would show that one body left the other's.
+                    others = sorted({w for d in same for w in d.where})
+                    self.notes.append(
+                        f"{where} is now computed separately from "
+                        f"{', '.join(others)}: {cap.id}.{method.id}, a domain "
+                        f"of its own, answers for it beside "
+                        + " and ".join(f"{cap.id}.{d.method}" for d in same)
+                        + ".")
+                    return self._new_domain(cap, method, where, why), True
+                if len(fit) == 1:
+                    same = fit
             existing = same[0]
             if len(same) > 1:
                 # Two domains of one capability, each with its own numbers,
@@ -1232,7 +1356,10 @@ class Study:
             if existing.kept():
                 existing.extended.append(where)
             return existing, True
+        return self._new_domain(cap, method, where, why), True
 
+    def _new_domain(self, cap, method, where, why):
+        """A domain of the resolver's own for `method`, in `where`."""
         params = {p.name: p.default for p in method.params}
         domain = Domain(capability=cap.id, method=method.id,
                         where=[] if where == GLOBAL else [where],
@@ -1240,7 +1367,7 @@ class Study:
         self.domains.append(domain)
         if method.engine:
             self._adopt_engine(method, cap, why, domain.id)
-        return domain, True
+        return domain
 
     def _adopt_engine(self, method, cap, why, domain_id=""):
         outputs = list(method.provides or cap.provides)

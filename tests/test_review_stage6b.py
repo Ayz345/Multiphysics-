@@ -1,0 +1,578 @@
+"""What the first review of stage 6b found in the stress methods, pinned shut.
+
+N1 (problems_stage6b.md): the catalogue says a zero in a stress method's
+expansion, Young's modulus, Poisson ratio or yield strength takes the
+material's own value. The domains read it as the number zero - and every door
+that makes a domain (the resolver, the chooser's answer, the method dialog,
+Add phenomenon) writes the catalogue's defaults in. So a stress the resolver
+picked computed 0 Pa on study 27's wall, where the same method stated with no
+numbers computed 133 MPa, and nothing said so. And the stress-free
+temperature was seeded as 293.15 K where the method stated with nothing takes
+the body's own start: one default now, zero, meaning the body's own start
+(kelvin everywhere, measured, so 0 is never a real one).
+
+Each is read now with `Domain.stated_or`, which takes absent, blank and zero
+alike; and a constant neither the method nor the material gives is asked for
+by name (Gate's condition on N1), except the yield strength, whose absence is
+no margin.
+
+The scan behind the finding (`seeded_defaults.scan`) set every ready method's
+catalogue defaults against what its domain reads when nothing is stated, and
+found the same defect well beyond stress: fatigue, crack growth, corrosion,
+both flow networks, every schedule's stop, Norton creep's activation energy
+and a drive's start. By Gate's ruling those are not this resolution's: they
+are `KNOWN_DEFECTIVE` here, each asserted still defective - visible, green,
+and mended by removal from the list - and mended in stage 6b's milestone
+M1b, its own commit and review. No shipped file states any of these at zero
+or blank, so no shipped study moves. Every test here fails on 8029392 but the
+list's own.
+
+No solver, no display.
+"""
+
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for folder in (ROOT, HERE):
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+os.chdir(ROOT)
+
+import g4catalog            # noqa: E402
+import g4compile            # noqa: E402
+import g4domain             # noqa: E402
+import g4gen                # noqa: E402
+import g4molecule           # noqa: E402
+import g4regions            # noqa: E402
+import g4study              # noqa: E402
+import g4system             # noqa: E402
+
+g4catalog._ensure_registered()
+D = g4domain.DOMAINS
+
+
+def seeded(ident, **base):
+    """What every door writes: the catalogue's default for every parameter,
+    and the numbers a case states over them."""
+    capability, method = ident.split(".", 1)
+    spec = g4catalog.capability(capability).method(method)
+    params = {p.name: p.default for p in spec.params}
+    params.update(base)
+    return params
+
+
+def body(material="316 stainless steel", temperature=800.0):
+    cfg = g4gen.default_config()
+    cfg["volumes"] = [{
+        "name": "Part", "shape": "box",
+        "params": {"half_x": 5.0, "half_y": 5.0, "half_z": 5.0},
+        "unit": "cm", "material": "G4_Fe", "mother": "World",
+        "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "cm",
+        "color": "0.7 0.7 0.7 0.5", "sensitive": False}]
+    spec = g4regions.SystemSpec.from_config(cfg)
+    spec.regions["Part"].mixture = g4molecule.material(material).mixture()
+    spec.regions["Part"].temperature = temperature
+    return spec
+
+
+def run(domains, sources=None, t_end=3600.0, dt=60.0):
+    """The app's own integrator on one body, as tests/test_new_domains.py
+    runs its smoke cases."""
+    import g4blocks
+    model = g4system.System("zero")
+    model.solver.update({"integrator": "ros2", "t_end": t_end, "dt": dt})
+    coupled = g4domain.CoupledModel("model", body(), domains)
+    model.add(coupled)
+    coupled.configure()
+    for port, value in (sources or {}).items():
+        tag = "src_" + port.replace("@", "_").replace(".", "_")
+        model.add(g4blocks.Constant(tag, {"value": value}))
+        model.connect(tag, "out", "model", port)
+    return model.run()
+
+
+def finals(result, names):
+    return {name: result.final(name) for name in names}
+
+
+class ASeededZeroIsNoNumber(unittest.TestCase):
+    """A domain made by a door that seeds the catalogue computes what the same
+    method computes with nothing stated."""
+
+    def same(self, seeded_run, blank_run, names):
+        got, want = finals(seeded_run, names), finals(blank_run, names)
+        for name in names:
+            self.assertAlmostEqual(got[name], want[name],
+                                   delta=1e-9 * max(abs(want[name]), 1e-30),
+                                   msg=f"{name}: seeded {got[name]!r}, "
+                                       f"nothing stated {want[name]!r}")
+        return want
+
+    def test_a_held_stress_under_a_heated_lumped_body(self):
+        def domains(seed):
+            ident = "thermal_stress.constrained_1d"
+            return [g4domain.HeatLumped(),
+                    D[ident](params=seeded(ident) if seed else {})]
+        names = ["model.stress_vm@Part", "model.thermal_strain@Part",
+                 "model.yield_margin@Part"]
+        sources = {"heat_source@Part": 200.0}
+        want = self.same(run(domains(True), sources), run(domains(False), sources),
+                         names)
+        # And the blank run is not nothing: the stress the seeded zeros hid.
+        self.assertGreater(want["model.stress_vm@Part"], 1e6)
+        self.assertGreater(want["model.yield_margin@Part"], 0.0)
+
+    def test_a_free_expansion_takes_the_table(self):
+        def domains(seed):
+            ident = "thermal_stress.free_expansion"
+            return [g4domain.HeatLumped(),
+                    D[ident](params=seeded(ident) if seed else {})]
+        sources = {"heat_source@Part": 200.0}
+        want = self.same(run(domains(True), sources), run(domains(False), sources),
+                         ["model.thermal_strain@Part"])
+        self.assertGreater(want["model.thermal_strain@Part"], 1e-4)
+
+
+class AConstantNobodyGaveIsAskedFor(unittest.TestCase):
+    """Gate's condition on N1: a zero that takes the material's own, where the
+    material has none, is an input nobody gave - asked for by name, in the
+    model step, and never a computed zero. The yield strength only makes the
+    reported margin, and there a material with none reports no margin: 47 of
+    the 117 shipped bodies have none, among them study 07's electrolyte,
+    whose stated stress has always run."""
+
+    VALUES = {"expansion": 1.7e-5, "youngs_modulus": 1.9e11,
+              "poisson_ratio": 0.3}
+
+    @staticmethod
+    def without(name):
+        """The material table with `name` taken out of every body."""
+        from unittest.mock import patch
+        real = g4domain.material_known
+
+        def known(region, prop, temperature=None):
+            return None if prop == name else real(region, prop, temperature)
+        return [patch.object(g4domain, "material_known", known),
+                patch.object(__import__("g4mech"), "material_known", known)]
+
+    def configured(self, domain):
+        model = g4system.System("zero")
+        coupled = g4domain.CoupledModel("model", body(),
+                                        [g4domain.HeatLumped(), domain])
+        model.add(coupled)
+        coupled.configure()
+        return model
+
+    def test_a_held_stress_asks_for_each_constant_its_material_lacks(self):
+        from g4system import NeedsInput
+        ident = "thermal_stress.constrained_1d"
+        for name, value in self.VALUES.items():
+            patches = self.without(name)
+            for each in patches:
+                each.start()
+            try:
+                with self.assertRaises(NeedsInput, msg=name) as caught:
+                    self.configured(D[ident](params=seeded(ident)))
+                self.assertEqual(caught.exception.region, "Part")
+                self.assertIn(f"State {name} on the method", str(caught.exception))
+                # Stated on the method, it is not asked for.
+                self.configured(D[ident](params=seeded(ident, **{name: value})))
+            finally:
+                for each in patches:
+                    each.stop()
+
+    def test_a_free_body_asks_only_for_its_expansion(self):
+        from g4system import NeedsInput
+        ident = "thermal_stress.free_expansion"
+        for name in ("youngs_modulus", "poisson_ratio"):
+            patches = self.without(name)
+            for each in patches:
+                each.start()
+            try:
+                self.configured(D[ident](params=seeded(ident)))   # not read
+            finally:
+                for each in patches:
+                    each.stop()
+        patches = self.without("expansion")
+        for each in patches:
+            each.start()
+        try:
+            with self.assertRaises(NeedsInput):
+                self.configured(D[ident](params=seeded(ident)))
+        finally:
+            for each in patches:
+                each.stop()
+
+    def test_a_gradient_asks_too_after_saying_whether_it_fits(self):
+        # Study 27's wall is a profile, so the gradient fits it; with the
+        # modulus taken out of the table, the model step asks for it.
+        with open(os.path.join(ROOT, "studies", "27_converge_plate.json"),
+                  encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["domains"].append({"capability": "thermal_stress",
+                                "method": "gradient_1d", "where": ["Wall"],
+                                "params": {}, "why": "stated by the test",
+                                "pinned": False})
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "27_gradient.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(data, handle, indent=1)
+            study = g4study.Study.load(path)
+        spec = study.spec()
+        self.assertIsNone(g4compile.refusal(study, spec))
+        patches = self.without("youngs_modulus")
+        for each in patches:
+            each.start()
+        try:
+            found = g4compile.refusal(study, spec)
+        finally:
+            for each in patches:
+                each.stop()
+        self.assertEqual((found.kind, found.region), ("input", "Wall"))
+        self.assertIn("State youngs_modulus on the method", found.words)
+
+    def test_no_yield_strength_is_no_margin_never_a_made_up_one(self):
+        ident = "thermal_stress.constrained_1d"
+        patches = self.without("yield_strength")
+        for each in patches:
+            each.start()
+        try:
+            result = run([g4domain.HeatLumped(), D[ident](params=seeded(ident))],
+                         {"heat_source@Part": 200.0})
+        finally:
+            for each in patches:
+                each.stop()
+        self.assertGreater(result.final("model.stress_vm@Part"), 1e6)
+        try:
+            margin = result.final("model.yield_margin@Part")
+        except KeyError:
+            margin = float("nan")
+        self.assertTrue(margin != margin, f"a margin of {margin!r} from nothing")
+
+    def test_study_07s_electrolyte_has_no_yield_strength_and_still_runs(self):
+        study = g4study.Study.load(os.path.join(ROOT, "studies",
+                                                "07_solid_state.json"))
+        spec = study.spec()
+        region = spec.regions["Electrolyte"]
+        self.assertIsNone(g4domain.material_known(region, "yield_strength",
+                                                  region.temperature))
+        self.assertIsNone(g4compile.refusal(study, spec))
+
+
+class TheStudy27WallByEveryDoor(unittest.TestCase):
+    """Review N1's numbers: study 27's wall, a profile with no engine, run
+    with the app's own integrator."""
+
+    WORDS = ("stress_vm@Wall", "thermal_strain@Wall", "yield_margin@Wall")
+
+    @classmethod
+    def setUpClass(cls):
+        cls._folder = tempfile.TemporaryDirectory()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._folder.cleanup()
+
+    def path(self):
+        return os.path.join(ROOT, "studies", "27_converge_plate.json")
+
+    def stated(self, method):
+        """The file, with `method` stated on the wall and no numbers."""
+        with open(self.path(), encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["domains"].append({"capability": "thermal_stress",
+                                "method": method, "where": ["Wall"],
+                                "params": {}, "why": "stated by the test",
+                                "pinned": False})
+        path = os.path.join(self._folder.name, f"27_{method}.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=1)
+        return g4study.Study.load(path)
+
+    def through_a_door(self, method=None):
+        """A stress goal on the wall, resolved - answered with `method` in
+        the chooser, or left to the resolver."""
+        study = g4study.Study.load(self.path())
+        study.goals.append(g4study.Goal(ask="stress_vm in Wall",
+                                        quantity="stress_vm", where=["Wall"]))
+        if method:
+            study.open.append(g4study.Open(
+                question="What produces stress_vm in Wall?",
+                quantity="stress_vm", where="Wall", blocking=False,
+                why="goal", kind="choice", answer=f"thermal_stress/{method}"))
+        study.resolve(g4catalog.SystemView(study.spec()))
+        return study
+
+    def ran(self, study):
+        plan = g4compile.compile_study(study, study.spec())
+        self.assertTrue(plan.ready(), plan.problems + plan.unavailable)
+        result = plan.run()
+        out = {}
+        for name in result.names:
+            for word in self.WORDS:
+                if name.endswith(word):
+                    series = result.data[name]
+                    out[word] = series[-1] if series else None
+        return out
+
+    def assertSameRun(self, got, want):
+        self.assertEqual(sorted(got), sorted(want))
+        for word in want:
+            self.assertAlmostEqual(got[word], want[word],
+                                   delta=1e-9 * abs(want[word]), msg=word)
+
+    def test_the_resolvers_gradient_computes_what_the_method_stated_does(self):
+        picked = self.through_a_door()
+        (domain,) = [d for d in picked.domains if d.capability == "thermal_stress"]
+        self.assertEqual(domain.method, "gradient_1d")
+        self.assertEqual(domain.params["youngs_modulus"], 0.0)   # seeded
+        got, want = self.ran(picked), self.ran(self.stated("gradient_1d"))
+        self.assertSameRun(got, want)
+        # 1.33257e8 Pa, measured by the review on the stated method.
+        self.assertAlmostEqual(want["stress_vm@Wall"], 1.33257e8,
+                               delta=1e-5 * 1.33257e8)
+        self.assertAlmostEqual(want["thermal_strain@Wall"], 0.0039712,
+                               delta=1e-6)
+
+    def test_an_answered_free_expansion_computes_what_it_stated_does(self):
+        got = self.ran(self.through_a_door("free_expansion"))
+        want = self.ran(self.stated("free_expansion"))
+        self.assertSameRun(got, want)
+        self.assertAlmostEqual(want["thermal_strain@Wall"], 0.0039712, delta=1e-6)
+
+    def test_an_answered_constrained_stress_computes_what_it_stated_does(self):
+        got = self.ran(self.through_a_door("constrained_1d"))
+        want = self.ran(self.stated("constrained_1d"))
+        self.assertSameRun(got, want)
+        self.assertGreater(want["yield_margin@Wall"], 0.0)
+
+
+# Every parameter of a ready method whose catalogue words give its zero a
+# meaning, and how the domain reads that zero. "stated_or": read with
+# `Domain.stated_or` (the stress methods, review N1); "or": a zero falls
+# through to the fallback the words name (`float(self.p(k, 0.0)) or
+# fallback`); "compared": read, then used only where it is above zero;
+# "zero": the zero is the meaning - no flow, no shield, no temperature
+# dependence; "defective": read as a number, against its words - one of
+# `KNOWN_DEFECTIVE`, which M1b mends.
+ZERO_MEANS = {
+    ("heat", "stack_1d", "left_temperature"): "compared",
+    ("heat", "stack_1d", "right_temperature"): "compared",
+    ("heat", "stack_1d", "gap_min_width"): "zero",
+    ("heat", "stack_1d", "gap_conductance"): "compared",
+    ("heat_load", "profile", "stop"): "defective",
+    ("dose_schedule", "profile", "stop"): "defective",
+    ("flux_schedule", "profile", "stop"): "defective",
+    ("flow_schedule", "profile", "stop"): "defective",
+    ("electrical_load", "profile", "stop"): "defective",
+    ("convection", "wall_film", "mass_flow"): "zero",
+    ("convection", "wall_film", "area"): "compared",
+    ("convection", "wall_film", "h"): "compared",
+    ("phase_change", "enthalpy", "melting_point"): "or",
+    ("thermal_stress", "gradient_1d", "stress_free_temperature"): "stated_or",
+    ("thermal_stress", "gradient_1d", "expansion"): "stated_or",
+    ("thermal_stress", "gradient_1d", "youngs_modulus"): "stated_or",
+    ("thermal_stress", "gradient_1d", "poisson_ratio"): "stated_or",
+    ("thermal_stress", "gradient_1d", "yield_strength"): "stated_or",
+    ("thermal_stress", "free_expansion", "stress_free_temperature"): "stated_or",
+    ("thermal_stress", "free_expansion", "section_area"): "or",
+    ("thermal_stress", "free_expansion", "wall_thickness"): "compared",
+    ("thermal_stress", "free_expansion", "expansion"): "stated_or",
+    ("thermal_stress", "free_expansion", "youngs_modulus"): "stated_or",
+    ("thermal_stress", "constrained_1d", "stress_free_temperature"): "stated_or",
+    ("thermal_stress", "constrained_1d", "yield_strength"): "stated_or",
+    ("fatigue", "miner", "cycles_per_second"): "zero",
+    ("fatigue", "miner", "stress_amplitude"): "defective",
+    ("fatigue", "miner", "sigma_f"): "or",
+    ("crack_growth", "paris", "stress_range"): "defective",
+    ("crack_growth", "paris", "max_length"): "defective",
+    ("flow_network", "resistance", "density"): "defective",
+    ("flow_network", "natural_circulation", "height"): "or",
+    ("flow_network", "natural_circulation", "beta"): "or",
+    ("two_phase", "correlation", "liquid_density"): "or",
+    ("corrosion", "parabolic", "Q_linear"): "defective",
+    ("corrosion", "electrochemical", "molar_mass"): "or",
+    ("corrosion", "electrochemical", "area"): "or",
+    ("species_transport", "profile_1d", "tau_trap"): "compared",
+    ("species_field", "transport_1d", "diffusivity"): "zero",
+    ("species_field", "transport_1d", "diffusion_Q"): "zero",
+    ("species_field", "transport_1d", "inlet_temperature"): "or",
+    ("gas_release", "booth", "free_volume"): "compared",
+    ("gas_release", "booth", "gas_temperature"): "or",
+    ("phase_transformation", "jmak", "start_temperature"): "compared",
+    ("phase_transformation", "jmak", "stop_temperature"): "compared",
+    ("grain_growth", "power_law", "d_limit"): "compared",
+    ("shielding_dose", "line_of_sight", "mu"): "compared",
+    ("joule_heating", "resistive", "resistivity"): "or",
+    ("joule_heating", "spatial_1d", "resistivity"): "or",
+    ("joule_heating", "spatial_1d", "conductor_length"): "compared",
+    ("reliability", "degradation_linked", "corrosion_allowance"): "or",
+    ("ablation", "surface_energy_balance", "emissivity"): "or",
+    ("ablation", "surface_energy_balance", "thickness"): "or",
+    ("ablation", "surface_energy_balance", "heat_flux"): "compared",
+    ("biological_response", "linear_quadratic", "ntcp_d50"): "compared",
+    ("electrophysiology", "mitchell_schaeffer", "beats"): "compared",
+    ("population_dynamics", "monod", "Ea"): "compared",
+    ("wake_field", "jensen", "rated_power"): "compared",
+}
+
+
+# What the scan behind N1 (`seeded_defaults.scan`) finds, each read by a
+# person: {(capability.method, parameter): what was read}. KNOWN_DEFECTIVE is
+# where a door's seeded default and nothing stated compute two different
+# things, against the words - asserted still so, and mended in M1b by taking
+# them off this list. LEFT_AS_FOUND differs and is a decision, not a defect.
+# READ_THE_SAME is a finding that computes the same both ways.
+KNOWN_DEFECTIVE = {
+    ("fatigue.miner", "stress_amplitude"):
+        "seeded, no swing: no fatigue at all ('Leave at zero to take a "
+        "fraction of the mean stress')",
+    ("crack_growth.paris", "stress_range"): "seeded, no growth",
+    ("crack_growth.paris", "max_length"):
+        "seeded, no through-wall ceiling ('Zero uses the body's own thickness')",
+    ("corrosion.parabolic", "Q_linear"):
+        "seeded, a surface reaction with no activation energy",
+    ("flow_network.resistance", "density"): "seeded, a coolant of 1e-6 kg/m3",
+    ("flow_network.natural_circulation", "density"):
+        "seeded, a coolant of 1e-6 kg/m3",
+    ("flow_network.resistance", "mass_flow"):
+        "seeded, a stated flow of zero whatever the pump's head",
+    ("flow_network.natural_circulation", "hot"):
+        "seeded blank, the loop runs on the body's starting temperature",
+    ("heat_load.profile", "stop"): "seeded, stopped at the first instant",
+    ("dose_schedule.profile", "stop"): "seeded, stopped at the first instant",
+    ("flux_schedule.profile", "stop"): "seeded, stopped at the first instant",
+    ("flow_schedule.profile", "stop"): "seeded, stopped at the first instant",
+    ("electrical_load.profile", "stop"): "seeded, stopped at the first instant",
+    ("creep.norton", "Q"):
+        "declared inline as 280 labelled kJ/mol over the table's 280e3 J/mol, "
+        "and read in J/mol",
+    ("motion.rate_limited", "initial_position"):
+        "0.0 under words that say blank takes it from the geometry",
+}
+# Of those, the ones whose defect is the default itself, not how it is read.
+BLANK_BY_ITS_WORDS = {("motion.rate_limited", "initial_position")}
+LEFT_AS_FOUND = {
+    ("heat.stack_1d", "nodes"):
+        "20 seeded, 10 stated with nothing: two meshes, both converging; "
+        "a decision for Gate or Casper",
+}
+READ_THE_SAME = {
+    ("heat.stack_1d", "geometry"): "'auto' is taken for absent",
+    ("thermal_stress.constrained_1d", "constraint"):
+        "the class's own constraint is 1.0, the default",
+    ("fatigue.miner", "amplitude_from"):
+        "only 'turbulence' is asked for; blank and absent are alike",
+}
+
+
+class TheScanBehindN1(unittest.TestCase):
+    """Gate's ruling on the review's N1: the scan is kept as a test. Every
+    finding is one the lists above name, and every name there is still found
+    - so a new defect cannot arrive unseen, and a mended one has to leave its
+    list."""
+
+    def test_every_finding_is_listed_and_every_listed_one_is_still_found(self):
+        import seeded_defaults
+        found = {(method, name) for method, name, _why in seeded_defaults.scan()}
+        listed = set(KNOWN_DEFECTIVE) | set(LEFT_AS_FOUND) | set(READ_THE_SAME)
+        self.assertEqual(sorted(found - listed), [],
+                         "a seeded default computes otherwise than nothing "
+                         "stated, and no list names it")
+        self.assertEqual(sorted(listed - found), [],
+                         "a listed finding is no longer found: mended ones "
+                         "leave the list")
+        # And none of the stress methods: they are what N1 mended.
+        self.assertFalse([f for f in found if f[0].startswith("thermal_stress")
+                          and f not in READ_THE_SAME])
+
+    def test_the_tables_agree(self):
+        defective = {(f"{c}.{m}", n) for (c, m, n), how in ZERO_MEANS.items()
+                     if how == "defective"}
+        self.assertTrue(defective <= set(KNOWN_DEFECTIVE),
+                        sorted(defective - set(KNOWN_DEFECTIVE)))
+
+# What the words say, found in a parameter's label and help.
+SAYS_WHAT_ZERO_MEANS = re.compile(r"\bzero\b|nothing accumulates at", re.I)
+
+
+class TheTableOfZeros(unittest.TestCase):
+    """The scan behind N1, kept: every parameter of a ready method whose
+    words say what its zero means is in `ZERO_MEANS`, with how it is read. A
+    new one fails here until someone has read where it is used."""
+
+    def test_every_zero_the_catalogue_describes_is_in_the_table(self):
+        found = set()
+        for cap in g4catalog.CAPABILITIES:
+            for method in cap.methods:
+                if not method.ready():
+                    continue
+                for param in method.params:
+                    words = f"{param.label} {param.help}"
+                    if param.default in (0, 0.0) and not isinstance(
+                            param.default, bool) and \
+                            SAYS_WHAT_ZERO_MEANS.search(words):
+                        found.add((cap.id, method.id, param.name))
+        self.assertEqual(sorted(found - set(ZERO_MEANS)), [],
+                         "a parameter says what its zero means and nobody has "
+                         "read how its domain reads it: add it to ZERO_MEANS")
+        self.assertEqual(sorted(set(ZERO_MEANS) - found), [],
+                         "ZERO_MEANS names what the catalogue no longer says")
+
+    def test_the_ones_read_with_stated_or_are(self):
+        import g4flow
+        for (capability, method, name), how in ZERO_MEANS.items():
+            if how != "stated_or":
+                continue
+            cls = D[f"{capability}.{method}"]
+            sources = [__import__("inspect").getsource(k) for k in cls.__mro__
+                       if issubclass(k, g4domain.Domain)
+                       and k is not g4domain.Domain]
+            if capability == "flow_network":
+                sources.append(__import__("inspect").getsource(
+                    g4flow._fluid_density))
+            said = re.compile(r'stated_or\(\s*"%s"' % re.escape(name))
+            self.assertTrue(any(said.search(s) for s in sources),
+                            f"{capability}.{method} reads {name} otherwise")
+
+    def test_a_parameter_whose_words_say_blank_defaults_to_blank(self):
+        # But for the one known defective: motion.rate_limited's start says
+        # "Blank takes it from the geometry" over a default of 0.0, which
+        # every door writes in (M1b).
+        checked = 0
+        for cap in g4catalog.CAPABILITIES:
+            for method in cap.methods:
+                if not method.ready():
+                    continue
+                for param in method.params:
+                    if re.search(r"\b(blank|empty)\b", param.help or "", re.I):
+                        known = (f"{cap.id}.{method.id}", param.name) in \
+                            BLANK_BY_ITS_WORDS
+                        self.assertEqual(param.default in (None, ""), not known,
+                                         f"{cap.id}.{method.id} {param.name}")
+                        checked += 1
+        self.assertGreaterEqual(checked, 9)
+
+    def test_the_stress_free_temperature_is_one_number(self):
+        # Review N1: the catalogue's seeded 293.15 K and the method stated
+        # with nothing (the body's own start) said two different things.
+        for method in ("gradient_1d", "free_expansion", "constrained_1d"):
+            param = next(p for p in g4catalog.capability("thermal_stress")
+                         .method(method).params
+                         if p.name == "stress_free_temperature")
+            self.assertEqual(param.default, 0.0)
+            self.assertIn("Zero takes the body's own starting temperature",
+                          param.help)
+
+
+if __name__ == "__main__":
+    program = unittest.main(exit=False, verbosity=1)
+    if program.result.wasSuccessful():
+        print("\nWHAT EVERY DOOR SEEDS IS WHAT NOTHING STATED IS, OR IT IS LISTED")
+    sys.exit(0 if program.result.wasSuccessful() else 1)

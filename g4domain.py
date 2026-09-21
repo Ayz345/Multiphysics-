@@ -47,8 +47,8 @@ import math
 
 import g4physics
 import g4regions
-from g4system import (Block, Port, SystemError, Unavailable,
-                      profile_port_name, shape_port_of)
+from g4system import (Block, NeedsInput, Port, SystemError, Unavailable,
+                      Unfit, profile_port_name, shape_port_of)
 
 _FIELD = None
 
@@ -58,12 +58,13 @@ class _said_by:
     Say which domain a refusal is about, on the error itself.
 
     `with _said_by(domain): domain.check(model)` sets `error.domain` on a
-    refusal leaving the question whether that domain's method can mean
-    anything here - its own check, or the model's check of it - unless a
-    nearer one already said whose it is. It is the object, never its name read
-    out of the words: the resolver asks it before it goes back on a choice of
-    its own (roadmap stage 6b), and a message is for a person. What the
-    machine lacks (`Unavailable`) is nobody's choice, and is left as it is.
+    refusal leaving that domain's claim or check, or the model's check of it,
+    unless a nearer one already said whose it is. It is the object, never its
+    name read out of the words: the resolver asks it before it goes back on a
+    choice of its own (roadmap stage 6b), and a message is for a person. Whose
+    a refusal is says nothing of what it is - that is its kind, said where it
+    is raised (`Unfit`, `NeedsInput`). What the machine lacks (`Unavailable`)
+    is nobody's choice, and is left as it is.
     """
 
     def __init__(self, domain):
@@ -132,17 +133,28 @@ def material_value(region, name, temperature=None, default=0.0):
     body with no Young's modulus is not a body with a modulus of nothing. A
     domain that gets the default should say so in what it reports.
     """
+    value = material_known(region, name, temperature)
+    return value if value is not None else float(default)
+
+
+def material_known(region, name, temperature=None):
+    """
+    One material property of a body, or None where the properties table
+    cannot answer - which `material_value` cannot say, since it answers with
+    its default. For a domain that has to ask for a number nobody gave
+    rather than run on one it made up (roadmap stage 6b).
+    """
     try:
         found = region.material_property(name, temperature)
     except Exception:
-        return float(default)
+        return None
     if found is None or not getattr(found, "known", lambda: False)():
-        return float(default)
+        return None
     try:
         value = float(found.value)
     except (TypeError, ValueError):
-        return float(default)
-    return value if value != 0.0 else float(default)
+        return None
+    return value if value != 0.0 else None
 
 
 def outer_area(region):
@@ -220,6 +232,23 @@ class Domain:
 
     def p(self, key, default=None):
         return self.params.get(key, default)
+
+    def stated_or(self, key, otherwise):
+        """The number stated for `key`, or `otherwise` where none was: absent,
+        blank, or zero.
+
+        For a parameter whose catalogue words say a zero takes the material's
+        own value, or the body's (roadmap stage 6b, review N1). Every door
+        that makes a domain - the resolver, the chooser, the method dialog -
+        writes the catalogue's defaults in, so a zero there is the same
+        statement as no number at all, and `p(key, otherwise)` would read it
+        as the number zero: a stress from no modulus, a fatigue from no swing.
+        """
+        value = self.params.get(key)
+        if value is None or value == "":
+            return otherwise
+        value = float(value)
+        return value if value else otherwise
 
     def regions(self, model):
         """The bodies this domain acts in, in the model's own order."""
@@ -564,12 +593,13 @@ class ChemistryLocal(Domain):
         """A cell-by-cell rate needs cells to be evaluated in."""
         for region in self.regions(model):
             if self._cells(model, region.name) is None:
-                raise SystemError(
+                raise Unfit(
                     f"{self.ID} in {region.name}: this evaluates reaction "
                     f"rates at each cell's own temperature, and {region.name} "
                     f"is solved as one temperature, which has one cell. Solve "
                     f"it with heat.stack_1d, or use chemistry.kinetics, which "
-                    f"is the same rate law at the body's single temperature.")
+                    f"is the same rate law at the body's single temperature.",
+                    region=region.name)
 
     def _cells(self, model, region_name):
         """(owner, geometry, base, width) for a body solved as a profile."""
@@ -1203,7 +1233,7 @@ def _by_species(text, species, what, where, default=0.0, required=False):
     if required:
         missing = [n for n in species if n not in given]
         if missing:
-            raise SystemError(
+            raise NeedsInput(
                 f"{where}: {what} is missing {', '.join(missing)}. Every "
                 f"species in the study needs one, because this treats what "
                 f"the inventory holds as what the material *is* - a mixture "
@@ -1271,13 +1301,13 @@ class SpeciesCells(Domain):
     def _volumes(self, model, region):
         volumes = model.cell_volumes(region.name)
         if volumes is None or len(volumes) < 2:
-            raise SystemError(
+            raise Unfit(
                 f"{self.ID} in {region.name}: an inventory per cell needs "
                 f"cells to hold it, and {region.name} is solved as one "
                 f"temperature. Solve it with heat.stack_1d, or leave its "
                 f"inventory body-wide - one composition for a body that has "
                 f"one temperature is not an approximation, it is the same "
-                f"statement twice.")
+                f"statement twice.", region=region.name)
         return volumes
 
     def _weights(self, model, region, volumes):
@@ -1429,23 +1459,25 @@ class ChemistryCells(Domain):
     def check(self, model):
         for region in self.regions(model):
             if model.moles_cells(region.name) <= 1:
-                raise SystemError(
+                raise Unfit(
                     f"{self.ID} in {region.name}: this consumes the material "
                     f"in each cell, and {region.name} holds one amount for "
                     f"the whole body. Add species_field.cell_inventory there, "
                     f"or use chemistry.local_kinetics, which is the same rate "
-                    f"law cell by cell out of one shared inventory.")
+                    f"law cell by cell out of one shared inventory.",
+                    region=region.name)
             owner = model._owner.get(("temperature", region.name))
             if not hasattr(owner, "add_cell_heat"):
                 # The heat has to go into the cell that made it, and only
                 # whoever owns the profile can put it there. A heat method
                 # with cells but no way to be handed one cell's watts would
                 # leave every reaction here releasing nothing, silently.
-                raise SystemError(
+                raise Unfit(
                     f"{self.ID} in {region.name}: the reaction heat has to go "
                     f"into the cell that released it, and "
                     f"{type(owner).__name__} offers no way to put it there. "
-                    f"Solve {region.name} with heat.stack_1d.")
+                    f"Solve {region.name} with heat.stack_1d.",
+                    region=region.name)
 
     def _release(self, model, reader, scale, reaction, delta, temperature, sensible_span=None):
         """Heat released per mole of extent, at the cell's own temperature.
@@ -1687,13 +1719,13 @@ class SpeciesCellTransport(Domain):
             raise SystemError(f'{self.ID}: inlet_temperature must be finite and nonnegative.')
         for region in self.regions(model):
             if model.moles_cells(region.name) <= 1:
-                raise SystemError(
+                raise Unfit(
                     f"{self.ID} in {region.name}: this moves material from "
                     f"one cell to the next, and {region.name} has one "
                     f"inventory for the whole body - there is nowhere for "
                     f"anything to move to. Add species_field.cell_inventory "
                     f"there, or use species_transport.interface, which moves "
-                    f"material between whole bodies.")
+                    f"material between whole bodies.", region=region.name)
             self._diffusivities(model, region)
             self._inlet(model, region)
             for face in ("left", "right"):
@@ -2134,11 +2166,12 @@ class MaterialLocal(Domain):
         for region in self.regions(model):
             where = f"{self.ID} in {region.name}"
             if model.moles_cells(region.name) <= 1:
-                raise SystemError(
+                raise Unfit(
                     f"{where}: this reads what each cell is made of, and "
                     f"{region.name} holds one composition for the whole body. "
                     f"Add species_field.cell_inventory there, or leave the "
-                    f"properties to the body's own material.")
+                    f"properties to the body's own material.",
+                    region=region.name)
             self._law()
             self._conductivities = _by_species(
                 self.p("conductivity_by_species", ""), species,
@@ -2149,10 +2182,10 @@ class MaterialLocal(Domain):
             for values, what in ((self._conductivities, "conductivity"),
                                  (self._capacities, "heat capacity")):
                 if any(v <= 0 for v in values):
-                    raise SystemError(
+                    raise NeedsInput(
                         f"{where}: every species needs a positive {what}. A "
                         f"zero would make a cell made only of that species "
-                        f"store or carry no heat at all.")
+                        f"store or carry no heat at all.", region=region.name)
             self._install(model, region)
 
     def _install(self, model, region):
@@ -2332,6 +2365,14 @@ class BlockDomain(Domain):
                 raise Unavailable(
                     f"{self.ID} in {region.name}: cannot configure {self.BLOCK}: {error}"
                 ) from error
+            except (NeedsInput, Unfit) as error:
+                # And what a refusal is stays what it is, in this body: an
+                # input nobody gave is still the user's to give, and never
+                # the resolver's to go back on (stage 6b).
+                kind = NeedsInput if isinstance(error, NeedsInput) else Unfit
+                raise kind(
+                    f"{self.ID} in {region.name}: cannot configure {self.BLOCK}: {error}",
+                    region=region.name) from error
             except Exception as error:
                 raise SystemError(
                     f"{self.ID} in {region.name}: cannot configure {self.BLOCK}: {error}"
@@ -3163,7 +3204,7 @@ class HeatStack1D(MaterialBlockDomain):
         if conductivity <= 0 and not wanted:
             conductivity = 1.0          # the caller wants the width, not heat
         if conductivity <= 0 and wanted != "free":
-            raise SystemError(
+            raise NeedsInput(
                 f"Contact {name_a} / {name_b}: a gap width needs the "
                 f"conductivity of whatever is in the gap. Helium is about "
                 f"0.15 W/m/K at 500 K, air about 0.04; state "
@@ -3669,11 +3710,12 @@ class ConvectionWallFilm(Domain):
             owner = model._owner.get(("temperature", region.name))
             face = getattr(owner, "cooled_face", lambda: None)()
             if face is None and hasattr(owner, "stack_geometry"):
-                raise SystemError(
+                raise NeedsInput(
                     f"{self.ID} in {region.name}: {region.name} is solved as a "
                     f"profile, so a stream flowing over it has to be told "
                     f"which face it flows over. Set cooled_face on that "
-                    f"body's heat method to 'front' or 'back'.")
+                    f"body's heat method to 'front' or 'back'.",
+                    region=region.name)
             stated = float(self.p("area", 0.0) or 0.0)
             if face is None or stated <= 0:
                 continue
@@ -3771,18 +3813,19 @@ class ConvectionWallFilm(Domain):
         diameter = float(self.p("hydraulic_diameter", 0.0) or 0.0)
         conductivity = float(self.p("fluid_conductivity", 0.0) or 0.0)
         if diameter <= 0 or conductivity <= 0:
-            raise SystemError(
+            raise NeedsInput(
                 f"{self.ID} in {region.name}: with no stated film coefficient "
                 f"this needs a hydraulic diameter and the fluid's "
-                f"conductivity to work one out. State h, or state both.")
+                f"conductivity to work one out. State h, or state both.",
+                region=region.name)
         viscosity = float(self.p("viscosity", 0.0) or 0.0)
         cp = float(self.p("cp", 4182.0) or 4182.0)
         section = float(self.p("flow_area", 0.0) or 0.0)
         if viscosity <= 0 or section <= 0:
-            raise SystemError(
+            raise NeedsInput(
                 f"{self.ID} in {region.name}: the correlation needs the "
                 f"fluid's viscosity and the channel's flow area to know "
-                f"whether the flow is turbulent at all.")
+                f"whether the flow is turbulent at all.", region=region.name)
         reynolds = abs(flow) * diameter / (section * viscosity)
         prandtl = cp * viscosity / conductivity
         if reynolds >= 2300.0:
@@ -3991,11 +4034,12 @@ class ConservationLedger(Domain):
     def check(self, model):
         for region in self.regions(model):
             if self._heat(model, region.name) is None:
-                raise SystemError(
+                raise Unfit(
                     f"{self.ID} in {region.name}: a ledger accounts for what "
                     f"crossed a body's boundary against what it stored, and "
                     f"{region.name} has no heat method to have stored anything. "
-                    f"Give it one, or leave the ledger off this body.")
+                    f"Give it one, or leave the ledger off this body.",
+                    region=region.name)
 
     def assumptions(self, model):
         said = []
@@ -4572,17 +4616,19 @@ class CoupledModel(Block):
             self.domains.append(SpeciesInventory())
 
         self._layout, self._owner, self._names, self._initial = {}, {}, [], []
+        # A refusal from here on says whose it is on the error itself
+        # (`_said_by`), and its kind says what it is: the resolver goes back
+        # on a method of its own choosing that cannot mean anything in a body
+        # (`Unfit`), in whichever step that is found, and never on an input
+        # nobody gave (`NeedsInput`) - roadmap stage 6b.
         for domain in self.domains:
-            domain.claim(self)
+            with _said_by(domain):
+                domain.claim(self)
         # Then whatever needed one of those meshes to exist first.
         for domain in self.domains:
-            domain.claim_late(self)
-        # After every claim, so a domain can ask what another one owns. What
-        # follows asks whether each method can mean anything here, and a
-        # refusal says whose on the error itself (`_said_by`): the resolver
-        # goes back on a method of its own choosing that cannot (roadmap stage
-        # 6b). A refusal while claiming - a block that cannot be configured,
-        # an input nobody gave - is not that question, and says no one's.
+            with _said_by(domain):
+                domain.claim_late(self)
+        # After every claim, so a domain can ask what another one owns.
         self._check_cell_inventories()
         for domain in self.domains:
             with _said_by(domain):
@@ -4619,7 +4665,7 @@ class CoupledModel(Block):
                 cells = self.moles_cells(region.name)
                 if cells <= 1:
                     continue
-                error = SystemError(
+                error = Unfit(
                     f"{getattr(domain, 'ID', type(domain).__name__)} in "
                     f"{region.name}: this reads one composition for the whole "
                     f"body, and {region.name} holds its own inventory in each "
@@ -4628,7 +4674,8 @@ class CoupledModel(Block):
                     f"factor and look entirely normal. Use "
                     f"chemistry.cell_kinetics for reactions there and "
                     f"species_field.transport_1d to move material between "
-                    f"cells, or take the cell inventory off {region.name}.")
+                    f"cells, or take the cell inventory off {region.name}.",
+                    region=region.name)
                 error.domain = domain
                 raise error
 
@@ -4660,7 +4707,7 @@ class CoupledModel(Block):
                 with _said_by(owner):
                     face = owner.contact_face(self, near, far)
                     if face is None:
-                        raise SystemError(
+                        raise NeedsInput(
                             f"Contact {a} / {b}: nothing says which face of "
                             f"{near} it touches. Its temperature is a profile, "
                             f"so heat crossing into the wrong face enters at "
@@ -4670,7 +4717,7 @@ class CoupledModel(Block):
                             f"touched on more than one axis, which a profile "
                             f"along one line cannot hold. Otherwise set "
                             f"contact_face on {near}'s heat method to 'front' "
-                            f"or 'back'.")
+                            f"or 'back'.", region=near)
                 self.contact_faces[(near, far)] = face
 
     def face_of(self, near, far):
@@ -4716,10 +4763,11 @@ class CoupledModel(Block):
         """Take slots for one group in one body. Returns the base index."""
         key = (group, region)
         if key in self._layout:
-            raise SystemError(
+            raise Unfit(
                 f"two domains both want to own {group} in {region}: "
                 f"{type(self._owner[key]).__name__} and "
-                f"{type(domain).__name__}. Only one may solve for it.")
+                f"{type(domain).__name__}. Only one may solve for it.",
+                region=region)
         base = len(self._names)
         self._layout[key] = base
         self._owner[key] = domain
@@ -4805,10 +4853,10 @@ class CoupledModel(Block):
         """
         cells = self.moles_cells(region)
         if cells > 1:
-            raise SystemError(
+            raise Unfit(
                 f"{who or 'this domain'} reads one composition for all of "
                 f"{region}, which holds an inventory in each of its {cells} "
-                f"cells.")
+                f"cells.", region=region)
         return self._layout.get(("moles", region))
 
     def mesh_of(self, region):

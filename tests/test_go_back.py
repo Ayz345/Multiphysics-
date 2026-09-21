@@ -2,22 +2,26 @@
 What the resolver adopts, the compiler takes (roadmap stage 6b, milestone 1).
 
 The recommender picks a method before the study is finished, and whether the
-method compiles depends on the finished study: a gradient stress needs its
-body solved as a profile, which nothing halfway through the walk can know.
-Stage 5d measured the result - after one ordinary edit, a goal added to a
-reopened study, the resolver's own pick was refused by the compiler, in
+method can mean anything depends on the finished study: a gradient stress
+needs its body solved as a profile, which nothing halfway through the walk can
+know. Stage 5d measured the result - after one ordinary edit, a goal added to
+a reopened study, the resolver's own pick was refused by the compiler, in
 fifteen measured cases - and could not mend it by asking a method's own check
 mid-walk, which refuses what the finished resolve compiles.
 
 So the resolver walks a copy, asks the compiler's own model step of what it
 adopted - `g4compile.refusal`, the same `_model_step` every compile runs
 first: every domain claimed and asked its own check, no engine built, nothing
-meshed - and goes back on a refusal of a domain it chose, setting that method
-aside in those bodies and walking again. Then it walks the study itself once.
-What the file or the user chose is never set aside, and what the machine
-lacks is never gone back from. Every test here fails on the resolver before
-this stage unless it says otherwise; `reopen_sweep.py` asks the same of every
-shipped file.
+meshed - and goes back on a method of its own choosing that the step refuses
+as unfit for a body (`g4system.Unfit`), setting it aside in that body alone
+and walking again. Then it walks the study itself once. What a refusal is, is
+said where it is raised, never read from its words: one that asks for an
+input nobody gave (`g4system.NeedsInput`) is the user's to answer; so is one
+of what the file or the user chose, in the bodies they chose it for; and what
+the machine lacks is never gone back from. The first review of this milestone
+(problems_stage6b.md, N2 to N5) found the line drawn by phase instead, and set
+aside in every body of a domain; the tests that say so fail on 8029392.
+`reopen_sweep.py` asks the same of every shipped file.
 
 No solver, no display.
 """
@@ -40,10 +44,11 @@ os.chdir(ROOT)
 
 import g4catalog            # noqa: E402
 import g4compile            # noqa: E402
+import g4domain             # noqa: E402
 import g4mech               # noqa: E402
 import g4study              # noqa: E402
 import g4volmesh            # noqa: E402
-from g4system import SystemError, Unavailable  # noqa: E402
+from g4system import SystemError, Unavailable, Unfit  # noqa: E402
 
 GRADIENT = ("thermal_stress", "gradient_1d")
 STRESS_METHODS = (g4mech.ThermalStressFree, g4mech.ThermalStressConstrained,
@@ -56,18 +61,29 @@ def study_file(name):
 
 
 def loaded(name):
-    study = g4study.Study.load(study_file(name))
+    path = name if os.path.isabs(name) else study_file(name)
+    study = g4study.Study.load(path)
     spec = study.spec()
     return study, spec, g4catalog.SystemView(spec)
+
+
+def add_goal(study, quantity, where):
+    study.goals.append(g4study.Goal(ask=f"{quantity} in {where}",
+                                    quantity=quantity, where=[where]))
 
 
 def with_goal(name, quantity, where):
     """A shipped study with a goal added the way the app adds one, resolved."""
     study, spec, view = loaded(name)
-    study.goals.append(g4study.Goal(ask=f"{quantity} in {where}",
-                                    quantity=quantity, where=[where]))
+    add_goal(study, quantity, where)
     study.resolve(view)
     return study, spec, view
+
+
+def cleared(study):
+    for key in ("domains", "engine_uses", "couplings", "open"):
+        setattr(study, key, [])
+    return study
 
 
 def stress(study):
@@ -80,13 +96,47 @@ def set_aside(study):
 
 
 def refused_everywhere(message=None):
-    """Every thermal-stress method refuses, in its own check."""
+    """Every thermal-stress method refuses as unfit, in its own check."""
     def check(self, model):
-        raise SystemError(message or f"{self.ID}: refused by this test")
+        region = next(iter(self.regions(model)), None)
+        raise Unfit(message or f"{self.ID}: refused by this test",
+                    region=region.name if region is not None else None)
     return [patch.object(cls, "check", check) for cls in STRESS_METHODS]
 
 
-class TheFifteenGoBack(unittest.TestCase):
+def rod(folder, stress=()):
+    """The fuel rod example with its cladding solved as one temperature
+    (heat.lumped) and the fuel still a profile, and `stress` - [(method,
+    bodies)] - stated as the file's own: Reviewer's probe N2's rod
+    (tests/repro_stage6b.py). A structure to resolve and compile; its heat
+    has nowhere to leave, so nothing here runs it."""
+    with open(study_file("fuelrod_study"), encoding="utf-8") as handle:
+        data = json.load(handle)
+    for entry in data["domains"]:
+        if entry.get("capability") == "heat" and entry.get("where") == ["Clad"]:
+            entry["method"], entry["params"] = "lumped", {}
+    for method, bodies in stress:
+        data["domains"].append({
+            "capability": "thermal_stress", "method": method,
+            "where": list(bodies), "params": {}, "why": "stated by the test",
+            "pinned": False})
+    path = os.path.join(folder, f"rod_{len(os.listdir(folder))}.json")
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=1)
+    return path
+
+
+class RodCase(unittest.TestCase):
+
+    def setUp(self):
+        self._folder = tempfile.TemporaryDirectory()
+        self.folder = self._folder.name
+
+    def tearDown(self):
+        self._folder.cleanup()
+
+
+class TheFifteenGoBack(RodCase):
     """The measured cases: a gradient stress recommended beside a body solved
     as one temperature - by a lumped heat model, by an engine, by a CAD part's
     mesh - and under a fatigue the user adds."""
@@ -138,30 +188,46 @@ class TheFifteenGoBack(unittest.TestCase):
         self.assertIsNone(g4compile.refusal(study, spec))
         self.assertEqual(study.domain("fatigue").method, method.id)
 
-    def test_a_fresh_study_names_both_of_the_resolvers_choices(self):
-        # Built from its goals, 08's heat is the resolver's pick as well: a
-        # stack first, gone back from (nothing says which face its contact
-        # takes), then one temperature - under which the gradient stress is
-        # refused. That note names both choices (Gate, G1.5).
-        study, spec, view = loaded("08_electrolyzer")
-        for key in ("domains", "engine_uses", "couplings", "open"):
-            setattr(study, key, [])
-        study.goals.append(g4study.Goal(ask="stress_vm in Stack",
-                                        quantity="stress_vm", where=["Stack"]))
-        study.resolve(view)
-        self.assertEqual(stress(study),
-                         [("thermal_stress", "constrained_1d", ["Stack"])])
-        self.assertEqual(study.domain("heat").method, "lumped")
+    def test_a_refusal_whose_other_half_is_the_resolvers_names_both(self):
+        # Gate, G1.5. Built from its goals, the rod's heat is the resolver's
+        # too. No real check of a stack says it cannot fit a body, so this one
+        # is told to, in the cladding: the stack goes back there, one
+        # temperature takes its place, and under it the gradient stress goes
+        # back too - its note naming the heat model as the resolver's other
+        # choice. The fuel keeps both of its own.
+        real = g4domain.HeatStack1D.check
+
+        def check(self, model):
+            real(self, model)
+            if any(r.name == "Clad" for r in self.regions(model)):
+                raise Unfit(f"{self.ID} in Clad: refused by this test",
+                            region="Clad")
+        study, spec, view = loaded(rod(self.folder))
+        cleared(study)
+        add_goal(study, "stress_vm", "Fuel")
+        add_goal(study, "stress_vm", "Clad")
+        with patch.object(g4domain.HeatStack1D, "check", check):
+            study.resolve(view)
+            self.assertIsNone(g4compile.refusal(study, spec))
+        heat = sorted((d.method, d.where) for d in study.domains
+                      if d.capability == "heat")
+        self.assertEqual(heat, [("lumped", ["Clad"]), ("stack_1d", ["Fuel"])])
+        self.assertEqual(sorted(stress(study)),
+                         [("thermal_stress", "constrained_1d", ["Clad"]),
+                          ("thermal_stress", "gradient_1d", ["Fuel"])])
         notes = set_aside(study)
         self.assertEqual([n.split(" was set aside")[0] for n in notes],
                          ["heat.stack_1d", "thermal_stress.gradient_1d"])
+        self.assertIn("In its place: heat.lumped.", notes[0])
+        self.assertIn("Its temperature in Clad comes from Temperature - One "
+                      "temperature per body", notes[1])
         self.assertIn("which the resolver chose too", notes[1])
-        self.assertIsNone(g4compile.refusal(study, spec))
 
 
-class WhatTheUserChoseStaysRefused(unittest.TestCase):
+class WhatTheUserChoseStaysRefused(RodCase):
     """A choice the file states, the user pinned or the user answered is
-    theirs: refused, it stays refused, and the compile says so."""
+    theirs, in the bodies they chose it for: refused there, it stays refused,
+    and the compile says so."""
 
     def _with_stated_gradient(self, **marks):
         study, spec, view = loaded("06_battery_runaway")
@@ -204,34 +270,342 @@ class WhatTheUserChoseStaysRefused(unittest.TestCase):
         self.assertEqual(set_aside(study), [])
         self.assertIsNotNone(g4compile.refusal(study, spec))
 
+    def test_a_gradient_the_file_states_on_both_bodies_stays_refused(self):
+        study, spec, view = loaded(rod(self.folder,
+                                       stress=[("gradient_1d", ["Fuel", "Clad"])]))
+        add_goal(study, "stress_vm", "Clad")
+        study.resolve(view)
+        self.assertEqual(stress(study),
+                         [("thermal_stress", "gradient_1d", ["Fuel", "Clad"])])
+        self.assertEqual(set_aside(study), [])
+        found = g4compile.refusal(study, spec)
+        self.assertEqual((found.kind, found.region), ("unfit", "Clad"))
+        self.assertTrue(found.record.kept())
 
-class OnlyAMethodThatCannotFitIsSetAside(unittest.TestCase):
-    """The go-back acts on a method's own check - whether it can mean anything
-    in this study - and on the model's check of it, never on configuring it:
-    an input nobody gave is the user's to give, and its refusal says which."""
+
+class WhatTheResolverExtendsIsItsOwn(RodCase):
+    """Review N2: a domain the file states, or one adopted on the user's
+    answer, that the resolver extends to a body nobody chose it for is the
+    resolver's in that body - taken back there, and the body given a domain of
+    its own - while it stays exactly as chosen where it was chosen."""
+
+    def test_a_stated_gradient_extended_to_a_lumped_body_is_taken_back_there(self):
+        study, spec, view = loaded(rod(self.folder,
+                                       stress=[("gradient_1d", ["Fuel"])]))
+        self.assertIsNone(g4compile.refusal(study, spec))
+        stated = study.domain("thermal_stress")
+        add_goal(study, "stress_vm", "Clad")
+        study.resolve(view)
+        self.assertEqual(stress(study),
+                         [("thermal_stress", "gradient_1d", ["Fuel"]),
+                          ("thermal_stress", "constrained_1d", ["Clad"])])
+        self.assertIs(study.domains[[d.capability for d in study.domains]
+                                    .index("thermal_stress")], stated)
+        self.assertTrue(stated.kept())
+        self.assertEqual((stated.where, stated.extended), (["Fuel"], []))
+        self.assertIsNone(g4compile.refusal(study, spec))
+        (note,) = set_aside(study)
+        self.assertTrue(note.startswith(
+            "thermal_stress.gradient_1d was set aside in Clad, because"), note)
+        # The body's own heat model, not the first heat domain listed.
+        self.assertIn("Its temperature in Clad comes from Temperature - One "
+                      "temperature per body", note)
+        self.assertIn("which the file states or the user chose", note)
+        self.assertIn("In its place: thermal_stress.constrained_1d.", note)
+
+    def test_an_answered_gradient_keeps_its_body_in_either_order(self):
+        got = []
+        for order in (("Fuel", "Clad"), ("Clad", "Fuel")):
+            study, spec, view = loaded(rod(self.folder))
+            study.open.append(g4study.Open(
+                question="What produces stress_vm in Fuel?",
+                quantity="stress_vm", where="Fuel", blocking=False,
+                why="goal", kind="choice", answer="thermal_stress/gradient_1d"))
+            for body in order:
+                add_goal(study, "stress_vm", body)
+            study.resolve(view)
+            self.assertIsNone(g4compile.refusal(study, spec), order)
+            got.append(sorted(stress(study)))
+            (note,) = set_aside(study)
+            self.assertIn("set aside in Clad,", note)
+        self.assertEqual(got[0], got[1])
+        self.assertEqual(got[0], [("thermal_stress", "constrained_1d", ["Clad"]),
+                                  ("thermal_stress", "gradient_1d", ["Fuel"])])
+
+
+class ASplitIsSaid(RodCase):
+    """Gate's condition on N2 and N3: splitting one capability into two
+    domains happens only on the go-back's path, and is said - the body is
+    now computed separately - because one domain can couple what it holds.
+    Heat is the capability that does, through the contacts between bodies:
+    split, the interface between them has to be carried still, by whichever
+    domain answers for it."""
+
+    def test_a_body_given_a_domain_of_its_own_is_said_to_be_computed_separately(self):
+        study, spec, view = loaded(rod(self.folder,
+                                       stress=[("gradient_1d", ["Fuel"])]))
+        add_goal(study, "stress_vm", "Clad")
+        study.resolve(view)
+        self.assertIn("Clad is now computed separately from Fuel: "
+                      "thermal_stress.constrained_1d, a domain of its own, "
+                      "answers for it beside thermal_stress.gradient_1d.",
+                      study.notes)
+
+    def test_heat_split_between_two_bodies_still_carries_their_interface(self):
+        real = g4domain.HeatStack1D.check
+
+        def check(self, model):
+            real(self, model)
+            if any(r.name == "Clad" for r in self.regions(model)):
+                raise Unfit(f"{self.ID} in Clad: refused by this test",
+                            region="Clad")
+        study, spec, view = loaded(rod(self.folder))
+        cleared(study)
+        add_goal(study, "temperature", "Fuel")
+        add_goal(study, "temperature", "Clad")
+        with patch.object(g4domain.HeatStack1D, "check", check):
+            study.resolve(view)
+        heat = sorted((d.method, d.where) for d in study.domains
+                      if d.capability == "heat")
+        self.assertEqual(heat, [("lumped", ["Clad"]), ("stack_1d", ["Fuel"])])
+        self.assertIn("Clad is now computed separately from Fuel: heat.lumped, "
+                      "a domain of its own, answers for it beside heat.stack_1d.",
+                      study.notes)
+        plan = g4compile.compile_study(study, spec)
+        self.assertTrue(plan.wired(), plan.problems)
+        coupled = plan.coupled
+        touching = [(a, b) for a, b, area, _d in coupled.interfaces
+                    if {a, b} == {"Fuel", "Clad"} and area > 0]
+        self.assertTrue(touching, "the two bodies no longer touch in the model")
+        # The fuel's stack answers for the interface, from its own face.
+        self.assertIsNotNone(coupled.face_of("Fuel", "Clad"))
+
+    def test_without_a_set_aside_a_capability_is_never_split(self):
+        # _adopt's default is the one before stage 6b: the rod's stated
+        # gradient in the fuel, asked of the fuel alone and then of both
+        # bodies with the cladding a profile too, is one domain.
+        study, spec, view = loaded(study_file("fuelrod_study"))
+        study.domains.append(g4study.Domain(
+            capability="thermal_stress", method="gradient_1d", where=["Fuel"],
+            pinned=True))
+        add_goal(study, "stress_vm", "Clad")
+        study.resolve(view)
+        self.assertEqual(stress(study),
+                         [("thermal_stress", "gradient_1d", ["Fuel", "Clad"])])
+        self.assertFalse(any("computed separately" in n for n in study.notes))
+
+
+class SetAsideInTheBodyThatRefused(RodCase):
+    """Review N3: a method is set aside in the body its refusal names, not in
+    every body its domain happened to cover."""
+
+    def test_the_fuel_keeps_its_gradient_whichever_body_is_asked_first(self):
+        for order in (("Fuel", "Clad"), ("Clad", "Fuel")):
+            study, spec, view = loaded(rod(self.folder))
+            for body in order:
+                add_goal(study, "stress_vm", body)
+            study.resolve(view)
+            self.assertEqual(sorted(stress(study)),
+                             [("thermal_stress", "constrained_1d", ["Clad"]),
+                              ("thermal_stress", "gradient_1d", ["Fuel"])], order)
+            self.assertIsNone(g4compile.refusal(study, spec), order)
+            (note,) = set_aside(study)
+            self.assertIn("thermal_stress.gradient_1d was set aside in Clad, "
+                          "because", note)
+            self.assertNotIn("Fuel", note.split(" because")[0])
+
+    def test_asked_of_the_fuel_alone_the_gradient_is_not_touched(self):
+        study, spec, view = loaded(rod(self.folder))
+        add_goal(study, "stress_vm", "Fuel")
+        study.resolve(view)
+        self.assertEqual(stress(study),
+                         [("thermal_stress", "gradient_1d", ["Fuel"])])
+        self.assertEqual(set_aside(study), [])
+
+
+class OnlyWhatCannotFitIsGoneBackFrom(unittest.TestCase):
+    """Review N4: the go-back acts on what a refusal is, said where it is
+    raised - a method that cannot mean anything in a body (`Unfit`), in
+    whichever step that is found, claims included - and never on one that
+    asks for an input nobody gave (`NeedsInput`), nor on any refusal that
+    does not say which it is."""
 
     def fresh(self, name):
         study, spec, view = loaded(name)
-        for key in ("domains", "engine_uses", "couplings", "open"):
-            setattr(study, key, [])
+        cleared(study)
         study.resolve(view)
         return study, spec
 
-    def test_a_stack_between_bodies_nothing_says_how_they_touch(self):
-        # Built from its goals, 08's stack had no face to take its contact
-        # on, which the model's check refuses: the stack's, so gone back from.
+    def test_a_stack_between_bodies_nothing_says_how_they_touch_is_asked(self):
+        # Built from its goals, 08's stack has no face stated for its
+        # contact: an input, so the stack stays and the compile asks for it.
+        # (On 8029392 it was gone back from, to one temperature.)
         study, spec = self.fresh("08_electrolyzer")
-        self.assertTrue(any(n.startswith("heat.stack_1d was set aside")
-                            for n in study.notes), study.notes)
-        self.assertEqual(study.domain("heat").method, "lumped")
-        self.assertTrue(g4compile.compile_study(study, spec).wired())
+        self.assertEqual(study.domain("heat").method, "stack_1d")
+        self.assertFalse(any(n.startswith("heat.stack_1d was set aside")
+                             for n in study.notes), study.notes)
+        found = g4compile.refusal(study, spec)
+        self.assertEqual(found.kind, "input")
+        self.assertIn("set contact_face on", found.words)
+        self.assertIs(found.record, study.domain("heat"))
 
     def test_a_decay_chain_with_no_nuclide_listed_is_the_users_to_list(self):
         study, spec = self.fresh("decay_study")
         self.assertEqual(study.domain("depletion").method, "bateman")
         self.assertEqual(set_aside(study), [])
+        found = g4compile.refusal(study, spec)
+        self.assertEqual(found.kind, "input")
+        self.assertIn("list at least one nuclide", found.words)
         plan = g4compile.compile_study(study, spec)
         self.assertIn("list at least one nuclide", " ".join(plan.problems))
+
+    def test_a_stream_over_a_profile_asks_which_face(self):
+        # 330 goals went back from this on 8029392, 275 of them to a question
+        # whose only option was the method refused (review N4).
+        study, spec, _view = with_goal("04_proton_therapy", "coolant_outlet",
+                                       "Tumour")
+        self.assertFalse(any(n.startswith("convection.wall_film was set aside")
+                             for n in study.notes), study.notes)
+        found = g4compile.refusal(study, spec)
+        self.assertEqual((found.kind, found.region), ("input", "Tumour"))
+        self.assertEqual(found.record.capability, "convection")
+        self.assertIn("Set cooled_face", found.words)
+
+    def test_an_inventory_per_cell_is_gone_back_from_where_it_is_claimed(self):
+        # Refused while claiming (`claim_late`): unfit all the same, and the
+        # resolver's; on 8029392 the claim was never gone back from.
+        study, spec, _view = with_goal("01_msr", "composition_spread", "Core")
+        self.assertTrue(any(n.startswith(
+            "species_field.cell_inventory was set aside in Core, because")
+            for n in study.notes), study.notes)
+        self.assertIsNone(g4compile.refusal(study, spec))
+
+    def test_a_second_writer_the_resolver_brought_is_gone_back_from(self):
+        # Ablation beside the file's corrosion: two owners of the vessel's
+        # wall loss, refused where the second claims it.
+        study, spec, _view = with_goal("01_msr", "recession_rate", "Vessel")
+        self.assertTrue(any(n.startswith(
+            "ablation.surface_energy_balance was set aside in Vessel, because "
+            "the compiler refuses it: two domains both want to own wall_loss "
+            "in Vessel") for n in study.notes), study.notes)
+        self.assertIsNone(g4compile.refusal(study, spec))
+
+    def test_a_refusal_that_does_not_say_what_it_is_is_not_gone_back_from(self):
+        def check(self, model):
+            raise SystemError("thermal_stress.gradient_1d in CellA: refused, "
+                              "and not said as unfit")
+        with patch.object(g4mech.ThermalStressGradient, "check", check):
+            study, spec, _view = with_goal("06_battery_runaway", "stress_vm",
+                                           "CellA")
+            self.assertEqual(stress(study),
+                             [("thermal_stress", "gradient_1d", ["CellA"])])
+            self.assertEqual(set_aside(study), [])
+            found = g4compile.refusal(study, spec)
+            self.assertIsNone(found.kind)
+            self.assertIs(found.record, study.domain("thermal_stress"))
+
+    def test_a_file_domain_the_resolvers_choice_makes_unfit_stays_refused(self):
+        # Known, and named (probe n4_by_object, stage6b_measurements): six
+        # goals on 11_heart's cells, composition_spread@Cell1 to Cell6. The
+        # resolver's inventory per cell makes the file's electrophysiology,
+        # which reads one composition per body, unfit there. The refusal is
+        # the file's domain's, so it is not gone back from; its words say to
+        # take the cell inventory off the body. Stage 7 inherits it.
+        study, spec, _view = with_goal("11_heart", "composition_spread", "Cell1")
+        found = g4compile.refusal(study, spec)
+        self.assertEqual((found.kind, found.region), ("unfit", "Cell1"))
+        self.assertEqual(found.record.capability, "electrophysiology")
+        self.assertTrue(found.record.kept())
+        self.assertIn("take the cell inventory off Cell1", found.words)
+        self.assertEqual(set_aside(study), [])
+
+    def test_a_method_offered_alone_is_said_to_be_alone(self):
+        # Review N4: "nothing else ... compiles here" where nothing else was
+        # offered at all. current_crowding has one method in the catalogue.
+        study, _spec, _view = with_goal("01_msr", "current_crowding", "Core")
+        (note,) = set_aside(study)
+        self.assertTrue(note.endswith("The catalogue offers nothing else for it "
+                                      "here, so it is asked instead."), note)
+
+
+class TheFreshRefusalsAreNamed(unittest.TestCase):
+    """Gate's audit of milestone 1: built from their goals alone (the
+    sweep's `fresh`), the shipped files the compiler refuses are named, each
+    with what it asks - the same twelve as before stage 6b. On 8029392 the
+    five contact faces were gone back from, to one temperature; a face is an
+    input, and review N4 put them back to the user. Two ask the most of a
+    field no domain publishes, which is stage 7's (ROADMAP, stage 7)."""
+
+    REFUSED = {
+        "03_repository.json": "list at least one nuclide",
+        "08_electrolyzer.json": "nothing says which face of",
+        "10_gas_turbine.json": "nothing says which face of",
+        "12_implant.json": "nothing says which face of",
+        "15_chip.json": "nothing says which face of",
+        "16_quantum.json": "nothing in this study can be computed yet",
+        "19_satellite.json": "nothing says which face of",
+        "calculix_study.json": "nothing in this study publishes stress_vm there",
+        "cantera_study.json": "nothing in this study can be computed yet",
+        "decay_study.json": "list at least one nuclide",
+        "pincell_burn_study.json": "list at least one nuclide",
+        "tube_study.json": "nothing in this study publishes stress_vm there",
+    }
+
+    def test_twelve_are_refused_each_for_what_it_asks(self):
+        import glob
+        refused = {}
+        files = sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))) + \
+            sorted(glob.glob(os.path.join(ROOT, "examples", "engines",
+                                          "*_study.json")))
+        self.assertEqual(len(files), 47)
+        for path in files:
+            study, spec, view = loaded(path)
+            cleared(study).resolve(view)
+            plan = g4compile.compile_study(study, spec)
+            if not plan.wired():
+                refused[os.path.basename(path)] = " ".join(plan.problems)
+            found = g4compile.refusal(study, spec)
+            if found is not None and found.kind == "unfit":
+                # Nothing unfit of the resolver's own is left to the compile.
+                self.assertTrue(found.record is None or found.record.kept(),
+                                (path, found))
+        self.assertEqual(sorted(refused), sorted(self.REFUSED))
+        for name, words in self.REFUSED.items():
+            self.assertIn(words, refused[name], name)
+
+
+class EveryRefusalOnTheModelStepSaysWhatItIs(unittest.TestCase):
+    """Gate's condition on review N4: the go-back acts on what a refusal says
+    it is, so every refusal the model step can raise is listed here with its
+    class, and one that arrives unlisted - or changes class - fails. Found
+    from the source (`refusal_paths.scan`): from the coupled model's
+    `configure` through every call, to every `raise`.
+
+    `Unfit` is gone back from; `NeedsInput` is the user's to give;
+    `Unavailable` is what the machine lacks. `SystemError` is unclassified on
+    purpose, read and left so: a statement that is wrong or contradicts
+    another (a bad expression, a face named two ways, two conductances for
+    one gap), a structure no one domain chose (no body holds matter, a source
+    cycle), and Cantera's own refusals, which stand past a library some
+    machines lack - going back on them would make a resolve depend on the
+    machine it ran on. `BlockDomain.claim` passes its block's kind through."""
+
+    def test_each_raise_on_the_path_is_listed_with_its_class(self):
+        import refusal_paths
+        found = refusal_paths.scan()
+        new = sorted(set(found) - set(ON_THE_MODEL_STEP))
+        gone = sorted(set(ON_THE_MODEL_STEP) - set(found))
+        self.assertEqual((new, gone), ([], []),
+                         "a raise on the model step's path is not in the "
+                         "checked list with its class (new), or the list "
+                         "names one the source no longer raises (gone): say "
+                         "what the new one is where it is raised, and list it")
+        self.assertEqual(len(found), len(ON_THE_MODEL_STEP))
+
+    def test_the_kinds_are_the_ones_the_go_back_reads(self):
+        kinds = {cls for _m, _w, cls, _x in ON_THE_MODEL_STEP}
+        self.assertEqual(kinds, {"Unfit", "NeedsInput", "Unavailable",
+                                 "NeedsInput or Unfit", "SystemError"})
 
 
 class NothingLeftIsAQuestion(unittest.TestCase):
@@ -264,7 +638,9 @@ class NothingLeftIsAQuestion(unittest.TestCase):
         notes = set_aside(study)
         self.assertEqual(len(notes), 3, study.notes)
         self.assertTrue(all("refused by this test" in n for n in notes))
-        self.assertTrue(all("so it is asked instead" in n for n in notes))
+        self.assertTrue(all(n.endswith("Nothing else the catalogue offers for "
+                                       "it compiles here, so it is asked "
+                                       "instead.") for n in notes))
         # Not the driver's words: something produces it; nothing compiles.
         self.assertFalse(any("nothing simple produces it" in n for n in study.notes))
         self.assertIsNone(g4compile.refusal(study, spec))
@@ -287,13 +663,14 @@ class NothingLeftIsAQuestion(unittest.TestCase):
 
 
 class WhoRefusedIsTheObject(unittest.TestCase):
-    """Whose refusal it was is carried on the error by the domain that raised
-    it, never read back out of the words (the lesson of stage 6's F1 and K2)."""
+    """Whose refusal it was, and what kind, is carried on the error by the
+    domain that raised it, never read back out of the words (the lesson of
+    stage 6's F1 and K2)."""
 
     def test_words_that_name_another_method_do_not_move_the_blame(self):
         def check(self, model):
-            raise SystemError("thermal_stress.constrained_1d in CellA: words "
-                              "that name the wrong method")
+            raise Unfit("thermal_stress.constrained_1d in CellA: words that "
+                        "name the wrong method", region="CellA")
         with patch.object(g4mech.ThermalStressGradient, "check", check):
             study, spec, _view = with_goal("06_battery_runaway", "stress_vm",
                                            "CellA")
@@ -302,7 +679,7 @@ class WhoRefusedIsTheObject(unittest.TestCase):
         (note,) = set_aside(study)
         self.assertTrue(note.startswith("thermal_stress.gradient_1d was set aside"))
 
-    def test_the_compiler_names_the_record_and_the_domain(self):
+    def test_the_compiler_names_the_record_the_domain_the_kind_and_the_body(self):
         study, spec, _view = loaded("06_battery_runaway")
         record = g4study.Domain(capability="thermal_stress", method="gradient_1d",
                                 where=["CellA"], pinned=True)
@@ -311,9 +688,10 @@ class WhoRefusedIsTheObject(unittest.TestCase):
         self.assertIs(found.record, record)
         self.assertIsInstance(found.domain, g4mech.ThermalStressGradient)
         self.assertFalse(found.unavailable)
+        self.assertEqual((found.kind, found.region), ("unfit", "CellA"))
 
 
-class TheMachineIsNotTheStudy(unittest.TestCase):
+class TheMachineIsNotTheStudy(RodCase):
     """What a machine lacks is nobody's choice: never gone back from, and
     never silent (Gate's answer to the addendum)."""
 
@@ -370,23 +748,38 @@ class TheMachineIsNotTheStudy(unittest.TestCase):
         # the model step stops there (`Unavailable`), and what a check after
         # it would have refused is not asked. A resolve that comes out
         # otherwise for that says so; one that does not say so is the same.
+        # No shipped file, as saved or built fresh, now reaches an unfit
+        # choice past a stack, so the rod is the case that does: its fuel is
+        # a stack, and the gradient asked of its cladding goes back.
         here = self._resolved(sys.executable, "")
         hidden = self._resolved(sys.executable, "skfem")
-        said = 0
         for path, resolves in here.items():
             for which, (domains, _asked) in zip(("as saved", "fresh"), resolves):
                 other, not_asked = hidden[path][("as saved", "fresh").index(which)]
                 if other != domains:
                     self.assertTrue(not_asked, f"{path} {which}: resolved "
                                     f"otherwise without scikit-fem, silently")
-                    said += 1
-        self.assertGreater(said, 0, "no file reached a check past a stack: the "
-                                    "test shows nothing")
+        path = rod(self.folder)
+        with_it, with_notes = self._rod(sys.executable, "", path)
+        without, without_notes = self._rod(sys.executable, "skfem", path)
+        self.assertIn(["thermal_stress", "constrained_1d", ["Clad"]], with_it)
+        self.assertNotEqual(without, with_it)
+        self.assertTrue(any(n.startswith("The go-back was not asked past this")
+                            for n in without_notes), without_notes)
+        self.assertFalse(any(n.startswith("The go-back was not asked")
+                             for n in with_notes), with_notes)
 
     def _resolved(self, python, hidden):
         done = subprocess.run([python, "-c", RESOLVE_EVERY_FILE, ROOT, hidden],
                               capture_output=True, text=True, cwd=ROOT,
                               timeout=900)
+        self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+        return json.loads(done.stdout.strip().splitlines()[-1])
+
+    def _rod(self, python, hidden, path):
+        done = subprocess.run([python, "-c", RESOLVE_THE_ROD, ROOT, hidden, path],
+                              capture_output=True, text=True, cwd=ROOT,
+                              timeout=300)
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
         return json.loads(done.stdout.strip().splitlines()[-1])
 
@@ -423,8 +816,26 @@ for path in sorted(glob.glob("studies/*.json")) + sorted(
 print(json.dumps(out, sort_keys=True))
 '''
 
+# The rod, with a stress goal on its cladding, resolved with the named modules
+# hidden: its domains and its notes, as one JSON line.
+RESOLVE_THE_ROD = r'''
+import json, os, sys
+root, hidden, path = sys.argv[1], [m for m in sys.argv[2].split(",") if m], sys.argv[3]
+for name in hidden:
+    sys.modules[name] = None
+sys.path.insert(0, root)
+os.chdir(root)
+import g4catalog, g4study
+study = g4study.Study.load(path)
+study.goals.append(g4study.Goal(ask="stress_vm in Clad", quantity="stress_vm",
+                                where=["Clad"]))
+study.resolve(g4catalog.SystemView(study.spec()))
+print(json.dumps([[[d.capability, d.method, list(d.where)] for d in study.domains],
+                  study.notes]))
+'''
 
-class ResolvingTwiceIsOnce(unittest.TestCase):
+
+class ResolvingTwiceIsOnce(RodCase):
 
     def test_a_second_resolve_takes_the_same_path_and_says_the_same(self):
         study, _spec, view = with_goal("15_chip", "stress_vm", "Heatsink")
@@ -448,6 +859,30 @@ class ResolvingTwiceIsOnce(unittest.TestCase):
         self.assertEqual(stress(again),
                          [("thermal_stress", "constrained_1d", ["CellA"])])
         self.assertEqual(set_aside(again), [])
+
+    def test_a_capability_split_between_bodies_is_once_and_saves_as_it_is(self):
+        # The rod's stated gradient in the fuel, and the domain the cladding
+        # was given of its own: twice is once, and saved, reopened, resolved
+        # and saved again is the same file.
+        study, spec, view = loaded(rod(self.folder,
+                                       stress=[("gradient_1d", ["Fuel"])]))
+        add_goal(study, "stress_vm", "Clad")
+        study.resolve(view)
+        first = (study.to_dict(), list(study.notes))
+        study.resolve(view)
+        self.assertEqual((study.to_dict(), list(study.notes)), first)
+        path = os.path.join(self.folder, "split.json")
+        study.save(path, spec)
+        with open(path, encoding="utf-8") as handle:
+            saved = json.load(handle)
+        again = g4study.Study.load(path)
+        again.resolve(g4catalog.SystemView(again.spec()))
+        again.save(path, spec)
+        with open(path, encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle), saved)
+        self.assertEqual(sorted(stress(again)),
+                         [("thermal_stress", "constrained_1d", ["Clad"]),
+                          ("thermal_stress", "gradient_1d", ["Fuel"])])
 
     def test_the_tries_are_walked_on_copies(self):
         # The objects the app holds are only ever touched by the one real
@@ -502,7 +937,7 @@ class TheCandidateOrderIsFixed(unittest.TestCase):
     """Gate's C6: which method is recommended cannot depend on which module
     happened to be imported first. Measured before this stage and found
     already fixed - ties fall to the catalogue's own order - so it is pinned
-    here and nothing was changed."""
+    here and nothing was changed. It passes on the parent too."""
 
     ORDERS = ("g4catalog", "g4mech,g4elec,g4native,g4domain,g4compile,g4catalog")
 
@@ -538,23 +973,294 @@ print(json.dumps(out, sort_keys=True))
 
 class NoNumPyForTheStudy(unittest.TestCase):
     """Gate's C6: the go-back puts no import of the compiler into `g4study`.
-    A Python without NumPy still imports the study module, and a resolve
-    there says the go-back is unavailable rather than passing it over."""
+    A Python without NumPy still imports the study module and, handed a view
+    with the study's own system, still goes back; handed one with no system,
+    it says the go-back was not asked (review N5)."""
 
-    def test_the_study_module_imports_and_resolves_without_numpy(self):
-        code = (
-            "import sys, os\n"
-            "sys.modules['numpy'] = None\n"
-            f"sys.path.insert(0, {ROOT!r}); os.chdir({ROOT!r})\n"
-            "import g4study, g4catalog\n"
-            "study = g4study.Study()\n"
-            "study.goals.append(g4study.Goal(ask='t', quantity='temperature'))\n"
-            "study.resolve(g4catalog.SystemView(None))\n"
-            "print('imported')\n")
+    def _without_numpy(self, body):
+        code = ("import sys, os\n"
+                "sys.modules['numpy'] = None\n"
+                f"sys.path.insert(0, {ROOT!r}); os.chdir({ROOT!r})\n"
+                "import g4study, g4catalog\n" + body)
         done = subprocess.run([sys.executable, "-c", code], capture_output=True,
                               text=True, cwd=ROOT, timeout=300)
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
-        self.assertIn("imported", done.stdout)
+        return json.loads(done.stdout.strip().splitlines()[-1])
+
+    def test_a_view_with_no_system_says_the_go_back_was_not_asked(self):
+        notes = self._without_numpy(
+            "import json\n"
+            "study = g4study.Study()\n"
+            "study.goals.append(g4study.Goal(ask='t', quantity='temperature'))\n"
+            "study.resolve(g4catalog.SystemView(None))\n"
+            "print(json.dumps(study.notes))\n")
+        self.assertIn("The go-back was not asked: there is no system to ask "
+                      "about, so whether the methods the resolver picked "
+                      "compile is decided once there is one.", notes)
+
+    def test_with_the_studys_own_system_it_still_goes_back(self):
+        path = study_file("06_battery_runaway")
+        got = self._without_numpy(
+            "import json\n"
+            f"study = g4study.Study.load({path!r})\n"
+            "study.goals.append(g4study.Goal(ask='s', quantity='stress_vm', "
+            "where=['CellA']))\n"
+            "study.resolve(g4catalog.SystemView(study.spec()))\n"
+            "print(json.dumps([[[d.capability, d.method, d.where] "
+            "for d in study.domains if d.capability == 'thermal_stress'], "
+            "study.notes]))\n")
+        self.assertEqual(got[0], [["thermal_stress", "constrained_1d", ["CellA"]]])
+        self.assertTrue(any(n.startswith("thermal_stress.gradient_1d was set "
+                                         "aside in CellA") for n in got[1]), got[1])
+
+
+# Every raise on the model step's path, with the class it raises: (module,
+# where, class, the message's literal words with fields as {}). Measured with
+# `refusal_paths.scan` on 21 September 2026 and read, one by one.
+ON_THE_MODEL_STEP = [
+    ('g4blocks', 'CustomODE.configure', 'NeedsInput',
+     'list at least one state variable'),
+    ('g4blocks', 'CustomODE.configure', 'NeedsInput',
+     'no derivative given for {}'),
+    ('g4blocks', 'CustomODE.configure', 'NeedsInput',
+     'no initial value for {}'),
+    ('g4blocks', 'CustomODE.configure', 'SystemError',
+     "line {}: expected 'state = formula'"),
+    ('g4blocks', 'CustomODE.configure', 'SystemError',
+     'line {}: {} is not one of the states ({})'),
+    ('g4blocks', 'CustomODE.configure', 'SystemError',
+     '{} is both a state and an input - give one of them another n'),
+    ('g4blocks', 'Lookup.configure', 'NeedsInput',
+     'the table is empty'),
+    ('g4blocks', 'Lookup.configure', 'SystemError',
+     '{} is not a time'),
+    ('g4blocks', 'Reduction.configure', 'SystemError',
+     '{}: {}'),
+    ('g4blocks', 'Reduction.configure', 'Unavailable',
+     '{} reads {}, a one-point carry that preCICE does, and preCIC'),
+    ('g4blocks', 'Saturation.configure', 'SystemError',
+     'the upper limit is below the lower limit'),
+    ('g4blocks', 'StateSpace._matrix', 'SystemError',
+     '{} has rows of different lengths'),
+    ('g4blocks', 'StateSpace._matrix', 'SystemError',
+     '{} is empty'),
+    ('g4blocks', 'StateSpace._matrix', 'SystemError',
+     '{} line {}: {} is not a row of numbers'),
+    ('g4blocks', 'StateSpace.configure', 'SystemError',
+     'A must be square; it is {}x{}'),
+    ('g4blocks', 'StateSpace.configure', 'SystemError',
+     'B must have {} rows to match A; it has {}'),
+    ('g4blocks', 'StateSpace.configure', 'SystemError',
+     'C must have {} columns to match A; it has {}'),
+    ('g4blocks', 'StateSpace.configure', 'SystemError',
+     'D must be {}x{} to match C and B'),
+    ('g4blocks', 'StateSpace.configure', 'SystemError',
+     'x0 needs {} values, got {}'),
+    ('g4blocks', 'Sum.configure', 'SystemError',
+     '{} is not a sign - use + or -'),
+    ('g4blocks', 'ThermalBar._k_at', 'SystemError',
+     '{}: conductivity came out {} at {} K. A conductivity must be'),
+    ('g4blocks', 'ThermalBar._scaled', 'SystemError',
+     '{}: the local composition put the {} of cell {} at {} times '),
+    ('g4blocks', 'ThermalBar.configure', 'SystemError',
+     'a curved stack needs a positive outer radius'),
+    ('g4blocks', 'ThermalBar.configure', 'SystemError',
+     '{}'),
+    ('g4blocks', 'ThermalBar.configure', 'Unavailable',
+     '{}: the conduction bar is solved by the finite-element backe'),
+    ('g4blocks', 'ThermalBar.configure', 'Unavailable',
+     '{}: the conduction bar needs NumPy, and this Python has not '),
+    ('g4blocks', 'compile_expr', 'SystemError',
+     'the {} is empty'),
+    ('g4blocks', 'compile_expr', 'SystemError',
+     '{}: keyword arguments are not allowed'),
+    ('g4blocks', 'compile_expr', 'SystemError',
+     '{}: only plain function calls are allowed'),
+    ('g4blocks', 'compile_expr', 'SystemError',
+     '{}: unknown function {}. Available: {}'),
+    ('g4blocks', 'compile_expr', 'SystemError',
+     '{}: unknown name {}. Available: {}'),
+    ('g4blocks', 'compile_expr', 'SystemError',
+     '{}: {} (at column {})'),
+    ('g4blocks', 'compile_expr', 'SystemError',
+     '{}: {} is not allowed here. This field takes arithmetic only'),
+    ('g4blocks', 'parse_pairs', 'SystemError',
+     "line {}: expected '{} value', got {}"),
+    ('g4blocks', 'parse_pairs', 'SystemError',
+     'line {}: {} is not a number'),
+    ('g4blocks', 'split_names', 'SystemError',
+     '{} is listed twice'),
+    ('g4blocks', 'split_names', 'SystemError',
+     '{} is not a usable name - letters, digits and underscores on'),
+    ('g4cantera', 'CanteraKinetics.claim', 'SystemError',
+     'Add all Cantera species to model transients: {}'),
+    ('g4cantera', 'CanteraKinetics.claim', 'SystemError',
+     'Cantera and another chemistry model cannot own the same regi'),
+    ('g4cantera', 'CanteraKinetics.claim', 'SystemError',
+     'Cantera closed constant-volume regions require conduction=fa'),
+    ('g4cantera', 'CanteraKinetics.claim', 'SystemError',
+     'Cantera kinetics currently requires a homogeneous gas region'),
+    ('g4cantera', 'CanteraKinetics.claim', 'SystemError',
+     'Cantera owns gas inventory and temperature; remove overlappi'),
+    ('g4cantera', 'CanteraKinetics.claim', 'Unavailable',
+     'chemistry.cantera needs Cantera in the app Python environmen'),
+    ('g4domain', 'BlockDomain.claim', 'NeedsInput or Unfit',
+     '{} in {}: cannot configure {}: {}'),
+    ('g4domain', 'BlockDomain.claim', 'SystemError',
+     '{} in {}: cannot configure {}: {}'),
+    ('g4domain', 'BlockDomain.claim', 'Unavailable',
+     '{} in {}: cannot configure {}: {}'),
+    ('g4domain', 'ChemistryCells.check', 'Unfit',
+     '{} in {}: the reaction heat has to go into the cell that rel'),
+    ('g4domain', 'ChemistryCells.check', 'Unfit',
+     '{} in {}: this consumes the material in each cell, and {} ho'),
+    ('g4domain', 'ChemistryLocal.check', 'Unfit',
+     "{} in {}: this evaluates reaction rates at each cell's own t"),
+    ('g4domain', 'ConservationLedger.check', 'Unfit',
+     "{} in {}: a ledger accounts for what crossed a body's bounda"),
+    ('g4domain', 'ConvectionWallFilm.check', 'NeedsInput',
+     '{} in {}: {} is solved as a profile, so a stream flowing ove'),
+    ('g4domain', 'ConvectionWallFilm.check', 'SystemError',
+     '{} in {}: the stream says it wets {} m2 and the face it flow'),
+    ('g4domain', 'CoupledModel._check_cell_inventories', 'Unfit',
+     '{} in {}: this reads one composition for the whole body, and'),
+    ('g4domain', 'CoupledModel._check_reaction_species', 'SystemError',
+     "the reaction set uses {}, which is in no body's mixture and "),
+    ('g4domain', 'CoupledModel._check_stack_contacts', 'NeedsInput',
+     'Contact {} / {}: nothing says which face of {} it touches. I'),
+    ('g4domain', 'CoupledModel._contacts_at', 'SystemError',
+     'Cannot resolve contact geometry at t={}: {}'),
+    ('g4domain', 'CoupledModel._order_sources', 'SystemError',
+     'Algebraic domain source cycle: {}'),
+    ('g4domain', 'CoupledModel.claim', 'Unfit',
+     'two domains both want to own {} in {}: {} and {}. Only one m'),
+    ('g4domain', 'CoupledModel.configure', 'SystemError',
+     'no body has any matter in it, so there is nothing to evolve.'),
+    ('g4domain', 'CoupledModel.temperature', 'SystemError',
+     'invalid external temperature for {}'),
+    ('g4domain', 'CoupledModel.temperature', 'SystemError',
+     '{}: unknown temperature reduction {}. Choose one of {}.'),
+    ('g4domain', 'HeatStack1D._face_condition', 'SystemError',
+     '{}: the {} face is both cooled by a stream and held at {}_te'),
+    ('g4domain', 'HeatStack1D._fixed_face', 'SystemError',
+     '{} must be finite and nonnegative; zero means insulated'),
+    ('g4domain', 'HeatStack1D.claim', 'SystemError',
+     '{}: unknown temperature reduction {}. Choose one of {}.'),
+    ('g4domain', 'HeatStack1D.contact_face', 'SystemError',
+     "{} in {}: contact_face must be 'auto', 'front' or 'back', no"),
+    ('g4domain', 'HeatStack1D.cooled_face', 'SystemError',
+     "{}: cooled_face must be 'none', 'front' or 'back', not {}"),
+    ('g4domain', 'MaterialLocal._law', 'SystemError',
+     "{}: mixture_law must be 'parallel' (a mole-fraction average,"),
+    ('g4domain', 'MaterialLocal.check', 'NeedsInput',
+     '{}: every species needs a positive {}. A zero would make a c'),
+    ('g4domain', 'MaterialLocal.check', 'Unfit',
+     '{}: this reads what each cell is made of, and {} holds one c'),
+    ('g4domain', 'SpeciesCellTransport._boundary', 'SystemError',
+     '{}: {}_boundary must be one of {}, not {}.'),
+    ('g4domain', 'SpeciesCellTransport._diffusivities', 'SystemError',
+     '{}: a diffusivity cannot be negative. A negative one would m'),
+    ('g4domain', 'SpeciesCellTransport.check', 'SystemError',
+     '{} in {}: the flow enters through the {} face at {} m/s, and'),
+    ('g4domain', 'SpeciesCellTransport.check', 'SystemError',
+     '{}: inlet_temperature must be finite and nonnegative.'),
+    ('g4domain', 'SpeciesCellTransport.check', 'Unfit',
+     '{} in {}: this moves material from one cell to the next, and'),
+    ('g4domain', 'SpeciesCells._volumes', 'Unfit',
+     '{} in {}: an inventory per cell needs cells to hold it, and '),
+    ('g4domain', 'SpeciesCells._weights', 'SystemError',
+     '{} in {}: initial_profile came out {} at x={}. A concentrati'),
+    ('g4domain', 'SpeciesCells._weights', 'SystemError',
+     '{} in {}: initial_profile is zero in every cell, which would'),
+    ('g4domain', 'SpeciesCells.check', 'SystemError',
+     '{} in {}: the body has no volume to hold anything in ({} m3)'),
+    ('g4domain', 'SpeciesCells.check', 'SystemError',
+     '{} in {}: the mesh the temperature is solved on holds {} m3 '),
+    ('g4domain', '_by_species', 'NeedsInput',
+     '{}: {} is missing {}. Every species in the study needs one, '),
+    ('g4domain', '_by_species', 'SystemError',
+     '{}: {} - {}'),
+    ('g4domain', '_by_species', 'SystemError',
+     '{}: {} names {}, which is not a species in this study. It ha'),
+    ('g4elec', 'JouleSpatial.check', 'NeedsInput',
+     '{} in {}: a current running along the body needs to know how'),
+    ('g4elec', 'JouleSpatial.check', 'NeedsInput',
+     '{} in {}: a voltage drive needs a voltage. State it, or driv'),
+    ('g4elec', 'JouleSpatial.check', 'SystemError',
+     '{} in {}: a current running radially through a solid {} body'),
+    ('g4elec', 'JouleSpatial.check', 'SystemError',
+     '{}: direction is {}, not {}.'),
+    ('g4elec', 'JouleSpatial.check', 'SystemError',
+     '{}: drive is {}, not {}.'),
+    ('g4elec', 'JouleSpatial.check', 'Unfit',
+     '{} in {}: a sphere has no length for a current to run along.'),
+    ('g4elec', 'JouleSpatial.check', 'Unfit',
+     "{} in {}: this puts each cell's heat into that cell, so {} h"),
+    ('g4mech', 'ContactElastic1D._sides', 'NeedsInput',
+     '{}: nothing says which face of {} touches {}, so there is no'),
+    ('g4mech', 'ContactElastic1D._sides', 'SystemError',
+     '{}: {} and {} both touch through the same kind of face, so n'),
+    ('g4mech', 'ContactElastic1D._sides', 'Unfit',
+     '{}: {} is solved as one temperature, so it has no thickness '),
+    ('g4mech', 'ContactElastic1D._surface', 'NeedsInput',
+     '{} on {} / {}: a contact conducts through the asperities tha'),
+    ('g4mech', 'ContactElastic1D.check', 'NeedsInput',
+     '{}: contact is between two bodies that touch, and the bodies'),
+    ('g4mech', 'ThermalStressFree._constants_known', 'NeedsInput',
+     '{} in {}: nothing gives {} a {} - the method states none and'),
+    ('g4mech', 'ThermalStressGradient._one_expansion', 'SystemError',
+     '{} in {}: the mechanics uses a {} of {} and the gap on this '),
+    ('g4mech', 'ThermalStressGradient.check', 'Unfit',
+     '{} in {}: this is the stress a temperature gradient through '),
+    ('g4physics', 'DecayChain._half_life', 'SystemError',
+     "line {}: {} is not a half-life. Write '6.007 h', '30 s' or '"),
+    ('g4physics', 'DecayChain._half_life', 'SystemError',
+     'line {}: {} is not a number'),
+    ('g4physics', 'DecayChain.configure', 'NeedsInput',
+     'list at least one nuclide'),
+    ('g4physics', 'DecayChain.configure', 'SystemError',
+     "line {}: expected 'name = half-life'"),
+    ('g4physics', 'DecayChain.configure', 'SystemError',
+     "line {}: expected 'parent -> daughter : ratio'"),
+    ('g4physics', 'DecayChain.configure', 'SystemError',
+     'line {}: {} is not a branching ratio'),
+    ('g4physics', 'DecayChain.configure', 'SystemError',
+     'line {}: {} is not in the nuclide list'),
+    ('g4physics', 'DecayChain.configure', 'SystemError',
+     'the branching ratios out of {} add up to {}, not 1. Add the '),
+    ('g4physics', 'DecayChain.configure', 'SystemError',
+     '{} has a starting inventory but is not in the nuclide list'),
+    ('g4physics', 'DecayChain.configure', 'SystemError',
+     '{} is listed twice'),
+    ('g4physics', 'Radiolysis.configure', 'NeedsInput',
+     'give at least one G value'),
+    ('g4physics', 'ReactionNetwork.configure', 'NeedsInput',
+     'list at least one species'),
+    ('g4physics', 'ReactionNetwork.configure', 'SystemError',
+     'a G value is given for {}, which is not in the species list'),
+    ('g4physics', 'ReactionNetwork.configure', 'SystemError',
+     'listed twice: {}'),
+    ('g4physics', 'ReactionNetwork.configure', 'SystemError',
+     '{} appears in a reaction but is not in the species list. Kno'),
+    ('g4physics', 'ReactionNetwork.configure', 'SystemError',
+     '{} is listed as driven but is not in the species list'),
+    ('g4physics', '_parse_options', 'SystemError',
+     'line {}: {} is not a number'),
+    ('g4physics', '_parse_options', 'SystemError',
+     "line {}: {} should look like 'k=1e3'"),
+    ('g4physics', '_parse_side', 'SystemError',
+     'line {}: empty term in {}'),
+    ('g4physics', '_parse_side', 'SystemError',
+     "line {}: {} is not a species term. Write them like 'OH', '2 "),
+    ('g4physics', 'parse_reactions', 'SystemError',
+     "line {}: a reversible step needs 'kf=' and 'kr='"),
+    ('g4physics', 'parse_reactions', 'SystemError',
+     "line {}: missing 'kr=' for the reverse direction"),
+    ('g4physics', 'parse_reactions', 'SystemError',
+     "line {}: no arrow. A reaction looks like 'A + B -> C ; k=1e3"),
+    ('g4physics', 'parse_reactions', 'SystemError',
+     'line {}: the reaction has no species'),
+]
 
 
 if __name__ == "__main__":

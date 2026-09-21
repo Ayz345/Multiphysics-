@@ -1744,11 +1744,11 @@ METHOD_PARAMS = {
     ],
 
     "thermal_stress.free_expansion": [
-        _P("stress_free_temperature", "Stress-free temperature", 293.15, "K",
+        _P("stress_free_temperature", "Stress-free temperature", 0.0, "K",
            "The temperature it was at when it carried no stress. A weld is "
            "stress-free near its solidus; a relieved vessel is stress-free at "
            "its operating temperature, and the difference is the whole "
-           "answer."),
+           "answer. Zero takes the body's own starting temperature."),
         _P("section_area", "Section area", 0.0, "m2", minimum=0.0,
            help="What an applied force acts over. Left at zero, half the "
                 "body's outer surface is used, which is crude."),
@@ -1757,13 +1757,17 @@ METHOD_PARAMS = {
                 "stress on what is left. Left at zero, the section is "
                 "constant however much metal goes."),
         _P("expansion", "Thermal expansion", 0.0, "1/K", minimum=0.0,
-           help="Overrides the material's own value. Zero uses the table."),
+           help="Overrides the material's own value. Zero uses the "
+                "table; a material with none asks for one."),
         _P("youngs_modulus", "Young's modulus", 0.0, "Pa", minimum=0.0,
-           help="Overrides the material's own value. Zero uses the table."),
+           help="Overrides the material's own value. Zero uses the "
+                "table; where the body is held, a material with none asks "
+                "for one."),
     ],
     "thermal_stress.gradient_1d": [
-        _P("stress_free_temperature", "Stress-free temperature", 293.15, "K",
-           "The temperature it was at when it carried no stress."),
+        _P("stress_free_temperature", "Stress-free temperature", 0.0, "K",
+           "The temperature it was at when it carried no stress. Zero takes "
+           "the body's own starting temperature."),
         _P("applied_direction", "Which way an applied load acts", "axial",
            kind="choice", choices=["axial", "hoop", "biaxial", "all"],
            help="An applied stress is added to the gradient stress component "
@@ -1774,18 +1778,22 @@ METHOD_PARAMS = {
                 "at all because von Mises does not see it."),
         _P("expansion", "Expansion coefficient", 0.0, "1/K", minimum=0.0,
            help="Zero takes the material's own value at the body's mean "
-                "temperature."),
+                "temperature; a material with none asks for one."),
         _P("youngs_modulus", "Young's modulus", 0.0, "Pa", minimum=0.0,
-           help="Zero takes the material's own."),
+           help="Zero takes the material's own; a material with none "
+                "asks for one."),
         _P("poisson_ratio", "Poisson ratio", 0.0, "", minimum=0.0, maximum=0.95,
-           help="Zero takes the material's own, defaulting to 0.3."),
+           help="Zero takes the material's own; a material with none "
+                "asks for one."),
         _P("section_area", "Section area", 0.0, "m2", minimum=0.0),
         _P("yield_strength", "Yield strength", 0.0, "Pa", minimum=0.0,
-           help="For the reported margin. Zero uses the material's own."),
+           help="For the reported margin. Zero uses the material's "
+                "own; a material with none reports no margin."),
     ],
     "thermal_stress.constrained_1d": [
-        _P("stress_free_temperature", "Stress-free temperature", 293.15, "K",
-           "The temperature it was at when it carried no stress."),
+        _P("stress_free_temperature", "Stress-free temperature", 0.0, "K",
+           "The temperature it was at when it carried no stress. Zero takes "
+           "the body's own starting temperature."),
         _P("constraint", "Constraint", 1.0, "", minimum=0.0, maximum=1.0,
            help="0 is free to expand, 1 is rigidly held. A vessel restrained "
                 "by its own hoop is around 0.2; a coating on a substrate is "
@@ -1797,7 +1805,8 @@ METHOD_PARAMS = {
         _P("wall_thickness", "Wall thickness", 0.0, "m", minimum=0.0,
            help="Set this and corrosion raises the stress on what is left."),
         _P("yield_strength", "Yield strength", 0.0, "Pa", minimum=0.0,
-           help="For the reported margin. Zero uses the material's own."),
+           help="For the reported margin. Zero uses the material's "
+                "own; a material with none reports no margin."),
     ],
     "convection.wall_film": [
         _P("T_in", "Inlet temperature", 293.15, "K",

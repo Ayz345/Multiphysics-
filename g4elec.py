@@ -20,8 +20,8 @@ import math
 # is Python's builtin of the same spelling - which the compiler happens to
 # catch as well, so every refusal still reached the user, but a caller
 # catching the app's exception by name would sail past a thermal runaway.
-from g4domain import Domain, GAS_CONSTANT, SystemError, \
-    characteristic_length, material_value, outer_area, port_name
+from g4domain import Domain, GAS_CONSTANT, NeedsInput, SystemError, \
+    Unfit, characteristic_length, material_value, outer_area, port_name
 
 
 class JouleHeating(Domain):
@@ -164,12 +164,12 @@ class JouleSpatial(Domain):
             owner = model._owner.get(("temperature", region.name))
             if not hasattr(owner, "add_cell_heat") or \
                     owner.stack_geometry(region.name) is None:
-                raise SystemError(
+                raise Unfit(
                     f"{self.ID} in {region.name}: this puts each cell's heat "
                     f"into that cell, so {region.name} has to be solved as "
                     f"cells. Give it heat.stack_1d, or use "
                     f"joule_heating.resistive, which is one resistance for the "
-                    f"whole body.")
+                    f"whole body.", region=region.name)
             shape = owner.stack_geometry(region.name)
             faces = shape["faces"]
             if direction == "through" and shape["shape"] != "planar" \
@@ -182,19 +182,20 @@ class JouleSpatial(Domain):
                     f"the current to enter through, or run it along the body "
                     f"instead.")
             if direction == "along" and shape["shape"] == "spherical":
-                raise SystemError(
+                raise Unfit(
                     f"{self.ID} in {region.name}: a sphere has no length for a "
                     f"current to run along. Run it through the shell instead, "
-                    f"which needs a bore.")
+                    f"which needs a bore.", region=region.name)
             if direction == "along" and self._conductor_length(region, shape) <= 0:
-                raise SystemError(
+                raise NeedsInput(
                     f"{self.ID} in {region.name}: a current running along the "
                     f"body needs to know how far it runs. State "
-                    f"conductor_length.")
+                    f"conductor_length.", region=region.name)
             if drive == "voltage" and not float(self.p("voltage", 0.0) or 0.0):
-                raise SystemError(
+                raise NeedsInput(
                     f"{self.ID} in {region.name}: a voltage drive needs a "
-                    f"voltage. State it, or drive the body by current.")
+                    f"voltage. State it, or drive the body by current.",
+                    region=region.name)
         # Assembled here, once: `circuit` runs at every evaluation of the
         # model, and the stack's geometry does not change during a run.
         self._potentials = {}

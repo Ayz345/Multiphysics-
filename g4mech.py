@@ -40,8 +40,9 @@ Where this stops being trustworthy is written on each class.
 
 import math
 
-from g4domain import (Domain, GAS_CONSTANT, SystemError, characteristic_length,
-                      face_movement, material_value, outer_area, port_name)
+from g4domain import (Domain, GAS_CONSTANT, NeedsInput, SystemError, Unfit,
+                      characteristic_length, face_movement, material_known,
+                      material_value, outer_area, port_name)
 
 
 def _stress_state(model, y, region, u):
@@ -82,29 +83,63 @@ class ThermalStressFree(Domain):
 
     CONSTRAINT = 0.0
 
+    # The constants a stress is made of, by the words a refusal names them in.
+    CONSTANTS = {"expansion": "thermal expansion coefficient",
+                 "youngs_modulus": "Young's modulus",
+                 "poisson_ratio": "Poisson ratio"}
+
+    # -- what it needs in order to mean anything -----------------------------
+    def check(self, model):
+        """A stress needs its constants, where the body's material has none."""
+        for region in self.regions(model):
+            self._constants_known(region)
+
+    def _needs(self):
+        """What this reads to make a stress: the expansion always, and the
+        elastic constants where the body is held."""
+        if self.CONSTRAINT or self.p("constraint") is not None:
+            return ("expansion", "youngs_modulus", "poisson_ratio")
+        return ("expansion",)
+
+    def _constants_known(self, region):
+        """A constant neither the method states nor the body's material has is
+        asked for by name - an input nobody gave - and never read as zero: a
+        zero expansion or modulus computes a stress of nothing, and nothing
+        about it looks wrong (roadmap stage 6b, review N1). The yield strength
+        is not among them. It makes only the reported margin, and a body whose
+        material has none reports no margin rather than a made-up one."""
+        for name in self._needs():
+            if self.stated_or(name, None) is None and material_known(
+                    region, name, region.temperature) is None:
+                raise NeedsInput(
+                    f"{self.ID} in {region.name}: nothing gives {region.name} a "
+                    f"{self.CONSTANTS[name]} - the method states none and its "
+                    f"material has none, and read as zero it would compute a "
+                    f"stress of nothing. State {name} on the method, or give "
+                    f"the material one.", region=region.name)
+
     def reference(self, region):
-        stated = self.p("stress_free_temperature")
-        if stated is not None:
-            return float(stated)
-        return float(region.temperature)
+        # Zero, which every door that seeds the catalogue writes, is no
+        # number stated: the body's own starting temperature.
+        return float(self.stated_or("stress_free_temperature",
+                                    float(region.temperature)))
 
     def _terms(self, model, t, y, u, region):
         """(thermal strain, thermal stress, applied stress) for one body."""
         temperature = model.temperature(y, region.name)
         reference = self.reference(region)
-        alpha = float(self.p("expansion",
-                             material_value(region, "expansion", temperature,
-                                            0.0)))
+        alpha = float(self.stated_or(
+            "expansion", material_value(region, "expansion", temperature, 0.0)))
         strain = alpha * (temperature - reference)
 
         stress = 0.0
         if self.CONSTRAINT or self.p("constraint") is not None:
-            modulus = float(self.p("youngs_modulus",
-                                   material_value(region, "youngs_modulus",
-                                                  temperature, 0.0)))
-            nu = float(self.p("poisson_ratio",
-                              material_value(region, "poisson_ratio",
-                                             temperature, 0.3)))
+            modulus = float(self.stated_or(
+                "youngs_modulus",
+                material_value(region, "youngs_modulus", temperature, 0.0)))
+            nu = float(self.stated_or(
+                "poisson_ratio",
+                material_value(region, "poisson_ratio", temperature, 0.3)))
             constraint = float(self.p("constraint", self.CONSTRAINT))
             # Biaxial restraint - a coating on a substrate, a wall held at its
             # edges - carries 1/(1-nu) more stress than a bar in a vice, which
@@ -206,10 +241,9 @@ class ThermalStressConstrained(ThermalStressFree):
         super().publish(model, t, y, u, out)
         for region in self.regions(model):
             temperature = model.temperature(y, region.name)
-            yield_strength = float(self.p("yield_strength",
-                                          material_value(region,
-                                                         "yield_strength",
-                                                         temperature, 0.0)))
+            yield_strength = float(self.stated_or(
+                "yield_strength",
+                material_value(region, "yield_strength", temperature, 0.0)))
             if yield_strength > 0:
                 # Against the same total `stress_vm` the rest of the model
                 # reads, so a margin cannot disagree with the stress beside it.
@@ -303,17 +337,24 @@ class ThermalStressGradient(ThermalStressFree):
 
     # -- what it needs in order to mean anything -----------------------------
     def check(self, model):
-        """A gradient needs somewhere to be a gradient in, and one expansion."""
+        """A gradient needs somewhere to be a gradient in, one expansion, and
+        its constants - asked for after whether it can fit at all, so a body
+        it cannot mean anything in says that first."""
         for region in self.regions(model):
             self._one_expansion(model, region)
             if self._geometry(model, region.name) is None:
-                raise SystemError(
+                raise Unfit(
                     f"{self.ID} in {region.name}: this is the stress a "
                     f"temperature gradient through a body causes, and "
                     f"{region.name} is solved as one temperature, which has no "
                     f"gradient to cause it. Solve it with heat.stack_1d, or "
                     f"use thermal_stress.constrained_1d, which is the right "
-                    f"model for a lumped body held against its own expansion.")
+                    f"model for a lumped body held against its own expansion.",
+                    region=region.name)
+            self._constants_known(region)
+
+    def _needs(self):
+        return ("expansion", "youngs_modulus", "poisson_ratio")
 
     def _one_expansion(self, model, region):
         """A body grows by one amount, not by one per domain that asks.
@@ -329,10 +370,10 @@ class ThermalStressGradient(ThermalStressFree):
         if not hasattr(owner, "face_movement_of"):
             return
         for knob, mine, theirs in (
-                ("expansion", self.p("expansion", None),
+                ("expansion", self.stated_or("expansion", None),
                  owner.p("expansion", None)),
                 ("reference temperature",
-                 self.p("stress_free_temperature", None),
+                 self.stated_or("stress_free_temperature", None),
                  owner.p("gap_reference_temperature", None))):
             my_key = 'expansion' if knob == 'expansion' else 'stress_free_temperature'
             other_key = 'expansion' if knob == 'expansion' else 'gap_reference_temperature'
@@ -482,13 +523,13 @@ class ThermalStressGradient(ThermalStressFree):
         volumes = geometry["volumes"]
         mean = self._mean(temperatures, volumes)
         reference = self.reference(region)
-        alpha = float(self.p("expansion",
-                             material_value(region, "expansion", mean, 0.0)))
-        modulus = float(self.p("youngs_modulus",
-                               material_value(region, "youngs_modulus",
-                                              mean, 0.0)))
-        nu = float(self.p("poisson_ratio",
-                          material_value(region, "poisson_ratio", mean, 0.3)))
+        alpha = float(self.stated_or(
+            "expansion", material_value(region, "expansion", mean, 0.0)))
+        modulus = float(self.stated_or(
+            "youngs_modulus",
+            material_value(region, "youngs_modulus", mean, 0.0)))
+        nu = float(self.stated_or(
+            "poisson_ratio", material_value(region, "poisson_ratio", mean, 0.3)))
         coefficient = modulus * alpha / (1.0 - nu) if nu < 0.95 else 0.0
         cells = self._stress_cells(geometry, temperatures, coefficient)
         # The load, added component by component with its sign, before any
@@ -635,10 +676,9 @@ class ThermalStressGradient(ThermalStressFree):
             out[port_name("stress_radial", name)] = max(abs(c[0]) for c in cells)
             out[port_name("stress_hoop", name)] = max(abs(c[1]) for c in cells)
             out[port_name("stress_axial", name)] = max(abs(c[2]) for c in cells)
-            yield_strength = float(
-                self.p("yield_strength",
-                       material_value(region, "yield_strength",
-                                      profile["mean"], 0.0)))
+            yield_strength = float(self.stated_or(
+                "yield_strength",
+                material_value(region, "yield_strength", profile["mean"], 0.0)))
             if yield_strength > 0:
                 stress = out.get(port_name("stress_vm", name), 0.0)
                 out[port_name("yield_margin", name)] = \
@@ -748,7 +788,7 @@ class ContactElastic1D(Domain):
     def check(self, model):
         found = self.pairs(model)
         if not found:
-            raise SystemError(
+            raise NeedsInput(
                 f"{self.ID}: contact is between two bodies that touch, and "
                 f"the bodies this was asked for "
                 f"({', '.join(r.name for r in self.regions(model)) or 'none'}) "
@@ -778,19 +818,19 @@ class ContactElastic1D(Domain):
             owner = model._owner.get(("temperature", near))
             geometry = getattr(owner, "stack_geometry", lambda _n: None)(near)
             if geometry is None:
-                raise SystemError(
+                raise Unfit(
                     f"{self.ID}: {near} is solved as one temperature, so it "
                     f"has no thickness for a contact pressure to act through. "
-                    f"Solve both bodies with heat.stack_1d.")
+                    f"Solve both bodies with heat.stack_1d.", region=near)
             # Asked of the body's own heat method rather than of the model's
             # table, because that table is filled in after every domain has
             # been checked - and this is one of the checks.
             face = owner.contact_face(model, near, far)
             if face is None:
-                raise SystemError(
+                raise NeedsInput(
                     f"{self.ID}: nothing says which face of {near} touches "
                     f"{far}, so there is no surface to press on. State "
-                    f"contact_face on {near}'s heat method.")
+                    f"contact_face on {near}'s heat method.", region=near)
             outermost = len(geometry["centres"]) - 1
             sides["inner" if face == outermost else "outer"] = (near, geometry)
         if len(sides) != 2:
@@ -807,7 +847,7 @@ class ContactElastic1D(Domain):
         hardness = float(self.p("microhardness", 0.0) or 0.0)
         slope = float(self.p("asperity_slope", 0.0) or 0.0)
         if roughness <= 0 or hardness <= 0 or slope <= 0:
-            raise SystemError(
+            raise NeedsInput(
                 f"{self.ID} on {name_a} / {name_b}: a contact conducts "
                 f"through the asperities that are actually touching, and how "
                 f"many those are is a surface property. State roughness (RMS, "
@@ -833,10 +873,11 @@ class ContactElastic1D(Domain):
         nu = float(stated.get("poisson_ratio", 0.0) or 0.0) or \
             float(material_value(region, "poisson_ratio", temperature, 0.3))
         if modulus <= 0:
-            raise SystemError(
+            raise NeedsInput(
                 f"{self.ID}: {name} has no Young's modulus, so there is "
                 f"nothing to say how hard it pushes back. State it on the "
-                f"mechanics method for that body, or give the material one.")
+                f"mechanics method for that body, or give the material one.",
+                region=name)
         entry = getattr(owner, "_blocks", {}).get(name)
         conductivity = float(entry[0].p("k", 0.0)) if entry else 0.0
         return modulus, nu, max(conductivity, 1e-9)

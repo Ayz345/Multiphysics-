@@ -30,7 +30,7 @@ try:
 except ImportError:
     np = None
 
-from g4system import Block, Param, Port, SystemError, register
+from g4system import Block, NeedsInput, Param, Port, SystemError, register
 
 MODULE_VERSION = 5
 
@@ -357,7 +357,7 @@ class Lookup(Block):
             except ValueError:
                 raise SystemError(f"{name!r} is not a time")
         if not points:
-            raise SystemError("the table is empty")
+            raise NeedsInput("the table is empty")
         points.sort()
         self._points = points
 
@@ -886,7 +886,7 @@ class CustomODE(Block):
     def configure(self):
         states = split_names(self.p("states"))
         if not states:
-            raise SystemError("list at least one state variable")
+            raise NeedsInput("list at least one state variable")
         inputs = split_names(self.p("inputs"))
         overlap = set(states) & set(inputs)
         if overlap:
@@ -897,7 +897,7 @@ class CustomODE(Block):
         initial = dict(parse_pairs(self.p("initial"), "state"))
         missing = [s for s in states if s not in initial]
         if missing:
-            raise SystemError("no initial value for " + ", ".join(missing))
+            raise NeedsInput("no initial value for " + ", ".join(missing))
 
         equations = {}
         for lineno, raw in enumerate((self.p("equations") or "").splitlines(), 1):
@@ -916,7 +916,7 @@ class CustomODE(Block):
             equations[name] = formula.strip()
         missing = [s for s in states if s not in equations]
         if missing:
-            raise SystemError("no derivative given for " + ", ".join(missing))
+            raise NeedsInput("no derivative given for " + ", ".join(missing))
 
         allowed = states + inputs + list(constants) + ["t"]
         self._states = states

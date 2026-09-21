@@ -300,25 +300,35 @@ def _model_step(plan, made=None):
 
 class Refusal:
     """
-    What the compiler's model step said no to, and whose choice that was.
+    What the compiler's model step said no to, whose choice that was, and
+    what kind of no it is.
 
     `record` is the study's own `Domain` whose method refused, found by the
     domain object the refusal came from (`g4domain._said_by`) - never by
     reading the words, which are for a person. It is None when the refusal is
-    no one domain's: no body holds any matter, say. `unavailable` is what this
-    machine lacks, which is nobody's choice at all.
+    no one domain's: no body holds any matter, say. `kind` is what the
+    refusal said it is where it was raised: "unfit" (`g4system.Unfit`, the
+    method cannot mean anything in `region`), "input" (`g4system.NeedsInput`,
+    something nobody gave), or None for any other refusal. `unavailable` is
+    what this machine lacks, which is nobody's choice at all.
     """
 
-    def __init__(self, words, record=None, domain=None, unavailable=False):
+    def __init__(self, words, record=None, domain=None, unavailable=False,
+                 kind=None, region=None):
         self.words = words
         self.record = record
         self.domain = domain
         self.unavailable = unavailable
+        self.kind = kind
+        self.region = region
 
     def __repr__(self):
         whose = (f"{self.record.capability}.{self.record.method}"
                  if self.record is not None else "nobody's")
-        kind = "unavailable" if self.unavailable else f"refused, {whose}"
+        what = f", {self.kind}" if self.kind else ""
+        where = f" in {self.region}" if self.region else ""
+        kind = ("unavailable" if self.unavailable
+                else f"refused, {whose}{what}{where}")
         return f"<Refusal {kind}: {self.words[:60]}>"
 
 
@@ -349,7 +359,10 @@ def refusal(study, spec):
     except SystemError as error:
         domain = getattr(error, "domain", None)
         record = next((entry for built, entry in made if built is domain), None)
-        return Refusal(str(error), record=record, domain=domain)
+        kind = ("unfit" if isinstance(error, g4system.Unfit) else
+                "input" if isinstance(error, g4system.NeedsInput) else None)
+        return Refusal(str(error), record=record, domain=domain, kind=kind,
+                       region=getattr(error, "region", None))
     except Exception:
         return None
     return None
