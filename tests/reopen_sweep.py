@@ -62,10 +62,15 @@ a note of a resolve the edit caused: a note that begins with the thing's name
 and says it went or what it was stated as. Whether the edited study still
 compiles is reported beside it, and judged only where the choice was the
 resolver's: a user may choose a method the rest of the study refuses, but
-where a goal made the resolver pick one, a refusal has to be one of the known
-ones (`D3_REFUSED`) - the recommender's defect stage 5d measured and handed to
-stage 6 - and a known one has to be refused still, by the same name. When
-stage 6 mends one, this sweep fails until it is taken off the list.
+where a goal made the resolver pick one - or the compiler's model step says
+the domain that refused is one the resolver adopted, in any column - a
+refusal has to be one of the known ones (`D3_REFUSED`), and a known one has
+to be refused still, by the same name. Stage 5d measured that defect and
+handed it on; stage 6b mended all fifteen cases - the resolver now asks the
+compiler and goes back - so the list is empty, and a case that comes back is
+a failure. The refusals that are the user's own answers are listed too
+(`USER_REFUSED`), each by the words it is refused with, so that "they stay
+refused, each named" is judged and not counted.
 
 The last two are `same` when an edit undone is undone: the stated records, the
 questions still open and what is held as left unfed are what they were before
@@ -160,32 +165,45 @@ PREFERRED = ["temperature", "stress_vm", "fatigue_usage"]
 NAMING = ("went with it", "was stated")
 
 # Edits after which the resolver's own choice leaves a study the compiler
-# refuses (D3, stage 6's): {(column, file prefix): what the refusal names}.
-# Twelve are a gradient stress recommended beside one temperature. The
-# thirteenth was 11's one-dimensional stack recommended between touching
-# boxes, which asked for a contact face nothing stated: stage 6 mended it -
-# two boxes that meet face to face say which face themselves - and it is off
-# the list. Stage 6's two CAD examples are the same first
-# case again - a body meshfem solves, one temperature beside it - and joined
-# the list with the files, as the two-body wall did; they leave it with the
-# other twelve.
+# refuses (D3): {(column, file prefix): what the refusal names}. Stage 5d
+# measured it and handed it on. There were sixteen: a gradient stress
+# recommended beside one temperature, fourteen times after a goal and once
+# after 08's added fatigue; and 11's one-dimensional stack recommended between
+# touching boxes, which stage 6 mended (two boxes that meet face to face say
+# which face themselves). Stage 6b mended the fifteen: the resolver asks the
+# compiler's model step of what it adopted and goes back on what it refuses
+# (`Study._go_back`). A case back on this list is a defect back, and has to be
+# refused by the words written here.
 GRADIENT = "thermal_stress.gradient_1d"
-D3_REFUSED = {
-    ("+goal", "06_"): GRADIENT, ("+goal", "15_"): GRADIENT,
-    ("+goal", "16_"): GRADIENT, ("+goal", "18_"): GRADIENT,
-    ("+goal", "19_"): GRADIENT, ("+goal", "20_"): GRADIENT,
-    ("+goal", "28_"): GRADIENT, ("+goal", "coupled_study"): GRADIENT,
-    ("+goal", "gradient_study"): GRADIENT,
-    ("+goal", "meshfem_fem_study"): GRADIENT,
-    ("+goal", "meshfem_study"): GRADIENT,
-    ("+goal", "bracket_study"): GRADIENT,
-    ("+goal", "tube_part_study"): GRADIENT,
-    ("+goal", "wall_study"): GRADIENT,
-    ("+phen", "08_"): GRADIENT,
-}
+D3_REFUSED = {}
 # Columns in which the physics after the edit is the resolver's choice. In
-# `method` and `+phen` it is the user's, and a refusal there is an answer.
+# `method` and `+phen` it is the user's, and a refusal there is an answer -
+# unless the compiler says the domain that refused is one the resolver
+# adopted (`Compiled.resolvers`), as 08's stress under the fatigue a user adds.
 RESOLVERS_CHOICE = ("+goal", "-goal")
+# The refusals that are answers - the user's own choice, refused - measured on
+# 21 September 2026 and each held to the words it is refused with, so that
+# "they stay refused, each named" is a judgement and not a count: heat added
+# on a body an engine already heats (+phen), and a method switched to one that
+# needs a contact face nothing states, or a cell inventory the body has not
+# got (method).
+WRITTEN_BY = "would be written by 'Temperature - One temperature per body"
+USER_REFUSED = {
+    ("+phen", "28_"): f"temperature in Fuel {WRITTEN_BY}",
+    ("+phen", "bracket_study"): f"temperature in Bracket {WRITTEN_BY}",
+    ("+phen", "coupled_study"): f"temperature in Fuel {WRITTEN_BY}",
+    ("+phen", "gradient_study"): f"temperature in Fuel {WRITTEN_BY}",
+    ("+phen", "meshfem_fem_study"): f"temperature in Fuel {WRITTEN_BY}",
+    ("+phen", "meshfem_study"): f"temperature in Fuel {WRITTEN_BY}",
+    ("+phen", "tube_part_study"): f"temperature in Tube {WRITTEN_BY}",
+    ("+phen", "wall_study"): f"temperature in Lower {WRITTEN_BY}",
+    ("method", "08_"): "Contact Coolant / Stack: nothing says which face of Coolant",
+    ("method", "10_"): "Contact Coating / Blade: nothing says which face of Coating",
+    ("method", "12_"): "Contact Bone / Stem: nothing says which face of Bone",
+    ("method", "15_"): "Contact Heatsink / Lid: nothing says which face of Heatsink",
+    ("method", "16_"): "chemistry.local_kinetics in Substrate",
+    ("method", "19_"): "Contact Bus / Avionics: nothing says which face of Bus",
+}
 
 # The self-test's way in: called on every study the app opens.
 AFTER_OPEN = None
@@ -628,11 +646,30 @@ def edited(flow, action):
     if errors:
         return None, f"the resolver raised: {short(errors[0])}"
     got = compiled(flow.study, flow.spec())
+    # Whose choice a refusal was, by the compiler's own model step, which
+    # says it by the domain that refused rather than in words (stage 6b).
+    found = g4compile.refusal(flow.study, flow.spec())
+    resolvers = bool(found is not None and found.record is not None
+                     and not found.record.kept())
     if "error" in got:
-        return notes, "compile: refused - " + short(got["error"])
+        return notes, Compiled("compile: refused - " + short(got["error"]),
+                               resolvers)
     if not got["wired"]:
-        return notes, "compile: refused - " + short((got["problems"] or ["not wired"])[0])
-    return notes, "compile: wired"
+        return notes, Compiled("compile: refused - " + short(
+            (got["problems"] or ["not wired"])[0]), resolvers)
+    return notes, Compiled("compile: wired")
+
+
+class Compiled(str):
+    """What the compile said of an edited study, and whether what refused
+    was a domain the resolver adopted: `resolvers`, asked of the compiler's
+    model step. A refusal of the resolver's own choice is judged in any
+    column; the column only says whose choice the edit was."""
+
+    def __new__(cls, text, resolvers=False):
+        made = super().__new__(cls, text)
+        made.resolvers = resolvers
+        return made
 
 
 def judged(what, said, notes, compile_said, column="", name=""):
@@ -640,13 +677,20 @@ def judged(what, said, notes, compile_said, column="", name=""):
         return "error", Said([what, compile_said])
     known = next((text for (col, prefix), text in D3_REFUSED.items()
                   if col == column and name.startswith(prefix)), None)
+    theirs = next((text for (col, prefix), text in USER_REFUSED.items()
+                   if col == column and name.startswith(prefix)), None)
     refused = compile_said.startswith("compile: refused")
+    resolvers = getattr(compile_said, "resolvers", False)
     if known is not None and not (refused and known in compile_said):
         said = said + [f"on the D3 list as refused by {known!r} and no longer "
                        f"is: take it off the list"]
-    elif known is None and refused and column in RESOLVERS_CHOICE:
+    elif known is None and refused and (column in RESOLVERS_CHOICE or resolvers):
         said = said + ["the resolver's own choice is refused by the compiler, "
                        "and it is not a known case (D3_REFUSED)"]
+    if theirs is not None and not (refused and theirs in compile_said):
+        said = said + [f"on the list of the user's own refusals as refused by "
+                       f"{theirs!r} and no longer is: it was an answer, and "
+                       f"has become something else"]
     return (("same" if not said else "different"),
             Said([what] + said + [compile_said]))
 
@@ -1007,6 +1051,30 @@ def _broken(kind, did):
     return resolve
 
 
+def _without_go_back(did, kind):
+    """
+    `Study.resolve` with its go-back switched off (stage 6b): the compiler's
+    model step answers "nothing refused" to every try, so the walk keeps
+    whatever it recommended - the resolver as it was before. `did` gets a
+    mark whenever the real step would have refused a domain the resolver
+    adopted, which is when there is something here for the breakage to break.
+    """
+    real_resolve = g4study.Study.resolve
+    real_refusal = g4compile.refusal
+
+    def refusal(study, spec):
+        found = real_refusal(study, spec)
+        if (found is not None and found.record is not None
+                and not found.record.kept()):
+            did.append(kind)
+        return None
+
+    def resolve(self, view):
+        with patch.object(g4compile, "refusal", refusal):
+            return real_resolve(self, view)
+    return resolve
+
+
 def _drops_a_name(did, kind):
     """`g4cad.written`, losing one name off a part's faces on the way to the
     file - stage 6's record, broken where a model is turned into what a file
@@ -1061,7 +1129,11 @@ SELFTEST = (("narrowed on open", ("open",)),
             ("named face dropped", ("kept", "made")),
             # Not `made`: a file with one shared face has none left to lose
             # by its second save, so the two saves are the same file.
-            ("interface dropped", ("kept", "reopen")))
+            ("interface dropped", ("kept", "reopen")),
+            # Stage 6b: a resolver that no longer asks the compiler is the
+            # recommender of before - in a goal's column and in 08's, where
+            # the stress under a user's fatigue is the resolver's pick.
+            ("go-back off", ("+goal", "+phen")))
 KEEPS_THE_RULE = (("dropped and named", EDITS[:4]),)
 
 
@@ -1122,6 +1194,9 @@ def selftest(files):
                 elif kind == "interface dropped":
                     broken = columns_of(path, name, column,
                                         written=_drops_an_interface(did, kind))
+                elif kind == "go-back off":
+                    broken = columns_of(path, name, column,
+                                        _without_go_back(did, kind))
                 else:
                     broken = columns_of(path, name, column, _broken(kind, did))
                 if not did:

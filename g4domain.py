@@ -47,10 +47,36 @@ import math
 
 import g4physics
 import g4regions
-from g4system import (Block, Port, SystemError, profile_port_name,
-                      shape_port_of)
+from g4system import (Block, Port, SystemError, Unavailable,
+                      profile_port_name, shape_port_of)
 
 _FIELD = None
+
+
+class _said_by:
+    """
+    Say which domain a refusal is about, on the error itself.
+
+    `with _said_by(domain): domain.check(model)` sets `error.domain` on a
+    refusal leaving the question whether that domain's method can mean
+    anything here - its own check, or the model's check of it - unless a
+    nearer one already said whose it is. It is the object, never its name read
+    out of the words: the resolver asks it before it goes back on a choice of
+    its own (roadmap stage 6b), and a message is for a person. What the
+    machine lacks (`Unavailable`) is nobody's choice, and is left as it is.
+    """
+
+    def __init__(self, domain):
+        self.domain = domain
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, error, trace):
+        if (isinstance(error, SystemError) and not isinstance(error, Unavailable)
+                and getattr(error, "domain", None) is None):
+            error.domain = self.domain
+        return False
 
 
 def _profile_field(values, measures=None, body=None, axis="depth"):
@@ -2299,6 +2325,13 @@ class BlockDomain(Domain):
         for region in self.regions(model):
             try:
                 block = self._make(region)
+            except Unavailable as error:
+                # What this machine lacks stays the machine's, said as such
+                # on the way out: the compile asks for an install, and the
+                # resolver never goes back on it (stage 6b).
+                raise Unavailable(
+                    f"{self.ID} in {region.name}: cannot configure {self.BLOCK}: {error}"
+                ) from error
             except Exception as error:
                 raise SystemError(
                     f"{self.ID} in {region.name}: cannot configure {self.BLOCK}: {error}"
@@ -4544,10 +4577,16 @@ class CoupledModel(Block):
         # Then whatever needed one of those meshes to exist first.
         for domain in self.domains:
             domain.claim_late(self)
-        # After every claim, so a domain can ask what another one owns.
+        # After every claim, so a domain can ask what another one owns. What
+        # follows asks whether each method can mean anything here, and a
+        # refusal says whose on the error itself (`_said_by`): the resolver
+        # goes back on a method of its own choosing that cannot (roadmap stage
+        # 6b). A refusal while claiming - a block that cannot be configured,
+        # an input nobody gave - is not that question, and says no one's.
         self._check_cell_inventories()
         for domain in self.domains:
-            domain.check(self)
+            with _said_by(domain):
+                domain.check(self)
         self._check_stack_contacts()
         self._source_domains = self._order_sources()
         self._prepared = True
@@ -4580,7 +4619,7 @@ class CoupledModel(Block):
                 cells = self.moles_cells(region.name)
                 if cells <= 1:
                     continue
-                raise SystemError(
+                error = SystemError(
                     f"{getattr(domain, 'ID', type(domain).__name__)} in "
                     f"{region.name}: this reads one composition for the whole "
                     f"body, and {region.name} holds its own inventory in each "
@@ -4590,6 +4629,8 @@ class CoupledModel(Block):
                     f"chemistry.cell_kinetics for reactions there and "
                     f"species_field.transport_1d to move material between "
                     f"cells, or take the cell inventory off {region.name}.")
+                error.domain = domain
+                raise error
 
     def _check_stack_contacts(self):
         """Every contact touching a profile must know which face it touches.
@@ -4615,18 +4656,21 @@ class CoupledModel(Block):
                 owner = self._owner.get(("temperature", near))
                 if not isinstance(owner, HeatStack1D):
                     continue
-                face = owner.contact_face(self, near, far)
-                if face is None:
-                    raise SystemError(
-                        f"Contact {a} / {b}: nothing says which face of {near} "
-                        f"it touches. Its temperature is a profile, so heat "
-                        f"crossing into the wrong face enters at the far side "
-                        f"of the body. Two boxes that meet face to face say it "
-                        f"themselves, as two shells that share a radius do - "
-                        f"unless {near} is touched on more than one axis, "
-                        f"which a profile along one line cannot hold. "
-                        f"Otherwise set contact_face on {near}'s heat method "
-                        f"to 'front' or 'back'.")
+                # The stack's to answer, so a refusal here is the stack's.
+                with _said_by(owner):
+                    face = owner.contact_face(self, near, far)
+                    if face is None:
+                        raise SystemError(
+                            f"Contact {a} / {b}: nothing says which face of "
+                            f"{near} it touches. Its temperature is a profile, "
+                            f"so heat crossing into the wrong face enters at "
+                            f"the far side of the body. Two boxes that meet "
+                            f"face to face say it themselves, as two shells "
+                            f"that share a radius do - unless {near} is "
+                            f"touched on more than one axis, which a profile "
+                            f"along one line cannot hold. Otherwise set "
+                            f"contact_face on {near}'s heat method to 'front' "
+                            f"or 'back'.")
                 self.contact_faces[(near, far)] = face
 
     def face_of(self, near, far):

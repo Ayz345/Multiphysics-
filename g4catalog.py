@@ -3342,6 +3342,9 @@ class SystemView:
     """Everything the catalog needs to know about the user's system."""
 
     def __init__(self, spec=None):
+        # The system itself, so that whoever resolves against this view can
+        # ask the compiler about the same one (roadmap stage 6b).
+        self.spec = spec
         self.regions = []
         self.interfaces = []
         self.conduction = getattr(spec, "conduction", True)

@@ -12,8 +12,9 @@ The SMR specialization waits for that, and its stage 11 will say which breadth
 rows it needs. Stage 5d was added at the end of stage 5c on Gate's
 recommendation, and Casper approved it on 19 September 2026. On 21 September
 2026, at stage 6's checkpoint, Casper moved the rest of stage 6 - its
-milestones 4 to 6 - out "for now": they are **stage 6b, parked**, below stage
-6, each with the latest point by which it has to be done. Next is stage 7.
+milestones 4 to 6 - out "for now": they are **stage 6b**, below stage 6, each
+with the latest point by which it has to be done. Later the same day his go
+began it, as a stage of its own before stage 7.
 
 **Direction set 12 September 2026.** This replaces `MULTIPHYSICS_ROADMAP.md`,
 `problems.md`, `promplems.md` and `SIMULATION_REVIEW.md`, all four deleted in the
@@ -1726,12 +1727,19 @@ What part A does not do:
 frozen until stage 8, and the three new studies are examples. 2,502 unknowns
 (old count 41) and 1 of 28, re-derived by `tests/indicators.py` at the end.
 
-### Stage 6b — The rest of the geometry loop *(parked 21 September 2026 on Casper's word; not scheduled, not dropped)*
+### Stage 6b — The rest of the geometry loop *(parked 21 September 2026 on Casper's word; begun the same day on his go, as a stage of its own before stage 7)*
 
 Three pieces of stage 6 that its done-when did not need. Each has a consumer
 and a latest point; none blocks stage 7 or 7b. Whoever picks one up sends Gate
 a short plan first, as for any milestone. Gate's conditions for each (C6, C7,
 Q2, Q3 of its answer to stage 6's plan) stand.
+
+*(21 September 2026.)* Casper's go ("the problems ongoing from stage 6 as
+stage 6b can be fixed right now") unparked it; Gate approved the plan with
+conditions, in the order below: milestone 1 the recommender, 2 the two
+descriptions, 3 repeated geometry and a part's place (reviewed as 3a+3b and
+3c). **Milestone 1 is built** - the recommender's bullet says what it does and
+what was measured; the stage's measured table comes with its end.
 
 - **The recommender resolves, compiles and goes back** (stage 6's milestone 4;
   handed over by stage 5d). The recommender still picks a gradient stress
@@ -1751,6 +1759,30 @@ Q2, Q3 of its answer to stage 6's plan) stand.
   touches how a goal reaches a method** - new kinds of goal on fields almost
   certainly do. If it does, this piece is stage 7's first milestone, not a
   latest point somebody may remember.
+  **Built as stage 6b's milestone 1 (21 September).** The resolver walks a
+  copy, asks the compiler's own model step (`g4compile.refusal`, the
+  `_model_step` every compile runs first) of what it adopted, sets aside a
+  method of its own choosing whose check refuses it in those bodies, walks
+  again, and then walks the study itself once; each set-aside is said in the
+  compiler's words, with whatever else the refusal was about. All 15 cases are
+  off `D3_REFUSED` - each goes back to `thermal_stress/constrained_1d` and
+  compiles - and the 14 refusals that are the user's own answers stay refused,
+  each asserted by its words (`USER_REFUSED`). Measured before any code: the
+  model step costs 9.6 ms over all 47 files (study 27's first call, 127 ms,
+  is scikit-fem's first import, not the build); which module is imported first
+  changes no candidate and no pick (four orders, 0 of 369 picks); and a resolve
+  is the same on a machine without Cantera, gmsh or OpenMC. Found in the doing:
+  the go-back acts on a method's *check* - can it mean anything here - and not
+  on *configuring* it: set loose on the claims, it set aside a decay chain for
+  "list at least one nuclide", an input only the user can give, and left two
+  studies with nothing to compute; and a missing library (NumPy, scikit-fem)
+  now says `Unavailable` all the way out, as the integrator's already did, so
+  what a machine lacks is never gone back from. Built from their goals alone,
+  the 47 shipped files were refused by the compiler 12 times; now 7 - the
+  five contact faces nobody states are gone back from, and what remains is
+  three decay chains with no nuclide listed, two studies with nothing
+  computable, and two goals on a field nothing publishes, which stage 7 is
+  handed by name.
 - **One geometry, two descriptions** (milestone 5): a record of the
   relationship between a body's mesh and its constructive-solid description,
   the faceting deficit published so a criterion can name it, and DAGMC
@@ -1817,6 +1849,23 @@ purpose (`g4system._on_a_line`), and that refusal is this stage's work, not
 something the drawing layer should paper over. `g4viz.volume_histogram` already
 weights by cell measure and is the natural thing for `fraction_above` on a mesh
 to reuse.
+
+*(Handed over by stage 6b, 21 September 2026.)* **How far a goal's method is
+gone back from.** Stage 6b's resolver asks the compiler's model step
+(`g4compile.refusal`: the `_model_step` every compile begins with - each
+domain claimed and asked its own check, no engine built, nothing meshed) of
+what it adopted, and goes back on a method of its own choosing that cannot
+mean anything there. It asks nothing a compile refuses after that step: an
+engine block (`_engine_block`), a wire (`_wire`, `_wire_engine_inputs`,
+`_wire_engine_fields`), `_check_one_writer`, `validate`, or a goal's
+reduction (`_wire_goal_reductions`). Asking would be a whole compile on every
+resolve - a mesh of the pin on study 28, 4.5 s measured - and nothing then
+needed it. Goals on fields are refused or wired exactly there: built from
+their goals alone, two engine examples are refused today because a goal asks
+the largest `stress_vm` of a body nothing publishes it on
+(`calculix_study.json`, `tube_study.json`). So this stage's plan says first
+whether its goals need the go-back to reach that far, and what that costs,
+measured.
 
 ### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*
 

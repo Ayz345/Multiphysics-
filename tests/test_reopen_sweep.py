@@ -33,8 +33,11 @@ import reopen_sweep         # noqa: E402
 # study with whole-model domains and loads, one with stated inputs, the
 # coupled pin with its engines' numbers and pin marks, and two examples with
 # an engine beside a domain and with stated answers - and, since stage 6, a
-# study of a CAD part, which is the one kind with a named face to drop.
-SELFTEST_ON = ["01_", "02_", "28_", "pellet", "fuelrod", "bracket", "wall"]
+# study of a CAD part, which is the one kind with a named face to drop; and,
+# since stage 6b, 08, whose added fatigue makes the resolver pick a stress the
+# go-back has to take back.
+SELFTEST_ON = ["01_", "02_", "08_", "28_", "pellet", "fuelrod", "bracket",
+               "wall"]
 
 
 class TheSweepIsEnforced(unittest.TestCase):

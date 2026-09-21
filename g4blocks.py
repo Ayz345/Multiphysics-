@@ -1251,8 +1251,13 @@ class ThermalBar(Block):
     c_scale = None
 
     def configure(self):
+        # What this Python lacks is the machine's, not the study's - said as
+        # `Unavailable`, as the integrator says it: the compile then asks for
+        # an install rather than a fix, and the resolver never goes back on
+        # it, which would make a study depend on the computer (stage 6b).
+        from g4system import Unavailable
         if np is None:
-            raise SystemError(
+            raise Unavailable(
                 f"{self.name}: the conduction bar needs NumPy, and this Python "
                 f"has not got it. Install it with `pip install -r "
                 f"requirements.txt`.")
@@ -1262,7 +1267,7 @@ class ThermalBar(Block):
         try:
             import g4fem
         except ImportError as error:
-            raise SystemError(
+            raise Unavailable(
                 f"{self.name}: the conduction bar is solved by the finite-"
                 f"element backend, which needs scikit-fem ({error}). Install "
                 f"it with `pip install -r requirements.txt`.") from None

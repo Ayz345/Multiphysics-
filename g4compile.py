@@ -144,20 +144,9 @@ def _build(plan, runtime_config):
     plan.model = model
 
     # -- the domains -------------------------------------------------------
-    domains, missing = _domains_for(study)
-    plan.problems.extend(missing)
-    if not domains and study.engine_uses:
-        domains = [g4domain.SpeciesInventory()]
-    if not domains:
-        plan.problems.append(
-            "nothing in this study can be computed yet - every method it chose "
-            "is still only described in the catalog.")
+    coupled = _model_step(plan)
+    if coupled is None:
         return
-
-    coupled = g4domain.CoupledModel("model", spec, domains)
-    model.add(coupled)
-    coupled.configure()
-    plan.coupled = coupled
 
     # -- the engines -------------------------------------------------------
     # Two uses of one engine in one mode share a derived id until this is
@@ -276,6 +265,94 @@ def _build(plan, runtime_config):
                 block.geometry_at(0.0) if block.geometry_at else {}))
         except Exception:
             continue
+
+
+def _model_step(plan, made=None):
+    """
+    The coupled model: every domain the study chose, sharing one state
+    vector, each one claimed and asked its own check (`configure`).
+
+    The first step of every compile, and the step the resolver asks at
+    resolve time whether a choice of its own compiles (`refusal`) - one
+    function, so the two cannot come to disagree. No engine is built and
+    nothing is meshed here; that comes after it, in `_build`.
+
+    `made`, when given, collects (domain, the study's record it was built
+    from). Returns the configured model, or None when there is nothing to
+    compute; raises what `configure` raises.
+    """
+    study, spec = plan.study, plan.spec
+    domains, missing = _domains_for(study, made)
+    plan.problems.extend(missing)
+    if not domains and study.engine_uses:
+        domains = [g4domain.SpeciesInventory()]
+    if not domains:
+        plan.problems.append(
+            "nothing in this study can be computed yet - every method it chose "
+            "is still only described in the catalog.")
+        return None
+    coupled = g4domain.CoupledModel("model", spec, domains)
+    plan.model.add(coupled)
+    coupled.configure()
+    plan.coupled = coupled
+    return coupled
+
+
+class Refusal:
+    """
+    What the compiler's model step said no to, and whose choice that was.
+
+    `record` is the study's own `Domain` whose method refused, found by the
+    domain object the refusal came from (`g4domain._said_by`) - never by
+    reading the words, which are for a person. It is None when the refusal is
+    no one domain's: no body holds any matter, say. `unavailable` is what this
+    machine lacks, which is nobody's choice at all.
+    """
+
+    def __init__(self, words, record=None, domain=None, unavailable=False):
+        self.words = words
+        self.record = record
+        self.domain = domain
+        self.unavailable = unavailable
+
+    def __repr__(self):
+        whose = (f"{self.record.capability}.{self.record.method}"
+                 if self.record is not None else "nobody's")
+        kind = "unavailable" if self.unavailable else f"refused, {whose}"
+        return f"<Refusal {kind}: {self.words[:60]}>"
+
+
+def refusal(study, spec):
+    """
+    Whether what the study chose gets past the compiler's model step: None,
+    or a `Refusal` saying what refused and whose it was.
+
+    `g4study.Study.resolve` asks it of its own choices before it keeps them
+    (roadmap stage 6b). It is `_model_step`, the start of every compile - the
+    domains claimed and checked, no engine built, nothing meshed, a
+    millisecond or so a study - so a choice the resolver keeps is one no
+    compile refuses there. What a compile can refuse after it - an engine
+    block, a wire, `_check_one_writer`, `validate`, a goal's reduction in
+    `_wire_goal_reductions` - is not asked here, and a resolve does not go
+    back on it; roadmap stage 7 says whether it has to.
+
+    A fault that is not a refusal - a domain's own bug - is not an answer
+    about the study, and gives None here; the compile reports it.
+    """
+    plan = RunPlan(study, spec)
+    plan.model = g4system.System(study.title or "Study")
+    made = []
+    try:
+        _model_step(plan, made)
+    except g4system.Unavailable as error:
+        return Refusal(str(error), unavailable=True)
+    except SystemError as error:
+        domain = getattr(error, "domain", None)
+        record = next((entry for built, entry in made if built is domain), None)
+        return Refusal(str(error), record=record, domain=domain)
+    except Exception:
+        return None
+    return None
 
 
 def _check_goals_are_readable(plan, study, coupled):
@@ -448,8 +525,11 @@ def _is_stated(entry):
     return bool(method and method.backend in STATED_BACKENDS)
 
 
-def _domains_for(study):
-    """Turn the study's chosen methods into domain objects."""
+def _domains_for(study, made=None):
+    """Turn the study's chosen methods into domain objects.
+
+    `made`, when given, collects each object with the study's record it was
+    built from, so a refusal can be traced to that record by identity."""
     domains, missing = [], []
     for entry in study.domains:
         if _is_stated(entry):
@@ -473,7 +553,10 @@ def _domains_for(study):
             else:
                 missing.append(f"nothing implements {label}.{entry.method}")
             continue
-        domains.append(cls(where=entry.where, params=entry.params))
+        domain = cls(where=entry.where, params=entry.params)
+        domains.append(domain)
+        if made is not None:
+            made.append((domain, entry))
     return domains, missing
 
 

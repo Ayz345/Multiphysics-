@@ -185,26 +185,21 @@ that runs off a figure.
 
 ### What is next
 
-**Stage 7 - field-aware results, goals and criteria**, on Casper's "go", with
-its own plan to Gate first. `ROADMAP.md` has it.
+**Stage 6b is under way** (begun 21 September 2026 on Casper's go, as a stage
+of its own before stage 7; `ROADMAP.md` "Stage 6b"). Then **stage 7 -
+field-aware results, goals and criteria**, with its own plan to Gate first.
 
-**Stage 6b is parked, not dropped** (Casper, 21 September 2026), and whoever
-plans stage 7 or 8 has to look at it, because each piece has a latest point:
+Stage 6b's three pieces, each with the latest point it had while parked:
 
-- **The recommender resolves, compiles and goes back.** It still picks a
-  gradient stress beside one temperature, which the compiler refuses, one
-  ordinary action away from a reopened study. The 15 measured cases - 12
-  handed over by stage 5d and one for each of stage 6's three example studies
-  - are `D3_REFUSED` in `tests/reopen_sweep.py`, asserted refused by name;
-  mending one means taking it off the list, and the sweep fails until it is.
-  Measured read-only: in all 14 `+goal` cases the next candidate,
-  `thermal_stress/constrained_1d`, compiles. *Latest: before stage 7 changes
-  how a goal reaches a method; at the latest before stage 8 ships.* **Stage
-  7's plan answers this first, to Gate: does the stage touch how a goal
-  reaches a method? If it does, this is stage 7's first milestone.** Gate's
-  conditions (C6): resolve twice is resolve once, the candidate order is
-  fixed, the 28 studies export byte for byte, no import cycle between
-  `g4study` and `g4compile`, and the other 17 refusals stay, each named.
+- **The recommender resolves, compiles and goes back - built, as stage 6b's
+  milestone 1.** The resolver asks the compiler's model step of what it
+  adopted and goes back on a method of its own choosing that cannot mean
+  anything there; the 15 cases that were `D3_REFUSED` in
+  `tests/reopen_sweep.py` compile, and the 14 refusals that are the user's own
+  answers stay refused, each asserted by its words (`USER_REFUSED`). What it
+  does not ask - anything a compile refuses after the model step - is handed
+  to stage 7 by name in its roadmap section; stage 7's plan still answers
+  first, to Gate, whether it touches how a goal reaches a method.
 - **One geometry, two descriptions.** A record of the relationship between a
   body's mesh and its constructive-solid description, the faceting deficit
   published so a criterion can name it (study 28's pin: -1.634 %, recorded
@@ -389,11 +384,24 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   value. The user's name travels in a comment.
 - **A mesh's record is made where the mesh is** and travels beside it; made
   at the receiving end it compares the mesh with itself.
+- **What the resolver adopts, the compiler takes** (stage 6b). A resolve
+  walks copies of the study, asks each the compiler's own model step
+  (`g4compile.refusal`, the `_model_step` every compile starts with), and
+  sets aside, in those bodies, a method of its own choosing whose check says
+  it cannot mean anything there; then it walks the study itself once. A
+  refusal is traced to its domain by the object (`g4domain._said_by`), never
+  by its words. What the file or the user chose is never set aside; a
+  refusal while a method is configured - an input nobody gave - is the
+  user's to answer, and stays the compile's to say; what the machine lacks
+  (`Unavailable`) is never gone back from, and a resolve that could not ask
+  says so. What a compile refuses after the model step - an engine block, a
+  wire, `_check_one_writer`, `validate`, a goal's reduction - is not asked at
+  resolve time.
 
 ### How to verify
 
 ```
-python tests/run_all.py                  58 regression groups, ~35 min
+python tests/run_all.py                  59 regression groups, ~35 min
 python scenarios/run_all.py              22 scenarios, 153 checks, ~10 min
 python tests/run_engines.py              the 29 checks that drive real solvers
                                          or are too slow for the first tier, ~70 min

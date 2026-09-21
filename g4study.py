@@ -63,6 +63,21 @@ COST_ORDER = {"free": 0, "seconds": 1, "minutes": 2, "hours": 3}
 
 GLOBAL = "*"
 
+# How many times one resolve may set aside a method it chose and walk again
+# (roadmap stage 6b). Each try sets aside a method it had not, or stops; the
+# catalogue offers a handful of methods for any one quantity.
+GO_BACK_LIMIT = 12
+
+
+def _set_aside(pair, where, aside):
+    """Whether the go-back set this (capability, method) aside for `where`:
+    `aside` holds (capability id, method id, the bodies it was refused in),
+    no bodies meaning every one."""
+    cap, method = pair
+    return any(cap.id == capability and method.id == name
+               and (not bodies or where == GLOBAL or where in bodies)
+               for capability, name, bodies in aside)
+
 
 # ===========================================================================
 # The pieces a study is made of
@@ -700,7 +715,160 @@ class Study:
         What a file's domain reads and the file left unfed stays unfed
         (`_left_unfed`), and is said. Returns the list of open questions,
         which is also left on `self.open`.
+
+        And what the resolver adopts is what the compiler takes (roadmap
+        stage 6b). Whether a method compiles depends on the finished study -
+        a gradient stress needs its body solved as a profile, which nothing
+        halfway through the walk can know - so the walk is first tried on a
+        copy and the compiler's own model step asked of the result
+        (`_go_back`). A method of the resolver's choosing that it refuses is
+        set aside in those bodies and the walk tried again; then the study
+        itself is walked once, with what was set aside, and each set-aside is
+        said in the compiler's words. What the file or the user chose is
+        never set aside: refused, it stays refused, and the compile says so.
         """
+        aside, said = self._go_back(view)
+        self._walk(view, aside)
+        self.notes.extend(self._went_back(said))
+        return self.open
+
+    def _go_back(self, view):
+        """
+        What the walk has to leave out so that what it adopts compiles -
+        [(capability, method, bodies)] - and what to say about it.
+
+        Each try walks a copy of the study as it stands (`_trial`); the study
+        itself is walked once, after, so everything a walk names as gone is
+        named in the resolve in which it went. Each try is put to the
+        compiler's model step, `g4compile.refusal` - every domain claimed and
+        asked its own check, no engine built, nothing meshed. A refusal of a
+        domain the resolver adopted, and not on a user's answer, sets that
+        method aside in the domain's bodies and the walk is tried again.
+        Anything else ends it: nothing refused; a refusal of what the file or
+        the user chose, which is theirs; one that is no one domain's; or what
+        this machine lacks, which is never gone back from - a resolve that
+        did would pick other physics on another computer. That, and a
+        resolver that cannot ask at all, is said rather than passed over.
+        """
+        spec = getattr(view, "spec", None)
+        if spec is None:
+            return [], []
+        try:
+            import g4compile
+        except Exception as error:
+            return [], [(None, (
+                f"The go-back is unavailable here ({type(error).__name__}: "
+                f"{error}): whether the methods the resolver picked compile "
+                f"was not asked, so the compile may still refuse one."), ())]
+        aside, said = [], []
+        for _try in range(GO_BACK_LIMIT):
+            trial = self._trial()
+            trial._walk(view, aside)
+            found = g4compile.refusal(trial, spec)
+            if found is None:
+                return aside, said
+            if found.unavailable:
+                said.append((None, (
+                    f"The go-back was not asked past this: {found.words} - "
+                    f"what this machine lacks is not the study's, so whether "
+                    f"the methods the resolver picked compile beyond it is "
+                    f"decided on a machine that has it."), ()))
+                return aside, said
+            record = found.record
+            if (record is None or record.kept()
+                    or any(record is chosen for chosen in trial._on_answer)):
+                return aside, said
+            key = (record.capability, record.method, tuple(record.where))
+            if key in aside:
+                break           # no way forward; said below
+            aside.append(key)
+            said.append((key, found.words, trial._involved(record)))
+        said.append((None, (
+            f"The resolver stopped going back after {len(aside)} "
+            f"set-aside(s); what it adopted last may still be refused at "
+            f"compile."), ()))
+        return aside, said
+
+    def _trial(self):
+        """A copy of the study to try a walk on. What a walk changes is the
+        copy's own; what it only reads - the goals, the loads, the model - is
+        shared."""
+        trial = copy.copy(self)
+        (trial.domains, trial.engine_uses, trial.couplings, trial.open,
+         trial.notes) = copy.deepcopy((self.domains, self.engine_uses,
+                                       self.couplings, self.open, self.notes))
+        return trial
+
+    def _involved(self, record):
+        """
+        Who answers, in a refused domain's bodies, for what its method reads:
+        [(quantity, body, the label, whose choice)]. A refusal is usually
+        about two choices - a gradient stress refused because heat there is
+        one temperature is about the heat model too - and both are named.
+        """
+        cap, method = record.cap(), record.spec()
+        wanted = list(cap.requires if cap else []) + list(
+            method.requires if method else [])
+        owners = getattr(self, "_owners", {})
+        out, seen = [], set()
+        for quantity in wanted:
+            for where in (record.where or [GLOBAL]):
+                by = owners.get((quantity, self._scope_of(quantity, where)))
+                if not by or by == record.id or (quantity, where) in seen:
+                    continue
+                seen.add((quantity, where))
+                domain = next((d for d in self.domains if d.id == by), None)
+                use = next((e for e in self.engine_uses if e.id == by), None)
+                if domain is not None:
+                    label = domain.label()
+                    whose = ("which the file states or the user chose"
+                             if domain.kept() else
+                             "which the resolver chose too")
+                elif use is not None:
+                    label, whose = use.label(), "an engine's answer"
+                else:
+                    label, whose = by, "a stated value"
+                out.append((quantity, where, label, whose))
+        return tuple(out)
+
+    def _went_back(self, said):
+        """The notes for what `_go_back` set aside, now that the study itself
+        has been walked and what took each one's place is known."""
+        notes = []
+        for key, words, involved in said:
+            if key is None:
+                notes.append(words)
+                continue
+            capability, method, bodies = key
+            place = ", ".join(bodies) if bodies else "every body"
+            line = (f"{capability}.{method} was set aside in {place}, because "
+                    f"the compiler refuses it: {words}")
+            for quantity, where, label, whose in involved:
+                at = "" if where in (None, "", GLOBAL) else f" in {where}"
+                line += f" Its {quantity}{at} comes from {label}, {whose}."
+            instead = next((d for d in self.domains
+                            if d.capability == capability
+                            and d.method != method
+                            and (not bodies or not d.where
+                                 or set(bodies) & set(d.where))), None)
+            if instead is not None:
+                line += f" In its place: {capability}.{instead.method}."
+            else:
+                line += (" Nothing else the catalogue offers for it compiles "
+                         "here, so it is asked instead.")
+            notes.append(line)
+        return notes
+
+    def _walk(self, view, aside=()):
+        """
+        One walk of the resolver, from what is kept to what the goals and the
+        kept domains ask for - `resolve`'s body. `aside` is what the go-back
+        found the compiler refuses: never recommended there again, though a
+        user's own answer is honoured as given.
+        """
+        # In memory only, for the go-back: the domains adopted on a user's
+        # answer, which are the user's choice; and who owns what.
+        self._on_answer = []
         # What a method provides is merged in as its backend registers, and
         # who owns what is read before the walk asks the catalogue anything:
         # without this, what a file left unfed depended on import order.
@@ -738,6 +906,7 @@ class Study:
         self.open = []
 
         owner = {}
+        self._owners = owner
         self._claim_loads(owner, view)
         for domain in pinned:
             self._claim(owner, domain, view)
@@ -798,6 +967,11 @@ class Study:
 
             candidates = self._candidates(quantity, where, view)
             prior = answered.get((quantity, where))
+            # What the compiler refused of the resolver's own choices here is
+            # not offered again (`_go_back`). A user's answer is theirs, and is
+            # honoured from every candidate as given.
+            usable = [pair for pair in candidates
+                      if not _set_aside(pair, where, aside)]
 
             if prior is not None:
                 picked = self._honour_answer(prior, candidates, quantity, where,
@@ -808,17 +982,23 @@ class Study:
             elif not candidates:
                 self._record_gap(quantity, where, why)
                 continue
+            elif not usable:
+                # Every candidate was set aside: asked, and not a study the
+                # compiler refuses. The go-back's own notes say why each went.
+                self._record_choice(quantity, where, why, candidates, None,
+                                    refused=True)
+                continue
             elif self._is_driver(quantity):
                 # A source nobody asked for is not an assumption to make
                 # quietly. Offer the candidates, default to the simplest one
                 # that needs nothing itself, and say so.
-                picked = self._driver_default(candidates)
+                picked = self._driver_default(usable)
                 self._record_choice(quantity, where, why, candidates, picked)
                 if picked is None:
                     continue
                 cap, method = picked
             elif (quantity in {"wall_loss"}
-                  and len({cap.id for cap, _method in candidates}) > 1):
+                  and len({cap.id for cap, _method in usable}) > 1):
                 # A numerical ranking cannot decide which physical phenomenon
                 # the user means. `wall_loss`, for example, can come from
                 # corrosion or ablation. Both are valid models and choosing the
@@ -829,11 +1009,13 @@ class Study:
                 self._record_choice(quantity, where, why, candidates, None)
                 continue
             else:
-                cap, method = self._recommend(candidates)
+                cap, method = self._recommend(usable)
 
             domain, extended = self._adopt(cap, method, where, why, view, asked)
             if domain is not None:
                 self._claim(owner, domain, view)
+                if prior is not None:
+                    self._on_answer.append(domain)
             if (quantity, where) not in owner:
                 # Kept physics that does not reach this far: a stated domain
                 # on other bodies that only a question of the user's may
@@ -949,7 +1131,14 @@ class Study:
                                       TIER_ORDER.get(pair[1].tier, 1)))
         return simple[0]
 
-    def _record_choice(self, quantity, where, why, candidates, chosen):
+    def _record_choice(self, quantity, where, why, candidates, chosen,
+                       refused=False):
+        """Ask which of `candidates` produces this, with `chosen` as the
+        provisional answer. `refused`: every candidate was set aside because
+        the compiler refuses it, which the go-back's notes say - not that
+        nothing simple produces it. Something asked for it and nothing here
+        can give it, so the question blocks, as a gap does, unless the
+        quantity is a source that may stand at zero."""
         spec = g4catalog.quantity(quantity)
         unit = f" in {spec.unit}" if spec and spec.unit else ""
         # Named here rather than in the note below, where it was used and never
@@ -961,12 +1150,13 @@ class Study:
         options = [(cap.id, method.id, f"{cap.label} - {method.label}")
                    for cap, method in candidates]
         picked = f"{chosen[0].id}/{chosen[1].id}" if chosen else ""
+        blocking = bool(refused and not (spec and spec.kind == "source"))
         self.open.append(Open(
             question=spec.ask(where) if spec else f"What produces {quantity}?",
-            quantity=quantity, where=where, blocking=False, why=why,
+            quantity=quantity, where=where, blocking=blocking, why=why,
             kind="choice", options=options, provisional=picked,
             answer=None))
-        if chosen is None:
+        if chosen is None and not refused:
             self.notes.append(
                 f"{quantity}{place} is zero - nothing simple produces it"
                 f"{unit and ', and no value was stated'}.")
