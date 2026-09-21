@@ -393,8 +393,13 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   said where it is raised: `g4system.Unfit` (the method cannot mean anything
   in this body) or `g4system.NeedsInput` (something nobody gave); whose, by
   the object (`g4domain._said_by`); never by its words. Only `Unfit` is gone
-  back from, in a claim or a check alike. An input asked for is the user's to
-  give and stays the compile's to say; so is any refusal that says neither,
+  back from, in a claim or a check alike. A check asks whether its method can
+  fit a body before it asks for an input about it: asked the other way round
+  (a contact's partner, of a body solved as one temperature), the input was a
+  question whose answer met the same refusal, and whoever gave it then owned
+  a method that could not fit (M1's second review, R1). An input asked for is
+  the user's to give and stays the compile's to say; so is any refusal that
+  says neither,
   and one of what the file or the user chose in a body they chose it for - a
   body the resolver extended their domain to is the resolver's. What the
   machine lacks (`Unavailable`) is never gone back from, and a resolve that
@@ -423,6 +428,14 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   a drive's start and Norton creep's activation energy, which was declared in
   two units (`tests/test_seeded_defaults.py`); a test there holds that no
   parameter is declared on its method and in the table two ways.
+- **A number a body cannot have is not published, and a goal on it is
+  refused** (stage 6b, M1's second review, R2). `Domain.publishes` leaves out
+  what a domain will not write in a body - a yield margin where nothing gives
+  the body a yield strength - so no NaN is recorded beside the answer;
+  `Domain.withheld` says why, and the compile refuses a goal that would read
+  it, whether its own number, a reduction of it or a criterion read from it,
+  in those words (`g4compile._check_goals_are_written`). A NaN never enters a
+  goal, a reduction or a criterion.
 
 ### How to verify
 
@@ -2060,6 +2073,18 @@ operator at every evaluation, took three times as long.
   declared in kJ/mol and read in J/mol. Read such a number with
   `Domain.stated_or`, and give a "blank" a blank default;
   `tests/test_review_stage6b.py` holds the table and the list still to mend.
+  And a study saved before a default changed keeps the old one, since stated
+  is kept (stage 5d): one saved before `b7cc4f6` with a stress method a door
+  made keeps `stress_free_temperature` 293.15 K, where the same study made
+  today starts from the body's own temperature; one saved before `d36f2a3`
+  with a door-made Norton creep keeps Q = 280, read in J/mol. No shipped or
+  example file carries either; a person's own file might.
+- **OpenMC's last bits move from run to run.** It is not bit-reproducible:
+  study 28's k differs at 1e-14 relative between two runs of one tree, and
+  `openmc_profile`'s re-celling residual prints 0 W or 1.78e-15 W with nothing
+  changed. Comparing two solver logs, read that residual as "below 1e-12 W"
+  (Gate, 21 September 2026) - in the comparison, never in the check, which
+  prints what it measured - and a k within that spread as the same.
 - **A NaN passes every bounds check.** Every comparison against NaN is False,
   so `low <= v <= high` says nothing and the value is reported as fine. Test
   `v != v` first. A claimed group with nothing writing its port produced

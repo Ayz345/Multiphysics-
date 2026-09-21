@@ -230,6 +230,7 @@ def _build(plan, runtime_config):
         else:
             plan.problems.append(problem)
     _check_goals_are_readable(plan, study, coupled)
+    _check_goals_are_written(plan, study, coupled)
     plan.notes.extend(spec.motion_problems())
     # What the physics is taking for granted, in front of whoever reads the
     # answer rather than only in the source. Asked of each domain, so a caveat
@@ -399,6 +400,42 @@ def _check_goals_are_readable(plan, study, coupled):
             + (", ..." if len(species) > 6 else "")
             + ". Name the one this study is about; a goal nothing can read "
               "reports no answer rather than a wrong one, which is worse.")
+
+
+def _check_goals_are_written(plan, study, coupled):
+    """Refuse a goal on a number a domain names but will not write there.
+
+    A domain's `publishes` leaves out what it cannot write in a body - a
+    yield margin where nothing gives the body a yield strength - so that no
+    NaN is recorded. A goal that asks for it, whether its own number, a
+    reduction of it or a criterion read from it, would then read nothing,
+    and nothing looks the same as a study that did not reach the question.
+    Refused instead, in the domain's words, which name the input that would
+    make the number: a NaN never enters a goal, a reduction or a criterion
+    (stage 6b, M1's second review, R2).
+    """
+    bodies = [r.name for r in getattr(coupled, "regions", ())]
+    said = set()
+    for goal in study.goals:
+        wanted = [(goal.quantity, "the goal asks for")]
+        crit = g4catalog.criterion(goal.against) if goal.against else None
+        if crit is not None and crit.quantity != goal.quantity:
+            wanted.append((crit.quantity,
+                           f"the goal's criterion {crit.id} reads"))
+        where = set(goal.where or bodies)
+        for domain in getattr(coupled, "domains", ()):
+            withheld = getattr(domain, "withheld", None)
+            if withheld is None:
+                continue
+            for region in domain.regions(coupled):
+                if region.name not in where:
+                    continue
+                for quantity, asks in wanted:
+                    words = withheld(coupled, region, quantity)
+                    if words and (quantity, region.name) not in said:
+                        said.add((quantity, region.name))
+                        plan.problems.append(
+                            f"{asks} {quantity} in {region.name}, and {words}")
 
 
 def _connect_constant(plan, name, port, value):

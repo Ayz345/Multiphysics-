@@ -118,6 +118,40 @@ class ThermalStressFree(Domain):
                     f"stress of nothing. State {name} on the method, or give "
                     f"the material one.", region=region.name)
 
+    def publishes(self, model, region):
+        """What it names, but a yield margin only where something gives the
+        body a yield strength (`withheld` says why not)."""
+        if self.withheld(model, region, "yield_margin"):
+            return tuple(q for q in self.PUBLISHES if q != "yield_margin")
+        return tuple(self.PUBLISHES)
+
+    def withheld(self, model, region, quantity):
+        """A margin is a yield strength over the stress, so a body nothing
+        gives a yield strength has none. It is not published there, rather
+        than declared and left as a NaN nobody explained, and a goal that
+        asks for it is refused in these words (stage 6b, M1's second review,
+        R2). Asked of the method that writes the margin in the body: the
+        gradient where one covers it, since constrained_1d stands aside for
+        it there."""
+        if quantity != "yield_margin" or quantity not in self.PUBLISHES:
+            return None
+        writer = self._margin_writer(model, region.name)
+        if writer.stated_or("yield_strength", None) is not None or \
+                material_known(region, "yield_strength",
+                               region.temperature) is not None:
+            return None
+        return (f"nothing gives {region.name} a yield strength - "
+                f"{writer.ID} states none and its material has none, so its "
+                f"yield margin is no number at all. State yield_strength on "
+                f"{writer.ID}, or give the material one.")
+
+    def _margin_writer(self, model, name):
+        for domain in getattr(model, "domains", ()):
+            if isinstance(domain, ThermalStressGradient) and any(
+                    r.name == name for r in domain.regions(model)):
+                return domain
+        return self
+
     def reference(self, region):
         # Zero, which every door that seeds the catalogue writes, is no
         # number stated: the body's own starting temperature.
@@ -786,6 +820,14 @@ class ContactElastic1D(Domain):
         return out
 
     def check(self, model):
+        # Whether each body it was asked for can take a contact pressure at
+        # all is asked before whether it has a partner: a body solved as one
+        # temperature cannot, whatever it touches. Asked the other way round,
+        # the partner was an input whose answer met this same refusal - and
+        # a person who gave it then owned a method that could not fit (stage
+        # 6b, M1's second review, R1). The gradient asks in this order too.
+        for region in (self.regions(model) if self.where else ()):
+            self._thickness(model, region.name)
         found = self.pairs(model)
         if not found:
             raise NeedsInput(
@@ -805,6 +847,18 @@ class ContactElastic1D(Domain):
         model.contact_models = getattr(model, "contact_models", {})
 
     # -- the geometry of the pair -------------------------------------------
+    def _thickness(self, model, near):
+        """The body's own heat method and its profile, or `Unfit`: a body
+        solved as one temperature has no thickness to press through."""
+        owner = model._owner.get(("temperature", near))
+        geometry = getattr(owner, "stack_geometry", lambda _n: None)(near)
+        if geometry is None:
+            raise Unfit(
+                f"{self.ID}: {near} is solved as one temperature, so it "
+                f"has no thickness for a contact pressure to act through. "
+                f"Solve both bodies with heat.stack_1d.", region=near)
+        return owner, geometry
+
     def _sides(self, model, name_a, name_b):
         """(inner, outer) by which face each body touches through.
 
@@ -815,13 +869,7 @@ class ContactElastic1D(Domain):
         """
         sides = {}
         for near, far in ((name_a, name_b), (name_b, name_a)):
-            owner = model._owner.get(("temperature", near))
-            geometry = getattr(owner, "stack_geometry", lambda _n: None)(near)
-            if geometry is None:
-                raise Unfit(
-                    f"{self.ID}: {near} is solved as one temperature, so it "
-                    f"has no thickness for a contact pressure to act through. "
-                    f"Solve both bodies with heat.stack_1d.", region=near)
+            owner, geometry = self._thickness(model, near)
             # Asked of the body's own heat method rather than of the model's
             # table, because that table is filled in after every domain has
             # been checked - and this is one of the checks.

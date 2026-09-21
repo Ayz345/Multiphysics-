@@ -250,11 +250,10 @@ class AConstantNobodyGaveIsAskedFor(unittest.TestCase):
             for each in patches:
                 each.stop()
         self.assertGreater(result.final("model.stress_vm@Part"), 1e6)
-        try:
-            margin = result.final("model.yield_margin@Part")
-        except KeyError:
-            margin = float("nan")
-        self.assertTrue(margin != margin, f"a margin of {margin!r} from nothing")
+        # Not a NaN recorded beside the stress: nothing at all (M1's second
+        # review, R2).
+        self.assertIn("model.stress_vm@Part", result.data)
+        self.assertNotIn("model.yield_margin@Part", result.data)
 
     def test_study_07s_electrolyte_has_no_yield_strength_and_still_runs(self):
         study = g4study.Study.load(os.path.join(ROOT, "studies",
@@ -264,6 +263,129 @@ class AConstantNobodyGaveIsAskedFor(unittest.TestCase):
         self.assertIsNone(g4domain.material_known(region, "yield_strength",
                                                   region.temperature))
         self.assertIsNone(g4compile.refusal(study, spec))
+
+
+class AMarginNothingGivesIsNeverRead(unittest.TestCase):
+    """M1's second review, R2. A body nothing gives a yield strength has no
+    yield margin, and the stress methods do not publish one there: not a NaN
+    recorded beside the stress but nothing at all, as `Domain.publishes`
+    asks (Gate's preference). A goal that would read one - its own number, a
+    reduction of it, or a criterion read from it - is refused at compile in
+    words that name the input. Measured before: of every final signal the 27
+    shipped studies record, one was a NaN, this margin in study 07's
+    electrolyte; the 21 domain cases recorded none."""
+
+    SAID = ("the goal asks for yield_margin in Electrolyte, and nothing gives "
+            "Electrolyte a yield strength - thermal_stress.constrained_1d "
+            "states none and its material has none, so its yield margin is no "
+            "number at all. State yield_strength on "
+            "thermal_stress.constrained_1d, or give the material one.")
+
+    def study07(self, **goal):
+        study = g4study.Study.load(os.path.join(ROOT, "studies",
+                                                "07_solid_state.json"))
+        if goal:
+            study.goals.append(g4study.Goal(ask="the margin", **goal))
+        return study, study.spec()
+
+    @staticmethod
+    def ports(plan):
+        return {p.name for p in plan.coupled.output_specs()}
+
+    def test_study_07_publishes_no_margin_for_its_electrolyte(self):
+        study, spec = self.study07()
+        plan = g4compile.compile_study(study, spec)
+        self.assertTrue(plan.wired(), plan.problems)
+        self.assertIn("stress_vm@Electrolyte", self.ports(plan))
+        self.assertNotIn("yield_margin@Electrolyte", self.ports(plan))
+
+    def test_a_goal_on_it_is_refused_naming_the_input(self):
+        # Reviewer's probe Q3: it ran to NaN, and nothing said why.
+        study, spec = self.study07(quantity="yield_margin",
+                                   where=["Electrolyte"])
+        plan = g4compile.compile_study(study, spec)
+        self.assertFalse(plan.wired())
+        self.assertIn(self.SAID, plan.problems)
+
+    def test_a_reduction_of_it_is_refused_the_same(self):
+        study, spec = self.study07(quantity="yield_margin",
+                                   where=["Electrolyte"], reduce="max")
+        self.assertIn(self.SAID, g4compile.compile_study(study, spec).problems)
+
+    def test_a_criterion_that_reads_it_is_refused_the_same(self):
+        # No criterion in the catalogue reads a margin today; one that did
+        # would be refused the same, whatever its goal's own quantity.
+        from unittest.mock import patch
+        criterion = g4catalog.Criterion("margin_by_test", "Margin", "yield_margin",
+                                        "min", 1.5)
+        with patch.dict(g4catalog.CRITERION_BY_ID,
+                        {"margin_by_test": criterion}):
+            study, spec = self.study07(quantity="stress_vm",
+                                       where=["Electrolyte"],
+                                       against="margin_by_test")
+            plan = g4compile.compile_study(study, spec)
+        self.assertIn(self.SAID.replace(
+            "the goal asks for", "the goal's criterion margin_by_test reads"),
+            plan.problems)
+        self.assertFalse(plan.wired())
+
+    def test_a_goal_on_every_body_is_refused_where_there_is_none(self):
+        study, spec = self.study07(quantity="yield_margin")
+        self.assertIn(self.SAID, g4compile.compile_study(study, spec).problems)
+
+    def test_stated_on_the_method_it_is_published_and_read(self):
+        study, spec = self.study07(quantity="yield_margin",
+                                   where=["Electrolyte"])
+        stress = next(d for d in study.domains
+                      if d.capability == "thermal_stress"
+                      and "Electrolyte" in d.where)
+        stress.params["yield_strength"] = 1.5e8
+        plan = g4compile.compile_study(study, spec)
+        self.assertFalse([p for p in plan.problems if "yield" in p],
+                         plan.problems)
+        self.assertIn("yield_margin@Electrolyte", self.ports(plan))
+
+    def test_where_a_gradient_writes_it_its_yield_decides(self):
+        # constrained_1d stands aside for the gradient in a body both cover,
+        # so the margin there is the gradient's to write: a yield strength
+        # stated on constrained_1d alone publishes none.
+        from unittest.mock import patch
+        import g4mech
+        with open(os.path.join(ROOT, "studies", "27_converge_plate.json"),
+                  encoding="utf-8") as handle:
+            data = json.load(handle)
+        for method, params in (("gradient_1d", {}),
+                               ("constrained_1d", {"yield_strength": 2e8})):
+            data["domains"].append({"capability": "thermal_stress",
+                                    "method": method, "where": ["Wall"],
+                                    "params": params, "why": "stated by the test",
+                                    "pinned": False})
+        real = g4domain.material_known
+
+        def known(region, prop, temperature=None):
+            return None if prop == "yield_strength" else \
+                real(region, prop, temperature)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "27_both.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(data, handle, indent=1)
+            study = g4study.Study.load(path)
+        spec = study.spec()
+        study.goals.append(g4study.Goal(ask="the margin", quantity="yield_margin",
+                                        where=["Wall"]))
+        with patch.object(g4mech, "material_known", known):
+            plan = g4compile.compile_study(study, spec)
+            self.assertNotIn("yield_margin@Wall", self.ports(plan))
+            self.assertIn(
+                "the goal asks for yield_margin in Wall, and nothing gives Wall a "
+                "yield strength - thermal_stress.gradient_1d states none",
+                " ".join(plan.problems))
+            gradient = next(d for d in study.domains if d.method == "gradient_1d")
+            gradient.params["yield_strength"] = 2e8
+            plan = g4compile.compile_study(study, spec)
+            self.assertIn("yield_margin@Wall", self.ports(plan))
+            self.assertFalse([p for p in plan.problems if "yield" in p],
+                             plan.problems)
 
 
 class TheStudy27WallByEveryDoor(unittest.TestCase):

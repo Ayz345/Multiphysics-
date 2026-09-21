@@ -369,6 +369,17 @@ class Domain:
         """
         return tuple(self.PUBLISHES)
 
+    def withheld(self, model, region, quantity):
+        """
+        Why this names `quantity` but will not write it in `region`, or None.
+
+        What `publishes` leaves out is not recorded, so no NaN is - and a goal
+        that asks for it must then be refused rather than read as nothing,
+        in words that name the input that would make it (stage 6b, M1's
+        second review, R2). None: it writes it there, or never named it.
+        """
+        return None
+
     def __repr__(self):
         return f"<{type(self).__name__} {self.where or 'everywhere'}>"
 

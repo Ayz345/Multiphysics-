@@ -1739,9 +1739,9 @@ stage 6b can be fixed right now") unparked it; Gate approved the plan with
 conditions, in the order below: milestone 1 the recommender, 2 the two
 descriptions, 3 repeated geometry and a part's place (reviewed as 3a+3b and
 3c); and, on Gate's ruling during milestone 1's review, M1b between 1 and 2.
-**Milestone 1 is built, and its first review resolved** - the recommender's
-bullet says what it does and what was measured; the stage's measured table
-comes with its end.
+**Milestone 1 is built and both its reviews resolved, and M1b is built** -
+their bullets say what each does and what was measured; the stage's measured
+table comes with its end.
 
 - **The recommender resolves, compiles and goes back** (stage 6's milestone 4;
   handed over by stage 5d). The recommender still picks a gradient stress
@@ -1790,9 +1790,10 @@ comes with its end.
   check alike. A set-aside is per body, and a body the resolver extended a
   stated or answered domain to is the resolver's to take back. Over the 9,692
   goals, none is left refused on an unfit choice of the resolver's own; 940
-  stay refused on an input nobody gave, which is the user's, and nothing
-  unfit waits behind any of them; six on 11_heart are the file's own domain
-  made unfit by the resolver's inventory per cell, handed to stage 7 by name.
+  stayed refused on an input nobody gave, which is the user's (behind 50 of
+  them an unfit method waited - corrected by the second review, below); six
+  on 11_heart are the file's own domain made unfit by the resolver's
+  inventory per cell, handed to stage 7 by name.
   Built from their goals alone, 12 of the 47 files are refused - the same
   twelve as before this stage, each asserted by what it asks: five contact
   faces nobody states, three decay chains with no nuclide listed, two with
@@ -1811,6 +1812,27 @@ comes with its end.
   in J/mol (Norton creep). By Gate's ruling they are not this milestone's:
   they are `KNOWN_DEFECTIVE` in `tests/test_review_stage6b.py`, each asserted
   still so, and mended by milestone M1b below.
+  *(Its second review, problems_stage6b_review2.md, resolved on top of M1b.)*
+  Round 1's five held. Giving each input as a person would - which taking the
+  asking domain out, the way "nothing unfit waits" had been measured, cannot
+  do - found a contact asking a body solved as one temperature for its
+  partner, and every answer meeting "no thickness", then as the user's own
+  refusal. A contact now asks whether a body can take a pressure before it
+  asks for a partner, as the gradient does: of the 58 contact goals, 50 go
+  back to a question in the resolve, and the eight left (11_heart's six
+  cells, the rod's fuel and cladding), given their partner and resolved again
+  as the app does, ask for the surface input and never meet an unfit method -
+  each asserted by name; 950 of the 9,692 goals stay refused where 1,000 did.
+  And a yield margin with nothing to give it a yield strength - study 07's
+  electrolyte, NaN in all 1,201 of its samples and the only NaN any shipped
+  study recorded - is not published at all, and a goal that would read one,
+  as its own number, a reduction or a criterion, is refused at compile,
+  naming the input (Gate: a NaN never enters a goal, a reduction or a
+  criterion). Measured on the tree before its commit: no shipped study
+  records a NaN in any sample; 07 lost that one signal and nothing else; the
+  other studies identical to `d36f2a3` but for study 28's last bits (k 1.8e-14
+  relative, OpenMC's spread); the 21 domain cases identical; the 28 files
+  exported byte for byte; the solver tier 29 of 29, every summary the same.
 - **M1b - a zero that means "the material's own" is read that way wherever
   the catalogue says so** *(added 21 September 2026, on Gate's authority under
   Casper's go for stage 6's ongoing problems: these are wrong numbers a user
@@ -1853,7 +1875,9 @@ comes with its end.
   byte, and the engine tier 29 of 29 passed with 28 of its 29 summaries
   identical to the stage's start - the 29th a re-celling residual that reads
   1.78e-15 W or 0 W from run to run (0 W in five earlier logs, 1.78e-15 in
-  two).
+  two). On Gate's word the comparison between solver logs now reads that
+  residual as "below 1e-12 W" (HANDOFF's trap), and M1b was committed as
+  `d36f2a3`.
 - **One geometry, two descriptions** (milestone 5): a record of the
   relationship between a body's mesh and its constructive-solid description,
   the faceting deficit published so a criterion can name it, and DAGMC
@@ -1932,10 +1956,13 @@ built with a goal on `composition_spread` in one of its cells, 11_heart's
 stated electrophysiology, which reads one composition per body, is refused
 beside the inventory per cell the resolver adopts (six goals, asserted in
 `tests/test_go_back.py`). And a refusal that asks for an input nobody gave
-(`g4system.NeedsInput`) stays a refused study, by Gate's word at stage 6b: 940
-of the 9,692 goals a person could add to a shipped file end on one. Whether it
-should reach the user as an open question instead - the better door - is
-stage 7's to decide. It asks nothing a compile refuses after that step: an
+(`g4system.NeedsInput`) stays a refused study, by Gate's word at stage 6b: 890
+of the 9,692 goals a person could add to a shipped file end on one (940 until
+a contact asked whether a body can take a pressure before asking for its
+partner). So does a goal on a number a body cannot have - a yield margin with
+no yield strength behind it - which the compile refuses naming the input
+(`_check_goals_are_written`). Whether either should reach the user as an open
+question instead - the better door - is stage 7's to decide. It asks nothing a compile refuses after that step: an
 engine block (`_engine_block`), a wire (`_wire`, `_wire_engine_inputs`,
 `_wire_engine_fields`), `_check_one_writer`, `validate`, or a goal's
 reduction (`_wire_goal_reductions`). Asking would be a whole compile on every

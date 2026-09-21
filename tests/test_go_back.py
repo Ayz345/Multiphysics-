@@ -283,6 +283,133 @@ class WhatTheUserChoseStaysRefused(RodCase):
         self.assertTrue(found.record.kept())
 
 
+def partners(view, body):
+    """The bodies `body` shares a face with, as the system states them -
+    read as `ContactElastic1D.pairs` reads the model's: a face of some area."""
+    out = set()
+    for a, b, area, _distance in getattr(view, "interfaces", None) or []:
+        if area > 0 and body in (a, b):
+            out.add(b if a == body else a)
+    return sorted(out)
+
+
+class AContactAsksWhetherItFitsFirst(unittest.TestCase):
+    """M1's second review, R1. A contact asked of a body it cannot press
+    through - one solved as one temperature - asked first for the body's
+    partner, an input nobody gave; a person who gave it then owned a method
+    that could not fit, which the go-back rightly left theirs (Reviewer's Q1:
+    56 of the 58 contact goals). It now asks each body it was asked for
+    whether it can take a pressure at all before it asks for a partner - the
+    gradient's order - so the resolver's own contact there is gone back from
+    before anyone is asked anything. What a person states stays theirs: with
+    its partner named or without, it is refused as unfit, and the refusal is
+    their record's."""
+
+    # The goals that still ask for a partner, by name: bodies that can take a
+    # pressure. 11_heart states only its electrophysiology; the heat a contact
+    # needs is the resolver's, brought to the cell asked - and to the partner
+    # too, once one is named and the study resolved again, as the app does
+    # after an edit. The rod's fuel and cladding are stacks the file states.
+    STILL_ASKED = {
+        "11_heart.json": ["Cell1", "Cell2", "Cell3", "Cell4", "Cell5", "Cell6"],
+        "fuelrod_study.json": ["Clad", "Fuel"],
+    }
+
+    def test_the_resolvers_contact_on_a_lumped_body_goes_back_unasked(self):
+        study, spec, _view = with_goal("01_msr", "contact_pressure", "Core")
+        self.assertEqual([d for d in study.domains if d.capability == "contact"],
+                         [])
+        (note,) = [n for n in study.notes if n.startswith("contact.")]
+        self.assertTrue(note.startswith(
+            "contact.elastic_1d was set aside in Core, because the compiler "
+            "refuses it: contact.elastic_1d: Core is solved as one temperature, "
+            "so it has no thickness"), note)
+        self.assertIn("which the file states or the user chose", note)
+        self.assertTrue(note.endswith("The catalogue offers nothing else for it "
+                                      "here, so it is asked instead."), note)
+        (asked,) = [o for o in study.open
+                    if (o.quantity, o.where) == ("contact_pressure", "Core")]
+        self.assertFalse(asked.answered())
+        self.assertIsNone(g4compile.refusal(study, spec))
+
+    def stated(self, bodies):
+        study, spec, view = loaded("01_msr")
+        domain = g4study.Domain(capability="contact", method="elastic_1d",
+                                where=list(bodies), pinned=True)
+        study.domains.append(domain)
+        study.resolve(view)
+        return study, spec, domain
+
+    def test_a_partner_the_user_names_leaves_the_refusal_theirs(self):
+        study, spec, domain = self.stated(["Core", "Vessel"])
+        self.assertIn(domain, study.domains)
+        self.assertEqual(domain.where, ["Core", "Vessel"])
+        self.assertEqual([n for n in study.notes if n.startswith("contact.")], [])
+        found = g4compile.refusal(study, spec)
+        self.assertEqual((found.kind, found.region), ("unfit", "Core"))
+        self.assertIs(found.record, domain)
+        self.assertIn("Core is solved as one temperature, so it has no "
+                      "thickness for a contact pressure to act through",
+                      found.words)
+        self.assertFalse(g4compile.compile_study(study, spec).wired())
+
+    def test_without_a_partner_it_is_unfit_before_it_is_asked_for_one(self):
+        study, spec, domain = self.stated(["Core"])
+        found = g4compile.refusal(study, spec)
+        self.assertEqual((found.kind, found.region), ("unfit", "Core"))
+        self.assertIs(found.record, domain)
+        self.assertNotIn("have no interface between them", found.words)
+
+    def test_every_contact_goal_goes_back_or_asks_only_what_is_missing(self):
+        # Round 1's N4 corpus (tests/repro_stage6b.py `producible`): every
+        # shipped file and engine example, every body a contact_pressure goal
+        # could be added to.
+        import glob
+        import reopen_sweep
+        files = sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))) + \
+            sorted(glob.glob(os.path.join(ROOT, "examples", "engines",
+                                          "*study*.json")))
+        gone, asked = 0, {}
+        for path in files:
+            name = os.path.basename(path)
+            probe, _spec, view = loaded(path)
+            if any(g.quantity == "contact_pressure" for g in probe.goals):
+                continue
+            for body in view.names():
+                if (reopen_sweep.owner_of(probe, "contact_pressure", body, view)
+                        or not probe._candidates("contact_pressure", body, view)):
+                    continue
+                study, spec, view = loaded(path)
+                add_goal(study, "contact_pressure", body)
+                study.resolve(view)
+                found = g4compile.refusal(study, spec)
+                if found is None:
+                    self.assertTrue(any(n.startswith(
+                        f"contact.elastic_1d was set aside in {body}, because")
+                        for n in study.notes), (name, body, study.notes))
+                    gone += 1
+                    continue
+                self.assertEqual(
+                    (found.kind, found.record.capability, found.record.kept()),
+                    ("input", "contact", False), (name, body, found.words))
+                self.assertIn("have no interface between them", found.words)
+                asked.setdefault(name, []).append(body)
+                # Given as a person gives it - the partners named on the
+                # method, which makes it theirs - and resolved again as the
+                # app does after an edit: what the step asks next is another
+                # input, never a method that cannot fit.
+                contact = study.domain("contact")
+                contact.where = [body] + partners(view, body)
+                contact.pinned = True
+                study.resolve(view)
+                then = g4compile.refusal(study, spec)
+                self.assertEqual(then.kind, "input", (name, body, then.words))
+                self.assertIn("asperities", then.words)
+        self.assertEqual({k: sorted(v) for k, v in asked.items()},
+                         self.STILL_ASKED)
+        self.assertEqual(gone, 50)
+
+
 class WhatTheResolverExtendsIsItsOwn(RodCase):
     """Review N2: a domain the file states, or one adopted on the user's
     answer, that the resolver extends to a body nobody chose it for is the
@@ -1200,10 +1327,10 @@ ON_THE_MODEL_STEP = [
      '{}: nothing says which face of {} touches {}, so there is no'),
     ('g4mech', 'ContactElastic1D._sides', 'SystemError',
      '{}: {} and {} both touch through the same kind of face, so n'),
-    ('g4mech', 'ContactElastic1D._sides', 'Unfit',
-     '{}: {} is solved as one temperature, so it has no thickness '),
     ('g4mech', 'ContactElastic1D._surface', 'NeedsInput',
      '{} on {} / {}: a contact conducts through the asperities tha'),
+    ('g4mech', 'ContactElastic1D._thickness', 'Unfit',
+     '{}: {} is solved as one temperature, so it has no thickness '),
     ('g4mech', 'ContactElastic1D.check', 'NeedsInput',
      '{}: contact is between two bodies that touch, and the bodies'),
     ('g4mech', 'ThermalStressFree._constants_known', 'NeedsInput',
