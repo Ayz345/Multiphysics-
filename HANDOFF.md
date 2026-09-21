@@ -114,7 +114,11 @@ were deleted on purpose; do not revive one from git history.
 Every stage ended with all 27 shipped studies giving the same numbers as the
 code before it, compared exactly rather than to a tolerance - the method is now
 `tests/study_snapshot.py`. Stage 5c added the 28th, and the 27 stayed
-identical. Each stage's
+identical. Stage 6b withdrew one recorded signal: study 07 had published its
+electrolyte's yield margin as NaN in every sample since it shipped - no yield
+strength behind it - and from `ff9a0fd` publishes none (M1's second review,
+R2). From there the baseline for 07 is the earlier snapshot less that one
+signal, and `compare` names any signal that is not a number. Each stage's
 section in `ROADMAP.md` records its measurements and the corrections that doing
 it made to the plan.
 
@@ -469,6 +473,13 @@ python tests/study_snapshot.py take base before.json
 python tests/study_snapshot.py take . after.json
 python tests/study_snapshot.py compare before.json after.json
 ```
+
+`compare` also names, as `NAN`, every signal or field of the second run that is
+not a number in any sample, and never counts that study identical; the study
+files group of `run_all.py` asks the same of every study it runs. Comparing two
+solver-tier logs, count the rows you read against the runner's own `ENGINES:`
+total: a comparison that read its tool column as one word skipped the five
+"app numerics" checks through stage 6b until 21 September.
 
 Only one of the 27 studies divides a body into cells, so a change to the spatial
 domains is measured on their own cases too, the same way:

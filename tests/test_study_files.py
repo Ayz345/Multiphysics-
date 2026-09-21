@@ -13,6 +13,7 @@ against the object that came out.
 """
 
 import glob
+import math
 import os
 
 import g4compile
@@ -45,6 +46,13 @@ def plain(value):
     if isinstance(value, dict):
         return {key: plain(item) for key, item in value.items()}
     return value
+
+
+def finite(value):
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError):
+        return True                 # not a number to begin with, so no NaN
 
 
 def describe_domains(study):
@@ -175,6 +183,15 @@ for path in files:
             moving += 1
     check("%s runs and something moves" % name, moving > 0,
           "%d of %d signals move" % (moving, len(result.data)))
+    # And every signal is a number in every sample. A port declared and never
+    # written reads NaN throughout, which no bounds check sees: study 07
+    # recorded its electrolyte's yield margin so, with no yield strength
+    # behind it, from when it shipped until stage 6b (M1's second review, R2;
+    # Gate's condition that it cannot ship again unnoticed).
+    not_numbers = [signal for signal in result.data
+                   if not all(finite(v) for v in result.series(signal))]
+    check("%s records a number in every sample" % name, not not_numbers,
+          "not a number: " + ", ".join(not_numbers[:4]))
     rebuilt += 1
 
 

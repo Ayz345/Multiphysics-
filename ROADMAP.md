@@ -1615,7 +1615,7 @@ mesh against a constructive-solid description.
 | The 5d sweep | 0 of 713 over 47 files; the three new studies `same` in every column, `made` included; a named face and an interface are STATED KEPT, compared deeply inside `model`; its self-test breaks the code 33 ways (29 before) and needs each caught where named |
 | What did not move | 27 of 27 older studies and 21 of 21 domain cases identical to `7c44418`, largest relative difference 0; study 28 comes back as saved; `make_studies.py` rewrites the 16 older examples byte for byte |
 | The suites | `tests/run_all.py` 58 of 58 groups (55 before; `cad_parts`, `cad_gui`, `cad_assembly`), `scenarios/run_all.py` 22 scenarios and 153 checks, `tests/run_engines.py` 29 passed, none skipped, none failed (27 at `7c44418`; `cad_part`, `cad_assembly`) |
-| The solver tier's log, start against end | line for line the same but the two new checks and one line: `openmc_profile`'s re-celled total reads 0 W where the start's read 1.78e-15 W - one unit in the last place of a sum of Monte Carlo tallies. Both readings are in logs from before this stage (stage 5d's final two read 1.78e-15), so it is the run's, not the code's; it was not traced further. The 27 shared checks took 3,195 s at the start and 3,390 s at the end. The one large mover, `qualified_studies` (198 s, then 350 s), was measured again: alone through the runner 302 s and then 231 s, and its script run directly, back to back, 212 s on `7c44418`'s export and 195 s on this tree - study by study within 0.5 s of each other but `03_repository`, 158.7 s and 142.5 s. It is the machine after two hours of load, not the code. (The start's `manufactured` and `qualified` overlapped the baseline snapshots, so those two timings are ratios) |
+| The solver tier's log, start against end | line for line the same but the two new checks and one line: `openmc_profile`'s re-celled total reads 0 W where the start's read 1.78e-15 W - one unit in the last place of a sum of Monte Carlo tallies. Both readings are in logs from before this stage (stage 5d's final two read 1.78e-15), so it is the run's, not the code's; it was not traced further. The 27 shared checks took 3,195 s at the start and 3,390 s at the end. The one large mover, `qualified_studies` (198 s, then 350 s), was measured again: alone through the runner 302 s and then 231 s, and its script run directly, back to back, 212 s on `7c44418`'s export and 195 s on this tree - study by study within 0.5 s of each other but `03_repository`, 158.7 s and 142.5 s. It is the machine after two hours of load, not the code. (The start's `manufactured` and `qualified` overlapped the baseline snapshots, so those two timings are ratios). *(Re-read on 21 September 2026, in stage 6b: the comparison used there between solver logs had read 24 of the 29 rows - its tool column taken as one word, so the five "app numerics" checks were never compared. The comparison behind this row was not kept; its two logs were, and read again over every row - 27 at `7c44418`, 29 at the end and 29 at `e58e862` - they say what this row and the next say, digit for digit.)* |
 | The solver tier once more, on the last code | the whole tier on `e58e862`, after the third and fourth reviews' fixes: 29 passed, none skipped, none failed; against the start's log the same two new lines and the same one line, `openmc_profile` reading 0 W. `qualified` read 1,564 s there against 893 s and 869 s before, and was not left at that: alone it took 964 s straight after the tier, the code before the reviews' fixes 852 s next, and this code again with the machine idle 837 s; a compile of a stack study costs 2.5 ms on either. The machine, not the code - and what made the machine slow that once was not found |
 
 What changed: `g4cad.py` and `g4cadui.py` are new; `g4volmesh` gained the `cad`
@@ -1824,15 +1824,25 @@ table comes with its end.
   as the app does, ask for the surface input and never meet an unfit method -
   each asserted by name; 950 of the 9,692 goals stay refused where 1,000 did.
   And a yield margin with nothing to give it a yield strength - study 07's
-  electrolyte, NaN in all 1,201 of its samples and the only NaN any shipped
-  study recorded - is not published at all, and a goal that would read one,
-  as its own number, a reduction or a criterion, is refused at compile,
-  naming the input (Gate: a NaN never enters a goal, a reduction or a
-  criterion). Measured on the tree before its commit: no shipped study
+  electrolyte, a ceramic with none in the materials table, whose margin the
+  study had published as NaN in every sample since it shipped, the only NaN
+  any shipped study recorded - is not published at all, and a goal that
+  would read one, as its own number, a reduction or a criterion, is refused
+  at compile, naming the input (Gate: a NaN never enters a goal, a reduction
+  or a criterion). Measured on the tree before its commit: no shipped study
   records a NaN in any sample; 07 lost that one signal and nothing else; the
   other studies identical to `d36f2a3` but for study 28's last bits (k 1.8e-14
   relative, OpenMC's spread); the 21 domain cases identical; the 28 files
   exported byte for byte; the solver tier 29 of 29, every summary the same.
+  Losing a shipped study's recorded output comes to Gate before the commit,
+  even where Gate's own ruling implies it (Gate, after this one). **From
+  `ff9a0fd` on, the snapshot baseline for study 07 is `d36f2a3`'s less
+  `model.yield_margin@Electrolyte`**, and every other study's is unchanged -
+  what Gate's audit and the reviews compare against. So that a NaN cannot
+  ship unseen again (Gate's condition), `study_snapshot.py compare` names
+  every signal that is not a number in any sample and never counts its study
+  identical, and the study files group asks it of every study it runs; both
+  fail on `d36f2a3`, on 07 alone.
 - **M1b - a zero that means "the material's own" is read that way wherever
   the catalogue says so** *(added 21 September 2026, on Gate's authority under
   Casper's go for stage 6's ongoing problems: these are wrong numbers a user
@@ -1877,7 +1887,10 @@ table comes with its end.
   1.78e-15 W or 0 W from run to run (0 W in five earlier logs, 1.78e-15 in
   two). On Gate's word the comparison between solver logs now reads that
   residual as "below 1e-12 W" (HANDOFF's trap), and M1b was committed as
-  `d36f2a3`.
+  `d36f2a3`. That comparison had read 24 of the 29 rows - a two-word tool
+  column, so the five "app numerics" checks were skipped - and now fails if
+  it reads fewer rows than the runner reports; read again over all 29, this
+  paragraph's numbers hold.
 - **One geometry, two descriptions** (milestone 5): a record of the
   relationship between a body's mesh and its constructive-solid description,
   the faceting deficit published so a criterion can name it, and DAGMC

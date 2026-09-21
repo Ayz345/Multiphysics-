@@ -11,7 +11,10 @@ and records every final signal value, the last snapshot of every recorded field,
 the sample count and the accepted and rejected step counts. `compare` reports
 which studies are identical in all of those, exactly - not to a tolerance - and
 names every number that moved, every signal or field that disappeared and every
-one that is new.
+one that is new. It also names every signal or field of the second run that is
+not a number in any of its samples, and never counts that study identical: a
+NaN passes every bounds check, and study 07 published one unseen from when it
+shipped until stage 6b.
 
 The baseline has to come from the code before the change, not from memory of
 it. Export the last commit into a folder of its own and take it there:
@@ -34,6 +37,38 @@ import os
 import subprocess
 import sys
 import time
+
+
+def _finite(value):
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError):
+        return True                 # not a number to begin with, so no NaN
+
+
+def nonfinite(result):
+    """
+    Every signal and field that is not a number somewhere in the run, with
+    how many of its samples: {name: [not a number, of]}.
+
+    Read from every sample, not the final one. A port declared and never
+    written reads NaN throughout, and study 07 recorded one - its
+    electrolyte's yield margin, no yield strength behind it - in every
+    sample from when it shipped until stage 6b (M1's second review, R2). A
+    NaN passes every bounds check, so `compare` names each one and never
+    counts its study identical (Gate's condition).
+    """
+    out = {}
+    for signal, series in result.data.items():
+        bad = sum(1 for value in series if not _finite(value))
+        if bad:
+            out[signal] = [bad, len(series)]
+    for signal, snapshots in result.fields.items():
+        bad = sum(1 for _t, field in snapshots
+                  if not all(_finite(v) for v in getattr(field, "values", ())))
+        if bad:
+            out[f"field {signal}"] = [bad, len(snapshots)]
+    return out
 
 
 def take(root, out_path, only=()):
@@ -64,6 +99,7 @@ def take(root, out_path, only=()):
             record[name] = {"finals": finals, "fields": fields,
                             "samples": len(result.t), "steps": result.steps,
                             "rejected": result.rejected,
+                            "nonfinite": nonfinite(result),
                             "wall": time.time() - started}
             said = (f"{len(finals)} signals, {len(fields)} fields, "
                     f"{record[name]['wall']:.1f} s")
@@ -74,6 +110,14 @@ def take(root, out_path, only=()):
         with open(out_path, "w", encoding="utf-8") as handle:
             json.dump(record, handle, indent=1)
     return record
+
+
+def _not_numbers(study, taken):
+    """A line for each signal or field of `after` that is not a number
+    somewhere in its run - never identical, whatever `before` held."""
+    return [f"NAN      {study}: {signal} is not a number in {bad} of "
+            f"{count} samples"
+            for signal, (bad, count) in sorted(taken.get("nonfinite", {}).items())]
 
 
 def compare(before, after):
@@ -109,13 +153,16 @@ def compare(before, after):
             lines.append(f"NEW      {study}: signal {signal}")
         for signal in sorted(set(a["fields"]) - set(b["fields"])):
             lines.append(f"NEW      {study}: field {signal}")
+        nan = _not_numbers(study, a)
+        lines.extend(nan)
         if moved:
             lines.append(f"CHANGED  {study}: " + "; ".join(moved[:4])
                          + (f"; and {len(moved) - 4} more" if len(moved) > 4 else ""))
-        else:
+        elif not nan:
             identical += 1
     for study in sorted(set(after) - set(before)):
         lines.append(f"NEW      {study}: not in the first snapshot")
+        lines.extend(_not_numbers(study, after[study]))
     head = (f"{identical} of {len(before)} studies identical in every final "
             f"number, recorded field, sample count and step count")
     return [head] + lines
