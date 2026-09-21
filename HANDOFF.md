@@ -206,7 +206,8 @@ Stage 6b's three pieces, each with the latest point it had while parked:
   first, to Gate, whether it touches how a goal reaches a method.
 - **One geometry, two descriptions.** A record of the relationship between a
   body's mesh and its constructive-solid description, the faceting deficit
-  published so a criterion can name it (study 28's pin: -1.634 %, recorded
+  published so a criterion can name it (study 28's pin's mesh encloses 1.642 %
+  less than its cylinder - a `mesh_deficit` of +0.0164 - recorded
   beside the mesh, not reconciled - it falls as h^2 and curvature sizing buys
   nothing), and DAGMC measured against writing CSG, in a throwaway conda
   environment in WSL that is not `omc`. *Latest: the opening of stage 8,*
@@ -388,6 +389,16 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   value. The user's name travels in a comment.
 - **A mesh's record is made where the mesh is** and travels beside it; made
   at the receiving end it compares the mesh with itself.
+- **Each description of a body is measured against its geometry, every run,
+  where it is made** (stage 6b, M2). OpenMC's cells by OpenMC's own volume of
+  them (`described_twice`, cached under the model file's digest, apart from
+  the transport's random numbers), a mesh by the volume its elements enclose
+  (`mesh_against_geometry`); "they agree" only when resolved - sigma under
+  0.3 % of the volume - and within three sigma. A `volume_tolerance` stated on
+  a connection refuses beyond it; with none, past 1 % is said. A mesh's
+  shortfall is published per engine mesh, never per body, as `mesh_deficit`,
+  and a goal on it that two engines would answer is refused naming both
+  until stage 7 lets a goal name its mesh.
 - **What the resolver adopts, the compiler takes - unless it asks for an
   input** (stage 6b). A resolve walks copies of the study, asks each the
   compiler's own model step (`g4compile.refusal`, the `_model_step` every
@@ -444,9 +455,9 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
 ### How to verify
 
 ```
-python tests/run_all.py                  61 regression groups, ~35 min
+python tests/run_all.py                  62 regression groups, ~35 min
 python scenarios/run_all.py              22 scenarios, 153 checks, ~10 min
-python tests/run_engines.py              the 29 checks that drive real solvers
+python tests/run_engines.py              the 30 checks that drive real solvers
                                          or are too slow for the first tier, ~70 min
 python tests/indicators.py               the two numbers at the bottom of the roadmap
 python tests/reopen_sweep.py             what the app gives back of every study; --enforce judges,

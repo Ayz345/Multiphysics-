@@ -234,8 +234,14 @@ def series_for(result, quantity, region, reduce=""):
                  f"model.{quantity}@{region}"):
         if name in result.data:
             return name
+    # A recorded signal is `<block>.<quantity>@<body>`: matched from the dot,
+    # so `x.some_mesh_deficit@Fuel` is not an answer to `mesh_deficit@Fuel`
+    # (stage 6b, Gate on M2). Still the first match - stage 7 makes this a
+    # lookup keyed by (quantity, body, source), and a compile refuses a goal
+    # two engines would answer until then.
     for name in result.data:
-        if name.endswith(f"{quantity}@{region}"):
+        if name == f"{quantity}@{region}" or \
+                name.endswith(f".{quantity}@{region}"):
             return name
     return None
 

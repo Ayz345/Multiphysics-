@@ -989,13 +989,26 @@ class MeshedHeatAdapter(NativeAdapter):
                   min_quality=finite(options.get("min_quality", 0.05)))
         # Recorded here, where OpenCASCADE is: how much of the geometry the
         # elements enclose, each face, and gmsh's quality of every element.
-        # The worker is sent the mesh and cannot measure any of that.
+        # The worker is sent the mesh and cannot measure any of that - nor
+        # judge the shortfall against a stated tolerance, which is done here,
+        # and said in the record that travels with the mesh (stage 6b).
+        record = body.record()
+        lines = body.record_lines()
+        against = mesh_against_geometry(record, options, region)
+        if against:
+            lines[against_key(region)] = against
         self._records = getattr(self, "_records", {})
-        self._records[region] = body.record_lines()
+        self._records[region] = lines
+        self._deficits = getattr(self, "_deficits", {})
+        if record.get("deficit") is not None:
+            self._deficits[region] = (str(record["mesh"]), float(record["deficit"]))
         return body.to_mesh()
 
     def mesh_record(self, region):
         return dict(getattr(self, "_records", {}).get(region) or {})
+
+    def mesh_deficit(self, region):
+        return getattr(self, "_deficits", {}).get(region)
 
 
 class OpenFOAMAdapter(NativeAdapter):
@@ -1837,11 +1850,238 @@ def openmc_mesh_field(sp, openmc, quantity, region, described, score, strength):
     return field.to_dict()
 
 
+# OpenMC's own volume of a body's cells (roadmap stage 6b): how many points its
+# stochastic calculation throws, unless the connection says `volume_samples`;
+# the largest share of the volume its sigma may be for the answer to count at
+# all (Gate's G3: a comparison within three sigma passes anything when sigma is
+# large); and the difference past which two descriptions of one body are said
+# in the run's notes when the connection states no `volume_tolerance` of its
+# own.
+VOLUME_SAMPLES = 1_000_000
+VOLUME_RESOLVED = 0.003
+VOLUME_NOTE = 0.01
+
+
+def volume_key(model, cells, samples, low, high):
+    """What a measured volume is kept under: the model file's bytes - so an
+    edited model is measured again - with the cells, the samples and the box."""
+    import hashlib
+    with open(model, "rb") as handle:
+        digest = hashlib.sha256(handle.read())
+    digest.update(json.dumps([sorted(int(c) for c in cells), int(samples),
+                              [float(v) for v in low],
+                              [float(v) for v in high]]).encode())
+    return digest.hexdigest()
+
+
+def cells_volume(options, cells, folder):
+    """
+    OpenMC's own volume of these cells of the reference model, in cm3:
+    (volume, sigma, samples, from the cache) - or None where a cell has no
+    finite box to throw points into.
+
+    A separate `openmc --volume` run, in a folder of its own, before any
+    transport: the transport's random numbers are not touched by it. Kept in
+    a cache beside the engine's working folders - never in a study, never in
+    git - under the model file's digest with the cells, the samples and the
+    box, so a changed model is measured again and an unchanged one is not.
+    """
+    import openmc
+    model = openmc.Model.from_model_xml(options["model"])
+    if options.get("cross_sections"):
+        model.materials.cross_sections = options["cross_sections"]
+    every = model.geometry.get_all_cells()
+    missing = [c for c in cells if c not in every]
+    if missing:
+        raise ValueError(f"the model has no cells {missing}")
+    chosen = [every[c] for c in cells]
+    low = [min(float(cell.bounding_box.lower_left[i]) for cell in chosen)
+           for i in range(3)]
+    high = [max(float(cell.bounding_box.upper_right[i]) for cell in chosen)
+            for i in range(3)]
+    if not all(math.isfinite(v) for v in low + high):
+        return None
+    samples = int(options.get("volume_samples", VOLUME_SAMPLES))
+    cache = (Path(folder).resolve().parent / "volume_cache"
+             / f"{volume_key(options['model'], cells, samples, low, high)}.json")
+    if cache.is_file():
+        kept = json.loads(cache.read_text(encoding="utf-8"))
+        return kept["volume_cm3"], kept["sigma_cm3"], kept["samples"], True
+    work = Path(folder) / "volume"
+    work.mkdir(parents=True, exist_ok=True)
+    model.settings.volume_calculations = [
+        openmc.VolumeCalculation(chosen, samples, low, high)]
+    model.export_to_model_xml(work / "model.xml")
+    run_command([options.get("executable", "openmc"), "--volume"], work,
+                options.get("solver_timeout", 540))
+    found = openmc.VolumeCalculation.from_hdf5(work / "volume_1.h5")
+    box = math.prod(h - l for l, h in zip(low, high))
+    share = math.fsum(v.nominal_value for v in found.volumes.values()) / box
+    # One throw of points, so the cells' shares are not independent: the
+    # sigma of their total is the binomial one of the total share.
+    volume = share * box
+    sigma = box * math.sqrt(max(share * (1.0 - share), 0.0) / samples)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps({"volume_cm3": volume, "sigma_cm3": sigma,
+                                 "samples": samples, "cells": sorted(cells),
+                                 "box": [low, high]}), encoding="utf-8")
+    return volume, sigma, samples, False
+
+
+def described_twice(request, options, folder):
+    """
+    How OpenMC's cells of each body stand to the body the app describes:
+    ({provenance line per body}, [notes]). Raises beyond a stated tolerance.
+
+    The transport tracks the model file's constructive-solid cells; the app
+    has the body's geometry, and a finite-element solve its mesh of it. Only
+    whoever wrote the model file made the cells that body - so it is
+    measured, every run (roadmap stage 6b): OpenMC's own volume of the cells
+    the connection names, against the volume the request carries for the
+    body, which is the volume the flux below is divided by. "Agrees" is said
+    only when the two are within three sigma and sigma is under 0.3 % of the
+    volume; a larger sigma is "not resolved" at that many samples, not a pass.
+    A `volume_tolerance` the connection states refuses beyond it; with none
+    stated, beyond 1 % is said.
+    """
+    lines, said = {}, []
+    tolerance = options.get("volume_tolerance")
+    tolerance = None if tolerance is None else positive(tolerance)
+    volumes = {v.get("name"): v for v in
+               (request.get("geometry") or {}).get("volumes", [])}
+    for body in request["regions"]:
+        entry = (options.get("regions") or {}).get(body["name"]) or {}
+        cells = [int(c) for c in (entry.get("cells") or ())]
+        if not cells or not body.get("volume_m3"):
+            continue
+        name = body["name"]
+        got = cells_volume(options, cells, folder)
+        if got is None:
+            lines[f"cells of {name}"] = (
+                f"OpenMC's cells {cells} were not measured: they have no "
+                f"finite box to measure them in")
+            continue
+        volume, sigma, samples, kept = got
+        line, note = volume_verdict(name, cells, volume, sigma, samples, kept,
+                                    positive(body["volume_m3"]) * 1e6, tolerance,
+                                    whose=volume_source(volumes.get(name)))
+        lines[f"cells of {name}"] = line
+        if note:
+            said.append(note)
+    return lines, said
+
+
+def volume_source(volume):
+    """Which volume the app hands a bridge for a body - `g4regions.
+    shape_volume`'s: a primitive's formula, a CAD part's OpenCASCADE measure,
+    an imported surface's own. Never a finite-element mesh's."""
+    shape = (volume or {}).get("shape")
+    if shape in ("box", "tube", "sphere"):
+        return f"its {shape}'s formula"
+    if shape == "cad":
+        return "its part's volume as OpenCASCADE measured it"
+    if shape == "mesh":
+        return "its surface mesh's"
+    return "as the app holds it"
+
+
+def volume_verdict(name, cells, volume, sigma, samples, kept, app, tolerance,
+                   whose="as the app holds it"):
+    """
+    One body's two volumes, judged: (the record's line, a note or None).
+    Raises beyond a stated tolerance.
+
+    `volume` +/- `sigma` is OpenMC's of the cells, in cm3, from `samples`
+    points (`kept`: read from the cache); `app` the body's, in cm3;
+    `tolerance` the connection's `volume_tolerance`, or None. Agreement is
+    said only of a resolved measurement - sigma under 0.3 % of the volume -
+    within three sigma. A refusal or a note is made only of a difference that
+    is past three sigma as well as past the bound: a stated tolerance smaller
+    than the measurement can see does not refuse on noise.
+    """
+    difference = (volume - app) / app
+    spread = sigma / volume if volume > 0 else math.inf
+    apart = abs(volume - app) / sigma if sigma > 0 else math.inf
+    head = (f"OpenMC's cells {list(cells)} hold {volume:.6g} cm3 +/- {sigma:.2g} "
+            f"({samples:,} samples{', as measured before' if kept else ''}); "
+            f"the app's {name} {app:.6g} cm3 ({whose}, which the flux is "
+            f"divided by): ")
+    if spread > VOLUME_RESOLVED:
+        verdict = (f"not resolved at {samples:,} samples - sigma is "
+                   f"{spread:.2%} of the volume, over the "
+                   f"{VOLUME_RESOLVED:.1%} a comparison needs; raise "
+                   f"volume_samples")
+        note = (f"{name}: the volume_tolerance of {tolerance:.3%} could not be "
+                f"checked - {verdict}." if tolerance is not None else None)
+        return head + verdict, note
+    if apart <= 3.0:
+        return head + f"they agree ({difference:+.3%}, {apart:.1f} sigma)", None
+    verdict = f"they differ by {difference:+.3%} ({apart:.1f} sigma)"
+    if tolerance is not None and abs(difference) > tolerance:
+        raise ValueError(
+            f"{name}: OpenMC's cells {list(cells)} hold {volume:.6g} cm3 and "
+            f"the app's body {app:.6g} cm3, {difference:+.3%} apart, beyond the "
+            f"volume_tolerance of {tolerance:.3%} this connection states - the "
+            f"transport and the rest of the study would be describing two "
+            f"different parts.")
+    note = None
+    if tolerance is None and abs(difference) > VOLUME_NOTE:
+        note = (f"{name}: OpenMC's cells describe {difference:+.2%} of the "
+                f"volume the app's body has ({volume:.6g} against {app:.6g} "
+                f"cm3) - more than 1 %, and no volume_tolerance is stated.")
+    return head + verdict, note
+
+
+def against_key(region):
+    """Where a mesh's shortfall is said in its record, beside the lines
+    `g4volmesh.Body.record_lines` writes for it."""
+    return f"mesh of {region} against its geometry"
+
+
+def mesh_against_geometry(record, options, region):
+    """
+    What a mesh's shortfall against the geometry it is a mesh of says, where
+    the mesh is made (stage 6b): refused beyond a `volume_tolerance` the
+    connection states; with none stated, a note past 1 %; otherwise nothing.
+
+    `record` is `g4volmesh.Body.record()`: the volume OpenCASCADE measured of
+    the geometry and the one the elements enclose. Tetrahedra inscribed in a
+    curved surface enclose less than it, by about the square of the mesh size.
+    """
+    deficit = record.get("deficit")
+    if deficit is None:
+        return None
+    # One convention with the number published as `mesh_deficit`: positive
+    # where the mesh encloses less than the geometry - said as "less" or
+    # "more", never as a signed share beside a positive deficit.
+    measured = f"{record['meshed_m3']:.6g} of {record['volume_m3']:.6g} m3"
+    share = (f"{abs(100 * deficit):.3f} % {'less' if deficit >= 0 else 'more'} "
+             f"than the geometry it is a mesh of ({measured}; mesh_deficit "
+             f"{deficit:+.4f})")
+    tolerance = options.get("volume_tolerance")
+    if tolerance is not None:
+        tolerance = positive(tolerance)
+        if abs(deficit) > tolerance:
+            raise ValueError(
+                f"{region}: its mesh encloses {share}, beyond the "
+                f"volume_tolerance of {tolerance:.3%} this connection states. "
+                f"Refine the mesh (mesh_size), or state a looser tolerance.")
+        return None
+    if abs(deficit) > VOLUME_NOTE:
+        return (f"{region}: its mesh encloses {share} - more than 1 %, and no "
+                f"volume_tolerance is stated. It is the faceting of a curved "
+                f"surface, and falls as the square of the mesh size.")
+    return None
+
+
 @solver(OpenMCAdapter)
 def solve_openmc(request, options, folder):
     if options.get("depletion"):
         return deplete_openmc(request, options, folder)
     import openmc
+    # How the model's cells stand to the bodies the app describes, measured
+    # before the transport and apart from it.
+    described, twice = described_twice(request, options, folder)
     point = openmc_run(request, options, folder)
     mapping = options["regions"]
     values, errors, extra, notes, fields = {}, {}, {}, [], {}
@@ -1954,10 +2194,11 @@ def solve_openmc(request, options, folder):
                      f"and {warm_k:.6f} at +{delta:g} K")
     answer = {"values": values,
               "coefficients": dict(extra, monte_carlo_std_dev=errors),
-              "provenance": openmc_provenance(openmc, options),
+              "provenance": dict(openmc_provenance(openmc, options),
+                                 **described),
               "log": ["OpenMC flux: n/cm2/s; heat: W; power density: W/m3; "
                       "prescribed nuclide composition"] + list(_model_notes)
-                     + notes}
+                     + twice + notes}
     if fields:
         answer["fields"] = fields
     if mesh_fields:
@@ -2043,6 +2284,7 @@ def solve_meshfem(request, options, folder):
     volumes = {v["name"]: v for v in request["geometry"].get("volumes", [])}
     values, fields, mesh_fields, notes = {}, {}, {}, []
     records = {}           # each body's mesh, against its geometry
+    deficits = {}          # each mesh made here: its fingerprint and deficit
     output = ""            # the last solver's own banner, for the record
     solved_by = None       # what answered, where it was not CalculiX
     regions = []
@@ -2063,6 +2305,7 @@ def solve_meshfem(request, options, folder):
         solved_by = solved.pop("solved_by") or solved_by
         notes.extend(solved.pop("notes"))
         records.update(solved.pop("records"))
+        deficits.update(solved.pop("deficits"))
         for quantity, per_body in solved.pop("values").items():
             values.setdefault(quantity, {}).update(per_body)
         for quantity, per_body in solved.pop("mesh_fields").items():
@@ -2092,6 +2335,16 @@ def solve_meshfem(request, options, folder):
             body.mesh(size=positive(options["mesh_size"]),
                       min_quality=finite(options.get("min_quality", 0.05)))
             notes.extend(body.notes)
+            # Judged against its geometry where it is made (stage 6b), and
+            # the shortfall answered as a number beside the record.
+            made = body.record()
+            against = mesh_against_geometry(made, options, region)
+            if against:
+                notes.append(against)
+                records[against_key(region)] = against
+            if made.get("deficit") is not None:
+                deficits[region] = {"mesh": str(made["mesh"]),
+                                    "deficit": float(made["deficit"])}
         # How this mesh stands to the geometry it is a mesh of - its volume,
         # each named face, and where it was made here its elements' quality -
         # under the body's name, so that two engines meshing one body leave
@@ -2314,6 +2567,8 @@ def solve_meshfem(request, options, folder):
         answer["fields"] = fields
     if mesh_fields:
         answer["mesh_fields"] = mesh_fields
+    if deficits:
+        answer["mesh_deficits"] = deficits
     return answer
 
 
@@ -2502,7 +2757,8 @@ def _solve_together(group, request, options, folder, volumes, wanted):
         held_nodes[[i - 1 for i in union.face_nodes[face]]] = True
 
     out = {"values": {}, "mesh_fields": {}, "fields": {}, "notes": list(left_out),
-           "records": {}, "output": output, "solved_by": solved_by}
+           "records": {}, "deficits": {}, "output": output,
+           "solved_by": solved_by}
     whole_in, whole_out, largest = 0.0, 0.0, 0.0
     for body in group:
         mine = bodies[body]
@@ -2546,6 +2802,15 @@ def _solve_together(group, request, options, folder, volumes, wanted):
                 cells=int(options.get("cells", 8)))
             out["fields"].setdefault("temperature", {})[body] = profile.to_dict()
         out["records"].update(mine.record_lines())
+        # Each body's mesh judged against its own geometry (stage 6b).
+        made = mine.record()
+        against = mesh_against_geometry(made, options, body)
+        if against:
+            out["notes"].append(against)
+            out["records"][against_key(body)] = against
+        if made.get("deficit") is not None:
+            out["deficits"][body] = {"mesh": str(made["mesh"]),
+                                     "deficit": float(made["deficit"])}
     # Scaled by the largest flow through a held face too: with nothing put
     # in, what goes in one face comes out another, the net is rounding, and
     # rounding over rounding read "a balance of 1" (fourth review, L2b).

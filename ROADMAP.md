@@ -1605,7 +1605,7 @@ mesh against a constructive-solid description.
 | A name is kept by what the face is | OpenCASCADE's type, area, centre and box, matched among the body's own faces to 1e-9 of its size. Measured first: a signature survives a STEP or BREP round trip to 7e-15; the nearest other face of the bracket is 0.13 away. An edit elsewhere renumbers every tag and moves no name; an edit of a named face refuses the name, saying what it was and what is nearest. A name written on a face *inside* a STEP file does not arrive through gmsh 4.15.2 (a part's PRODUCT name does) |
 | Named in the app | Import part shows the part's size in millimetres before importing; Name faces gives names from the face list or by clicking the part, every name makeable, editable and removable from the list alone; a face given to a second name is moved and said to be. Driven through the real handlers, two real canvas clicks among them. Re-meshed at 4 mm and at 2 mm the names are the same faces, and their triangles' area closes on OpenCASCADE's as h^2 (the boss's top -3.85 % and -0.97 %) |
 | The part's file | referenced, never copied: relative in the study file when it sits by the study, found again when the two move together, named when it is missing, refused with both sizes when it has changed size, run with a note when it was only saved again. Its SHA-256 is its identity, so part files are kept byte for byte (`.gitattributes`) |
-| Mesh quality, and a mesh against its geometry | every mesh is recorded under its body's name in the run's provenance: the part's digest, the mesh's own fingerprint, the size asked for, the share of the volume its elements enclose (the bracket at 3 mm: 99.96 %), each named face's triangles against OpenCASCADE's area, and gmsh's `minSICN` of every element - worst and where, the lowest tenth, the median, how many under the floor, the count by tenths. Two engines meshing one body leave two records of one geometry. On the mapped path the record is made where the mesh is and travels beside it; study 28's pin reads -1.634 % there, the number stage 5c handed over |
+| Mesh quality, and a mesh against its geometry | every mesh is recorded under its body's name in the run's provenance: the part's digest, the mesh's own fingerprint, the size asked for, the share of the volume its elements enclose (the bracket at 3 mm: 99.96 %), each named face's triangles against OpenCASCADE's area, and gmsh's `minSICN` of every element - worst and where, the lowest tenth, the median, how many under the floor, the count by tenths. Two engines meshing one body leave two records of one geometry. On the mapped path the record is made where the mesh is and travels beside it; study 28's pin reads -1.634 % there, the number stage 5c handed over. *(Measured again in stage 6b's milestone 2: study 28's own pin, 40 cm long at its 1.5 mm, encloses 1.642 % less than its cylinder; the 1.634 % was a pin a tenth as long, in the second review's probe.)* |
 | Two bodies that touch | `wall_study.json`: `wall.step`'s two slabs, named in the file, the face they share stated once as `Lower\|Upper`. One conformal mesh, one system, a conductivity and a source each, both backends. Shared face 312.107 K against the closed form's 312.121, read the same to the last digit from both bodies at the same 144 places; every node within 2.1 % of the wall's 56 K rise; Upper's hottest node 356.37 K inside it, closed form 356.20; CalculiX, two materials in one deck, to 5.0e-5 K at every node of both |
 | A balance that can fail | each body's `energy_balance` is its own account of the shared face, by its own elements' gradient - scikit-fem's one-sided facet basis. Lower's, whose field is linear: the closed form's 14.55 W to 0.31 %. Upper's, which carries the source: 0.114 at 2 mm and 0.057 at 1 mm, halving with the mesh. The whole's reactions balance to 7e-15 and the notes say that is by construction |
 | Three in a chain | found by the fourth review's probe and pinned since: three slabs of one file, `A\|B` and `B\|C` stated, 300 K under and 400 K on top - a line from 300 to 400 K exact at every node, 20 W across each face by each side's own elements, balances at 1e-14. Two of the three solve too: the face shared with the one left out is an outer face, holdable, and said to be insulated when it is not held |
@@ -1739,9 +1739,9 @@ stage 6b can be fixed right now") unparked it; Gate approved the plan with
 conditions, in the order below: milestone 1 the recommender, 2 the two
 descriptions, 3 repeated geometry and a part's place (reviewed as 3a+3b and
 3c); and, on Gate's ruling during milestone 1's review, M1b between 1 and 2.
-**Milestone 1 is built and both its reviews resolved, and M1b is built** -
-their bullets say what each does and what was measured; the stage's measured
-table comes with its end.
+**Milestones 1, M1b and 2 are built; milestone 1's two reviews are resolved,
+and M1b's first is being answered** - their bullets say what each does and
+what was measured; the stage's measured table comes with its end.
 
 - **The recommender resolves, compiles and goes back** (stage 6's milestone 4;
   handed over by stage 5d). The recommender still picks a gradient stress
@@ -1896,11 +1896,72 @@ table comes with its end.
   the faceting deficit published so a criterion can name it, and DAGMC
   measured against writing CSG (in a throwaway conda environment in WSL, not
   `omc`; adoption its own commit and its own line to Casper). Part A already
-  records the deficit beside the mesh where it is made - study 28's pin reads
-  -1.634 % - and measured that curvature sizing closes it no cheaper than
-  uniform refinement (h^2 either way). *Latest:* the opening of stage 8, beside
+  records the deficit beside the mesh where it is made - study 28's pin's mesh
+  encloses 1.642 % less than its cylinder (the 1.634 % once written here was
+  a pin a tenth as long) - and
+  measured that curvature sizing closes it no cheaper than uniform refinement
+  (h^2 either way). *Latest:* the opening of stage 8, beside
   "the transport geometry follows a displacement field", which moved there
   first and has the same consumer.
+  **Built as stage 6b's milestone 2 (21 September).** Each description is now
+  measured against the body's geometry, every run, where it is made. OpenMC's
+  cells: its own stochastic volume of the cells the connection names
+  (`g4native.described_twice`, a separate `openmc --volume` before the
+  transport, cached under the model file's digest in `<workdir>/volume_cache`),
+  against the body's volume - measured on study 28's compiled engines, the
+  pin's cylinder by its formula, which is what the flux is divided by, so the
+  heating per cubic metre carries none of the faceting. "They agree" only
+  within three sigma with sigma under 0.3 % of the volume, "not resolved" when
+  sigma is larger, otherwise "they differ". Study 28's slices: 21.1101 ± 0.011
+  cm3 against 21.1241 - they agree, -0.066 %, 1.3 sigma. A mesh: the volume
+  its tetrahedra enclose against the geometry's (`mesh_against_geometry`),
+  where the mesh is made - in the app for a mesh the app sends, carried in the
+  record that travels with it, since the worker has nothing to measure
+  against. `volume_tolerance` on a connection refuses beyond it, with both
+  numbers; with none stated, past 1 % is said: study 28's pin says its mesh
+  encloses 1.642 % less than its cylinder. And the shortfall is published, so a
+  criterion can name it, positive where the mesh encloses less:
+  `mesh_deficit`, per engine mesh, kept by the body and the mesh's fingerprint
+  and recorded beside the engine's ports as `<block>.mesh_deficit@<body>` from
+  the first mesh made - a re-mesh records its own. The catalogue's `meshes`
+  flag says which bridges have one - meshfem alone, held to what each bridge
+  does by a test (CalculiX solved stage 6's wall through meshfem's bridge; its
+  own runs a deck on the deck's mesh). The resolver credits it to the engine
+  only where a goal asks, so nothing else resolves differently and no file
+  changes; a goal on it in a body two meshing engines share is refused naming
+  both, and in a body none meshes it is a question - all three asserted by a
+  new sweep column, `+deficit`, with a wall the sweep builds with two meshing
+  engines, and two self-test breakages. `series_for` now matches a recorded
+  name from its block's dot: over the 47 files' 132 goal bodies it picks what
+  it picked before, and a longer quantity ending in the goal's no longer
+  answers it. Measured on the tree before its commit: the other 27 studies
+  identical in every final number and field; study 28 gains one recorded
+  signal, `engine_meshfem_precompute.mesh_deficit@Fuel` = 0.0164, and its
+  other numbers move only in their last bits (k 6.2e-15 relative, OpenMC's
+  spread) - shown to Gate before the commit; no NaN in any sample; the 21
+  domain cases identical; the 28 study files made again byte for byte, and
+  the 48 engine examples by their maker byte for byte with this commit's -
+  one of which it changes: `bracket_study.json` states a `volume_tolerance`
+  of 0.01, through `make_studies.py`, so the sweep has a stated one to keep;
+  the other 47 are as they were; `run_all` 62 of 62; the sweep's self-test
+  40 caught; the solver tier 30 of 30, every summary it shares with the
+  stage's start the same, study 28's k digit for digit.
+  DAGMC measured against CSG (throwaway env `dagmc6b`, omc untouched), under
+  the rule set before measuring: k within 3 sigma of an equal-volume CSG
+  cylinder, heating within scatter, slowdown under 10x. It passes: -137 ± 62
+  pcm (2.2 sigma) at 1.5 mm and +5 ± 64 at 0.75 mm; 99.4-99.5 % of 1,280
+  heating bins within 3 sigma; 3.8-4.1x slower; OpenMC's volume of the DAGMC
+  fuel is the mesh's own tetrahedra within 0.6 sigma at 1e7 samples. Not
+  adopted: its own commit and Casper's word. And the faceting itself moves k:
+  DAGMC on the 1.5 mm mesh against the exact cylinder, +215 ± 61 pcm (3.5
+  sigma).
+  Found in the doing: study 28's pin at its 1.5 mm encloses 1.642 % less; the
+  1.634 % the records gave was a pin a tenth as long, in a review's probe
+  (`problems_stage6_review2.md`, 2.11e-6 m3). Study 28's pin is meshed at run
+  time, at its first carry, not at compile - so the mesh's word travels in its
+  record, not as a compile remark. gmsh's mesh of one cylinder differs with the
+  last bit of its size: typed in metres it has 8,046 nodes and 1.621 % less,
+  in the study's centimetres 7,975 and 1.642 % less.
 - **Repeated geometry, and a part's place** (milestone 6): a part described
   once and placed by a rule - a tube bank, a fin array, a lattice of pins; the
   accessor move for `config["volumes"]` as its own commit with the snapshots
@@ -1975,7 +2036,13 @@ a contact asked whether a body can take a pressure before asking for its
 partner). So does a goal on a number a body cannot have - a yield margin with
 no yield strength behind it - which the compile refuses naming the input
 (`_check_goals_are_written`). Whether either should reach the user as an open
-question instead - the better door - is stage 7's to decide. It asks nothing a compile refuses after that step: an
+question instead - the better door - is stage 7's to decide. And a goal finds
+its answer in a run's record by the end of a recorded name
+(`g4studytypes.series_for`): matched from the block's dot since stage 6b, and
+still the first match. There it becomes a lookup keyed by quantity, body and
+source (Gate, on stage 6b's M2) - which is also what lets a goal on
+`mesh_deficit` say which mesh it means; until then one two engines would
+answer is refused, naming both. It asks nothing a compile refuses after that step: an
 engine block (`_engine_block`), a wire (`_wire`, `_wire_engine_inputs`,
 `_wire_engine_fields`), `_check_one_writer`, `validate`, or a goal's
 reduction (`_wire_goal_reductions`). Asking would be a whole compile on every

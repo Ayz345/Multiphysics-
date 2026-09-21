@@ -318,6 +318,17 @@ _q("transfer_balance", "", "region", "derived",
    "density, where it arrived against where it left. Measured on the numbers "
    "that came back rather than assumed from the method",
    balance=True)
+# Stage 6b: how much of a body's geometry the mesh an engine solves it on
+# leaves out - the faceting of a curved surface, falling as the square of the
+# mesh size. Per engine mesh, never per body: two engines meshing one body
+# have two. A ratio, so it averages and never sums; and not a balance, since
+# nothing about it ought to be zero.
+_q("mesh_deficit", "", "region", "derived",
+   "How much of the geometry's volume the elements an engine solves on leave "
+   "out, relative to it: positive where the mesh encloses less than the "
+   "geometry, below zero where it encloses more. Study 28's pin, whose mesh "
+   "encloses 1.642 % less than its cylinder, reads +0.0164",
+   extensive=False)
 _q("gap_width", "m", "region", "derived",
    "How wide the gap against this body currently is")
 _q("gap_conductance", "W/m2/K", "region", "derived",
@@ -2817,7 +2828,7 @@ class Engine:
     """An external code, and what it can be asked for in each usage mode."""
 
     def __init__(self, id, label, modes=None, needs=(), detect="", cost="",
-                 installed=None, note=""):
+                 installed=None, note="", meshes=False):
         self.id = id
         self.label = label
         self.modes = modes or {}            # usage mode -> [quantity names]
@@ -2826,6 +2837,13 @@ class Engine:
         self.cost = cost
         self.installed = installed          # None = unknown until checked
         self.note = note
+        # Whether its bridge solves on a mesh the app makes of the body's own
+        # geometry - and so has a `mesh_deficit` to answer for each body it
+        # meshes (stage 6b). A fact about the bridge, not a mode: held against
+        # what the bridge does by tests/test_two_descriptions.py. A bridge
+        # that runs a case somebody wrote solves on that case's mesh, which
+        # the app has no geometry to measure against.
+        self.meshes = bool(meshes)
 
     def produces(self, mode):
         return list(self.modes.get(mode, []))
@@ -2903,7 +2921,10 @@ ENGINES = [
                 "engine, carried onto the mesh this one solves on; the nodal "
                 "temperature then comes back on that mesh too, and "
                 "energy_balance is the heat put in against what left through "
-                "the held faces."),
+                "the held faces. Each mesh's shortfall against the geometry "
+                "it is a mesh of is recorded as mesh_deficit, which a goal "
+                "may ask for.",
+           meshes=True),
 
     Engine("cantera", "Cantera - gas reaction rates and heat",
            modes={"per_step": ["heat_source"], "precompute": ["heat_source"]},

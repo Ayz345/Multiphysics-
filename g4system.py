@@ -3904,6 +3904,11 @@ class System:
         if record is None:
             names += [f"{c.dst}.{c.dst_port}.transfer_balance"
                       for c in self.connections if c.map is not None]
+            # And what a block records beside its ports: a meshing engine's
+            # mesh_deficit for each body (stage 6b).
+            names += [recorded for name in sorted(self.blocks)
+                      for recorded in getattr(self.blocks[name],
+                                              "recorded_names", list)()]
         result = Result(names)
         result.solver_settings = json.loads(json.dumps(self.solver))
         result.jacobian = self._describe_jacobian()
@@ -4216,6 +4221,14 @@ class System:
                    for c in self.connections
                    if c.map is not None and c.dst not in asked
                    and f"{c.dst}.{c.dst_port}.transfer_balance" not in transfers}
+        # A block's recorded values beside its ports; one it names and has
+        # not yet made - a mesh not made yet - is not there yet.
+        for name in sorted(self.blocks):
+            block = self.blocks[name]
+            recorded = getattr(block, "recorded_values", dict)()
+            values.update(recorded)
+            pending.update(n for n in getattr(block, "recorded_names", list)()
+                           if n not in recorded)
         for name in sorted(self.blocks):
             lo, hi = self._slices[name]
             if hi == lo:

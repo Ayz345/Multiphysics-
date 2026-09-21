@@ -1721,6 +1721,25 @@ class Study:
             for where in ([GLOBAL] if self._scope_of(quantity, "") == GLOBAL
                           else places):
                 owner.setdefault((quantity, where), use.id)
+        # An engine whose bridge solves on a mesh of the app's geometry
+        # answers each body's mesh_deficit beside what it produces (stage 6b).
+        # Claimed only where a goal asks for it, so that nothing else
+        # resolves any differently for it, and never written into what the
+        # use produces: no study file changes. Two meshing engines on one body
+        # is the compiler's to refuse, naming both.
+        engine = g4catalog.engine(use.engine)
+        if engine is not None and engine.meshes and self._asks("mesh_deficit"):
+            for where in places:
+                owner.setdefault(("mesh_deficit", where), use.id)
+
+    def _asks(self, quantity):
+        """Whether a goal asks for `quantity`, itself or through its
+        criterion."""
+        for goal in self.goals:
+            crit = g4catalog.criterion(goal.against) if goal.against else None
+            if quantity in (goal.quantity, crit.quantity if crit else None):
+                return True
+        return False
 
     def _record_gap(self, quantity, where, why):
         spec = g4catalog.quantity(quantity)

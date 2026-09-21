@@ -54,6 +54,10 @@ app makes:
   -goal      the last goal removed
   method<>   a method switched and switched back
   +-goal     a goal added and removed again
+  +deficit   a goal on a body's mesh_deficit (stage 6b): owned where one
+             engine meshes the body, refused naming both where two do, a gap
+             question where none does - each of the three shown somewhere
+             in the corpus, and a built wall two engines mesh is the third
 
 each of the first four `same` when the edit took effect; every record the file stated and
 the edit did not touch - domain, engine use, load, stated input, goal, answer,
@@ -105,6 +109,12 @@ is. Every document is read here with its parts' paths resolved against its own
 folder, so `same` means the same file. That a study saved beside its part is
 the same bytes is `tests/test_cad_parts.py`'s.
 
+Stage 6b's one new record is a connection's `volume_tolerance`: the most a
+description of a body may differ from its geometry before a run is refused. It
+lives in an engine use's params, which are stated and compared with them;
+`bracket_study.json` states one so there is one to keep, and the self-test
+drops it on the way to the file and needs that caught.
+
     python tests/reopen_sweep.py              the table
     python tests/reopen_sweep.py --json out   and every difference, as JSON
     python tests/reopen_sweep.py --enforce    exit 1 on anything not `same`
@@ -120,6 +130,7 @@ import re
 import sys
 import tempfile
 from collections import Counter
+from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -147,7 +158,7 @@ ADDRESS = re.compile(r" at 0x[0-9A-Fa-f]+")
 COLUMNS = ("saved", "open", "resolve", "twice", "kept", "fixed", "reopen",
            "api", "fresh", "made")
 NO_APP = ("api", "fresh", "made")       # columns that never open the app
-EDITS = ("+goal", "method", "+phen", "-goal", "method<>", "+-goal")
+EDITS = ("+goal", "method", "+phen", "-goal", "method<>", "+-goal", "+deficit")
 
 # Goals a hold on what a file left unfed once swallowed (problems_stage5d_start
 # section 4, F2): asked of these files beside the one picked by rule.
@@ -745,6 +756,77 @@ def edit_add_goal(path, name):
     return judged(what, said, notes, compile_said, "+goal", name)
 
 
+# Stage 6b (Gate on M2, A2): what a goal on a body's mesh_deficit comes to,
+# by how many engines mesh the body - asserted file by file, and each of the
+# three has to be shown somewhere in the corpus (`main`).
+DEFICIT_DUE = {0: "asked", 1: "owned"}
+DEFICIT_SHOWN = {"owned": [], "refused": [], "asked": []}
+
+
+def meshing_count(study, body, view):
+    """How many of the study's engine uses solve `body` on a mesh of the
+    app's geometry - the catalogue's `meshes` flag, which is the bridge's."""
+    count = 0
+    for use in study.engine_uses:
+        engine = g4catalog.engine(use.engine)
+        if engine is not None and engine.meshes and body in use.regions(view.names()):
+            count += 1
+    return count
+
+
+def edit_add_deficit_goal(path, name):
+    """
+    A goal on a body's `mesh_deficit`, added the way `+goal` adds one: on the
+    body the most engines mesh, or the first body where none does. Owned
+    where one engine meshes it, refused naming both where two do, a gap
+    question where none does - and it is `different` if it comes to anything
+    else. Where it is owned, nothing else in the study moves.
+    """
+    flow = opened(path)
+    view = flow.view()
+    bodies = view.names()
+    if not bodies:
+        return "none", Said(["no body to ask it of"])
+    body = max(bodies, key=lambda b: meshing_count(flow.study, b, view))
+    count = meshing_count(flow.study, body, view)
+    due = DEFICIT_DUE.get(count, "refused")
+    before = stated(flow.study)
+    goal = g4study.Goal(ask=f"mesh_deficit in {body}", quantity="mesh_deficit",
+                        where=[body])
+
+    def action():
+        with patch.object(g4interview, "GoalDialog",
+                          lambda *a, **k: SimpleNamespace(result=goal)):
+            flow._add_goal()
+    notes, compile_said = edited(flow, action)
+    said = untouched(before, stated(flow.study), notes or [])
+    # The resolver's own claim: an engine owns a body's mesh_deficit beside
+    # what it produces, never in it - so `owner_of`, which reads what each
+    # use produces, cannot see it.
+    claimed = getattr(flow.study, "_owners", {}).get(("mesh_deficit", body))
+    asked = any((o.quantity, o.where) == ("mesh_deficit", body)
+                and not o.answered() for o in flow.study.open)
+    # Read whole: the compile's line above is shortened for the table.
+    problems = [] if asked else g4compile.compile_study(
+        flow.study, flow.spec()).problems
+    both = [p for p in problems if f"each mesh {body} on a mesh of its own" in p]
+    if asked:
+        came = "asked"
+    elif both:
+        came = "refused"
+    elif claimed and compile_said == "compile: wired":
+        came = "owned"
+    else:
+        came = f"nothing it should be ({compile_said})"
+    if came != due:
+        said.insert(0, f"mesh_deficit@{body} came to {came}, where {count} "
+                       f"engine(s) mesh {body}: {due} was due")
+    else:
+        DEFICIT_SHOWN[came].append(name)
+    what = f"mesh_deficit@{body} ({count} meshing) -> {came}"
+    return judged(what, said, notes, compile_said, "+deficit", name)
+
+
 def edit_method(path, name):
     flow = opened(path)
     target = None
@@ -899,7 +981,8 @@ def edit_goal_and_back(path, name):
 
 EDIT = {"+goal": edit_add_goal, "method": edit_method,
         "+phen": edit_add_phenomenon, "-goal": edit_remove_goal,
-        "method<>": edit_method_and_back, "+-goal": edit_goal_and_back}
+        "method<>": edit_method_and_back, "+-goal": edit_goal_and_back,
+        "+deficit": edit_add_deficit_goal}
 
 
 def measure_edits(path, name):
@@ -1101,6 +1184,59 @@ def _drops_a_name(did, kind):
     return written
 
 
+def _deficit_unclaimed(did, kind):
+    """The resolver not claiming a body's mesh_deficit for the engine that
+    meshes it (stage 6b): a goal on it becomes a gap question where one
+    engine does. `did` gets a mark where the claim would have been made."""
+    real = g4study.Study._asks
+
+    def asks(self, quantity):
+        found = real(self, quantity)
+        if quantity == "mesh_deficit" and found and any(
+                getattr(g4catalog.engine(u.engine), "meshes", False)
+                for u in self.engine_uses):
+            did.append(kind)
+            return False
+        return found
+    return [patch.object(g4study.Study, "_asks", asks)]
+
+
+def _either_mesh_answers(did, kind):
+    """The compiler letting a goal on mesh_deficit through where two engines
+    mesh the body - to be answered by whichever the record lists first
+    (stage 6b). `did` gets a mark where it would have refused."""
+    real = g4compile._check_one_mesh_answers
+
+    def check(plan):
+        before = len(plan.problems)
+        real(plan)
+        both = [p for p in plan.problems[before:] if "on a mesh of its own" in p]
+        if both:
+            did.append(kind)
+            plan.problems[before:] = [p for p in plan.problems[before:]
+                                      if p not in both]
+    return [patch.object(g4compile, "_check_one_mesh_answers", check)]
+
+
+def _drops_a_tolerance(did, kind):
+    """`Study.to_dict`, losing a connection's `volume_tolerance` (stage 6b) on
+    the way to the file: the study in memory keeps it, the file does not - a
+    stated bound gone without a word, after which a mesh short of its part
+    runs where it was refused."""
+    real = g4study.Study.to_dict
+
+    def to_dict(self):
+        out = real(self)
+        for entry in out.get("engines") or []:
+            params = entry.get("params") or {}
+            if "volume_tolerance" in params:
+                entry["params"] = {k: v for k, v in params.items()
+                                   if k != "volume_tolerance"}
+                did.append(kind)
+        return out
+    return to_dict
+
+
 def _drops_an_interface(did, kind):
     """`g4cad.written`, losing the face two bodies share on the way to the
     file: stated once, in the geometry, and both bodies' solve stands on it."""
@@ -1149,7 +1285,24 @@ def built_cases():
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(data, handle, indent=1)
     BUILT[path] = "built/rod_split_study.json"
-    return [path]
+    # And a wall two engines mesh (stage 6b, Gate on M2): stage 6's wall with
+    # a second meshing engine stated beside the first, before the clock. No
+    # shipped file has two, and a goal on a body's mesh_deficit is refused
+    # there naming both - which is `+deficit`'s third outcome to show.
+    with open(os.path.join(ROOT, "examples", "engines", "wall_study.json"),
+              encoding="utf-8") as handle:
+        data = json.load(handle)
+    first = data["engines"][0]
+    data["engines"].append({"engine": "meshfem", "usage": "precompute",
+                            "produces": ["energy_balance"],
+                            "params": dict(first["params"]),
+                            "why": "stated by the sweep: a second mesh of "
+                                   "the wall", "pinned": True})
+    second = os.path.join(folder, "built_two_meshes_study.json")
+    with open(second, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=1)
+    BUILT[second] = "built/two_meshes_study.json"
+    return [path, second]
 
 
 def shown(path):
@@ -1212,7 +1365,14 @@ SELFTEST = (("narrowed on open", ("open",)),
             ("go-back off", ("+goal", "+phen")),
             # And where the go-back splits a capability between bodies, the
             # split undone: the refused method comes back to the body.
-            ("split off", ("+goal",)))
+            ("split off", ("+goal",)),
+            # Stage 6b: a connection's `volume_tolerance` is stated, inside an
+            # engine use's params, and lost on the way to the file.
+            ("volume tolerance dropped", ("kept", "reopen")),
+            # And a goal on a body's mesh_deficit: not claimed where one
+            # engine meshes it, or let through where two do.
+            ("deficit unclaimed", ("+deficit",)),
+            ("either mesh answers", ("+deficit",)))
 KEEPS_THE_RULE = (("dropped and named", EDITS[:4]),)
 
 
@@ -1233,13 +1393,18 @@ def selftest(files):
     clean = {}
 
     def columns_of(path, name, column, resolver=None, after_open=None,
-                   written=None):
+                   written=None, to_dict=None, also=()):
         global AFTER_OPEN
         AFTER_OPEN = after_open
         try:
             with patch.object(g4study.Study, "resolve",
                               resolver or g4study.Study.resolve), \
-                    patch.object(g4cad, "written", written or g4cad.written):
+                    patch.object(g4cad, "written", written or g4cad.written), \
+                    patch.object(g4study.Study, "to_dict",
+                                 to_dict or g4study.Study.to_dict), \
+                    ExitStack() as more:
+                for each in also:
+                    more.enter_context(each)
                 if column in EDITS:
                     return measure_edits(path, name)
                 return measure(path, app_only=column not in NO_APP)
@@ -1279,6 +1444,15 @@ def selftest(files):
                 elif kind == "split off":
                     broken = columns_of(path, name, column,
                                         _without_split(did, kind))
+                elif kind == "volume tolerance dropped":
+                    broken = columns_of(path, name, column,
+                                        to_dict=_drops_a_tolerance(did, kind))
+                elif kind == "deficit unclaimed":
+                    broken = columns_of(path, name, column,
+                                        also=_deficit_unclaimed(did, kind))
+                elif kind == "either mesh answers":
+                    broken = columns_of(path, name, column,
+                                        also=_either_mesh_answers(did, kind))
                 else:
                     broken = columns_of(path, name, column, _broken(kind, did))
                 if not did:
@@ -1359,9 +1533,16 @@ def main(argv):
                                       if isinstance(v, tuple) else v)
                                   for c, v in row.items()}
                        for name, row in table.items()}, handle, indent=1)
+    # Each of `+deficit`'s outcomes has to be shown somewhere, over the whole
+    # corpus: an outcome no file comes to is one nothing checks.
+    unshown = ([f"+deficit: no file came to {o}" for o, where in
+                DEFICIT_SHOWN.items() if not where] if not rest else [])
+    for line in unshown:
+        print(f"NOT SHOWN {line}")
     if "--enforce" in flags:
         bad = [(name, c, row[c]) for name, row in table.items() for c in columns
                if row[c][0] not in ("same", "none")]
+        bad += [("corpus", "+deficit", ("not shown", line)) for line in unshown]
         for name, column, (state, why) in bad:
             print(f"FAIL {name} / {column}: {state} - {short(why, 200)}")
         print(f"\n{'HELD' if not bad else 'NOT HELD'}: {len(bad)} of "

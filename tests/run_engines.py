@@ -94,6 +94,9 @@ CHECKS = [
       ("connection", "openmc", "examples/engines/segmented.json"),
       ("connection", "meshfem", "examples/engines/pin_meshfem.json"),
       ("module", "gmsh")], [], 6),
+    # Stage 6b: OpenMC's own volume of a body's cells against the body.
+    ("two_descriptions", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/segmented.json")], [], 4),
     ("coupled_transport", "OpenMC", "engines",
      [("connection", "openmc", "examples/engines/segmented.json")], [], 4),
     ("coupled_burn", "OpenMC", "engines",

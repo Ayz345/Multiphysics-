@@ -547,6 +547,11 @@ class Response:
         self.state = state
         self.log = list(log or [])
         self.errors = list(errors or [])
+        # region -> (mesh fingerprint, deficit): how much of each body's
+        # geometry a mesh the solver made of it leaves out (stage 6b). Made
+        # where the mesh is made - here only for a mesh the worker made; one
+        # the app sent is measured in the app.
+        self.mesh_deficits = {}
 
     def get(self, quantity, region=None, default=0.0):
         return self.values.get((quantity, region), default)
@@ -708,6 +713,15 @@ class Response:
                            data.get("coefficients"), fields, data.get("state"),
                            provenance)
             response.mesh_fields = mesh_fields
+            deficits = data.get("mesh_deficits") or {}
+            if not isinstance(deficits, dict):
+                raise ValueError("mesh_deficits must be keyed by body")
+            for region, entry in deficits.items():
+                deficit = float(entry["deficit"])
+                if not math.isfinite(deficit):
+                    raise ValueError(f"mesh_deficits.{region} is not a number")
+                response.mesh_deficits[str(region)] = (str(entry["mesh"]),
+                                                       deficit)
         except (TypeError, ValueError, AttributeError) as e:
             return cls(errors=[f"malformed engine response: {e}"])
         response.errors = response.validate()
@@ -841,6 +855,17 @@ class Adapter:
         """{what: which} about the mesh `mesh_for` last made of a body, against
         the geometry it was made from - or {} where it keeps none."""
         return {}
+
+    def mesh_deficit(self, region):
+        """(mesh fingerprint, deficit) of the mesh `mesh_for` last made of a
+        body - how much of the geometry it leaves out - or None."""
+        return None
+
+    def makes_meshes(self):
+        """Whether its bridge solves on a mesh of the app's own geometry, and so
+        answers a `mesh_deficit` for each body it meshes (stage 6b): the fact
+        the catalogue's `meshes` flag states, and is tested against."""
+        return type(self).mesh_for is not Adapter.mesh_for
 
     def remarks(self, regions, geometry):
         """What whoever reads the plan should be told about these bodies: []."""
@@ -1693,6 +1718,8 @@ class EngineBlock(Block):
         self.mesh_out = {}          # output port -> MeshField, when one was sent
         self._meshes = {}           # region -> the Mesh this engine solves on
         self._mesh_records = {}     # region -> what was recorded of it
+        # region -> (mesh fingerprint, deficit), for the mesh it solves on now
+        self.mesh_deficits = {}
         self._mesh_declared = None  # (taken on a mesh, answered on a mesh)
         self.carried = {}           # what the adapter left at its last call
         self._state_time = None     # the time that carried state describes
@@ -1834,6 +1861,7 @@ class EngineBlock(Block):
         self.mesh_out = {}
         self._meshes = {}
         self._mesh_records = {}
+        self.mesh_deficits = {}
         # Emptied on every configure, which is once per run. A second run
         # inheriting the first one's inventory would be the worst kind of
         # wrong: reproducible only until somebody ran the study twice.
@@ -2154,6 +2182,9 @@ class EngineBlock(Block):
             record = self.adapter.mesh_record(region)
             if record:
                 self._mesh_records[region] = dict(record)
+            deficit = self.adapter.mesh_deficit(region)
+            if deficit is not None:
+                self.mesh_deficits[region] = deficit
         return mesh
 
     def _incoming_mesh_fields(self, u):
@@ -2168,6 +2199,25 @@ class EngineBlock(Block):
                 if value is not None:
                     fields.setdefault(quantity, {})[region] = value
         return fields
+
+    # -- recorded beside the ports ---------------------------------------------
+    def recorded_names(self):
+        """Signals the run records beside this block's ports, not among them:
+        each body's `mesh_deficit`, where its bridge solves on a mesh of the
+        app's own geometry (stage 6b). Named before the run, so the record
+        has a place for them; valued from the first mesh made, and changed
+        only when another is - a re-mesh records the new mesh's. Not a port:
+        nothing is wired from it, and no study file names it."""
+        if self.adapter is None or not self.adapter.makes_meshes():
+            return []
+        return [f"{self.name}.{_port_name('mesh_deficit', region)}"
+                for region in self.regions]
+
+    def recorded_values(self):
+        """{recorded name: value} for what `recorded_names` names and has."""
+        return {f"{self.name}.{_port_name('mesh_deficit', region)}": deficit
+                for region, (_mesh, deficit) in self.mesh_deficits.items()
+                if region in self.regions}
 
     def field_for(self, quantity, region):
         """The shape behind one of this engine's outputs, if it published one.
@@ -2221,6 +2271,9 @@ class EngineBlock(Block):
                     self._last_inputs[(quantity, region)] = value
             else:
                 self._last_inputs[(quantity, None)] = per_region
+        # A mesh the worker made is measured there, and each call that made
+        # one says so; one made here was measured in `_mesh_of`.
+        self.mesh_deficits.update(response.mesh_deficits)
         for line in response.log:
             self.log_lines.append(line)
             if ctx is not None:

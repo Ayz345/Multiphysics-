@@ -36,9 +36,10 @@ import reopen_sweep         # noqa: E402
 # study of a CAD part, which is the one kind with a named face to drop; and,
 # since stage 6b, 08, whose added fatigue makes the resolver pick a stress the
 # go-back has to take back; and the rod the sweep builds, the one case in
-# which the go-back splits a capability between bodies.
+# which the go-back splits a capability between bodies; and the wall it
+# builds with two meshing engines, where a goal on mesh_deficit is refused.
 SELFTEST_ON = ["01_", "02_", "08_", "28_", "pellet", "fuelrod", "bracket",
-               "wall", "rod_split"]
+               "wall", "rod_split", "two_meshes"]
 
 
 class TheSweepIsEnforced(unittest.TestCase):

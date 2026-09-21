@@ -182,6 +182,7 @@ def _build(plan, runtime_config):
 
     # -- the wiring, one call per derived coupling -------------------------
     _check_one_writer(plan)
+    _check_one_mesh_answers(plan)
     _wire(plan)
     _wire_engine_inputs(plan)
     # A postprocessor's held value is zero until the clock ends. It cannot
@@ -931,6 +932,48 @@ def _engine_of(study, domain, method):
                  if use.engine == method.engine
                  and (use.usage == method.usage or use.adopted_by == domain.id)),
                 None)
+
+
+def _check_one_mesh_answers(plan):
+    """
+    Refuse a goal on a body's `mesh_deficit` that no one mesh answers.
+
+    The deficit is per engine mesh, never per body (stage 6b, Gate's G2): two
+    engines that mesh one body each have their own, and a goal read by the
+    end of a recorded name would take whichever the record happened to list
+    first. So a goal on it - its own quantity, or its criterion's - in a body
+    two meshing engines share is refused naming both; and one in a body no
+    engine meshes is refused too, since nothing would answer it and nothing
+    looks the same as a study that did not reach the question. Stage 7 makes
+    the goal able to name its mesh.
+    """
+    study = plan.study
+    bodies = [r.name for r in getattr(plan.coupled, "regions", ())]
+    meshing = {name: block for name, block in sorted(plan.engines.items())
+               if block.adapter is not None and block.adapter.makes_meshes()}
+    said = set()
+    for goal in study.goals:
+        crit = g4catalog.criterion(goal.against) if goal.against else None
+        if "mesh_deficit" not in (goal.quantity, crit.quantity if crit else None):
+            continue
+        for body in goal.where or bodies:
+            if body in said:
+                continue
+            said.add(body)
+            engines = [name for name, block in meshing.items()
+                       if body in block.regions]
+            if len(engines) > 1:
+                plan.problems.append(
+                    f"the goal asks for mesh_deficit in {body}, and "
+                    f"{' and '.join(engines)} each mesh {body} on a mesh of "
+                    f"its own, so which mesh's deficit is meant is not said. "
+                    f"A goal cannot name its mesh yet; it is refused rather "
+                    f"than answered by whichever the record lists first.")
+            elif not engines:
+                plan.problems.append(
+                    f"the goal asks for mesh_deficit in {body}, and nothing in "
+                    f"this study solves {body} on a mesh of its geometry, so "
+                    f"there is no deficit to report.")
 
 
 def _check_one_writer(plan):

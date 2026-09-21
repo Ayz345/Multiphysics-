@@ -1526,6 +1526,101 @@ Native model loading and statepoint access follow the
 [OpenMC Model API](https://docs.openmc.org/en/stable/pythonapi/generated/openmc.model.Model.html)
 and [StatePoint API](https://docs.openmc.org/en/v0.15.0/pythonapi/generated/openmc.StatePoint.html).
 
+### Its cells against the body the app describes
+
+*(Roadmap stage 6b.)* The transport tracks the cells a model file holds, and
+whoever wrote the file made them the body - nothing else did. So every transport
+run now measures them first: OpenMC's own stochastic volume of the cells the
+connection names under `regions.<body>.cells`, against the volume the app has
+for the body - the one the flux is divided by. It is a separate `openmc
+--volume` run in a folder of its own, so the transport's random numbers are not
+touched (`tests/check_two_descriptions.py` shows the same k from a run that
+measured and one that read the cache, to within OpenMC's own rounding between
+two runs of one input - about 1e-15, since OpenMC does not repeat its last bit
+- where another random stream would move it by its sigma), and it is kept in
+`<workdir>/volume_cache/`, beside the engine's run folders and never in a study
+or in git, under the model file's SHA-256 with the cells, the samples and the
+box - a changed model is measured again.
+
+The run's provenance says, per body, `cells of <body>`: the two volumes and one
+of three verdicts. **They agree** only when they are within three sigma *and*
+sigma is under 0.3 % of the volume - a comparison within three sigma passes
+anything when sigma is large, so a larger sigma is **not resolved** at that
+many samples, not a pass (`volume_samples`, default 1,000,000, raises it).
+Otherwise **they differ**, by how much and by how many sigma. A connection may
+state `volume_tolerance` (a fraction): beyond it, and past three sigma, the run
+is refused with both volumes. With none stated, a difference past 1 % is said
+in the run's log. Study 28's pin: the eight slices hold 21.1101 ± 0.011 cm³
+against the app's 21.1241 - they agree, -0.066 %, 1.3 sigma.
+
+The finite-element side is measured where its mesh is made (`meshfem`): the
+volume its tetrahedra enclose against the geometry's, under `mesh of <body>
+against its geometry` in the same provenance, refused beyond a
+`volume_tolerance` on the meshfem connection and said past 1 % otherwise.
+Study 28's pin at 1.5 mm encloses 1.642 % less than its cylinder, and says so.
+
+That shortfall is also a number a study can ask for: `mesh_deficit`, how much
+of the geometry's volume the elements leave out, relative to it (0.0164 for
+the pin). It is per engine mesh, never per body - two engines meshing one body
+have two - and made where the mesh is made: in the app for a mesh the app
+sends, beside the record that travels with it, and in the worker for one the
+worker makes, which answers it as `mesh_deficits` beside its values. The run
+records it beside the engine's ports as `<engine block>.mesh_deficit@<body>`,
+from the first mesh made; a re-mesh - `converge` at another `mesh_size` -
+records its own mesh's. Only a bridge that solves on a mesh of the app's own
+geometry has one, and the catalogue's `meshes` flag says which (meshfem; a
+CalculiX, OpenFOAM or OpenMC case solves on the mesh or cells somebody wrote).
+The resolver credits it to the engine only where a goal asks for it, so
+nothing else resolves differently; a goal on it in a body two meshing engines
+share is refused naming both, since it cannot yet say which mesh it means, and
+in a body no engine meshes it is a question. The volume OpenMC's flux is divided by is the
+body's own - the pin's cylinder, measured on study 28's compiled engines - so
+the heating per cubic metre carries none of the faceting.
+
+### DAGMC, measured and not adopted
+
+DAGMC lets OpenMC track on a triangulated surface instead of CSG - here, the
+boundary of the very mesh the finite-element solve uses, so that the transport
+and the solve would describe one surface. `omc`'s OpenMC 0.16.0 is built with
+it (`openmc -v`: "DAGMC support: yes"). Making the surface file needs MOAB's
+Python bindings, which `omc` does not have, so it was measured with a
+**throwaway environment** and `omc` was not touched:
+
+```powershell
+wsl -d Ubuntu-24.04 -- /opt/conda/bin/conda create -y -n dagmc6b -c conda-forge --override-channels python=3.12 "moab=5.5.1=nompi_tempest_py312*" numpy h5py
+wsl -d Ubuntu-24.04 -- /opt/conda/envs/dagmc6b/bin/python -m pip install vertices_to_h5m==0.1.7 setuptools==75.8.0
+# 591 MB. MOAB 5.6.0's builds carry no pymoab; pymoab imports pkg_resources,
+# which setuptools after 80 no longer has. To remove it again:
+wsl -d Ubuntu-24.04 -- /opt/conda/bin/conda env remove -y -n dagmc6b
+```
+
+`vertices_to_h5m` (fusion-energy, PyPI) writes the file through pymoab; writing
+the triangles through pymoab directly is the alternative. The water outside the
+fuel is DAGMC's implicit complement, given its material by a group
+`mat:water_comp` - the way cad_to_dagmc 0.14.1 writes one.
+
+Study 28's pin as one fuel cell in water, two seeds each at the study's own
+20,000 particles x 150 batches (sigma_k about 60 pcm a run), against a CSG
+cylinder of the same volume as the mesh - so a difference is tracking, not
+volume - under the rule set before measuring: adopt for CAD bodies if k agrees
+within 3 sigma, the heating within the Monte Carlo scatter, and the slowdown is
+under 10x; primitives stay CSG.
+
+| | 1.5 mm mesh (the study's) | 0.75 mm mesh |
+|---|---|---|
+| k, DAGMC - the equal-volume CSG | -137 ± 62 pcm (2.2 sigma) | +5 ± 64 pcm (0.1 sigma) |
+| heating, 1,280 bins | 99.4 % of bins within 3 sigma, mean z² 1.07 | 99.5 %, 1.09 |
+| transport time, DAGMC over CSG | 3.95x, 3.75x | 4.12x, 3.85x |
+| OpenMC's volume of the DAGMC fuel | the mesh's own tetrahedra, -0.6 sigma | -0.5 sigma |
+| k, DAGMC - the exact cylinder | +215 ± 61 pcm (3.5 sigma) | +120 ± 64 pcm (1.9 sigma) |
+
+It passes the rule. **Adopting it is not done here**: it would change `omc` and
+what the OpenMC bridge writes for a CAD body, which is its own commit and
+Casper's decision. The last row is the other finding: the 1.5 mm mesh's 1.64 %
+of missing fuel moves k by about 200 pcm, which is what "the two descriptions
+differ" costs when they are left to differ. The scripts, rerunnable, are in
+`examples/engines/dagmc/`.
+
 ## CalculiX solid mechanics
 
 `examples/engines/calculix.json` uses a self-contained `.inp` deck with a cubic

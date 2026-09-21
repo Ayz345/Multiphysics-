@@ -510,7 +510,12 @@ def cad_bracket():
         "meshfem", usage="per_step", produces=["temperature",
                                                "energy_balance"],
         params={"config": "examples/engines/bracket_meshfem.json",
-                "workdir": "tests/meshfem_runs"},
+                "workdir": "tests/meshfem_runs",
+                # Stage 6b: the mesh may enclose no less than 99 % of the
+                # part's volume, or the run is refused; at 3 mm it encloses
+                # 99.96 %. The one stated tolerance in the corpus, so the
+                # reopen sweep has one to keep.
+                "volume_tolerance": 0.01},
         why="Meshes the bracket out of its STEP file and solves conduction on "
             "it, holding the face named hot at 310 K and the one named cold "
             "at 300 K. The names are this study's own, on the part's own "
