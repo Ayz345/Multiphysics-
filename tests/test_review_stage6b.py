@@ -20,12 +20,13 @@ The scan behind the finding (`seeded_defaults.scan`) set every ready method's
 catalogue defaults against what its domain reads when nothing is stated, and
 found the same defect well beyond stress: fatigue, crack growth, corrosion,
 both flow networks, every schedule's stop, Norton creep's activation energy
-and a drive's start. By Gate's ruling those are not this resolution's: they
-are `KNOWN_DEFECTIVE` here, each asserted still defective - visible, green,
-and mended by removal from the list - and mended in stage 6b's milestone
-M1b, its own commit and review. No shipped file states any of these at zero
-or blank, so no shipped study moves. Every test here fails on 8029392 but the
-list's own.
+and a drive's start. By Gate's ruling those were not the resolution's: they
+were `KNOWN_DEFECTIVE` here, each asserted still defective - visible, green,
+and mended by removal from the list - until stage 6b's milestone M1b mended
+them (`tests/test_seeded_defaults.py`), Norton creep's unit among them on
+Gate's word. No shipped file states any of these at zero or blank, so no
+shipped study moves. Every test here fails on 8029392 but
+the lists' own.
 
 No solver, no display.
 """
@@ -366,11 +367,11 @@ ZERO_MEANS = {
     ("heat", "stack_1d", "right_temperature"): "compared",
     ("heat", "stack_1d", "gap_min_width"): "zero",
     ("heat", "stack_1d", "gap_conductance"): "compared",
-    ("heat_load", "profile", "stop"): "defective",
-    ("dose_schedule", "profile", "stop"): "defective",
-    ("flux_schedule", "profile", "stop"): "defective",
-    ("flow_schedule", "profile", "stop"): "defective",
-    ("electrical_load", "profile", "stop"): "defective",
+    ("heat_load", "profile", "stop"): "stated_or",
+    ("dose_schedule", "profile", "stop"): "stated_or",
+    ("flux_schedule", "profile", "stop"): "stated_or",
+    ("flow_schedule", "profile", "stop"): "stated_or",
+    ("electrical_load", "profile", "stop"): "stated_or",
     ("convection", "wall_film", "mass_flow"): "zero",
     ("convection", "wall_film", "area"): "compared",
     ("convection", "wall_film", "h"): "compared",
@@ -388,15 +389,17 @@ ZERO_MEANS = {
     ("thermal_stress", "constrained_1d", "stress_free_temperature"): "stated_or",
     ("thermal_stress", "constrained_1d", "yield_strength"): "stated_or",
     ("fatigue", "miner", "cycles_per_second"): "zero",
-    ("fatigue", "miner", "stress_amplitude"): "defective",
+    ("fatigue", "miner", "stress_amplitude"): "stated_or",
     ("fatigue", "miner", "sigma_f"): "or",
-    ("crack_growth", "paris", "stress_range"): "defective",
-    ("crack_growth", "paris", "max_length"): "defective",
-    ("flow_network", "resistance", "density"): "defective",
+    ("crack_growth", "paris", "stress_range"): "stated_or",
+    ("crack_growth", "paris", "max_length"): "stated_or",
+    ("flow_network", "resistance", "density"): "stated_or",
+    ("flow_network", "resistance", "mass_flow"): "stated_or",
     ("flow_network", "natural_circulation", "height"): "or",
     ("flow_network", "natural_circulation", "beta"): "or",
+    ("flow_network", "natural_circulation", "density"): "stated_or",
     ("two_phase", "correlation", "liquid_density"): "or",
-    ("corrosion", "parabolic", "Q_linear"): "defective",
+    ("corrosion", "parabolic", "Q_linear"): "stated_or",
     ("corrosion", "electrochemical", "molar_mass"): "or",
     ("corrosion", "electrochemical", "area"): "or",
     ("species_transport", "profile_1d", "tau_trap"): "compared",
@@ -430,38 +433,17 @@ ZERO_MEANS = {
 # them off this list. LEFT_AS_FOUND differs and is a decision, not a defect.
 # READ_THE_SAME is a finding that computes the same both ways.
 KNOWN_DEFECTIVE = {
-    ("fatigue.miner", "stress_amplitude"):
-        "seeded, no swing: no fatigue at all ('Leave at zero to take a "
-        "fraction of the mean stress')",
-    ("crack_growth.paris", "stress_range"): "seeded, no growth",
-    ("crack_growth.paris", "max_length"):
-        "seeded, no through-wall ceiling ('Zero uses the body's own thickness')",
-    ("corrosion.parabolic", "Q_linear"):
-        "seeded, a surface reaction with no activation energy",
-    ("flow_network.resistance", "density"): "seeded, a coolant of 1e-6 kg/m3",
-    ("flow_network.natural_circulation", "density"):
-        "seeded, a coolant of 1e-6 kg/m3",
-    ("flow_network.resistance", "mass_flow"):
-        "seeded, a stated flow of zero whatever the pump's head",
-    ("flow_network.natural_circulation", "hot"):
-        "seeded blank, the loop runs on the body's starting temperature",
-    ("heat_load.profile", "stop"): "seeded, stopped at the first instant",
-    ("dose_schedule.profile", "stop"): "seeded, stopped at the first instant",
-    ("flux_schedule.profile", "stop"): "seeded, stopped at the first instant",
-    ("flow_schedule.profile", "stop"): "seeded, stopped at the first instant",
-    ("electrical_load.profile", "stop"): "seeded, stopped at the first instant",
-    ("creep.norton", "Q"):
-        "declared inline as 280 labelled kJ/mol over the table's 280e3 J/mol, "
-        "and read in J/mol",
-    ("motion.rate_limited", "initial_position"):
-        "0.0 under words that say blank takes it from the geometry",
+    # Empty since stage 6b's M1b mended them all (tests/test_seeded_defaults.py).
 }
 # Of those, the ones whose defect is the default itself, not how it is read.
-BLANK_BY_ITS_WORDS = {("motion.rate_limited", "initial_position")}
+BLANK_BY_ITS_WORDS = set()
 LEFT_AS_FOUND = {
     ("heat.stack_1d", "nodes"):
-        "20 seeded, 10 stated with nothing: two meshes, both converging; "
-        "a decision for Gate or Casper",
+        "declared once, 20 - what every door seeds and every shipped stack "
+        "states (M1b, Gate's word); the code's fallback for a stack built "
+        "with no settings stays 10: at 20 it left the 21 domain cases "
+        "identical but moved seven held test numbers (test_physical_contract "
+        "6, test_reductions 1), so by Gate's rule it is not moved",
 }
 READ_THE_SAME = {
     ("heat.stack_1d", "geometry"): "'auto' is taken for absent",
@@ -542,9 +524,8 @@ class TheTableOfZeros(unittest.TestCase):
                             f"{capability}.{method} reads {name} otherwise")
 
     def test_a_parameter_whose_words_say_blank_defaults_to_blank(self):
-        # But for the one known defective: motion.rate_limited's start says
-        # "Blank takes it from the geometry" over a default of 0.0, which
-        # every door writes in (M1b).
+        # motion.rate_limited's start said "Blank takes it from the geometry"
+        # over a default of 0.0, which every door wrote in, until M1b.
         checked = 0
         for cap in g4catalog.CAPABILITIES:
             for method in cap.methods:

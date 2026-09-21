@@ -1823,6 +1823,37 @@ comes with its end.
   from a misread parameter, and that is Casper's to hear first. The Norton
   creep unit is a physics judgement, laid before Gate first. Reviewed as its
   own milestone, two rounds: five milestones in all.
+  **Built (21 September).** Every entry but Norton creep's came off
+  `KNOWN_DEFECTIVE`, each with a test that fails on the code before it
+  (`tests/test_seeded_defaults.py`): under a held stress a fatigue and a crack
+  grow as they do with nothing stated, a parabolic oxide takes its own
+  activation energy, both loops run on the body's own coolant and its own
+  heat, a pumped loop on its head, every schedule to the end of the clock,
+  and a drive starts where the geometry puts it. And Norton creep, on Gate's
+  word: its activation energy was declared twice - on the method as 280
+  labelled kJ/mol, which won, and in the parameter table as 280e3 J/mol, which
+  the method reads in J/mol - so a creep any door made ran a thousand times
+  too easy; the stray declaration is gone, and a test holds that no parameter
+  is declared twice two ways. The one other was the stack's `nodes`, inline 20
+  over the table's 10: on Gate's word it is declared once, 20 - what every
+  door seeded and every shipped stack states, so nothing a user sees moves.
+  The code's own fallback, for a stack built with no settings at all, stays
+  10: set to 20 it left the 21 domain cases identical but moved seven held
+  test numbers (six in `test_physical_contract`, one in `test_reductions`,
+  whose fixtures build stacks with no `nodes` - 304.24 K at 10 cells against
+  305.82 at 20), so by Gate's rule it is listed with its cause and not moved.
+  Parameter handling only; two defaults changed (the drive's start, to the
+  blank its words always named; Norton's Q, to the table's). **A study saved from the app before this
+  carries what the door seeded as stated values, Norton's Q = 280 among them,
+  and keeps it: stated is kept (stage 5d).** No shipped or example file does;
+  a user's own file might, and nothing second-guesses a stated number.
+  Measured on M1b's own tree before its commit (Gate's hard line): the 27
+  older studies identical to `989bfa3`, study 28 within OpenMC's run-to-run
+  spread, the 21 domain cases identical, the 28 study files exported byte for
+  byte, and the engine tier 29 of 29 passed with 28 of its 29 summaries
+  identical to the stage's start - the 29th a re-celling residual that reads
+  1.78e-15 W or 0 W from run to run (0 W in five earlier logs, 1.78e-15 in
+  two).
 - **One geometry, two descriptions** (milestone 5): a record of the
   relationship between a body's mesh and its constructive-solid description,
   the faceting deficit published so a criterion can name it, and DAGMC

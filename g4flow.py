@@ -30,9 +30,9 @@ def _fluid_density(domain, region):
     for the coolant's is wrong by three orders of magnitude when the coolant is
     air. State `density` for anything but a body made of its own coolant.
     """
-    stated = domain.p("density")
+    stated = domain.stated_or("density", None)
     if stated is not None:
-        return max(float(stated), 1e-6)
+        return max(stated, 1e-6)
     try:
         return max(region.density() * 1000.0, 1e-3)
     except Exception:
@@ -81,9 +81,12 @@ class FlowResistance(Domain):
     PUBLISHES = ("mass_flow", "velocity")
 
     def flow(self, model, y, region):
-        stated = self.p("mass_flow")
+        # Zero, which every door that seeds the catalogue writes, is no
+        # override: read as a flow it stopped a pumped loop whatever its head.
+        # A stopped pump is a pressure rise of zero.
+        stated = self.stated_or("mass_flow", None)
         if stated is not None:
-            return float(stated)
+            return stated
         head = float(self.p("pressure_rise", 0.0))          # Pa
         loss = max(float(self.p("K", 10.0)), 1e-9)
         area = float(self.p("flow_area", 0.0)) or \
@@ -137,7 +140,9 @@ class NaturalCirculation(FlowResistance):
     REQUIRES = ("temperature",)
 
     def flow(self, model, y, region):
-        hot = self.p("hot", region.name)
+        # Blank is this body, as the catalogue says - not its starting
+        # temperature, which is what an empty name read as a name gave.
+        hot = self.p("hot") or region.name
         cold = self.p("cold", "")
         t_hot = model.temperature(y, hot) if hot else region.temperature
         if cold:

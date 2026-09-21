@@ -97,7 +97,7 @@ class CorrosionParabolic(Domain):
         # fast enough to be invisible after the first micron and finite enough
         # to keep the first instant from being infinite.
         linear0 = float(self.p("k_linear", 1e-3))   # m/s prefactor
-        q_linear = float(self.p("Q_linear", q))
+        q_linear = float(self.stated_or("Q_linear", q))
         try:
             k_linear = linear0 * math.exp(-q_linear / (GAS_CONSTANT
                                                        * temperature))

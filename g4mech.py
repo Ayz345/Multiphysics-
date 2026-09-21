@@ -1350,9 +1350,11 @@ class FatigueMiner(Domain):
             model.claim(self, "fatigue_usage", region.name, ["usage"], [0.0])
 
     def amplitude(self, model, y, region, u):
-        stated = self.p("stress_amplitude")
+        # Zero, which every door that seeds the catalogue writes, is no
+        # amplitude stated: a fraction of the mean stress, as the words say.
+        stated = self.stated_or("stress_amplitude", None)
         if stated is not None:
-            return float(stated)
+            return stated
         mean = _stress_state(model, y, region, u)
         # A load that fluctuates because the flow around it does. Reading the
         # turbulence intensity another domain computed is what lets a blade in
@@ -1443,9 +1445,9 @@ class CrackParis(Domain):
             model.claim(self, "crack_length", region.name, ["a"], [a0])
 
     def _range(self, model, y, region, u):
-        stated = self.p("stress_range")
+        stated = self.stated_or("stress_range", None)
         if stated is not None:
-            return float(stated)
+            return stated
         return float(self.p("range_fraction", 1.0)) * \
             _stress_state(model, y, region, u)
 
@@ -1465,7 +1467,7 @@ class CrackParis(Domain):
         coefficient = float(self.p("C", 1e-12))     # m/cycle at dK in MPa.m^0.5
         exponent = float(self.p("m", 3.0))
         threshold = float(self.p("dK_threshold", 5e6))
-        limit = self.p("max_length")
+        limit = self.stated_or("max_length", None)
         for region in self.regions(model):
             slot = model.find("crack_length", region.name)
             if slot is None:

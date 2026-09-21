@@ -417,15 +417,17 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   constant a stress needs that neither the method nor the material gives is
   asked for. `tests/test_review_stage6b.py` holds the scan
   (`seeded_defaults.scan`) to its lists: a new mismatch fails until a person
-  has read it, and the ones known and not yet mended - fatigue, crack growth,
-  corrosion, the flow networks, every schedule's stop, Norton creep, a
-  drive's start - are `KNOWN_DEFECTIVE`, each asserted still so until stage
-  6b's M1b takes it off the list.
+  has read it, and one known and not yet mended is `KNOWN_DEFECTIVE`,
+  asserted still so until it is taken off the list. Stage 6b's M1b mended
+  fatigue, crack growth, corrosion, the flow networks, every schedule's stop,
+  a drive's start and Norton creep's activation energy, which was declared in
+  two units (`tests/test_seeded_defaults.py`); a test there holds that no
+  parameter is declared on its method and in the table two ways.
 
 ### How to verify
 
 ```
-python tests/run_all.py                  60 regression groups, ~35 min
+python tests/run_all.py                  61 regression groups, ~35 min
 python scenarios/run_all.py              22 scenarios, 153 checks, ~10 min
 python tests/run_engines.py              the 29 checks that drive real solvers
                                          or are too slow for the first tier, ~70 min

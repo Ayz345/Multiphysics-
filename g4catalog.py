@@ -712,10 +712,10 @@ CAPABILITIES = [
                    limits="No gradient inside a body. Split it into layers to "
                           "resolve one.",
                    requires=["heat_source"]),
+            # Its settings are METHOD_PARAMS' "heat.stack_1d": `nodes` was
+            # declared here as 20 over the table's 10 (stage 6b, M1b).
             Method("stack_1d", "Finite elements through a body's thickness",
                    "working", "seconds", backend="thermal_bar",
-                   params=[Param("nodes", "Nodes through the thickness",
-                                 kind="int", default=20, minimum=3)],
                    limits="One direction: through the thickness, or from the "
                           "centre outward. A tube is solved as cylindrical "
                           "shells and a sphere as spherical ones, so a pellet "
@@ -874,11 +874,12 @@ CAPABILITIES = [
         off_means="deformation stops as soon as the load stops changing",
         keywords=["creep", "sag", "long term", "deform"],
         methods=[
+            # Its settings are METHOD_PARAMS' "creep.norton": an activation
+            # energy declared here as 280 labelled kJ/mol won over the table's
+            # 280e3 J/mol, and the domain reads J/mol - so a creep every door
+            # made ran a thousand times too easy (stage 6b, M1b).
             Method("norton", "Norton power law with Arrhenius temperature",
                    "working", "free",
-                   params=[Param("n", "Stress exponent", kind="float", default=5.0),
-                           Param("Q", "Activation energy", kind="float",
-                                 default=280.0, unit="kJ/mol")],
                    limits="Secondary creep only. No primary transient, no "
                           "tertiary run-away before rupture."),
             Method("larson_miller", "Larson-Miller rupture correlation",
@@ -2063,7 +2064,9 @@ METHOD_PARAMS = {
     # -- fluids ------------------------------------------------------------
     "flow_network.resistance": [
         _P("mass_flow", "Stated flow", 0.0, "kg/s", minimum=0.0,
-           help="Overrides the head and resistance together."),
+           help="Overrides the head and resistance together. Zero leaves "
+                "the flow to them; a stopped pump is a pressure rise of "
+                "zero."),
         _P("pressure_rise", "Pressure rise", 0.0, "Pa", minimum=0.0,
            help="What the pump supplies."),
         _P("K", "Loss coefficient", 10.0, "", minimum=1e-9,
@@ -2088,7 +2091,9 @@ METHOD_PARAMS = {
         _P("beta", "Expansion coefficient", 0.0, "1/K", minimum=0.0,
            help="Of the fluid. Zero estimates it from the body."),
         _P("density", "Fluid density", 0.0, "kg/m3", minimum=0.0,
-           help="What is flowing, not what it flows past."),
+           help="What is flowing, not what it flows past. Zero uses the "
+                "body's own, which is right only for a body made of its own "
+                "coolant."),
     ],
     "two_phase.correlation": [
         _P("saturation_temperature", "Saturation temperature", 373.15, "K",
@@ -2353,7 +2358,8 @@ METHOD_PARAMS = {
 
     # -- resolved profiles -------------------------------------------------
     "heat.stack_1d": [
-        _P("nodes", "Nodes", 10, kind="int", minimum=3, maximum=200),
+        _P("nodes", "Nodes through the thickness", 20, kind="int", minimum=3,
+           maximum=200),
         _P("left_temperature", "Near face held at", 0.0, "K", minimum=0.0,
            help="Zero leaves the face insulated. A fixed face at an unstated "
                 "temperature would be a face fixed at absolute zero."),
@@ -2548,7 +2554,7 @@ METHOD_PARAMS = {
                 "does not arrive instantly, and the difference is most of "
                 "what a protection argument is about."),
         _P("lag", "Response lag", 1.0, "s", minimum=1e-6),
-        _P("initial_position", "Starts at", 0.0, "",
+        _P("initial_position", "Starts at", None, "",
            help="Where the body is, not where its formula wants it. Blank "
                 "takes it from the geometry."),
     ],

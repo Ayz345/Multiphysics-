@@ -68,9 +68,11 @@ class ProfileSource(Domain):
 
         # A schedule that ends. Without it a pulse train runs to the end of the
         # clock, and the thing you usually want to see - what it looks like
-        # once the source stops - is the one thing you cannot get.
-        stop = self.p("stop")
-        if stop is not None and t >= float(stop):
+        # once the source stops - is the one thing you cannot get. Zero, which
+        # every door that seeds the catalogue writes, runs to the end: read as
+        # a time, it stopped every such source at the first instant.
+        stop = self.stated_or("stop", None)
+        if stop is not None and t >= stop:
             return baseline
 
         if shape == "constant":
@@ -111,8 +113,7 @@ class ProfileSource(Domain):
         shape = str(self.p("shape", "pulse")).lower()
         start = float(self.p("start", 0.0))
         width = max(float(self.p("width", 1.0)), 1e-12)
-        stop = self.p("stop")
-        stop = float(stop) if stop is not None else None
+        stop = self.stated_or("stop", None)
         if stop is not None and t >= stop:
             return None
         candidates = [] if stop is None else [stop]
