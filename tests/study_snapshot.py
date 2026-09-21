@@ -11,10 +11,10 @@ and records every final signal value, the last snapshot of every recorded field,
 the sample count and the accepted and rejected step counts. `compare` reports
 which studies are identical in all of those, exactly - not to a tolerance - and
 names every number that moved, every signal or field that disappeared and every
-one that is new. It also names every signal or field of the second run that is
-not a number in any of its samples, and never counts that study identical: a
-NaN passes every bounds check, and study 07 published one unseen from when it
-shipped until stage 6b.
+one that is new - a study with either is not identical. It also names every
+signal or field of the second run that is not a number in any of its samples,
+and never counts that study identical: a NaN passes every bounds check, and
+study 07 published one unseen from when it shipped until stage 6b.
 
 The baseline has to come from the code before the change, not from memory of
 it. Export the last commit into a folder of its own and take it there:
@@ -135,30 +135,34 @@ def compare(before, after):
             else:
                 identical += 1
             continue
-        moved = []
+        moved, went = [], []
         for signal, value in b["finals"].items():
             if signal not in a["finals"]:
-                lines.append(f"LOST     {study}: signal {signal}")
+                went.append(f"LOST     {study}: signal {signal}")
             elif a["finals"][signal] != value:
                 moved.append(f"{signal} {value!r} -> {a['finals'][signal]!r}")
         for signal, values in b["fields"].items():
             if signal not in a["fields"]:
-                lines.append(f"LOST     {study}: field {signal}")
+                went.append(f"LOST     {study}: field {signal}")
             elif a["fields"][signal] != values:
                 moved.append(f"field {signal} differs")
         for key in ("samples", "steps", "rejected"):
             if b[key] != a[key]:
                 moved.append(f"{key} {b[key]} -> {a[key]}")
         for signal in sorted(set(a["finals"]) - set(b["finals"])):
-            lines.append(f"NEW      {study}: signal {signal}")
+            went.append(f"NEW      {study}: signal {signal}")
         for signal in sorted(set(a["fields"]) - set(b["fields"])):
-            lines.append(f"NEW      {study}: field {signal}")
+            went.append(f"NEW      {study}: field {signal}")
+        lines.extend(went)
         nan = _not_numbers(study, a)
         lines.extend(nan)
+        # A signal or field gone or come is a recorded output changed, and
+        # never identical, whatever its numbers did (stage 6b, M1b's first
+        # review, T3): the head line is what a hard line is read by.
         if moved:
             lines.append(f"CHANGED  {study}: " + "; ".join(moved[:4])
                          + (f"; and {len(moved) - 4} more" if len(moved) > 4 else ""))
-        elif not nan:
+        elif not nan and not went:
             identical += 1
     for study in sorted(set(after) - set(before)):
         lines.append(f"NEW      {study}: not in the first snapshot")

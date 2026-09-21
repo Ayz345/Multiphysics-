@@ -1891,6 +1891,27 @@ what was measured; the stage's measured table comes with its end.
   column, so the five "app numerics" checks were skipped - and now fails if
   it reads fewer rows than the runner reports; read again over all 29, this
   paragraph's numbers hold.
+  *(Its first review, problems_stage6b_review3.md, resolved on top of M2.)*
+  M1b's own list held - shown by running each method by both
+  doors - but its claim, "everywhere", said more than the scan measured: the
+  scan read the domain classes' source, and a wrapped block's settings are
+  resolved in `BlockDomain`, where eight parameters of five methods still
+  differed by door (a radiator stated with nothing lost heat by conduction to
+  0 K; a decay chain stated with nothing ran a demo Mo-99 chain). And the
+  controllers had no words at all: a PID's setpoint was seeded 0.0 and a trip's
+  or a switch's limit 1.0, on a temperature - every door's PID drove its body
+  toward 0 K, and the resolver adopts one, for a goal on a position, in 224 of
+  the 9,692 goals a person could add. Now, on Gate's placement: nothing stated
+  is the catalogue's value for a wrapped block; a setpoint or a limit has no
+  default and is asked for by name, never assumed - the 224 ask for it; the
+  scan asks each wrapped block's domain what its block is handed, and a test
+  runs all eight by both doors. Measured on the tree before its commit,
+  nothing held moved: the 28 studies identical to M2's but for study 28's
+  last bits (k 2.2e-14 relative), the 21 domain cases identical, the 28
+  study files and the 48 engine examples made again byte for byte, the
+  solver tier 30 of 30 with every summary the same digit for digit;
+  `run_all` 62 of 62; and Reviewer's S1, both doors run: 42 methods the
+  same, one different - the stack's listed nodes.
 - **One geometry, two descriptions** (milestone 5): a record of the
   relationship between a body's mesh and its constructive-solid description,
   the faceting deficit published so a criterion can name it, and DAGMC
@@ -2042,7 +2063,13 @@ its answer in a run's record by the end of a recorded name
 still the first match. There it becomes a lookup keyed by quantity, body and
 source (Gate, on stage 6b's M2) - which is also what lets a goal on
 `mesh_deficit` say which mesh it means; until then one two engines would
-answer is refused, naming both. It asks nothing a compile refuses after that step: an
+answer is refused, naming both. And the resolver brings a controller nobody
+asked for: a goal on a body's `position` or `position_demand` has it adopt a
+motion method, which reads a `control_signal`, and a PID to supply one
+("Movement needs it") - 224 of the 9,692 goals a person could add. Since
+stage 6b's M1b round 1 that PID asks for its setpoint, so nothing runs held
+at 0 K; whether a goal on a position should bring a controller at all, or
+ask what drives the body, is this stage's to decide. It asks nothing a compile refuses after that step: an
 engine block (`_engine_block`), a wire (`_wire`, `_wire_engine_inputs`,
 `_wire_engine_fields`), `_check_one_writer`, `validate`, or a goal's
 reduction (`_wire_goal_reductions`). Asking would be a whole compile on every

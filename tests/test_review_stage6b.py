@@ -299,6 +299,28 @@ class AMarginNothingGivesIsNeverRead(unittest.TestCase):
         self.assertIn("stress_vm@Electrolyte", self.ports(plan))
         self.assertNotIn("yield_margin@Electrolyte", self.ports(plan))
 
+    NOTED = ("No yield margin is reported for Electrolyte: Nothing gives "
+             "Electrolyte a yield strength - thermal_stress.constrained_1d "
+             "states none and its material has none, so its yield margin is no "
+             "number at all. State yield_strength on "
+             "thermal_stress.constrained_1d, or give the material one.")
+
+    def test_and_says_so_where_nothing_asks(self):
+        # Gate, on 2149458: a margin a reader would expect, absent with
+        # nothing said, is the quiet cousin of the silent NaN.
+        study, spec = self.study07()
+        notes = g4compile.compile_study(study, spec).notes
+        self.assertEqual([n for n in notes if "yield margin" in n], [self.NOTED])
+
+    def test_stated_on_the_method_nothing_is_noted(self):
+        study, spec = self.study07()
+        stress = next(d for d in study.domains
+                      if d.capability == "thermal_stress"
+                      and "Electrolyte" in d.where)
+        stress.params["yield_strength"] = 1.5e8
+        notes = g4compile.compile_study(study, spec).notes
+        self.assertEqual([n for n in notes if "yield margin" in n], [])
+
     def test_a_goal_on_it_is_refused_naming_the_input(self):
         # Reviewer's probe Q3: it ran to NaN, and nothing said why.
         study, spec = self.study07(quantity="yield_margin",
@@ -380,12 +402,81 @@ class AMarginNothingGivesIsNeverRead(unittest.TestCase):
                 "the goal asks for yield_margin in Wall, and nothing gives Wall a "
                 "yield strength - thermal_stress.gradient_1d states none",
                 " ".join(plan.problems))
+            # Said once, by the method that would write it.
+            (noted,) = [n for n in plan.notes if "yield margin" in n]
+            self.assertTrue(noted.startswith(
+                "No yield margin is reported for Wall: Nothing gives Wall a "
+                "yield strength - thermal_stress.gradient_1d states none"), noted)
             gradient = next(d for d in study.domains if d.method == "gradient_1d")
             gradient.params["yield_strength"] = 2e8
             plan = g4compile.compile_study(study, spec)
             self.assertIn("yield_margin@Wall", self.ports(plan))
             self.assertFalse([p for p in plan.problems if "yield" in p],
                              plan.problems)
+
+
+class TheScanSeesTheWrappedBlocks(unittest.TestCase):
+    """M1b's first review, T1: `seeded_defaults.scan` read the domain classes'
+    source, and a wrapped block's settings are resolved in `BlockDomain` -
+    so the scan could not see a whole kind of method. It asks the domain
+    now, and a wrapped block whose doors disagree is a finding."""
+
+    def test_nothing_is_found_in_the_wrapped_blocks_now(self):
+        import seeded_defaults
+        self.assertEqual(sorted(seeded_defaults.scan_blocks()), [])
+
+    def test_a_wrapped_block_whose_doors_differ_is_found(self):
+        from unittest.mock import patch
+        import seeded_defaults
+        cls = D["radiative_exchange.gray_ambient"]
+        with patch.object(cls, "FROM_CATALOGUE", False):
+            found = seeded_defaults.scan_blocks()
+        self.assertIn(("radiative_exchange.gray_ambient", "mode",
+                       "the doors hand the block two settings"), found)
+        self.assertIn(("radiative_exchange.gray_ambient", "ambient_temperature",
+                       "the doors hand the block two constants"), found)
+
+    def test_a_given_input_seeded_after_all_is_found(self):
+        from unittest.mock import patch
+        import seeded_defaults
+        spec = g4catalog.capability("control_loop").method("pid")
+        (param,) = [p for p in spec.params if p.name == "setpoint"]
+        with patch.object(param, "default", 0.0):
+            found = seeded_defaults.scan_blocks()
+        self.assertIn(("control_loop.pid", "setpoint",
+                       "a number nobody gave is seeded"), found)
+
+
+class TheSnapshotNamesWhatWent(unittest.TestCase):
+    """M1b's first review, T3: a study that lost or gained a recorded signal
+    was counted identical - the head line the hard line is read by said 07
+    had not moved when it had lost its margin."""
+
+    @staticmethod
+    def taken(**finals):
+        return {"07_solid_state.json": {"finals": dict(finals), "fields": {},
+                                        "samples": 3, "steps": 3,
+                                        "rejected": 0}}
+
+    def test_a_lost_signal_is_named_and_not_identical(self):
+        import study_snapshot
+        lines = study_snapshot.compare(self.taken(a=1.0, margin="nan"),
+                                       self.taken(a=1.0))
+        self.assertEqual(lines[0].split(" studies")[0], "0 of 1")
+        self.assertIn("LOST     07_solid_state.json: signal margin", lines)
+
+    def test_a_new_signal_is_named_and_not_identical(self):
+        import study_snapshot
+        lines = study_snapshot.compare(self.taken(a=1.0),
+                                       self.taken(a=1.0, deficit=0.0164))
+        self.assertEqual(lines[0].split(" studies")[0], "0 of 1")
+        self.assertIn("NEW      07_solid_state.json: signal deficit", lines)
+
+    def test_the_same_is_still_identical(self):
+        import study_snapshot
+        lines = study_snapshot.compare(self.taken(a=1.0), self.taken(a=1.0))
+        self.assertEqual(lines, [lines[0]])
+        self.assertTrue(lines[0].startswith("1 of 1"))
 
 
 class TheStudy27WallByEveryDoor(unittest.TestCase):

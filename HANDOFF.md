@@ -435,14 +435,23 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   its blank a meaning is read that way where it is used (`Domain.stated_or`
   for a number); a parameter whose words say "blank" defaults to a blank; a
   constant a stress needs that neither the method nor the material gives is
-  asked for. `tests/test_review_stage6b.py` holds the scan
-  (`seeded_defaults.scan`) to its lists: a new mismatch fails until a person
-  has read it, and one known and not yet mended is `KNOWN_DEFECTIVE`,
-  asserted still so until it is taken off the list. Stage 6b's M1b mended
-  fatigue, crack growth, corrosion, the flow networks, every schedule's stop,
-  a drive's start and Norton creep's activation energy, which was declared in
-  two units (`tests/test_seeded_defaults.py`); a test there holds that no
-  parameter is declared on its method and in the table two ways.
+  asked for; and a number with no meaningful default - a controller's
+  setpoint, a switch's or a trip's limit - is declared with none, in words,
+  and asked for by name (`BlockDomain.GIVEN`), never seeded. For a wrapped
+  block, what nothing states is the catalogue's value, as every door seeds it
+  (`BlockDomain._setting`). `tests/test_review_stage6b.py` holds the scan
+  (`seeded_defaults.scan`) to its lists: it reads the domain classes' source,
+  and asks each wrapped block's domain what its block is handed by both
+  doors; what it scans is what it covers, and a read through a path neither
+  sees is not covered. A new mismatch fails until a person has read it, and one
+  known and not yet mended is `KNOWN_DEFECTIVE`, asserted still so until it
+  is taken off the list. Stage 6b's M1b mended fatigue, crack growth,
+  corrosion, the flow networks, every schedule's stop, a drive's start and
+  Norton creep's activation energy, which was declared in two units; its
+  first review, the eight wrapped blocks and the controllers
+  (`tests/test_seeded_defaults.py`, which runs every wrapped block by both
+  doors); a test there holds that no parameter is declared on its method and
+  in the table two ways.
 - **A number a body cannot have is not published, and a goal on it is
   refused** (stage 6b, M1's second review, R2). `Domain.publishes` leaves out
   what a domain will not write in a body - a yield margin where nothing gives
@@ -2099,8 +2108,12 @@ operator at every evaluation, took three times as long.
   is kept (stage 5d): one saved before `b7cc4f6` with a stress method a door
   made keeps `stress_free_temperature` 293.15 K, where the same study made
   today starts from the body's own temperature; one saved before `d36f2a3`
-  with a door-made Norton creep keeps Q = 280, read in J/mol. No shipped or
-  example file carries either; a person's own file might.
+  with a door-made Norton creep keeps Q = 280, read in J/mol; one saved
+  before M1b's first review was resolved with a PID, an on-off switch or a
+  trip a door made keeps
+  the seeded setpoint 0.0 or limit 1.0 - a controller holding its body at 0 K,
+  a trip at 1 K. No shipped or example file carries any of these; a person's
+  own file might.
 - **OpenMC's last bits move from run to run.** It is not bit-reproducible:
   study 28's k differs at 1e-14 relative between two runs of one tree, and
   `openmc_profile`'s re-celling residual prints 0 W or 1.78e-15 W with nothing

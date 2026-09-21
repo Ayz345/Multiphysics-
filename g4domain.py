@@ -2335,6 +2335,15 @@ class BlockDomain(Domain):
     GROUP = ""              # state group to claim
     INPUTS = {}             # block port -> catalog quantity
     PARAM_INPUTS = {}       # block port -> domain parameter holding a constant
+    # Parameters that have no meaningful default: nothing is assumed, and a
+    # domain nobody gave one is refused as an input nobody gave, by name
+    # ({parameter: what it is}; stage 6b, M1b's first review, T2).
+    GIVEN = {}
+    # Whether what nothing states is the catalogue's default, as every door
+    # that seeds the catalogue writes it (stage 6b, M1b's first review, T1).
+    # The wrapped blocks: yes. A block filled from the body's own material
+    # and geometry keeps its own order - stated, then the body's.
+    FROM_CATALOGUE = False
     OUTPUTS = {}            # block port -> catalog quantity, published
     SOURCES = {}            # block port -> catalog quantity, added as a source
     SOURCE_SIGN = {}        # block port -> +1 or -1 when it is a loss
@@ -2361,12 +2370,55 @@ class BlockDomain(Domain):
         return block
 
     def _block_params(self):
-        """Everything the user set that is not one of our own knobs."""
+        """Everything the user set that is not one of our own knobs - and,
+        for a wrapped block, what the catalogue gives where nothing is
+        stated, as every door that seeds it does: so the two doors hand the
+        block the same settings (stage 6b, M1b's first review, T1)."""
         reserved = set(self.PARAM_INPUTS.values()) | {"watch"}
-        return {k: v for k, v in self.params.items() if k not in reserved}
+        keys = set(self.params) | (set(self._catalogue())
+                                   if self.FROM_CATALOGUE else set())
+        out = {}
+        for key in sorted(keys - reserved):
+            value = self._setting(key)
+            if value is not None:
+                out[key] = value
+        return out
+
+    def _catalogue(self):
+        """{parameter: default} the catalogue declares for this method."""
+        import g4catalog
+        cap = g4catalog.capability(self.CAPABILITY)
+        method = cap.method(self.METHOD) if cap else None
+        return {p.name: p.default for p in (method.params if method else [])}
+
+    def _setting(self, key, fallback=None):
+        """What stands for `key`: what is stated - a zero included, since a
+        setpoint of zero is a real one - or else, for a wrapped block, the
+        catalogue's default, or else `fallback`. Absent and blank are the
+        same: nothing stated."""
+        value = self.params.get(key)
+        if value is not None and value != "":
+            return value
+        if self.FROM_CATALOGUE:
+            value = self._catalogue().get(key)
+            if value is not None:
+                return value
+        return fallback
+
+    def _given(self, region):
+        """Refuse, by name, a parameter with no meaningful default that nobody
+        gave (`GIVEN`): an input nobody gave, never a number assumed."""
+        for key, what in self.GIVEN.items():
+            if self._setting(key) is None:
+                watched = self._setting("watch", "the quantity it watches")
+                raise NeedsInput(
+                    f"{self.ID} in {region.name}: nothing says {what} - "
+                    f"state {key}, in the unit of {watched}. A number nobody "
+                    f"gave is not assumed.", region=region.name)
 
     def claim(self, model):
         for region in self.regions(model):
+            self._given(region)
             try:
                 block = self._make(region)
             except Unavailable as error:
@@ -2410,7 +2462,8 @@ class BlockDomain(Domain):
             for spec in entry[0].input_specs():
                 values[spec.name] = spec.default
         for port, quantity in self.INPUTS.items():
-            name = self.p("watch", quantity) if quantity == "$watch" else quantity
+            name = (self._setting("watch", quantity) if quantity == "$watch"
+                    else quantity)
             values[port] = model.input(u, name, region.name)
             # And the distribution behind that number, on the port the block
             # declares beside it for one - the same shape the model was handed
@@ -2419,7 +2472,7 @@ class BlockDomain(Domain):
             if shape in values:
                 values[shape] = model.shape_of(u, name, region.name)
         for port, param in self.PARAM_INPUTS.items():
-            values[port] = float(self.p(param, 0.0) or 0.0)
+            values[port] = float(self._setting(param, 0.0) or 0.0)
         return values
 
     def _slice(self, y, base, width):
@@ -2510,11 +2563,12 @@ class BlockDomain(Domain):
 def _block_domain(id, capability, method, block, group, provides=(),
                   requires=(), publishes=(), inputs=None, param_inputs=None,
                   outputs=None, sources=None, signs=None, defaults=None,
-                  scale=None):
+                  scale=None, given=None):
     """Define one wrapped block, and hand the class back for registration."""
     return type("Wrapped_" + block.title().replace("_", ""), (BlockDomain,), {
         "ID": id, "CAPABILITY": capability, "METHOD": method,
         "BLOCK": block, "GROUP": group,
+        "GIVEN": dict(given or {}), "FROM_CATALOGUE": True,
         "PROVIDES": tuple(provides), "REQUIRES": tuple(requires),
         "PUBLISHES": tuple(publishes),
         "INPUTS": dict(inputs or {}), "PARAM_INPUTS": dict(param_inputs or {}),
@@ -2532,19 +2586,22 @@ WRAPPED = [
     _block_domain("trips.threshold", "trips", "threshold", "threshold", "trip",
                   provides=["trip_state"], requires=["temperature"],
                   publishes=["trip_state"],
-                  inputs={"in": "$watch"}, outputs={"over": "trip_state"}),
+                  inputs={"in": "$watch"}, outputs={"over": "trip_state"},
+                  given={"limit": "what it trips at"}),
 
     _block_domain("control_loop.pid", "control_loop", "pid", "pid", "pid",
                   provides=["control_signal"], requires=["temperature"],
                   publishes=["control_signal"],
                   inputs={"measurement": "$watch"},
                   param_inputs={"setpoint": "setpoint"},
-                  outputs={"out": "control_signal"}),
+                  outputs={"out": "control_signal"},
+                  given={"setpoint": "what it holds its quantity at"}),
 
     _block_domain("control_loop.on_off", "control_loop", "on_off", "threshold",
                   "onoff", provides=["control_signal"],
                   requires=["temperature"], publishes=["control_signal"],
-                  inputs={"in": "$watch"}, outputs={"over": "control_signal"}),
+                  inputs={"in": "$watch"}, outputs={"over": "control_signal"},
+                  given={"limit": "what it switches at"}),
 
     _block_domain("semiconductor_damage.lifetime_damage",
                   "semiconductor_damage", "lifetime_damage", "carriers",

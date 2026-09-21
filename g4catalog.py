@@ -2687,7 +2687,10 @@ METHOD_PARAMS.update({
     "control_loop.pid": [
         _P("watch", "Controls", "temperature", kind="text",
            help="The quantity the controller is trying to hold."),
-        _P("setpoint", "Setpoint", 0.0, ""),
+        _P("setpoint", "Setpoint", None, "",
+           help="What the controller holds its quantity at, in that "
+                "quantity's own unit - kelvin for a temperature. Nothing is "
+                "assumed: a controller nobody gave a setpoint asks for one."),
         _P("kp", "Proportional gain", 1.0, ""),
         _P("ki", "Integral gain", 0.0, "1/s"),
         _P("kd", "Derivative gain", 0.0, "s"),
@@ -2697,14 +2700,19 @@ METHOD_PARAMS.update({
     ],
     "control_loop.on_off": [
         _P("watch", "Controls", "temperature", kind="text"),
-        _P("limit", "Switches at", 1.0, ""),
+        _P("limit", "Switches at", None, "",
+           help="Where it switches, in the watched quantity's own unit. "
+                "Nothing is assumed: a switch nobody gave a limit asks for "
+                "one."),
         _P("direction", "Switches when", "above", kind="choice",
            choices=["above", "below"]),
     ],
     "trips.threshold": [
         _P("watch", "Watches", "temperature", kind="text",
            help="The quantity the protection is looking at."),
-        _P("limit", "Trips at", 1.0, ""),
+        _P("limit", "Trips at", None, "",
+           help="Where it trips, in the watched quantity's own unit. Nothing "
+                "is assumed: a trip nobody gave a limit asks for one."),
         _P("direction", "Trips when", "above", kind="choice",
            choices=["above", "below"]),
     ],

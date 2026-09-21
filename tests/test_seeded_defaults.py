@@ -69,6 +69,7 @@ import g4domain             # noqa: E402
 import g4gen                # noqa: E402
 import g4molecule           # noqa: E402
 import g4regions            # noqa: E402
+import g4study              # noqa: E402
 import g4system             # noqa: E402
 
 g4catalog._ensure_registered()
@@ -264,6 +265,148 @@ class ADeclarationIsMadeOnce(unittest.TestCase):
                          "before Gate before touching it")
         self.assertEqual(sorted(set(DECLARED_TWICE) - twice), [],
                          "a listed double declaration is gone: take it off")
+
+
+class EveryWrappedBlockByBothDoors(unittest.TestCase):
+    """M1b's first review, T1: a wrapped block is handed its settings by
+    `BlockDomain` - the quantity `watch` names, a `PARAM_INPUTS` constant, the
+    block's own params - and the doors differed there, unseen by the source
+    scan: `watch` absent measured a quantity called '$watch', a constant
+    absent read 0.0, a block's own default beat the catalogue's (a radiator
+    losing heat by conduction to 0 K; a demo Mo-99 chain run in any body).
+    Now nothing stated is the catalogue's, as every door seeds it. Asked by
+    running them - Reviewer's method (S1), which found it - each of the eight
+    made by a door and made with nothing stated, on one heated body: the same
+    numbers, or the same refusal. Fails on 2149458 for the five Reviewer
+    named."""
+
+    WRAPPED = ["trips.threshold", "control_loop.pid", "control_loop.on_off",
+               "semiconductor_damage.lifetime_damage", "embrittlement.hardening",
+               "depletion.bateman", "radiative_exchange.gray_ambient",
+               "convection.correlation"]
+
+    @staticmethod
+    def outcome(ident, params):
+        try:
+            result = run([g4domain.HeatLumped(), D[ident](params=params)],
+                         {"heat_source@Part": 200.0}, t_end=600.0)
+        except g4system.SystemError as error:
+            return (type(error).__name__, str(error))
+        return {name: result.final(name) for name in sorted(result.data)
+                if not name.startswith("time")}
+
+    def test_the_eight_are_every_wrapped_block(self):
+        self.assertEqual(sorted(cls.ID for cls in g4domain.WRAPPED),
+                         sorted(self.WRAPPED))
+
+    def test_each_computes_or_refuses_alike_by_both_doors(self):
+        for ident in self.WRAPPED:
+            with self.subTest(ident):
+                self.assertEqual(self.outcome(ident, seeded(ident)),
+                                 self.outcome(ident, {}))
+
+    def test_a_radiator_stated_with_nothing_radiates_to_a_room(self):
+        # It used to lose heat by conduction to 0 K.
+        domain = D["radiative_exchange.gray_ambient"](params={})
+        self.assertEqual(domain._block_params()["mode"], "radiation")
+        self.assertEqual(domain._setting("ambient_temperature", 0.0), 293.15)
+
+    def test_a_decay_chain_stated_with_nothing_asks_for_its_nuclides(self):
+        # It used to run a demo Mo-99 chain in whatever body it was put.
+        kind, words = self.outcome("depletion.bateman", {})
+        self.assertEqual(kind, "NeedsInput")
+        self.assertIn("list at least one nuclide", words)
+
+
+class ASetpointOrALimitIsGiven(unittest.TestCase):
+    """M1b's first review, T2, placed by Gate: a number with no meaningful
+    default is an input, not a default. A PID's setpoint, an on-off switch's
+    limit and a trip's limit were seeded 0.0 and 1.0 on a temperature - every
+    door's PID drove its body toward 0 K, and a trip added by Add phenomenon
+    fired at 1 K. Now the catalogue gives none, in words, and a domain nobody
+    gave one is refused as an input nobody gave, by name."""
+
+    ASKS = {"control_loop.pid": "setpoint", "control_loop.on_off": "limit",
+            "trips.threshold": "limit"}
+
+    def test_the_catalogue_seeds_no_number(self):
+        for ident, key in self.ASKS.items():
+            capability, method = ident.split(".", 1)
+            spec = g4catalog.capability(capability).method(method)
+            (param,) = [p for p in spec.params if p.name == key]
+            self.assertIsNone(param.default, ident)
+            self.assertIn("Nothing is assumed", param.help, ident)
+
+    def test_every_door_asks_for_it_by_name(self):
+        for ident, key in self.ASKS.items():
+            for params in (seeded(ident), {}):
+                with self.assertRaises(g4system.NeedsInput, msg=ident) as caught:
+                    run([g4domain.HeatLumped(), D[ident](params=params)],
+                        {"heat_source@Part": 200.0}, t_end=120.0)
+                self.assertEqual(caught.exception.region, "Part")
+                self.assertIn(f"state {key}, in the unit of temperature",
+                              str(caught.exception))
+
+    def test_stated_it_runs_and_a_stated_zero_is_a_zero(self):
+        # A setpoint of zero is a real setpoint, and is not read as nothing.
+        for value in (800.0, 0.0):
+            run([g4domain.HeatLumped(),
+                 D["control_loop.pid"](params=seeded("control_loop.pid",
+                                                     setpoint=value))],
+                {"heat_source@Part": 200.0}, t_end=120.0)
+
+    def test_the_shipped_trips_state_their_limits_and_compile(self):
+        import g4compile
+        for name in ("06_battery_runaway", "20_ev_crash"):
+            study = g4study.Study.load(os.path.join(ROOT, "studies",
+                                                    name + ".json"))
+            self.assertIsNone(g4compile.refusal(study, study.spec()), name)
+
+    def test_the_224_goals_that_bring_a_pid_ask_its_setpoint(self):
+        # Measured (probe t2_controllers.py): the resolver brings a PID on its
+        # own for a goal on position or position_demand - "Movement needs
+        # it" - in 224 of the goals a person could add to a shipped file.
+        # Each now asks for the setpoint instead of holding the body at 0 K.
+        # Whether the resolver should bring a controller nobody asked for is
+        # stage 7's (ROADMAP's hand-over).
+        import glob
+        import g4compile
+        import reopen_sweep
+        files = sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))) + \
+            sorted(glob.glob(os.path.join(ROOT, "examples", "engines",
+                                          "*study*.json")))
+        asked, lacks = 0, []
+        for path in files:
+            probe = g4study.Study.load(path)
+            view = g4catalog.SystemView(probe.spec())
+            quantities = {g.quantity for g in probe.goals}
+            for body in view.names():
+                for quantity in ("position", "position_demand"):
+                    if (quantity in quantities
+                            or reopen_sweep.owner_of(probe, quantity, body, view)
+                            or not probe._candidates(quantity, body, view)):
+                        continue
+                    study = g4study.Study.load(path)
+                    spec = study.spec()
+                    study.goals.append(g4study.Goal(ask=quantity,
+                                                    quantity=quantity,
+                                                    where=[body]))
+                    study.resolve(g4catalog.SystemView(spec))
+                    if not any(d.capability == "control_loop" and not d.kept()
+                               for d in study.domains):
+                        continue
+                    found = g4compile.refusal(study, spec)
+                    if found.unavailable:
+                        # What this machine lacks is said first (a study that
+                        # needs Cantera, on a Python without it).
+                        lacks.append((os.path.basename(path), body))
+                        continue
+                    self.assertEqual((found.kind, found.record.capability),
+                                     ("input", "control_loop"), (path, body))
+                    self.assertIn("state setpoint", found.words)
+                    asked += 1
+        self.assertEqual(asked + len(lacks), 224)
+        self.assertTrue(set(lacks) <= {("cantera_study.json", "Gas")}, lacks)
 
 
 if __name__ == "__main__":

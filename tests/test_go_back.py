@@ -1231,6 +1231,8 @@ ON_THE_MODEL_STEP = [
      'Cantera owns gas inventory and temperature; remove overlappi'),
     ('g4cantera', 'CanteraKinetics.claim', 'Unavailable',
      'chemistry.cantera needs Cantera in the app Python environmen'),
+    ('g4domain', 'BlockDomain._given', 'NeedsInput',
+     '{} in {}: nothing says {} - state {}, in the unit of {}. A n'),
     ('g4domain', 'BlockDomain.claim', 'NeedsInput or Unfit',
      '{} in {}: cannot configure {}: {}'),
     ('g4domain', 'BlockDomain.claim', 'SystemError',

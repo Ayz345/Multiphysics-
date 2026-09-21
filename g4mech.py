@@ -152,6 +152,20 @@ class ThermalStressFree(Domain):
                 return domain
         return self
 
+    def assumptions(self, model):
+        """A margin withheld is said, not only absent: a reader who expects a
+        yield margin beside a stress is told which body has none and what
+        would give it one - an absence with nothing said is the quiet cousin
+        of the silent NaN (Gate, on M1's second review). Said once per body,
+        by the method that would write it."""
+        said = []
+        for region in self.regions(model):
+            words = self.withheld(model, region, "yield_margin")
+            if words and self._margin_writer(model, region.name) is self:
+                said.append(f"No yield margin is reported for {region.name}: "
+                            f"{words[0].upper()}{words[1:]}")
+        return tuple(said)
+
     def reference(self, region):
         # Zero, which every door that seeds the catalogue writes, is no
         # number stated: the body's own starting temperature.

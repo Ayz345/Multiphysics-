@@ -23,6 +23,15 @@ unless the read is `stated_or`, or falls through a blank with `or`. It finds
 where to look; each finding is then read by a person, and the test's lists
 say what was read.
 
+And the wrapped blocks (stage 6b, M1b's first review, T1), whose settings
+are resolved by `BlockDomain` by three paths no domain class spells out -
+the quantity `watch` names, a `PARAM_INPUTS` constant, the block's own
+params - so the source above never saw them. For those, the domain itself is
+asked what its block is handed, made by a door (the catalogue's defaults
+written in) and made with nothing stated: a finding where the two differ, or
+where a parameter the catalogue gives no default (`BlockDomain.GIVEN`) is
+seeded one after all.
+
 Returns a sorted list of (capability.method, parameter, why).
 """
 import ast
@@ -90,6 +99,60 @@ def _sources(cls, capability):
     return sources
 
 
+def _handed(cls, params):
+    """What a wrapped block is handed by its domain made with `params`: the
+    block's own defaults with what the domain passes over them, the quantity
+    `watch` names, each `PARAM_INPUTS` constant, and the inputs it refuses to
+    go without."""
+    import g4system
+    domain = cls(params=dict(params))
+    block = g4system._REGISTRY[cls.BLOCK]
+    settings = {p.name: p.default for p in block.PARAMS}
+    settings.update(domain._block_params())
+    return {"settings": settings,
+            "watch": (domain._setting("watch", "$watch")
+                      if "$watch" in cls.INPUTS.values() else None),
+            "constants": {param: domain._setting(param, 0.0)
+                          for param in cls.PARAM_INPUTS.values()},
+            "asks": sorted(k for k in cls.GIVEN if domain._setting(k) is None)}
+
+
+def scan_blocks():
+    """The wrapped blocks, asked of the domain rather than read in a source:
+    (capability.method, parameter, why) for each difference between the two
+    doors, and each given input the catalogue seeds a number into."""
+    g4catalog._ensure_registered()
+    found = set()
+    for cap in g4catalog.CAPABILITIES:
+        for method in cap.methods:
+            ident = f"{cap.id}.{method.id}"
+            cls = g4domain.DOMAINS.get(ident)
+            if (not method.ready() or cls is None
+                    or not issubclass(cls, g4domain.BlockDomain)
+                    or issubclass(cls, g4domain.MaterialBlockDomain)):
+                continue
+            seeded = _handed(cls, {p.name: p.default for p in method.params})
+            blank = _handed(cls, {})
+            for key in sorted(set(seeded["settings"]) | set(blank["settings"])):
+                if seeded["settings"].get(key) != blank["settings"].get(key):
+                    found.add((ident, key, "the doors hand the block two settings"))
+            if seeded["watch"] != blank["watch"]:
+                found.add((ident, "watch", "the doors watch two quantities"))
+            for param in cls.PARAM_INPUTS.values():
+                if seeded["constants"][param] != blank["constants"][param]:
+                    found.add((ident, param, "the doors hand the block two constants"))
+            if seeded["asks"] != blank["asks"]:
+                found.add((ident, ",".join(seeded["asks"] + blank["asks"]),
+                           "one door asks for an input the other does not"))
+            declared = {p.name: p.default for p in method.params}
+            for key in cls.GIVEN:
+                if key not in declared:
+                    found.add((ident, key, "given, and not in the catalogue"))
+                elif declared[key] is not None:
+                    found.add((ident, key, "a number nobody gave is seeded"))
+    return found
+
+
 FALLS_THROUGH = re.compile(r"\)\s*or\b|\bor\s+0(\.0)?\)\s*or\b")
 
 
@@ -122,4 +185,4 @@ def scan():
                     elif how == "computed" and _blank(param.default):
                         found.add((f"{cap.id}.{method.id}", param.name,
                                    "a computed fallback under a blank default"))
-    return sorted(found)
+    return sorted(found | scan_blocks())
