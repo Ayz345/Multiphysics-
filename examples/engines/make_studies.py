@@ -90,7 +90,7 @@ def spec_for_assembly(step, bodies):
     if sorted(names) != sorted(bodies):
         raise SystemExit(f"{step} holds {names}, not {sorted(bodies)}")
     config = g4gen.default_config()
-    config["volumes"] = []
+    config["volumes"] = volumes = []
     for name, record, faces in found:
         for label, fits in bodies[name][2].items():
             chosen = [sig for _tag, sig in faces if fits(sig)]
@@ -98,7 +98,7 @@ def spec_for_assembly(step, bodies):
                 raise SystemExit(f"{step}: {len(chosen)} faces of {name} fit "
                                  f"{label!r}, not one")
             record["faces"][label] = chosen
-        config["volumes"].append({
+        volumes.append({
             "name": name, "shape": "cad", "mother": "World", "unit": "m",
             "params": record, "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "m",
             "material": "G4_Fe", "sensitive": True})

@@ -35,6 +35,7 @@ from types import SimpleNamespace
 import g4build
 import g4gen
 import g4live
+import g4placement
 from g4system import Block, Param, Port, SystemError
 
 MODULE_VERSION = 1
@@ -186,7 +187,7 @@ class Geant4Field(Block):
 
         materials = list(config.get("custom_materials", []))
         existing = {m["name"] for m in materials}
-        by_name = {v["name"]: v for v in config.get("volumes", [])}
+        by_name = {v["name"]: v for v in g4placement.described(config)}
         for region in self._regions():
             if region.name not in by_name:
                 raise SystemError(f"{region.name}: no matching volume in transport geometry")
@@ -280,7 +281,7 @@ class Geant4Field(Block):
         except (ValueError, TypeError) as e:
             raise SystemError(f"invalid transport configuration: {e}") from e
         digest = hashlib.sha256(payload.encode("utf-8"))
-        for volume in config.get("volumes", []):
+        for volume in g4placement.volumes(config):
             if volume.get("shape") == "mesh":
                 path = volume.get("params", {}).get("file", "")
                 try:

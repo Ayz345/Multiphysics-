@@ -1739,8 +1739,9 @@ stage 6b can be fixed right now") unparked it; Gate approved the plan with
 conditions, in the order below: milestone 1 the recommender, 2 the two
 descriptions, 3 repeated geometry and a part's place (reviewed as 3a+3b and
 3c); and, on Gate's ruling during milestone 1's review, M1b between 1 and 2.
-**Milestones 1, M1b and 2 are built; milestone 1's two reviews are resolved,
-and M1b's first is being answered** - their bullets say what each does and
+**Milestones 1, M1b and 2 are built, and milestone 3's first commit (3a);
+milestone 1's two reviews and M1b's first are resolved, and M1b's second and
+milestone 2's first are with Reviewer** - their bullets say what each does and
 what was measured; the stage's measured table comes with its end.
 
 - **The recommender resolves, compiles and goes back** (stage 6's milestone 4;
@@ -1996,6 +1997,30 @@ what was measured; the stage's measured table comes with its end.
   discussed is a heat-pipe microreactor, a ring of heat pipes around a core,
   several bodies)*; then it opens stage 8 together with the two-descriptions
   piece and the displacement text. Otherwise the breadth track.
+  **Its first commit, 3a (22 September): the accessor move, alone.** Every
+  reader of a geometry's volume list in the app reads it through
+  `g4placement`, which needs nothing beyond the standard library:
+  `described(config)`, the list as written and the list object itself - the
+  editors, and code that writes into the entries of its own copy (a moment's
+  positions, a preview's colours, a transport run's materials) - or
+  `volumes(config)`, the bodies as placed, which everything that meshes,
+  draws or solves reads, and which is the written list itself, by identity,
+  until a body can be placed by a rule. 62 readers in 13 modules; eight
+  functions that read a body's own cells' volumes, a different list under the
+  same key, are named in `tests/test_placement.py`, which reads the source for
+  any reader that goes around the two and for any write through the placed
+  bodies. That second scan (Gate's C2) found one before the commit: the
+  transport run's configuration writes each region's material into the
+  entries it reads - its own json copy's, as they always were (the live
+  entries keep theirs, measured the same on `2a82afb`) - and reads that copy as
+  written now, so the write still lands once the placed bodies are built from
+  a rule. A geometry with
+  no volume list at all, which no door writes, reads as empty where some
+  readers raised KeyError. Measured on the tree before the commit, nothing
+  held moved: the 28 studies as `2a82afb` left them but study 28's last bits
+  (k 3.0e-14 relative), no NaN, `mesh_deficit@Fuel` the one signal the
+  `ff9a0fd` baseline lacks; the 21 domain cases identical; the 28 study files
+  and the 48 engine examples made again byte for byte; `run_all` 63 of 63.
 
 ### Stage 7 — Field-aware results, goals and criteria
 

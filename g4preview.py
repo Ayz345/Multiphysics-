@@ -14,6 +14,7 @@ display; the Canvas widget is a thin shell on top.
 import math
 import tkinter as tk
 
+import g4placement
 import theme
 
 MODULE_VERSION = 3
@@ -136,7 +137,7 @@ def compute_scene(config):
     world_hx = to_mm(w.get("half_x", 1), wu)
 
     # Absolute placement: a volume's position is relative to its mother.
-    by_name = {v.get("name"): v for v in config.get("volumes", [])}
+    by_name = {v.get("name"): v for v in g4placement.volumes(config)}
     abs_center = {}
 
     def resolve(vol, seen=None):
@@ -156,7 +157,7 @@ def compute_scene(config):
         return (cz, cx)
 
     shapes, warnings = [], []
-    for vol in config.get("volumes", []):
+    for vol in g4placement.volumes(config):
         hz, hx, inner = volume_extent_mm(vol)
         cz, cx = resolve(vol)
         entry = {

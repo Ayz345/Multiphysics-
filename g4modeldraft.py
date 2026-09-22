@@ -12,6 +12,7 @@ import re
 
 import g4gen
 import g4molecule
+import g4placement
 
 
 MODULE_VERSION = 1
@@ -273,14 +274,14 @@ def _apply_operations(spec, entries, description, draft):
             draft.repairs.append(f"Dropped {op} {target}: there is no such body.")
             continue
         if op == "remove":
-            children = [v["name"] for v in preview.volumes()
+            children = [v["name"] for v in g4placement.described(preview.config)
                         if v.get("mother") == target]
             if children:
                 draft.warnings.append(
                     f"Could not remove {target}: it still contains {', '.join(children)}.")
                 continue
             before = _snapshot(preview.regions[target])
-            preview.config["volumes"] = [v for v in preview.volumes()
+            preview.config["volumes"] = [v for v in g4placement.described(preview.config)
                                          if v.get("name") != target]
             preview.sync_regions()
             draft.operations.append({"op": op, "target": target,
@@ -547,12 +548,12 @@ def _add_or_edit(preview, raw, target, op, _original_names):
     if op == "add":
         preview.config.setdefault("volumes", []).append(volume)
     else:
-        for index, existing in enumerate(preview.volumes()):
+        for index, existing in enumerate(g4placement.described(preview.config)):
             if existing.get("name") == target:
-                preview.config["volumes"][index] = volume
+                g4placement.described(preview.config)[index] = volume
                 break
         if new_name != target:
-            for existing in preview.volumes():
+            for existing in g4placement.described(preview.config):
                 if existing.get("mother") == target:
                     existing["mother"] = new_name
     preview.sync_regions()

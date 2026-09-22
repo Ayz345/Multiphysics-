@@ -35,6 +35,7 @@ import g4domain
 import g4engine
 import g4motion
 import g4molecule
+import g4placement
 import g4reduce
 import g4study
 import g4system
@@ -668,7 +669,7 @@ def _live_snapshots(coupled, t, u, solver=None):
     solver = solver or {}
     atol = float(solver.get("atol", 1e-9))
     tolerances = solver.get("atol_by_state", {}) or {}
-    volumes = {v["name"]: v for v in coupled.geometry_at(t).get("volumes", [])}
+    volumes = {v["name"]: v for v in g4placement.volumes(coupled.geometry_at(t))}
     molecules = dict(getattr(coupled.spec, "molecules", {}))
     for body in coupled.regions:
         molecules.update({m.name: m for m in body.mixture.molecules()})

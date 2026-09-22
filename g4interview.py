@@ -39,6 +39,7 @@ import json
 import g4catalog
 import g4compile
 import g4engine
+import g4placement
 import g4studytypes
 import g4preview
 import g4props
@@ -1861,7 +1862,7 @@ class SystemFlow:
             finite = [v for v in values.values() if v == v]
             low, high = (min(finite), max(finite)) if finite else (0.0, 1.0)
             span = (high - low) or 1.0
-            for volume in config.get("volumes", []):
+            for volume in g4placement.described(config):
                 value = values.get(volume["name"])
                 volume["color"] = ("0.30 0.34 0.40 0.18" if value is None
                                    else g4sysui.ramp_colour((value - low) / span))
@@ -1870,7 +1871,7 @@ class SystemFlow:
                 text=f"{quantity}: {low:.4g} to {high:.4g} "
                      f"{unit.unit if unit else ''}   (blue is low, red is high)")
         else:
-            for volume in config.get("volumes", []):
+            for volume in g4placement.described(config):
                 region = self.spec().regions.get(volume["name"])
                 if region is None or not region.mixture:
                     volume["color"] = "0.30 0.34 0.40 0.18"
@@ -2918,7 +2919,7 @@ class UsageDialog(tk.Toplevel):
         rows = []
         held = self._effective_boundaries(use)
         self.not_faces = set()
-        for volume in (self.spec.config.get("volumes") or []):
+        for volume in g4placement.volumes(self.spec.config):
             name = volume.get("name")
             if use.params.get("where") and name not in use.params["where"]:
                 continue
@@ -3013,7 +3014,7 @@ class UsageDialog(tk.Toplevel):
                                             dict(use.params)).options()
         except Exception:
             options = dict(use.params)
-        bodies = [v.get("name") for v in (self.spec.config.get("volumes") or [])]
+        bodies = [v.get("name") for v in g4placement.volumes(self.spec.config)]
         for body, faces in _by_body(options.get("boundary") or {}, bodies).items():
             merged.setdefault(body, {}).update(faces)
         return merged
@@ -3149,7 +3150,7 @@ def _part_edges_clash(spec, held, precedence):
     clash on the mesh's own nodes.
     """
     import g4cad
-    for volume in ((spec.config.get("volumes") or [])
+    for volume in (g4placement.volumes(spec.config)
                    if spec is not None else []):
         body = volume.get("name")
         faces = held.get(body) or {}

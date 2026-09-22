@@ -46,6 +46,7 @@ end.
 import math
 
 import g4physics
+import g4placement
 import g4regions
 from g4system import (Block, NeedsInput, Port, SystemError, Unavailable,
                       Unfit, profile_port_name, shape_port_of)
@@ -4798,7 +4799,7 @@ class CoupledModel(Block):
         try:
             if volumes is None:
                 config = self.geometry_at(t) if self._prepared else spec.config
-                volumes = [v for v in config.get("volumes", [])
+                volumes = [v for v in g4placement.volumes(config)
                            if v.get("name") in self._live_names]
             found = g4regions.find_interfaces(volumes)
         except Exception as error:
@@ -4810,7 +4811,7 @@ class CoupledModel(Block):
         """Re-measure contacts whenever the evaluated geometry changes."""
         if not getattr(self, "_moves", False):
             return
-        volumes = [v for v in self.geometry_at(t).get("volumes", [])
+        volumes = [v for v in g4placement.volumes(self.geometry_at(t))
                    if v.get("name") in self._live_names]
         if volumes == self._contacts_geometry:
             return
@@ -5306,7 +5307,7 @@ class CoupledModel(Block):
             return self.spec.config
         config = copy.deepcopy(self.spec.config)
         env = self.motion_env(t)
-        for volume in config.get("volumes", []):
+        for volume in g4placement.described(config):
             name = volume.get("name")
             actual = self.find("position", name)
             positioned = False

@@ -26,6 +26,8 @@ import re
 import shutil
 import textwrap
 
+import g4placement
+
 VALID_SHAPES = ("box", "sphere", "tube", "mesh")
 
 NIST_MATERIALS = [
@@ -268,8 +270,8 @@ def _validate(config):
 
     # Volumes
     names_seen = {"World"}
-    volume_names = [v.get("name") for v in config.get("volumes", [])]
-    for v in config.get("volumes", []):
+    volume_names = [v.get("name") for v in g4placement.volumes(config)]
+    for v in g4placement.volumes(config):
         vname = v.get("name")
         if not vname:
             errors.append("Every volume needs a name.")
@@ -425,7 +427,7 @@ def _gen_custom_material_code(config):
 
 
 def _mesh_volumes(config):
-    return [v for v in config.get("volumes", []) if v.get("shape") == "mesh"]
+    return [v for v in g4placement.volumes(config) if v.get("shape") == "mesh"]
 
 
 def _gen_mesh_loader_hh():
@@ -591,7 +593,7 @@ def _gen_detector_cc(config):
         lines.extend(custom_lines)
 
     w = config["world"]
-    used = {w["material"]} | {v["material"] for v in config["volumes"]}
+    used = {w["material"]} | {v["material"] for v in g4placement.volumes(config)}
     nist_used = sorted(n for n in used if n not in custom_names)
     if nist_used:
         lines.append("  // ---- NIST database materials ----")
@@ -609,7 +611,7 @@ def _gen_detector_cc(config):
                  'logicWorld, "World", nullptr, false, 0, true);')
     lines.append("")
 
-    for v in config["volumes"]:
+    for v in g4placement.volumes(config):
         name, pu = v["name"], v["pos_unit"]
         mother_logic = "logicWorld" if v["mother"] == "World" else f'logic{v["mother"]}'
         lines.append(f'  // ---- Volume: {name} ----')
@@ -758,7 +760,7 @@ def _gen_run_action_cc(config):
         # Emit measured zeros explicitly so missing scoring is distinguishable
         # from a valid run in which no energy reached a particular volume.
         volume_init = "\n".join(f'  fVolumeEdep["{v["name"]}"] = 0.;'
-                                for v in config.get("volumes", []))
+                                for v in g4placement.volumes(config))
 
     if until:
         target_block = textwrap.dedent(f"""\
@@ -945,7 +947,7 @@ def _gen_stepping_action_hh():
 
 
 def _gen_stepping_action_cc(config):
-    sensitive = [v["name"] for v in config["volumes"] if v.get("sensitive")]
+    sensitive = [v["name"] for v in g4placement.volumes(config) if v.get("sensitive")]
     checks = " || ".join(f'volName == "{n}"' for n in sensitive) if sensitive else "false"
     listed = ", ".join(sensitive) if sensitive else "(none marked)"
 
@@ -1493,7 +1495,7 @@ def _gen_readme(config):
         - **Primary particle**: `{config['source']['particle']}` at
           {config['source']['energy']} {config['source']['energy_unit']}
         - **Geometry**: World ({config['world']['material']}) containing
-          {len(config['volumes'])} volume(s)
+          {len(g4placement.volumes(config))} volume(s)
         - **Run control**: {run_desc}
         __EXTRAS__
         __MATSECTION__

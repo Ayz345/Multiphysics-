@@ -77,6 +77,8 @@ import json
 import math
 import os
 
+import g4placement
+
 SHAPES = ("cad",)
 READABLE = (".step", ".stp", ".brep", ".brp")
 UNITLESS = (".brep", ".brp")
@@ -178,7 +180,7 @@ def written_path(path, folder):
 def _parts_of(model):
     """The `cad` volumes of a model as a study file holds it."""
     geometry = (model or {}).get("geometry") or {}
-    return [volume for volume in geometry.get("volumes") or []
+    return [volume for volume in g4placement.described(geometry)
             if isinstance(volume, dict) and volume.get("shape") in SHAPES
             and isinstance(volume.get("params"), dict)]
 
@@ -209,7 +211,7 @@ def written(model, folder):
     out = dict(model)
     out["geometry"] = dict(model["geometry"])
     out["geometry"]["volumes"] = volumes = []
-    for volume in model["geometry"]["volumes"]:
+    for volume in g4placement.described(model["geometry"]):
         if volume in _parts_of(model):
             # Copied all the way down where a recipe has operands with files
             # of their own, so the live model keeps its whole paths.

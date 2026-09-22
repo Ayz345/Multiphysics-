@@ -16,6 +16,7 @@ import tempfile
 import time
 import uuid
 
+import g4placement
 from g4engine import Adapter, Response
 from g4system import Param
 
@@ -890,7 +891,7 @@ class MeshedHeatAdapter(NativeAdapter):
         """
         import g4volmesh
         options = self.options()
-        volumes = {v.get("name"): v for v in (geometry or {}).get("volumes", [])}
+        volumes = {v.get("name"): v for v in g4placement.volumes(geometry)}
         for region in regions:
             volume = volumes.get(region)
             if volume is None:
@@ -925,7 +926,7 @@ class MeshedHeatAdapter(NativeAdapter):
         has nowhere to put one (stage 6, first review, F3).
         """
         import g4cad
-        volumes = {v.get("name"): v for v in (geometry or {}).get("volumes", [])}
+        volumes = {v.get("name"): v for v in g4placement.volumes(geometry)}
         said = []
         for region in regions:
             volume = volumes.get(region) or {}
@@ -946,7 +947,7 @@ class MeshedHeatAdapter(NativeAdapter):
     def lacks(self, regions, geometry):
         """A CAD part whose file is not where its record says it is."""
         import g4cad
-        volumes = {v.get("name"): v for v in (geometry or {}).get("volumes", [])}
+        volumes = {v.get("name"): v for v in g4placement.volumes(geometry)}
         for region in regions:
             volume = volumes.get(region) or {}
             if volume.get("shape") not in g4cad.SHAPES:
@@ -980,7 +981,7 @@ class MeshedHeatAdapter(NativeAdapter):
         """
         import g4volmesh
         options = self.options()
-        volumes = {v["name"]: v for v in (geometry or {}).get("volumes", [])}
+        volumes = {v["name"]: v for v in g4placement.volumes(geometry)}
         if region not in volumes:
             raise ValueError(f"the geometry has no body called {region} to mesh")
         body = g4volmesh.Body.from_volume(g4volmesh.with_interfaces(
@@ -1948,7 +1949,7 @@ def described_twice(request, options, folder):
     tolerance = options.get("volume_tolerance")
     tolerance = None if tolerance is None else positive(tolerance)
     volumes = {v.get("name"): v for v in
-               (request.get("geometry") or {}).get("volumes", [])}
+               g4placement.volumes(request.get("geometry"))}
     for body in request["regions"]:
         entry = (options.get("regions") or {}).get(body["name"]) or {}
         cells = [int(c) for c in (entry.get("cells") or ())]
@@ -2281,7 +2282,7 @@ def solve_meshfem(request, options, folder):
         if quantity not in ("temperature", "energy_balance"):
             raise ValueError(f"meshfem answers for temperature and its energy "
                              f"balance, not {quantity}")
-    volumes = {v["name"]: v for v in request["geometry"].get("volumes", [])}
+    volumes = {v["name"]: v for v in g4placement.volumes(request["geometry"])}
     values, fields, mesh_fields, notes = {}, {}, {}, []
     records = {}           # each body's mesh, against its geometry
     deficits = {}          # each mesh made here: its fingerprint and deficit

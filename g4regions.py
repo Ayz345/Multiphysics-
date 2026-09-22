@@ -49,6 +49,7 @@ import g4mesh
 import g4molecule
 import g4motion
 import g4physics
+import g4placement
 import g4system
 from g4system import Block, Port, SystemError
 
@@ -757,7 +758,7 @@ class SystemSpec:
 
     # -- regions -------------------------------------------------------------
     def volumes(self):
-        return list(self.config.get("volumes", []))
+        return list(g4placement.volumes(self.config))
 
     def sync_regions(self):
         """

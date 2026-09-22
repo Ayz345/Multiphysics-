@@ -30,6 +30,7 @@ from tkinter import ttk, messagebox, filedialog, scrolledtext
 import g4activation
 import g4build
 import g4gen
+import g4placement
 import g4preview
 import g4spectrum
 import g4interview
@@ -1404,12 +1405,12 @@ class App(tk.Tk):
         return g4gen.all_material_names(self.config_data)
 
     def _volume_names(self):
-        return [v["name"] for v in self.config_data["volumes"]]
+        return [v["name"] for v in g4placement.described(self.config_data)]
 
     def _refresh_status(self):
-        n_vol = len(self.config_data["volumes"])
+        n_vol = len(g4placement.described(self.config_data))
         n_mat = len(self.config_data.get("custom_materials", []))
-        sens = sum(1 for v in self.config_data["volumes"] if v.get("sensitive"))
+        sens = sum(1 for v in g4placement.described(self.config_data) if v.get("sensitive"))
         self.status_left.configure(
             text=f"{n_vol} volume{'s' if n_vol != 1 else ''}   "
                  f"{sens} sensitive   {n_mat} custom material{'s' if n_mat != 1 else ''}")
@@ -1592,7 +1593,7 @@ class App(tk.Tk):
             self.config_data["custom_materials"][idx] = dlg.result
             new_name = dlg.result["name"]
             if new_name != old_name:
-                for v in self.config_data["volumes"]:
+                for v in g4placement.described(self.config_data):
                     if v["material"] == old_name:
                         v["material"] = new_name
                 if self.world_material_var.get() == old_name:
@@ -1607,7 +1608,7 @@ class App(tk.Tk):
             return
         idx = int(sel[0])
         name = self.config_data["custom_materials"][idx]["name"]
-        used_by = [v["name"] for v in self.config_data["volumes"]
+        used_by = [v["name"] for v in g4placement.described(self.config_data)
                    if v["material"] == name]
         if self.world_material_var.get() == name:
             used_by.append("World")
@@ -2561,7 +2562,7 @@ class App(tk.Tk):
 
     def _refresh_volume_tree(self):
         self.tree.delete(*self.tree.get_children())
-        for idx, v in enumerate(self.config_data["volumes"]):
+        for idx, v in enumerate(g4placement.described(self.config_data)):
             self.tree.insert("", "end", iid=str(idx),
                              values=(v["name"], v["shape"], self._size_text(v),
                                      v["material"], v["mother"]),
@@ -2601,7 +2602,7 @@ class App(tk.Tk):
                 messagebox.showerror("Name already used",
                                      "A volume with that name already exists.")
                 return
-            self.config_data["volumes"].append(dlg.result)
+            g4placement.described(self.config_data).append(dlg.result)
             self._refresh_volume_tree()
 
     def _add_layered(self):
@@ -2616,7 +2617,7 @@ class App(tk.Tk):
                     f"These already exist: {', '.join(clashes)}.\n"
                     "Pick a different name prefix.")
                 return
-            self.config_data["volumes"].extend(dlg.result)
+            g4placement.described(self.config_data).extend(dlg.result)
             self._refresh_volume_tree()
 
     def _edit_volume(self):
@@ -2625,7 +2626,7 @@ class App(tk.Tk):
             messagebox.showinfo("Nothing selected", "Select a volume to edit.")
             return
         idx = int(sel[0])
-        current = copy.deepcopy(self.config_data["volumes"][idx])
+        current = copy.deepcopy(g4placement.described(self.config_data)[idx])
         old_name = current["name"]
         dlg = VolumeDialog(self, self._volume_names(), self._materials(),
                            volume=current)
@@ -2636,9 +2637,9 @@ class App(tk.Tk):
                 messagebox.showerror("Name already used",
                                      "A volume with that name already exists.")
                 return
-            self.config_data["volumes"][idx] = dlg.result
+            g4placement.described(self.config_data)[idx] = dlg.result
             if new_name != old_name:
-                for v in self.config_data["volumes"]:
+                for v in g4placement.described(self.config_data):
                     if v.get("mother") == old_name:
                         v["mother"] = new_name
             self._refresh_volume_tree()
@@ -2649,8 +2650,8 @@ class App(tk.Tk):
             messagebox.showinfo("Nothing selected", "Select a volume to delete.")
             return
         idx = int(sel[0])
-        name = self.config_data["volumes"][idx]["name"]
-        children = [v["name"] for v in self.config_data["volumes"]
+        name = g4placement.described(self.config_data)[idx]["name"]
+        children = [v["name"] for v in g4placement.described(self.config_data)
                     if v.get("mother") == name]
         if children:
             messagebox.showerror(
@@ -2658,7 +2659,7 @@ class App(tk.Tk):
                 f"{name} is the parent of: {', '.join(children)}.\n"
                 "Reassign or delete those first.")
             return
-        del self.config_data["volumes"][idx]
+        del g4placement.described(self.config_data)[idx]
         self._refresh_volume_tree()
 
     # -- 05 Source ---------------------------------------------------------
@@ -3100,7 +3101,7 @@ class App(tk.Tk):
             ("physics", config["physics_list"]),
             ("source", f'{config["source"]["particle"]} at '
                        f'{config["source"]["energy"]} {config["source"]["energy_unit"]}'),
-            ("volumes", ", ".join(v["name"] for v in config["volumes"]) or "none"),
+            ("volumes", ", ".join(v["name"] for v in g4placement.described(config)) or "none"),
         ]
         customs = [m["name"] for m in config.get("custom_materials", [])]
         if customs:

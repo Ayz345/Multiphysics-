@@ -39,6 +39,7 @@ import g4mesh
 import g4molecule
 import g4motion
 import g4physics
+import g4placement
 import g4preview
 import g4regions
 import g4system
@@ -345,7 +346,7 @@ class SpatialWorkspace:
         return app
 
     def _volume_names(self):
-        return [v["name"] for v in self.spec.config.get("volumes", [])]
+        return [v["name"] for v in g4placement.described(self.spec.config)]
 
     def _add_volume(self):
         app = self._dialogs()
@@ -416,13 +417,13 @@ class SpatialWorkspace:
         """A body made of two others - cut, fused, or what they share - and
         then straight on to its faces, which are new and have no names."""
         import g4cadui
-        volumes = [v for v in self.spec.config.get("volumes", [])
+        volumes = [v for v in g4placement.described(self.spec.config)
                    if v.get("shape") in ("box", "tube", "sphere", "cad")]
         if len(volumes) < 2:
             messagebox.showinfo("Combine", "Combining takes two bodies: boxes, "
                                            "tubes, spheres or CAD parts.")
             return
-        by_name = {v["name"]: v for v in self.spec.config.get("volumes", [])}
+        by_name = {v["name"]: v for v in g4placement.described(self.spec.config)}
         centres = {v["name"]: g4regions.absolute_centre(v, by_name)
                    for v in volumes}
         dialog = g4cadui.CombineDialog(self.app, volumes, centres)
@@ -440,7 +441,7 @@ class SpatialWorkspace:
     def _name_faces(self, name=None):
         """Name the faces of a CAD part: the selected body, or the one named."""
         import g4cadui
-        volumes = self.spec.config.get("volumes", [])
+        volumes = g4placement.described(self.spec.config)
         if name is None:
             index = self._selected_index()
             volume = volumes[index] if index is not None else None
@@ -532,7 +533,7 @@ class SpatialWorkspace:
         if not selection:
             return None
         name = self.geo_tree.item(selection[0], "text")
-        for index, volume in enumerate(self.spec.config.get("volumes", [])):
+        for index, volume in enumerate(g4placement.described(self.spec.config)):
             if volume["name"] == name:
                 return index
         return None
@@ -544,7 +545,7 @@ class SpatialWorkspace:
             messagebox.showinfo("Nothing selected", "Select a volume to edit.")
             return
         app = self._dialogs()
-        volumes = self.spec.config["volumes"]
+        volumes = g4placement.described(self.spec.config)
         current = copy.deepcopy(volumes[index])
         old_name = current["name"]
         dialog = app.VolumeDialog(self.app, self._volume_names(),
@@ -575,7 +576,7 @@ class SpatialWorkspace:
         if index is None:
             messagebox.showinfo("Nothing selected", "Select a volume to delete.")
             return
-        volumes = self.spec.config["volumes"]
+        volumes = g4placement.described(self.spec.config)
         name = volumes[index]["name"]
         children = [v["name"] for v in volumes if v.get("mother") == name]
         if children:
@@ -711,7 +712,7 @@ class SpatialWorkspace:
         # config_at puts every moving body where its formula says it is at this
         # moment; with nothing moving it hands back the configuration unchanged.
         config = copy.deepcopy(self.spec.config_at(getattr(self, "geo_time", 0.0)))
-        for volume in config.get("volumes", []):
+        for volume in g4placement.described(config):
             region = self.spec.regions.get(volume["name"])
             if region is None or not region.mixture:
                 volume["color"] = "0.30 0.34 0.40 0.18"

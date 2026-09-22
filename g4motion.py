@@ -47,6 +47,7 @@ import copy
 import re
 
 import g4blocks
+import g4placement
 from g4system import SystemError
 
 MODULE_VERSION = 1
@@ -299,7 +300,7 @@ def moved_config(config, motions_by_body, env):
     through time cannot quietly rewrite the geometry the Geant4 pages describe.
     """
     moved = copy.deepcopy(config)
-    for volume in moved.get("volumes", []):
+    for volume in g4placement.described(moved):
         for motion in motions_by_body.get(volume.get("name"), []):
             try:
                 motion.apply(volume, env)
