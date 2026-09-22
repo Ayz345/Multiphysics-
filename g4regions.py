@@ -140,23 +140,10 @@ def inner_area(volume):
     return 0.0
 
 
-def absolute_centre(volume, by_name):
-    """Centre in metres, following the mother chain up to the World."""
-    x = y = z = 0.0
-    current = volume
-    seen = set()
-    while current is not None:
-        s = UNIT_M.get(current.get("pos_unit", "cm"), 1e-2)
-        pos = current.get("pos", {})
-        x += pos.get("x", 0.0) * s
-        y += pos.get("y", 0.0) * s
-        z += pos.get("z", 0.0) * s
-        mother = current.get("mother", "World")
-        if mother in seen or mother not in by_name:
-            break
-        seen.add(mother)
-        current = by_name[mother]
-    return x, y, z
+# Centre in metres, following the mother chain up to the World: g4placement's,
+# the one reading of a body's pos (stage 6b moved it there, unchanged, so a
+# worker reads it with the standard library alone).
+absolute_centre = g4placement.absolute_centre
 
 
 def _radii(volume):
@@ -223,6 +210,14 @@ def _sibling_contact(a, b, by_name, tolerance):
     shape_a, shape_b = a["shape"], b["shape"]
     if shape_a == "mesh" or shape_b == "mesh":
         return 0.0
+    if shape_a == shape_b and shape_a in ("box", "tube"):
+        # Worked out along the axes the two are built on: a turned one would
+        # get an area for a contact it does not have (stage 6b, Gate's C3).
+        refused = g4placement.refuse_turned(
+            (a, b), "the contact between two of the app's own shapes",
+            "is worked out along the axes they are built on")
+        if refused:
+            raise SystemError(refused)
 
     if shape_a == shape_b == "sphere":
         ca, cb = absolute_centre(a, by_name), absolute_centre(b, by_name)
@@ -287,6 +282,10 @@ def touching_faces(a, b, by_name, tolerance=1e-9):
     if a.get("shape") != "box" or b.get("shape") != "box" \
             or a.get("mother") != b.get("mother"):
         return None
+    refused = g4placement.refuse_turned(
+        (a, b), "which faces of two boxes meet", "is told along their own axes")
+    if refused:
+        raise SystemError(refused)
     ea, eb = _box_extent(a, by_name), _box_extent(b, by_name)
     for axis in range(3):
         others = [k for k in range(3) if k != axis]

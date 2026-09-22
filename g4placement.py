@@ -44,3 +44,73 @@ def volumes(config):
     """The bodies as placed. Until a body can be placed more than once, the
     volume list as written - the same list."""
     return described(config)
+
+
+_UNIT_M = {"mm": 1e-3, "cm": 1e-2, "m": 1.0}
+
+
+def absolute_centre(volume, by_name):
+    """Centre in metres, following the mother chain up to the World.
+
+    The one reading of a body's `pos`: the preview draws a body there,
+    find_interfaces looks there, and `g4cad.placement` places it there. Here,
+    with the standard library alone, so a worker and a script read it the same
+    way (it was g4regions', which still answers to the name)."""
+    x = y = z = 0.0
+    current = volume
+    seen = set()
+    while current is not None:
+        s = _UNIT_M.get(current.get("pos_unit", "cm"), 1e-2)
+        pos = current.get("pos", {})
+        x += pos.get("x", 0.0) * s
+        y += pos.get("y", 0.0) * s
+        z += pos.get("z", 0.0) * s
+        mother = current.get("mother", "World")
+        if mother in seen or mother not in by_name:
+            break
+        seen.add(mother)
+        current = by_name[mother]
+    return x, y, z
+
+
+def turned(volume):
+    """Whether a body carries a turn: a stated `rotation` whose angle is not a
+    stated 0. One that cannot be read counts as turned - whoever cannot honour
+    a turn refuses it, and `g4cad.placement` says what is wrong with it."""
+    rotation = (volume or {}).get("rotation")
+    if rotation is None:
+        return False
+    angle = rotation.get("angle") if isinstance(rotation, dict) else None
+    return not (isinstance(angle, (int, float)) and angle == 0)
+
+
+def refuse_turned(volumes, who, why):
+    """'' or the refusal, by name, of every body in `volumes` that is turned,
+    for a reader - `who` - that cannot honour a turn (`why`)."""
+    names = sorted(str(v.get("name")) for v in volumes if turned(v))
+    if not names:
+        return ""
+    return (f"{', '.join(names)} {'is' if len(names) == 1 else 'are'} turned "
+            f"(a stated rotation), and {who} {why}. Take the rotation off, or "
+            f"leave {'it' if len(names) == 1 else 'them'} to a reader that "
+            f"places a body turned.")
+
+
+def refuse_placed(volumes, by_name, who, why):
+    """'' or the refusal, by name and place, of every body in `volumes` that
+    stands anywhere but its own origin - moved (its pos, up the mother chain)
+    or turned - for a reader that holds a body where its own description
+    puts it."""
+    said = []
+    for volume in volumes:
+        x, y, z = absolute_centre(volume, by_name)
+        if turned(volume) or x or y or z:
+            said.append(f"{volume.get('name')} (its origin at ({x:.6g}, {y:.6g}, "
+                        f"{z:.6g}) m" + (", turned" if turned(volume) else "") + ")")
+    if not said:
+        return ""
+    return (f"{'; '.join(said)} {'is' if len(said) == 1 else 'are'} placed away "
+            f"from {'its' if len(said) == 1 else 'their'} own origin, and {who} "
+            f"{why}. A placed body there waits for the transport geometry to be "
+            f"described from the app's own (stage 8); stand it at its origin, or "
+            f"describe the transport model where the body stands.")

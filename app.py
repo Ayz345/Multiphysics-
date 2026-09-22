@@ -451,6 +451,22 @@ class VolumeDialog(tk.Toplevel):
                      state="readonly", width=5).pack(side="left", padx=4)
         row += 1
 
+        # The turn about the body's own origin, before it is moved there
+        # (stage 6b): a body is solved where it is drawn.
+        turn = v.get("rotation") if isinstance(v.get("rotation"), dict) else {}
+        axis = (list(turn.get("axis") or [0.0, 0.0, 1.0]) + [0.0, 0.0, 0.0])[:3]
+        ttk.Label(self, text="Turned (degrees, about x y z):").grid(
+            row=row, column=0, sticky="e", padx=6, pady=4)
+        turn_frame = ttk.Frame(self)
+        turn_frame.grid(row=row, column=1, columnspan=2, sticky="w")
+        self.turn_angle = tk.DoubleVar(value=float(turn.get("angle") or 0.0))
+        ttk.Entry(turn_frame, textvariable=self.turn_angle, width=6).pack(
+            side="left", padx=2)
+        self.turn_axis = [tk.DoubleVar(value=float(c)) for c in axis]
+        for var in self.turn_axis:
+            ttk.Entry(turn_frame, textvariable=var, width=5).pack(side="left", padx=2)
+        row += 1
+
         ttk.Label(self, text="Color (R G B A, 0-1):").grid(row=row, column=0, sticky="e", padx=6, pady=4)
         self.color_var = tk.StringVar(value=v.get("color", "0.5 0.5 0.5 0.5"))
         ttk.Entry(self, textvariable=self.color_var, width=24).grid(
@@ -492,7 +508,9 @@ class VolumeDialog(tk.Toplevel):
                 "mother": self.mother_var.get(),
                 "pos": (self.pos_x.get(), self.pos_y.get(), self.pos_z.get()),
                 "pos_unit": self.pos_unit_var.get(),
-                "color": self.color_var.get(), "sensitive": self.sensitive_var.get()}
+                "color": self.color_var.get(), "sensitive": self.sensitive_var.get(),
+                "turn": (self.turn_angle.get(),
+                         tuple(var.get() for var in self.turn_axis))}
 
     def _refresh_shape_fields(self):
         for child in self.dims_frame.winfo_children():
@@ -520,12 +538,19 @@ class VolumeDialog(tk.Toplevel):
         try:
             now = self._fields()
         except tk.TclError:
-            messagebox.showerror("Invalid volume", "Dimensions and the position "
-                                 "must be numbers.", parent=self)
+            messagebox.showerror("Invalid volume", "Dimensions, the position "
+                                 "and the turn must be numbers.", parent=self)
             return
+        angle, axis = now["turn"]
+        if angle and not any(axis):
+            messagebox.showerror("Invalid volume", "A turn is about an axis: give "
+                                 "it a direction, not 0 0 0.", parent=self)
+            return
+        turn = {"axis": list(axis), "angle": angle}
         shape = now["shape"]
         if self.original is None:
-            # A new volume: every field, as it stands.
+            # A new volume: every field, as it stands - and a turn only where
+            # one was typed.
             self.result = {
                 "name": name, "shape": shape,
                 "params": {key: now["dims"][key]
@@ -536,6 +561,8 @@ class VolumeDialog(tk.Toplevel):
                 "color": now["color"].strip() or "0.5 0.5 0.5 0.5",
                 "sensitive": now["sensitive"],
             }
+            if angle:
+                self.result["rotation"] = turn
             self.destroy()
             return
         shown, result = self.shown, copy.deepcopy(self.original)
@@ -548,6 +575,10 @@ class VolumeDialog(tk.Toplevel):
             result["color"] = now["color"].strip() or "0.5 0.5 0.5 0.5"
         if now["pos"] != shown["pos"]:
             result["pos"] = dict(zip("xyz", now["pos"]))
+        if now["turn"] != shown["turn"] and (angle or "rotation" in result):
+            # a turn typed here; or a zero typed over a stated turn, which is
+            # a stated zero, kept (M1b's rule) - never a turn nobody typed
+            result["rotation"] = turn
         if shape != shown["shape"]:
             # Another shape: its dimensions are the fields, and nothing of the
             # old shape's record goes with it.

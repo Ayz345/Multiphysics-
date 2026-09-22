@@ -1739,11 +1739,11 @@ stage 6b can be fixed right now") unparked it; Gate approved the plan with
 conditions, in the order below: milestone 1 the recommender, 2 the two
 descriptions, 3 repeated geometry and a part's place (reviewed as 3a+3b and
 3c); and, on Gate's ruling during milestone 1's review, M1b between 1 and 2.
-**Milestones 1, M1b and 2 are built, and milestone 3's first commit (3a);
-milestones 1 and M1b are closed by their two reviews each, and milestone 2's
-first review is resolved, its second with Reviewer** - their bullets say what
-each does and what was measured; the stage's measured table comes with its
-end.
+**Milestones 1, M1b and 2 are built, and milestone 3's first two commits (3a
+and 3b); milestones 1 and M1b are closed by their two reviews each, and
+milestone 2's two rounds are resolved but for one finding of its second, which
+is with Casper** - their bullets say what each does and what was measured; the
+stage's measured table comes with its end.
 
 - **The recommender resolves, compiles and goes back** (stage 6's milestone 4;
   handed over by stage 5d). The recommender still picks a gradient stress
@@ -2039,6 +2039,80 @@ end.
   (k 3.0e-14 relative), no NaN, `mesh_deficit@Fuel` the one signal the
   `ff9a0fd` baseline lacks; the 21 domain cases identical; the 28 study files
   and the 48 engine examples made again byte for byte; `run_all` 63 of 63.
+  **Its second commit, 3b (22 September): a part's place.** A body is solved
+  where it is drawn. Its `pos` - summed up its mother chain, as the preview
+  and the contact finder always read it - and a new `rotation`,
+  {"axis": [x, y, z], "angle": degrees}, are one reading, `g4cad.placement`,
+  which every placed thing asks; SciPy turns the axis and angle into a
+  matrix, a turn about no axis is refused, a stated 0 is kept, and a turned
+  mother is refused by name (turns do not compose up the mother chain in 6b).
+  Nothing in the mesher or the solvers had read `pos` at all: the Import
+  dialog asked where a part's origin goes, the preview drew it there, and the
+  solve used the file's own frame. On Gate's ruling every body the app meshes,
+  part or primitive, is now meshed where it is placed - in its own frame first
+  and the mesh then moved by gmsh's own affine transform, because gmsh meshes
+  a solid OpenCASCADE has moved differently (3,491 nodes; 3,500 moved; 3,481
+  turned), which would make a body's answer and its `mesh_deficit` depend on
+  where it stands. So a part and a primitive give the same field wherever
+  they are placed, to rounding (nodes 1e-15 m, temperatures 1e-9 K, the
+  deficit equal), and a `probe(x, y, z)` reads metres where the body is
+  placed. Measured once against NumPy's R x + t on nine placements of the
+  tube part at two sizes: agreement 1.1e-16 m, volume 7.2e-16, minSICN
+  2.3e-13, and nine apply-and-undo pairs 1e-16 m - gmsh's own route is used,
+  NumPy's is not a second path. Before a body is meshed alone OpenCASCADE is
+  asked whether it touches any other body where each stands (`occ.getDistance`
+  within 1e-7 m, OpenCASCADE's own confusion distance; a body inside its
+  mother is contained, as the geometry states, not touching): touching one no
+  stated interface names, it is refused by name - meshed alone it would be
+  insulated there without anybody having said so. Every placed mesh's record
+  says which path put it where it is: "placed mesh" or "meshed with ...".
+  **Two files assembled.** Parts of separate files, each placed, are
+  fragmented together and meshed as one conformal mesh (`mesh_together`); the
+  face they share is found by OpenCASCADE where they stand
+  (`g4cad.describe_placed`, and the Geometry page's "Where parts touch", which
+  states it again after a move). A name stated on a part alone is found on it
+  in its own frame, placed by OpenCASCADE, and found again after the fragment
+  (Gate's ruling 3): by what it is where the fragment left it whole; by the
+  fragment's own out-map where it split it - its pieces accepted only if each
+  is a face of the part and together they are the whole face, since the
+  out-map of an untouched face is empty or names another (measured) - the
+  shared piece becoming the interface and the rest keeping the name, said:
+  "lower_top: 300 of 400 mm2 kept; 100 mm2 is the interface with Small". A
+  named face that became all interface is refused by name. Known limit: a
+  neighbour touching only a sliver smaller than g4cad's match tolerance (1e-9
+  of the part's size) leaves the rest matching the whole name, and no "kept"
+  line is written. The wall from two files - its upper slab drawn in its own
+  file, turned a quarter turn and placed onto the lower
+  (`wall_placed_study.json`) - shares exactly the one-file wall's recorded
+  interface (apart 0), and `check_cad_assembly` holds it to the same closed
+  form under both backends: the face they share is one face on both, at the
+  same 144 places, and reads 312.1105 K against the closed form's 312.1212 K
+  and the one-file wall's 312.1074 K, with CalculiX within 5.0e-05 K of the
+  app's backend at every node.
+  Two stage 6 defects found and mended here, each with a test that fails on
+  `2a82afb`: the import answered every solid in the model and fragmented them
+  all, where it assumes an empty one - a box cut by a CAD part came back "Tube
+  is 3 solids"; it now answers its own and fragments only its own (the cut is
+  136.931 cm3, the box less its groove by closed form).
+  What cannot honour a turn refuses it by name: the contact finder for two
+  boxes or two tubes, the Geant4 generator, and DAGMC's surface script; the
+  preview says it draws a part unturned. An OpenMC connection refuses a body
+  placed anywhere but its own origin - its cells are where the model file
+  puts them, which nothing tells of the placement - until the transport
+  geometry is described from the app's own (stage 8). `rotation` is a stated
+  key inside a body, kept like the rest of it; `wall_placed_study.json`
+  states one, and the sweep's self-test drops it on the way to the file.
+  Measured on the tree before the commit: the 28 studies as `d26e26f` left
+  them but study 28's last bits (k
+  8.7e-15 relative), no NaN and the baseline's one new signal still
+  `mesh_deficit@Fuel`; the 21 domain cases identical; the 28 study files byte
+  for byte; the 49 engine examples and the 6 CAD parts made again byte for
+  byte; `run_all` 63 of 63; the sweep 0 of 807 not same; its self-test 41
+  caught; the solver tier 30 of 30, every summary as `1b2ad85`'s. Four checks
+  held a count or a word this milestone changes - the corpus's 47 files, the
+  19 engine examples, the 224 goals that bring a PID, and the words
+  `mesh_together` refuses two files with - and each was read again before it
+  was updated.
 
 ### Stage 7 — Field-aware results, goals and criteria
 
@@ -2226,6 +2300,16 @@ most of the reactivity feedback, so this stage and any reactor study after it
 stand on it. It sits here because its only consumer is this scenario, because
 it needs the OpenMC case to become parametric, and because the experiment
 chosen below decides what has to move.
+
+Stage 6b's milestone 3b hands one thing to that work: **a placed body under a
+transport engine waits for it.** A body is meshed and solved where its `pos`
+and `rotation` put it, but a transport connection's cells are wherever its
+model file puts them and nothing tells that file where the app placed the
+body - so an OpenMC connection refuses a body whose absolute placement is not
+the identity, by name, rather than carrying a field between two geometries
+that do not overlap. It is refused until the transport geometry is described
+from the app's own, which is this stage's own question and what DAGMC, measured
+in 6b and not adopted, would answer.
 
 This is also the first time the app's two halves meet. Today: zero of 27 studies
 use an engine, and one of 14 engine examples uses a domain.

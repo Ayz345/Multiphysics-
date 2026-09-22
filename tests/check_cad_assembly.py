@@ -36,6 +36,11 @@ What is checked:
                       mapping a wire would name, preCICE's, with its residual.
                       One measured case; two solvers iterating across it is
                       stage 7b's
+  two files, placed   stage 6b: `wall_placed_study.json`, the same wall from a
+                      file per slab, the upper one turned a quarter turn and
+                      placed onto the lower - fragmented where they stand, the
+                      face they share one face on both, held to the same closed
+                      form, under both backends
 
 Needs gmsh and scikit-fem. CalculiX for the backends, preCICE for the carry.
 
@@ -56,6 +61,7 @@ import g4studytypes                                       # noqa: E402
 from g4system import mesh_port_name                       # noqa: E402
 
 STUDY = ROOT / "examples/engines/wall_study.json"
+PLACED = ROOT / "examples/engines/wall_placed_study.json"
 K1, K2, L1, L2, AREA = 15.0, 3.0, 0.005, 0.010, 0.02 * 0.02
 T_UNDER, T_TOP, POWER = 300.0, 350.0, 20.0
 Q = POWER / (AREA * L2)
@@ -246,8 +252,53 @@ def main():
               f"{off:.1e} K of a {span:g} K field; an rbf map of a face is "
               f"refused by name, since on a flat one preCICE stops instead")
 
+    # -- two files, placed: the same wall (stage 6b, milestone 3b) --------------------
+    # The upper slab from a file of its own, drawn with its corner at the
+    # origin, turned a quarter turn about z and placed onto the lower one: the
+    # parts are fragmented where they stand, and the face they share is found
+    # there - held to the same closed form, and beside the one-file wall.
+    placed = g4study.Study.load(str(PLACED))
+    upper = next(v for v in placed.spec().config["volumes"] if v["name"] == "Upper")
+    assert upper.get("rotation") == {"axis": [0, 0, 1], "angle": 90}, upper
+    _p, placed_result, placed_engine, placed_fields, placed_balances, wall = run(placed)
+    placed_sides = {}
+    for body, field in placed_fields.items():
+        assert "Lower|Upper" in field.mesh.faces, sorted(field.mesh.faces)
+        placed_sides[body] = {tuple(round(c, 12) for c in field.mesh.points[i]):
+                              field.values[i] for i in field.mesh.faces["Lower|Upper"]}
+        assert all(abs(z - L1) < 1e-12 for (_x, _y, z) in placed_sides[body])
+    # the path: the fragment of two placed parts made one face, both bodies' own
+    assert set(placed_sides["Lower"]) == set(placed_sides["Upper"]), \
+        "the face is not one face"
+    assert max(abs(placed_sides["Lower"][p] - placed_sides["Upper"][p])
+               for p in placed_sides["Lower"]) == 0.0
+    placed_face = sum(placed_sides["Lower"].values()) / len(placed_sides["Lower"])
+    assert abs(placed_face - T_FACE) < 0.005 * rise, (placed_face, T_FACE)
+    placed_worst = max(abs(value - exact(point[2]))
+                       for field in placed_fields.values()
+                       for point, value in zip(field.mesh.points, field.values))
+    assert placed_worst < 0.03 * rise, placed_worst
+    print(f"\nPASS: {PLACED.name}, two files, Upper turned and placed, in "
+          f"{wall:.1f} s: the face they share is one face on both, at "
+          f"{len(placed_sides['Lower'])} places; at {placed_face:.4f} K against "
+          f"the closed form's {T_FACE:.4f} and the one-file wall's {face:.4f}; "
+          f"every node within {placed_worst:.3f} K of T(z)")
+    if usable:
+        other = g4study.Study.load(str(PLACED))
+        other.engine_uses[0].params["backend"] = "calculix"
+        _p, _r, theirs_engine, theirs, _b, wall = run(other)
+        assert any("CalculiX" in line for line in theirs_engine.log_lines)
+        assert all(theirs[body].mesh.same(placed_fields[body].mesh)
+                   for body in placed_fields)
+        gap = max(abs(a - b) for body in placed_fields
+                  for a, b in zip(placed_fields[body].values, theirs[body].values))
+        assert gap < 1e-3, gap
+        print(f"PASS: CalculiX on the placed wall's conformal mesh, in {wall:.1f} "
+              f"s: every node of both bodies to {gap:.1e} K of the app's backend")
+
     print("\nPASS: two bodies from one CAD file run as one system, the face "
-          "between them named once and on both, held to a wall's closed form")
+          "between them named once and on both, held to a wall's closed form; "
+          "and from two files, placed, the same")
     return 0
 
 

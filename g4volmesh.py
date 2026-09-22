@@ -238,6 +238,11 @@ class Body:
         self.alone = True        # the only solid in its gmsh session
         self.mesher_tags = {}    # node id -> gmsh's own tag, where they differ
         self.element_sets = {}   # a union's: body name -> [element ids]
+        # Where the mesh goes once made in the body's own frame: (rotation,
+        # origin) from `g4cad.placement`, or None where that is where it is.
+        self.placed = None
+        self.placed_how = None   # "placed mesh", or "meshed with <neighbours>"
+        self.placed_said = None  # the stated place, as the record gives it
 
     # -- construction --------------------------------------------------------
     @classmethod
@@ -527,6 +532,20 @@ class Body:
             gmsh.model.mesh.generate(3)
             self.size = float(size)
             self._check_quality(gmsh, solid, min_quality)
+            if self.placed is not None:
+                # Made in the body's own frame and then moved - gmsh's own
+                # affine transform of the nodes, nothing of ours - so a body
+                # has the same mesh wherever it stands: gmsh meshes a solid
+                # OpenCASCADE has moved differently (stage 6b, measured: 3,491
+                # nodes, 3,500 moved, 3,481 turned), and its answer and its
+                # mesh_deficit would move with it.
+                rotation, origin = self.placed
+                rows = []
+                for i in range(3):
+                    rows += [float(rotation[i][j]) for j in range(3)]
+                    rows.append(float(origin[i]))
+                gmsh.model.mesh.affineTransform(rows)
+                self.placed_how = "placed mesh"
             self._read(gmsh, named, solid)
             self._place_worst()
         finally:
@@ -668,7 +687,7 @@ class Body:
             faces[face] = {"nodes": len(self.face_nodes[face]),
                            "area_m2": self.face_area.get(face),
                            "meshed_m2": covered}
-        return {
+        record = {
             "geometry": self.name, "shape": self.shape,
             "part": self.params.get("digest") if self.shape == "cad" else None,
             "mesh": mesh.fingerprint(), "mesher": f"gmsh {gmsh_version()}",
@@ -679,6 +698,12 @@ class Body:
             "deficit": ((self.volume_m3 - enclosed) / self.volume_m3
                         if self.measured and self.volume_m3 else None),
             "faces": faces, "quality": self.quality_report}
+        if self.placed_how:
+            # Which path put it where it stands (stage 6b, Gate): its own
+            # frame's mesh moved there, or meshed there with its neighbours.
+            # The fingerprint above is of the mesh as placed.
+            record["placed"] = {"how": self.placed_how, "said": self.placed_said}
+        return record
 
     def record_lines(self):
         """The record as `{what: which}` strings, for a run's provenance."""
@@ -716,6 +741,9 @@ class Body:
                   f"{quality['elements']} under the {quality['floor']:g} "
                   f"floor; by tenths "
                 + " ".join(str(count) for count in quality["tenths"]))
+        if record.get("placed"):
+            lines[f"place of {label}"] = (f"{record['placed']['how']}: "
+                                          f"{record['placed']['said']}")
         return lines
 
     def face_mesh(self, face, geometry=None):
@@ -927,6 +955,148 @@ def interfaces_of(name, interfaces):
     return found
 
 
+# Within this of each other, in metres, two placed bodies touch: OpenCASCADE's
+# own Precision::Confusion, the 1e-7 m it pads every bounding box by. The
+# distance is OpenCASCADE's (occ.getDistance); this only reads it.
+TOUCH_TOLERANCE = 1e-7
+
+
+def _said_place(volume, origin):
+    turn = volume.get("rotation")
+    where = ", ".join(f"{c:.6g}" for c in origin)
+    return (f"its origin at ({where}) m"
+            + (f", turned {turn.get('angle')} degrees about "
+               f"{list(turn.get('axis') or [])}" if isinstance(turn, dict) else ""))
+
+
+def _family(name, by_name):
+    """A body's mothers up to the World and every body inside it: where it
+    lies inside another it is contained, which the geometry states, not
+    touching."""
+    up, mother = set(), (by_name.get(name) or {}).get("mother")
+    while mother in by_name and mother not in up:
+        up.add(mother)
+        mother = by_name[mother].get("mother")
+    down, grew = set(), True
+    while grew:
+        grew = False
+        for other, volume in by_name.items():
+            if other not in down and (volume.get("mother") == name
+                                      or volume.get("mother") in down):
+                down.add(other)
+                grew = True
+    return up | down
+
+
+def touching(volume, volumes, by_name=None):
+    """
+    [(name, metres)] for every other body OpenCASCADE says touches `volume`
+    where each is placed - within TOUCH_TOLERANCE - its mothers and what is
+    inside it apart (contained, as the geometry states).
+
+    Every body is built and placed as the mesher would (`g4cad.place`) and
+    asked `occ.getDistance`. A body OpenCASCADE cannot build - an imported
+    surface mesh - cannot be asked, and is refused by name rather than taken
+    as apart (stage 6b, Gate's C7).
+    """
+    import g4cad
+    gmsh = _gmsh()
+    volumes = list(volumes)
+    by_name = by_name or {v.get("name"): v for v in volumes}
+    name = volume.get("name")
+    family = _family(name, by_name)
+    others = [v for v in volumes if v.get("name") != name
+              and v.get("name") not in family]
+    if not others:
+        return []
+    found = []
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("touching")
+
+        def built(entry):
+            label = str(entry.get("name"))
+            if entry.get("shape") == "mesh":
+                raise MeshError(
+                    f"{name}: whether it touches {label} cannot be asked of "
+                    f"OpenCASCADE - {label} is an imported surface mesh - and a "
+                    f"body meshed alone is never taken to touch nothing unasked.")
+            try:
+                if entry.get("shape") in g4cad.SHAPES:
+                    before = {t for _d, t in gmsh.model.getEntities(3)}
+                    tags = [t for t in g4cad.bring_in(gmsh, entry.get("params") or {},
+                                                      label) if t not in before]
+                else:
+                    tags = [Body.from_volume(entry)._build(gmsh)]
+                gmsh.model.occ.synchronize()
+                rotation, origin = g4cad.placement(entry, by_name, label)
+                g4cad.place(gmsh, [(3, t) for t in tags], rotation, origin, label)
+            except g4cad.CadError as error:
+                raise MeshError(str(error)) from None
+            return tags
+
+        own = built(volume)
+        for other in others:
+            tags = built(other)
+            distance = min(gmsh.model.occ.getDistance(3, a, 3, b)[0]
+                           for a in own for b in tags)
+            if 0 <= distance <= TOUCH_TOLERANCE:
+                found.append((str(other.get("name")), float(distance)))
+    finally:
+        gmsh.finalize()
+    return found
+
+
+def meshed_alone(volume, volumes, interfaces):
+    """
+    The Body for one body meshed by itself, ready to mesh (stage 6b).
+
+    Named with every face it shares (`with_interfaces`); placed where its pos
+    and rotation say - meshed in its own frame and the mesh then moved, so it
+    has the same mesh and the same answer wherever it stands - and refused by
+    name where OpenCASCADE says it touches a body no stated interface names:
+    meshed alone it would be insulated there without anybody having said so.
+    A placed body that shares a stated face with one solved elsewhere is not
+    built in 6b: the face is stated where the two stand, and this names faces
+    in the body's own frame.
+    """
+    import g4cad
+    import numpy
+    volumes = list(volumes)
+    by_name = {v.get("name"): v for v in volumes}
+    name = volume.get("name")
+    stated = {other for entry in interfaces or ()
+              if name in (entry.get("between") or ())
+              for other in entry.get("between") if other != name}
+    touched = [(other, distance) for other, distance in
+               touching(volume, volumes, by_name) if other not in stated]
+    if touched:
+        raise MeshError(
+            f"{name}: where it is placed it touches "
+            + ", ".join(f"{other} ({distance:.3g} m apart, within "
+                        f"{TOUCH_TOLERANCE:g} m)" for other, distance in touched)
+            + ", and no face between them is stated. Meshed alone it would be "
+              "insulated there without anybody having said so: state the face "
+              "they share - g4cad.describe_placed finds it - or move one.")
+    body = Body.from_volume(with_interfaces(volume, interfaces))
+    try:
+        rotation, origin = g4cad.placement(volume, by_name, str(name))
+    except g4cad.CadError as error:
+        raise MeshError(str(error)) from None
+    if any(origin) or not numpy.array_equal(rotation, numpy.eye(3)):
+        if stated:
+            raise MeshError(
+                f"{name}: it shares a face with {', '.join(sorted(stated))} and "
+                f"is placed away from its own origin; meshed alone, the shared "
+                f"face - stated where the two stand - would be looked for in "
+                f"its own frame. Solve {', '.join(sorted(stated))} with it, "
+                f"and the two are meshed as one.")
+        body.placed = (rotation, origin)
+        body.placed_said = _said_place(volume, origin)
+    return body
+
+
 def with_interfaces(volume, interfaces):
     """
     The body with every face it shares named on it, under the interface's name.
@@ -951,9 +1121,9 @@ def with_interfaces(volume, interfaces):
                                     faces={**stated, **shared}))
 
 
-def mesh_together(volumes, interfaces, size, min_quality=0.05):
+def mesh_together(volumes, interfaces, size, min_quality=0.05, by_name=None):
     """
-    {body name: Body} for bodies of one CAD file, meshed as ONE conformal mesh.
+    {body name: Body} for CAD parts that touch, meshed as ONE conformal mesh.
 
     Roadmap stage 6: several bodies that touch. OpenCASCADE's fragment makes
     the face two solids share one face that both own (`g4cad.bring_in` does it
@@ -964,6 +1134,12 @@ def mesh_together(volumes, interfaces, size, min_quality=0.05):
     it, and every interface it has under that interface's one name - with
     `mesher_tags` saying which of gmsh's nodes each of its nodes is, which is
     how `joined` puts them back together.
+
+    Stage 6b: the parts may come from separate files, each placed where its
+    pos and rotation say (`g4cad.placement`, by_name for the mother chain) and
+    then fragmented with the others (`_mesh_placed`). The solids of one file
+    move together - one placement for all of them - since the file's own
+    fragment, which their names were given on, is where the file puts them.
     """
     import g4cad
     gmsh = _gmsh()
@@ -972,15 +1148,39 @@ def mesh_together(volumes, interfaces, size, min_quality=0.05):
         raise MeshError("meshing bodies together takes at least two")
     files = {(str((v.get("params") or {}).get("file")),
               (v.get("params") or {}).get("digest")) for v in volumes}
-    if any(v.get("shape") != "cad" or not (v.get("params") or {}).get("solid")
-           for v in volumes) or len(files) != 1:
+    if any(v.get("shape") != "cad" for v in volumes):
         raise MeshError(
             f"{', '.join(str(v.get('name')) for v in volumes)}: bodies are "
-            f"meshed as one where they are solids of one CAD file, which is "
-            f"what makes the face between them one face. Bodies from separate "
-            f"files, or the app's own shapes, are each meshed alone.")
+            f"meshed as one where they are CAD parts, whose fragment makes the "
+            f"face between them one face. The app's own shapes are each "
+            f"meshed alone.")
     if size <= 0:
         raise MeshError("a mesh size must be positive")
+    if len(files) > 1:
+        if any((v.get("params") or {}).get("solid") for v in volumes):
+            raise MeshError(
+                f"{', '.join(str(v.get('name')) for v in volumes)}: solids of "
+                f"one file meshed with parts of another are not built yet. "
+                f"Mesh a file's solids together, or parts that are one solid "
+                f"each.")
+        return _mesh_placed(volumes, interfaces, size, min_quality, by_name)
+    if any(not (v.get("params") or {}).get("solid") for v in volumes):
+        raise MeshError(
+            f"{', '.join(str(v.get('name')) for v in volumes)}: bodies are "
+            f"meshed as one where they are solids of one CAD file, or parts "
+            f"placed so that they touch - not one file's one solid twice.")
+    try:
+        places = [g4cad.placement(v, by_name, str(v.get("name"))) for v in volumes]
+    except g4cad.CadError as error:
+        raise MeshError(str(error)) from None
+    if any((r != places[0][0]).any() or o != places[0][1] for r, o in places[1:]):
+        raise MeshError(
+            f"{', '.join(str(v.get('name')) for v in volumes)}: they are solids "
+            f"of one file, fragmented where the file puts them, and so placed "
+            f"together - give them one pos and one rotation, or import them "
+            f"as separate files and place each.")
+    rotation, origin = places[0]
+    moved = bool(any(origin)) or bool((rotation != _identity()).any())
     bodies = {}
     gmsh.initialize()
     try:
@@ -1024,6 +1224,19 @@ def mesh_together(volumes, interfaces, size, min_quality=0.05):
             body.params = dict(body.params, faces=stated)
             body.shared_names = tuple(sorted(n for n in shared if n in inside))
             bodies[body.name] = body
+        if moved:
+            # Named where the file puts them, then placed together: tags - and
+            # so every name - survive the move (stage 6b, measured).
+            try:
+                g4cad.place(gmsh, [(3, tag) for tag in chosen.values()],
+                            rotation, origin, label)
+            except g4cad.CadError as error:
+                raise MeshError(str(error)) from None
+            for volume in volumes:
+                body = bodies[volume["name"]]
+                body.placed_how = "meshed with " + ", ".join(
+                    sorted(str(v.get("name")) for v in volumes if v is not volume))
+                body.placed_said = _said_place(volume, origin)
         gmsh.option.setNumber("Mesh.MeshSizeMax", size)
         gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)
         gmsh.option.setNumber("Mesh.ElementOrder", 1)
@@ -1032,6 +1245,116 @@ def mesh_together(volumes, interfaces, size, min_quality=0.05):
             body.size = float(size)
             body._check_quality(gmsh, chosen[name], min_quality)
             body._read(gmsh, named[name], chosen[name])
+            body._place_worst()
+    finally:
+        gmsh.finalize()
+    return bodies
+
+
+def _identity():
+    import numpy
+    return numpy.eye(3)
+
+
+def _mesh_placed(volumes, interfaces, size, min_quality, by_name):
+    """
+    `mesh_together` for parts of separate files (stage 6b, milestone 3b).
+
+    Each part is brought in by itself and its names found on it alone, in its
+    own frame - which is also where its record is checked against its file.
+    Then it is placed (`g4cad.place`: OpenCASCADE turns it, then moves it),
+    and every named face's signature is taken as OpenCASCADE gives it placed.
+    All of them are fragmented together, the named faces passed in beside the
+    solids so the fragment's out-map says what each became; each name is found
+    again by `g4cad.after_fragment`, and each stated interface by its
+    signature, among the faces its bodies now share. A part that overlaps
+    another, rather than touching it, comes back from the fragment as more
+    than one solid, and is refused by name.
+    """
+    import g4cad
+    gmsh = _gmsh()
+    here = {str(v.get("name")) for v in volumes}
+    inside = {str(entry.get("name")) for entry in interfaces or ()
+              if len(entry.get("between") or ()) == 2
+              and set(map(str, entry.get("between"))) <= here}
+    order, bodies, solids, placed, shared_of, inputs = [], {}, {}, {}, {}, []
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("placed")
+        for volume in volumes:
+            body = Body.from_volume(volume)
+            body.alone = False
+            stated = dict(body.params.get("faces") or {})
+            shared = interfaces_of(body.name, interfaces)
+            both = sorted(set(stated) & set(shared))
+            if both:
+                raise MeshError(
+                    f"{body.name}: {', '.join(both)} is the name of a face it "
+                    f"shares with another body and of a face named on it. One "
+                    f"name is one face: rename one.")
+            solid = body._bring_in(gmsh)
+            own = body._name_part(gmsh, solid)
+            try:
+                rotation, origin = g4cad.placement(volume, by_name, body.name)
+                g4cad.place(gmsh, [(3, solid)], rotation, origin, body.name)
+            except g4cad.CadError as error:
+                raise MeshError(str(error)) from None
+            placed[body.name] = {name: [g4cad.signature(gmsh, tag) for tag in tags]
+                                 for name, tags in own.items()}
+            body.placed_how = "meshed with " + ", ".join(
+                sorted(str(v.get("name")) for v in volumes if v is not volume))
+            body.placed_said = _said_place(volume, origin)
+            inputs += [(body.name, name, index, tag)
+                       for name, tags in sorted(own.items())
+                       for index, tag in enumerate(tags)]
+            body.shared_names = tuple(sorted(n for n in shared if n in inside))
+            order.append(body.name)
+            bodies[body.name], solids[body.name] = body, solid
+            shared_of[body.name] = shared
+        _made, lineage_of = gmsh.model.occ.fragment(
+            [(3, solids[name]) for name in order]
+            + [(2, tag) for _b, _n, _i, tag in inputs], [])
+        gmsh.model.occ.synchronize()
+        after = {}
+        for index, name in enumerate(order):
+            pieces = [tag for dim, tag in lineage_of[index] if dim == 3]
+            if len(pieces) != 1:
+                raise MeshError(
+                    f"{name}: where it is placed it overlaps another body - the "
+                    f"fragment makes {len(pieces)} solids of it. Bodies meshed "
+                    f"as one touch; they do not share volume.")
+            after[name] = pieces[0]
+        lineage = {}
+        for index, (name, face, which, _tag) in enumerate(inputs):
+            lineage.setdefault(name, {})[(face, which)] = [
+                tag for dim, tag in lineage_of[len(order) + index] if dim == 2]
+        owners = {tag: name for name, tag in after.items()}
+        named = {}
+        for name in order:
+            body = bodies[name]
+            try:
+                kept, said = g4cad.after_fragment(
+                    gmsh, after[name], placed[name], lineage.get(name, {}),
+                    owners, name)
+                faces = g4cad.named_faces(gmsh, after[name], shared_of[name],
+                                          name) if shared_of[name] else {}
+            except g4cad.CadError as error:
+                raise MeshError(str(error)) from None
+            body.notes.extend(said)
+            named[name] = {**kept, **faces}
+            body.face_area = {face: math.fsum(float(gmsh.model.occ.getMass(2, tag))
+                                              for tag in tags)
+                              for face, tags in named[name].items()}
+        gmsh.option.setNumber("Mesh.MeshSizeMax", size)
+        gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)
+        gmsh.option.setNumber("Mesh.ElementOrder", 1)
+        gmsh.model.mesh.generate(3)
+        for name in order:
+            body = bodies[name]
+            body.size = float(size)
+            body._check_quality(gmsh, after[name], min_quality)
+            body._read(gmsh, named[name], after[name])
             body._place_worst()
     finally:
         gmsh.finalize()

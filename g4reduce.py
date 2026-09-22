@@ -20,8 +20,11 @@ and any other number is an operator the study names:
     surface_mean(face)   the mean by area over a named face of a body mesh,
                          for values at its points                          (local)
     max, min             the extreme value at any location                 (local)
-    probe(x, y, z)       the value at a place: metres, in the field's own
-                         frame. Interpolated by preCICE, linearly inside the
+    probe(x, y, z)       the value at a place: metres, where the body is
+                         placed - a mesh the app makes stands where the body's
+                         pos and rotation put it (stage 6b); a solver's own
+                         mesh, where its case does. Interpolated by preCICE,
+                         linearly inside the
                          cell the place is in unless the probe names another
                          method - probe(x, y, z):rbf, :nearest-neighbor
 

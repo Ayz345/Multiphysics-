@@ -684,7 +684,8 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
         files = sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))) + \
             sorted(glob.glob(os.path.join(ROOT, "examples", "engines",
                                           "*_study.json")))
-        self.assertEqual(len(files), 47)
+        # 47 until stage 6b's milestone 3b added the wall placed from two files
+        self.assertEqual(len(files), 48)
         for path in files:
             study, spec, view = loaded(path)
             cleared(study).resolve(view)
@@ -865,7 +866,7 @@ class TheMachineIsNotTheStudy(RodCase):
         if os.path.exists(engines):
             runs["engines' Python"] = [engines, ""]
         got = {label: self._resolved(*run) for label, run in runs.items()}
-        self.assertEqual(len(got["here"]), 47)
+        self.assertEqual(len(got["here"]), 48)      # the placed wall, 6b's 3b
         for label, resolved in got.items():
             self.assertEqual(self._domains(resolved), self._domains(got["here"]),
                              f"with {label} a file resolved otherwise")

@@ -738,6 +738,22 @@ class OpenMCAdapter(NativeAdapter):
         """
         return self.mesh_inputs()
 
+    def refuses(self, regions, geometry):
+        """A body it would track that is placed anywhere but its own origin.
+        OpenMC's cells are wherever the connection's model file puts them, and
+        nothing tells that file where the app placed a body: the transport
+        would hold one geometry and the mesh another, and a carry between them
+        would map between places that do not overlap (stage 6b, Gate's Q2 and
+        C3). Asked at compile, on the connection, so it covers the heating
+        carried out, the temperatures carried in and the volumes compared
+        alike. A placed body under a transport engine waits for its geometry
+        described from the app's own (stage 8, DAGMC)."""
+        volumes = {v.get("name"): v for v in g4placement.volumes(geometry)}
+        return g4placement.refuse_placed(
+            [volumes[r] for r in regions if r in volumes], volumes,
+            "OpenMC", "tracks the cells its model file describes, where that "
+            "file puts them")
+
 
 class CalculixAdapter(NativeAdapter):
     """
@@ -984,8 +1000,8 @@ class MeshedHeatAdapter(NativeAdapter):
         volumes = {v["name"]: v for v in g4placement.volumes(geometry)}
         if region not in volumes:
             raise ValueError(f"the geometry has no body called {region} to mesh")
-        body = g4volmesh.Body.from_volume(g4volmesh.with_interfaces(
-            volumes[region], (geometry or {}).get("interfaces")))
+        body = g4volmesh.meshed_alone(volumes[region], list(volumes.values()),
+                                      (geometry or {}).get("interfaces"))
         body.mesh(size=positive(options["mesh_size"]),
                   min_quality=finite(options.get("min_quality", 0.05)))
         # Recorded here, where OpenCASCADE is: how much of the geometry the
@@ -2329,8 +2345,8 @@ def solve_meshfem(request, options, folder):
         else:
             mesh = None
             try:
-                body = g4volmesh.Body.from_volume(
-                    g4volmesh.with_interfaces(volumes[region], interfaces))
+                body = g4volmesh.meshed_alone(volumes[region],
+                                              list(volumes.values()), interfaces)
             except g4volmesh.MeshError as error:
                 raise ValueError(str(error)) from None
             body.mesh(size=positive(options["mesh_size"]),
@@ -2663,7 +2679,8 @@ def _solve_together(group, request, options, folder, volumes, wanted):
         bodies = g4volmesh.mesh_together(
             [volumes[body] for body in group], interfaces,
             size=positive(options["mesh_size"]),
-            min_quality=finite(options.get("min_quality", 0.05)))
+            min_quality=finite(options.get("min_quality", 0.05)),
+            by_name=volumes)
     except g4volmesh.MeshError as error:
         raise ValueError(str(error)) from None
     union = g4volmesh.joined(bodies)

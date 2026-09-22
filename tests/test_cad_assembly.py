@@ -232,13 +232,18 @@ class MeshedTogether(unittest.TestCase):
             g4volmesh.mesh_together(volumes, interfaces, 0.003)
         self.assertIn("One name is one face", str(caught.exception))
 
-    def test_bodies_that_are_not_one_file_s_are_not_meshed_as_one(self):
+    def test_a_shape_of_the_app_s_own_is_not_meshed_with_a_part(self):
+        # Since stage 6b's milestone 3b, parts of separate files placed to
+        # touch are meshed as one (tests/test_placement.py); one of the app's
+        # own shapes still is not, and says so.
         volumes, interfaces = wall_volumes()
         box = {"name": "Wall", "shape": "box", "unit": "m",
                "params": {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0}}
         with self.assertRaises(g4volmesh.MeshError) as caught:
             g4volmesh.mesh_together([volumes[0], box], interfaces, 0.003)
-        self.assertIn("solids of one CAD file", str(caught.exception))
+        self.assertIn("they are CAD parts", str(caught.exception))
+        self.assertIn("The app's own shapes are each meshed alone",
+                      str(caught.exception))
 
     def test_the_deck_has_a_material_for_each_and_nobody_s_word_in_it(self):
         deck = self.union.heat_deck(

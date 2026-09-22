@@ -114,6 +114,43 @@ def spec_for_assembly(step, bodies):
     return spec
 
 
+def spec_for_placed(parts):
+    """A model whose bodies are parts of separate CAD files, each placed where
+    its pos and rotation say, and the faces they share found where they stand
+    (`g4cad.describe_placed`) and named once, in the geometry (stage 6b).
+
+    `parts` maps each body's name to (its STEP file, its origin in metres, its
+    rotation or None, mixture, temperature, {face name: test of a signature in
+    the part's own frame}).
+    """
+    import g4cad
+    config = g4gen.default_config()
+    config["volumes"] = volumes = []
+    for name, (step, origin, rotation, _mixture, _temperature, tests) in parts.items():
+        record, faces = g4cad.describe(str(HERE / step))
+        for label, fits in tests.items():
+            chosen = [sig for _tag, sig in faces if fits(sig)]
+            if len(chosen) != 1:
+                raise SystemExit(f"{step}: {len(chosen)} faces fit {label!r}, not one")
+            record["faces"][label] = chosen
+        volume = {"name": name, "shape": "cad", "mother": "World", "unit": "m",
+                  "params": record, "pos": dict(zip("xyz", origin)),
+                  "pos_unit": "m", "material": "G4_Fe", "sensitive": True}
+        if rotation is not None:
+            volume["rotation"] = rotation
+        volumes.append(volume)
+    config["interfaces"] = [
+        {"name": g4cad.interface_name(*entry["between"]),
+         "between": list(entry["between"]), "faces": entry["faces"],
+         "conformal": True}
+        for entry in g4cad.describe_placed(volumes)]
+    spec = g4regions.SystemSpec.from_config(config)
+    for name, (_s, _o, _r, mixture, temperature, _t) in parts.items():
+        spec.regions[name].mixture = mixture
+        spec.regions[name].temperature = temperature
+    return spec
+
+
 def uranium_metal():
     """Godiva's HEU alloy, as a density and an element."""
     return g4molecule.Mixture([(g4molecule.lookup("U"), 1)], density=18.74)
@@ -598,9 +635,51 @@ def cad_wall():
     return "wall_study.json", study, spec
 
 
+def cad_wall_placed():
+    """The same wall from two files, each slab a part of its own.
+
+    Stage 6b, milestone 3b: a part is solved where it is placed. The lower
+    slab stands at its file's origin; the upper one, drawn in its own file
+    with its corner at the origin, is turned a quarter turn about z and moved
+    onto the lower - where the one-file wall has it. The face they share is
+    found by OpenCASCADE where they stand and stated once, `Lower|Upper`, as
+    in the one-file wall; `meshfem` fragments the two placed parts and meshes
+    them as one. Same materials, same held faces, same closed form, which
+    `tests/check_cad_assembly.py` holds it to beside the one-file wall. The
+    one body in the shipped files stated turned.
+    """
+    spec = spec_for_placed({
+        "Lower": ("wall_lower.step", (0.0, 0.0, 0.0), None,
+                  g4molecule.material("316 stainless steel").mixture(), 300.0,
+                  {"under": lambda face: abs(face["centre"][2]) < 1e-9}),
+        "Upper": ("wall_upper.step", (0.02, 0.0, 0.005),
+                  {"axis": [0, 0, 1], "angle": 90}, uranium_dioxide(), 350.0,
+                  {"top": lambda face: abs(face["centre"][2] - 0.010) < 1e-9})})
+    study = g4study.Study("A wall of two layers from two CAD files, one turned "
+                          "and placed")
+    study.goals = [g4study.Goal(quantity="temperature", where=["Upper"],
+                                reduce="max"),
+                   g4study.Goal(quantity="temperature", where=["Lower"],
+                                reduce="surface_mean(Lower|Upper)")]
+    study.open = [g4study.Open(quantity="heat_source", where="Upper",
+                               answer=20.0),
+                  g4study.Open(quantity="heat_source", where="Lower",
+                               answer=0.0)]
+    study.engine_uses = [g4study.EngineUse(
+        "meshfem", usage="per_step", produces=["temperature",
+                                               "energy_balance"],
+        params={"config": "examples/engines/wall_meshfem.json",
+                "workdir": "tests/meshfem_runs"},
+        why="Places the two slabs from their own files - the upper one turned "
+            "- fragments them where they stand and meshes them as one "
+            "conformal mesh, the face they share inside the solve.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "wall_placed_study.json", study, spec
+
+
 BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
             pellet, fuel_rod, meshed_pellet, meshed_pellet_in_process,
-            cad_bracket, cad_tube, cad_wall)
+            cad_bracket, cad_tube, cad_wall, cad_wall_placed)
 
 
 def volume_disagreement(study, region, volume_m3):

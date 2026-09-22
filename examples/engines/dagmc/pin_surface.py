@@ -28,6 +28,13 @@ with open(os.path.join(TREE, "studies", "28_coupled_pin.json"),
     study = json.load(handle)
 volume = next(v for v in study["model"]["geometry"]["volumes"]
               if v["name"] == "Fuel")
+import g4placement  # noqa: E402
+refused = g4placement.refuse_placed(
+    [volume], {v["name"]: v for v in study["model"]["geometry"]["volumes"]},
+    "this DAGMC surface",
+    "is written in the pin's own frame, where the CSG it is measured against is")
+if refused:
+    raise SystemExit(refused)
 R, H = 0.41e-2, 40.0e-2                 # m
 EXACT = math.pi * R * R * H
 

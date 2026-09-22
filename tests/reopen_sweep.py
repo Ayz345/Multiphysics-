@@ -115,6 +115,13 @@ lives in an engine use's params, which are stated and compared with them;
 `bracket_study.json` states one so there is one to keep, and the self-test
 drops it on the way to the file and needs that caught.
 
+Its milestone 3b adds a body's `rotation`, {"axis": [x, y, z], "angle":
+degrees}, beside its `pos`: inside `model`, stated and compared all the way
+down like the rest of a body. `wall_placed_study.json` states one - its upper
+slab, from a file of its own, turned and placed onto the lower - so there is
+one to keep, and the self-test drops it on the way to the file and needs that
+caught.
+
     python tests/reopen_sweep.py              the table
     python tests/reopen_sweep.py --json out   and every difference, as JSON
     python tests/reopen_sweep.py --enforce    exit 1 on anything not `same`
@@ -1237,6 +1244,23 @@ def _drops_a_tolerance(did, kind):
     return to_dict
 
 
+def _drops_a_rotation(did, kind):
+    """`Study.to_dict`, losing a body's `rotation` (stage 6b) on the way to the
+    file: the study in memory keeps it, the file does not - a part stated
+    turned, solved where it was drawn, reopened unturned without a word."""
+    real = g4study.Study.to_dict
+
+    def to_dict(self):
+        out = real(self)
+        geometry = ((out.get("model") or {}).get("geometry") or {})
+        for volume in geometry.get("volumes") or []:
+            if isinstance(volume, dict) and "rotation" in volume:
+                del volume["rotation"]
+                did.append(kind)
+        return out
+    return to_dict
+
+
 def _drops_an_interface(did, kind):
     """`g4cad.written`, losing the face two bodies share on the way to the
     file: stated once, in the geometry, and both bodies' solve stands on it."""
@@ -1372,7 +1396,12 @@ SELFTEST = (("narrowed on open", ("open",)),
             # And a goal on a body's mesh_deficit: not claimed where one
             # engine meshes it, or let through where two do.
             ("deficit unclaimed", ("+deficit",)),
-            ("either mesh answers", ("+deficit",)))
+            ("either mesh answers", ("+deficit",)),
+            # Stage 6b, milestone 3b: a body's `rotation` is stated, inside the
+            # geometry's volume, and lost on the way to the file. Only `kept`:
+            # what a reopen compiles is the wiring, and where a body stands is
+            # read when its mesh is made, which no column here does.
+            ("rotation dropped", ("kept",)))
 KEEPS_THE_RULE = (("dropped and named", EDITS[:4]),)
 
 
@@ -1447,6 +1476,9 @@ def selftest(files):
                 elif kind == "volume tolerance dropped":
                     broken = columns_of(path, name, column,
                                         to_dict=_drops_a_tolerance(did, kind))
+                elif kind == "rotation dropped":
+                    broken = columns_of(path, name, column,
+                                        to_dict=_drops_a_rotation(did, kind))
                 elif kind == "deficit unclaimed":
                     broken = columns_of(path, name, column,
                                         also=_deficit_unclaimed(did, kind))

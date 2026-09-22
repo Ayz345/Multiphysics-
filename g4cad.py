@@ -270,6 +270,98 @@ def changed(params, label="the part"):
     return source_digest(params, label) != params.get("digest")
 
 
+# How far a rotation may be from one before it is not taken as one: R R^T
+# against the identity, element by element. SciPy's own rotations sit at 4e-16
+# (stage 6b, measured on nine turns); a hand-typed matrix that is not a turn
+# misses by orders more.
+ROTATION_TOLERANCE = 1e-12
+
+
+def placement(volume, by_name=None, label=None):
+    """
+    Where a body is: (R, t) - R a 3 x 3 rotation, t its origin in metres.
+
+    t is the body's `pos` summed up its mother chain, as `g4placement.
+    absolute_centre` reads it everywhere else (the preview draws it there,
+    find_interfaces looks there). R is its stated `rotation`,
+    {"axis": [x, y, z], "angle": degrees}, turned into a matrix by SciPy
+    (`Rotation.from_rotvec`, which also makes the axis a unit one); none stated
+    is no turn, and an angle of 0 is a stated zero, kept. A turn about no axis
+    is refused by name, and so is a turned mother: nothing here composes one
+    body's turn into another's place.
+    """
+    import numpy
+    from scipy.spatial.transform import Rotation
+    by_name = by_name or {}
+    name = label or str(volume.get("name") or "the body")
+    mother, seen = volume.get("mother"), set()
+    while mother in by_name and mother not in seen:
+        seen.add(mother)
+        if by_name[mother].get("rotation") is not None:
+            raise CadError(
+                f"{name}: its mother {mother} is turned, and a body inside a "
+                f"turned one would have to be turned with it. Nothing here "
+                f"composes one body's turn into another's place: turn {name} "
+                f"itself, in the World.")
+        mother = by_name[mother].get("mother")
+    t = tuple(float(c) for c in g4placement.absolute_centre(volume, by_name))
+    turn = volume.get("rotation")
+    if turn is None:
+        return numpy.eye(3), t
+    axis = turn.get("axis") if isinstance(turn, dict) else None
+    angle = turn.get("angle") if isinstance(turn, dict) else None
+    ok = (isinstance(axis, (list, tuple)) and len(axis) == 3
+          and all(isinstance(c, (int, float)) and math.isfinite(c) for c in axis)
+          and isinstance(angle, (int, float)) and math.isfinite(angle))
+    if not ok:
+        raise CadError(
+            f"{name}: a rotation is {{\"axis\": [x, y, z], \"angle\": degrees}}, "
+            f"not {turn!r}")
+    if not any(axis):
+        raise CadError(f"{name}: a rotation about the axis [0, 0, 0] turns "
+                       f"about nothing. Say which way the axis points.")
+    unit = numpy.asarray(axis, dtype=float)
+    unit = unit / numpy.linalg.norm(unit)
+    return Rotation.from_rotvec(unit * math.radians(angle)).as_matrix(), t
+
+
+def place(gmsh, dimtags, rotation, origin, label="the body"):
+    """
+    Put `dimtags` where (rotation, origin) says: OpenCASCADE turns them about
+    their own origin, then moves that origin to `origin`, in metres.
+
+    The one placement path: an imported part, an operand of a body made of
+    others and a repeated instance all go through here. Only a rotation is
+    taken - orthonormal with determinant +1 - and a reflection or any other
+    matrix is refused by name: a mirror image of a part is another part. The
+    turn OpenCASCADE is given is SciPy's reading of the matrix, as an axis and
+    an angle; face and solid tags survive both moves (measured, stage 6b).
+    """
+    import numpy
+    from scipy.spatial.transform import Rotation
+    matrix = numpy.asarray(rotation, dtype=float)
+    if matrix.shape != (3, 3) or not numpy.all(numpy.isfinite(matrix)):
+        raise CadError(f"{label}: a placement's turn is a 3 x 3 matrix, not "
+                       f"{rotation!r}")
+    off = float(numpy.abs(matrix @ matrix.T - numpy.eye(3)).max())
+    determinant = float(numpy.linalg.det(matrix))
+    if off > ROTATION_TOLERANCE or determinant <= 0:
+        raise CadError(
+            f"{label}: its placement is not a rotation - "
+            + (f"the determinant is {determinant:.6g}, a mirror image"
+               if determinant <= 0 else
+               f"R R^T misses the identity by {off:.3g}")
+            + ". A body is turned and moved, never reflected or stretched.")
+    turn = Rotation.from_matrix(matrix).as_rotvec()
+    angle = float(numpy.linalg.norm(turn))
+    if angle > 0:
+        gmsh.model.occ.rotate(dimtags, 0.0, 0.0, 0.0,
+                              *(float(c) for c in turn / angle), angle)
+    if any(origin):
+        gmsh.model.occ.translate(dimtags, *(float(c) for c in origin))
+    gmsh.model.occ.synchronize()
+
+
 def _combined(gmsh, recipe, label):
     """The solids a recipe makes, in the current gmsh model."""
     import g4volmesh
@@ -294,21 +386,22 @@ def _combined(gmsh, recipe, label):
         if len(tags) != 1:
             raise CadError(f"{label}: {name} is {len(tags)} solids, and an "
                            f"operand is one")
-        place = operand.get("pos") or {}
-        scale = UNIT_M.get(operand.get("pos_unit", "cm"), 1e-2)
-        shift = [float(place.get(axis, 0.0)) * scale for axis in "xyz"]
-        if any(shift):
-            gmsh.model.occ.translate([(3, tags[0])], *shift)
+        # An operand is where its own pos and rotation put it: the recipe holds
+        # it whole, with no mother to be placed inside.
+        rotation, origin = placement(operand, {}, f"{label}'s {name}")
+        place(gmsh, [(3, tags[0])], rotation, origin, f"{label}'s {name}")
         built.append((3, tags[0]))
     act = {"cut": gmsh.model.occ.cut, "fuse": gmsh.model.occ.fuse,
            "common": gmsh.model.occ.intersect}[op]
     try:
-        act(built[:1], built[1:])
+        made, _lineage = act(built[:1], built[1:])
     except Exception as error:
         raise CadError(f"{label}: OpenCASCADE could not {op} them: "
                        f"{error}") from error
     gmsh.model.occ.synchronize()
-    solids = [tag for dim, tag in gmsh.model.getEntities(3)]
+    # What this operation made - not every solid in the model, which may hold
+    # another body's operands where a recipe is itself an operand.
+    solids = sorted(tag for dim, tag in made if dim == 3)
     if len(solids) != 1:
         raise CadError(
             f"{label}: to {op} those leaves {len(solids)} solids, and a body "
@@ -351,7 +444,7 @@ def bring_in(gmsh, params, label="the part"):
             scratch = _restated(gmsh, path, unit, label)
     gmsh.option.setString("Geometry.OCCTargetUnit", "M")
     try:
-        gmsh.model.occ.importShapes(scratch or path)
+        brought = gmsh.model.occ.importShapes(scratch or path)
     except Exception as error:
         raise CadError(f"{label}: OpenCASCADE could not read "
                        f"{os.path.basename(path)}: {error}") from error
@@ -362,7 +455,13 @@ def bring_in(gmsh, params, label="the part"):
             except OSError:
                 pass
     gmsh.model.occ.synchronize()
-    solids = [tag for dim, tag in gmsh.model.getEntities(3)]
+    # The file's own solids, as OpenCASCADE's import names them - never every
+    # solid in the model: a body made of others brings each operand into one
+    # model, and a second file brought in beside a first is not the first
+    # (stage 6b, milestone 3b: a box cut by a CAD part answered "Tube is 3
+    # solids", the box fragmented against the part). In tag order, which is
+    # what a model holding only this file listed.
+    solids = sorted(tag for dim, tag in brought if dim == 3)
     if not solids:
         raise CadError(
             f"{label}: {os.path.basename(path)} holds no solid. A surface or a "
@@ -374,9 +473,11 @@ def bring_in(gmsh, params, label="the part"):
         # back no lineage for faces. So a name is given, kept and found on the
         # assembly as it will be meshed, and a body meshed alone has the faces
         # it has when meshed with its neighbour, the shared one among them.
-        gmsh.model.occ.fragment([(3, tag) for tag in solids], [])
+        # Only this file's solids are fragmented, with each other.
+        made, _lineage = gmsh.model.occ.fragment(
+            [(3, tag) for tag in solids], [])
         gmsh.model.occ.synchronize()
-        solids = [tag for dim, tag in gmsh.model.getEntities(3)]
+        solids = sorted(tag for dim, tag in made if dim == 3)
     wanted = params.get("solid")
     if wanted is None:
         return solids
@@ -745,6 +846,84 @@ def matched(present, stated, size, label="the part"):
             owner[tag] = name
         named[name] = sorted(tags)
     return named
+
+
+def after_fragment(gmsh, solid, placed, lineage, owners, label="the part"):
+    """
+    ({name: [face tags]}, [lines]) - the names of a placed part found again on
+    `solid` after it was fragmented with its neighbours (stage 6b, Gate's
+    ruling 3).
+
+    A neighbour's fragment is not an edit of the part: a name stated on the
+    part alone still means that face, and the fragment only says which pieces
+    of it are now shared. `placed` is {name: [signature]} - each named face as
+    OpenCASCADE gave it once the part was placed, before the fragment;
+    `lineage` {(name, index): [face tags]}, what the fragment's own out-map
+    says each became; `owners` {solid tag: body name}.
+
+    A face the placed signature still finds, once, was not split. One it finds
+    nowhere was: its pieces are the out-map's, taken only if every piece is a
+    face of this solid and together they are the face's whole area - measured,
+    because the out-map of a face the fragment did NOT touch is empty or names
+    some other face (stage 6b, measured). A piece another body also owns is
+    the interface; the rest keep the name, and a line says how much went. A
+    name whose whole face became shared is refused by name: nothing is held on
+    a face two bodies share. Anything else is refused, never guessed.
+    """
+    present = {tag: signature(gmsh, tag) for tag in faces_of(gmsh, solid)}
+    size = size_of(gmsh, solid)
+    named, said = {}, []
+    for name in sorted(placed):
+        kept, kept_area, shared_area, whole, sharers = [], 0.0, 0.0, 0.0, set()
+        for index, sig in enumerate(placed[name]):
+            whole += sig["area"]
+            close = [tag for tag, theirs in present.items()
+                     if apart(sig, theirs, size) <= MATCH_TOLERANCE]
+            if len(close) > 1:
+                raise CadError(
+                    f"{label}: the face named {name!r} - {_said(sig)} - is "
+                    f"matched by {len(close)} faces of the part among its "
+                    f"neighbours. Two coincident faces cannot be told apart by "
+                    f"what they are, so the name is refused rather than given "
+                    f"to one.")
+            pieces = close or list(lineage.get((name, index)) or ())
+            if not close:
+                stray = [tag for tag in pieces if tag not in present]
+                total = math.fsum(present[tag]["area"] for tag in pieces
+                                  if tag in present)
+                if not pieces or stray or \
+                        abs(total - sig["area"]) > MATCH_TOLERANCE * size ** 2:
+                    raise CadError(
+                        f"{label}: the face named {name!r} - {_said(sig)} - is "
+                        f"not in the part as it stands among its neighbours, "
+                        f"and what OpenCASCADE says it became is not all of it"
+                        f" ({total * 1e6:.6g} mm2 of {sig['area'] * 1e6:.6g}). "
+                        f"The name is refused rather than given to part of a "
+                        f"face.")
+            for tag in pieces:
+                up, _down = gmsh.model.getAdjacencies(2, tag)
+                others = {owners.get(int(u)) for u in up if int(u) != solid}
+                area = present[tag]["area"]
+                if others:
+                    shared_area += area
+                    sharers |= {str(o) for o in others if o}
+                else:
+                    kept.append(tag)
+                    kept_area += area
+        if not kept:
+            raise CadError(
+                f"{label}: the face named {name!r} is, all of it, the face it "
+                f"shares with {', '.join(sorted(sharers)) or 'a neighbour'} "
+                f"where they are placed. Nothing is held on a face two bodies "
+                f"share - it is inside the solve. Take the name off, or place "
+                f"the two apart.")
+        named[name] = sorted(kept)
+        if shared_area > 0:
+            said.append(
+                f"{label}: {name}: {kept_area * 1e6:.6g} of {whole * 1e6:.6g} "
+                f"mm2 kept; {shared_area * 1e6:.6g} mm2 is the interface with "
+                f"{', '.join(sorted(sharers))}.")
+    return named, said
 
 
 _MEETING = {}          # (digest, names) -> pairs, so a dialog asks once
@@ -1146,6 +1325,58 @@ def describe_all(path, unit=None):
     finally:
         gmsh.finalize()
     return bodies, interfaces
+
+
+def describe_placed(volumes, by_name=None):
+    """
+    The faces parts of separate files share where they are placed:
+    [{"between": (name, name), "faces": [signature]}], in metres, placed.
+
+    Each part is brought in by itself, placed (`placement`, `place`), and all
+    are fragmented together - what `g4volmesh.mesh_together` does before it
+    meshes - so an interface stated from this is the face the mesh will share.
+    A part that overlaps another rather than touching it is refused by name.
+    The interface is where the parts stand: move one and it is a different
+    face, found again from here (stage 6b).
+    """
+    gmsh = _gmsh()
+    volumes = list(volumes)
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("placed")
+        solids = {}
+        for volume in volumes:
+            name = str(volume.get("name"))
+            brought = bring_in(gmsh, volume.get("params") or {}, name)
+            if len(brought) != 1:
+                raise CadError(
+                    f"{name}: its file holds {len(brought)} solids. Parts "
+                    f"placed one by one are one solid each; a file of several "
+                    f"is described with `describe_all`, where it puts them.")
+            (solid,) = brought
+            rotation, origin = placement(volume, by_name, name)
+            place(gmsh, [(3, solid)], rotation, origin, name)
+            solids[name] = solid
+        order = list(solids)
+        _made, lineage = gmsh.model.occ.fragment(
+            [(3, solids[name]) for name in order], [])
+        gmsh.model.occ.synchronize()
+        after = {}
+        for index, name in enumerate(order):
+            pieces = [tag for dim, tag in lineage[index] if dim == 3]
+            if len(pieces) != 1:
+                raise CadError(
+                    f"{name}: where it is placed it overlaps another body - the "
+                    f"fragment makes {len(pieces)} solids of it. Parts that "
+                    f"share a face touch; they do not share volume.")
+            after[name] = pieces[0]
+        names = {tag: name for name, tag in after.items()}
+        return [{"between": tuple(sorted((names[a], names[b]))),
+                 "faces": [signature(gmsh, tag) for tag in tags]}
+                for (a, b), tags in sorted(shared_faces(gmsh, list(after.values())).items())]
+    finally:
+        gmsh.finalize()
 
 
 def describe_boolean(recipe, label="the body"):

@@ -499,6 +499,25 @@ class PartDialog(tk.Toplevel):
         ttk.Combobox(place, textvariable=self.pos_unit_var, width=5,
                      state="readonly", values=["mm", "cm", "m"]).grid(
             row=0, column=7, padx=(10, 0))
+        # Turned about its own origin before it goes there (stage 6b). An
+        # angle of 0 writes no turn: nobody has said one.
+        ttk.Label(place, text="turned by").grid(row=1, column=0, sticky="e",
+                                                pady=(6, 0))
+        self.turn_var = tk.StringVar(value="0")
+        ttk.Entry(place, textvariable=self.turn_var, width=7,
+                  style="Data.TEntry").grid(row=1, column=2, sticky="w",
+                                            pady=(6, 0))
+        ttk.Label(place, text="degrees about").grid(row=1, column=3,
+                                                    columnspan=2, sticky="w",
+                                                    padx=(6, 0), pady=(6, 0))
+        self.axis_vars = []
+        for index, value in enumerate(("0", "0", "1")):
+            var = tk.StringVar(value=value)
+            self.axis_vars.append(var)
+            ttk.Entry(place, textvariable=var, width=4,
+                      style="Data.TEntry").grid(row=1, column=5 + index,
+                                                sticky="w", padx=(2, 0),
+                                                pady=(6, 0))
 
         self.report = ttk.Label(self, text="Pick a file to see what is in it.",
                                 style="Muted.TLabel", wraplength=470,
@@ -616,15 +635,19 @@ class PartDialog(tk.Toplevel):
         try:
             position = {axis: float(var.get())
                         for axis, var in zip("xyz", self.pos_vars)}
-        except ValueError:
-            messagebox.showerror("Import", "The position has to be numbers.",
-                                 parent=self)
+            turn = self._turn()
+        except ValueError as error:
+            messagebox.showerror("Import", str(error) or "The position has to "
+                                 "be numbers.", parent=self)
             return
-        self.result = [{
+        # The solids of one file move together - one place, one turn - since
+        # the face they share is where the file puts them (stage 6b).
+        self.result = [dict({
             "name": name, "shape": "cad", "unit": "m", "params": dict(record),
             "material": "G4_Fe", "mother": self.mother_var.get() or "World",
             "pos": position, "pos_unit": self.pos_unit_var.get(),
-            "color": "0.55 0.60 0.66 0.55", "sensitive": False}
+            "color": "0.55 0.60 0.66 0.55", "sensitive": False},
+            **({"rotation": dict(turn)} if turn else {}))
             for name, (_said, record, _faces) in zip(names, self.bodies)]
         self.interfaces = [
             {"name": g4cad.interface_name(names[i], names[j]),
@@ -650,9 +673,10 @@ class PartDialog(tk.Toplevel):
         try:
             position = {axis: float(var.get())
                         for axis, var in zip("xyz", self.pos_vars)}
-        except ValueError:
-            messagebox.showerror("Import", "The position has to be numbers.",
-                                 parent=self)
+            turn = self._turn()
+        except ValueError as error:
+            messagebox.showerror("Import", str(error) or "The position has to "
+                                 "be numbers.", parent=self)
             return
         self.result = [{
             "name": name, "shape": "cad", "unit": "m",
@@ -662,7 +686,25 @@ class PartDialog(tk.Toplevel):
             "pos": position, "pos_unit": self.pos_unit_var.get(),
             "color": "0.55 0.60 0.66 0.55", "sensitive": False,
         }]
+        if turn:
+            self.result[0]["rotation"] = turn
         self.destroy()
+
+    def _turn(self):
+        """The turn typed, {"axis": [x, y, z], "angle": degrees}, or None for
+        an angle of 0 - nobody has said one. ValueError, with words, for what
+        cannot be read or is a turn about no axis."""
+        try:
+            angle = float(self.turn_var.get())
+            axis = [float(var.get()) for var in self.axis_vars]
+        except ValueError:
+            raise ValueError("The position and the turn have to be numbers.") from None
+        if not angle:
+            return None
+        if not any(axis):
+            raise ValueError("A turn is about an axis: give it a direction, not "
+                             "0 0 0.")
+        return {"axis": axis, "angle": angle}
 
 
 class CombineDialog(tk.Toplevel):

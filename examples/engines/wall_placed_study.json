@@ -1,0 +1,359 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "A wall of two layers from two CAD files, one turned and placed",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "",
+      "ask": "",
+      "quantity": "temperature",
+      "where": [
+        "Upper"
+      ],
+      "reduce": "max"
+    },
+    {
+      "id": "",
+      "ask": "",
+      "quantity": "temperature",
+      "where": [
+        "Lower"
+      ],
+      "reduce": "surface_mean(Lower|Upper)"
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [],
+  "engines": [
+    {
+      "engine": "meshfem",
+      "usage": "per_step",
+      "produces": [
+        "temperature",
+        "energy_balance"
+      ],
+      "params": {
+        "config": "examples/engines/wall_meshfem.json",
+        "workdir": "tests/meshfem_runs"
+      },
+      "why": "Places the two slabs from their own files - the upper one turned - fragments them where they stand and meshes them as one conformal mesh, the face they share inside the solve."
+    }
+  ],
+  "couplings": [],
+  "vary": [],
+  "open": [
+    {
+      "question": "",
+      "quantity": "heat_source",
+      "where": "Upper",
+      "blocking": true,
+      "why": "",
+      "answer": 20.0,
+      "kind": "state",
+      "options": [],
+      "provisional": ""
+    },
+    {
+      "question": "",
+      "quantity": "heat_source",
+      "where": "Lower",
+      "blocking": true,
+      "why": "",
+      "answer": 0.0,
+      "kind": "state",
+      "options": [],
+      "provisional": ""
+    }
+  ],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 1,
+    "dt": 1,
+    "output_every": 60.0,
+    "phases": []
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 1.0,
+        "half_y": 1.0,
+        "half_z": 1.0,
+        "unit": "m",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Lower",
+          "shape": "cad",
+          "mother": "World",
+          "unit": "m",
+          "params": {
+            "file": "wall_lower.step",
+            "digest": "d0d3481bfee446a478185b396b5dffc635463473184c711afaf077da4f5aae86",
+            "declared_unit": "millimetre",
+            "box_m": [
+              -1e-07,
+              -1e-07,
+              -1e-07,
+              0.0200001,
+              0.0200001,
+              0.0050001
+            ],
+            "volume_m3": 2.0000000000000003e-06,
+            "area_m2": 0.0012000000000000001,
+            "faces": {
+              "under": [
+                {
+                  "type": "Plane",
+                  "area": 0.0004,
+                  "centre": [
+                    0.010000000000000002,
+                    0.010000000000000002,
+                    0.0
+                  ],
+                  "box": [
+                    -1e-07,
+                    -1e-07,
+                    -1e-07,
+                    0.0200001,
+                    0.0200001,
+                    1e-07
+                  ]
+                }
+              ]
+            }
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "m",
+          "material": "G4_Fe",
+          "sensitive": true
+        },
+        {
+          "name": "Upper",
+          "shape": "cad",
+          "mother": "World",
+          "unit": "m",
+          "params": {
+            "file": "wall_upper.step",
+            "digest": "9802b54b310bde595e3ee4938e67b26d8c6f14dc96ab6c713625d4cf928bfef7",
+            "declared_unit": "millimetre",
+            "box_m": [
+              -1e-07,
+              -1e-07,
+              -1e-07,
+              0.0200001,
+              0.0200001,
+              0.0100001
+            ],
+            "volume_m3": 4.000000000000001e-06,
+            "area_m2": 0.0016,
+            "faces": {
+              "top": [
+                {
+                  "type": "Plane",
+                  "area": 0.0004,
+                  "centre": [
+                    0.010000000000000002,
+                    0.010000000000000002,
+                    0.010000000000000002
+                  ],
+                  "box": [
+                    -1e-07,
+                    -1e-07,
+                    0.0099999,
+                    0.0200001,
+                    0.0200001,
+                    0.0100001
+                  ]
+                }
+              ]
+            }
+          },
+          "pos": {
+            "x": 0.02,
+            "y": 0.0,
+            "z": 0.005
+          },
+          "pos_unit": "m",
+          "material": "G4_Fe",
+          "sensitive": true,
+          "rotation": {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "angle": 90
+          }
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      },
+      "interfaces": [
+        {
+          "name": "Lower|Upper",
+          "between": [
+            "Lower",
+            "Upper"
+          ],
+          "faces": [
+            {
+              "type": "Plane",
+              "area": 0.0004,
+              "centre": [
+                0.010000000000000002,
+                0.010000000000000002,
+                0.005000000000000001
+              ],
+              "box": [
+                -1.0000000000695243e-07,
+                -1.0000000000695243e-07,
+                0.004999899999999993,
+                0.020000100000000007,
+                0.020000100000000007,
+                0.005000100000000007
+              ]
+            }
+          ],
+          "conformal": true
+        }
+      ]
+    },
+    "regions": {
+      "Lower": {
+        "name": "Lower",
+        "mixture": {
+          "components": [
+            [
+              "Iron",
+              0.6490093431911672
+            ],
+            [
+              "Chromium",
+              0.1823059629139172
+            ],
+            [
+              "Nickel",
+              0.11400314314670701
+            ],
+            [
+              "Molybdenum",
+              0.014528370854415655
+            ],
+            [
+              "Manganese",
+              0.020299205409460588
+            ],
+            [
+              "Silicon",
+              0.019853974484332307
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 300.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Upper": {
+        "name": "Upper",
+        "mixture": {
+          "components": [
+            [
+              "Uranium dioxide (depleted)",
+              1.0
+            ]
+          ],
+          "density": 10.4,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 350.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

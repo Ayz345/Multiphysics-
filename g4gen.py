@@ -279,6 +279,10 @@ def _validate(config):
         if vname in names_seen:
             errors.append(f"Duplicate volume name: {vname}")
         names_seen.add(vname)
+        refused = g4placement.refuse_turned(
+            [v], "the Geant4 generator", "places every body unturned")
+        if refused:
+            errors.append(refused)
 
         shape = v.get("shape")
         if shape not in VALID_SHAPES:

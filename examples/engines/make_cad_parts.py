@@ -69,6 +69,20 @@ def wall(occ, scale=1.0):
     occ.addBox(0, 0, 5 * s, 20 * s, 20 * s, 10 * s)
 
 
+def wall_lower(occ, scale=1.0):
+    """The wall's lower slab alone, where it stands in wall.step."""
+    s = scale
+    occ.addBox(0, 0, 0, 20 * s, 20 * s, 5 * s)
+
+
+def wall_upper(occ, scale=1.0):
+    """The wall's upper slab alone, in its OWN frame - its corner at the
+    origin, not where wall.step puts it: an assembly of two files is made by
+    placing each (stage 6b)."""
+    s = scale
+    occ.addBox(0, 0, 0, 20 * s, 20 * s, 10 * s)
+
+
 def written(build, name, scale=1.0, declare_metres=False, products=()):
     import gmsh
     gmsh.initialize()
@@ -112,7 +126,10 @@ def main():
     made = [written(bracket, "bracket.step"),
             written(tube, "tube_part.step"),
             written(tube, "tube_part_m.step", scale=1e-3, declare_metres=True),
-            written(wall, "wall.step", products=("Lower", "Upper"))]
+            written(wall, "wall.step", products=("Lower", "Upper")),
+            # made after the four above, so each of those is written as it was
+            written(wall_lower, "wall_lower.step"),
+            written(wall_upper, "wall_upper.step")]
     for path in made:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         print(f"{path.name:<20} {path.stat().st_size:>7} bytes  {digest}")

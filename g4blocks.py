@@ -1850,8 +1850,8 @@ class Reduction(Block):
     PARAMS = (
         Param("how", kind="text", default="max",
               help="sum, mean, volume_mean, surface_mean, surface_mean(face), "
-                   "max, min, or probe(x, y, z) in metres in the field's own "
-                   "frame - probe(x, y, z):rbf to name the interpolation"),
+                   "max, min, or probe(x, y, z) in metres, where the body is "
+                   "placed - probe(x, y, z):rbf to name the interpolation"),
         Param("rank", kind="choice", default="mesh_field",
               choices=["mesh_field", "profile"]),
         Param("quantity", kind="text", default="signal"),

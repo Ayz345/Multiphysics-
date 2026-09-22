@@ -247,6 +247,10 @@ class SpatialWorkspace:
                    command=self._name_faces).pack(side="left", padx=(0, 8))
         ttk.Button(shapes, text="Combine", style="Small.TButton",
                    command=self._combine).pack(side="left", padx=(0, 8))
+        # Parts of separate files placed so that they touch: the face they
+        # share, found by OpenCASCADE where they stand (stage 6b).
+        ttk.Button(shapes, text="Where parts touch", style="Small.TButton",
+                   command=self._where_parts_touch).pack(side="left", padx=(0, 8))
         ttk.Button(shapes, text="Edit shape", style="Small.TButton",
                    command=self._edit_shape).pack(side="left")
         ttk.Button(shapes, text="Delete", style="Small.TButton",
@@ -437,6 +441,64 @@ class SpatialWorkspace:
             f"{dialog.result['name']}: {recipe['of']['name']} and "
             f"{recipe['with'][0]['name']}, {recipe['op']}", "ok")
         self._name_faces(dialog.result["name"])
+
+    def _where_parts_touch(self, quiet=False):
+        """
+        The faces parts of separate files share where they are placed, stated
+        once each in the geometry (stage 6b).
+
+        OpenCASCADE places every part that is one solid of its own file and
+        fragments them together (`g4cad.describe_placed`); each face two of
+        them share becomes the interface named for the two, as Import part
+        states one for the solids of one file. An interface already stated for
+        two parts that have moved is stated again where they now stand; one
+        for two that no longer touch is left as stated, and said. Returns what
+        it did, as lines.
+        """
+        import g4cad
+        written = g4placement.described(self.spec.config)
+        by_name = {v.get("name"): v for v in written}
+        parts = [v for v in written if v.get("shape") in g4cad.SHAPES
+                 and not (v.get("params") or {}).get("solid")]
+        if len(parts) < 2:
+            if not quiet:
+                messagebox.showinfo(
+                    "Where parts touch", "This takes two parts, each imported "
+                    "from a file of its own. The solids of one file already "
+                    "share what the file says they share.")
+            return []
+        try:
+            found = g4cad.describe_placed(parts, by_name)
+        except g4cad.CadError as error:
+            if not quiet:
+                messagebox.showerror("Where parts touch", str(error))
+            return [str(error)]
+        stated = self.spec.config.setdefault("interfaces", [])
+        said = []
+        touching = set()
+        for entry in found:
+            name = g4cad.interface_name(*entry["between"])
+            touching.add(name)
+            known = next((i for i in stated if i.get("name") == name), None)
+            if known is None:
+                stated.append({"name": name, "between": sorted(entry["between"]),
+                               "faces": entry["faces"], "conformal": True})
+                said.append(f"{name}: stated, the face they share where they stand")
+            elif known.get("faces") != entry["faces"]:
+                known["faces"] = entry["faces"]
+                said.append(f"{name}: stated again, where they now stand")
+        names = {str(v.get("name")) for v in parts}
+        for entry in stated:
+            if set(entry.get("between") or ()) <= names \
+                    and entry.get("name") not in touching:
+                said.append(f"{entry.get('name')}: they no longer touch where "
+                            f"they stand; left as stated - take it off, or "
+                            f"move them back")
+        if said:
+            self._geometry_changed()
+        for line in said or ["No two of the parts touch where they stand."]:
+            self.app._log_write(line, "ok")
+        return said
 
     def _name_faces(self, name=None):
         """Name the faces of a CAD part: the selected body, or the one named."""

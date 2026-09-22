@@ -37,7 +37,8 @@ import reopen_sweep         # noqa: E402
 # since stage 6b, 08, whose added fatigue makes the resolver pick a stress the
 # go-back has to take back; and the rod the sweep builds, the one case in
 # which the go-back splits a capability between bodies; and the wall it
-# builds with two meshing engines, where a goal on mesh_deficit is refused.
+# builds with two meshing engines, where a goal on mesh_deficit is refused;
+# and ("wall" again) the wall placed from two files, the one body stated turned.
 SELFTEST_ON = ["01_", "02_", "08_", "28_", "pellet", "fuelrod", "bracket",
                "wall", "rod_split", "two_meshes"]
 

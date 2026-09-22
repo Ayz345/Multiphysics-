@@ -70,6 +70,8 @@ removes it with the last commit:
 
 `Tree held by: <session title> - <what> - since <date time>`
 
+Tree held by: Coder - stage 6b - since 21 September 2026 08:36
+
 Anyone who finds a claim that is not theirs does not edit, does not commit and
 does not run the suites in this folder. On 19 September two sessions shared the
 tree unannounced: a review's verification runs were contaminated by a repair
@@ -220,13 +222,22 @@ Stage 6b's three pieces, each with the latest point it had while parked:
   results page reads a goal by the study types' own `series_for`, not a
   copy of its own (M2's first review, X1).
 - **Repeated geometry, and a part's place.** A part described once and placed
-  by a rule; the accessor move for `config["volumes"]` as its own commit; a
-  tube-bank example. And with it: a `cad` body is meshed in its file's own
-  frame - nothing reads a `pos` or a rotation against it - so an assembly
-  built from two separate files cannot be placed; one file of several solids
-  works. *Latest: stage 8's opening if the flagship has repeated parts or more
-  than one file - which the candidate flagship (a heat-pipe microreactor, a
-  ring of heat pipes around a core) does; otherwise the breadth track.*
+  by a rule; a tube-bank example. The accessor move is done (`c7f28de`,
+  milestone 3a: every reader of the volume list goes through `g4placement`, as
+  written or as placed), and **a part's place** with it (milestone 3b): a body
+  is meshed where it is placed - its `pos` up the mother chain and a stated
+  `rotation`, one reading in `g4cad.placement`, which the imported part, a
+  recipe's operand and a repeated instance all ask. A body that touches
+  nothing is meshed in its own frame and its mesh moved by gmsh's own
+  transform, so its answer and its `mesh_deficit` are the same wherever it
+  stands; one that touches another is placed by OpenCASCADE and fragmented
+  with it, and parts of separate files are meshed as one that way. What cannot
+  honour a turn refuses it by name, and an OpenMC connection refuses a body
+  placed away from its own origin until the transport geometry is described
+  from the app's own (stage 8). *Latest: stage 8's opening if the flagship has
+  repeated parts or more than one file - which the candidate flagship (a
+  heat-pipe microreactor, a ring of heat pipes around a core) does; otherwise
+  the breadth track.*
 
 **Who measured stage 6's solver numbers.** Reviewer ran no solver in any of
 stage 6's four reviews: every CalculiX number in the stage has one measurer,
@@ -2048,6 +2059,15 @@ operator at every evaluation, took three times as long.
 
 ## Traps that have bitten more than once
 
+- **A study records its part's SHA-256, so a line ending is a changed part.**
+  `g4cad.digest` hashes the file's bytes, and the makers write a STEP file
+  with LF (`make_cad_parts`). A new part carried into the tree with CRLF is a
+  different part: the study that records it says "its part file is not the one
+  its faces were named on", and `make_studies` writes that digest into the
+  example. It cost a hard line on 22 September 2026 - the run reported the
+  examples and the parts "made again: DIFFER", which is the measurement doing
+  its job. `.gitattributes` marks `*.step`, `*.stp` and `*.brep` `-text`, so a
+  checkout keeps their bytes; anything that copies one must keep them too.
 - **A goal that names several bodies still has to answer with one number,
   and which one cannot be the order they were typed in.** `goal_value` returned
   `values[0]`. A wind farm whose second machine took the fatigue reported its

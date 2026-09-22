@@ -185,6 +185,10 @@ def compute_scene(config):
             entry.update(drawn)
             hz, hx = entry["hz"], entry["hx"]
         shapes.append(entry)
+        if g4placement.turned(vol):
+            # Drawn, not computed: the outline is the unturned one, and it says so.
+            warnings.append(f"{vol.get('name')} is turned; it is drawn here "
+                            "unturned, at its place")
         if abs(cz) + hz > world_hz + 1e-6 or abs(cx) + hx > world_hx + 1e-6:
             warnings.append(f"{vol.get('name')} extends outside the World volume")
 

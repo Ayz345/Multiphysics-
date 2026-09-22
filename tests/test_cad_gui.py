@@ -994,6 +994,129 @@ class TheVolumeDialogKeepsWhatItDoesNotEdit(unittest.TestCase):
             "color": "0.5 0.5 0.5 0.5", "sensitive": False})
 
 
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
+class APartsPlaceInTheApp(unittest.TestCase):
+    """Stage 6b, milestone 3b: a part is solved where it is drawn, so where it
+    is drawn - its origin and its turn - is set in the app and kept."""
+
+    def setUp(self):
+        self.root = tk_root()
+        if self.root is None:
+            self.skipTest("no display")
+        self.folder = tempfile.mkdtemp(prefix="g4place_")
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+
+    def edited(self, volume, change=None):
+        import app
+        dialog = app.VolumeDialog(self.root, [volume["name"]], ["G4_Fe"],
+                                  volume=json.loads(json.dumps(volume)))
+        dialog.withdraw()
+        self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+        if change:
+            change(dialog)
+        dialog._on_save()
+        return dialog.result
+
+    def test_edit_shape_keeps_a_parts_record_and_its_turn(self):
+        # On stage 6's page, "Edit shape" saved a part's params as {} - its
+        # file, digest, named faces and measured size gone - and dropped
+        # every key the dialog does not show.
+        with open(os.path.join(PARTS, "bracket_study.json"), encoding="utf-8") as handle:
+            part = json.load(handle)["model"]["geometry"]["volumes"][0]
+        part["rotation"] = {"axis": [0, 0, 1], "angle": 30}
+        same = self.edited(part)
+        self.assertEqual(same["params"], part["params"])
+        self.assertEqual(same["rotation"], part["rotation"])
+        moved = self.edited(part, lambda d: d.pos_x.set(0.25))
+        self.assertEqual(moved["params"], part["params"])
+        self.assertEqual(moved["pos"]["x"], 0.25)
+        self.assertEqual(moved["rotation"], {"axis": [0, 0, 1], "angle": 30})
+
+    def test_a_turn_typed_is_written_and_none_where_nobody_typed_one(self):
+        box = {"name": "Block", "shape": "box", "unit": "cm", "mother": "World",
+               "params": {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0},
+               "pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "pos_unit": "cm",
+               "material": "G4_Fe"}
+        self.assertNotIn("rotation", self.edited(box))
+        turned = self.edited(box, lambda d: d.turn_angle.set(45.0))
+        self.assertEqual(turned["rotation"], {"axis": [0.0, 0.0, 1.0], "angle": 45.0})
+        # a zero typed over a stated turn is a stated zero, kept
+        zeroed = self.edited(turned, lambda d: d.turn_angle.set(0.0))
+        self.assertEqual(zeroed["rotation"]["angle"], 0.0)
+
+    def test_the_import_dialog_takes_a_turn(self):
+        import g4cadui
+
+        def imported(angle, axis=None):
+            dialog = g4cadui.PartDialog(self.root, [])
+            dialog.withdraw()
+            self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+            dialog.path_var.set(BRACKET)
+            dialog._reload()
+            dialog.name_var.set("Bracket")
+            dialog.turn_var.set(angle)
+            for var, value in zip(dialog.axis_vars, axis or ()):
+                var.set(value)
+            with patch("g4cadui.messagebox.showerror") as said:
+                dialog._import()
+            return dialog.result, said
+
+        result, _said = imported("0")
+        self.assertNotIn("rotation", result[0])
+        result, _said = imported("90")
+        self.assertEqual(result[0]["rotation"], {"axis": [0.0, 0.0, 1.0], "angle": 90.0})
+        result, said = imported("30", ("0", "0", "0"))
+        self.assertIsNone(result)
+        self.assertIn("give it a direction", said.call_args[0][1])
+
+    def slab(self, name, x, y, z):
+        import gmsh
+        path = os.path.join(self.folder, name)
+        gmsh.initialize()
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+            gmsh.model.add(name)
+            gmsh.model.occ.addBox(0, 0, 0, x, y, z)
+            gmsh.model.occ.synchronize()
+            g4cad.write_part(gmsh, path)
+        finally:
+            gmsh.finalize()
+        record, _faces = g4cad.describe(path)
+        return record
+
+    def test_where_parts_touch_states_the_face_and_again_once_one_moves(self):
+        import tkinter as tk
+        import g4spatialpage
+        root = self.root
+        root.config_data = g4gen.default_config()
+        root.logged = []
+        root._log_write = lambda text, tag=None: root.logged.append(text)
+        workspace = g4spatialpage.SpatialWorkspace(root)
+        workspace.build_geometry(tk.Frame(root), with_files=False)
+        lower = {"name": "Lower", "shape": "cad", "unit": "m", "mother": "World",
+                 "params": self.slab("lower.step", 20, 20, 5),
+                 "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "mm", "material": "G4_Fe"}
+        upper = {"name": "Upper", "shape": "cad", "unit": "m", "mother": "World",
+                 "params": self.slab("upper.step", 20, 20, 10),
+                 "pos": {"x": 0, "y": 0, "z": 5}, "pos_unit": "mm", "material": "G4_Fe"}
+        workspace.spec.config["volumes"] = [lower, upper]
+        self.assertEqual(workspace._where_parts_touch(quiet=True),
+                         ["Lower|Upper: stated, the face they share where they stand"])
+        (entry,) = workspace.spec.config["interfaces"]
+        self.assertAlmostEqual(entry["faces"][0]["area"], 4e-4, delta=1e-15)
+        upper["pos"]["x"] = 10          # half of it overhangs now
+        self.assertEqual(workspace._where_parts_touch(quiet=True),
+                         ["Lower|Upper: stated again, where they now stand"])
+        self.assertAlmostEqual(workspace.spec.config["interfaces"][0]["faces"][0]["area"],
+                               2e-4, delta=1e-15)
+        upper["pos"]["z"] = 6           # lifted clear
+        said = workspace._where_parts_touch(quiet=True)
+        self.assertEqual(len(said), 1)
+        self.assertIn("Lower|Upper: they no longer touch", said[0])
+        self.assertEqual(len(workspace.spec.config["interfaces"]), 1)
+
+
 if __name__ == "__main__":
     loaded = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     outcome = unittest.TextTestRunner(verbosity=1).run(loaded)
