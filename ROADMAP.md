@@ -1740,9 +1740,10 @@ conditions, in the order below: milestone 1 the recommender, 2 the two
 descriptions, 3 repeated geometry and a part's place (reviewed as 3a+3b and
 3c); and, on Gate's ruling during milestone 1's review, M1b between 1 and 2.
 **Milestones 1, M1b and 2 are built, and milestone 3's first commit (3a);
-milestone 1's two reviews and M1b's first are resolved, and M1b's second and
-milestone 2's first are with Reviewer** - their bullets say what each does and
-what was measured; the stage's measured table comes with its end.
+milestones 1 and M1b are closed by their two reviews each, and milestone 2's
+first review is resolved, its second with Reviewer** - their bullets say what
+each does and what was measured; the stage's measured table comes with its
+end.
 
 - **The recommender resolves, compiles and goes back** (stage 6's milestone 4;
   handed over by stage 5d). The recommender still picks a gradient stress
@@ -1967,7 +1968,24 @@ what was measured; the stage's measured table comes with its end.
   of 0.01, through `make_studies.py`, so the sweep has a stated one to keep;
   the other 47 are as they were; `run_all` 62 of 62; the sweep's self-test
   40 caught; the solver tier 30 of 30, every summary it shares with the
-  stage's start the same, study 28's k digit for digit.
+  stage's start the same; study 28's k the same to the five decimals the
+  checks print, and within 2.5e-14 at full precision - OpenMC's own
+  run-to-run scatter, the same between two runs of one input. The evidence
+  that the volume step cannot move k is the route: the model.xml the
+  transport is handed is byte-identical with and without it (M2's first
+  review, which measured that).
+  *(Its first review, problems_stage6b_review5.md.)* The results page read a
+  goal, picked its series and tinted a body by a second copy of the rule the
+  study reads a goal by, which the delimiting above did not reach: over the
+  12,635 (quantity, body) pairs of the 27 studies that run without engines
+  the two differed in 15, and the page coloured 01's Rod by its position and
+  07's electrodes by moles of zirconia when asked for a state's short name.
+  The copy is gone - the page calls `g4studytypes.series_for` - and a state is
+  offered to tint by only under the quantity it is (`STATE_NAMES`, one table
+  now): over 12,768 pairs none differ. And a goal or criterion on
+  `mesh_deficit` whose meshing engine is asked only after the clock (`post`,
+  `on_trigger`) is refused at compile, since it would be asked before its mesh
+  exists and read nothing.
   DAGMC measured against CSG (throwaway env `dagmc6b`, omc untouched), under
   the rule set before measuring: k within 3 sigma of an equal-volume CSG
   cylinder, heating within scatter, slowdown under 10x. It passes: -137 ± 62
@@ -2094,7 +2112,11 @@ motion method, which reads a `control_signal`, and a PID to supply one
 ("Movement needs it") - 224 of the 9,692 goals a person could add. Since
 stage 6b's M1b round 1 that PID asks for its setpoint, so nothing runs held
 at 0 K; whether a goal on a position should bring a controller at all, or
-ask what drives the body, is this stage's to decide. It asks nothing a compile refuses after that step: an
+ask what drives the body, is this stage's to decide - and where: it puts that
+PID on every body, so its question names the first body it claims, and 134 of
+the 222 ask about a body that is not the goal's (02_fusion's
+`position@Heatsink` is asked for a setpoint "in Armour"; M1b's second review,
+V1). It asks nothing a compile refuses after that step: an
 engine block (`_engine_block`), a wire (`_wire`, `_wire_engine_inputs`,
 `_wire_engine_fields`), `_check_one_writer`, `validate`, or a goal's
 reduction (`_wire_goal_reductions`). Asking would be a whole compile on every

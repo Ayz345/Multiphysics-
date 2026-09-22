@@ -219,18 +219,23 @@ def _copy(study):
     return g4study.Study.from_dict(copy.deepcopy(study.to_dict()))
 
 
+# A body's state, recorded `model:<body>:<short>`, under the quantity it is:
+# the one table the study types and the results page read it by (stage 6b).
+STATE_NAMES = {"temperature": "T", "dpa": "dpa", "neutron_power": "n"}
+
+
 def series_for(result, quantity, region, reduce=""):
     """Which recorded signal answers this quantity for this body.
 
     A goal that names a number of a field is answered by the block made for
     that number and by nothing else. The field's own number is a different
-    answer, and falling back to it would report one as the other.
+    answer, and falling back to it would report one as the other. The one
+    rule: the results page asks it too (stage 6b, M2's first review, X1).
     """
     if reduce:
         name = g4reduce.signal_name(quantity, region, reduce)
         return name if name in result.data else None
-    short = {"temperature": "T", "dpa": "dpa", "neutron_power": "n"}
-    for name in (f"model:{region}:{short.get(quantity, quantity)}",
+    for name in (f"model:{region}:{STATE_NAMES.get(quantity, quantity)}",
                  f"model.{quantity}@{region}"):
         if name in result.data:
             return name

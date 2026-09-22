@@ -212,7 +212,13 @@ Stage 6b's three pieces, each with the latest point it had while parked:
   nothing), and DAGMC measured against writing CSG, in a throwaway conda
   environment in WSL that is not `omc`. *Latest: the opening of stage 8,*
   beside the transport geometry following a displacement field, which moved
-  there first.
+  there first. Built as 6b's milestone 2: the volume OpenMC measures is a
+  separate run before the transport, and study 28's k is the same to the five
+  decimals its checks print and within 2.5e-14 at full precision, OpenMC's
+  own scatter; what shows the step cannot move k is the route - the
+  transport's model.xml is byte-identical with and without it. And the
+  results page reads a goal by the study types' own `series_for`, not a
+  copy of its own (M2's first review, X1).
 - **Repeated geometry, and a part's place.** A part described once and placed
   by a rule; the accessor move for `config["volumes"]` as its own commit; a
   tube-bank example. And with it: a `cad` body is meshed in its file's own

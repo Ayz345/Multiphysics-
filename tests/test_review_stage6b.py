@@ -478,6 +478,18 @@ class TheSnapshotNamesWhatWent(unittest.TestCase):
         self.assertEqual(lines, [lines[0]])
         self.assertTrue(lines[0].startswith("1 of 1"))
 
+    def test_a_study_that_failed_alike_in_both_is_named_and_not_identical(self):
+        # M1b's second review, V2: it produced no number at all, and was
+        # counted identical "in every final number" with no line naming it.
+        import study_snapshot
+        failed = {"28_coupled_pin.json": {"error": "Unavailable: no OpenMC here"}}
+        before = dict(self.taken(a=1.0), **failed)
+        after = dict(self.taken(a=1.0), **failed)
+        lines = study_snapshot.compare(before, after)
+        self.assertEqual(lines[0].split(" studies")[0], "1 of 2")
+        self.assertIn("FAILED   28_coupled_pin.json: in both, "
+                      "'Unavailable: no OpenMC here'", lines)
+
 
 class TheStudy27WallByEveryDoor(unittest.TestCase):
     """Review N1's numbers: study 27's wall, a profile with no engine, run
@@ -763,6 +775,82 @@ class TheTableOfZeros(unittest.TestCase):
             self.assertEqual(param.default, 0.0)
             self.assertIn("Zero takes the body's own starting temperature",
                           param.help)
+
+
+class TheResultsPageReadsByTheStudysRule(unittest.TestCase):
+    """M2's first review, X1: the results page kept its own copy of the rule a
+    goal is read by, and the delimiting M2 gave the study types' did not reach
+    it - the two differed in 15 of 12,635 (quantity, body) pairs, and the
+    page's field tint coloured bodies by other quantities (01's Rod by its
+    position, 07's electrodes by moles of zirconia)."""
+
+    class Recorded:
+        def __init__(self, *names):
+            self.data = {name: [(0.0, 1.0)] for name in names}
+
+    def test_the_page_has_no_matcher_of_its_own(self):
+        # One rule, one place (M1's lesson: no second copy of a check).
+        import inspect
+        import g4interview
+        self.assertFalse(hasattr(g4interview, "_series_for"))
+        source = inspect.getsource(g4interview)
+        self.assertNotIn('endswith(f"{quantity}@', source)
+        self.assertEqual(source.count("g4studytypes.series_for("), 3)
+
+    def test_a_longer_quantity_ending_in_the_goals_is_no_answer(self):
+        import g4studytypes
+        for recorded, quantity, body in (
+                (("x.some_mesh_deficit@Fuel",), "mesh_deficit", "Fuel"),
+                (("model.reactivity@Core",), "activity", "Core"),
+                (("model.current_density@Anode",), "density", "Anode"),
+                (("model.conduction_velocity@Cell1",), "velocity", "Cell1")):
+            with self.subTest(quantity=quantity):
+                result = self.Recorded(*recorded)
+                self.assertIsNone(g4studytypes.series_for(result, quantity, body))
+        result = self.Recorded("model.reactivity@Core", "engine.activity@Core")
+        self.assertEqual(g4studytypes.series_for(result, "activity", "Core"),
+                         "engine.activity@Core")
+
+    def test_a_state_is_offered_under_its_quantity_or_not_at_all(self):
+        import g4interview
+        import g4studytypes
+        self.assertEqual(g4interview._quantity_of("model:Core:n"),
+                         ("neutron_power", "Core"))
+        self.assertEqual(g4interview._quantity_of("model:Fuel:T"),
+                         ("temperature", "Fuel"))
+        # a short name offered as itself was read on other bodies from any
+        # recorded name ending in it
+        self.assertEqual(g4interview._quantity_of("model:Anode:a"), (None, None))
+        # 01_msr tinted by `n`: Rod was coloured by its position
+        result = self.Recorded("model:Core:n", "model.position@Rod")
+        self.assertEqual(g4studytypes.series_for(result, "neutron_power", "Core"),
+                         "model:Core:n")
+        self.assertIsNone(g4studytypes.series_for(result, "neutron_power", "Rod"))
+
+
+class ADeficitNothingMeshesBeforeTheClockIsRefused(unittest.TestCase):
+    """M2's first review, X2: a meshing engine asked after the clock makes its
+    mesh when first asked, so the record holds no deficit until then - the
+    compile took a goal on it that the study then read as not recorded."""
+
+    def test_a_goal_on_a_deficit_whose_mesh_comes_after_the_clock(self):
+        path = os.path.join(ROOT, "examples", "engines", "wall_study.json")
+        for usage, refused in (("per_step", False), ("precompute", False),
+                               ("post", True), ("on_trigger", True)):
+            with self.subTest(usage=usage):
+                study = g4study.Study.load(path)
+                study.goals = [g4study.Goal(quantity="mesh_deficit", where=["Lower"])]
+                study.engine_uses[0].usage = usage
+                if usage == "on_trigger":
+                    study.engine_uses[0].params = dict(
+                        study.engine_uses[0].params, trigger="t > 0")
+                plan = g4compile.compile_study(study, study.spec())
+                said = [p for p in plan.problems if "mesh_deficit" in p]
+                if refused:
+                    self.assertTrue(said, plan.problems)
+                    self.assertIn(f"is asked '{usage}' - after the clock", said[0])
+                else:
+                    self.assertEqual(said, [])
 
 
 if __name__ == "__main__":

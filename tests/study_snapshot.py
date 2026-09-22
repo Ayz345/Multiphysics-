@@ -133,7 +133,10 @@ def compare(before, after):
                 lines.append(f"CHANGED  {study}: error {b.get('error')!r} -> "
                              f"{a.get('error')!r}")
             else:
-                identical += 1
+                # Failed alike in both: it produced no number at all, so it is
+                # named and never counted identical "in every final number"
+                # (stage 6b, M1b's second review, V2).
+                lines.append(f"FAILED   {study}: in both, {a.get('error')!r}")
             continue
         moved, went = [], []
         for signal, value in b["finals"].items():

@@ -1778,8 +1778,8 @@ class SystemFlow:
         wanted = []
         for goal in self.study.goals:
             for region in (goal.where or [r.name for r in self.view().filled()]):
-                found = _series_for(self.plan(), result, goal.quantity, region,
-                                    goal.reduce)
+                found = g4studytypes.series_for(result, goal.quantity, region,
+                                                goal.reduce)
                 if found in names:
                     wanted.append(found)
         for index, name in enumerate(names):
@@ -1851,7 +1851,7 @@ class SystemFlow:
         values = {}
         if quantity and not quantity.startswith("("):
             for region in self.view().filled():
-                name = _series_for(self.plan(), result, quantity, region.name)
+                name = g4studytypes.series_for(result, quantity, region.name)
                 if name is None:
                     continue
                 try:
@@ -3603,7 +3603,10 @@ def _goal_answer(plan, result, goal):
     where = goal.where or [r.name for r in plan.coupled.regions]
     crit = g4catalog.criterion(goal.against)
     for region in where:
-        name = _series_for(plan, result, goal.quantity, region, goal.reduce)
+        # The study types' rule, the one a goal is read by (stage 6b, M2's
+        # first review, X1: this page kept a second copy of it, which the
+        # delimiting did not reach - 15 of 12,635 pairs read differently).
+        name = g4studytypes.series_for(result, goal.quantity, region, goal.reduce)
         if name is None:
             lines.append(f"   {region}: nothing in the model computed this.")
             continue
@@ -3630,45 +3633,22 @@ def _goal_answer(plan, result, goal):
     return lines
 
 
-def _series_for(plan, result, quantity, region, reduce=""):
-    """Which recorded signal answers this quantity for this body.
-
-    A goal that names a number of a field is answered by the block made for
-    that number and nothing else - the field's own number is a different
-    answer, and falling back to it would report one as the other.
-    """
-    if reduce:
-        import g4reduce
-        name = g4reduce.signal_name(quantity, region, reduce)
-        return name if name in result.data else None
-    candidates = [f"model:{region}:{_STATE_NAMES.get(quantity, quantity)}",
-                  f"model.{quantity}@{region}"]
-    for name in candidates:
-        if name in result.data:
-            return name
-    for name in result.data:
-        if name.endswith(f"{quantity}@{region}"):
-            return name
-    return None
-
-
-_STATE_NAMES = {"temperature": "T", "dpa": "dpa"}
-
-
 def _quantity_of(name):
     """Read a recorded signal's name back into (quantity, body), or (None, None).
 
     Two conventions turn up: state variables are recorded as `model:Body:T` and
     output ports as `block.quantity@Body`. Both are worth offering as something
-    to tint by, so both are understood here rather than in three places."""
+    to tint by, so both are understood here rather than in three places. A
+    state is offered under the quantity it is (`g4studytypes.STATE_NAMES`) or
+    not at all: a short name offered as itself - `n`, `a` - was then read on
+    other bodies from whatever recorded name ended in it."""
     if "@" in name:
         left, region = name.rsplit("@", 1)
         return left.split(".")[-1], region
     parts = name.split(":")
     if len(parts) == 3:
         _block, region, state = parts
-        for quantity, short in _STATE_NAMES.items():
+        for quantity, short in g4studytypes.STATE_NAMES.items():
             if short == state:
                 return quantity, region
-        return state, region
     return None, None

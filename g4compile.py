@@ -975,6 +975,19 @@ def _check_one_mesh_answers(plan):
                     f"the goal asks for mesh_deficit in {body}, and nothing in "
                     f"this study solves {body} on a mesh of its geometry, so "
                     f"there is no deficit to report.")
+            elif meshing[engines[0]].usage in ("post", "on_trigger"):
+                # Its mesh is made when it is first asked - after the clock
+                # has started, or never - so the record holds no deficit
+                # until then and the goal would read nothing (stage 6b, M2's
+                # first review, X2).
+                plan.problems.append(
+                    f"the goal asks for mesh_deficit in {body}, and "
+                    f"{engines[0]}, which meshes {body}, is asked "
+                    f"'{meshing[engines[0]].usage}' - after the clock has "
+                    f"started, if at all - so the goal is asked before its "
+                    f"mesh exists and would read nothing. Ask the engine "
+                    f"before the clock (precompute or per_step), or take the "
+                    f"goal off.")
 
 
 def _check_one_writer(plan):
