@@ -469,6 +469,30 @@ class VolumeDialog(tk.Toplevel):
         ttk.Button(btns, text="Save", command=self._on_save).pack(side="left", padx=6)
 
         self._refresh_shape_fields()
+        # The volume as it came, whole, and every value this dialog showed of
+        # it: a save writes what was changed here and keeps the rest - a
+        # part's record, a key this dialog has no field for - as it was
+        # (stage 6b: saving an imported part unchanged used to leave its
+        # params {}, and an unchanged save added a colour, an inner radius and
+        # a sensitive flag nobody had set).
+        self.original = copy.deepcopy(volume) if volume else None
+        self.shown = self._fields()
+
+    # The dimensions each shape has a field for.
+    DIMENSIONS = {"box": ("half_x", "half_y", "half_z"),
+                  "sphere": ("rmin", "rmax"),
+                  "tube": ("rmin", "rmax", "half_z")}
+
+    def _fields(self):
+        """Every value on the dialog as it stands; TclError for one that is
+        not a number."""
+        return {"name": self.name_var.get(), "shape": self.shape_var.get(),
+                "dims": {key: var.get() for key, var in self.dim_vars.items()},
+                "unit": self.unit_var.get(), "material": self.material_var.get(),
+                "mother": self.mother_var.get(),
+                "pos": (self.pos_x.get(), self.pos_y.get(), self.pos_z.get()),
+                "pos_unit": self.pos_unit_var.get(),
+                "color": self.color_var.get(), "sensitive": self.sensitive_var.get()}
 
     def _refresh_shape_fields(self):
         for child in self.dims_frame.winfo_children():
@@ -493,31 +517,51 @@ class VolumeDialog(tk.Toplevel):
         if not name:
             messagebox.showerror("Invalid volume", "Please enter a name.", parent=self)
             return
-        shape = self.shape_var.get()
         try:
-            if shape == "box":
-                params = {k: self.dim_vars[k].get() for k in ("half_x", "half_y", "half_z")}
-            elif shape == "sphere":
-                params = {"rmin": self.dim_vars["rmin"].get(), "rmax": self.dim_vars["rmax"].get()}
-            elif shape == "tube":
-                params = {"rmin": self.dim_vars["rmin"].get(),
-                          "rmax": self.dim_vars["rmax"].get(),
-                          "half_z": self.dim_vars["half_z"].get()}
-            else:
-                params = {}
+            now = self._fields()
         except tk.TclError:
-            messagebox.showerror("Invalid volume", "Dimensions must be numbers.", parent=self)
+            messagebox.showerror("Invalid volume", "Dimensions and the position "
+                                 "must be numbers.", parent=self)
             return
-
-        self.result = {
-            "name": name, "shape": shape, "params": params,
-            "unit": self.unit_var.get(), "material": self.material_var.get(),
-            "mother": self.mother_var.get(),
-            "pos": {"x": self.pos_x.get(), "y": self.pos_y.get(), "z": self.pos_z.get()},
-            "pos_unit": self.pos_unit_var.get(),
-            "color": self.color_var.get().strip() or "0.5 0.5 0.5 0.5",
-            "sensitive": self.sensitive_var.get(),
-        }
+        shape = now["shape"]
+        if self.original is None:
+            # A new volume: every field, as it stands.
+            self.result = {
+                "name": name, "shape": shape,
+                "params": {key: now["dims"][key]
+                           for key in self.DIMENSIONS.get(shape, ())},
+                "unit": now["unit"], "material": now["material"],
+                "mother": now["mother"],
+                "pos": dict(zip("xyz", now["pos"])), "pos_unit": now["pos_unit"],
+                "color": now["color"].strip() or "0.5 0.5 0.5 0.5",
+                "sensitive": now["sensitive"],
+            }
+            self.destroy()
+            return
+        shown, result = self.shown, copy.deepcopy(self.original)
+        if now["name"] != shown["name"]:
+            result["name"] = name
+        for key in ("unit", "material", "mother", "pos_unit", "sensitive"):
+            if now[key] != shown[key]:
+                result[key] = now[key]
+        if now["color"] != shown["color"]:
+            result["color"] = now["color"].strip() or "0.5 0.5 0.5 0.5"
+        if now["pos"] != shown["pos"]:
+            result["pos"] = dict(zip("xyz", now["pos"]))
+        if shape != shown["shape"]:
+            # Another shape: its dimensions are the fields, and nothing of the
+            # old shape's record goes with it.
+            result["shape"] = shape
+            result["params"] = {key: now["dims"][key]
+                                for key in self.DIMENSIONS.get(shape, ())}
+        else:
+            # The same shape: its own record kept - all of it, for a shape this
+            # dialog has no fields for - and a dimension changed here written.
+            params = result.setdefault("params", {})
+            for key in self.DIMENSIONS.get(shape, ()):
+                if now["dims"][key] != shown["dims"][key]:
+                    params[key] = now["dims"][key]
+        self.result = result
         self.destroy()
 
 

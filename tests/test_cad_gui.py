@@ -914,6 +914,86 @@ class TheEnginePage(unittest.TestCase):
         self.assertNotIn("faces meet", dialog.connection_report()[1])
 
 
+class TheVolumeDialogKeepsWhatItDoesNotEdit(unittest.TestCase):
+    """"Edit shape" and the Geant4 page's Edit open app.VolumeDialog on any
+    body. Since stage 6 it rebuilt the volume from its own fields: saved
+    unchanged, an imported part came back with params {} - its file, digest,
+    named faces and measured size gone - and a volume came back with a colour,
+    an inner radius or a sensitive flag nobody had set (stage 6b, found
+    building a part's place; 21 of the 117 volumes in the shipped files and
+    examples came back different). A save writes what was changed and keeps
+    the rest."""
+
+    def setUp(self):
+        self.root = tk_root()
+        if self.root is None:
+            self.skipTest("no display")
+
+    def saved(self, volume, change=None):
+        import app
+        dialog = app.VolumeDialog(self.root, [volume["name"]], ["G4_Fe", "G4_Cu"],
+                                  volume=json.loads(json.dumps(volume)))
+        dialog.withdraw()
+        self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+        if change:
+            change(dialog)
+        dialog._on_save()
+        return dialog.result
+
+    def test_every_volume_shipped_saved_unchanged_is_the_volume(self):
+        import glob
+        files = (sorted(glob.glob(os.path.join(ROOT, "studies", "*.json")))
+                 + sorted(glob.glob(os.path.join(PARTS, "*study*.json"))))
+        seen, different = 0, []
+        for path in files:
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
+            for volume in data["model"]["geometry"]["volumes"]:
+                seen += 1
+                if self.saved(volume) != volume:
+                    different.append(f"{os.path.basename(path)} {volume['name']}")
+        self.assertGreater(seen, 100)
+        self.assertEqual(different, [])
+
+    def test_an_imported_part_keeps_its_record(self):
+        with open(os.path.join(PARTS, "bracket_study.json"), encoding="utf-8") as handle:
+            part = json.load(handle)["model"]["geometry"]["volumes"][0]
+        self.assertEqual(self.saved(part), part)
+        moved = self.saved(part, lambda d: d.pos_z.set(0.5))
+        self.assertEqual(moved["params"], part["params"])
+        self.assertEqual(moved["pos"], {"x": 0.0, "y": 0.0, "z": 0.5})
+
+    def test_what_is_changed_is_written_and_nothing_else(self):
+        tube = {"name": "Pipe", "shape": "tube", "unit": "mm", "mother": "World",
+                "params": {"rmax": 10, "half_z": 20, "note": "kept"},
+                "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "mm",
+                "material": "G4_Fe", "anything": [1, 2]}
+        longer = self.saved(tube, lambda d: d.dim_vars["half_z"].set(30.0))
+        self.assertEqual(longer, dict(tube, params={"rmax": 10, "half_z": 30.0,
+                                                    "note": "kept"}))
+        copper = self.saved(tube, lambda d: d.material_var.set("G4_Cu"))
+        self.assertEqual(copper, dict(tube, material="G4_Cu"))
+        # another shape: its dimensions are the fields, nothing of the tube's
+        box = self.saved(tube, lambda d: d.shape_var.set("box"))
+        self.assertEqual(box["shape"], "box")
+        self.assertEqual(sorted(box["params"]), ["half_x", "half_y", "half_z"])
+        self.assertEqual(box["anything"], [1, 2])
+
+    def test_a_new_volume_is_every_field_as_it_stands(self):
+        import app
+        dialog = app.VolumeDialog(self.root, [], ["G4_Fe"])
+        dialog.withdraw()
+        self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+        dialog.name_var.set("Block")
+        dialog._on_save()
+        self.assertEqual(dialog.result, {
+            "name": "Block", "shape": "box",
+            "params": {"half_x": 5.0, "half_y": 5.0, "half_z": 5.0},
+            "unit": "cm", "material": "G4_Fe", "mother": "World",
+            "pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "pos_unit": "cm",
+            "color": "0.5 0.5 0.5 0.5", "sensitive": False})
+
+
 if __name__ == "__main__":
     loaded = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     outcome = unittest.TextTestRunner(verbosity=1).run(loaded)
