@@ -1739,11 +1739,12 @@ stage 6b can be fixed right now") unparked it; Gate approved the plan with
 conditions, in the order below: milestone 1 the recommender, 2 the two
 descriptions, 3 repeated geometry and a part's place (reviewed as 3a+3b and
 3c); and, on Gate's ruling during milestone 1's review, M1b between 1 and 2.
-**Milestones 1, M1b and 2 are built, and milestone 3's first two commits (3a
-and 3b); milestones 1 and M1b are closed by their two reviews each, and
-milestone 2's two rounds are resolved but for one finding of its second, which
-is with Casper** - their bullets say what each does and what was measured; the
-stage's measured table comes with its end.
+**Milestones 1, M1b and 2 are built, and milestone 3's three commits (3a, 3b
+and 3c); milestones 1 and M1b are closed by their two reviews each,
+milestone 2's two rounds are resolved - the last finding of its second (Y1)
+on Casper's decision, `a85203d` - and 3a and 3b hold on their first review,
+3c going to Reviewer** - their bullets say what each does and what was
+measured; the stage's measured table comes with its end.
 
 - **The recommender resolves, compiles and goes back** (stage 6's milestone 4;
   handed over by stage 5d). The recommender still picks a gradient stress
@@ -2055,8 +2056,9 @@ stage's measured table comes with its end.
   turned), which would make a body's answer and its `mesh_deficit` depend on
   where it stands. So a part and a primitive give the same field wherever
   they are placed, to rounding (nodes 1e-15 m, temperatures 1e-9 K, the
-  deficit equal), and a `probe(x, y, z)` reads metres where the body is
-  placed. Measured once against NumPy's R x + t on nine placements of the
+  deficit equal) - exactly at metres; at a kilometre the deficit holds to
+  1e-13, the spacing of doubles there, not the method (Reviewer, review 7) -
+  and a `probe(x, y, z)` reads metres where the body is placed. Measured once against NumPy's R x + t on nine placements of the
   tube part at two sizes: agreement 1.1e-16 m, volume 7.2e-16, minSICN
   2.3e-13, and nine apply-and-undo pairs 1e-16 m - gmsh's own route is used,
   NumPy's is not a second path. Before a body is meshed alone OpenCASCADE is
@@ -2081,14 +2083,24 @@ stage's measured table comes with its end.
   named face that became all interface is refused by name. Known limit: a
   neighbour touching only a sliver smaller than g4cad's match tolerance (1e-9
   of the part's size) leaves the rest matching the whole name, and no "kept"
-  line is written. The wall from two files - its upper slab drawn in its own
+  line is written - in practice such a sliver is refused first, by the
+  mesh-quality floor: a strip 0.001 mm wide gave an element of quality 0.0006,
+  under the 0.05 floor (review 7). The wall from two files - its upper slab drawn in its own
   file, turned a quarter turn and placed onto the lower
   (`wall_placed_study.json`) - shares exactly the one-file wall's recorded
   interface (apart 0), and `check_cad_assembly` holds it to the same closed
   form under both backends: the face they share is one face on both, at the
   same 144 places, and reads 312.1105 K against the closed form's 312.1212 K
   and the one-file wall's 312.1074 K, with CalculiX within 5.0e-05 K of the
-  app's backend at every node.
+  app's backend at every node. The 3 mK between the two walls is two
+  different conformal meshes - one fragmented from two placed solids, one from
+  a single file - both inside the discretisation error the closed form
+  measures; the placement itself moves nothing (the same field at any pos, to
+  1e-9 K). Not done in 6b: a primitive and a part that touch are not meshed
+  as one - `mesh_together` refuses one of the app's own shapes with a part,
+  because a part's named faces are found by their OpenCASCADE signature in the
+  file it came from and a primitive has no file. Stage 8's opening lifts it,
+  where a core built of the app's own shapes has to hold CAD pipes.
   Two stage 6 defects found and mended here, each with a test that fails on
   `2a82afb`: the import answered every solid in the model and fragmented them
   all, where it assumes an empty one - a box cut by a CAD part came back "Tube
@@ -2113,6 +2125,168 @@ stage's measured table comes with its end.
   19 engine examples, the 224 goals that bring a PID, and the words
   `mesh_together` refuses two files with - and each was read again before it
   was updated.
+  **Its third commit, 3c (23 September): repeated geometry.** A body states a
+  `repeat` - `{"kind": "grid", "counts": [nx, ny, nz], "pitch": [px, py, pz]}`,
+  a `ring` of `count` at a `radius` about `"x"`, `"y"` or `"z"`, or a `list` of
+  places - and is then a DESCRIPTION: the study solves the bodies it places,
+  its INSTANCES, `Tube#1` .. `Tube#9`, each with its own name, place, mesh
+  record and answer, and the file is the same size whatever the count.
+  `g4placement.volumes` expands it (M3a's accessor, which is what it was for:
+  every reader moved onto it sees the instances unchanged, and a body with no
+  rule still passes through by identity); an instance is looked up in
+  `instance_table`, never taken apart, and `#` is written only there - a
+  stated name holding it is refused (238 names in 77 files scanned, none). An
+  instance's place is 3b's one reading, the body's own turn first and then the
+  rule's (Gate's Q1; nine placed faces against SciPy's product to 1e-12 m, the
+  other order failing eight of nine); the ring is written clause by clause -
+  centre, plane, angle, facing - with a test each. A repeated body is nobody's
+  mother, both ways (Q2). What cannot place a repeat refuses it by the rule's
+  name: the Geant4 generator, the Geant4 transport run, an OpenMC connection -
+  even for the instance at the description's own origin - and DAGMC's surface
+  script, one test each (C3).
+  **One rule for a name** (Gate's C11). A study names bodies in a dozen places
+  - goals, loads, domains, answers, engine `where` and `boundary`, the model's
+  settings, the interfaces - and every reader had its own list: some refused a
+  stranger in their own words, several passed it by without a word.
+  `Study.stated_bodies` now lists them all and `g4study.names_refused` holds
+  each to one wording where every compile starts (the model step, which the
+  resolver's go-back asks too): a body passes; a repeated body's own name is
+  its description and is refused pointing at its instances ("goal g1 and the
+  load heat_load name Cell, which a rule repeats 3 times ... Cell#1, Cell#2,
+  Cell#3"); anything else is refused naming the bodies there are. Measured
+  before it went in: 420 names in the 48 files, none refused; 0.05 ms a call.
+  The editors are handed what somebody wrote (C12): a pick on `Tube#3` on the
+  Geometry page opens `Tube`, a rename carries every instance's matter, a
+  delete says it deletes all of them.
+  **One mesh, moved** (C5, C16). The instances of a description solved alone
+  are meshed once and that mesh moved to each place by gmsh's own affine
+  transform (`g4volmesh.meshed_family`, which meshfem's worker calls): one mesh
+  call for nine, each instance's nodes the description's under its own (R, t)
+  to 1e-15 m, the same node count, worst element and `mesh_deficit`, each
+  published under the instance's name. Each is still asked on its own whether
+  it touches anything, and **what touches is solved or refused, never left
+  free-standing**: instances of one part that meet face to face (a bar at its
+  own width) are fragmented and meshed as one where their faces are stated,
+  and refused naming the pair where they are not (C14); tangent tubes touch
+  along a line and share no face - OpenCASCADE's fragment says so - and are
+  refused in words that do not ask for one (case b; and every touch refusal
+  now says what OpenCASCADE says the two share, Reviewer's A3).
+  **The tube bank** (Ruling 2: an example, not a 29th study):
+  `examples/engines/tube_bank_study.json`, by `make_studies.py`, the tube part
+  written once and repeated 3 x 3 at 30 mm; nine bore/skin pairs stated under
+  the nine names, from a row/column rule that lives in the maker and nowhere
+  else; 200 W in each wall. `tests/check_tube_bank.py`, new in the solver
+  tier: every node of every tube within 1.54 % of its span of its own closed
+  form T(r) at the 1.2 mm its connection states - discretisation, measured
+  once at 2.4, 1.2 and 0.8 mm: 3.09, 1.54 and 0.76 %; 6,257 nodes and a
+  `mesh_deficit` of +0.000029 in every tube, spread 0; each tube's balance
+  2e-15 by g4fem and 1.4e-8 by CalculiX's reactions; with two tubes' answers
+  swapped the check refuses both, and a copy with two tubes' pairs exchanged
+  meets the pairs under their names, not the rule's for their places (Gate's
+  K1 and C4); CalculiX within 5.0e-05 K on the same nine meshes. **And in a
+  plate** (C1): three instances in the bores of `holed_plate.step`, placed and
+  fragmented with it, each shared face one Cylinder of 628.3185 mm2 (2 pi r h
+  = 628.3185), one face on both bodies, three distinct faces; solved as one
+  under both backends (5.0e-05 K). Held on one field linear in height, the
+  bores carry no heat: exact in the continuum, to discretisation on the mesh,
+  measured at two sizes - the field is that line to 2.6e-4 of its span at 2
+  mm and 9.7e-5 at 1 mm, since linear tetrahedra hold a linear field exactly
+  only where every insulated facet is parallel to the gradient and a faceted
+  cylinder's triangles lean; each bore carries under 7e-05 of the heat
+  through its tube and each body's own account balances to 3.2e-05. With the
+  tubes' ends held apart heat crosses the bores (-1.7 to +7.1 W), the whole
+  balances to 4e-14 and the backends agree. Each body's own account there is
+  printed, not held, and is not a defect: Tube#2's reads 0.44 of the heat
+  through it at 2 mm and 0.31 at 1 mm, because it is what that tube's own
+  elements say crosses its bore, and the heat crossing a bore crowds into the
+  corner where the tube leaves the plate - a corner the joined solid folds
+  inward at, where a flux taken from one side's elements converges slowly.
+  The reactions, and the whole's balance at 4e-14, say the heat is all there;
+  the own account measures the mesh, as its note says.
+  **The ceiling, measured with it off** (Gate's Q4): the tube bank at n x n,
+  run as the app runs it, against study 28's own run on the same machine
+  (99.9 s, the app at 131 MB; OpenMC in WSL and the meshfem worker are
+  processes of their own and not counted): 9 tubes in 9.9 s, the app at 236
+  MB; 49 in 84.3 s, 925 MB; 64 in 137.9 s, 1.18 GB; 100 in 328.3 s, 1.80 GB,
+  its worker 1.93 GB beside it - 209 s of the worker's 284 asking each tube
+  whether it touches any other, each asking it of every body, built afresh.
+  At most **49** bodies a study, over all its rules: the most that still runs
+  within study 28's own time; the refusal says both measurements. Stage 8's
+  ring of 8 to 12 sits far under it; a lattice of hundreds is the SMR's, and
+  asks the touch question once for all first.
+  **A stage-5c defect the tube cases exposed, mended here on Gate's ruling:**
+  meshfem scaled a body's `energy_balance` by the net flow over its boundary,
+  which is zero for a body with nothing released in it and two faces held - a
+  lone tube, bore and skin held, published 1.0, the plate's tubes -0.82, 0.91
+  and 0.26: rounding over rounding. Every balance meshfem publishes is now one
+  function, `g4native.energy_balance`, over the gross flow - the larger of
+  what brings heat in and what takes it out - per face where the flow is known
+  per face, per node for CalculiX's reactions; ENGINE_INTEGRATIONS says it in
+  words. A lone body with 0 W and two held faces published -1.0 and publishes
+  -2.3e-15; a body with a source and one held face publishes the same number
+  on both commits (-8.952838470577182e-15, measured on each); a body with a
+  source that also takes heat in at a held face is scaled by more and reads
+  smaller (-7.0e-15 -> -1.4e-15). None of the 28 studies moves; the solver
+  tier's lines whose balance moved are listed on the hard line below, changed
+  by the definition, on purpose.
+  Two 3b defects mended here, each with a test that fails on `a85203d`:
+  `mesh_together` sent one-solid parts of one file to the one-file path, which
+  refused them as "one file's one solid twice" - so instances of one part could
+  never be fragmented together; and two bodies placed in the very same space
+  fragment to one solid, one piece each, which the fragment's piece count
+  cannot see - refused now, in the mesher and in `describe_placed`.
+  **What 3c does not do - refused by name, each with a test:** a motion on an
+  instance (both movers move the written entries, so it would move nothing
+  while the reactivity read it); a ring with no axis, count or radius (an
+  absent axis had been read as `z`), and a ring off a principal axis; a grid
+  pitch of 0 across more than one body; a repeated body as anybody's mother; a
+  repeated body's own name - its description's - for any stated thing; and
+  more than 49 bodies a study (9, 49, 64 and 100 tubes ran in 9.9, 84.3, 137.9
+  and 328.3 s, study 28 in 99.9 s). **Handed on by name:** an interface stated
+  once for "every instance to X" or "each instance to its neighbour" (both
+  refused today by the one rule for a name - stage 8, which has a consumer); a
+  repeated mother (nine mothers need a naming rule for their children - stage
+  8); a ring about any axis but x, y or z (the rotation taking z to it is
+  SciPy's `align_vectors`, in `g4cad.placement` - nothing needs it before stage
+  8's ring, which is about z); a primitive and a part meshed as one (3b's
+  limit, above - stage 8's opening); and asking the touch question once for
+  all rather than once for each instance, which is what costs at a hundred.
+  Built from its goals alone - the sweep's `fresh` - the tube bank is the
+  thirteenth file the compiler refuses, as it should: with no meshing engine,
+  its goal on `Tube#5`'s `mesh_deficit` is refused as milestone 2 refuses a
+  deficit nothing meshes.
+  **The indicators did not move, and were not meant to:** 2,502 unknowns and 1
+  of 28 studies with an external solver - the tube bank is an example. Beside
+  the headline, never in it: described, one tube's 6,257 nodes; placed, x9.
+  Reviewer's review 7 (round 1 of 3a+3b) is resolved in this commit: A1 one
+  reading of a stated turn for every reader and the record, A2 the placement
+  scan by a rule, A3 the touch refusal's words from OpenCASCADE.
+  Measured on the tree before the commit: the 28 studies as `a85203d` left
+  them but study 28's last bits (k 9.2e-15 relative; its Fuel's balance
+  2.3e-16 -> 1.1e-16, which the old rule and the new give alike on that run's
+  own request - one of the values it has read in earlier runs, OpenMC's
+  spread), no NaN and the baseline's one new signal still `mesh_deficit@Fuel`;
+  the 21 domain cases identical; the 28 study files byte for byte; the 51
+  engine-example files and the 8 CAD parts made again byte for byte;
+  `run_all` 64 of 64; the sweep 0 of 822 not same; its self-test 43 caught;
+  the solver tier 30 of 30 with every summary as `41133c3`'s. `tube_bank`,
+  new, was skipped in that run by its own requirement - its connection states
+  no boundary, the nine pairs being the study's, and the runner asks a
+  connection alone; the runner's entry was changed after the tier ran to ask
+  meshfem through the tube part's own connection, and `tube_bank` then passed
+  by the runner (51 s). Every balance line of the five meshfem-bridge checks
+  set against a clean export of `a85203d`: three moved, **changed by the
+  definition, on purpose** - the tube part's 1.1e-15 -> 3.3e-16 (it takes heat
+  in at its bore beside its own 400 W, so the heat through it is the scale)
+  and 2.3e-15 -> 2.5e-15 (the same flows summed differently, per node for
+  CalculiX), and the wall's receiving slab, Lower, +3.2e-03 -> +3.1e-03 (its
+  heat comes across the shared face, now counted as flow in); the whole's
+  6.75e-15 and every other line the same. The OpenMC-coupled checks that run
+  meshfem were not compared beyond their summaries, which are the same. Four
+  checks held a count or a list this milestone changes - the 20 engine
+  examples, the corpus's 48 files (twice), the 228 goals that bring a PID and
+  the twelve files refused from their goals alone - and the self-test's list
+  of files gained the bank; each was measured before it was updated.
 
 ### Stage 7 — Field-aware results, goals and criteria
 

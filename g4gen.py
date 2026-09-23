@@ -268,10 +268,18 @@ def _validate(config):
                     if int(i.get("Z", 0)) <= 0 or int(i.get("A", 0)) <= 0:
                         errors.append(f"Material '{mname}': isotope needs valid Z and A.")
 
-    # Volumes
+    # Volumes. A body a rule repeats is refused by the name somebody wrote,
+    # once, and the rest checked as written (stage 6b, M3c; Gate's C3).
+    repeated = g4placement.refuse_repeated(
+        g4placement.described(config), "the Geant4 generator",
+        "writes each body once, as a volume of its own")
+    if repeated:
+        errors.append(repeated)
+    bodies = (g4placement.described(config) if repeated
+              else g4placement.volumes(config))
     names_seen = {"World"}
-    volume_names = [v.get("name") for v in g4placement.volumes(config)]
-    for v in g4placement.volumes(config):
+    volume_names = [v.get("name") for v in bodies]
+    for v in bodies:
         vname = v.get("name")
         if not vname:
             errors.append("Every volume needs a name.")

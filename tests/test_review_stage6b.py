@@ -846,6 +846,27 @@ class TheResultsPageReadsByTheStudysRule(unittest.TestCase):
                          "model:Core:n")
         self.assertIsNone(g4studytypes.series_for(result, "neutron_power", "Rod"))
 
+    def test_a_state_the_catalogue_names_is_offered_renamed_not_lost(self):
+        """The offer `n` became the offer `neutron_power` - ONE RENAME.
+
+        Counted against `2a82afb`, three studies (01, 15, 19) stop offering
+        `n` and two start offering `neutron_power` - 01 offered it already,
+        from its port. Three losses and two gains is what a count says; what
+        HAPPENED is that a state is offered under the name of the quantity it
+        is, once, instead of twice under two names. The lost and the gained
+        are asserted together here so that nobody reading the count later
+        takes it for three studies losing an offer (Gate, 23 Sept)."""
+        import g4interview
+        # the pair, on the one recorded name: `n` is gone AS AN OFFER and
+        # `neutron_power` is what it is offered as - the same series either way
+        quantity, body = g4interview._quantity_of("model:Core:n")
+        self.assertEqual((quantity, body), ("neutron_power", "Core"))
+        self.assertNotEqual(quantity, "n")
+        # and a state the catalogue does NOT name keeps its own name, so the
+        # rename is the catalogue's doing and not a rule about short names
+        self.assertEqual(g4interview._quantity_of("model:Core:C1"),
+                         ("C1", "Core"))
+
 
 class ADeficitNothingMeshesBeforeTheClockIsRefused(unittest.TestCase):
     """M2's first review, X2: a meshing engine asked after the clock makes its

@@ -813,6 +813,28 @@ class SystemSpec:
         env = g4motion.signal_values(self, result=result, time=time)
         return g4motion.moved_config(self.config, laws, env)
 
+    def motion_refusals(self, regions=None):
+        """
+        A motion stated on a body a repeat's rule places, refused by name.
+
+        What moves is the body somebody wrote - `config_at` and the model's
+        `geometry_at` move the written entries - so a motion on Tube#3 would
+        move nothing while the reactivity read where it says Tube#3 is: a
+        stated word two readers read and one ignores. Not built in 6b (stage
+        6b, M3c; Gate's C12).
+        """
+        table = g4placement.instance_table(self.config)
+        out = []
+        for region in (self.region_list() if regions is None else regions):
+            if region.name in table and (region.motions or regions is not None):
+                description = table[region.name][0].get("name")
+                out.append(
+                    f"{region.name} is one of the bodies {description}'s rule "
+                    f"places, and a body a rule places does not move on its "
+                    f"own: what moves is the body somebody wrote. Write "
+                    f"{region.name} out as a body of its own to move it.")
+        return out
+
     def motion_problems(self):
         """Readable complaints about every motion, for the contract page."""
         allowed = set(g4motion.available_signals(self))

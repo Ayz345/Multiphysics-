@@ -45,12 +45,28 @@ NOT_THE_GEOMETRY = {
 }
 
 
+NOT_THE_APP = frozenset()
+"""Top-level modules the app does not run. Empty; a name goes in only with the
+reason it is not the app's, written beside it."""
+
+
 def production_files():
     """Every module the app runs, and the scripts that write its studies.
+
+    Everything at the top of the tree that Python runs - every `.py` and the
+    `.pyw` the README says to double-click - and then the scenarios and the
+    makers. Taken by EXCLUDING what is not the app rather than by naming what
+    is: a scan that must not miss a reader cannot be a list of the files
+    somebody remembered. It was `g4*.py` plus `app.py`, and so walked past
+    Geant4Builder.pyw, theme.py, make_icon.py and make_response.py - none of
+    which reads the key today, so nothing was hidden, but the scan would not
+    have seen one that did (Reviewer, review 7, A2).
+
     examples/engines/dagmc/ is a record of stage 6b's DAGMC measurement, kept
-    as it was run, and is not read here."""
-    return (sorted(glob.glob(os.path.join(ROOT, "g4*.py")))
-            + [os.path.join(ROOT, "app.py")]
+    as it was run, and is not the app."""
+    top = sorted(glob.glob(os.path.join(ROOT, "*.py"))
+                 + glob.glob(os.path.join(ROOT, "*.pyw")))
+    return ([f for f in top if os.path.basename(f) not in NOT_THE_APP]
             + sorted(glob.glob(os.path.join(ROOT, "scenarios", "*.py")))
             + sorted(glob.glob(os.path.join(ROOT, "examples", "engines", "*.py"))))
 
@@ -171,6 +187,19 @@ class TheTwoReadings(unittest.TestCase):
 
 
 class NobodyReadsAroundThem(unittest.TestCase):
+
+    def test_the_scan_walks_every_file_python_runs_here(self):
+        # Reviewer, review 7, A2: the scan walked g4*.py and app.py, and so
+        # not the launcher the README says to double-click, nor theme.py
+        walked = {os.path.basename(path) for path in production_files()}
+        for name in ("Geant4Builder.pyw", "theme.py", "make_icon.py",
+                     "make_response.py", "app.py", "g4placement.py"):
+            with self.subTest(name=name):
+                self.assertIn(name, walked)
+        top = {os.path.basename(path) for path in
+               glob.glob(os.path.join(ROOT, "*.py"))
+               + glob.glob(os.path.join(ROOT, "*.pyw"))}
+        self.assertEqual(sorted(top - walked - NOT_THE_APP), [])
 
     def reads_by_file(self):
         found = {}

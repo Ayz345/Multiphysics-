@@ -505,7 +505,7 @@ class SpatialWorkspace:
         import g4cadui
         volumes = g4placement.described(self.spec.config)
         if name is None:
-            index = self._selected_index()
+            index = self._selected_index("naming the faces of")
             volume = volumes[index] if index is not None else None
         else:
             volume = next((v for v in volumes if v.get("name") == name), None)
@@ -590,24 +590,47 @@ class SpatialWorkspace:
                     f"faces. The study will not compile until that is cleared "
                     f"on the engine's page, where the row is marked.")
 
-    def _selected_index(self):
+    def _selected_index(self, doing=None):
+        """
+        Where in the written list the selected body is - or, for a body a
+        repeat's rule places, its DESCRIPTION: an editor is handed what somebody
+        wrote, never a body a rule derived (stage 6b, M3c; Gate's C12). The
+        table lists the bodies placed, so a pick on Tube#3 is a pick of Tube,
+        and `doing` says so in the log.
+        """
         selection = self.geo_tree.selection()
         if not selection:
             return None
         name = self.geo_tree.item(selection[0], "text")
+        table = g4placement.instance_table(self.spec.config)
+        if name in table:
+            description = table[name][0]["name"]
+            if doing:
+                count = sum(1 for by, _n in table.values() if by is table[name][0])
+                self.app._log_write(
+                    f"{name} is one of the {count} bodies {description}'s rule "
+                    f"places: {doing} {description}, which places them all.", "ok")
+            name = description
         for index, volume in enumerate(g4placement.described(self.spec.config)):
             if volume["name"] == name:
                 return index
         return None
 
+    def _instances_of(self, volume):
+        """{number: instance name} for every body `volume`'s rule places."""
+        return {number: name for name, (by, number)
+                in g4placement.instance_table(self.spec.config).items()
+                if by is volume}
+
     def _edit_shape(self):
         import copy
-        index = self._selected_index()
+        index = self._selected_index("editing")
         if index is None:
             messagebox.showinfo("Nothing selected", "Select a volume to edit.")
             return
         app = self._dialogs()
         volumes = g4placement.described(self.spec.config)
+        placed_before = self._instances_of(volumes[index])
         current = copy.deepcopy(volumes[index])
         old_name = current["name"]
         dialog = app.VolumeDialog(self.app, self._volume_names(),
@@ -626,11 +649,16 @@ class SpatialWorkspace:
                 if volume.get("mother") == old_name:
                     volume["mother"] = new_name
             # Regions are keyed by name, so carry the contents across rather
-            # than letting a rename quietly empty the body.
-            region = self.spec.regions.pop(old_name, None)
-            if region is not None:
-                region.name = new_name
-                self.spec.regions[new_name] = region
+            # than letting a rename quietly empty the body - every body a
+            # repeat places, instance by instance, where it is repeated.
+            placed_after = self._instances_of(volumes[index])
+            moves = ([(placed_before[n], placed_after[n]) for n in placed_before
+                      if n in placed_after] or [(old_name, new_name)])
+            for was, now in moves:
+                region = self.spec.regions.pop(was, None)
+                if region is not None:
+                    region.name = now
+                    self.spec.regions[now] = region
         self._geometry_changed()
 
     def _delete_volume(self):
@@ -640,6 +668,13 @@ class SpatialWorkspace:
             return
         volumes = g4placement.described(self.spec.config)
         name = volumes[index]["name"]
+        placed = self._instances_of(volumes[index])
+        if placed and not messagebox.askyesno(
+                "Delete a repeated body",
+                f"{self.geo_tree.item(self.geo_tree.selection()[0], 'text')} is "
+                f"one of the {len(placed)} bodies {name}'s rule places. Delete "
+                f"{name}, and all {len(placed)} of them?"):
+            return
         children = [v["name"] for v in volumes if v.get("mother") == name]
         if children:
             messagebox.showerror(
@@ -774,9 +809,16 @@ class SpatialWorkspace:
         # config_at puts every moving body where its formula says it is at this
         # moment; with nothing moving it hands back the configuration unchanged.
         config = copy.deepcopy(self.spec.config_at(getattr(self, "geo_time", 0.0)))
+        # A colour is written on what somebody wrote, and a repeat's bodies are
+        # drawn in its description's: ghosted only where none of them holds
+        # matter.
+        table = g4placement.instance_table(config)
+        holding = {name for name, region in self.spec.regions.items()
+                   if region.mixture}
         for volume in g4placement.described(config):
-            region = self.spec.regions.get(volume["name"])
-            if region is None or not region.mixture:
+            bodies = ({name for name, (by, _n) in table.items() if by is volume}
+                      or {volume["name"]})
+            if not bodies & holding:
                 volume["color"] = "0.30 0.34 0.40 0.18"
         self.geo_preview.show(config)
 
@@ -834,7 +876,7 @@ class SpatialWorkspace:
                         " driven by what the run computes, so " +
                         ("it sits" if len(names) == 1 else "they sit") +
                         " at the starting place here until something has run.")
-        problems = self.spec.motion_problems()
+        problems = self.spec.motion_refusals() + self.spec.motion_problems()
         if problems:
             bits.append("Problems: " + "; ".join(problems))
         self.motion_note.configure(
@@ -845,6 +887,10 @@ class SpatialWorkspace:
         """Where a body goes while the run happens."""
         region = self._selected_region()
         if region is None:
+            return
+        refused = self.spec.motion_refusals([region])
+        if refused:
+            messagebox.showinfo("Movement", refused[0])
             return
         dialog = MotionDialog(self.app, region, self.spec)
         self.app.wait_window(dialog)

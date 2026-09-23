@@ -202,9 +202,15 @@ delimiting is untouched.
   something else **0**. It gives 25 studies their offers back and moves nothing
   that was already being read.
 - **Against `2a82afb`** (the pre-X1 baseline, what a person saw before the M2
-  chain): 3 studies lose the offer `n` and 2 gain `neutron_power` - the rename,
-  since `STATE_NAMES` maps one to the other - and 8 (offer, body) pairs read
-  something else. All 8 are X1's misfires closing: `n@Rod` was reading
+  chain): **one rename**, counted as three losses and two gains. Studies 01, 15
+  and 19 stop offering `n`; 15 and 19 start offering `neutron_power`; 01
+  offered it already, from its port, so it gains nothing and simply stops
+  offering the same series twice under two names. Nothing is lost: a state is
+  offered under the name of the quantity it is, once. The lost and the gained
+  are asserted together in the test
+  (`test_a_state_the_catalogue_names_is_offered_renamed_not_lost`) so that the
+  count is not read later as three studies losing an offer. Beside the rename,
+  8 (offer, body) pairs read something else. All 8 are X1's misfires closing: `n@Rod` was reading
   `model.position@Rod` and now reads nothing; `a@Anode` and `a@Cathode` were
   reading `model.moles.Zirconia@...` and now read nothing.
 - One of those 8 is not a misfire and was measured rather than assumed: 01's

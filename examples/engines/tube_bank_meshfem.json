@@ -1,0 +1,17 @@
+{
+  "backend": "g4fem",
+  "mesh_size": 0.0012,
+  "conductivity": 15.0,
+  "axis": "r",
+  "cells": 6,
+  "min_quality": 0.05,
+  "executable": "../../tools/solvers/calculix/ccx_static.exe",
+  "python": "../../.venv-engines/Scripts/python.exe",
+  "timeout": 900,
+  "assumptions": [
+    "Steady conduction with one conductivity, 15 W/m/K, a stainless steel's, at every temperature.",
+    "Each tube's bore and skin are held at the pair of temperatures the study states for that tube; its two ends are insulated, so its field is radial and has a closed form.",
+    "The nine tubes stand 10 mm apart and touch nothing, so each is solved on its own.",
+    "200 W is released evenly through each tube's wall."
+  ]
+}

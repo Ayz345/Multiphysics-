@@ -540,11 +540,7 @@ class Body:
                 # nodes, 3,500 moved, 3,481 turned), and its answer and its
                 # mesh_deficit would move with it.
                 rotation, origin = self.placed
-                rows = []
-                for i in range(3):
-                    rows += [float(rotation[i][j]) for j in range(3)]
-                    rows.append(float(origin[i]))
-                gmsh.model.mesh.affineTransform(rows)
+                gmsh.model.mesh.affineTransform(_rows(rotation, origin))
                 self.placed_how = "placed mesh"
             self._read(gmsh, named, solid)
             self._place_worst()
@@ -962,11 +958,18 @@ TOUCH_TOLERANCE = 1e-7
 
 
 def _said_place(volume, origin):
-    turn = volume.get("rotation")
+    """Where a placed mesh stands, for its record: its origin, and each turn
+    it carries - its own, and the one its repeat gave it - as stated. A stated
+    zero is no turn and is not said as one (Reviewer, review 7, A1)."""
+    import g4placement
     where = ", ".join(f"{c:.6g}" for c in origin)
+    turns = [(key, volume.get(key)) for key in g4placement.TURN_KEYS
+             if g4placement.reading_of(volume.get(key)) == g4placement.A_TURN]
     return (f"its origin at ({where}) m"
-            + (f", turned {turn.get('angle')} degrees about "
-               f"{list(turn.get('axis') or [])}" if isinstance(turn, dict) else ""))
+            + "".join(f", turned {turn.get('angle')} degrees about "
+                      f"{list(turn.get('axis') or [])}"
+                      + (" by its repeat" if key == "instance_turn" else "")
+                      for key, turn in turns))
 
 
 def _family(name, by_name):
@@ -1014,31 +1017,9 @@ def touching(volume, volumes, by_name=None):
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("touching")
-
-        def built(entry):
-            label = str(entry.get("name"))
-            if entry.get("shape") == "mesh":
-                raise MeshError(
-                    f"{name}: whether it touches {label} cannot be asked of "
-                    f"OpenCASCADE - {label} is an imported surface mesh - and a "
-                    f"body meshed alone is never taken to touch nothing unasked.")
-            try:
-                if entry.get("shape") in g4cad.SHAPES:
-                    before = {t for _d, t in gmsh.model.getEntities(3)}
-                    tags = [t for t in g4cad.bring_in(gmsh, entry.get("params") or {},
-                                                      label) if t not in before]
-                else:
-                    tags = [Body.from_volume(entry)._build(gmsh)]
-                gmsh.model.occ.synchronize()
-                rotation, origin = g4cad.placement(entry, by_name, label)
-                g4cad.place(gmsh, [(3, t) for t in tags], rotation, origin, label)
-            except g4cad.CadError as error:
-                raise MeshError(str(error)) from None
-            return tags
-
-        own = built(volume)
+        own = _placed_solids(gmsh, volume, by_name, name)
         for other in others:
-            tags = built(other)
+            tags = _placed_solids(gmsh, other, by_name, name)
             distance = min(gmsh.model.occ.getDistance(3, a, 3, b)[0]
                            for a in own for b in tags)
             if 0 <= distance <= TOUCH_TOLERANCE:
@@ -1046,6 +1027,134 @@ def touching(volume, volumes, by_name=None):
     finally:
         gmsh.finalize()
     return found
+
+
+def _placed_solids(gmsh, entry, by_name, asking):
+    """The solids `entry` is, built in the current gmsh model and placed where
+    the mesher would place it (`g4cad.place`). `asking` is the body the
+    question is about, named if `entry` cannot be built."""
+    import g4cad
+    label = str(entry.get("name"))
+    if entry.get("shape") == "mesh":
+        raise MeshError(
+            f"{asking}: whether it touches {label} cannot be asked of "
+            f"OpenCASCADE - {label} is an imported surface mesh - and a "
+            f"body meshed alone is never taken to touch nothing unasked.")
+    try:
+        if entry.get("shape") in g4cad.SHAPES:
+            before = {t for _d, t in gmsh.model.getEntities(3)}
+            tags = [t for t in g4cad.bring_in(gmsh, entry.get("params") or {},
+                                              label) if t not in before]
+        else:
+            tags = [Body.from_volume(entry)._build(gmsh)]
+        gmsh.model.occ.synchronize()
+        rotation, origin = g4cad.placement(entry, by_name, label)
+        g4cad.place(gmsh, [(3, t) for t in tags], rotation, origin, label)
+    except g4cad.CadError as error:
+        raise MeshError(str(error)) from None
+    return tags
+
+
+def what_they_share(volume, other, by_name=None):
+    """
+    What two bodies that touch have in common where they stand, as
+    OpenCASCADE's fragment of the two says it: ("face", m2) where they share
+    a face - its area, the faces both solids own after the fragment, summed;
+    ("line or point", 0.0) where they meet along a line or at a point and own
+    no face together; ("overlap", solids) where they share volume.
+
+    Asked only of a pair that touches, to say which of the three it is: a
+    refusal that asks a person to state a face two bodies do not have sends
+    them after nothing (stage 6b; Reviewer's A3).
+    """
+    import g4cad
+    gmsh = _gmsh()
+    by_name = by_name or {}
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("shared")
+        first = _placed_solids(gmsh, volume, by_name, volume.get("name"))
+        second = _placed_solids(gmsh, other, by_name, volume.get("name"))
+        _made, lineage = gmsh.model.occ.fragment(
+            [(3, t) for t in first], [(3, t) for t in second])
+        gmsh.model.occ.synchronize()
+        mine = {t for i in range(len(first)) for d, t in lineage[i] if d == 3}
+        theirs = {t for i in range(len(first), len(first) + len(second))
+                  for d, t in lineage[i] if d == 3}
+        if len(mine) != len(first) or len(theirs) != len(second) or mine & theirs:
+            return "overlap", len(mine | theirs)
+        area = math.fsum(
+            float(gmsh.model.occ.getMass(2, tag))
+            for pair, tags in g4cad.shared_faces(gmsh, sorted(mine | theirs)).items()
+            if (pair[0] in mine) != (pair[1] in mine) for tag in tags)
+        return ("face", area) if area > 0 else ("line or point", 0.0)
+    finally:
+        gmsh.finalize()
+
+
+def _refuse_touching_unstated(volume, volumes, interfaces, by_name):
+    """
+    The bodies `volume` shares a stated interface with - or MeshError, by
+    name, where OpenCASCADE says it touches one that no stated interface names.
+
+    The one wording, for a body meshed alone and for each instance of a
+    repeated one alike: meshed alone it would be insulated there without
+    anybody having said so. And it says, of each pair, what OpenCASCADE says
+    they share (`what_they_share`): a face - state it, or move one; a line or
+    a point - tangent tubes, an edge, a corner - which is no face, so there is
+    nothing to state and only moving one will do; or volume, which bodies do
+    not share. Advice to state a face two bodies do not have sent a person
+    after nothing (Reviewer's A3).
+    """
+    name = volume.get("name")
+    by_name = by_name or {v.get("name"): v for v in volumes}
+    stated = {other for entry in interfaces or ()
+              if name in (entry.get("between") or ())
+              for other in entry.get("between") if other != name}
+    touched = [(other, distance) for other, distance in
+               touching(volume, volumes, by_name) if other not in stated]
+    if not touched:
+        return stated
+    said, kinds = [], set()
+    for other, distance in touched:
+        kind, amount = what_they_share(volume, by_name[other], by_name)
+        kinds.add(kind)
+        near = f"{distance:.3g} m apart, within {TOUCH_TOLERANCE:g} m"
+        said.append(
+            f"{other} ({near}, across a face of {amount * 1e6:.6g} mm2)"
+            if kind == "face" else
+            f"{other} ({near}, along a line or at a point: no face)"
+            if kind == "line or point" else
+            f"{other} (they overlap: the fragment makes {amount} solids of the two)")
+    words = [f"{name}: where it is placed it touches {', '.join(said)}, and no "
+             f"interface between them is stated."]
+    if "face" in kinds:
+        words.append("Meshed alone it would be insulated across that face "
+                     "without anybody having said so: state the face they "
+                     "share - g4cad.describe_placed finds it - or move one apart.")
+    if "line or point" in kinds:
+        words.append("Bodies that meet along a line or at a point share no "
+                     "face: there is nothing to state and nothing to find, so "
+                     "move one apart.")
+    if "overlap" in kinds:
+        words.append("Bodies do not share volume: move one apart.")
+    raise MeshError(" ".join(words))
+
+
+def _refuse_shared_when_placed(name, stated,
+                               how="is placed away from its own origin"):
+    """MeshError, by name, for a placed body meshed by itself that shares a
+    stated face: the face is stated where the two stand, and a body meshed by
+    itself has its faces named in its own frame. The two are meshed as one
+    (`mesh_together`) when they are solved together."""
+    if stated:
+        raise MeshError(
+            f"{name}: it shares a face with {', '.join(sorted(stated))} and "
+            f"{how}; meshed alone, the shared "
+            f"face - stated where the two stand - would be looked for in "
+            f"its own frame. Solve {', '.join(sorted(stated))} with it, "
+            f"and the two are meshed as one.")
 
 
 def meshed_alone(volume, volumes, interfaces):
@@ -1066,35 +1175,134 @@ def meshed_alone(volume, volumes, interfaces):
     volumes = list(volumes)
     by_name = {v.get("name"): v for v in volumes}
     name = volume.get("name")
-    stated = {other for entry in interfaces or ()
-              if name in (entry.get("between") or ())
-              for other in entry.get("between") if other != name}
-    touched = [(other, distance) for other, distance in
-               touching(volume, volumes, by_name) if other not in stated]
-    if touched:
-        raise MeshError(
-            f"{name}: where it is placed it touches "
-            + ", ".join(f"{other} ({distance:.3g} m apart, within "
-                        f"{TOUCH_TOLERANCE:g} m)" for other, distance in touched)
-            + ", and no face between them is stated. Meshed alone it would be "
-              "insulated there without anybody having said so: state the face "
-              "they share - g4cad.describe_placed finds it - or move one.")
+    stated = _refuse_touching_unstated(volume, volumes, interfaces, by_name)
     body = Body.from_volume(with_interfaces(volume, interfaces))
     try:
         rotation, origin = g4cad.placement(volume, by_name, str(name))
     except g4cad.CadError as error:
         raise MeshError(str(error)) from None
     if any(origin) or not numpy.array_equal(rotation, numpy.eye(3)):
-        if stated:
-            raise MeshError(
-                f"{name}: it shares a face with {', '.join(sorted(stated))} and "
-                f"is placed away from its own origin; meshed alone, the shared "
-                f"face - stated where the two stand - would be looked for in "
-                f"its own frame. Solve {', '.join(sorted(stated))} with it, "
-                f"and the two are meshed as one.")
+        _refuse_shared_when_placed(name, stated)
         body.placed = (rotation, origin)
         body.placed_said = _said_place(volume, origin)
     return body
+
+
+def meshed_family(instances, volumes, interfaces, size, order=1,
+                  min_quality=0.05, by_name=None, label=None):
+    """The Bodies for every instance of ONE repeated description: one mesh,
+    moved to each place (stage 6b, M3c; Gate's C5 and C16).
+
+    Nine instances of a tube are nine bodies with nine names, nine records and
+    nine answers - and ONE mesh. The description is built and filled once, in
+    its own frame; then, inside that same gmsh session, each instance's
+    placement is applied by gmsh's own affine transform, the moved nodes are
+    read into that instance's Body, and the transform is undone before the
+    next. Nothing of ours moves a node (Addendum 4), and the undo is measured:
+    nine apply-and-undo pairs drift 1e-16 m.
+
+    So every instance has the same mesh under its own rigid motion - the same
+    node count, the same worst element, the same volume, the same
+    `mesh_deficit` - which is what makes it honest to publish one deficit per
+    instance rather than one for the description.
+
+    Each instance is still asked, on its own, whether it touches a body no
+    stated interface names: they stand in different places and a rule cannot
+    know what it was placed next to.
+
+    `label` is the description's own name, which says what is found once for
+    all of them - a part file changed since its faces were named, say - on the
+    first instance's body, once. Each body has its own record: the areas of
+    its named faces (a rigid motion keeps them) and its own worst element.
+    """
+    import copy
+    import g4cad
+    import numpy
+    instances = list(instances)
+    if not instances:
+        raise MeshError("a repeated body placed nowhere")
+    volumes = list(volumes)
+    by_name = by_name or {v.get("name"): v for v in volumes}
+
+    places = []
+    for volume in instances:
+        name = str(volume.get("name"))
+        _refuse_shared_when_placed(
+            name, _refuse_touching_unstated(volume, volumes, interfaces, by_name),
+            "is one of the bodies a rule places, meshed once for all of them")
+        try:
+            places.append(g4cad.placement(volume, by_name, name))
+        except g4cad.CadError as error:
+            raise MeshError(str(error)) from None
+
+    first = Body.from_volume(with_interfaces(instances[0], interfaces))
+    if label:
+        first.name = str(label)
+    gmsh = _gmsh()
+    if size <= 0:
+        raise MeshError(f"{first.name}: a mesh size must be positive")
+    if int(order) != 1:
+        raise MeshError(f"{first.name}: only linear tetrahedra are written.")
+    made = []
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add(first.name)
+        solid = first._build(gmsh)
+        gmsh.model.occ.synchronize()
+        named = (first._name_part(gmsh, solid) if first.shape == "cad"
+                 else first._name_faces(gmsh))
+        for face, found in named.items():
+            group = gmsh.model.addPhysicalGroup(2, _tags(found))
+            gmsh.model.setPhysicalName(2, group, face)
+        group = gmsh.model.addPhysicalGroup(3, [solid])
+        gmsh.model.setPhysicalName(3, group, "body")
+        gmsh.option.setNumber("Mesh.MeshSizeMax", size)
+        gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)
+        gmsh.option.setNumber("Mesh.ElementOrder", 1)
+        gmsh.model.mesh.generate(3)                      # ONCE, for all of them
+        first._check_quality(gmsh, solid, min_quality)   # a rigid motion keeps it
+        for volume, (rotation, origin) in zip(instances, places):
+            body = Body.from_volume(with_interfaces(volume, interfaces))
+            body.size = float(size)
+            moved = not (numpy.array_equal(rotation, numpy.eye(3))
+                         and not any(origin))
+            if moved:
+                gmsh.model.mesh.affineTransform(_rows(rotation, origin))
+                body.placed = (rotation, origin)
+                body.placed_how = "placed mesh"
+                body.placed_said = _said_place(volume, origin)
+            body.quality = first.quality
+            body.quality_report = copy.deepcopy(first.quality_report)
+            body.face_area = dict(first.face_area)
+            if not made:
+                body.notes.extend(first.notes)
+                names = [str(v.get("name")) for v in instances]
+                body.notes.append(
+                    f"{first.name}: meshed once, and that mesh moved to each of "
+                    f"the {len(names)} places its rule gives - "
+                    + (", ".join(names) if len(names) <= 3
+                       else f"{names[0]}, {names[1]} .. {names[-1]}")
+                    + " - by gmsh's own affine transform.")
+            body._read(gmsh, named, solid)
+            body._place_worst()
+            made.append(body)
+            if moved:
+                back = numpy.asarray(rotation, dtype=float).T
+                gmsh.model.mesh.affineTransform(
+                    _rows(back, -back @ numpy.asarray(origin, dtype=float)))
+    finally:
+        gmsh.finalize()
+    return made
+
+
+def _rows(rotation, origin):
+    """gmsh's affine transform as the twelve numbers it takes."""
+    rows = []
+    for i in range(3):
+        rows += [float(rotation[i][j]) for j in range(3)]
+        rows.append(float(origin[i]))
+    return rows
 
 
 def with_interfaces(volume, interfaces):
@@ -1156,14 +1364,21 @@ def mesh_together(volumes, interfaces, size, min_quality=0.05, by_name=None):
             f"meshed alone.")
     if size <= 0:
         raise MeshError("a mesh size must be positive")
-    if len(files) > 1:
-        if any((v.get("params") or {}).get("solid") for v in volumes):
-            raise MeshError(
-                f"{', '.join(str(v.get('name')) for v in volumes)}: solids of "
-                f"one file meshed with parts of another are not built yet. "
-                f"Mesh a file's solids together, or parts that are one solid "
-                f"each.")
+    one_solid_each = not any((v.get("params") or {}).get("solid")
+                             for v in volumes)
+    if one_solid_each:
+        # Parts that are one solid each, each placed where it stands: from
+        # separate files, or one file placed more than once - the instances a
+        # repeat places, which touch each other where the rule puts them
+        # (stage 6b, M3c, Gate's C14). Either way each is brought in by itself
+        # and they are fragmented where they stand.
         return _mesh_placed(volumes, interfaces, size, min_quality, by_name)
+    if len(files) > 1:
+        raise MeshError(
+            f"{', '.join(str(v.get('name')) for v in volumes)}: solids of "
+            f"one file meshed with parts of another are not built yet. "
+            f"Mesh a file's solids together, or parts that are one solid "
+            f"each.")
     if any(not (v.get("params") or {}).get("solid") for v in volumes):
         raise MeshError(
             f"{', '.join(str(v.get('name')) for v in volumes)}: bodies are "
@@ -1324,6 +1539,15 @@ def _mesh_placed(volumes, interfaces, size, min_quality, by_name):
                     f"{name}: where it is placed it overlaps another body - the "
                     f"fragment makes {len(pieces)} solids of it. Bodies meshed "
                     f"as one touch; they do not share volume.")
+            same = [other for other, tag in after.items() if tag == pieces[0]]
+            if same:
+                # Two bodies standing in exactly one place fragment into ONE
+                # solid, one piece each - which the count above cannot see.
+                raise MeshError(
+                    f"{name}: where it is placed it fills the very space "
+                    f"{same[0]} fills - the fragment makes one solid of the "
+                    f"two. Bodies meshed as one touch; they do not share "
+                    f"volume.")
             after[name] = pieces[0]
         lineage = {}
         for index, (name, face, which, _tag) in enumerate(inputs):

@@ -677,9 +677,83 @@ def cad_wall_placed():
     return "wall_placed_study.json", study, spec
 
 
+TUBE_BANK = (3, 3)
+"""Rows and columns of the tube bank - the one place they are said."""
+
+TUBE_BANK_POWER = 200.0
+"""Watts released in each tube's wall."""
+
+
+def tube_bank_pair(row, column):
+    """The bore and skin temperatures of the tube in `row`, `column`: nine
+    different pairs, so that no two tubes carry the same heat.
+
+    The one rule that turns a place in the bank into a load, and it lives here,
+    in the maker: the study states the nine pairs it gives, each under its
+    tube's name, and nothing that reads the study derives a load from where a
+    tube stands (stage 6b, M3c; Gate's C4). Each row's bore 50 K hotter and
+    its skin 2 K cooler, each column's 10 K and 5 K - distinct, and physical
+    for any bank up to 60 columns."""
+    return 500.0 + 50.0 * row + 10.0 * column, 400.0 - 2.0 * row - 5.0 * column
+
+
+def cad_tube_bank():
+    """The tube part, described once and placed nine times by a rule.
+
+    Stage 6b, milestone 3c: repeated geometry. `tube_part.step` is written into
+    the geometry ONCE, with a `repeat` rule - a grid of 3 x 3 at 30 mm, the
+    tubes free-standing, 10 mm apart - and the study solves its nine instances,
+    `Tube#1` .. `Tube#9`, numbered along x first. Each has its own bore and
+    skin temperature (`tube_bank_pair`), stated in the study under its own
+    name, and 200 W released in its wall, so each has its own closed form -
+    radial conduction between the two - which `tests/check_tube_bank.py` holds
+    every tube to. `meshfem` meshes the description once and moves that mesh
+    to each place.
+    """
+    import g4placement
+    spec = spec_for_part(
+        "Tube", "tube_part.step",
+        {"bore": lambda face: (face["type"] == "Cylinder"
+                               and face["box"][3] - face["box"][0] < 0.015),
+         "skin": lambda face: (face["type"] == "Cylinder"
+                               and face["box"][3] - face["box"][0] > 0.015)},
+        g4molecule.material("316 stainless steel").mixture(), 400.0)
+    rows, columns = TUBE_BANK
+    g4placement.described(spec.config)[0]["repeat"] = {
+        "kind": "grid", "counts": [columns, rows, 1], "pitch": [0.03, 0.03, 0.0]}
+    steel = spec.regions["Tube"].mixture
+    spec.sync_regions()
+    boundary = {}
+    for name, (_description, number) in g4placement.instance_table(
+            spec.config).items():
+        row, column = divmod(number - 1, columns)
+        bore, skin = tube_bank_pair(row, column)
+        boundary[name] = {"bore": bore, "skin": skin}
+        spec.regions[name].mixture = steel
+        spec.regions[name].temperature = skin
+    study = g4study.Study("A bank of nine tubes, described once and placed by a rule")
+    study.goals = [g4study.Goal(quantity="temperature", where=[name],
+                                reduce="max") for name in boundary]
+    study.goals.append(g4study.Goal(quantity="mesh_deficit", where=["Tube#5"]))
+    study.open = [g4study.Open(quantity="heat_source", where=name,
+                               answer=TUBE_BANK_POWER) for name in boundary]
+    study.engine_uses = [g4study.EngineUse(
+        "meshfem", usage="per_step", produces=["temperature",
+                                               "energy_balance"],
+        params={"config": "examples/engines/tube_bank_meshfem.json",
+                "workdir": "tests/meshfem_runs", "boundary": boundary},
+        why="Meshes the tube once out of its STEP file, moves that mesh to "
+            "each of the nine places the rule gives, and solves conduction in "
+            "each between its bore and its skin, held at the pair the study "
+            "states for it. Each tube's closed form is what the check holds "
+            "it to.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "tube_bank_study.json", study, spec
+
+
 BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
             pellet, fuel_rod, meshed_pellet, meshed_pellet_in_process,
-            cad_bracket, cad_tube, cad_wall, cad_wall_placed)
+            cad_bracket, cad_tube, cad_wall, cad_wall_placed, cad_tube_bank)
 
 
 def volume_disagreement(study, region, volume_m3):

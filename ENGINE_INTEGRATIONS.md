@@ -1018,6 +1018,24 @@ unresolved, close as it is refined, and can disagree. The whole's reactions,
 which balance to rounding whatever the mesh, are in the notes and are said to
 be exact by construction.
 
+**How a balance is scaled** (stage 6b, milestone 3c, on Gate's ruling). Every
+`energy_balance` meshfem publishes - a body solved alone, a body's own account
+in several solved as one, and the whole's in the notes - is one function,
+`g4native.energy_balance`: what came in less what went out, over the *gross
+flow*, the larger of everything that brings heat in (the heat released inside,
+and each face that takes heat in) and everything that takes it out (each face
+that lets heat out, and what was placed on held nodes, which leaves without
+being conducted). A flow is counted per face where it is known per face - g4fem's
+reaction on each held face, and every flow of bodies solved as one - and per
+node where CalculiX gives its reactions per held node; on the scale the two
+differ by a fraction of a percent. A body with a source and flows out only is
+scaled by what it puts in, as it always was, so its number did not move (the
+same to the last digit, measured); one that heat runs through is scaled by what
+runs through it. Until 3c a body alone was scaled by the *net* flow over its
+boundary, which is zero for a body with nothing released in it and two faces
+held: a lone tube, its bore and skin held, published a balance of 1.0 -
+rounding over rounding - a defect since stage 5c, found by M3c's tube cases.
+
 `examples/engines/wall_study.json` is the saved study - 5 mm of steel under
 10 mm of uranium dioxide with 20 W in it, held at 300 K under and 350 K on top -
 and `tests/check_cad_assembly.py` holds it to the closed form of a wall of two
@@ -1057,8 +1075,9 @@ each face from each side). A face is *inside* a solve only when both its
 bodies are in it: with `where: ["A", "B"]`, `B|C` is on the outside of that
 mesh - it can be held, and when it is not the run says it is insulated and
 that `C` was left out (fourth review, L2a; it was a raw solver error). The
-whole's balance is scaled by the largest flow through a held face, so nothing
-put in and rounding out does not read "a balance of 1" (L2b).
+whole's balance is scaled by the gross flow through it, like every body's (see
+*How a balance is scaled*), so nothing put in and rounding out does not read
+"a balance of 1" (L2b, mended for the whole then and for every body in 6b).
 
 **Whose word is whose.** In the union a body's own face is looked up -
 `union.key_of[(body, face)]` - and a shared face is one the geometry's
@@ -1122,7 +1141,7 @@ Four bridges take part:
 | `openmc` | publishes `heat_source`, `neutron_flux` and `power_density` where the connection names a mesh tally for a body: `"meshes": {"heat_source": {"tally": 3, "origin": [0, 0, 0]}}`. Watts in each bin - an amount - or the flux or power density there, the bin's score over its own volume - a value - at the bin's centre, with the bin's volume: a cloud, because a mapping needs where each value is and how much body holds it, not the curved shape of the bin. A three-dimensional regular or cylindrical mesh. `origin` is where the body's centre is in the model, in cm, and is required. It also takes a `temperature` on someone else's mesh, onto its transport cells - see *Temperature back into the transport* |
 | `calculix` | answers every quantity at every node of the deck's own mesh - see *CalculiX solid mechanics* |
 | `openfoam` | answers a field at every face of a patch, on a surface - see *OpenFOAM fluid mechanics* |
-| `meshfem` | takes `heat_source` on a mesh and answers `temperature` on it. When heat arrives on a mesh, the app meshes the body once, carries the watts onto that mesh and sends both; the worker solves on that mesh as given, places the watts as `*CFLUX` loads on its nodes, and answers with the nodal temperature on the same mesh. It also answers `energy_balance`: the heat put in against what CalculiX's own reactions say left through the held faces |
+| `meshfem` | takes `heat_source` on a mesh and answers `temperature` on it. When heat arrives on a mesh, the app meshes the body once, carries the watts onto that mesh and sends both; the worker solves on that mesh as given, places the watts as `*CFLUX` loads on its nodes, and answers with the nodal temperature on the same mesh. It also answers `energy_balance`: the heat put in against what CalculiX's own reactions say left through the held faces, over the gross flow (*How a balance is scaled*, above) |
 
 The mapping is named on the consumer, by quantity, and the compiler refuses a
 study with a mesh at both ends and no mapping:

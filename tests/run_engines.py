@@ -70,6 +70,15 @@ CHECKS = [
     ("cad_assembly", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/wall_meshfem.json")], [], 1),
+    # Stage 6b, M3c: a part described once and placed by a rule - the tube
+    # bank, and three instances fragmented with a plate. Asked through the
+    # tube part's own connection: the bank's states no boundary, since its
+    # nine pairs are the study's (Gate's C4), and a connection is asked here
+    # alone - so it could never answer. The same part and the same backend;
+    # the check asks the bank's own study again before it runs CalculiX.
+    ("tube_bank", "meshfem", "app",
+     [("module", "gmsh"), ("module", "skfem"),
+      ("connection", "meshfem", "examples/engines/tube_part_meshfem.json")], [], 2),
     ("openfoam_couette", "OpenFOAM", "engines",
      [("connection", "cfd", "examples/engines/couette.json")], [], 3),
     ("coupled_openfoam", "OpenFOAM", "engines",

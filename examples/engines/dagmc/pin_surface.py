@@ -29,6 +29,10 @@ with open(os.path.join(TREE, "studies", "28_coupled_pin.json"),
 volume = next(v for v in study["model"]["geometry"]["volumes"]
               if v["name"] == "Fuel")
 import g4placement  # noqa: E402
+refused = g4placement.refuse_repeated(
+    [volume], "this DAGMC surface", "is written for the one pin")
+if refused:
+    raise SystemExit(refused)
 refused = g4placement.refuse_placed(
     [volume], {v["name"]: v for v in study["model"]["geometry"]["volumes"]},
     "this DAGMC surface",

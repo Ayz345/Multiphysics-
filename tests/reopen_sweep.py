@@ -122,6 +122,13 @@ slab, from a file of its own, turned and placed onto the lower - so there is
 one to keep, and the self-test drops it on the way to the file and needs that
 caught.
 
+Its milestone 3c adds a body's `repeat`, the rule that places it more than
+once: inside `model`, stated and compared like the rest of a body.
+`tube_bank_study.json` states one - its tube, written once and placed 3 x 3 -
+so there is one to keep, and the self-test breaks it on the way to the file
+two ways and needs both caught: the rule dropped, and the rule written out as
+the bodies it places, which would make a file's size depend on the count.
+
     python tests/reopen_sweep.py              the table
     python tests/reopen_sweep.py --json out   and every difference, as JSON
     python tests/reopen_sweep.py --enforce    exit 1 on anything not `same`
@@ -1261,6 +1268,41 @@ def _drops_a_rotation(did, kind):
     return to_dict
 
 
+def _drops_a_repeat(did, kind):
+    """`Study.to_dict`, losing a body's `repeat` (stage 6b, M3c) on the way to
+    the file: nine tubes in memory, one in the file - reopened, the study
+    names nine bodies there are none of."""
+    real = g4study.Study.to_dict
+
+    def to_dict(self):
+        out = real(self)
+        geometry = ((out.get("model") or {}).get("geometry") or {})
+        for volume in geometry.get("volumes") or []:
+            if isinstance(volume, dict) and "repeat" in volume:
+                del volume["repeat"]
+                did.append(kind)
+        return out
+    return to_dict
+
+
+def _expands_a_repeat(did, kind):
+    """`Study.to_dict`, writing a `repeat` out as the bodies it places (stage
+    6b, M3c): the same bodies in memory, and a file that grows with the count
+    and has lost the rule somebody wrote."""
+    real = g4study.Study.to_dict
+
+    def to_dict(self):
+        import g4placement
+        out = real(self)
+        geometry = ((out.get("model") or {}).get("geometry") or {})
+        if any(isinstance(v, dict) and "repeat" in v
+               for v in geometry.get("volumes") or []):
+            geometry["volumes"] = [dict(v) for v in g4placement.volumes(geometry)]
+            did.append(kind)
+        return out
+    return to_dict
+
+
 def _drops_an_interface(did, kind):
     """`g4cad.written`, losing the face two bodies share on the way to the
     file: stated once, in the geometry, and both bodies' solve stands on it."""
@@ -1401,7 +1443,12 @@ SELFTEST = (("narrowed on open", ("open",)),
             # geometry's volume, and lost on the way to the file. Only `kept`:
             # what a reopen compiles is the wiring, and where a body stands is
             # read when its mesh is made, which no column here does.
-            ("rotation dropped", ("kept",)))
+            ("rotation dropped", ("kept",)),
+            # Stage 6b, milestone 3c: a body's `repeat` is stated, inside the
+            # geometry's volume, and lost on the way to the file - dropped, or
+            # written out as the bodies it places.
+            ("repeat dropped", ("kept",)),
+            ("repeat expanded", ("kept",)))
 KEEPS_THE_RULE = (("dropped and named", EDITS[:4]),)
 
 
@@ -1479,6 +1526,12 @@ def selftest(files):
                 elif kind == "rotation dropped":
                     broken = columns_of(path, name, column,
                                         to_dict=_drops_a_rotation(did, kind))
+                elif kind == "repeat dropped":
+                    broken = columns_of(path, name, column,
+                                        to_dict=_drops_a_repeat(did, kind))
+                elif kind == "repeat expanded":
+                    broken = columns_of(path, name, column,
+                                        to_dict=_expands_a_repeat(did, kind))
                 elif kind == "deficit unclaimed":
                     broken = columns_of(path, name, column,
                                         also=_deficit_unclaimed(did, kind))

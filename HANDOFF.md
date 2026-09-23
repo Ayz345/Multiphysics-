@@ -234,10 +234,28 @@ Stage 6b's three pieces, each with the latest point it had while parked:
   with it, and parts of separate files are meshed as one that way. What cannot
   honour a turn refuses it by name, and an OpenMC connection refuses a body
   placed away from its own origin until the transport geometry is described
-  from the app's own (stage 8). *Latest: stage 8's opening if the flagship has
-  repeated parts or more than one file - which the candidate flagship (a
-  heat-pipe microreactor, a ring of heat pipes around a core) does; otherwise
-  the breadth track.*
+  from the app's own (stage 8). And **repeated geometry** (milestone 3c): a
+  body states a `repeat` - a grid, a ring about x, y or z, or a list of places
+  - and is then a description; the study solves the bodies it places,
+  `Tube#1` .. `Tube#9`, each with its own name, place, mesh record and answer,
+  and the file does not grow with the count. The instances of a description
+  solved alone are one mesh moved to each place by gmsh; what touches is
+  fragmented and meshed as one where the face is stated, and refused by name
+  where it is not. Every name a study states is held to one rule where every
+  compile starts (`g4study.names_refused`): a repeated body's own name is its
+  description, not a body, and is refused pointing at its instances. At most
+  49 bodies a study over all its rules - measured: 49 tubes of the tube bank
+  run in 84 s, where study 28 runs in 100 s, and 100 take 328 s and 1.8 GB,
+  most of it spent asking each whether it touches any other; stage 8's ring
+  of 8 to 12 sits far under it. The tube bank,
+  `examples/engines/tube_bank_study.json`, and three tubes in a plate's bores
+  are held by `tests/check_tube_bank.py`. And every `energy_balance` meshfem
+  publishes is scaled by the gross flow now (`g4native.energy_balance`,
+  ENGINE_INTEGRATIONS says how): a body heat runs through with nothing
+  released in it had published 1.0. *Latest: stage 8's opening if the
+  flagship has repeated parts or more than one file - which the candidate
+  flagship (a heat-pipe microreactor, a ring of heat pipes around a core)
+  does; otherwise the breadth track.*
 
 **Who measured stage 6's solver numbers.** Reviewer ran no solver in any of
 stage 6's four reviews: every CalculiX number in the stage has one measurer,

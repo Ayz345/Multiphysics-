@@ -368,7 +368,8 @@ class ASetpointOrALimitIsGiven(unittest.TestCase):
         # it" - in 224 of the goals a person could add to a shipped file, over
         # the 47 files M1b measured; 228 since milestone 3b added the wall
         # placed from two files, whose two bodies bring four of their own
-        # (measured per file: m3b\pid_count.py).
+        # (measured per file: m3b\pid_count.py); 246 since 3c added the tube
+        # bank, whose nine bodies bring eighteen (m3c_pid_count.py).
         # Each now asks for the setpoint instead of holding the body at 0 K.
         # Whether the resolver should bring a controller nobody asked for is
         # stage 7's (ROADMAP's hand-over).
@@ -408,7 +409,7 @@ class ASetpointOrALimitIsGiven(unittest.TestCase):
                                      ("input", "control_loop"), (path, body))
                     self.assertIn("state setpoint", found.words)
                     asked += 1
-        self.assertEqual(asked + len(lacks), 228)
+        self.assertEqual(asked + len(lacks), 246)
         self.assertTrue(set(lacks) <= {("cantera_study.json", "Gas")}, lacks)
 
 

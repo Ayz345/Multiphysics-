@@ -187,6 +187,11 @@ class Geant4Field(Block):
 
         materials = list(config.get("custom_materials", []))
         existing = {m["name"] for m in materials}
+        repeated = g4placement.refuse_repeated(
+            g4placement.described(config), "the Geant4 transport run",
+            "describes each body once, as a volume of its own")
+        if repeated:
+            raise SystemError(repeated)
         by_name = {v["name"]: v for v in g4placement.described(config)}
         for region in self._regions():
             if region.name not in by_name:

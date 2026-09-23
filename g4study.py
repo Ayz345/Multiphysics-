@@ -71,6 +71,38 @@ GLOBAL = "*"
 GO_BACK_LIMIT = 12
 
 
+def names_refused(study, geometry):
+    """
+    '' or the refusal, by name, of every body name `study` states that is not
+    a body `geometry` places (roadmap stage 6b, M3c; Gate's C11).
+
+    One rule for every stated name - a goal's, a load's, a domain's, a held
+    value's, an engine's, an interface's (`Study.stated_bodies`) - in the one
+    wording `g4placement.refuse_a_name_that_is_not_a_body` has: a name that is
+    a body passes; the name of a body a rule repeats is its description, not a
+    body, and is refused pointing at the instances; anything else is not a
+    body, and the bodies there are are said. Each name once, with what the
+    user stated it in - or, where only the resolver's own working names it (a
+    domain it adopted, a coupling), with that.
+
+    Asked where every compile starts (`g4compile._model_step`), which is also
+    what the resolver asks of its own choices - so the compile and the
+    resolver cannot answer the question two ways.
+    """
+    import g4placement
+    naming, working = {}, {}
+    for what, name in study.stated_bodies(geometry, derived=False):
+        naming.setdefault(name, []).append(what)
+    for what, name in study.stated_bodies(geometry):
+        if name not in naming:
+            working.setdefault(name, []).append(what)
+    naming.update(working)
+    placed = set(g4placement.names(geometry))
+    return " ".join(
+        g4placement.refuse_a_name_that_is_not_a_body(name, geometry, whats)
+        for name, whats in naming.items() if name not in placed)
+
+
 def _set_aside(pair, where, aside):
     """Whether the go-back set this (capability, method) aside for `where`:
     `aside` holds (capability id, method id, the bodies it was refused in),
@@ -681,6 +713,66 @@ class Study:
             if d.capability == capability:
                 return d
         return None
+
+    def stated_bodies(self, geometry=None, derived=True):
+        """
+        [(what states it, body name)] for every body this study points at by
+        name: its goals, what it has, its loads, its domains, its answers and
+        questions, its couplings, each engine's `where` and `boundary` in the
+        study or its connection file, the model's settings for each body, and
+        each interface the geometry states. Everywhere a study writes a body's
+        name, in the order written; `GLOBAL` and blanks - "every body" - are
+        not names. With `derived` False, what the resolver worked out from
+        those - a domain it adopted, a coupling - is left out.
+
+        Read by `names_refused`, which holds each against the bodies the
+        geometry places (roadmap stage 6b, M3c; Gate's C11): one list of what a
+        study names, so that no reader has to be found again to learn whether
+        it asks the question.
+        """
+        found = []
+
+        def add(what, names):
+            for name in ([names] if isinstance(names, str) else names or ()):
+                if isinstance(name, str) and name and name != GLOBAL:
+                    found.append((what, name))
+
+        for goal in self.goals:
+            add(f"goal {goal.id or goal.quantity}", goal.where)
+        for have in self.have:
+            add(f"what you have ({have.kind}"
+                + (f" of {have.quantity})" if have.quantity else ")"), have.where)
+        for load in self.loads:
+            add(f"the load {load.load}", load.where)
+        for domain in self.domains:
+            if derived or domain.kept():
+                add(f"the {domain.capability} domain", domain.where)
+        for hole in self.open:
+            add(f"the {'value stated' if hole.answered() else 'question'} "
+                f"for {hole.quantity}", hole.where)
+        for coupling in (self.couplings if derived else ()):
+            add(f"the coupling of {coupling.quantity}", coupling.where)
+        for use in self.engine_uses:
+            for settings, whose in ((use.params, "its study entry"),
+                                    (use._connection(), "its connection file")):
+                where = settings.get("where")
+                if isinstance(where, list):
+                    add(f"the engine {use.id} ({whose}'s where)", where)
+                boundary = settings.get("boundary")
+                if isinstance(boundary, dict):
+                    add(f"the engine {use.id} ({whose}'s boundary)",
+                        list(boundary))
+        model = self.model if isinstance(self.model, dict) else {}
+        regions = model.get("regions")
+        if isinstance(regions, dict):
+            add("the model's settings", list(regions))
+        if geometry is None:
+            geometry = model.get("geometry") or {}
+        for entry in (geometry or {}).get("interfaces") or ():
+            if isinstance(entry, dict):
+                add(f"the interface {entry.get('name')}",
+                    list(entry.get("between") or ()))
+        return found
 
     # ==================================================================
     # The resolver: the one rule, run to closure

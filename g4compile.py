@@ -234,6 +234,7 @@ def _build(plan, runtime_config):
     _check_goals_are_readable(plan, study, coupled)
     _check_goals_are_written(plan, study, coupled)
     plan.notes.extend(spec.motion_problems())
+    plan.problems.extend(spec.motion_refusals())
     # What the physics is taking for granted, in front of whoever reads the
     # answer rather than only in the source. Asked of each domain, so a caveat
     # appears when the study actually leans on it and not otherwise.
@@ -285,6 +286,14 @@ def _model_step(plan, made=None):
     compute; raises what `configure` raises.
     """
     study, spec = plan.study, plan.spec
+    # Every name the study states is a body the geometry places, before
+    # anything is built on one (stage 6b, M3c; Gate's C11): one rule, asked
+    # here where the compile and the resolver's go-back both start. A name
+    # nobody placed is the user's to correct, never the resolver's to go
+    # back on.
+    refused = g4study.names_refused(study, getattr(spec, "config", None) or {})
+    if refused:
+        raise g4system.NeedsInput(refused)
     domains, missing = _domains_for(study, made)
     plan.problems.extend(missing)
     if not domains and study.engine_uses:

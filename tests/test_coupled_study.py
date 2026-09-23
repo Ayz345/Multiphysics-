@@ -185,9 +185,10 @@ class EveryEngineExampleKeepsItsSolvers(unittest.TestCase):
         files = sorted(glob.glob(os.path.join(ROOT, "examples", "engines",
                                               "*study*.json")))
         # Sixteen when stage 5c measured them; stage 6 added the two studies
-        # of a CAD part and the two-body wall, and stage 6b's milestone 3b the
-        # wall placed from two files - all held to the same rule.
-        self.assertEqual(len(files), 20)
+        # of a CAD part and the two-body wall, stage 6b's milestone 3b the
+        # wall placed from two files, and its 3c the tube bank - all held to
+        # the same rule.
+        self.assertEqual(len(files), 21)
         for path in files:
             with self.subTest(example=os.path.basename(path)):
                 as_saved = g4study.Study.load(path)

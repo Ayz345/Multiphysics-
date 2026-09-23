@@ -661,7 +661,10 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
     with what it asks - the same twelve as before stage 6b. On 8029392 the
     five contact faces were gone back from, to one temperature; a face is an
     input, and review N4 put them back to the user. Two ask the most of a
-    field no domain publishes, which is stage 7's (ROADMAP, stage 7)."""
+    field no domain publishes, which is stage 7's (ROADMAP, stage 7). Thirteen
+    since 3c's tube bank: built from its goals alone it has no meshing engine,
+    and its goal on Tube#5's mesh_deficit is refused as milestone 2 refuses a
+    deficit nothing meshes."""
 
     REFUSED = {
         "03_repository.json": "list at least one nuclide",
@@ -676,16 +679,18 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
         "decay_study.json": "list at least one nuclide",
         "pincell_burn_study.json": "list at least one nuclide",
         "tube_study.json": "nothing in this study publishes stress_vm there",
+        "tube_bank_study.json": "nothing in this study solves Tube#5 on a mesh",
     }
 
-    def test_twelve_are_refused_each_for_what_it_asks(self):
+    def test_thirteen_are_refused_each_for_what_it_asks(self):
         import glob
         refused = {}
         files = sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))) + \
             sorted(glob.glob(os.path.join(ROOT, "examples", "engines",
                                           "*_study.json")))
-        # 47 until stage 6b's milestone 3b added the wall placed from two files
-        self.assertEqual(len(files), 48)
+        # 47 until stage 6b's milestone 3b added the wall placed from two
+        # files; 49 since its 3c added the tube bank
+        self.assertEqual(len(files), 49)
         for path in files:
             study, spec, view = loaded(path)
             cleared(study).resolve(view)
@@ -866,7 +871,7 @@ class TheMachineIsNotTheStudy(RodCase):
         if os.path.exists(engines):
             runs["engines' Python"] = [engines, ""]
         got = {label: self._resolved(*run) for label, run in runs.items()}
-        self.assertEqual(len(got["here"]), 48)      # the placed wall, 6b's 3b
+        self.assertEqual(len(got["here"]), 49)      # the tube bank, 6b's 3c
         for label, resolved in got.items():
             self.assertEqual(self._domains(resolved), self._domains(got["here"]),
                              f"with {label} a file resolved otherwise")

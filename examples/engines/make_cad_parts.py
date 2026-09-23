@@ -23,6 +23,14 @@ be made again.
                        the way a CAD system names the parts of an assembly. A
                        wall of two layers has a closed form, so the face they
                        share is held to an answer nobody chose
+    bar_part.step      a square-section bar 10 x 10 x 40 mm. Repeated at a
+                       pitch equal to its width, its instances meet face to
+                       face - which a cylinder's cannot: those meet along a
+                       line and share no area at all (stage 6b, M3c)
+    holed_plate.step   a plate 80 x 30 x 10 mm bored with three holes of the
+                       tube's own outer radius at 25 mm centres, so a tube
+                       placed into one shares a CYLINDRICAL face with it - the
+                       flagship's pipes-in-a-core in miniature (stage 6b, M3c)
 
 Two things gmsh's STEP writer does that a maker has to know (both measured):
 it declares millimetres whatever the numbers meant, so parts are built here in
@@ -83,6 +91,35 @@ def wall_upper(occ, scale=1.0):
     occ.addBox(0, 0, 0, 20 * s, 20 * s, 10 * s)
 
 
+def bar(occ, scale=1.0):
+    """A square-section bar, 10 x 10 mm and 40 mm long (stage 6b, M3c).
+
+    Repeated at a pitch equal to its width, its instances meet FACE TO FACE:
+    two planes, sharing a real area the fragment can hand back as one face
+    carrying both names. The tube cannot do that job - it is a cylinder, and
+    cylinders at a pitch equal to their diameter meet along a LINE, sharing an
+    edge of no area at all. That case is worth its own test and gets one; this
+    part is for the case that has a face."""
+    s = scale
+    occ.addBox(0, 0, 0, 10 * s, 10 * s, 40 * s)
+
+
+def holed_plate(occ, scale=1.0):
+    """A plate 80 x 30 x 10 mm bored with three holes of the tube's own outer
+    radius, 10 mm, at 25 mm centres (stage 6b, M3c).
+
+    The flagship's shape in miniature: pipes standing IN a core, not on it. A
+    tube placed into a hole shares a CYLINDRICAL face with the plate - the
+    surface the fragment must find and hand to both bodies - and the three
+    tubes, 20 mm across at 25 mm centres, do not touch one another, so each
+    shared face belongs to exactly one pair."""
+    s = scale
+    plate = occ.addBox(0, 0, 0, 80 * s, 30 * s, 10 * s)
+    holes = [occ.addCylinder(x * s, 15 * s, 0, 0, 0, 10 * s, 10 * s)
+             for x in (15, 40, 65)]
+    occ.cut([(3, plate)], [(3, tag) for tag in holes])
+
+
 def written(build, name, scale=1.0, declare_metres=False, products=()):
     import gmsh
     gmsh.initialize()
@@ -129,7 +166,12 @@ def main():
             written(wall, "wall.step", products=("Lower", "Upper")),
             # made after the four above, so each of those is written as it was
             written(wall_lower, "wall_lower.step"),
-            written(wall_upper, "wall_upper.step")]
+            written(wall_upper, "wall_upper.step"),
+            # and these after those six, for the same reason: gmsh's STEP
+            # writer numbers its writes within a process, and a part written
+            # in a different place in the order is a different file
+            written(bar, "bar_part.step"),
+            written(holed_plate, "holed_plate.step")]
     for path in made:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         print(f"{path.name:<20} {path.stat().st_size:>7} bytes  {digest}")

@@ -747,12 +747,26 @@ class OpenMCAdapter(NativeAdapter):
         C3). Asked at compile, on the connection, so it covers the heating
         carried out, the temperatures carried in and the volumes compared
         alike. A placed body under a transport engine waits for its geometry
-        described from the app's own (stage 8, DAGMC)."""
+        described from the app's own (stage 8, DAGMC).
+
+        So does an instance of a repeated body, which is refused by the name of
+        the rule somebody wrote - even the one the rule leaves at the
+        description's own origin: a lattice is OpenMC's own to describe, and
+        stage 8's (M3c; Gate's C3)."""
+        table = g4placement.instance_table(geometry)
+        described = []
+        for region in regions:
+            if region in table and table[region][0] not in described:
+                described.append(table[region][0])
+        repeated = g4placement.refuse_repeated(
+            described, "OpenMC", "tracks the cells its model file describes, "
+            "one cell for each body it names")
         volumes = {v.get("name"): v for v in g4placement.volumes(geometry)}
-        return g4placement.refuse_placed(
-            [volumes[r] for r in regions if r in volumes], volumes,
-            "OpenMC", "tracks the cells its model file describes, where that "
-            "file puts them")
+        placed = g4placement.refuse_placed(
+            [volumes[r] for r in regions if r in volumes and r not in table],
+            volumes, "OpenMC", "tracks the cells its model file describes, "
+            "where that file puts them")
+        return " ".join(said for said in (repeated, placed) if said)
 
 
 class CalculixAdapter(NativeAdapter):
@@ -2269,6 +2283,42 @@ def fem_conduction(body, mesh, held, loads, density, conductivity, label,
         "elements": "linear tetrahedra"}
 
 
+def energy_balance(put_in, flows, on_held=0.0):
+    """
+    (balance, scale) of one account of a body's heat, or of several bodies'.
+
+    `put_in` is the heat released inside, in watts; `flows` every heat flow
+    across the boundary, positive INTO the body - a held face's reaction, or a
+    held node's, and what crosses a face it shares with a body solved with it;
+    `on_held` the part of `put_in` placed on held nodes, which leaves through
+    the boundary without being conducted.
+
+    The balance is what came in less what went out, over the GROSS FLOW:
+    max(everything that brings heat in, everything that takes it out) - the
+    source and each flow in on one side, each flow out and what left from the
+    held nodes on the other (Gate's ruling, stage 6b, M3c). A body with a
+    source and flows out only is scaled by what it puts in, as it always was,
+    so its number does not move; a body heat runs through is scaled by what
+    runs through it. It had been scaled by the NET flow over the boundary,
+    which is zero for a body with nothing released in it and two faces held:
+    rounding over rounding, published as a balance of 1 (a lone tube, 0 W, its
+    bore and skin held), -0.82 or 0.91 (three tubes in a plate) - a stage-5c
+    defect the tube cases of M3c exposed.
+
+    A flow known per face - g4fem's reaction on each held face, and every
+    flow of bodies solved as one - is counted per face; CalculiX's reactions
+    come per held node and are counted per node, so a face that takes heat in
+    at one end and out at the other counts both. On the scale the two differ
+    by a fraction of a percent; the balance they scale is the same.
+    """
+    inflow = math.fsum([max(put_in, 0.0), max(-on_held, 0.0)]
+                       + [flow for flow in flows if flow > 0])
+    outflow = math.fsum([max(-put_in, 0.0), max(on_held, 0.0)]
+                        + [-flow for flow in flows if flow < 0])
+    scale = max(inflow, outflow)
+    return ((inflow - outflow) / scale if scale > 0 else 0.0), scale
+
+
 @solver(MeshedHeatAdapter)
 def solve_meshfem(request, options, folder):
     """
@@ -2330,6 +2380,10 @@ def solve_meshfem(request, options, folder):
         for quantity, per_body in solved.pop("fields").items():
             fields.setdefault(quantity, {}).update(per_body)
         together.update({body: True for body in group})
+    # The bodies one repeat's rule places, each solved alone, are ONE mesh
+    # moved to each place (stage 6b, M3c; Gate's C5 and C16): made here once
+    # for all of them, so each has the same mesh under its own rigid motion.
+    premade = _families(regions, together, request, volumes, interfaces, options)
     for region in regions:
         if region in together:
             continue
@@ -2344,13 +2398,17 @@ def solve_meshfem(request, options, folder):
             body = g4volmesh.Body.from_mesh(mesh, region)
         else:
             mesh = None
-            try:
-                body = g4volmesh.meshed_alone(volumes[region],
-                                              list(volumes.values()), interfaces)
-            except g4volmesh.MeshError as error:
-                raise ValueError(str(error)) from None
-            body.mesh(size=positive(options["mesh_size"]),
-                      min_quality=finite(options.get("min_quality", 0.05)))
+            if region in premade:
+                body = premade[region]
+            else:
+                try:
+                    body = g4volmesh.meshed_alone(volumes[region],
+                                                  list(volumes.values()),
+                                                  interfaces)
+                except g4volmesh.MeshError as error:
+                    raise ValueError(str(error)) from None
+                body.mesh(size=positive(options["mesh_size"]),
+                          min_quality=finite(options.get("min_quality", 0.05)))
             notes.extend(body.notes)
             # Judged against its geometry where it is made (stage 6b), and
             # the shortfall answered as a number beside the record.
@@ -2467,8 +2525,10 @@ def solve_meshfem(request, options, folder):
             put_in = (math.fsum(loads.values()) if loads is not None
                       else power)
             # What left through the held faces is their reaction, and the heat
-            # placed on a held node leaves without being conducted.
+            # placed on a held node leaves without being conducted. Known per
+            # held face here.
             taken_out = -math.fsum(crossing.values()) + on_held
+            flows = list(crossing.values())
             notes.append(
                 f"{region}: solved in process by g4fem; what crosses each held "
                 f"face " + ", ".join(f"{face} {value:.6g} W"
@@ -2518,8 +2578,9 @@ def solve_meshfem(request, options, folder):
                     shares.extend(part for n in corners if n in held_nodes)
                 on_held = math.fsum(shares)
             taken_out = -math.fsum(reactions[n] for n in held_nodes) + on_held
-        scale = max(abs(put_in), abs(taken_out))
-        balance = (put_in - taken_out) / scale if scale > 0 else 0.0
+            # CalculiX's reactions come per held node, and are counted so.
+            flows = [reactions[n] for n in sorted(held_nodes)]
+        balance, _scale = energy_balance(put_in, flows, on_held)
         if ("energy_balance", region) in wanted:
             values.setdefault("energy_balance", {})[region] = balance
         notes.append(
@@ -2587,6 +2648,35 @@ def solve_meshfem(request, options, folder):
     if deficits:
         answer["mesh_deficits"] = deficits
     return answer
+
+
+def _families(regions, together, request, volumes, interfaces, options):
+    """{region: its Body, meshed} for every body among `regions` that a
+    repeat's rule places and that is solved alone here, from a mesh made here:
+    one `g4volmesh.meshed_family` for each description - one gmsh mesh, moved
+    to each instance's place. A body solved with a neighbour is meshed with it;
+    one the app sent a mesh for is solved on that mesh."""
+    import g4volmesh
+    table = g4placement.instance_table(request["geometry"])
+    families = {}
+    for region in regions:
+        if (region in together or region not in table
+                or (request.get("meshes") or {}).get(region) is not None):
+            continue
+        description = table[region][0]
+        families.setdefault(id(description), (description, []))[1].append(region)
+    premade = {}
+    for description, members in families.values():
+        try:
+            made = g4volmesh.meshed_family(
+                [volumes[region] for region in members], list(volumes.values()),
+                interfaces, size=positive(options["mesh_size"]),
+                min_quality=finite(options.get("min_quality", 0.05)),
+                by_name=volumes, label=description.get("name"))
+        except g4volmesh.MeshError as error:
+            raise ValueError(str(error)) from None
+        premade.update(zip(members, made))
+    return premade
 
 
 def _apart(regions, geometry):
@@ -2777,7 +2867,7 @@ def _solve_together(group, request, options, folder, volumes, wanted):
     out = {"values": {}, "mesh_fields": {}, "fields": {}, "notes": list(left_out),
            "records": {}, "deficits": {}, "output": output,
            "solved_by": solved_by}
-    whole_in, whole_out, largest = 0.0, 0.0, 0.0
+    whole_in, whole_out, whole_on_held, whole_flows = 0.0, 0.0, 0.0, []
     for body in group:
         mine = bodies[body]
         own = density[body] * solid.measures_of(cells[body])
@@ -2790,14 +2880,15 @@ def _solve_together(group, request, options, folder, volumes, wanted):
                       cells[body], conductivity[body], temperature)
                   for face in shared if face in mine.face_nodes}
         put_in = power[body]
-        taken_out = math.fsum(through.values()) + on_held \
-            + math.fsum(across.values())
         whole_in += put_in
         whole_out += math.fsum(through.values()) + on_held
-        largest = max([largest] + [abs(value) for value in through.values()])
-        scale = max(abs(put_in), abs(taken_out),
-                    math.fsum(abs(v) for v in across.values()))
-        balance = (put_in - taken_out) / scale if scale > 0 else 0.0
+        whole_on_held += on_held
+        whole_flows += [-value for value in through.values()]
+        # Its own account, per face: what its held faces and the faces it
+        # shares carry, each by its own sign, positive into the body.
+        balance, _scale = energy_balance(
+            put_in, [-value for value in through.values()]
+            + [-value for value in across.values()], on_held)
         if ("energy_balance", body) in wanted:
             out["values"].setdefault("energy_balance", {})[body] = balance
         out["notes"].append(
@@ -2829,16 +2920,17 @@ def _solve_together(group, request, options, folder, volumes, wanted):
         if made.get("deficit") is not None:
             out["deficits"][body] = {"mesh": str(made["mesh"]),
                                      "deficit": float(made["deficit"])}
-    # Scaled by the largest flow through a held face too: with nothing put
-    # in, what goes in one face comes out another, the net is rounding, and
-    # rounding over rounding read "a balance of 1" (fourth review, L2b).
-    scale = max(abs(whole_in), abs(whole_out), largest)
+    # The whole by the same account as each body, the gross flow through it:
+    # with nothing put in, what goes in one face comes out another, the net
+    # is rounding, and rounding over rounding read "a balance of 1" (fourth
+    # review, L2b - mended then for the whole alone; stage 6b, M3c, for every
+    # body, by one function).
+    whole, _scale = energy_balance(whole_in, whole_flows, whole_on_held)
     out["notes"].append(
         f"{label}: solved as one system on one conformal mesh, "
         f"{len(mesh.points)} nodes, {len(mesh.cells)} elements, sharing "
         f"{', '.join(shared)}; {whole_in:.9g} W put in and {whole_out:.9g} W out "
-        f"through every held face, a balance of "
-        f"{((whole_in - whole_out) / scale if scale > 0 else 0.0):.3g} that is "
+        f"through every held face, a balance of {whole:.3g} that is "
         f"exact by construction - the operator's rows sum to zero - and says "
         f"nothing about the mesh")
     return out

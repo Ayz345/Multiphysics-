@@ -38,9 +38,10 @@ import reopen_sweep         # noqa: E402
 # go-back has to take back; and the rod the sweep builds, the one case in
 # which the go-back splits a capability between bodies; and the wall it
 # builds with two meshing engines, where a goal on mesh_deficit is refused;
-# and ("wall" again) the wall placed from two files, the one body stated turned.
+# and ("wall" again) the wall placed from two files, the one body stated turned;
+# and, since 3c, the tube bank, the one body stated repeated.
 SELFTEST_ON = ["01_", "02_", "08_", "28_", "pellet", "fuelrod", "bracket",
-               "wall", "rod_split", "two_meshes"]
+               "wall", "rod_split", "two_meshes", "tube_bank"]
 
 
 class TheSweepIsEnforced(unittest.TestCase):

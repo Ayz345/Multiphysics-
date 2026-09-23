@@ -289,15 +289,23 @@ def placement(volume, by_name=None, label=None):
     is no turn, and an angle of 0 is a stated zero, kept. A turn about no axis
     is refused by name, and so is a turned mother: nothing here composes one
     body's turn into another's place.
+
+    An INSTANCE of a repeated body carries a second turn, `instance_turn`, the
+    one its rule gave it (a ring turns each body with the ring). Both are
+    stated on that one body's own frame, so they DO compose, in a written
+    order: the body's own turn first, then the rule's - R = R_rule @ R_body.
+    `g4placement` hands the rule's turn on as stated data and never multiplies
+    a matrix; the product is made here, where matrices are made, and is held to
+    the same orthonormal, det = +1 test as any other rotation.
     """
     import numpy
-    from scipy.spatial.transform import Rotation
     by_name = by_name or {}
     name = label or str(volume.get("name") or "the body")
     mother, seen = volume.get("mother"), set()
     while mother in by_name and mother not in seen:
         seen.add(mother)
-        if by_name[mother].get("rotation") is not None:
+        if (by_name[mother].get("rotation") is not None
+                or by_name[mother].get("instance_turn") is not None):
             raise CadError(
                 f"{name}: its mother {mother} is turned, and a body inside a "
                 f"turned one would have to be turned with it. Nothing here "
@@ -305,9 +313,44 @@ def placement(volume, by_name=None, label=None):
                 f"itself, in the World.")
         mother = by_name[mother].get("mother")
     t = tuple(float(c) for c in g4placement.absolute_centre(volume, by_name))
-    turn = volume.get("rotation")
-    if turn is None:
+    body = _turn_matrix(volume.get("rotation"), name, "a rotation")
+    rule = _turn_matrix(volume.get("instance_turn"), name,
+                        "the turn its repeat gave it")
+    if body is None and rule is None:
         return numpy.eye(3), t
+    if body is None:
+        return rule, t
+    if rule is None:
+        return body, t
+    turned = rule @ body
+    _refuse_unless_a_rotation(turned, name, "its own turn composed with its "
+                                            "repeat's")
+    return turned, t
+
+
+def _turn_matrix(turn, name, what):
+    """The matrix a stated turn means, or None where none is stated.
+
+    A turn about no axis is refused by name, and so is anything that is not
+    {"axis": [x, y, z], "angle": degrees}.
+
+    A STATED ANGLE OF 0 IS NO TURN, whatever its axis says - the identity, kept
+    rather than read as "no turn stated". It is read that way because
+    `g4placement.turned` reads it that way, and one stated key must have one
+    reading: everything that refuses a turn it cannot honour (the contact
+    finder, the Geant4 generator, the OpenMC refusal, the preview) asks
+    `turned`, and this makes the matrix. Before, {"angle": 0} with a zero or a
+    missing axis was no turn to `turned` and a refusal here, so a body sailed
+    past four readers and then failed in the mesher (Reviewer, review 7, A1).
+    An axis nobody can read still turns nothing when the angle is 0; it is a
+    turn of any other angle that has to say which way it points."""
+    import numpy
+    from scipy.spatial.transform import Rotation
+    reading = g4placement.reading_of(turn)
+    if reading == g4placement.NOTHING_STATED:
+        return None
+    if reading == g4placement.A_STATED_ZERO:
+        return numpy.eye(3)
     axis = turn.get("axis") if isinstance(turn, dict) else None
     angle = turn.get("angle") if isinstance(turn, dict) else None
     ok = (isinstance(axis, (list, tuple)) and len(axis) == 3
@@ -315,14 +358,33 @@ def placement(volume, by_name=None, label=None):
           and isinstance(angle, (int, float)) and math.isfinite(angle))
     if not ok:
         raise CadError(
-            f"{name}: a rotation is {{\"axis\": [x, y, z], \"angle\": degrees}}, "
+            f"{name}: {what} is {{\"axis\": [x, y, z], \"angle\": degrees}}, "
             f"not {turn!r}")
     if not any(axis):
-        raise CadError(f"{name}: a rotation about the axis [0, 0, 0] turns "
+        raise CadError(f"{name}: {what} about the axis [0, 0, 0] turns "
                        f"about nothing. Say which way the axis points.")
     unit = numpy.asarray(axis, dtype=float)
     unit = unit / numpy.linalg.norm(unit)
-    return Rotation.from_rotvec(unit * math.radians(angle)).as_matrix(), t
+    return Rotation.from_rotvec(unit * math.radians(angle)).as_matrix()
+
+
+def _refuse_unless_a_rotation(matrix, label, what="its placement"):
+    """'' or the refusal of a matrix that is not a rotation, by name.
+
+    The one wording: `place` holds the matrix it is handed to this, and
+    `placement` holds the product of a body's own turn with its rule's to the
+    same. A second wording for the same fault is a second thing to keep true."""
+    import numpy
+    off = float(numpy.abs(matrix @ matrix.T - numpy.eye(3)).max())
+    determinant = float(numpy.linalg.det(matrix))
+    if off <= ROTATION_TOLERANCE and determinant > 0:
+        return
+    raise CadError(
+        f"{label}: {what} is not a rotation - "
+        + (f"the determinant is {determinant:.6g}, a mirror image"
+           if determinant <= 0 else
+           f"R R^T misses the identity by {off:.3g}")
+        + ". A body is turned and moved, never reflected or stretched.")
 
 
 def place(gmsh, dimtags, rotation, origin, label="the body"):
@@ -343,15 +405,7 @@ def place(gmsh, dimtags, rotation, origin, label="the body"):
     if matrix.shape != (3, 3) or not numpy.all(numpy.isfinite(matrix)):
         raise CadError(f"{label}: a placement's turn is a 3 x 3 matrix, not "
                        f"{rotation!r}")
-    off = float(numpy.abs(matrix @ matrix.T - numpy.eye(3)).max())
-    determinant = float(numpy.linalg.det(matrix))
-    if off > ROTATION_TOLERANCE or determinant <= 0:
-        raise CadError(
-            f"{label}: its placement is not a rotation - "
-            + (f"the determinant is {determinant:.6g}, a mirror image"
-               if determinant <= 0 else
-               f"R R^T misses the identity by {off:.3g}")
-            + ". A body is turned and moved, never reflected or stretched.")
+    _refuse_unless_a_rotation(matrix, label)
     turn = Rotation.from_matrix(matrix).as_rotvec()
     angle = float(numpy.linalg.norm(turn))
     if angle > 0:
@@ -1370,6 +1424,15 @@ def describe_placed(volumes, by_name=None):
                     f"{name}: where it is placed it overlaps another body - the "
                     f"fragment makes {len(pieces)} solids of it. Parts that "
                     f"share a face touch; they do not share volume.")
+            same = [other for other, tag in after.items() if tag == pieces[0]]
+            if same:
+                # Two parts standing in exactly one place fragment into ONE
+                # solid, one piece each - which the count above cannot see.
+                raise CadError(
+                    f"{name}: where it is placed it fills the very space "
+                    f"{same[0]} fills - the fragment makes one solid of the "
+                    f"two. Parts that share a face touch; they do not share "
+                    f"volume.")
             after[name] = pieces[0]
         names = {tag: name for name, tag in after.items()}
         return [{"between": tuple(sorted((names[a], names[b]))),

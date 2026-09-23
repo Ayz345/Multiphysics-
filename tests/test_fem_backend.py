@@ -1208,6 +1208,93 @@ class ACoefficientThatIsNotAConductivity(unittest.TestCase):
         self.assertTrue(np.allclose(flow, 0.0))
 
 
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed here")
+class ABalanceIsScaledByTheHeatThatFlows(unittest.TestCase):
+    """Gate's ruling in stage 6b, milestone 3c: meshfem's `energy_balance` is
+    scaled by the GROSS flow - max(what brings heat in, what takes it out) -
+    by one function, `g4native.energy_balance`, for a body and for bodies
+    solved as one. It had been scaled by the NET flow over the boundary, which
+    is zero for a body with nothing released in it and two faces held: a lone
+    tube with its bore and skin held published a balance of 1.0 - rounding
+    over rounding - and three tubes in a plate -0.82, 0.91 and 0.26."""
+
+    SLAB = {"name": "Slab", "shape": "box", "unit": "m",
+            "params": {"half_x": 0.02, "half_y": 0.02, "half_z": 0.005}}
+
+    def published(self, boundary, watts):
+        import tempfile
+        from pathlib import Path
+        import g4native
+        request = {
+            "wants": [{"quantity": "energy_balance", "region": "Slab"},
+                      {"quantity": "temperature", "region": "Slab"}],
+            "geometry": {"volumes": [dict(self.SLAB)]},
+            "inputs": {"heat_source": {"Slab": watts}},
+            "regions": []}
+        options = {"mesh_size": 0.004, "conductivity": 15.0, "backend": "g4fem",
+                   "boundary": boundary}
+        with tempfile.TemporaryDirectory() as folder:
+            answer = g4native.solve_meshfem(request, options, Path(folder))
+        return answer["values"]["energy_balance"]["Slab"]
+
+    def flows(self, boundary, watts):
+        """The worker's own steps, to set the old scale beside the new."""
+        import g4native
+        import g4volmesh
+        body = g4volmesh.meshed_alone(dict(self.SLAB), [dict(self.SLAB)], [])
+        body.mesh(size=0.004, min_quality=0.05)
+        meshed = math.fsum(g4volmesh._tetra_volume(
+            [body.nodes[n] for n in connectivity[:4]])
+            for _i, connectivity in body.elements)
+        _field, crossing, on_held, _who = g4native.fem_conduction(
+            body, body.to_mesh(), boundary, None, watts / meshed, 15.0, "Slab")
+        return crossing, on_held
+
+    def test_a_body_heat_runs_through_publishes_its_balance_not_noise(self):
+        import g4native
+        boundary = {"z-": 300.0, "z+": 400.0}
+        balance = self.published(boundary, 0.0)
+        self.assertLess(abs(balance), 1e-9)
+        # and what the net would have made of the same solve
+        crossing, on_held = self.flows(boundary, 0.0)
+        net = -math.fsum(crossing.values()) + on_held
+        self.assertGreater(abs(crossing["z-"]), 100.0)       # it carries heat
+        self.assertEqual(g4native.energy_balance(
+            0.0, list(crossing.values()), on_held)[1],
+            max(abs(v) for v in crossing.values()))
+        self.assertLess(abs(net), 1e-9)                      # the old scale
+
+    def test_a_source_and_outflows_only_keep_the_number_they_had(self):
+        import g4native
+        boundary = {"z-": 300.0}
+        crossing, on_held = self.flows(boundary, 50.0)
+        self.assertLess(crossing["z-"], 0.0)                 # all of it out
+        taken_out = -math.fsum(crossing.values()) + on_held
+        old_scale = max(abs(50.0), abs(taken_out))
+        old = (50.0 - taken_out) / old_scale
+        new, scale = g4native.energy_balance(50.0, list(crossing.values()),
+                                             on_held)
+        self.assertEqual(scale, old_scale)
+        self.assertEqual(new, old)
+        self.assertEqual(self.published(boundary, 50.0), new)
+
+    def test_the_function_counts_each_flow_by_its_own_sign(self):
+        import g4native
+        # through a body: 546 W in at one face and out at the other
+        self.assertEqual(g4native.energy_balance(0.0, [546.0, -546.0]),
+                         (0.0, 546.0))
+        # a source whose heat leaves by two faces and by its held nodes
+        self.assertEqual(g4native.energy_balance(10.0, [-6.0, -3.0], 1.0),
+                         (0.0, 10.0))
+        # heat in at a face and a source, all out at another: scaled by both
+        balance, scale = g4native.energy_balance(20.0, [30.0, -50.0])
+        self.assertEqual((balance, scale), (0.0, 50.0))
+        # what does not balance says by how much of what flows
+        self.assertAlmostEqual(g4native.energy_balance(0.0, [100.0, -99.0])[0],
+                               0.01, delta=1e-15)
+        self.assertEqual(g4native.energy_balance(0.0, []), (0.0, 0.0))
+
+
 if __name__ == "__main__":
     loaded = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     outcome = unittest.TextTestRunner(verbosity=1).run(loaded)
