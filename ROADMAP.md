@@ -2130,12 +2130,38 @@ measured; the stage's measured table comes with its end.
   a `ring` of `count` at a `radius` about `"x"`, `"y"` or `"z"`, or a `list` of
   places - and is then a DESCRIPTION: the study solves the bodies it places,
   its INSTANCES, `Tube#1` .. `Tube#9`, each with its own name, place, mesh
-  record and answer, and the file is the same size whatever the count.
+  record and answer. What does not grow with the count is the geometry's
+  list of bodies - one entry and its rule, whatever it places; the tube bank's
+  file states its matter, its held pairs, its answers and its goals once per
+  instance - nine regions, nine pairs, nine answers, ten goals (review 8,
+  B10). Of those, an instance takes its description's stated MATTER where the
+  file states none for it by name (Gate's placement on B10: reading the
+  description's own words, not assuming), on one principle - what describes
+  the matter inherits, what is done to a body never does: `g4regions.
+  INHERITED` lists what fills it, the state it starts in, which of its own
+  processes run and the parameters of its matter they read (`mixture`,
+  `temperature`, `chemistry`, `damage`, `displacement_energy`,
+  `cascade_efficiency`, `defect_kinetics`, `sink_strength`), and a statement
+  for the instance by name wins, whole; `NOT_INHERITED` its own name, a held
+  temperature, a motion and its notes. A load, a held value, an answer or a
+  goal is never inherited (C4): each is keyed by a body's name and the one
+  rule refuses the description's; a description's matter that states a held
+  temperature or a motion is refused by name, not dropped. Every key a region
+  entry holds is in one list or the other - a test holds the shipped files'
+  128 entries and the app's own writer to it, and catches a planted key in
+  neither. A repeat put on a body that has matter leaves every
+  instance with that matter (it had left each with none); the app saves each
+  instance's matter under its own name. Whether a held pair may be stated once
+  for every instance is stage 8's, beside the interface forms handed on below.
   `g4placement.volumes` expands it (M3a's accessor, which is what it was for:
   every reader moved onto it sees the instances unchanged, and a body with no
   rule still passes through by identity); an instance is looked up in
-  `instance_table`, never taken apart, and `#` is written only there - a
-  stated name holding it is refused (238 names in 77 files scanned, none). An
+  `instance_table`, never taken apart, and `#` is written only there - a name
+  written with it is refused, rule or none, where every reader of the placed
+  bodies passes and in the two dialogs that write a name as typed (review 8,
+  B2: it had been refused only in a repeated body's own name, so a written
+  `Tube#2` beside a repeated `Tube` placed two bodies of one name; 238 names
+  in 77 files scanned, none holds it). An
   instance's place is 3b's one reading, the body's own turn first and then the
   rule's (Gate's Q1; nine placed faces against SciPy's product to 1e-12 m, the
   other order failing eight of nine); the ring is written clause by clause -
@@ -2145,16 +2171,27 @@ measured; the stage's measured table comes with its end.
   even for the instance at the description's own origin - and DAGMC's surface
   script, one test each (C3).
   **One rule for a name** (Gate's C11). A study names bodies in a dozen places
-  - goals, loads, domains, answers, engine `where` and `boundary`, the model's
-  settings, the interfaces - and every reader had its own list: some refused a
-  stranger in their own words, several passed it by without a word.
+  - goals, loads, domains, answers, every setting an engine reads by body, the
+  model's settings, the interfaces - and every reader had its own list: some
+  refused a stranger in their own words, several passed it by without a word.
   `Study.stated_bodies` now lists them all and `g4study.names_refused` holds
   each to one wording where every compile starts (the model step, which the
   resolver's go-back asks too): a body passes; a repeated body's own name is
   its description and is refused pointing at its instances ("goal g1 and the
   load heat_load name Cell, which a rule repeats 3 times ... Cell#1, Cell#2,
-  Cell#3"); anything else is refused naming the bodies there are. Measured
-  before it went in: 420 names in the 48 files, none refused; 0.05 ms a call.
+  Cell#3"); anything else is refused naming the bodies there are. An engine's
+  settings are read as the engine reads them (review 8, B1 and B7): each
+  once, where it is in effect - the study's entry over the connection file -
+  and in the form its bridge declares it reads it in (`Adapter.BY_BODY`:
+  every bridge's `where`; meshfem's `boundary` only where it is kept by body,
+  by the one test all five of its readers ask, and its `edge_precedence` and
+  `conductivity` maps; OpenMC's and CALPHAD's `regions`; a reference case's
+  `outputs` and `origin`). The first reading had read every key of a
+  `boundary` as a body - so a connection stating one body's faces, the form
+  ENGINE_INTEGRATIONS shows, was refused as "no body called side" - and read
+  connection settings the study overrides. Measured before it went in: 420
+  names in the 48 files, none refused; 0.05 ms a call; and again with the
+  engines read so, 474 in the 49, none refused.
   The editors are handed what somebody wrote (C12): a pick on `Tube#3` on the
   Geometry page opens `Tube`, a rename carries every instance's matter, a
   delete says it deletes all of them.
@@ -2196,13 +2233,34 @@ measured; the stage's measured table comes with its end.
   through its tube and each body's own account balances to 3.2e-05. With the
   tubes' ends held apart heat crosses the bores (-1.7 to +7.1 W), the whole
   balances to 4e-14 and the backends agree. Each body's own account there is
-  printed, not held, and is not a defect: Tube#2's reads 0.44 of the heat
-  through it at 2 mm and 0.31 at 1 mm, because it is what that tube's own
-  elements say crosses its bore, and the heat crossing a bore crowds into the
-  corner where the tube leaves the plate - a corner the joined solid folds
-  inward at, where a flux taken from one side's elements converges slowly.
-  The reactions, and the whole's balance at 4e-14, say the heat is all there;
-  the own account measures the mesh, as its note says.
+  printed, not held. What it is (review 8, B3, and Gate's decision (a) on it):
+  a body's own account among several is counted by its own elements alone -
+  what it puts in, what leaves its held faces as K T of its own tetrahedra
+  (a held node on a face it shares counted with that face), and what crosses
+  each face it shares by its own elements' gradient - so its one mismatch is
+  that gradient's, which measures the mesh. It is not a defect of the fields
+  (the backends agree to 5.0e-05 K, the whole is exact by construction); it
+  has two causes, both measured by Reviewer (V9, V10). Where a shared face
+  meets a held face or ends at a re-entrant edge - a tube leaving the plate,
+  a corner the joined solid folds inward at; three bars in a row whose held
+  bottoms meet the faces they share - the field is singular along that edge
+  and a one-sided gradient closes far slower than the mesh size: Tube#2 reads
+  0.436 of the heat through it at 2 mm and 0.310 at 1 mm, 6.4 of its 6.6 W
+  miss within half an element of the edge; measured at those two sizes only,
+  by factors and not one exponent, the three tubes close by 2.4, 1.41 and
+  1.43 each halving, the end bars by 1.57 and 1.66 and the middle bar, both of
+  whose shared faces end at such an edge, by 1.07, and the plate's own account
+  grew, 0.037 to 0.048 - measured, with no cause found for it and none
+  claimed - where the wall, with no such edge, halves (1.99). A held node on a
+  face a body shares is counted with that face, whose gradient flow is taken
+  over all its nodes, so nothing is counted twice (the first build counted the
+  edge with the held face too, and read 0.238 for the first bar below, not
+  Reviewer's 0.0997). And until (a) a body's held faces were the
+  whole's reactions, which credited to it what a neighbour's elements draw on
+  the edge where its held face meets their shared face: the bars' first read
+  0.447 at 2 mm, 86 % of it that, and reads 0.0997 now - the gradient's miss
+  alone - and 0.0635 at 1 mm. The plate's accounts did not move with (a), to
+  six digits, nor did the wall's, to the last.
   **The ceiling, measured with it off** (Gate's Q4): the tube bank at n x n,
   run as the app runs it, against study 28's own run on the same machine
   (99.9 s, the app at 131 MB; OpenMC in WSL and the meshfem worker are
@@ -2210,10 +2268,15 @@ measured; the stage's measured table comes with its end.
   MB; 49 in 84.3 s, 925 MB; 64 in 137.9 s, 1.18 GB; 100 in 328.3 s, 1.80 GB,
   its worker 1.93 GB beside it - 209 s of the worker's 284 asking each tube
   whether it touches any other, each asking it of every body, built afresh.
-  At most **49** bodies a study, over all its rules: the most that still runs
-  within study 28's own time; the refusal says both measurements. Stage 8's
-  ring of 8 to 12 sits far under it; a lattice of hundreds is the SMR's, and
-  asks the touch question once for all first.
+  At most **49** bodies placed by a study's rules, all its rules together: the
+  most that still runs within study 28's own time; the refusal says both
+  measurements and "Place fewer". It bounds what rules place and only that - a
+  body written out by hand is its writer's own doing, and sixty of them place
+  as they always did (review 8, B6, Gate's placement: the first count took in
+  the written bodies only where some rule placed one too, and its refusal
+  offered writing the instances out, which costs the same, as a way round).
+  Stage 8's ring of 8 to 12 sits far under it; a lattice of hundreds is the
+  SMR's, and asks the touch question once for all first.
   **A stage-5c defect the tube cases exposed, mended here on Gate's ruling:**
   meshfem scaled a body's `energy_balance` by the net flow over its boundary,
   which is zero for a body with nothing released in it and two faces held - a
@@ -2240,17 +2303,30 @@ measured; the stage's measured table comes with its end.
   while the reactivity read it); a ring with no axis, count or radius (an
   absent axis had been read as `z`), and a ring off a principal axis; a grid
   pitch of 0 across more than one body; a repeated body as anybody's mother; a
-  repeated body's own name - its description's - for any stated thing; and
-  more than 49 bodies a study (9, 49, 64 and 100 tubes ran in 9.9, 84.3, 137.9
-  and 328.3 s, study 28 in 99.9 s). **Handed on by name:** an interface stated
+  repeated body's own name - its description's - for any stated thing; a
+  body's name written with `#`; and more than 49 bodies placed by a study's
+  rules (9, 49, 64 and 100 tubes ran in 9.9, 84.3, 137.9 and 328.3 s, study
+  28 in 99.9 s). **Nor this, said rather than refused:** a
+  repeat is written in a file, not in the app - the Geometry page shows the
+  instances and edits the description, and has no control for the rule; a
+  study whose rule cannot be read does not open, "Open study" says why, and it
+  is mended by hand; the "describe it in words" door changes a body written
+  once and says of an instance, or a description, that it is changed on the
+  Geometry page (review 8, B8). **Handed on by name:** an interface stated
   once for "every instance to X" or "each instance to its neighbour" (both
   refused today by the one rule for a name - stage 8, which has a consumer); a
   repeated mother (nine mothers need a naming rule for their children - stage
   8); a ring about any axis but x, y or z (the rotation taking z to it is
   SciPy's `align_vectors`, in `g4cad.placement` - nothing needs it before stage
   8's ring, which is about z); a primitive and a part meshed as one (3b's
-  limit, above - stage 8's opening); and asking the touch question once for
-  all rather than once for each instance, which is what costs at a hundred.
+  limit, above - stage 8's opening); asking the touch question once for all
+  rather than once for each instance, which is what costs at a hundred; and a
+  face named on the description and wholly shared on some instances - Ruling
+  3's rule, read per instance, refuses such a name on every instance whose
+  neighbour covers it, even where nothing is held on it there, so a row of
+  touching instances cannot hold its two ends by one name (a face no
+  neighbour touches can; review 8's observation) - stage 8's ring will want
+  to name faces some of its instances share.
   Built from its goals alone - the sweep's `fresh` - the tube bank is the
   thirteenth file the compiler refuses, as it should: with no meshing engine,
   its goal on `Tube#5`'s `mesh_deficit` is refused as milestone 2 refuses a
@@ -2287,6 +2363,32 @@ measured; the stage's measured table comes with its end.
   examples, the corpus's 48 files (twice), the 228 goals that bring a PID and
   the twelve files refused from their goals alone - and the self-test's list
   of files gained the bank; each was measured before it was updated.
+  **3c's second round (24 September), on Reviewer's review 8** - milestone 3's
+  second round held, Y1 closed milestone 2, and 3c's first did not hold on B1
+  and B2. Resolved, all ten, each with tests that fail on `54388b6`: the one
+  rule for a name reads every engine setting as its engine reads it (B1, B7 -
+  above); a body's name written with `#` is refused wherever the bodies are
+  read (B2); a stated zero turn on a mother is no turn (B4); every refusal of
+  a rule names its body (B5); the ceiling bounds what rules place (B6); the
+  words door checks the geometry, not the Geant4 generator's own refusals of a
+  repeat, a turn or a part (B8); Y1's counts as measured, each pair held by a
+  test (B9); what does not grow is the volume list, and an instance takes its
+  description's matter (B10); a body's own account among several by its own
+  elements (B3, Gate's decision (a) - above); and both turn operations
+  SciPy's, the undo and the composition (Gate, on Reviewer's C18
+  observation; 6.7e-16 from the NumPy route at most). One test of stage 6
+  changed with B2, and says so: K2's every printable character in a body's
+  name - `#` is now the one it may not hold. Measured on the tree before the
+  commit: the 28 studies as `54388b6` left them but study 28's last bits (k
+  2.0e-14 relative - OpenMC's spread, on a path this commit does not change);
+  the 21 domain cases identical; the
+  28 study files, the 51 engine-example files and the 8 CAD parts byte for
+  byte; `run_all` 64 of 64; the sweep 0 of 822 not same, its self-test 43
+  caught; the solver tier 31 of 31, none skipped, every summary as
+  `54388b6`'s; every balance line of the six meshfem checks as `54388b6`'s,
+  the wall's to the digit - B3 moves only a body whose held face meets a face
+  it shares, and the plate's tubes, which do, moved below their sixth digit;
+  the bars that it moves are held in `test_repeat`.
 
 ### Stage 7 — Field-aware results, goals and criteria
 

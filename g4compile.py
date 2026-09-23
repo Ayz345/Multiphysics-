@@ -772,24 +772,25 @@ def _adapter_for(use, spec, runtime_config):
     Which adapter satisfies this engine.
 
     Native bridges are selected by engine id. Explicit table, command and
-    analytic overrides remain available for existing studies.
+    analytic overrides remain available for existing studies. Which one, in
+    the one order `g4engine.adapter_class` keeps - the order the one rule for
+    a name reads a use's settings by, too (stage 6b, review 8, B1).
     """
     params = dict(use.params)
-    if use.engine == "geant4":
+    kind = g4engine.adapter_class(use.engine, params)
+    if kind is g4engine.Geant4Adapter:
         adapter = g4engine.Geant4Adapter(_ident(use.id), params)
         adapter.spec = spec
         adapter.runtime_config = runtime_config or spec.config
         return adapter, None
-    if params.get("path"):
+    if kind is g4engine.TableAdapter:
         return g4engine.TableAdapter(_ident(use.id), params,
                                      produces=use.produces), None
-    if params.get("command"):
+    if kind is g4engine.CommandAdapter:
         return g4engine.CommandAdapter(_ident(use.id), params,
                                        produces=use.produces,
                                        needs=params.get("needs", [])), None
-    if params.get("formulas") or params.get("shapes"):
-        # A shape is a formula too - one written per cell instead of per body -
-        # so an engine that declares only shapes is still an analytic one.
+    if kind is g4engine.AnalyticAdapter:
         shapes = {quantity: tuple(entry)
                   for quantity, entry in (params.get("shapes") or {}).items()
                   if isinstance(entry, (list, tuple))}
@@ -800,7 +801,7 @@ def _adapter_for(use, spec, runtime_config):
                                         shapes=shapes,
                                         cells=params.get("cells", 0),
                                         shape_axis=params.get("shape_axis")), None
-    if use.engine in g4engine.native_adapters():
+    if kind is not None:
         return g4engine.make_adapter(use.engine, _ident(use.id), params), None
     entry = g4catalog.engine(use.engine)
     label = entry.label if entry else use.engine

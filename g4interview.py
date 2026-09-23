@@ -2782,11 +2782,16 @@ def _by_body(boundary, bodies):
 
     A connection covering one body names its faces directly; one covering
     several must say which body each face belongs to. Both shapes are read
-    here so the editor can show either.
+    here so the editor can show either - which one, by the test every reader
+    of the key asks (`g4native.boundary_by_body`); one that mixes them is
+    shown as faces, and the connection's check says what is wrong with it.
     """
-    nested = [v for v in boundary.values() if isinstance(v, dict)
-              and not {"input", "region"} & set(v)]
-    if nested and len(nested) == len(boundary):
+    import g4native
+    try:
+        by_body = g4native.boundary_by_body(boundary)
+    except ValueError:
+        by_body = False
+    if by_body:
         return {body: dict(faces) for body, faces in boundary.items()}
     return {body: dict(boundary) for body in bodies}
 

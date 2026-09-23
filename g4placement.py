@@ -54,12 +54,14 @@ def volumes(config):
     states the rule is the DESCRIPTION and does not appear; its instances do,
     each a derived body of its own with its own name and its own place. A
     derived body is not the file's: it is read, never written into (a write
-    would be lost without a word), which a test reads the source for."""
-    written = described(config)
+    would be lost without a word), which a test reads the source for.
+
+    Every name written is checked first, rule or none (`_written`)."""
+    written = _written(config)
     if not any(_rule(v) for v in written):
         return written
     _refuse_a_repeated_mother(written)
-    placed, rules = [], []
+    placed, rules, by_rules = [], [], 0
     for volume in written:
         rule = _rule(volume)
         if rule is None:
@@ -67,17 +69,18 @@ def volumes(config):
         else:
             made = _instances(volume, rule)
             rules.append(f"{volume.get('name')} {len(made)}")
+            by_rules += len(made)
             placed.extend(made)
-    if len(placed) > MOST:
+    if by_rules > MOST:
         raise PlacementError(
-            f"this geometry places {len(placed)} bodies ({', '.join(rules)}) "
-            f"and {MOST} is the most a study may place. Every one of them is "
-            f"meshed, recorded and answered for by name, so the cost is the "
-            f"whole study's, not one rule's - measured on a bank of tubes of "
-            f"6,257 nodes each: 49 of them ran in 84 s, where the coupled "
-            f"study, study 28, ran in 100 s; 100 took 328 s and 1.8 GB, "
-            f"most of it spent asking each whether it touches any other. Write "
-            f"fewer, or describe them as their own bodies.")
+            f"this geometry's rules place {by_rules} bodies "
+            f"({', '.join(rules)}), and {MOST} is the most the rules of one "
+            f"study may place. Every one of them is meshed, recorded and "
+            f"answered for by name, so the cost is the whole study's, not one "
+            f"rule's - measured on a bank of tubes of 6,257 nodes each: 49 of "
+            f"them ran in 84 s, where the coupled study, study 28, ran in "
+            f"100 s; 100 took 328 s and 1.8 GB, most of it spent asking each "
+            f"whether it touches any other. Place fewer.")
     return placed
 
 
@@ -87,10 +90,11 @@ def instance_table(config):
 
     The one way back from an instance to what describes it. A name is LOOKED UP
     here, never taken apart: `MARK` is only ever written by this module, and a
-    stated name that holds it is refused, so no reader has to know what an
+    written name that holds it is refused (`refuse_a_written_name`, asked of
+    every body written by `volumes` and here), so no reader has to know what an
     instance name is made of."""
     table = {}
-    for volume in described(config):
+    for volume in _written(config):
         rule = _rule(volume)
         if rule is None:
             continue
@@ -107,13 +111,17 @@ delimiter) nor `@` (which names the body a signal belongs to,
 `<block>.mesh_deficit@<body>`), so an instance's name can be read by both."""
 
 MOST = 49
-"""The most bodies one STUDY may place, over all its rules together.
+"""The most bodies the RULES of one study may place, all its rules together.
 
 A rule is a line in a file and a hundred bodies is a hundred meshes, records
 and refusals nobody meant to ask for. The cost is the study's, not one rule's -
 two rules of fifty cost what one of a hundred costs - so the count is taken
-over the whole geometry. Above it the geometry is refused, naming each rule and
-what it places.
+over every rule of the geometry. Above it the geometry is refused, naming each
+rule and what it places. What it bounds is what rules place: a body written
+out by hand is its writer's own doing, one at a time, and sixty of them place
+as they always did (stage 6b, review 8, B6 - it had counted them only where
+some rule placed a body too, and its refusal offered writing them out, which
+costs the same, as a way round).
 
 MEASURED, not guessed (23 September 2026; stage 6b, M3c; Gate's Q4), with the
 ceiling lifted: the tube bank - the tube part, 6,257 nodes a tube, repeated
@@ -138,6 +146,39 @@ _AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
 
 class PlacementError(ValueError):
     """A rule that cannot be honoured, said by name."""
+
+
+def refuse_a_written_name(name):
+    """'' or the refusal, by name, of a name somebody wrote for a body that
+    holds `MARK`.
+
+    `MARK` separates an instance from its number, and only this module writes
+    it. A written `Tube#2` beside a repeated `Tube` would be two bodies of one
+    name, and every map keyed by name would keep one of them without a word
+    (review 8, B2) - so it is refused in every name written, the repeated
+    body's own among them, wherever the placed bodies are read (`_written`),
+    and asked by every door that writes a name before it writes one (the
+    volume dialog, the layered-shape dialog)."""
+    if not isinstance(name, str) or MARK not in name:
+        return ""
+    stem = name.split(MARK)[0] or "Tube"
+    return (f"{name}: a body's name may not hold {MARK!r} - it is what "
+            f"separates a repeated body's instance from its number "
+            f"({stem}{MARK}1), and only a rule writes it. Name it without "
+            f"{MARK}.")
+
+
+def _written(config):
+    """The volume list as written, every name in it asked
+    `refuse_a_written_name` first: the one place every reader of the placed
+    bodies passes, rule or none."""
+    written = described(config)
+    for volume in written:
+        said = refuse_a_written_name(
+            volume.get("name") if isinstance(volume, dict) else None)
+        if said:
+            raise PlacementError(said)
+    return written
 
 
 def _refuse_a_repeated_mother(written):
@@ -189,7 +230,8 @@ def _instances(volume, rule):
     Each is the description's own entry copied shallowly, with its own name,
     its own `pos` (the description's, plus the rule's offset, in the same
     `pos_unit` the body states), the rule's own turn where it has one, and NO
-    `repeat` - an instance is placed once, and nothing repeats a repeat."""
+    `repeat` - an instance is placed once, and nothing repeats a repeat. The
+    name it is given has passed `refuse_a_written_name` (`_written`)."""
     kind = rule.get("kind")
     places = _PLACES.get(kind)
     if places is None:
@@ -200,11 +242,12 @@ def _instances(volume, rule):
     if not isinstance(name, str) or not name:
         raise PlacementError("a body with no name states a repeat; an instance "
                              "is named after the body it repeats.")
-    if MARK in name:
-        raise PlacementError(
-            f"{name}: a body's name may not hold {MARK!r} - it is what separates "
-            f"an instance from its number ({name.split(MARK)[0]}{MARK}1).")
-    offsets = places(volume, rule)
+    try:
+        offsets = places(volume, rule)
+    except PlacementError as error:
+        # a rule's readers say what is wrong with the rule; which body wrote
+        # it is said here, once, for all of them (review 8, B5; Gate's C13)
+        raise PlacementError(f"{name}: {error}") from None
     pos = volume.get("pos") or {}
     made = []
     for number, (offset, turn) in enumerate(offsets, start=1):
@@ -228,12 +271,13 @@ def _counted(rule, key):
     return value
 
 
-def _three(rule, key):
+def _three(rule, key, what=None):
     value = rule.get(key)
     if (not isinstance(value, (list, tuple)) or len(value) != 3
             or not all(isinstance(n, (int, float)) for n in value)):
-        raise PlacementError(f"its repeat's {key} is {value!r}, and it is three "
-                             f"numbers, x y z, in the body's own pos_unit.")
+        raise PlacementError(f"its repeat's {what or key} is {value!r}, and it "
+                             f"is three numbers, x y z, in the body's own "
+                             f"pos_unit.")
     return [float(n) for n in value]
 
 
@@ -313,7 +357,8 @@ def _ring(volume, rule):
             the other way round. With no start_angle the first instance stands
             on the zero radius.
     FACING  With face_outward, each instance is turned by its own angle about
-            the ring's axis, AFTER the body's own turn (Q1: R_rule @ R_body).
+            the ring's axis, AFTER the body's own turn (Q1: R_rule R_body,
+            composed by SciPy in `g4cad.placement`).
             So whatever of the body pointed along the zero radius - after its
             own rotation - points along its own radius, outward, at every
             instance. Without it no instance is turned: each faces the way the
@@ -363,7 +408,8 @@ def _list(volume, rule):
                                  f"{type(place).__name__}, and a place is "
                                  f"{{\"pos\": [x, y, z]}} with an optional "
                                  f"\"rotation\".")
-        made.append((tuple(_three(place, "pos")), place.get("rotation")))
+        made.append((tuple(_three(place, "pos", f"place {index}'s pos")),
+                     place.get("rotation")))
     return made
 
 

@@ -252,6 +252,13 @@ def _apply_operations(spec, entries, description, draft):
             draft.repairs.append("Dropped a model change that was not an object.")
             continue
         op = str(raw.get("op", "")).lower()
+        placed_by_rule = _placed_by_a_rule(raw.get("target"), preview.config)
+        if op in ("edit", "remove") and placed_by_rule:
+            # said before the name is made safe, which would turn Cell#2 into
+            # Cell_2 and call it no body at all (review 8, B8)
+            draft.repairs.append(f"Dropped {op} {raw.get('target')}: "
+                                 f"{placed_by_rule}")
+            continue
         target = _safe_name(raw.get("target"))
         evidence = str(raw.get("evidence", "")).strip()
         if op not in ("add", "edit", "remove") or not target:
@@ -267,7 +274,10 @@ def _apply_operations(spec, entries, description, draft):
             continue
         seen.add(key)
         names = {region.name for region in preview.region_list()}
-        if op == "add" and target in names:
+        # a repeated body's own name is written but places no region of that
+        # name - taken all the same (review 8, B8)
+        written = {v.get("name") for v in g4placement.described(preview.config)}
+        if op == "add" and (target in names or target in written):
             draft.repairs.append(f"Dropped add {target}: that body already exists.")
             continue
         if op in ("edit", "remove") and target not in names:
@@ -322,7 +332,10 @@ def _apply_operations(spec, entries, description, draft):
         draft.operations.append(item)
 
     problems = preview.problems()
-    geometry = g4gen._validate(preview.config)
+    # the geometry as the app places it - not as the Geant4 generator would
+    # have to write it: a repeat, a turn or a CAD part is that generator's own
+    # refusal, and discarded every change here (review 8, B8)
+    geometry = g4gen._validate(preview.config, writes=False)
     if geometry:
         draft.warnings.extend("Proposed geometry: " + problem for problem in geometry)
     if problems:
@@ -333,6 +346,34 @@ def _apply_operations(spec, entries, description, draft):
         draft.operations = []
         preview = copy.deepcopy(spec)
     return preview
+
+
+def _placed_by_a_rule(target, config):
+    """'' or why this door leaves `target` alone: a body a repeat's rule
+    places, or the description the rule repeats. Such a body is changed by
+    changing the one entry somebody wrote, which places them all - on the
+    Geometry page, which keeps the rule; this door changes a body written
+    once (stage 6b, review 8, B8). Looked up, never taken apart."""
+    name = str(target or "").strip()
+    try:
+        table = g4placement.instance_table(config)
+    except g4placement.PlacementError:
+        return ""                   # a geometry that cannot be placed says so
+    descriptions = {by.get("name"): by for by, _number in table.values()}
+    if name in table:
+        description = table[name][0]
+    elif name in descriptions:
+        description = descriptions[name]
+    else:
+        return ""
+    count = sum(1 for by, _number in table.values() if by is description)
+    written = description.get("name")
+    said = (f"it is one of the {count} bodies {written}'s rule places"
+            if name in table else
+            f"it is the description a rule repeats {count} times, not a body")
+    return (f"{said}, and this door changes a body written once. Change "
+            f"{written}, which places them all, on the Geometry page, which "
+            f"keeps the rule.")
 
 
 def _merge_objects(base, extra):
@@ -501,7 +542,8 @@ def _add_or_edit(preview, raw, target, op, _original_names):
     known = {r.name for r in preview.region_list()} | {"World"}
     if mother not in known or mother == target or mother == new_name:
         raise ModelDraftError(f"mother {mother!r} is not a valid parent")
-    if new_name != target and new_name in known:
+    taken = known | {v.get("name") for v in g4placement.described(preview.config)}
+    if new_name != target and new_name in taken:
         raise ModelDraftError(f"the name {new_name!r} is already used")
 
     params = copy.deepcopy(volume.get("params") or {})
@@ -621,7 +663,7 @@ def commit(model_draft, live_spec):
     if not model_draft or not model_draft.changed():
         return []
     candidate = copy.deepcopy(model_draft.preview_spec)
-    geometry = g4gen._validate(candidate.config)
+    geometry = g4gen._validate(candidate.config, writes=False)
     if geometry:
         raise ModelDraftError("; ".join(geometry))
     live_spec.__dict__.clear()

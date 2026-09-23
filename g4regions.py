@@ -40,6 +40,7 @@ else. Diffusion is between region centres, not through a resolved profile.
 No GUI dependencies. Nothing is written on import.
 """
 
+import copy
 import json
 import math
 import os
@@ -710,6 +711,48 @@ class RegionField(Block):
 # The specification a workspace edits
 # ===========================================================================
 
+INHERITED = ("mixture", "temperature", "chemistry", "damage",
+             "displacement_energy", "cascade_efficiency", "defect_kinetics",
+             "sink_strength")
+"""What an instance of a repeated body takes from its description's own entry
+in a study's `regions`, where the file states none for the instance by name.
+
+The principle (Gate's, approving this list): WHAT DESCRIBES THE MATTER
+INHERITS - what fills the body and the state it starts in, which of its own
+processes run in it, and the parameters of its matter those processes read.
+WHAT IS DONE TO A BODY NEVER DOES - a held value, a motion, a load, an answer,
+a goal - and neither does what is that body's own, its name and the notes
+about it (`NOT_INHERITED`). Reading the description's own words, not assuming
+(M1b; stage 6b, review 8, B10). A statement for the instance by name wins,
+whole.
+
+A description's entry that states a held temperature (`fixed_temperature`, a
+held value, C4) or a motion (a body a rule places does not move on its own,
+C12) is refused by name, pointing at the instances (`never_inherited`, asked
+by `g4study.Study.stated_bodies`), rather than dropped. A load, an answer or a
+goal is the study's, keyed by a body's name, and never reaches an instance
+from its description at all. Every key a region entry holds is in one list or
+the other, and a test holds every key the shipped files and `Region.to_dict`
+write to that, so a new key cannot fall through either way silently."""
+
+NOT_INHERITED = ("name", "fixed_temperature", "motions", "notes")
+"""The keys of a region's entry an instance never takes from its
+description's: its own name; what is done to it - a held temperature, a
+motion; and the notes about that one body (see `INHERITED`)."""
+
+
+def never_inherited(entry):
+    """[what] a description's own `regions` entry states that no instance
+    takes - a held temperature, a motion - so it is said, not dropped."""
+    said = []
+    if isinstance(entry, dict):
+        if entry.get("fixed_temperature"):
+            said.append("a held temperature")
+        if entry.get("motions"):
+            said.append("a motion")
+    return said
+
+
 DEFAULT_REACTIONS = """\
 # Reactions between the molecules in your regions, one elementary step per line.
 # Species must appear in some region's mixture, or be listed as transient below.
@@ -765,16 +808,27 @@ class SystemSpec:
 
         Volumes that have appeared get an empty region; volumes that have gone
         take their region with them. Everything else keeps what it had, which is
-        the point of keying on the name.
+        the point of keying on the name. An instance that appears where its
+        description held matter takes that matter (`INHERITED`) before the
+        description's region goes: a repeat put on a body that has matter
+        leaves every instance with it, not with none (stage 6b, review 8, B10).
         """
-        names = set()
+        names, table = set(), None
         for volume in self.volumes():
             name = volume["name"]
             names.add(name)
             if name in self.regions:
                 self.regions[name].volume = volume
-            else:
-                self.regions[name] = Region(name, volume)
+                continue
+            region = Region(name, volume)
+            if table is None:
+                table = g4placement.instance_table(self.config)
+            described = (self.regions.get(table[name][0].get("name"))
+                         if name in table else None)
+            if described is not None:
+                for key in INHERITED:
+                    setattr(region, key, copy.deepcopy(getattr(described, key)))
+            self.regions[name] = region
         for name in list(self.regions):
             if name not in names:
                 del self.regions[name]
@@ -821,7 +875,9 @@ class SystemSpec:
         `geometry_at` move the written entries - so a motion on Tube#3 would
         move nothing while the reactivity read where it says Tube#3 is: a
         stated word two readers read and one ignores. Not built in 6b (stage
-        6b, M3c; Gate's C12).
+        6b, M3c; Gate's C12). The way out it says is a body of the person's
+        own, under a name of their own: an instance's name is the rule's, and
+        a body written under it is refused (review 8, B2).
         """
         table = g4placement.instance_table(self.config)
         out = []
@@ -831,8 +887,9 @@ class SystemSpec:
                 out.append(
                     f"{region.name} is one of the bodies {description}'s rule "
                     f"places, and a body a rule places does not move on its "
-                    f"own: what moves is the body somebody wrote. Write "
-                    f"{region.name} out as a body of its own to move it.")
+                    f"own: what moves is the body somebody wrote. To move one, "
+                    f"write it out as a body of its own, under a name without "
+                    f"{g4placement.MARK}.")
         return out
 
     def motion_problems(self):
@@ -960,9 +1017,20 @@ class SystemSpec:
             spec.molecules[name] = molecule
             library[name] = molecule
         spec.sync_regions()
-        for name, entry in (data.get("regions") or {}).items():
-            if name in spec.regions:
-                spec.regions[name].load_dict(entry, library)
+        saved = data.get("regions") or {}
+        table = g4placement.instance_table(spec.config)
+        for name, region in spec.regions.items():
+            entry = saved.get(name)
+            if entry is None and name in table:
+                # stated for the instance by name, that wins; otherwise the
+                # matter its description states, and nothing else of it
+                # (stage 6b, review 8, B10)
+                described = saved.get(table[name][0].get("name"))
+                if isinstance(described, dict):
+                    entry = {key: described[key] for key in INHERITED
+                             if key in described}
+            if entry is not None:
+                region.load_dict(entry, library)
         spec.reactions = data.get("reactions", DEFAULT_REACTIONS)
         spec.g_values = dict(data.get("g_values", {}))
         spec.diffusivity = dict(data.get("diffusivity", {}))

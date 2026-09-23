@@ -745,6 +745,28 @@ class Response:
 # Adapters
 # ===========================================================================
 
+def listed(value):
+    """The bodies a setting names as a list of them: `where`."""
+    if not isinstance(value, list):
+        return []
+    return [name for name in value if isinstance(name, str)]
+
+
+def keyed(value):
+    """The bodies a setting names as the keys of a map by body - and none
+    where it states one value for every body, as a number or a list does."""
+    return list(value) if isinstance(value, dict) else []
+
+
+def keyed_per_quantity(value):
+    """The bodies a setting names under each quantity it maps -
+    {quantity: {body: ...}}, as a reference case's `outputs` does."""
+    names = []
+    for per_body in (value.values() if isinstance(value, dict) else ()):
+        names += [name for name in keyed(per_body) if name not in names]
+    return names
+
+
 class Adapter:
     """
     One way of getting numbers out of an external code.
@@ -761,6 +783,15 @@ class Adapter:
     PARAMS = ()
     SCOPE = "region"       # "region" or "global": how its answers are keyed
     HEAT_INCLUDES_DOSE = False  # true only when W and Gy/s describe the same deposition
+    # The settings a bridge reads by a body's NAME, each with how the names are
+    # read out of it (roadmap stage 6b, review 8, B1 and B7). Declared on the
+    # bridge that reads them, and read by the one rule for a name
+    # (`g4study.EngineUse.bodies_named`), so a setting that points at a body is
+    # held to the bodies the geometry places in the form the bridge itself
+    # reads it - and a bridge that keys a new setting by body says so where it
+    # reads it. Every use claims its bodies by `where`, which the resolver
+    # reads of any engine (`g4study.EngineUse.regions`).
+    BY_BODY = {"where": listed}
 
     def __init__(self, name, params=None):
         self.name = name
@@ -1402,6 +1433,32 @@ def native_adapters():
     except ImportError:
         return {}
     return dict(g4native.NATIVE)
+
+
+def adapter_class(engine, params):
+    """
+    The adapter class a use of `engine` with these settings is made as, or
+    None where nothing stands behind it - in the one order the compiler makes
+    it in (`g4compile._adapter_for`): Geant4 by its own adapter; a table, a
+    command or a formula by theirs, whatever engine they stand in for; then the
+    engine's native bridge.
+
+    Asked by the compiler and by the one rule for a name, which reads a
+    setting by body only where the adapter that will run reads it so (roadmap
+    stage 6b, review 8, B1).
+    """
+    params = params or {}
+    if engine == "geant4":
+        return Geant4Adapter
+    if params.get("path"):
+        return TableAdapter
+    if params.get("command"):
+        return CommandAdapter
+    if params.get("formulas") or params.get("shapes"):
+        # A shape is a formula too - one written per cell instead of per body -
+        # so an engine that declares only shapes is still an analytic one.
+        return AnalyticAdapter
+    return native_adapters().get(engine)
 
 
 def make_adapter(kind, name, params=None, **extra):

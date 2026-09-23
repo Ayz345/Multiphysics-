@@ -97,7 +97,13 @@ def names_refused(study, geometry):
         if name not in naming:
             working.setdefault(name, []).append(what)
     naming.update(working)
-    placed = set(g4placement.names(geometry))
+    try:
+        placed = set(g4placement.names(geometry))
+    except g4placement.PlacementError as error:
+        # a geometry that cannot be placed - a rule nobody can read, a name
+        # written with the instances' mark - is the user's to correct, in its
+        # own words, before any name can be held to it (review 8, B2)
+        return str(error)
     return " ".join(
         g4placement.refuse_a_name_that_is_not_a_body(name, geometry, whats)
         for name, whats in naming.items() if name not in placed)
@@ -407,6 +413,31 @@ class EngineUse:
         if name in connection:
             return True, connection[name]
         return False, None
+
+    def bodies_named(self):
+        """
+        [(setting, [body names])]: every body this use names in a setting its
+        engine reads by body, read as that engine reads it (roadmap stage 6b,
+        review 8, B1 and B7).
+
+        Each setting once, where it is in effect - the study's entry over the
+        connection file (`setting`), as the bridge's own options are merged -
+        so a connection setting the study overrides names nothing. And in the
+        form the bridge that will run declares it reads it in
+        (`g4engine.Adapter.BY_BODY`, the bridge `g4engine.adapter_class`
+        picks): a `boundary` names bodies only where it is kept by body, not
+        where it states the faces of the one body its `where` names; a
+        conductivity only where it is a map.
+        """
+        import g4engine
+        kind = g4engine.adapter_class(self.engine, self.params) or g4engine.Adapter
+        found = []
+        for key, read in kind.BY_BODY.items():
+            known, value = self.setting(key)
+            names = read(value) if known else []
+            if names:
+                found.append((key, names))
+        return found
 
     def _connection(self):
         """The connection file's settings, or {} where there is none to read."""
@@ -718,12 +749,12 @@ class Study:
         """
         [(what states it, body name)] for every body this study points at by
         name: its goals, what it has, its loads, its domains, its answers and
-        questions, its couplings, each engine's `where` and `boundary` in the
-        study or its connection file, the model's settings for each body, and
-        each interface the geometry states. Everywhere a study writes a body's
-        name, in the order written; `GLOBAL` and blanks - "every body" - are
-        not names. With `derived` False, what the resolver worked out from
-        those - a domain it adopted, a coupling - is left out.
+        questions, its couplings, every setting an engine reads by body - as
+        the engine reads it (`EngineUse.bodies_named`) - the model's settings
+        for each body, and each interface the geometry states. Everywhere a
+        study writes a body's name, in the order written; `GLOBAL` and blanks -
+        "every body" - are not names. With `derived` False, what the resolver
+        worked out from those - a domain it adopted, a coupling - is left out.
 
         Read by `names_refused`, which holds each against the bodies the
         geometry places (roadmap stage 6b, M3c; Gate's C11): one list of what a
@@ -753,21 +784,35 @@ class Study:
         for coupling in (self.couplings if derived else ()):
             add(f"the coupling of {coupling.quantity}", coupling.where)
         for use in self.engine_uses:
-            for settings, whose in ((use.params, "its study entry"),
-                                    (use._connection(), "its connection file")):
-                where = settings.get("where")
-                if isinstance(where, list):
-                    add(f"the engine {use.id} ({whose}'s where)", where)
-                boundary = settings.get("boundary")
-                if isinstance(boundary, dict):
-                    add(f"the engine {use.id} ({whose}'s boundary)",
-                        list(boundary))
+            for key, names in use.bodies_named():
+                whose = ("its study entry" if key in use.params
+                         else "its connection file")
+                add(f"the engine {use.id} ({whose}'s {key})", names)
         model = self.model if isinstance(self.model, dict) else {}
-        regions = model.get("regions")
-        if isinstance(regions, dict):
-            add("the model's settings", list(regions))
         if geometry is None:
             geometry = model.get("geometry") or {}
+        regions = model.get("regions")
+        if isinstance(regions, dict):
+            # A repeated body's own entry is its matter, which each instance
+            # takes where the file states none for it by name - a name, then,
+            # that points at a description on purpose - unless it states what
+            # no instance takes, which is said rather than dropped (review 8,
+            # B10; `g4regions.INHERITED`).
+            import g4placement
+            import g4regions
+            try:
+                repeated = {by.get("name") for by, _number
+                            in g4placement.instance_table(geometry).values()}
+            except g4placement.PlacementError:
+                repeated = set()    # `names_refused` says what is wrong there
+            for name, entry in regions.items():
+                withheld = (g4regions.never_inherited(entry)
+                            if name in repeated else [])
+                if name in repeated and not withheld:
+                    continue
+                add("the model's settings"
+                    + (f" ({' and '.join(withheld)}, which no body a rule "
+                       f"places takes from it)" if withheld else ""), name)
         for entry in (geometry or {}).get("interfaces") or ():
             if isinstance(entry, dict):
                 add(f"the interface {entry.get('name')}",

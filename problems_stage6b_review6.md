@@ -206,18 +206,25 @@ delimiting is untouched.
   and 19 stop offering `n`; 15 and 19 start offering `neutron_power`; 01
   offered it already, from its port, so it gains nothing and simply stops
   offering the same series twice under two names. Nothing is lost: a state is
-  offered under the name of the quantity it is, once. The lost and the gained
-  are asserted together in the test
-  (`test_a_state_the_catalogue_names_is_offered_renamed_not_lost`) so that the
-  count is not read later as three studies losing an offer. Beside the rename,
-  8 (offer, body) pairs read something else. All 8 are X1's misfires closing: `n@Rod` was reading
-  `model.position@Rod` and now reads nothing; `a@Anode` and `a@Cathode` were
-  reading `model.moles.Zirconia@...` and now read nothing.
-- One of those 8 is not a misfire and was measured rather than assumed: 01's
-  `neutron_power@Core` was reading `model.neutron_power@Core` and now reads
-  `model:Core:n`. Those are two recorded names for one thing - **289 samples
-  each, largest difference exactly 0, the same series**
-  (`stage6b_measurements/probe/same_series.py`). It is X1's change, in
+  offered under the name of the quantity it is, once. The mapping is held by
+  `test_a_state_the_catalogue_names_is_offered_renamed_not_lost` -
+  `model:Core:n` read as `neutron_power` on `Core`, and `C1` keeping its own
+  name - and each of the ten pairs counted below, as it reads today, by
+  `test_the_ten_pairs_y1_counted_read_as_they_were_counted` (review 8, B9).
+- **The (offer, body) pairs, counted** (the two trees' tint lists,
+  `stage6b_measurements/y1/tints_2a82afb.json` against `tints_tree_y1.json`;
+  corrected after review 8, B9, which counted the same from Reviewer's own
+  lists): **10 pairs differ. 8 of them existed before, and they are four
+  misfires closing and four the rename.** The misfires: `n@Rod` was reading
+  `model.position@Rod`, `n@Vessel` was reading `model.creep_life_fraction@Vessel`,
+  and `a@Anode` and `a@Cathode` were reading `model.moles.Zirconia@...` - all
+  four now read nothing. The rename: `n@Core`, `n@Die` and `n@Avionics` are no
+  longer offered under `n`, and 01's `neutron_power@Core`, which was reading
+  `model.neutron_power@Core`, now reads `model:Core:n` - two recorded names for
+  one thing, measured rather than assumed: **289 samples each, largest
+  difference exactly 0, the same series** (`stage6b_measurements/probe/
+  same_series.py`). The other 2 are new pairs, `neutron_power@Die` and
+  `neutron_power@Avionics` - the two gains. The rename is X1's change, in
   `1b2ad85`, not Y1's: the Y1-only comparison moves no pair at all.
 - `tests/test_review_stage6b.py` 37 of 37, with the test rewritten to assert
   what is now true: a body's own states are offered (`C1`, `Am241`, `T20`,

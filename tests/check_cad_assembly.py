@@ -25,9 +25,14 @@ What is checked:
                       scikit-fem's. Lower's field is linear and its account is
                       exact; Upper's is not, and its balance is the size the
                       mesh makes it: it halves when the mesh does, and it would
-                      not if the two bodies were solved wrongly. The whole's
-                      reactions, which balance by construction, are beside it
-                      in the notes and are said to
+                      not if the two bodies were solved wrongly. That halving
+                      is this wall's: its shared face meets no held face and
+                      ends at no re-entrant edge. Where one does, the field is
+                      singular along that edge and the own account closes far
+                      slower (stage 6b, review 8, B3: three bars in a row, a
+                      plate's tubes), so the ratio held here is held for this
+                      wall only. The whole's reactions, which balance by
+                      construction, are beside it in the notes and are said to
   the two backends    CalculiX on the same conformal mesh, two materials in one
                       deck, by the study's own `backend` setting
   not conformal       each body meshed alone, at its own size: the shared face
@@ -176,6 +181,9 @@ def main():
     ratio = abs(balances["Upper"]) / abs(fine["Upper"])
     print(f"      Upper's balance {balances['Upper']:+.4f} at 2 mm and "
           f"{fine['Upper']:+.4f} at 1 mm: a ratio of {ratio:.2f}")
+    # first order, for THIS wall: no held face meets its shared face and the
+    # face ends at no re-entrant edge (review 8, B3 - where one does, it is
+    # far slower, and this is not the test of it)
     assert 1.5 < ratio < 3.0, ratio
     whole = next(line for line in engine.log_lines if "by construction" in line)
     print(f"PASS: each body's balance is its own account of the shared face - "

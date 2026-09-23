@@ -1218,6 +1218,7 @@ def meshed_family(instances, volumes, interfaces, size, order=1,
     import copy
     import g4cad
     import numpy
+    from scipy.spatial.transform import Rotation
     instances = list(instances)
     if not instances:
         raise MeshError("a repeated body placed nowhere")
@@ -1288,9 +1289,13 @@ def meshed_family(instances, volumes, interfaces, size, order=1,
             body._place_worst()
             made.append(body)
             if moved:
-                back = numpy.asarray(rotation, dtype=float).T
-                gmsh.model.mesh.affineTransform(
-                    _rows(back, -back @ numpy.asarray(origin, dtype=float)))
+                # undone by SciPy's own inverse of the turn (Gate's G5(3) and
+                # C18): R^T and -R^T t differ from it by 5.6e-16 at most
+                inverse = Rotation.from_matrix(numpy.asarray(rotation,
+                                                             dtype=float)).inv()
+                gmsh.model.mesh.affineTransform(_rows(
+                    inverse.as_matrix(),
+                    -inverse.apply(numpy.asarray(origin, dtype=float))))
     finally:
         gmsh.finalize()
     return made

@@ -77,7 +77,10 @@ class AGridGrowsFromTheBodyWritten(unittest.TestCase):
                          [("Tube#1", 1.0, 2.0), ("Tube#2", 11.0, 2.0),
                           ("Tube#3", 1.0, 102.0), ("Tube#4", 11.0, 102.0)])
 
-    def test_the_file_does_not_grow_with_the_count(self):
+    def test_the_geometrys_list_does_not_grow_with_the_count(self):
+        # the geometry's list of bodies, which is all this holds: what is
+        # stated of each body - matter, a held value, an answer - is stated
+        # per instance (review 8, B10)
         import json
         small = json.dumps(one(kind="grid", counts=[3, 3, 1],
                                pitch=[3.0, 3.0, 0.0]))
@@ -222,7 +225,7 @@ class ARuleNobodyCanReadIsRefusedByName(unittest.TestCase):
 
     def test_more_bodies_than_a_study_may_place(self):
         said = self.refusal(kind="grid", counts=[5, 5, 5], pitch=[1.0, 1.0, 1.0])
-        self.assertIn("places 125 bodies", said)
+        self.assertIn("rules place 125 bodies", said)
         self.assertIn("Tube 125", said)
         self.assertIn(str(g4placement.MOST), said)
 
@@ -231,10 +234,37 @@ class ARuleNobodyCanReadIsRefusedByName(unittest.TestCase):
         # the two measurements are in the refusal's reason
         self.assertEqual(g4placement.MOST, 49)
         said = self.refusal(kind="grid", counts=[8, 8, 1], pitch=[1.0, 1.0, 0.0])
-        self.assertIn("places 64 bodies", said)
+        self.assertIn("rules place 64 bodies", said)
         self.assertIn("49 of them ran in 84 s", said)
         self.assertIn("study 28, ran in 100 s", said)
         self.assertIn("100 took 328 s", said)
+
+    def test_the_ceiling_bounds_what_rules_place_and_only_that(self):
+        # review 8, B6 (Gate's placement): bodies written by hand are their
+        # writer's own doing, rule or none; what rules place is bounded, and
+        # the refusal never offers writing them out as a way round
+        written = [{"name": f"B{i}", "pos": {"x": 10.0 * i}} for i in range(60)]
+
+        def rule(count):
+            return {"name": "R", "pos": {"y": 100.0},
+                    "repeat": {"kind": "grid", "counts": [count, 1, 1],
+                               "pitch": [10.0, 0.0, 0.0]}}
+        for label, volumes, placed in (
+                ("60 written, no rule", written, 60),
+                ("the 60 and a rule placing 1", written + [rule(1)], 61),
+                ("48 written and a rule placing 2", written[:48] + [rule(2)], 50),
+                ("60 written and a rule placing 49", written + [rule(49)], 109)):
+            with self.subTest(label):
+                self.assertEqual(len(g4placement.volumes({"volumes": volumes})),
+                                 placed)
+        with self.assertRaises(g4placement.PlacementError) as caught:
+            g4placement.volumes({"volumes": written + [rule(50)]})
+        said = str(caught.exception)
+        self.assertIn("this geometry's rules place 50 bodies (R 50), and 49 is "
+                      "the most the rules of one study may place", said)
+        self.assertTrue(said.endswith("Place fewer."), said)
+        self.assertNotIn("own bodies", said)
+        self.assertNotIn("write", said.lower())
 
     def test_the_most_it_may_place_is_placed(self):
         placed = g4placement.volumes(one(kind="grid", counts=[7, 7, 1],
@@ -252,7 +282,7 @@ class ARuleNobodyCanReadIsRefusedByName(unittest.TestCase):
         with self.assertRaises(g4placement.PlacementError) as caught:
             g4placement.volumes(config)
         said = str(caught.exception)
-        self.assertIn("places 50 bodies", said)
+        self.assertIn("rules place 50 bodies", said)
         self.assertIn("Tube 25", said)
         self.assertIn("Rod 25", said)
 
@@ -1094,6 +1124,126 @@ class InstancesThatTouchEachOther(unittest.TestCase):
         self.assertIn("fills the very space Bar#1 fills", str(caught.exception))
 
 
+def bars_solved(size, backend="g4fem"):
+    """Three bars of `bar_part.step` in a row at their own width, the two end
+    bars' bottoms held at 400 K and 300 K, solved as one by the meshfem
+    bridge's own solve, in process (review 8's V9/V10). (answer, geometry)."""
+    import shutil
+    import tempfile
+    from pathlib import Path
+    import g4cad
+    import g4engine
+    import g4native
+    record, faces = g4cad.describe(os.path.join(ROOT, "examples", "engines",
+                                                "bar_part.step"))
+    record["faces"] = {"bottom": [sig for _t, sig in faces
+                                  if sig["type"] == "Plane"
+                                  and abs(sig["centre"][2]) < 1e-12]}
+    volume = {"name": "Bar", "shape": "cad", "unit": "m", "mother": "World",
+              "params": record, "pos": {"x": 0.0, "y": 0.0, "z": 0.0},
+              "pos_unit": "mm", "material": "G4_Fe",
+              "repeat": {"kind": "grid", "counts": [3, 1, 1],
+                         "pitch": [10.0, 0.0, 0.0]}}
+    placed = g4placement.volumes({"volumes": [volume]})
+    geometry = {"volumes": [volume], "interfaces": stated(placed)}
+    options = {"backend": backend, "mesh_size": size, "conductivity": 15.0,
+               "axis": "x", "cells": 3,
+               "executable": os.path.join(ROOT, "tools", "solvers", "calculix",
+                                          "ccx_static.exe"),
+               "boundary": {"Bar#1": {"bottom": 400.0}, "Bar#2": {},
+                            "Bar#3": {"bottom": 300.0}}}
+    adapter = g4engine.make_adapter("meshfem", "probe", options)
+    bodies = ("Bar#1", "Bar#2", "Bar#3")
+    request = g4engine.Request([(q, b) for b in bodies
+                                for q in ("temperature", "energy_balance")], [],
+                               geometry=geometry).to_dict()
+    request["inputs"] = {"heat_source": {b: 0.0 for b in bodies},
+                         "temperature": {b: 300.0 for b in bodies}}
+    folder = tempfile.mkdtemp(prefix="bars_")
+    try:
+        return g4native.solve_meshfem(request, adapter.options(), Path(folder))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
+class ABodysOwnAccountIsByItsOwnElements(unittest.TestCase):
+    """Review 8, B3 - Gate's decision (a). Among bodies solved as one, a body's
+    `energy_balance` takes what leaves its held faces from its OWN elements, K
+    T of its own tetrahedra at their nodes, as it takes what crosses its shared
+    faces; the whole's stays the one operator's reactions, exact by
+    construction. Three bars in a row, the end bars' bottoms held: Bar#1's
+    held bottom meets the face it shares with Bar#2, and the whole's reaction
+    there had credited Bar#2's elements' draw on that edge to Bar#1 - 86 % of
+    its 0.447 at 2 mm. What is left is the one-sided gradient's own miss."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.answer = bars_solved(0.002)
+
+    def held_and_across(self, answer, body):
+        """(W out through its held bottom, W out across its shared face), as
+        its note gives them - both by its own elements."""
+        (said,) = [line for line in answer["log"] if line.startswith(f"{body}:")
+                   and "own elements" in line]
+        held = float(said.split("out through its held faces bottom ")[1]
+                     .split(" W")[0])
+        across = float(said.split("across Bar#1|Bar#2 ")[1].split(" W")[0])
+        return held, across
+
+    def test_the_held_face_is_counted_by_its_own_elements_alone(self):
+        # counted again from Bar#1's own mesh and nothing else - its own part
+        # of the one mesh, K T of its tetrahedra at its bottom's nodes, the
+        # nodes it shares with Bar#2 left to the face they share: taking every
+        # other body's conductivity out of the one operator is that and no more
+        import numpy
+        import g4fem
+        from g4meshfield import MeshField
+        field = MeshField.from_dict(
+            self.answer["mesh_fields"]["temperature"]["Bar#1"])
+        solid = g4fem.Solid(field.mesh, label="Bar#1")
+        operator = solid.operator(held=("bottom",))
+        number = numpy.empty(len(field.mesh.points), dtype=int)
+        number[numpy.array(operator.places, dtype=int)] = numpy.arange(
+            len(operator.places))
+        values = [field.values[i] for i in operator.places[:operator.states]]
+        shared = number[numpy.array(solid.face("Bar#1|Bar#2")[0], dtype=int)]
+        alone = -operator.face_flows(15.0, values, held={"bottom": 400.0},
+                                     leave_out=shared)["bottom"]
+        held, _across = self.held_and_across(self.answer, "Bar#1")
+        self.assertAlmostEqual(held, alone, delta=1e-5 * abs(alone))
+        # and the edge is where the whole's reaction had differed from it
+        everything = -operator.face_flows(15.0, values,
+                                          held={"bottom": 400.0})["bottom"]
+        self.assertGreater(abs(everything - alone), 0.1 * abs(alone))
+
+    def test_what_is_left_is_the_gradients_miss_alone(self):
+        import g4native
+        held, across = self.held_and_across(self.answer, "Bar#1")
+        published = self.answer["values"]["energy_balance"]["Bar#1"]
+        want, _scale = g4native.energy_balance(0.0, [-held, -across])
+        self.assertAlmostEqual(published, want, delta=1e-5 * abs(want))
+        # Gate's condition, on Reviewer's numbers: (6.278 - 5.652) / 6.278 =
+        # 0.0997 at 2 mm, where the whole's reactions had made it 0.447
+        self.assertAlmostEqual(published, 0.0997, delta=5e-4)
+
+    def test_the_whole_is_still_exact_by_construction(self):
+        (said,) = [line for line in self.answer["log"] if "by construction" in line]
+        self.assertLess(abs(float(said.split("a balance of ")[1].split(" ")[0])),
+                        1e-12)
+
+    def test_both_backends_count_it_alike(self):
+        path = os.path.join(ROOT, "tools", "solvers", "calculix", "ccx_static.exe")
+        if not os.path.isfile(path):
+            self.skipTest("CalculiX is not installed in this tree")
+        theirs = bars_solved(0.002, backend="calculix")
+        for body in ("Bar#1", "Bar#2", "Bar#3"):
+            with self.subTest(body=body):
+                self.assertAlmostEqual(
+                    theirs["values"]["energy_balance"][body],
+                    self.answer["values"]["energy_balance"][body], delta=1e-4)
+
+
 @unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
 class TangentTubesTouchAlongALineAndShareNoFace(unittest.TestCase):
     """Case (b): two tubes whose pitch is their diameter meet along one line.
@@ -1360,6 +1510,702 @@ class ThePageNeverHandsAnInstanceToAnEditor(unittest.TestCase):
         held, empty = (g4placement.described(config)[0] for config in shown)
         self.assertNotIn("color", held)
         self.assertEqual(empty["color"], "0.30 0.34 0.40 0.18")
+
+
+def connected(study_file, connection, entry=None):
+    """The study at `study_file` with its one engine's connection replaced by
+    `connection`, written outside the tree, and its study entry's settings
+    replaced by `entry` - the connection's paths to the solver's Python and
+    executable read as the shipped files read them (review 8, V1's way)."""
+    import json
+    import tempfile
+    import g4study
+    connection = dict(connection)
+    for key in ("python", "executable"):
+        if isinstance(connection.get(key), str) \
+                and not os.path.isabs(connection[key]):
+            connection[key] = os.path.normpath(os.path.join(
+                ROOT, "examples", "engines", connection[key]))
+    folder = tempfile.mkdtemp(prefix="review8_")
+    path = os.path.join(folder, "connection.json")
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(connection, handle)
+    study = g4study.Study.load(os.path.join(ROOT, study_file))
+    (use,) = study.engine_uses
+    use.params = dict(entry or {}, config=path,
+                      workdir=use.params.get("workdir", "tests/meshfem_runs"))
+    return study
+
+
+def shipped(name):
+    import json
+    with open(os.path.join(ROOT, "examples", "engines", name),
+              encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def problems_of(study):
+    import g4compile
+    return g4compile.compile_study(study, study.spec()).problems
+
+
+class AnEngineSettingIsReadAsTheEngineReadsIt(unittest.TestCase):
+    """Review 8, B1: the one rule for a name read a `boundary`'s every key as a
+    body - so a connection stating one body's faces, the form
+    ENGINE_INTEGRATIONS shows, was refused as "no body called side" - and read
+    connection settings the study overrides. Each setting is read once, where
+    it is in effect, in the form the bridge that runs declares it reads it in;
+    a boundary is kept by body or not by the one test its every reader asks."""
+
+    FACES = {"mesh_size": 0.0009, "conductivity": 3.0, "where": ["Fuel"],
+             "boundary": {"side": 900.0}, "axis": "r", "cells": 8}
+
+    def test_the_integration_guides_own_example_connection_compiles(self):
+        self.assertEqual(problems_of(connected(
+            "examples/engines/meshfem_study.json", self.FACES)), [])
+
+    def test_the_same_kept_by_body_compiles_as_it_did(self):
+        by_body = dict(self.FACES, boundary={"Fuel": {"side": 900.0}})
+        self.assertEqual(problems_of(connected(
+            "examples/engines/meshfem_study.json", by_body)), [])
+
+    def test_a_part_whose_connection_states_its_faces_compiles(self):
+        tube = dict(shipped("tube_part_meshfem.json"),
+                    boundary={"bore": 600.0, "skin": 400.0})
+        self.assertEqual(problems_of(connected(
+            "examples/engines/tube_part_study.json", tube)), [])
+
+    def test_the_faces_form_names_the_body_its_where_names_and_no_face(self):
+        study = connected("examples/engines/meshfem_study.json", self.FACES)
+        self.assertEqual([name for _what, name in study.stated_bodies()
+                          if _what.startswith("the engine")], ["Fuel"])
+
+    def test_a_study_entry_over_a_faces_form_connection_is_what_is_read(self):
+        # what the engine page writes when it is saved: the body-keyed form,
+        # in the study's entry, over the connection's own
+        study = connected("examples/engines/meshfem_study.json", self.FACES,
+                          entry={"boundary": {"Fuel": {"side": 900.0}}})
+        self.assertEqual(problems_of(study), [])
+
+    def test_a_connection_setting_the_study_overrides_names_nothing(self):
+        # the wall stated in its entry, over a connection written for Fuel
+        wall = shipped("wall_meshfem.json")
+        entry = {key: wall[key] for key in ("where", "boundary", "conductivity",
+                                            "mesh_size", "backend")}
+        study = connected("examples/engines/wall_study.json",
+                          shipped("meshfem.json"), entry=entry)
+        self.assertEqual(problems_of(study), [])
+        self.assertNotIn("Fuel", [n for _w, n in study.stated_bodies()])
+
+    def test_a_setting_kept_by_the_repeated_bodys_own_name_is_still_refused(self):
+        import g4study
+        study = g4study.Study.load(os.path.join(
+            ROOT, "examples", "engines", "tube_bank_study.json"))
+        study.engine_uses[0].params["boundary"] = {
+            "Tube": {"bore": 500.0, "skin": 400.0}}
+        (said,) = problems_of(study)
+        self.assertIn("the engine engine:meshfem:per_step (its study entry's "
+                      "boundary) names Tube, which a rule repeats 9 times", said)
+        self.assertIn("Tube#1, Tube#2, Tube#3 .. Tube#9", said)
+
+    def test_a_table_standing_in_for_an_engine_reads_no_boundary(self):
+        # the settings are read by the adapter that will run: a table reads a
+        # table, and a boundary beside it names nothing it reads
+        import g4study
+        use = g4study.EngineUse(engine="meshfem", params={
+            "path": "x.csv", "boundary": {"Ghost": {"side": 1.0}}})
+        self.assertEqual(use.bodies_named(), [])
+        use.params.pop("path")
+        self.assertEqual(use.bodies_named(), [("boundary", ["Ghost"])])
+
+    def test_every_reader_of_the_key_asks_the_one_test(self):
+        # a test reads the source for any copy of the test itself
+        import test_placement
+        copies = []
+        for path in test_placement.production_files():
+            with open(path, encoding="utf-8") as handle:
+                for number, line in enumerate(handle, start=1):
+                    if '{"input", "region"}' in line or "{'input', 'region'}" in line:
+                        copies.append(f"{os.path.basename(path)}:{number}")
+        self.assertEqual(len(copies), 1, copies)
+        self.assertTrue(copies[0].startswith("g4native.py:"), copies)
+        import inspect
+        import g4native
+        self.assertIn('{"input", "region"}',
+                      inspect.getsource(g4native.boundary_by_body))
+
+    def test_a_mixed_boundary_is_refused_in_one_wording(self):
+        import g4native
+        mixed = {"Fuel": {"side": 900.0}, "side": 800.0}
+        with self.assertRaises(ValueError) as caught:
+            g4native.boundary_by_body(mixed)
+        self.assertIn("mixes per-body entries with bare faces",
+                      str(caught.exception))
+        with self.assertRaises(ValueError):
+            g4native._boundary_for(mixed, "Fuel")
+        self.assertEqual(g4native._boundary_bodies(mixed), [])
+
+
+class EveryMapAnEngineKeysByBodyIsHeldToTheOneRule(unittest.TestCase):
+    """Review 8, B7: a connection's other per-body maps were outside the one
+    rule - `edge_precedence` keyed by a repeated body's own name gave every
+    instance none, silently, and `conductivity` so keyed was refused only in
+    the worker, at run time. Each bridge declares what it reads by body."""
+
+    def test_the_tube_bank_with_both_maps_kept_by_the_description(self):
+        import g4study
+        study = g4study.Study.load(os.path.join(
+            ROOT, "examples", "engines", "tube_bank_study.json"))
+        study.engine_uses[0].params["conductivity"] = {"Tube": 16.0}
+        study.engine_uses[0].params["edge_precedence"] = {"Tube": ["bore", "skin"]}
+        (said,) = problems_of(study)
+        self.assertIn("(its study entry's edge_precedence) and the engine "
+                      "engine:meshfem:per_step (its study entry's conductivity) "
+                      "name Tube, which a rule repeats 9 times", said)
+
+    def test_each_bridge_declares_what_it_reads_by_body(self):
+        import g4engine
+        declared = {engine: sorted(g4engine.adapter_class(engine, {}).BY_BODY)
+                    for engine in ("meshfem", "openmc", "thermo", "fem", "cfd",
+                                   "cantera")}
+        self.assertEqual(declared, {
+            "meshfem": ["boundary", "conductivity", "edge_precedence", "where"],
+            "openmc": ["regions", "where"],
+            "thermo": ["regions", "where"],
+            "fem": ["origin", "outputs", "where"],
+            "cfd": ["origin", "outputs", "where"],
+            "cantera": ["where"]})
+
+    def test_a_map_that_names_a_stranger_is_refused_by_the_one_rule(self):
+        import g4study
+        spec = cells()
+        for engine, key, value in (
+                ("openmc", "regions", {"Ghost": {"material_id": 1}}),
+                ("fem", "origin", {"Ghost": [0, 0, 0]}),
+                ("fem", "outputs", {"stress_vm": {"Ghost": {"set": "EALL"}}}),
+                ("meshfem", "conductivity", {"Cell#1": 15.0, "Ghost": 3.0})):
+            with self.subTest(engine=engine, key=key):
+                study = g4study.Study("strangers")
+                study.engine_uses = [g4study.EngineUse(engine=engine,
+                                                       params={key: value})]
+                said = g4study.names_refused(study, spec.config)
+                self.assertIn(f"(its study entry's {key}) names Ghost, and there "
+                              f"is no body called that", said)
+
+    def test_one_statement_for_every_body_names_none(self):
+        import g4study
+        use = g4study.EngineUse(engine="meshfem", params={
+            "conductivity": 15.0, "edge_precedence": ["bore", "skin"],
+            "boundary": {"bore": 500.0}})
+        self.assertEqual(use.bodies_named(), [])
+
+    # A setting read by a body's name, the ways the bridges' readers read one:
+    # indexed by the body, looked up by it, or held in a name that is.
+    BODY = r'(?:region|body|r|name|body\["name"\])'
+    READS = (r'options\["(\w+)"\](?:\[\w+\])?\[' + BODY + r'\]',
+             r'\(options\.get\("(\w+)"\) or \{\}\)\.get\(' + BODY + r'\)',
+             r'_boundary_for\(options(?:\["|\.get\(")(\w+)"')
+
+    def read_by_body(self, source):
+        """Every setting `source` reads by a body's name, function by function."""
+        import re
+        found = set()
+        for chunk in re.split(r"\n(?=def |class |    def )", source):
+            for pattern in self.READS:
+                found |= set(re.findall(pattern, chunk))
+            for held, key in re.findall(
+                    r'(\w+) = options(?:\["|\.get\(")(\w+)"', chunk):
+                if re.search(rf'\b{held}(?:\[|\.get\(){self.BODY}[\])]', chunk):
+                    found.add(key)
+        return found
+
+    def test_every_setting_a_bridge_reads_by_body_is_declared(self):
+        # listed from the engines' own readers (Gate, on B7): the scan reads
+        # the workers as they read a setting, and whatever it finds must be in
+        # some bridge's declaration - so a map read by body cannot be added to
+        # a worker without the one rule hearing of it
+        import g4native
+        with open(g4native.__file__, encoding="utf-8") as handle:
+            source = handle.read()
+        found = self.read_by_body(source)
+        declared = set()
+        for bridge in set(g4native.NATIVE.values()):
+            declared |= set(bridge.BY_BODY)
+        self.assertLessEqual({"boundary", "conductivity", "edge_precedence",
+                              "regions", "outputs", "origin"}, found)
+        self.assertEqual(sorted(found - declared), [])
+
+    def test_the_scan_finds_a_read_planted_in_it(self):
+        # a zero from a scan is vacuous until a planted hit is found
+        planted = ("\ndef heat_for(options, region):\n"
+                   "    return options[\"heat_map\"][region]\n"
+                   "\ndef _other(options, body):\n"
+                   "    table = options.get(\"films\") or {}\n"
+                   "    return table.get(body)\n")
+        self.assertEqual(self.read_by_body(planted), {"heat_map", "films"})
+
+
+class ANameWrittenWithTheMarkIsRefused(unittest.TestCase):
+    """Review 8, B2: `#` was refused only in a repeated body's own name, so a
+    written `Tube#2` beside a repeated `Tube` placed two bodies of one name -
+    and the motion refusal's advice, and the volume dialog, led there."""
+
+    def test_a_written_tube_2_beside_a_repeated_tube(self):
+        config = one(kind="grid", counts=[3, 1, 1], pitch=[3.0, 0.0, 0.0])
+        config["volumes"].append({"name": "Tube#2", "pos": {"y": 20.0}})
+        for read in (g4placement.volumes, g4placement.names,
+                     g4placement.instance_table):
+            with self.subTest(reader=read.__name__):
+                with self.assertRaises(g4placement.PlacementError) as caught:
+                    read(config)
+                self.assertTrue(str(caught.exception).startswith(
+                    "Tube#2: a body's name may not hold '#'"), caught.exception)
+
+    def test_with_no_rule_anywhere(self):
+        with self.assertRaises(g4placement.PlacementError) as caught:
+            g4placement.volumes({"volumes": [{"name": "A#1"}]})
+        self.assertIn("A#1: a body's name may not hold '#'", str(caught.exception))
+
+    def test_it_is_refused_at_compile_in_its_own_words(self):
+        spec = cells()
+        study, spec = heated("Cell#1", spec)
+        g4placement.described(spec.config).append(
+            dict(g4placement.described(spec.config)[0], name="Rod#1",
+                 repeat=None))
+        import g4compile
+        problems = g4compile.compile_study(study, spec).problems
+        self.assertEqual(len(problems), 1, problems)
+        self.assertTrue(problems[0].startswith(
+            "Rod#1: a body's name may not hold '#'"), problems)
+
+    def test_the_generator_says_it_rather_than_raising(self):
+        import g4gen
+        config = g4gen.default_config()
+        config["volumes"] = [{"name": "A#1", "shape": "box", "unit": "cm",
+                              "params": {"half_x": 1, "half_y": 1, "half_z": 1},
+                              "material": "G4_Fe", "mother": "World"}]
+        for writes in (True, False):
+            with self.subTest(writes=writes):
+                errors = g4gen._validate(config, writes=writes)
+                self.assertTrue([e for e in errors if e.startswith(
+                    "A#1: a body's name may not hold '#'")], errors)
+
+    def test_the_builders_preview_says_it_rather_than_raising(self):
+        # every reader of the placed bodies refuses it now, the Geant4
+        # builder's drawing among them: it says so where it would have drawn
+        import test_cad_gui
+        from unittest.mock import patch
+        import g4gen
+        import g4preview
+        root = test_cad_gui.tk_root()
+        if root is None:
+            self.skipTest("no display")
+        preview = g4preview.GeometryPreview(root, root.fonts)
+        self.addCleanup(preview.destroy)
+        config = g4gen.default_config()
+        config["volumes"] = [{"name": "Det#1", "shape": "box", "unit": "cm",
+                              "params": {"half_x": 1, "half_y": 1, "half_z": 1},
+                              "material": "G4_Fe", "mother": "World",
+                              "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "cm"}]
+        with patch.object(preview, "winfo_width", return_value=400), \
+                patch.object(preview, "winfo_height", return_value=300):
+            preview.show(config)
+        said = [preview.itemcget(item, "text") for item in preview.find_all()
+                if preview.type(item) == "text"]
+        self.assertTrue([text for text in said if
+                         "Det#1: a body's name may not hold '#'" in text], said)
+
+    def test_the_motion_refusal_asks_for_a_name_of_ones_own(self):
+        spec = cells()
+        (said,) = spec.motion_refusals([spec.regions["Cell#3"]])
+        self.assertIn("write it out as a body of its own, under a name "
+                      "without #", said)
+        self.assertNotIn("Write Cell#3 out", said)
+
+    def test_the_volume_dialog_refuses_it(self):
+        import test_cad_gui
+        from unittest.mock import patch
+        import app
+        root = test_cad_gui.tk_root()
+        if root is None:
+            self.skipTest("no display")
+        dialog = app.VolumeDialog(root, ["Tube"], ["G4_Fe", "G4_Cu"])
+        self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+        dialog.name_var.set("Tube#3")
+        with patch("app.messagebox.showerror") as said:
+            dialog._on_save()
+        self.assertIsNone(dialog.result)
+        self.assertIn("Tube#3: a body's name may not hold '#'",
+                      said.call_args[0][1])
+        dialog.name_var.set("Tube_3")
+        dialog._on_save()
+        self.assertEqual(dialog.result["name"], "Tube_3")
+
+    def test_the_layered_shape_dialog_refuses_a_prefix_that_holds_it(self):
+        import test_cad_gui
+        from unittest.mock import patch
+        import app
+        root = test_cad_gui.tk_root()
+        if root is None:
+            self.skipTest("no display")
+        dialog = app.LayeredShapeDialog(root, ["G4_Fe"])
+        self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+        dialog.prefix_var.set("Shell#")
+        dialog.layers = [{"thickness": 1.0, "material": "G4_Fe",
+                          "color": "0.5 0.5 0.5 0.4", "sensitive": False}]
+        with patch("app.messagebox.showerror") as said:
+            dialog._on_save()
+        self.assertIsNone(dialog.result)
+        self.assertIn("Shell#_L1: a body's name may not hold '#'",
+                      said.call_args[0][1])
+
+
+class ARuleSaysWhichBodyWroteIt(unittest.TestCase):
+    """Review 8, B5 (Gate's C13, "refused by name"): six of a rule's seven
+    refusals said "its repeat ..." and no name - beside a second rule, a
+    person had nothing to go on."""
+
+    BAD = (("a ring with no axis", {"kind": "ring", "count": 4, "radius": 0.1}),
+           ("a ring of radius 0", {"kind": "ring", "count": 4, "radius": 0,
+                                   "axis": "z"}),
+           ("a ring of count 0", {"kind": "ring", "count": 0, "radius": 0.1,
+                                  "axis": "z"}),
+           ("a grid at a pitch of 0", {"kind": "grid", "counts": [3, 1, 1],
+                                       "pitch": [0.0, 0.0, 0.0]}),
+           ("a grid of counts [3, 3]", {"kind": "grid", "counts": [3, 3],
+                                        "pitch": [0.1, 0.1, 0.1]}),
+           ("a list of no places", {"kind": "list", "places": []}),
+           ("a list place with no pos", {"kind": "list", "places": [{}]}),
+           ("a kind nobody places", {"kind": "spiral"}))
+
+    def test_every_refusal_of_a_rule_names_its_body(self):
+        good = {"name": "Rod", "pos": {"x": 50.0},
+                "repeat": {"kind": "grid", "counts": [2, 1, 1],
+                           "pitch": [10.0, 0.0, 0.0]}}
+        for label, rule in self.BAD:
+            with self.subTest(rule=label):
+                with self.assertRaises(g4placement.PlacementError) as caught:
+                    g4placement.volumes({"volumes": [
+                        good, {"name": "Pipe", "repeat": rule}]})
+                said = str(caught.exception)
+                self.assertTrue(said.startswith("Pipe: its repeat"), said)
+                self.assertEqual(said.count("Pipe:"), 1, said)
+
+    def test_a_list_place_says_which_place(self):
+        with self.assertRaises(g4placement.PlacementError) as caught:
+            g4placement.volumes({"volumes": [{"name": "Pipe", "repeat": {
+                "kind": "list", "places": [{"pos": [0, 0, 0]}, {"pos": [1]}]}}]})
+        self.assertIn("Pipe: its repeat's place 2's pos is [1]",
+                      str(caught.exception))
+
+
+class AStatedZeroOnAMotherIsNoTurn(unittest.TestCase):
+    """Review 8, B4: A1's one reading, one level up - the mesher's walk up the
+    mother chain asked whether a turn was PRESENT, so a child of a mother whose
+    turn was stated and zeroed was refused for a turn nobody made."""
+
+    ZEROS = ({"axis": [0, 0, 1], "angle": 0}, {"axis": [0, 0, 0], "angle": 0},
+             {"angle": 0})
+
+    def family(self, turn):
+        mother = {"name": "M", "shape": "box", "unit": "m", "pos_unit": "m",
+                  "params": {"half_x": 0.1, "half_y": 0.1, "half_z": 0.1},
+                  "pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "rotation": turn}
+        child = {"name": "C", "shape": "box", "unit": "m", "pos_unit": "m",
+                 "mother": "M", "params": {"half_x": 0.01, "half_y": 0.01,
+                                           "half_z": 0.01},
+                 "pos": {"x": 0.02, "y": 0.0, "z": 0.0}}
+        return mother, child
+
+    def test_the_child_is_placed_where_every_other_reader_says(self):
+        import g4cad
+        for turn in self.ZEROS:
+            with self.subTest(turn=turn):
+                mother, child = self.family(turn)
+                self.assertFalse(g4placement.turned(mother))
+                _r, origin = g4cad.placement(child, {"M": mother, "C": child})
+                self.assertEqual(origin, (0.02, 0.0, 0.0))
+
+    def test_a_mother_turned_indeed_is_still_refused(self):
+        import g4cad
+        mother, child = self.family({"axis": [0, 0, 1], "angle": 90})
+        with self.assertRaises(g4cad.CadError) as caught:
+            g4cad.placement(child, {"M": mother, "C": child})
+        self.assertIn("its mother M is turned", str(caught.exception))
+
+    def test_the_child_meshes(self):
+        if not has_gmsh():
+            self.skipTest("gmsh is not installed here")
+        import g4volmesh
+        mother, child = self.family({"axis": [0, 0, 0], "angle": 0})
+        body = g4volmesh.meshed_alone(child, [mother, child], [])
+        body.mesh(size=0.01)
+        self.assertGreater(len(body.nodes), 0)
+
+
+class TheDoorInWordsIsNotTheGenerator(unittest.TestCase):
+    """Review 8, B8: the "describe it in words" door checked a proposal with the
+    Geant4 generator's own validator, whose refusal of a repeat - and of a
+    turn, and of a CAD part, the generator's too - discarded every change to a
+    geometry holding one. The door asks what is wrong with the geometry, and
+    says of an instance that it is one of its description's."""
+
+    TEXT = "make the plate 3 cm thick"
+
+    def spec_with(self, other):
+        import g4gen
+        import g4regions
+        config = g4gen.default_config()
+        config["volumes"] = [
+            {"name": "Plate", "shape": "box", "unit": "m", "pos_unit": "m",
+             "params": {"half_x": 0.01, "half_y": 0.01, "half_z": 0.01},
+             "pos": {"x": 0.0, "y": 0.0, "z": 0.2}, "material": "G4_Al",
+             "mother": "World"}, other]
+        return g4regions.SystemSpec.from_config(config)
+
+    def cell(self, **extra):
+        return dict({"name": "Cell", "shape": "box", "unit": "m",
+                     "pos_unit": "m", "params": {"half_x": 0.01, "half_y": 0.01,
+                                                 "half_z": 0.01},
+                     "pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "material": "G4_Al",
+                     "mother": "World"}, **extra)
+
+    def edit(self, spec, target):
+        import g4modeldraft
+        draft = g4modeldraft.ModelDraft()
+        g4modeldraft._apply_operations(spec, [
+            {"op": "edit", "target": target, "evidence": self.TEXT,
+             "volume": {"params": {"half_z": 0.015}}}], self.TEXT, draft)
+        return draft
+
+    def test_an_edit_beside_a_repeat_a_turn_or_a_part_is_kept(self):
+        for label, other in (
+                ("a repeat", self.cell(repeat={"kind": "grid",
+                                               "counts": [3, 1, 1],
+                                               "pitch": [0.05, 0.0, 0.0]})),
+                ("a turn", self.cell(rotation={"axis": [0, 0, 1],
+                                               "angle": 90})),
+                ("a part", self.cell(shape="cad", params={"file": "x.step"}))):
+            with self.subTest(beside=label):
+                draft = self.edit(self.spec_with(other), "Plate")
+                self.assertEqual(len(draft.operations), 1,
+                                 draft.repairs + draft.warnings)
+
+    def test_an_instance_is_said_to_be_one_of_its_descriptions(self):
+        spec = self.spec_with(self.cell(repeat={
+            "kind": "grid", "counts": [3, 1, 1], "pitch": [0.05, 0.0, 0.0]}))
+        for target, words in (
+                ("Cell#2", "it is one of the 3 bodies Cell's rule places"),
+                ("Cell", "it is the description a rule repeats 3 times, "
+                         "not a body")):
+            with self.subTest(target=target):
+                draft = self.edit(spec, target)
+                self.assertEqual(draft.operations, [])
+                (said,) = [r for r in draft.repairs if r.startswith("Dropped")]
+                self.assertIn(f"Dropped edit {target}: {words}", said)
+                self.assertIn("Change Cell, which places them all, on the "
+                              "Geometry page", said)
+
+    def test_a_new_body_may_not_take_a_descriptions_name(self):
+        import g4modeldraft
+        spec = self.spec_with(self.cell(repeat={
+            "kind": "grid", "counts": [3, 1, 1], "pitch": [0.05, 0.0, 0.0]}))
+        draft = g4modeldraft.ModelDraft()
+        g4modeldraft._apply_operations(spec, [
+            {"op": "add", "target": "Cell", "evidence": self.TEXT,
+             "volume": {"shape": "box", "params": {"half_x": 0.01,
+                                                   "half_y": 0.01,
+                                                   "half_z": 0.01}},
+             "contents": {"components": [{"name": "H2O", "fraction": 1.0}]}}],
+            self.TEXT, draft)
+        self.assertEqual(draft.operations, [])
+        self.assertIn("Dropped add Cell: that body already exists.",
+                      draft.repairs)
+
+    def test_the_generator_still_refuses_all_three_for_itself(self):
+        import g4gen
+        for label, other, words in (
+                ("a repeat", self.cell(repeat={"kind": "grid",
+                                               "counts": [3, 1, 1],
+                                               "pitch": [0.05, 0.0, 0.0]}),
+                 "is repeated by a rule, and the Geant4 generator"),
+                ("a turn", self.cell(rotation={"axis": [0, 0, 1], "angle": 90}),
+                 "the Geant4 generator places every body unturned"),
+                ("a part", self.cell(shape="cad", params={"file": "x.step"}),
+                 "has unsupported shape 'cad'")):
+            with self.subTest(other=label):
+                config = self.spec_with(other).config
+                self.assertTrue([e for e in g4gen._validate(config)
+                                 if words in e])
+                self.assertFalse([e for e in g4gen._validate(config, writes=False)
+                                  if words in e])
+
+
+class AnInstanceTakesItsDescriptionsMatter(unittest.TestCase):
+    """Review 8, B10 (Gate's placement): an instance takes the matter its
+    description's own entry states - what fills it, the state it starts in,
+    which of its processes run (`g4regions.INHERITED`) - unless the file
+    states it for the instance by name, which wins whole. A held temperature
+    and a motion never: a description's entry stating one is refused by name,
+    not dropped. A repeat put on a body that has matter leaves every instance
+    with it."""
+
+    def model(self, described, own=None):
+        """A study's model: Cell repeated 3, its matter stated on `Cell`, and
+        on any instance `own` names."""
+        import copy
+        spec = cells()
+        model = spec.to_dict()
+        entry = copy.deepcopy(model["regions"]["Cell#1"])
+        entry.update(described)
+        model["regions"] = {"Cell": entry}
+        for name, stated in (own or {}).items():
+            mine = copy.deepcopy(model_entry(spec, name))
+            mine.update(stated)
+            model["regions"][name] = mine
+        return model
+
+    def test_each_instance_takes_the_described_matter_and_a_statement_by_name_wins(self):
+        import g4regions
+        model = self.model({"temperature": 400.0, "damage": True,
+                            "displacement_energy": 25.0},
+                           own={"Cell#2": {"temperature": 350.0}})
+        spec = g4regions.SystemSpec.from_dict(model)
+        for name in ("Cell#1", "Cell#3"):
+            with self.subTest(instance=name):
+                region = spec.regions[name]
+                self.assertIsNotNone(region.mixture)
+                self.assertEqual(region.mixture.to_dict(),
+                                 spec.regions["Cell#1"].mixture.to_dict())
+                self.assertEqual((region.temperature, region.damage,
+                                  region.displacement_energy), (400.0, True, 25.0))
+        mine = spec.regions["Cell#2"]
+        self.assertEqual((mine.temperature, mine.damage, mine.displacement_energy),
+                         (350.0, False, 40.0))       # its own entry, whole
+        self.assertIsNotNone(mine.mixture)
+
+    def test_a_held_temperature_and_a_motion_are_never_taken_and_are_refused(self):
+        import g4motion
+        import g4regions
+        import g4study
+        for stated, words in (
+                ({"fixed_temperature": True}, "a held temperature"),
+                ({"motions": [g4motion.Motion(target="pos.z",
+                                              expression="t").to_dict()]},
+                 "a motion")):
+            with self.subTest(words=words):
+                model = self.model(dict(stated, temperature=400.0))
+                spec = g4regions.SystemSpec.from_dict(model)
+                self.assertTrue(all(not region.fixed_temperature
+                                    and not region.motions
+                                    and region.temperature == 400.0
+                                    for region in spec.regions.values()))
+                study = g4study.Study("described")
+                study.model = model
+                said = g4study.names_refused(study, model["geometry"])
+                self.assertIn(f"the model's settings ({words}, which no body a "
+                              f"rule places takes from it) names Cell, which a "
+                              f"rule repeats 3 times", said)
+
+    def test_a_descriptions_matter_is_no_stray_name(self):
+        import g4study
+        model = self.model({"temperature": 400.0})
+        study = g4study.Study("described")
+        study.model = model
+        self.assertEqual(g4study.names_refused(study, model["geometry"]), "")
+        self.assertNotIn("Cell", [name for _what, name in study.stated_bodies()])
+
+    def test_a_repeat_put_on_a_body_that_has_matter_leaves_each_instance_with_it(self):
+        import g4molecule
+        import g4regions
+        spec = cells()
+        (written,) = g4placement.described(spec.config)
+        rule = written.pop("repeat")
+        spec.sync_regions()                     # one plain body, Cell
+        steel = g4molecule.Mixture([(g4molecule.lookup("Fe"), 1)], density=7.9)
+        spec.regions["Cell"].mixture = steel
+        spec.regions["Cell"].temperature = 450.0
+        written["repeat"] = rule
+        spec.sync_regions()
+        self.assertEqual(sorted(spec.regions), ["Cell#1", "Cell#2", "Cell#3"])
+        for region in spec.regions.values():
+            self.assertEqual(region.temperature, 450.0)
+            self.assertEqual(region.mixture.to_dict(), steel.to_dict())
+            self.assertIsNot(region.mixture, steel)      # each its own copy
+        self.assertEqual(g4regions.INHERITED,
+                         ("mixture", "temperature", "chemistry", "damage",
+                          "displacement_energy", "cascade_efficiency",
+                          "defect_kinetics", "sink_strength"))
+
+    def test_saved_it_is_stated_per_instance_and_reads_back_the_same(self):
+        import json
+        import g4regions
+        model = self.model({"temperature": 400.0},
+                           own={"Cell#2": {"temperature": 350.0}})
+        spec = g4regions.SystemSpec.from_dict(model)
+        saved = json.loads(json.dumps(spec.to_dict()))
+        self.assertEqual(sorted(saved["regions"]), ["Cell#1", "Cell#2", "Cell#3"])
+        again = g4regions.SystemSpec.from_dict(saved)
+        self.assertEqual({n: r.to_dict() for n, r in again.regions.items()},
+                         {n: r.to_dict() for n, r in spec.regions.items()})
+
+    def test_every_region_key_is_in_one_list_or_the_other(self):
+        # Gate's guard: what describes the matter inherits, what is done to a
+        # body - or is its own - never; a key in neither list would fall
+        # through one way or the other without a word
+        import glob
+        import json
+        import g4regions
+        self.assertFalse(set(g4regions.INHERITED) & set(g4regions.NOT_INHERITED))
+        documents = []
+        for path in sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))
+                           + glob.glob(os.path.join(ROOT, "examples", "**",
+                                                    "*.json"), recursive=True)):
+            with open(path, encoding="utf-8") as handle:
+                documents.append(json.load(handle))
+        found = region_keys(documents)
+        self.assertGreaterEqual(len(found), 12)         # the corpus has them all
+        self.assertEqual(unlisted(found), [])
+        # and what the app itself writes of a region
+        self.assertEqual(unlisted(g4regions.Region("A", {"shape": "box"})
+                                  .to_dict()), [])
+
+    def test_a_key_in_neither_list_is_caught(self):
+        planted = [{"format": "g4study", "model": {"regions": {
+            "Cell": {"mixture": None, "temperature": 300.0,
+                     "emissivity_override": 0.5}}}},
+                   {"format": "g4system-spatial", "regions": {
+                       "Cell#2": {"notes": "", "coating": "black"}}}]
+        self.assertEqual(unlisted(region_keys(planted)),
+                         ["coating", "emissivity_override"])
+
+
+def region_keys(documents):
+    """Every key any region entry holds, in study files and spatial models."""
+    found = set()
+    for data in documents:
+        if not isinstance(data, dict):
+            continue
+        if data.get("format") == "g4study":
+            regions = (data.get("model") or {}).get("regions")
+        elif data.get("format") == "g4system-spatial":
+            regions = data.get("regions")
+        else:
+            continue
+        for entry in (regions or {}).values() if isinstance(regions, dict) else ():
+            if isinstance(entry, dict):
+                found |= set(entry)
+    return found
+
+
+def unlisted(keys):
+    import g4regions
+    return sorted(set(keys) - set(g4regions.INHERITED)
+                  - set(g4regions.NOT_INHERITED))
+
+
+def model_entry(spec, name):
+    return spec.to_dict()["regions"][name]
 
 
 class ItStillRunsWhereASolverRuns(unittest.TestCase):

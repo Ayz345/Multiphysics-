@@ -46,12 +46,14 @@ study - opened or built, resolved, compiled, run:
                   With the three tubes' ends held apart and the plate held at
                   its two ends, heat crosses the bores: no closed form, so the
                   whole's balance - exact by construction - and the two backends
-                  agreeing are what is checked. Each body's own account of a
-                  bore is printed, not held: it is the flow its own elements
-                  carry into the corner where a tube leaves the plate, a corner
-                  the joined solid folds inward at, and own-element flows there
-                  converge slowly (Tube#2's 0.44 of its flow at 2 mm, 0.31 at
-                  1 mm, measured once) - which is what that account is for: it
+                  agreeing are what is checked. Each body's own account is
+                  printed, not held: counted by its own elements alone, its one
+                  mismatch is its gradient's across the bore, and the bore
+                  ends at an edge where the tube leaves the plate - a corner
+                  the joined solid folds inward at, where the field is
+                  singular - so it closes far slower than the mesh size
+                  (Tube#2's 0.436 of its flow at 2 mm, 0.310 at 1 mm; stage
+                  6b, review 8, B3) - which is what that account is for: it
                   measures the mesh.
   both backends   CalculiX on the same meshes, by the study's `backend` setting.
 

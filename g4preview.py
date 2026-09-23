@@ -399,7 +399,16 @@ class GeometryPreview(tk.Canvas):
         w, h = self.winfo_width(), self.winfo_height()
         if w < 40 or h < 40 or not self._config_data:
             return
-        scene = compute_scene(self._config_data)
+        try:
+            scene = compute_scene(self._config_data)
+        except g4placement.PlacementError as error:
+            # a geometry that cannot be placed - a rule nobody can read, a
+            # name written with the instances' mark - is said where it would
+            # have been drawn, in its own words (stage 6b, review 8, B2)
+            self.create_text(10, 10, anchor="nw", width=max(w - 20, 40),
+                             text="! " + str(error), fill=theme.POSITIVE,
+                             font=self.fonts.data_sm)
+            return
         if scene["world_hz"] <= 0 or scene["world_hx"] <= 0:
             return
         if self.mode == "2d":

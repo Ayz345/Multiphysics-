@@ -487,7 +487,8 @@ class Operator:
             found[surface.name] = into
         return found
 
-    def face_flows(self, coefficient, values, held=None, film=None, flux=None):
+    def face_flows(self, coefficient, values, held=None, film=None, flux=None,
+                   leave_out=()):
         """
         What crosses into the body through each named face, in total.
 
@@ -497,6 +498,12 @@ class Operator:
         held face as well as one reaching a state, less whatever a film or a
         flux already applied there. Summed over every named face, that is what
         crossed the boundary, so a body whose faces are all named balances.
+
+        `leave_out` names nodes, in this operator's numbering, whose row a held
+        face does not count because it is counted elsewhere: a held node on a
+        face one body shares with another belongs, in that body's own account,
+        to the shared face, whose flow is taken over all its nodes (stage 6b,
+        review 8, B3). Nothing left out, nothing changes.
         """
         g = self.conductances(coefficient)
         u = self._values(values, held)
@@ -516,6 +523,9 @@ class Operator:
                    - np.bincount(b, weights=crossing, minlength=self.size))
             for name, nodes in self._held_nodes.items():
                 share = self._held_weights[name]
+                if len(leave_out):
+                    kept = ~np.isin(nodes, np.asarray(leave_out, dtype=int))
+                    nodes, share = nodes[kept], share[kept]
                 found[name] = (math.fsum(share * row[nodes])
                                - math.fsum(share * elsewhere[nodes]))
         return found

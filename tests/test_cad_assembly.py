@@ -571,9 +571,14 @@ class NobodysWordDecidesWhatIsShared(unittest.TestCase):
     def test_no_character_in_a_name_is_a_separator(self):
         # Gate, on K2: every printable candidate, in a body's, a face's and
         # an interface's name, and the shipped wall's numbers to the digit.
+        # One is not a body's since stage 6b's repeat: `#` separates a
+        # repeated body's instance from its number, and a body's name written
+        # with it is refused by name (review 8, B2) - asserted below. A
+        # face's and an interface's name may still hold it.
+        import g4placement
         for mark in ":|/\\,;.-_ =+#@*'\"()[]{}<>&%$!?~^`":
             volumes, interfaces = wall_volumes()
-            upper = f"Up{mark}per"
+            upper = f"Up{mark}per" if mark != g4placement.MARK else "Upper"
             for volume in volumes:
                 if volume["name"] == "Upper":
                     volume["name"] = upper
@@ -594,6 +599,11 @@ class NobodysWordDecidesWhatIsShared(unittest.TestCase):
                              self.shipped_balance["Upper"], mark)
             self.assertEqual(answer["values"]["energy_balance"]["Lower"],
                              self.shipped_balance["Lower"], mark)
+        volumes, _interfaces = wall_volumes()
+        volumes[-1]["name"] = f"Up{g4placement.MARK}per"
+        with self.assertRaises(g4placement.PlacementError) as refused:
+            g4placement.volumes({"volumes": volumes})
+        self.assertIn("a body's name may not hold", str(refused.exception))
 
     def test_two_interfaces_of_one_body_by_one_name_are_refused(self):
         volumes, interfaces = wall_volumes()

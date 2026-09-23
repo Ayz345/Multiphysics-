@@ -1036,6 +1036,38 @@ boundary, which is zero for a body with nothing released in it and two faces
 held: a lone tube, its bore and skin held, published a balance of 1.0 -
 rounding over rounding - a defect since stage 5c, found by M3c's tube cases.
 
+**A body's own account among several** (stage 6b, review 8, B3 - Gate's
+decision). Each body's `energy_balance` is counted by its own elements alone:
+what it puts in; what leaves its held faces, K T of its own tetrahedra at their
+nodes (the one operator with every other body's conductivity taken out); and
+what crosses each face it shares, by its own elements' gradient. A held node
+that lies on a face the body shares is counted with that shared face, not with
+the held one: the gradient's flow across a face is taken over all of its
+nodes, the edge where a held face meets it among them, so a held face that
+counted them too would count them twice. With the edge left to the shared
+face (`g4fem.Operator.face_flows(..., leave_out=)`), nothing is counted twice
+and the account's one mismatch is its gradient's, which is what measures the
+mesh. The evidence: the first bar below reads 0.0997, which is Reviewer's
+consistent and gradient flows to the digit (6.278 W and 5.652 W, review 8's
+V10). The first build counted the edge nodes with the held face and read
+0.238 - the edge counted once as held and again inside the shared face's
+gradient flow. The same on either backend, on the field it solved; the whole's
+balance is still the one operator's reactions, exact by construction. Until
+then a body's held faces were the whole's reactions, which credited to it
+whatever a neighbour's elements drew at the edge where its held face meets
+their shared face: three bars in a row, the end bars' bottoms held, published
+0.447 for the first at 2 mm, 86 % of it that; now 0.0997 (the gradient's miss
+alone) and 0.0635 at 1 mm. Where a shared face meets a held face or ends at a
+re-entrant edge the field is singular along the edge, and the gradient's miss
+closes far slower than the mesh size - measured at 2 and 1 mm only, by
+factors, not one exponent: the end bars by 1.57 and 1.66 each halving, the
+middle bar, both of whose shared faces end at such an edge, by 1.07; three
+tubes in a plate's bores with their ends held apart by 2.4, 1.41 and 1.43;
+and the plate's own account grew, 0.037 at 2 mm to 0.048 at 1 mm - measured,
+with no cause found for it and none claimed. Where a shared face does neither
+- the wall below - the account halves when the mesh does (1.99), and the
+wall's accounts are the same to the last digit under both definitions.
+
 `examples/engines/wall_study.json` is the saved study - 5 mm of steel under
 10 mm of uranium dioxide with 20 W in it, held at 300 K under and 350 K on top -
 and `tests/check_cad_assembly.py` holds it to the closed form of a wall of two

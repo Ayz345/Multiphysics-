@@ -535,6 +535,12 @@ class VolumeDialog(tk.Toplevel):
         if not name:
             messagebox.showerror("Invalid volume", "Please enter a name.", parent=self)
             return
+        # the one check every reader of the placed bodies makes, asked before
+        # the name is written rather than after (stage 6b, review 8, B2)
+        said = g4placement.refuse_a_written_name(name)
+        if said:
+            messagebox.showerror("Invalid volume", said, parent=self)
+            return
         try:
             now = self._fields()
         except tk.TclError:
@@ -789,7 +795,7 @@ class LayeredShapeDialog(tk.Toplevel):
             return
         center = {"x": self.cx.get(), "y": self.cy.get(), "z": self.cz.get()}
         if self.shape_var.get() == "sphere":
-            self.result = g4gen.make_layered_sphere(
+            made = g4gen.make_layered_sphere(
                 prefix, self.layers, center=center,
                 pos_unit=self.pos_unit_var.get(), unit=self.unit_var.get())
         else:
@@ -801,9 +807,17 @@ class LayeredShapeDialog(tk.Toplevel):
             if half_z <= 0:
                 messagebox.showerror("Invalid", "Half-length must be > 0.", parent=self)
                 return
-            self.result = g4gen.make_layered_tube(
+            made = g4gen.make_layered_tube(
                 prefix, self.layers, half_z, center=center,
                 pos_unit=self.pos_unit_var.get(), unit=self.unit_var.get())
+        # every name the prefix makes, asked what every reader of the placed
+        # bodies asks, before any is written (stage 6b, review 8, B2)
+        said = next((said for said in (g4placement.refuse_a_written_name(
+            volume["name"]) for volume in made) if said), "")
+        if said:
+            messagebox.showerror("Invalid", said, parent=self)
+            return
+        self.result = made
         self.destroy()
 
 

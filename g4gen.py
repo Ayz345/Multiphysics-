@@ -202,7 +202,24 @@ def all_material_names(config):
     return list(NIST_MATERIALS) + _custom_material_names(config)
 
 
-def _validate(config):
+def _app_shapes():
+    """The shapes the app places that this generator has no solid for: a CAD
+    part's (`g4cad.SHAPES`)."""
+    import g4cad
+    return tuple(g4cad.SHAPES)
+
+
+def _validate(config, writes=True):
+    """Why this generator cannot write `config` as a Geant4 project: a list of
+    reasons, [] where it can.
+
+    With `writes` False, what is wrong with the geometry itself and nothing
+    this generator refuses for being this generator: a body a rule repeats
+    (it writes each body once), a turned body (it places every body unturned)
+    and a shape it has no solid for (a CAD part) are the generator's own, not
+    faults of a geometry. That is the check the "describe it in words" door
+    holds a proposal to (`g4modeldraft`), which had been discarding every
+    change to a geometry holding any of the three (stage 6b, review 8, B8)."""
     errors = []
     name = (config.get("project_name") or "").strip()
     if not name:
@@ -270,13 +287,19 @@ def _validate(config):
 
     # Volumes. A body a rule repeats is refused by the name somebody wrote,
     # once, and the rest checked as written (stage 6b, M3c; Gate's C3).
-    repeated = g4placement.refuse_repeated(
+    repeated = (g4placement.refuse_repeated(
         g4placement.described(config), "the Geant4 generator",
-        "writes each body once, as a volume of its own")
+        "writes each body once, as a volume of its own") if writes else "")
     if repeated:
         errors.append(repeated)
-    bodies = (g4placement.described(config) if repeated
-              else g4placement.volumes(config))
+    try:
+        bodies = (g4placement.described(config) if repeated
+                  else g4placement.volumes(config))
+    except g4placement.PlacementError as error:
+        # a geometry that cannot be placed says so in its own words
+        errors.append(str(error))
+        bodies = g4placement.described(config)
+    shapes = VALID_SHAPES if writes else VALID_SHAPES + _app_shapes()
     names_seen = {"World"}
     volume_names = [v.get("name") for v in bodies]
     for v in bodies:
@@ -287,13 +310,14 @@ def _validate(config):
         if vname in names_seen:
             errors.append(f"Duplicate volume name: {vname}")
         names_seen.add(vname)
-        refused = g4placement.refuse_turned(
+        refused = (g4placement.refuse_turned(
             [v], "the Geant4 generator", "places every body unturned")
+            if writes else "")
         if refused:
             errors.append(refused)
 
         shape = v.get("shape")
-        if shape not in VALID_SHAPES:
+        if shape not in shapes:
             errors.append(f"Volume '{vname}' has unsupported shape '{shape}'.")
         else:
             p = v.get("params", {})

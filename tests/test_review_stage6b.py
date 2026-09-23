@@ -846,6 +846,42 @@ class TheResultsPageReadsByTheStudysRule(unittest.TestCase):
                          "model:Core:n")
         self.assertIsNone(g4studytypes.series_for(result, "neutron_power", "Rod"))
 
+    def test_the_ten_pairs_y1_counted_read_as_they_were_counted(self):
+        """Y1's resolution counts ten (offer, body) pairs that read something
+        else against `2a82afb`: four misfires closing, four the rename, two
+        gains (review 8, B9; Gate: the test asserts the counts it is said to).
+        Each is asserted here as it reads today, on the recorded names each
+        study records for it - the page's own offers (`_quantity_of`, which
+        `_tintable` reads) and reading (`series_for`)."""
+        import g4interview
+        import g4studytypes
+
+        def offers(result):
+            return {g4interview._quantity_of(name)[0] for name in result.data}
+        msr = self.Recorded("model:Core:n", "model.neutron_power@Core",
+                            "model.position@Rod",
+                            "model.creep_life_fraction@Vessel")
+        solid_state = self.Recorded("model.moles.Zirconia@Anode",
+                                    "model.moles.Zirconia@Cathode")
+        chip = self.Recorded("model:Die:n")
+        satellite = self.Recorded("model:Avionics:n")
+        closed = [(msr, "n", "Rod"), (msr, "n", "Vessel"),
+                  (solid_state, "a", "Anode"), (solid_state, "a", "Cathode")]
+        for result, quantity, body in closed:           # four misfires closing
+            with self.subTest(pair=f"{quantity}@{body}"):
+                self.assertIsNone(g4studytypes.series_for(result, quantity, body))
+        for result in (msr, chip, satellite):           # the rename, three offers
+            with self.subTest(offers=sorted(result.data)):
+                self.assertNotIn("n", offers(result))
+                self.assertIn("neutron_power", offers(result))
+        self.assertEqual(g4studytypes.series_for(msr, "neutron_power", "Core"),
+                         "model:Core:n")                # and the fourth
+        self.assertEqual(g4studytypes.series_for(chip, "neutron_power", "Die"),
+                         "model:Die:n")                 # the two gains
+        self.assertEqual(g4studytypes.series_for(satellite, "neutron_power",
+                                                 "Avionics"), "model:Avionics:n")
+        self.assertEqual(len(closed) + 3 + 1 + 2, 10)
+
     def test_a_state_the_catalogue_names_is_offered_renamed_not_lost(self):
         """The offer `n` became the offer `neutron_power` - ONE RENAME.
 
@@ -853,9 +889,9 @@ class TheResultsPageReadsByTheStudysRule(unittest.TestCase):
         `n` and two start offering `neutron_power` - 01 offered it already,
         from its port. Three losses and two gains is what a count says; what
         HAPPENED is that a state is offered under the name of the quantity it
-        is, once, instead of twice under two names. The lost and the gained
-        are asserted together here so that nobody reading the count later
-        takes it for three studies losing an offer (Gate, 23 Sept)."""
+        is, once, instead of twice under two names. What this holds is the
+        mapping that makes it so; the ten pairs the count found are each held
+        in `test_the_ten_pairs_y1_counted_read_as_they_were_counted`."""
         import g4interview
         # the pair, on the one recorded name: `n` is gone AS AN OFFER and
         # `neutron_power` is what it is offered as - the same series either way

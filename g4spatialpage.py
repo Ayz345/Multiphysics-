@@ -558,6 +558,7 @@ class SpatialWorkspace:
         6, second review, H1). `self.engine_uses` is set by whoever embeds this
         page and has a study; without one there is nothing to carry.
         """
+        import g4native
         uses = self.engine_uses() if callable(
             getattr(self, "engine_uses", None)) else []
         gone = [name for name in before if name not in after
@@ -566,9 +567,12 @@ class SpatialWorkspace:
             held = (use.params or {}).get("boundary")
             if not isinstance(held, dict):
                 continue
-            faces = held.get(body) if isinstance(held.get(body), dict) else (
-                held if not any(isinstance(v, dict) and not {"input", "region"}
-                                & set(v) for v in held.values()) else None)
+            # this body's own faces, by the test every reader of the key asks;
+            # a map that mixes the two forms is the connection check's to say
+            try:
+                faces = held.get(body) if g4native.boundary_by_body(held) else held
+            except ValueError:
+                continue
             if not isinstance(faces, dict):
                 continue
             for was, now in renamed.items():

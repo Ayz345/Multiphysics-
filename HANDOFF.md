@@ -237,25 +237,37 @@ Stage 6b's three pieces, each with the latest point it had while parked:
   from the app's own (stage 8). And **repeated geometry** (milestone 3c): a
   body states a `repeat` - a grid, a ring about x, y or z, or a list of places
   - and is then a description; the study solves the bodies it places,
-  `Tube#1` .. `Tube#9`, each with its own name, place, mesh record and answer,
-  and the file does not grow with the count. The instances of a description
-  solved alone are one mesh moved to each place by gmsh; what touches is
-  fragmented and meshed as one where the face is stated, and refused by name
-  where it is not. Every name a study states is held to one rule where every
-  compile starts (`g4study.names_refused`): a repeated body's own name is its
-  description, not a body, and is refused pointing at its instances. At most
-  49 bodies a study over all its rules - measured: 49 tubes of the tube bank
-  run in 84 s, where study 28 runs in 100 s, and 100 take 328 s and 1.8 GB,
-  most of it spent asking each whether it touches any other; stage 8's ring
-  of 8 to 12 sits far under it. The tube bank,
+  `Tube#1` .. `Tube#9`, each with its own name, place, mesh record and answer.
+  The geometry's volume list does not grow with the count; the tube bank's
+  file states its matter, held pairs, answers and goals once per instance. An
+  instance takes its description's stated matter where the file states none
+  for it by name (`g4regions.INHERITED` lists the keys); a load, a held value,
+  an answer or a goal is never inherited (a held pair stated once for all is
+  stage 8's question). The
+  instances of a description solved alone are one mesh moved to each place by
+  gmsh; what touches is fragmented and meshed as one where the face is
+  stated, and refused by name where it is not. Every name a study states is
+  held to one rule where every compile starts (`g4study.names_refused`),
+  every engine setting read as that engine reads it: a repeated body's own
+  name is its description, not a body, and is refused pointing at its
+  instances, and a body's name written with `#` is refused. At most 49 bodies
+  placed by a study's rules, all rules together (bodies written by hand are
+  not counted) - measured: 49 tubes of the tube bank run in 84 s, where study
+  28 runs in 100 s, and 100 take 328 s and 1.8 GB, most of it spent asking
+  each whether it touches any other; stage 8's ring of 8 to 12 sits far under
+  it. The tube bank,
   `examples/engines/tube_bank_study.json`, and three tubes in a plate's bores
   are held by `tests/check_tube_bank.py`. And every `energy_balance` meshfem
   publishes is scaled by the gross flow now (`g4native.energy_balance`,
   ENGINE_INTEGRATIONS says how): a body heat runs through with nothing
-  released in it had published 1.0. *Latest: stage 8's opening if the
-  flagship has repeated parts or more than one file - which the candidate
-  flagship (a heat-pipe microreactor, a ring of heat pipes around a core)
-  does; otherwise the breadth track.*
+  released in it had published 1.0. A body's own account among several is
+  counted by its own elements alone, its held faces too, so its one mismatch
+  is its gradient's across the faces it shares - which closes far slower than
+  the mesh size where a shared face meets a held face or a re-entrant edge,
+  as stage 8's pipes in a core will (review 8, B3). *Latest: stage 8's
+  opening if the flagship has repeated parts or more than one file - which
+  the candidate flagship (a heat-pipe microreactor, a ring of heat pipes
+  around a core) does; otherwise the breadth track.*
 
 **Who measured stage 6's solver numbers.** Reviewer ran no solver in any of
 stage 6's four reviews: every CalculiX number in the stage has one measurer,

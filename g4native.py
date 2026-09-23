@@ -17,7 +17,7 @@ import time
 import uuid
 
 import g4placement
-from g4engine import Adapter, Response
+from g4engine import Adapter, Response, keyed, keyed_per_quantity
 from g4system import Param
 
 _deadline = None
@@ -688,6 +688,7 @@ class OpenMCAdapter(NativeAdapter):
     EXECUTABLE = "openmc"
     REFERENCE_CASE = True
     TRACKS_DENSITY = True   # materials are rebuilt from the live density
+    BY_BODY = dict(NativeAdapter.BY_BODY, regions=keyed)
 
     def needs(self):
         """What it reads, including the power a depletion was told to burn at.
@@ -789,6 +790,8 @@ class CalculixAdapter(NativeAdapter):
     REFERENCE = ("case",)
     EXECUTABLE = "ccx"
     REFERENCE_CASE = True
+    BY_BODY = dict(NativeAdapter.BY_BODY, outputs=keyed_per_quantity,
+                   origin=keyed)
 
     def mesh_outputs(self):
         """Everything: a CalculiX answer is a field on the deck's mesh."""
@@ -829,6 +832,41 @@ class CalculixAdapter(NativeAdapter):
         return True, ""
 
 
+def boundary_by_body(boundary):
+    """
+    Whether a `boundary` map names bodies: True where every value is a body's
+    own map of its faces - a dict holding neither `input` nor `region`, which
+    are what a held value read off the model holds - and False where every one
+    holds a face, as a connection covering one body states them. A map that
+    mixes the two is refused (ValueError), here, in these words.
+
+    The one test, asked by every reader of the key: the worker
+    (`_boundary_for`), the connection's `check`, the engine page
+    (`g4interview._by_body`), the carry of a renamed face (`g4spatialpage`)
+    and the one rule for a name (`g4study.EngineUse.bodies_named`, through
+    `MeshedHeatAdapter.BY_BODY`). One stated key, one reading: the name rule
+    had kept a copy that read a face as a body (stage 6b, review 8, B1).
+    """
+    nested = [value for value in boundary.values() if isinstance(value, dict)
+              and not {"input", "region"} & set(value)]
+    if nested and len(nested) != len(boundary):
+        raise ValueError(
+            "boundary mixes per-body entries with bare faces; state every "
+            "body, or state faces for the single body this covers")
+    return bool(nested)
+
+
+def _boundary_bodies(boundary):
+    """The bodies a `boundary` names: its keys where it is kept by body, and
+    none where it states one body's faces - that body is its `where`. A map
+    that mixes the two names none here: `check` refuses it, in its words."""
+    try:
+        return (list(boundary) if isinstance(boundary, dict)
+                and boundary_by_body(boundary) else [])
+    except ValueError:
+        return []
+
+
 class MeshedHeatAdapter(NativeAdapter):
     """Conduction on a mesh built from the app's own geometry.
 
@@ -866,6 +904,11 @@ class MeshedHeatAdapter(NativeAdapter):
     NEEDS = ("heat_source",)
     REQUIRED = ("mesh_size", "conductivity", "boundary")
     EXECUTABLE = "ccx"
+    # `where`, and three maps that may be kept by body: the held faces, which
+    # face keeps an edge (`_precedence_for`), and the conductivity
+    # (`_conductivity_for`) - each a map by body or one statement for all.
+    BY_BODY = dict(NativeAdapter.BY_BODY, boundary=_boundary_bodies,
+                   edge_precedence=keyed, conductivity=keyed)
     # No REFERENCE_CASE: the geometry *is* the case, so a change in it is a
     # remesh rather than a mismatch to refuse.
 
@@ -1057,6 +1100,8 @@ class OpenFOAMAdapter(NativeAdapter):
     REQUIRED = ("case", "outputs", "commands", "end_time")
     REFERENCE = ("case",)
     REFERENCE_CASE = True
+    BY_BODY = dict(NativeAdapter.BY_BODY, outputs=keyed_per_quantity,
+                   origin=keyed)
 
     def check(self, options, container):
         """OpenFOAM runs a list of its own utilities, not one executable."""
@@ -1136,6 +1181,7 @@ class ThermoAdapter(NativeAdapter):
     REQUIRED = ("database", "regions")
     REFERENCE = ("database",)
     REFERENCE_CASE = False
+    BY_BODY = dict(NativeAdapter.BY_BODY, regions=keyed)
 
 
 def cantera_rates(ct, options, body, temperature=None, composition=None):
@@ -2745,13 +2791,20 @@ def _solve_together(group, request, options, folder, volumes, wanted):
     and the heat leaving one enters the other. Each body has its own
     conductivity and its own heat, and answers on its own part of the mesh.
 
-    Each body's `energy_balance` is its own account: what was put into it,
-    against what left through its held faces and what crossed each shared face
-    *by its own elements' gradient* (`g4fem.Solid.crossing`, scikit-fem's). The
-    two sides of a face give two numbers for one flow; they differ by what the
+    Each body's `energy_balance` is its own account, by its own elements
+    alone: what was put into it, against what left through its held faces - K
+    T of its own tetrahedra at their nodes, the one operator with every other
+    body's conductivity taken out - and what crossed each shared face *by its
+    own elements' gradient* (`g4fem.Solid.crossing`, scikit-fem's). The two
+    sides of a face give two numbers for one flow; they differ by what the
     mesh leaves unresolved, close as it is refined, and can disagree - where
     the reactions of the whole, which the notes give beside them, balance by
-    construction whatever the mesh is.
+    construction whatever the mesh is. Where a shared face meets a held face
+    or ends at a re-entrant edge, the field is singular along that edge and a
+    one-sided gradient closes far slower than the mesh size there (stage 6b,
+    review 8, B3: measured on three bars and a plate's tubes, ROADMAP). The
+    held faces were the whole's reactions until then, which credited to a
+    body what a neighbour's elements draw at such an edge.
     """
     import numpy
     import g4fem
@@ -2868,38 +2921,62 @@ def _solve_together(group, request, options, folder, volumes, wanted):
            "records": {}, "deficits": {}, "output": output,
            "solved_by": solved_by}
     whole_in, whole_out, whole_on_held, whole_flows = 0.0, 0.0, 0.0, []
+    every_cell = numpy.arange(len(mesh.cells))
+    number = numpy.empty(len(mesh.points), dtype=int)
+    number[numpy.array(operator.places, dtype=int)] = numpy.arange(
+        len(operator.places))
     for body in group:
         mine = bodies[body]
         own = density[body] * solid.measures_of(cells[body])
         on_held = float(own[held_nodes].sum())
-        through = {face: -crossing[union.key_of[(body, face)]]
-                   for face in mine.face_nodes
-                   if union.key_of.get((body, face)) in held}
+        keys = {face: union.key_of[(body, face)] for face in mine.face_nodes
+                if union.key_of.get((body, face)) in held}
         across = {face: solid.crossing(
                       [[i - 1 for i in facet] for facet in union.face_facets[face]],
                       cells[body], conductivity[body], temperature)
                   for face in shared if face in mine.face_nodes}
+        # What left through its held faces, twice. By the whole's reactions,
+        # which the whole's account sums. And by its OWN elements alone - the
+        # same operator with every other body's conductivity taken out, K T
+        # of its own tetrahedra at those faces' nodes - which its own account
+        # takes, as what it puts in and what crosses its shared faces are its
+        # own. A held node on a face it shares is that face's: what crosses a
+        # shared face is taken over every node of it, the edge where a held
+        # face meets it among them, so its only mismatch is its gradient's.
+        # The whole's reaction had credited to this body's held face what a
+        # neighbour's elements draw on that edge (review 8, B3; Gate's (a)).
+        on_its_shared = numpy.zeros(len(mesh.points), dtype=bool)
+        for face in across:
+            on_its_shared[[i - 1 for i in union.face_nodes[face]]] = True
+        through = {face: -crossing[key] for face, key in keys.items()}
+        alone = numpy.where(numpy.isin(every_cell, cells[body]), per_element, 0.0)
+        by_own = operator.face_flows(alone, temperature[places], held=held,
+                                     leave_out=number[on_its_shared])
+        its_own = {face: -by_own[key] for face, key in keys.items()}
+        its_on_held = float(own[held_nodes & ~on_its_shared].sum())
         put_in = power[body]
         whole_in += put_in
         whole_out += math.fsum(through.values()) + on_held
         whole_on_held += on_held
         whole_flows += [-value for value in through.values()]
         # Its own account, per face: what its held faces and the faces it
-        # shares carry, each by its own sign, positive into the body.
+        # shares carry by its own elements, each by its own sign, positive
+        # into the body.
         balance, _scale = energy_balance(
-            put_in, [-value for value in through.values()]
-            + [-value for value in across.values()], on_held)
+            put_in, [-value for value in its_own.values()]
+            + [-value for value in across.values()], its_on_held)
         if ("energy_balance", body) in wanted:
             out["values"].setdefault("energy_balance", {})[body] = balance
         out["notes"].append(
-            f"{body}: {put_in:.9g} W put in; out through its held faces "
+            f"{body}: {put_in:.9g} W put in; by its own elements, out through "
+            f"its held faces "
             + (", ".join(f"{face} {value:.6g} W"
-                         for face, value in sorted(through.items())) or "none")
+                         for face, value in sorted(its_own.items())) or "none")
             + "; across "
             + ", ".join(f"{face} {value:.6g} W by {body}'s own elements"
                         for face, value in sorted(across.items()))
             + f"; balance {balance:.3g} - which is this body's own account of "
-              f"the face it shares, and measures the mesh")
+              f"its faces, and measures the mesh")
         if ("temperature", body) in wanted:
             field = {node: float(temperature[i]) for node, i in (
                 (node, _union_place(mine, union, node)) for node in mine.nodes)}
@@ -2946,17 +3023,12 @@ def _boundary_for(boundary, region):
 
     A connection covering one body states its faces directly. One covering
     several has to say which body each belongs to, because two tubes both
-    have a `side` and one dictionary cannot hold both.
+    have a `side` and one dictionary cannot hold both. Which it is, is
+    `boundary_by_body`'s to say.
     """
     if not isinstance(boundary, dict):
         raise ValueError("boundary must map a face to a temperature")
-    nested = [v for v in boundary.values() if isinstance(v, dict)
-              and not {"input", "region"} & set(v)]
-    if nested and len(nested) != len(boundary):
-        raise ValueError(
-            "boundary mixes per-body entries with bare faces; state every "
-            "body, or state faces for the single body this covers")
-    if nested:
+    if boundary_by_body(boundary):
         return boundary.get(region, {})
     return boundary
 
@@ -2989,9 +3061,7 @@ def _stated_edges_agree(options):
     """
     import g4volmesh
     boundary = options.get("boundary") or {}
-    nested = any(isinstance(v, dict) and not {"input", "region"} & set(v)
-                 for v in boundary.values())
-    bodies = (list(boundary) if nested else
+    bodies = (list(boundary) if boundary_by_body(boundary) else
               list(options.get("where") or []) or [None])
     for body in bodies:
         faces = _boundary_for(boundary, body) if body else boundary
