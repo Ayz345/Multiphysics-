@@ -3639,9 +3639,15 @@ def _quantity_of(name):
     Two conventions turn up: state variables are recorded as `model:Body:T` and
     output ports as `block.quantity@Body`. Both are worth offering as something
     to tint by, so both are understood here rather than in three places. A
-    state is offered under the quantity it is (`g4studytypes.STATE_NAMES`) or
-    not at all: a short name offered as itself - `n`, `a` - was then read on
-    other bodies from whatever recorded name ended in it."""
+    state is read under the quantity it is where `g4studytypes.STATE_NAMES`
+    knows its short name (`n` is `neutron_power`), and under its own name
+    otherwise - a body's own states are what there is to colour it by: the
+    nuclides of a repository, a cell's C1 to C6, a plate's T1 to T20. What
+    used to colour another body by another quantity was the undelimited match
+    behind them, mended in `g4studytypes.series_for` (M2's first review, X1);
+    with it delimited, `model:Core:n` answers `n` on Core and nothing answers
+    it on Rod (M2's second review, Y1: dropping them cost 25 of the 27 studies
+    their offers and bought nothing)."""
     if "@" in name:
         left, region = name.rsplit("@", 1)
         return left.split(".")[-1], region
@@ -3651,4 +3657,5 @@ def _quantity_of(name):
         for quantity, short in g4studytypes.STATE_NAMES.items():
             if short == state:
                 return quantity, region
+        return state, region
     return None, None

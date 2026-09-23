@@ -811,17 +811,36 @@ class TheResultsPageReadsByTheStudysRule(unittest.TestCase):
         self.assertEqual(g4studytypes.series_for(result, "activity", "Core"),
                          "engine.activity@Core")
 
-    def test_a_state_is_offered_under_its_quantity_or_not_at_all(self):
+    def test_a_body_s_own_states_are_still_offered_to_tint_by(self):
+        # M2's second review, Y1: offering only what STATE_NAMES can map cost
+        # 25 of the 27 studies their tint offers - a repository's nuclides, a
+        # cell's C1..C6, a plate's T1..T20 - and bought nothing, since the
+        # delimited series_for is what stops a short name being read on
+        # another body.
+        import g4interview
+        import g4studytypes
+        for state in ("C1", "Am241", "T20", "soc", "a", "usage"):
+            with self.subTest(state=state):
+                self.assertEqual(g4interview._quantity_of(f"model:Core:{state}"),
+                                 (state, "Core"))
+        self.assertEqual(g4interview._quantity_of("model.position@Rod"),
+                         ("position", "Rod"))
+        result = self.Recorded("model:Core:C1", "model.position@Rod",
+                               "model.moles.Zirconia@Anode")
+        self.assertEqual(g4studytypes.series_for(result, "C1", "Core"),
+                         "model:Core:C1")
+        self.assertIsNone(g4studytypes.series_for(result, "C1", "Rod"))
+        self.assertIsNone(g4studytypes.series_for(result, "a", "Anode"))
+
+    def test_a_state_is_offered_under_the_quantity_it_is(self):
         import g4interview
         import g4studytypes
         self.assertEqual(g4interview._quantity_of("model:Core:n"),
                          ("neutron_power", "Core"))
         self.assertEqual(g4interview._quantity_of("model:Fuel:T"),
                          ("temperature", "Fuel"))
-        # a short name offered as itself was read on other bodies from any
-        # recorded name ending in it
-        self.assertEqual(g4interview._quantity_of("model:Anode:a"), (None, None))
-        # 01_msr tinted by `n`: Rod was coloured by its position
+        # 01_msr tinted by `n`: Rod was coloured by its position, and is not
+        # now - the delimited match, not a shorter tint list (Y1)
         result = self.Recorded("model:Core:n", "model.position@Rod")
         self.assertEqual(g4studytypes.series_for(result, "neutron_power", "Core"),
                          "model:Core:n")
