@@ -104,6 +104,9 @@ CHECKS = [
     ("go_back",
      "what the resolver adopts, the compiler takes: it goes back on what cannot fit",
      "THE RESOLVER GOES BACK ON WHAT THE COMPILER REFUSES"),
+    ("field_goals",
+     "a goal on a field reaches what can answer it, or asks what would",
+     "A GOAL ON A FIELD REACHES WHAT CAN ANSWER IT, OR ASKS"),
     ("review_stage6b",
      "a stress from what a door seeds is the stress of nothing stated; the rest is listed",
      "WHAT EVERY DOOR SEEDS IS WHAT NOTHING STATED IS, OR IT IS LISTED"),
@@ -156,21 +159,44 @@ CHECKS = [
 ]
 
 
+# Groups that write a path another group writes too, so never run beside one
+# (roadmap stage 7: the parallel run was adopted after one serial run and one
+# parallel run printed the same, and after measuring what each group writes).
+ALONE = ()
+
+
+def _run(name, env):
+    path = os.path.join(HERE, "test_%s.py" % name)
+    if not os.path.exists(path):
+        return None
+    return subprocess.run([sys.executable, path], cwd=ROOT, env=env,
+                          capture_output=True, text=True)
+
+
 def main(argv=()):
+    """`--jobs=N` runs N groups at a time, the ones in `ALONE` after, one at a
+    time; what is printed is the same, in the same order, either way."""
     argv = list(argv)
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
+    jobs = next((int(a.split("=", 1)[1]) for a in argv
+                 if a.startswith("--jobs=")), 1)
+    ran = {}
+    if jobs > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(jobs) as pool:
+            together = {name: pool.submit(_run, name, env)
+                        for name, _what, _expect in CHECKS if name not in ALONE}
+            ran = {name: future.result() for name, future in together.items()}
     failures = []
     for name, what, expect in CHECKS:
-        path = os.path.join(HERE, "test_%s.py" % name)
-        if not os.path.exists(path):
+        done = ran[name] if name in ran else _run(name, env)
+        if done is None:
             failures.append((name, "test file is missing"))
             continue
         print("=" * 72)
         print("%s - %s" % (name, what))
         print("=" * 72)
-        done = subprocess.run([sys.executable, path], cwd=ROOT, env=env,
-                              capture_output=True, text=True)
         print(done.stdout.rstrip())
         if done.stderr:
             print(done.stderr.rstrip())
@@ -189,7 +215,8 @@ def main(argv=()):
     if "--engines" in argv:
         print()
         import run_engines
-        engines = run_engines.main([a for a in argv if a != "--engines"])
+        engines = run_engines.main([a for a in argv if a != "--engines"
+                                    and not a.startswith("--jobs=")])
         if engines:
             return 1
     return 1 if failures else 0

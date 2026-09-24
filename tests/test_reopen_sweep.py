@@ -40,7 +40,7 @@ import reopen_sweep         # noqa: E402
 # builds with two meshing engines, where a goal on mesh_deficit is refused;
 # and ("wall" again) the wall placed from two files, the one body stated turned;
 # and, since 3c, the tube bank, the one body stated repeated.
-SELFTEST_ON = ["01_", "02_", "08_", "28_", "pellet", "fuelrod", "bracket",
+SELFTEST_ON = ["01_", "02_", "03_", "08_", "28_", "pellet", "fuelrod", "bracket",
                "wall", "rod_split", "two_meshes", "tube_bank"]
 
 

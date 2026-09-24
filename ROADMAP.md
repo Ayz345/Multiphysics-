@@ -2652,6 +2652,122 @@ the largest `stress_vm` of a body nothing publishes it on
 whether its goals need the go-back to reach that far, and what that costs,
 measured.
 
+*(Begun 24 September 2026 on Casper's go; the plan gated by Gate the same day,
+approved with six rulings and twelve corrections - its measurements and Gate's
+answer are in `C:/dev/stage7_measurements`.)*
+
+**Milestone 1 - a goal on a field reaches what can answer it, or asks.** The
+plan's first question, answered by measurement: yes, a goal on a field touches
+how a goal reaches a method, and going back further buys almost nothing. Put as
+field questions - `"reduce": "max"` - 8,911 of the 10,551 goals a person could
+add to a shipped file were refused where the compile wires a goal's number to
+its field; a go-back reaching that step mends 10 of them. The rest are the
+study's own choice, or nothing the resolver may adopt answers the quantity as a
+field there. Asked of what the files already compute, 1,436 of 1,497 such goals
+were refused and none could be mended. So the go-back was taken that far
+because it is cheap and right, and the work on the question is the refusal
+turned into the user's question.
+
+- **The compile is three steps**: the model step, the wiring step
+  (`g4compile._wiring_step` - the engine blocks, the imposed and stated sources,
+  the one-writer checks, the wires, a goal's number of a field) and `validate`,
+  which asks the machine. `g4compile.refusal` asks the first two
+  (`g4compile.wiring`); each step is one function the compile calls too, and a
+  source scan with a planted reader keeps it so (`tests/test_field_goals.py`).
+  Asking costs 1.6 ms a try at the median over the goal corpus, 73 ms at most;
+  the whole compile of the 49 shipped files is 12.6 s, and all of it is
+  `validate`. The go-back never reaches `validate`: what a machine lacks is
+  never gone back from.
+- **A goal's number of a field that nothing publishes as one is refused by
+  object**: `Unfit`, traced to the domain that answers the quantity as one
+  number (`Refusal.field`). The go-back sets that domain aside where the
+  resolver chose it: 03's neutron flux in Waste, answered by a flux schedule, is
+  answered by the Monte Carlo transport instead.
+- **What is left is an open question on the goal**, kind `field`
+  (`Study._ask_fields`). It names the methods that would answer the quantity as
+  a field there - each found by asking the wiring step of the study with that
+  method in place - and the engines whose connections answer it. It blocks; the
+  compile's refusal names it; every resolve makes it again, a save and a reopen
+  keep it as the file's, and its going is named. `tube_study.json` built from
+  its goal alone asks, naming CalculiX; 02_fusion's lumped temperature, asked
+  for its largest value, names `heat.stack_1d`. The app shows it as a page of
+  its own, which says what would answer and where to change it.
+- **Stage 6b's three hand-overs.** *(a) NeedsInput as the user's question:*
+  decided for what this stage creates - the field question. The 1,189
+  model-step input refusals of today's corpus (890 of 9,692 at stage 6b's count)
+  stay refusals whose words name the input. The two doors, side by side, for
+  stage 8's opening to unify if its flagship needs one:
+
+  | | an input nobody gave (`NeedsInput`) | a goal's number of a field nothing answers |
+  |---|---|---|
+  | raised by | a domain's own check, in the model step | the wiring step, where the goal is wired |
+  | reaches the user | as the compile's refusal, naming the input | as an open question on the goal, at resolve |
+  | recorded | nothing in the study file | an `open` record of kind `field`, the file's once saved |
+  | answered by | stating the input on the domain | a method solved in space, an engine, or another rule on the goal |
+
+  *(b) `series_for` as a keyed lookup:* deferred to stage 7b. 0 of 12,635
+  goal/record pairs are ambiguous (stage 6b's review 8, W1), and this stage's
+  new readings go through a reduction's identity name (`g4reduce.signal_name`),
+  not the suffix match. It becomes necessary where two engines answer one
+  quantity in one body - 7b's interface temperature - and is handed there.
+  *(c) The controller on a position goal:* decided by Gate's ruling (Casper's
+  word overrides it): a goal on where a body is asks "What moves <the body>?",
+  the catalogue's movements as the choices, and adopts nothing; a movement
+  driven by a controller asks which controller, naming the moved body. No PID
+  arrives that nobody chose; no shipped file had one. Over the goals a person
+  could add, 255 now ask what moves the body: on 22a420b 246 of them brought a
+  PID, and 9 did not - in 01_msr a position on Core, Vessel or Jacket was
+  answered by stretching the Rod's stated schedule onto that body, and a
+  position_demand was a gap; in couette_study a movement came with no
+  controller. Both are defects older than the stage - a stated schedule read for
+  another body without a word, and a movement with nothing to drive it - and
+  each of the nine asks now too (`tests/test_field_goals.py`, failing on
+  22a420b).
+- **The sweep asks it of every file**: a `+field` column - a goal on the
+  largest value of what each file already answers in a body - comes to `asked`
+  in 25 files, `wired` in 24 and `mended` in 1 (03), each shown; three new
+  breakages are caught (the question dropped on save, asked twice, the go-back
+  switched off). No other outcome of the sweep moved against the stage's start.
+- **The hard line's selection** (Gate's G1): the import-graph scan is the floor,
+  `tests/hardline_select.py` - measured, the core imports itself in a ring, so a
+  core change reaches every entry and only a change to the pages and pictures
+  is spared; self-tested every run with planted readers of each import form,
+  read through the runners' own lists. `tests/run_all.py --jobs=N` runs the
+  groups side by side, adopted after one serial run and one parallel run of the
+  same code matched in all 65 groups - 16 identical, 49 identical but for times
+  and temporary folders' names - and every group run alone showed no path two of
+  them write (11.5 min in parallel against 36 serially, both beside other work).
+  The hard line's first compare of the two read "DIFFER 5": the fault was the
+  comparer's - gmsh prints each STEP file's random temporary folder, and the
+  parallel log's closing summary was read as its last group - and on the same
+  logs, fixed, it read 0; the comparer is `tests/compare_run_all.py`, with a
+  self-test that finds a planted verdict and counts neither a time nor a
+  temporary folder. The serial run stays the reference, re-run beside the
+  parallel one at every milestone commit. A coverage map by function (B) is
+  measured and not yet in use: a map of the functions each of the 65 groups
+  runs, every Python process it starts included (sys.monitoring, 7,998
+  functions, the tracing about 6 % beside other work), and a mutation self-test
+  of 30 functions of the core modules (three batches of ten, every group run
+  each time), in which every group that failed was one the map selected and each
+  batch killed something; but batches of ten left only 16, 11 and 5 groups
+  unselected to show the other side. So, before it is used, ten functions each
+  run by few groups are mutated one at a time with every group run each time
+  (milestone 2's start); until then every commit runs run_all whole, in
+  parallel. It would cover run_all only.
+- *Does not do:* the PID's own setpoint question, once the user picks it, still
+  names the first body it claims - a PID answers for every body (V1's second
+  half; stage 10's, where motion is the subject). And nothing past `validate`
+  is asked at resolve time.
+- Measured, on the tree before the commit: 27 of 28 studies identical to 22a420b
+  in every number, 28 in its last bits (OpenMC's own scatter); 21 of 21 domain
+  cases; the 28 study files and the 51 + 8 made files byte-identical; the sweep
+  0 of 872 not the same, nothing moved against the stage's start and 51 new
+  `+field` cells; its self-test 46 caught; run_all 65 of 65; scenarios 22 of 22
+  (153 checks); the solver tier 31 of 31, each printing what it printed at the
+  stage's start; the indicators 2,502 / 41 / 1 of 28, not moved and not meant
+  to.
+
+
 ### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*
 
 Stage 8 says "a coolant channel" and does not say who computes it. Asked the

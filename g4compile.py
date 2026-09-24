@@ -65,6 +65,13 @@ class RunPlan:
         # (quantity, body, rule) -> the block that makes a goal's named number
         # of a field. See `_wire_goal_reductions`.
         self.reductions = {}
+        # (domain object, the study's record it was built from), so a refusal
+        # made after the model step can still be traced to its record by
+        # identity; and what the wiring step refused by object - a `Refusal`
+        # each - beside the words in `problems` (roadmap stage 7).
+        self.made = []
+        self.refused = []
+        self.by_object = {}         # index in `problems` -> its `Refusal`
         self.result = None
         self.runtime_config = None  # configuration used again by study executors
 
@@ -145,58 +152,21 @@ def _build(plan, runtime_config):
     plan.model = model
 
     # -- the domains -------------------------------------------------------
-    coupled = _model_step(plan)
+    coupled = _model_step(plan, plan.made)
     if coupled is None:
+        # With nothing to compute, a goal's field question is what stands
+        # between the study and an answer - the go-back may have set aside
+        # every method that could have been adopted - so the refusal names
+        # it, as the wiring step does (roadmap stage 7).
+        plan.problems.extend(
+            f"the goal asks for a number of {hole.quantity} in {hole.where} "
+            f"as a field, which is an open question of this study: "
+            f"{hole.question}"
+            for hole in study.open if hole.kind == "field" and not hole.answered())
         return
 
-    # -- the engines -------------------------------------------------------
-    # Two uses of one engine in one mode share a derived id until this is
-    # asked. Idempotent, and it leaves the first use's id alone.
-    study.name_engines()
-    for use in study.engine_uses:
-        block, problem = _engine_block(use, spec, coupled, runtime_config,
-                                      solver=model.solver)
-        if problem:
-            plan.problems.append(problem)
-            continue
-        model.add(block)
-        plan.engines[use.id] = block
-        if block.surrogate is not None:
-            coupled.surrogates.append(block.surrogate)
-        # Coefficients an engine reports go into the model, where a domain can
-        # integrate them between calls at the solver's own resolution.
-        block.coefficient_sink = coupled
-        _wire_surrogate_shapes(model, coupled, block)
-        block.drift_threshold = float(use.params.get("refresh_on_drift", 0.0))
-
-    # -- conditions imposed from outside ------------------------------------
-    _applied_sources(plan)
-
-    # -- values the user stated rather than computed ------------------------
-    _stated_sources(plan)
-    for hole in study.open:
-        if not hole.answered() or isinstance(hole.answer, str):
-            continue
-        port = g4domain.port_name(hole.quantity, hole.where)
-        source = f"stated_{_ident(hole.quantity)}_{_ident(hole.where)}"
-        _connect_constant(plan, source, port, float(hole.answer))
-
-    # -- the wiring, one call per derived coupling -------------------------
-    _check_one_writer(plan)
-    _check_one_mesh_answers(plan)
-    _wire(plan)
-    _wire_engine_inputs(plan)
-    # A postprocessor's held value is zero until the clock ends. It cannot
-    # drive a transient domain or an earlier engine exchange.
-    for connection in model.connections:
-        source, target = model.blocks[connection.src], model.blocks[connection.dst]
-        if source.is_post() and not target.is_post():
-            plan.problems.append(
-                f"{source.name}.{connection.src_port} is available only after the run; "
-                f"it cannot feed {target.name} during the simulation.")
-    _wire_engine_fields(plan)
-    _mark_deposited_heat(plan)
-    _wire_goal_reductions(plan)
+    # -- the engines, the sources and the wiring ----------------------------
+    _wiring_step(plan, runtime_config)
 
     # -- anything left unfed is worth saying out loud ----------------------
     for wanted in coupled.input_specs():
@@ -271,6 +241,71 @@ def _build(plan, runtime_config):
             continue
 
 
+def _wiring_step(plan, runtime_config):
+    """
+    Everything a compile does after the model step and before the machine is
+    asked anything: the engine blocks, the conditions imposed and stated, the
+    one-writer checks, the wires, and a goal's named number of a field.
+
+    The second step of every compile, and - with the model step - what the
+    resolver asks of a choice of its own at resolve time (`refusal`, roadmap
+    stage 7): one function, so the two cannot come to disagree. It builds no
+    solver and meshes nothing; `validate`, which asks the machine, comes after
+    it and is never gone back from.
+    """
+    study, spec, model = plan.study, plan.spec, plan.model
+    coupled = plan.coupled
+
+    # -- the engines -------------------------------------------------------
+    # Two uses of one engine in one mode share a derived id until this is
+    # asked. Idempotent, and it leaves the first use's id alone.
+    study.name_engines()
+    for use in study.engine_uses:
+        block, problem = _engine_block(use, spec, coupled, runtime_config,
+                                      solver=model.solver)
+        if problem:
+            plan.problems.append(problem)
+            continue
+        model.add(block)
+        plan.engines[use.id] = block
+        if block.surrogate is not None:
+            coupled.surrogates.append(block.surrogate)
+        # Coefficients an engine reports go into the model, where a domain can
+        # integrate them between calls at the solver's own resolution.
+        block.coefficient_sink = coupled
+        _wire_surrogate_shapes(model, coupled, block)
+        block.drift_threshold = float(use.params.get("refresh_on_drift", 0.0))
+
+    # -- conditions imposed from outside ------------------------------------
+    _applied_sources(plan)
+
+    # -- values the user stated rather than computed ------------------------
+    _stated_sources(plan)
+    for hole in study.open:
+        if not hole.answered() or isinstance(hole.answer, str):
+            continue
+        port = g4domain.port_name(hole.quantity, hole.where)
+        source = f"stated_{_ident(hole.quantity)}_{_ident(hole.where)}"
+        _connect_constant(plan, source, port, float(hole.answer))
+
+    # -- the wiring, one call per derived coupling -------------------------
+    _check_one_writer(plan)
+    _check_one_mesh_answers(plan)
+    _wire(plan)
+    _wire_engine_inputs(plan)
+    # A postprocessor's held value is zero until the clock ends. It cannot
+    # drive a transient domain or an earlier engine exchange.
+    for connection in model.connections:
+        source, target = model.blocks[connection.src], model.blocks[connection.dst]
+        if source.is_post() and not target.is_post():
+            plan.problems.append(
+                f"{source.name}.{connection.src_port} is available only after the run; "
+                f"it cannot feed {target.name} during the simulation.")
+    _wire_engine_fields(plan)
+    _mark_deposited_heat(plan)
+    _wire_goal_reductions(plan)
+
+
 def _model_step(plan, made=None):
     """
     The coupled model: every domain the study chose, sharing one state
@@ -328,16 +363,23 @@ class Refusal:
     method cannot mean anything in `region`), "input" (`g4system.NeedsInput`,
     something nobody gave), or None for any other refusal. `unavailable` is
     what this machine lacks, which is nobody's choice at all.
+
+    `step` is the step that made it: "model", or "wiring" (roadmap stage 7).
+    `field` is set on a goal's named number of a field that nothing publishes
+    as one there - (the goal, its quantity, the body, the rule) - and
+    `record` is then the domain that answers the quantity as one number.
     """
 
     def __init__(self, words, record=None, domain=None, unavailable=False,
-                 kind=None, region=None):
+                 kind=None, region=None, step="model", field=None):
         self.words = words
         self.record = record
         self.domain = domain
         self.unavailable = unavailable
         self.kind = kind
         self.region = region
+        self.step = step
+        self.field = field
 
     def __repr__(self):
         whose = (f"{self.record.capability}.{self.record.method}"
@@ -351,38 +393,76 @@ class Refusal:
 
 def refusal(study, spec):
     """
-    Whether what the study chose gets past the compiler's model step: None,
-    or a `Refusal` saying what refused and whose it was.
+    Whether what the study chose gets past the compiler's model step and its
+    wiring step: None, or the first `Refusal`, saying what refused and whose
+    it was.
 
     `g4study.Study.resolve` asks it of its own choices before it keeps them
-    (roadmap stage 6b). It is `_model_step`, the start of every compile - the
-    domains claimed and checked, no engine built, nothing meshed, a
-    millisecond or so a study - so a choice the resolver keeps is one no
-    compile refuses there. What a compile can refuse after it - an engine
-    block, a wire, `_check_one_writer`, `validate`, a goal's reduction in
-    `_wire_goal_reductions` - is not asked here, and a resolve does not go
-    back on it; roadmap stage 7 says whether it has to.
+    (roadmap stages 6b and 7). It is `wiring` - `_model_step` and
+    `_wiring_step`, the start of every compile: the domains claimed and
+    checked, the engine blocks built and wired, a goal's named number of a
+    field wired after its field - and nothing that asks the machine: no
+    solver started, nothing meshed, a few milliseconds a study (1.6 ms the
+    median over stage 7's goal corpus). So a choice the resolver keeps is one
+    no compile refuses before `validate`, which asks the machine and is never
+    gone back from.
 
     A fault that is not a refusal - a domain's own bug - is not an answer
     about the study, and gives None here; the compile reports it.
     """
+    refused = wiring(study, spec).refused
+    return refused[0] if refused else None
+
+
+def wiring(study, spec):
+    """
+    The model step and the wiring step of a compile on `study` as it stands,
+    and the plan they leave: `plan.refused` holds what they refused, in the
+    order they refused it - by object wherever the refusal knows its domain
+    or its goal (`Refusal.field`), in words otherwise. Writes nothing into
+    the study but the engine uses' derived ids, which every compile writes
+    the same.
+    """
     plan = RunPlan(study, spec)
     plan.model = g4system.System(study.title or "Study")
-    made = []
     try:
-        _model_step(plan, made)
+        coupled = _model_step(plan, plan.made)
     except g4system.Unavailable as error:
-        return Refusal(str(error), unavailable=True)
+        plan.refused.append(Refusal(str(error), unavailable=True))
+        return plan
     except SystemError as error:
-        domain = getattr(error, "domain", None)
-        record = next((entry for built, entry in made if built is domain), None)
-        kind = ("unfit" if isinstance(error, g4system.Unfit) else
-                "input" if isinstance(error, g4system.NeedsInput) else None)
-        return Refusal(str(error), record=record, domain=domain, kind=kind,
-                       region=getattr(error, "region", None))
+        plan.refused.append(_refusal_of(error, plan.made))
+        return plan
     except Exception:
-        return None
-    return None
+        return plan
+    if coupled is None:
+        return plan
+    before = len(plan.problems)
+    try:
+        _wiring_step(plan, None)
+    except g4system.Unavailable as error:
+        plan.refused.append(Refusal(str(error), unavailable=True, step="wiring"))
+        return plan
+    except SystemError as error:
+        plan.refused.append(_refusal_of(error, plan.made, step="wiring"))
+        return plan
+    except Exception:
+        return plan
+    for index in range(before, len(plan.problems)):
+        plan.refused.append(plan.by_object.get(index) or Refusal(
+            plan.problems[index], step="wiring"))
+    return plan
+
+
+def _refusal_of(error, made, step="model"):
+    """A refusal raised as an error, traced to the study's record by the
+    domain object it came from (`g4domain._said_by`)."""
+    domain = getattr(error, "domain", None)
+    record = next((entry for built, entry in made if built is domain), None)
+    kind = ("unfit" if isinstance(error, g4system.Unfit) else
+            "input" if isinstance(error, g4system.NeedsInput) else None)
+    return Refusal(str(error), record=record, domain=domain, kind=kind,
+                   region=getattr(error, "region", None), step=step)
 
 
 def _check_goals_are_readable(plan, study, coupled):
@@ -1227,11 +1307,19 @@ def _wire_goal_reductions(plan):
         for region in regions:
             source = _field_source(plan, goal.quantity, region)
             if source is None:
+                asked = next((o for o in plan.study.open if o.kind == "field"
+                              and (o.quantity, o.where) == (goal.quantity,
+                                                            region)), None)
                 plan.problems.append(
+                    f"the goal asks for {how.describe()} of {goal.quantity} in "
+                    f"{region}, which is an open question of this study: "
+                    f"{asked.question}" if asked is not None else
                     f"the goal asks for {how.describe()} of {goal.quantity} in "
                     f"{region}, and nothing in this study publishes "
                     f"{goal.quantity} there as a field - a profile or values on "
                     f"a mesh - so there is nothing to take that number from.")
+                plan.by_object[len(plan.problems) - 1] = _not_a_field(
+                    plan, goal, region, how, plan.problems[-1])
                 continue
             producer, port, rank = source
             name = g4reduce.block_name(goal.quantity, region, how)
@@ -1262,6 +1350,44 @@ def _wire_goal_reductions(plan):
                 plan.problems.append(str(error))
                 continue
             plan.reductions[(goal.quantity, region, how.text())] = name
+
+
+def _not_a_field(plan, goal, region, how, words):
+    """
+    The refusal of a goal's named number of a field that nothing publishes as
+    one in `region`, by object (roadmap stage 7).
+
+    Unfit, and traced to its record, where a domain answers the quantity
+    there as one number: that method cannot answer the question, whatever it
+    is given - the go-back sets it aside if the resolver chose it, and a
+    study's own choice stays and is asked about (`g4study`'s field
+    question). Where no domain answers it - an engine's number, a load, or
+    nothing - it is nobody's to go back on.
+    """
+    domain = _producer_of(plan, goal.quantity, region)
+    record = next((entry for built, entry in plan.made if built is domain),
+                  None)
+    return Refusal(words, record=record, domain=domain,
+                   kind="unfit" if record is not None else None,
+                   region=region, step="wiring",
+                   field=(goal, goal.quantity, region, how.text()))
+
+
+def _producer_of(plan, quantity, region):
+    """The domain of the model that answers `quantity` in `region`, or None:
+    one that provides it there, or publishes it there."""
+    coupled = plan.coupled
+    for domain in getattr(coupled, "domains", ()):
+        try:
+            places = [r for r in domain.regions(coupled) if r.name == region]
+            if not places:
+                continue
+            if (quantity in (getattr(domain, "PROVIDES", ()) or ())
+                    or quantity in domain.publishes(coupled, places[0])):
+                return domain
+        except Exception:
+            continue
+    return None
 
 
 def _field_source(plan, quantity, region):

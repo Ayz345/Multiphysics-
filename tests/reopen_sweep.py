@@ -58,6 +58,13 @@ app makes:
              engine meshes the body, refused naming both where two do, a gap
              question where none does - each of the three shown somewhere
              in the corpus, and a built wall two engines mesh is the third
+  +field     a goal on the largest value of what the file already answers in
+             a body (stage 7): wired where it is a field there, mended where
+             the go-back takes the resolver's own producer back, asked where
+             the producer is the study's own choice or nothing adoptable is a
+             field - a field question that blocks, that the compile names,
+             and that a save, a reopen and two resolves give back as it was;
+             each of the three shown somewhere in the corpus
 
 each of the first four `same` when the edit took effect; every record the file stated and
 the edit did not touch - domain, engine use, load, stated input, goal, answer,
@@ -138,6 +145,7 @@ the bodies it places, which would make a file's size depend on the count.
 """
 
 import glob
+import copy
 import json
 import os
 import re
@@ -172,7 +180,8 @@ ADDRESS = re.compile(r" at 0x[0-9A-Fa-f]+")
 COLUMNS = ("saved", "open", "resolve", "twice", "kept", "fixed", "reopen",
            "api", "fresh", "made")
 NO_APP = ("api", "fresh", "made")       # columns that never open the app
-EDITS = ("+goal", "method", "+phen", "-goal", "method<>", "+-goal", "+deficit")
+EDITS = ("+goal", "method", "+phen", "-goal", "method<>", "+-goal", "+deficit",
+         "+field")
 
 # Goals a hold on what a file left unfed once swallowed (problems_stage5d_start
 # section 4, F2): asked of these files beside the one picked by rule.
@@ -867,6 +876,130 @@ def edit_add_deficit_goal(path, name):
     return judged(what, said, notes, compile_said, "+deficit", name)
 
 
+# Stage 7: a goal's number of a field - its largest value - asked of what the
+# file already answers in a body. It comes to one of three, each of which has
+# to be shown somewhere in the corpus (`main`): wired as it stands, mended by
+# the go-back at the wiring step, or asked - a field question on the goal
+# that blocks, that the compile's refusal names, and that a save, a reopen
+# and two resolves give back as it was.
+FIELD_SHOWN = {"wired": [], "mended": [], "asked": []}
+# Where the resolver's own producer is gone back from: 03's neutron flux,
+# which a flux schedule answers as one number and a transport as a field -
+# so `mended` is due there, and a go-back that stops at the model step shows.
+NAMED_FIELD_GOALS = {"03_": ("neutron_flux", "Waste", "mended")}
+
+
+def field_goal_to_add(flow, name):
+    """A value at a place that something in the file already answers in a
+    body - temperature first - on the first body with matter; and the outcome
+    due, where a file is named for one."""
+    for prefix, picked in NAMED_FIELD_GOALS.items():
+        if name.startswith(prefix):
+            return picked
+    view = flow.view()
+    for body in [r.name for r in view.filled()] or view.names():
+        for quantity in ("temperature",) + tuple(sorted(g4catalog.QUANTITIES)):
+            spec = g4catalog.quantity(quantity)
+            if (spec is None or spec.scope == "global" or spec.kind == "source"
+                    or spec.extensive):
+                continue
+            owner = owner_of(flow.study, quantity, body, view)
+            if owner and owner != "system":
+                return quantity, body, None
+    return None
+
+
+def field_question_kept(study, quantity, where):
+    """What a save, a reopen and two resolves do to a study's field question
+    on `quantity` in `where`: [] when it comes back as it was, the file's."""
+    said = []
+    path = os.path.join(tempfile.mkdtemp(), "field.json")
+    study.save(path)
+    again = g4study.Study.load(path)
+    view = g4catalog.SystemView(again.spec())
+    read = [o.to_dict() for o in again.open]
+    again.resolve(view)
+    once = [o.to_dict() for o in again.open]
+    again.resolve(view)
+    twice = [o.to_dict() for o in again.open]
+    said += differences(read, once, "/open(reopened and resolved)")
+    said += differences(once, twice, "/open(resolved twice)")
+    held = [o for o in again.open if o.kind == "field"
+            and (o.quantity, o.where) == (quantity, where)]
+    if not held:
+        said.append(f"the field question on {quantity}@{where} is not in the "
+                    f"reopened study")
+    elif not held[0].stated:
+        said.append(f"the field question on {quantity}@{where} is not kept as "
+                    f"the file's")
+    return said
+
+
+def edit_add_field_goal(path, name):
+    """
+    A goal on the largest value of something the file already answers in a
+    body, added the way `+goal` adds one. Nothing the file stated moves;
+    the outcome is one of `FIELD_SHOWN`'s, by what the study is: `wired`
+    where something publishes it there as a field, `mended` where the
+    go-back set the resolver's own producer aside and a field now answers,
+    `asked` where the producer is the study's own choice or nothing the
+    resolver may adopt answers it as a field - a field question, asked once,
+    blocking, named by the compile, kept by a save and a reopen.
+    """
+    flow = opened(path)
+    picked = field_goal_to_add(flow, name)
+    if picked is None:
+        return "none", Said(["nothing here answers a value at a place in a body"])
+    quantity, where, due = picked
+    before = stated(flow.study)
+    goal = g4study.Goal(ask=f"the largest {quantity} in {where}",
+                        quantity=quantity, where=[where], reduce="max")
+
+    def action():
+        with patch.object(g4interview, "GoalDialog",
+                          lambda *a, **k: SimpleNamespace(result=goal)):
+            flow._add_goal()
+    notes, compile_said = edited(flow, action)
+    if notes is None:
+        return judged(f"max {quantity}@{where}", [], notes, compile_said,
+                      "+field", name)
+    said = untouched(before, stated(flow.study), notes)
+    asked = [o for o in flow.study.open if o.kind == "field"
+             and (o.quantity, o.where) == (quantity, where)]
+    went_back = any("was set aside" in n and "as a field" in n for n in notes)
+    wired = str(compile_said) == "compile: wired"
+    if len(asked) > 1:
+        said.insert(0, f"the field question on {quantity}@{where} is asked "
+                       f"{len(asked)} times")
+    if asked:
+        came = "asked"
+        if not asked[0].blocking:
+            said.insert(0, "the field question does not block")
+        problems = g4compile.compile_study(flow.study, flow.spec()).problems
+        if not any("which is an open question of this study" in p
+                   for p in problems):
+            said.insert(0, "the compile does not name the field question: "
+                           + short((problems or ["it wired"])[0], 160))
+        said += field_question_kept(flow.study, quantity, where)
+        # Its refusal is its question, whoever answered the quantity.
+        compile_said = Compiled(str(compile_said))
+    elif wired and went_back:
+        came = "mended"
+    elif wired:
+        came = "wired"
+    else:
+        came = f"nothing it should be ({short(str(compile_said), 120)})"
+        said.insert(0, f"max {quantity}@{where} is neither wired, mended nor "
+                       f"asked")
+    if due is not None and came != due:
+        said.insert(0, f"max {quantity}@{where} came to {came}, where {due} "
+                       f"was due")
+    if came in FIELD_SHOWN and not said:
+        FIELD_SHOWN[came].append(name)
+    return judged(f"max {quantity}@{where} -> {came}", said, notes,
+                  compile_said, "+field", name)
+
+
 def edit_method(path, name):
     flow = opened(path)
     target = None
@@ -1022,7 +1155,7 @@ def edit_goal_and_back(path, name):
 EDIT = {"+goal": edit_add_goal, "method": edit_method,
         "+phen": edit_add_phenomenon, "-goal": edit_remove_goal,
         "method<>": edit_method_and_back, "+-goal": edit_goal_and_back,
-        "+deficit": edit_add_deficit_goal}
+        "+deficit": edit_add_deficit_goal, "+field": edit_add_field_goal}
 
 
 def measure_edits(path, name):
@@ -1277,6 +1410,35 @@ def _drops_a_tolerance(did, kind):
     return to_dict
 
 
+def _drops_a_field_question(did, kind):
+    """`Study.to_dict`, losing a goal's field question (stage 7) on the way to
+    the file: asked in memory, gone from the file - reopened, the study asks
+    it again as a question of this session, not the file's."""
+    real = g4study.Study.to_dict
+
+    def to_dict(self):
+        out = real(self)
+        kept = [o for o in out.get("open") or [] if o.get("kind") != "field"]
+        if len(kept) != len(out.get("open") or []):
+            out["open"] = kept
+            did.append(kind)
+        return out
+    return to_dict
+
+
+def _asks_a_field_twice(did, kind):
+    """`Study._ask_fields`, asking each field question twice (stage 7)."""
+    real = g4study.Study._ask_fields
+
+    def ask_fields(self, view, held=()):
+        real(self, view, held)
+        twice = [o for o in self.open if o.kind == "field"]
+        if twice:
+            self.open.extend(copy.deepcopy(twice))
+            did.append(kind)
+    return [patch.object(g4study.Study, "_ask_fields", ask_fields)]
+
+
 def _drops_a_rotation(did, kind):
     """`Study.to_dict`, losing a body's `rotation` (stage 6b) on the way to the
     file: the study in memory keeps it, the file does not - a part stated
@@ -1454,7 +1616,11 @@ SELFTEST = (("narrowed on open", ("open",)),
             # Stage 6b: a resolver that no longer asks the compiler is the
             # recommender of before - in a goal's column and in 08's, where
             # the stress under a user's fatigue is the resolver's pick.
-            ("go-back off", ("+goal", "+phen")),
+            ("go-back off", ("+goal", "+phen", "+field")),
+            # Stage 7: a goal's field question is the file's record - a save
+            # that loses it, a resolve that asks it twice.
+            ("field question dropped", ("+field",)),
+            ("field question asked twice", ("+field",)),
             # And where the go-back splits a capability between bodies, the
             # split undone: the refused method comes back to the body.
             ("split off", ("+goal",)),
@@ -1552,6 +1718,12 @@ def selftest(files):
                 elif kind == "rotation dropped":
                     broken = columns_of(path, name, column,
                                         to_dict=_drops_a_rotation(did, kind))
+                elif kind == "field question dropped":
+                    broken = columns_of(path, name, column,
+                                        to_dict=_drops_a_field_question(did, kind))
+                elif kind == "field question asked twice":
+                    broken = columns_of(path, name, column,
+                                        also=_asks_a_field_twice(did, kind))
                 elif kind == "repeat dropped":
                     broken = columns_of(path, name, column,
                                         to_dict=_drops_a_repeat(did, kind))
@@ -1646,14 +1818,18 @@ def main(argv):
                        for name, row in table.items()}, handle, indent=1)
     # Each of `+deficit`'s outcomes has to be shown somewhere, over the whole
     # corpus: an outcome no file comes to is one nothing checks.
-    unshown = ([f"+deficit: no file came to {o}" for o, where in
-                DEFICIT_SHOWN.items() if not where] if not rest else [])
-    for line in unshown:
+    unshown = ([(column, f"{column}: no file came to {o}")
+                for column, shown in (("+deficit", DEFICIT_SHOWN),
+                                      ("+field", FIELD_SHOWN))
+                for o, where in shown.items() if not where]
+               if not rest else [])
+    for _column, line in unshown:
         print(f"NOT SHOWN {line}")
     if "--enforce" in flags:
         bad = [(name, c, row[c]) for name, row in table.items() for c in columns
                if row[c][0] not in ("same", "none")]
-        bad += [("corpus", "+deficit", ("not shown", line)) for line in unshown]
+        bad += [("corpus", column, ("not shown", line))
+                for column, line in unshown]
         for name, column, (state, why) in bad:
             print(f"FAIL {name} / {column}: {state} - {short(why, 200)}")
         print(f"\n{'HELD' if not bad else 'NOT HELD'}: {len(bad)} of "

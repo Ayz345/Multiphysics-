@@ -316,7 +316,10 @@ class SystemFlow:
                     f"open:{index}", "model",
                     # A stated answer is kept as its file wrote it, and a file
                     # written by hand may hold the number without the wording.
-                    hole.question or self.study._state_question(
+                    # A field question's words are its page, not its title.
+                    (f"{hole.quantity} in {hole.where} is not a field here"
+                     if hole.kind == "field" else None)
+                    or hole.question or self.study._state_question(
                         hole.quantity, hole.where),
                     self._hole_hint(hole),
                     build=lambda parent, h=hole: self._build_open(parent, h),
@@ -872,6 +875,9 @@ class SystemFlow:
                 "is usually enough." % e, parent=self.app)
 
     def _build_open(self, parent, hole):
+        if hole.kind == "field":
+            self._build_field_question(parent, hole)
+            return
         if hole.kind == "choice":
             nothing = lambda: self._answer(hole, "none")
             self._options.append((0, nothing))
@@ -910,6 +916,35 @@ class SystemFlow:
         tk.Label(parent,
                  text="A stated value has no transport behind it. It is exactly "
                       "as good as your estimate, and the last page will say so.",
+                 bg=theme.PANEL, fg=theme.TEXT_FAINT, font=self.fonts.small,
+                 wraplength=640, justify="left", anchor="w").pack(fill="x",
+                                                                  pady=(8, 0))
+
+    def _build_field_question(self, parent, hole):
+        """A goal's number of a field that nothing here answers as a field
+        (roadmap stage 7). Not answered on this page: what answers it is the
+        model's to change - a method solved in space for the body, or an
+        engine - or the goal's to ask differently. So it says what would, and
+        where to change it."""
+        tk.Label(parent, text=hole.question, bg=theme.PANEL, fg=theme.TEXT,
+                 font=self.fonts.body, wraplength=640, justify="left",
+                 anchor="w").pack(fill="x", pady=(0, 8))
+        for cap_id, method_id, label in hole.options:
+            head, _, tail = label.partition(" - ")
+            tk.Label(parent, text=f"  {tail or head}  ({head})",
+                     bg=theme.PANEL, fg=theme.TEXT_MUTED, font=self.fonts.body,
+                     wraplength=640, justify="left", anchor="w").pack(fill="x")
+            hint = self._option_hint(cap_id, method_id)
+            if hint:
+                tk.Label(parent, text=f"    {hint}", bg=theme.PANEL,
+                         fg=theme.TEXT_FAINT, font=self.fonts.small,
+                         wraplength=620, justify="left", anchor="w").pack(
+                    fill="x", pady=(0, 4))
+        tk.Label(parent,
+                 text="Change how it is computed on the last page (double-click "
+                      "it), add the engine to the study, or take the rule off "
+                      "the goal. Until then the goal cannot be answered as it "
+                      "is asked.",
                  bg=theme.PANEL, fg=theme.TEXT_FAINT, font=self.fonts.small,
                  wraplength=640, justify="left", anchor="w").pack(fill="x",
                                                                   pady=(8, 0))

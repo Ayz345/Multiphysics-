@@ -661,7 +661,10 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
     with what it asks - the same twelve as before stage 6b. On 8029392 the
     five contact faces were gone back from, to one temperature; a face is an
     input, and review N4 put them back to the user. Two ask the most of a
-    field no domain publishes, which is stage 7's (ROADMAP, stage 7). Thirteen
+    field no domain publishes, which was stage 7's (ROADMAP, stage 7): since
+    its milestone 1 the go-back sets aside the stress methods that answer it
+    as one number, and the goal is an open question naming CalculiX, which
+    the refusal names (`tests/test_field_goals.py`). Thirteen
     since 3c's tube bank: built from its goals alone it has no meshing engine,
     and its goal on Tube#5's mesh_deficit is refused as milestone 2 refuses a
     deficit nothing meshes."""
@@ -674,11 +677,13 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
         "15_chip.json": "nothing says which face of",
         "16_quantum.json": "nothing in this study can be computed yet",
         "19_satellite.json": "nothing says which face of",
-        "calculix_study.json": "nothing in this study publishes stress_vm there",
+        "calculix_study.json": "stress_vm in Body as a field, which is an open "
+                               "question of this study",
         "cantera_study.json": "nothing in this study can be computed yet",
         "decay_study.json": "list at least one nuclide",
         "pincell_burn_study.json": "list at least one nuclide",
-        "tube_study.json": "nothing in this study publishes stress_vm there",
+        "tube_study.json": "stress_vm in Tube as a field, which is an open "
+                           "question of this study",
         "tube_bank_study.json": "nothing in this study solves Tube#5 on a mesh",
     }
 

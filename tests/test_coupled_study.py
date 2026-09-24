@@ -518,8 +518,13 @@ class WhatTheThirdRoundFound(unittest.TestCase):
         flow.study.open.append(g4study.Open(quantity="pressure", where="Fuel",
                                             answer=2.0e5))
         flow.study.resolve(flow.view())
-        stated = sorted((o.quantity, o.where, o.answer) for o in flow.study.open)
+        # What is stated: the answers. Since stage 7 the goal's largest
+        # pressure is also a question (a stated number is not a field), with
+        # no answer beside the stated one.
+        stated = sorted((o.quantity, o.where, o.answer) for o in flow.study.open
+                        if o.answered())
         self.assertIn(("heat_source", "Fuel", 250.0), stated)
+        self.assertIn(("pressure", "Fuel", 2.0e5), stated)
 
 
 def what_runs(flow):

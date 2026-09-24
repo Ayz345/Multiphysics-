@@ -919,10 +919,159 @@ class Study:
         the file or the user chose, in the bodies they chose it for: refused,
         it stays refused, and the compile says so.
         """
+        held = [o for o in self.open if o.kind == "field" and o.stated]
         aside, said = self._go_back(view)
         self._walk(view, aside)
         self.notes.extend(self._went_back(said))
+        self._ask_fields(view, held)
         return self.open
+
+    def _ask_fields(self, view, held=()):
+        """
+        A goal that names a number of a field - its largest value, its mean
+        by volume, the value at a place - where nothing here answers the
+        quantity as a field: an open question on the goal, naming what could
+        (roadmap stage 7), in place of a compile that says nothing publishes
+        it.
+
+        Asked of the compiler's own wiring step (`g4compile.wiring`), after
+        the go-back has set aside whatever of the resolver's own it could:
+        what is left is the study's own choice - a method the file or the
+        user chose, which is theirs to change - or nothing the resolver may
+        adopt. The question names the methods that would answer it as a
+        field there, each found by asking the same step of the study with
+        that method in place, and the engines whose connections answer the
+        quantity. It blocks: the goal cannot be answered as it is asked.
+
+        Made again by every resolve, from the study as it stands, so that
+        resolving twice is resolving once; a question the file held that is
+        not asked again is named as gone. `held` is the file's field
+        questions before this resolve.
+        """
+        spec = getattr(view, "spec", None)
+        if spec is None or not any(g.reduce for g in self.goals):
+            self._say_fields_gone(held, ())
+            return
+        try:
+            import g4compile
+        except Exception:
+            return
+        wanted = {}         # (quantity, body) -> (goal, rule, producer record)
+        for found in g4compile.wiring(self, spec).refused:
+            if found.field is None:
+                continue
+            goal, quantity, body, how = found.field
+            wanted.setdefault((quantity, body), (goal, how, found.record))
+        owners = getattr(self, "_owners", {})
+        for goal in self.goals:
+            if not goal.reduce:
+                continue
+            for body in self._goal_regions(goal, view):
+                if body != GLOBAL and (goal.quantity, body) not in owners:
+                    wanted.setdefault((goal.quantity, body),
+                                      (goal, goal.reduce, None))
+        asked = [self._field_question(view, spec, goal, quantity, body, how,
+                                      record, owners.get((quantity, body), ""))
+                 for (quantity, body), (goal, how, record) in wanted.items()]
+        mine = {(o.quantity, o.where) for o in asked}
+        self.open = [o for o in self.open
+                     if (o.quantity, o.where) not in mine or o.answered()] + asked
+        before = {(o.quantity, o.where, o.why) for o in held}
+        for hole in asked:
+            hole.stated = (hole.quantity, hole.where, hole.why) in before
+        order = getattr(self, "_recorded_order", [])
+        place = {key: index for index, key in reversed(list(enumerate(order)))}
+        self.open.sort(key=lambda o: place.get((o.quantity, o.where), len(order)))
+        self._say_fields_gone(held, mine)
+
+    def _say_fields_gone(self, held, asked):
+        """Name a field question the file held that this resolve did not ask."""
+        for hole in held:
+            if (hole.quantity, hole.where) in asked:
+                continue
+            place = "" if hole.where in (None, "", GLOBAL) else f" in {hole.where}"
+            self.notes.append(
+                f"{hole.quantity}{place} was a question the file held, on a "
+                f"goal's number of it as a field: nothing asks it now - the "
+                f"body is solved in space for it, or no goal names such a "
+                f"number - and the question went with it.")
+
+    def _field_question(self, view, spec, goal, quantity, body, how, record,
+                        owner):
+        """The open question on a goal's number of a field that nothing here
+        answers as a field in `body`. See `_ask_fields`."""
+        import g4reduce
+        try:
+            rule = g4reduce.parse(how).describe()
+        except Exception:
+            rule = how
+        if record is not None:
+            theirs = self._theirs(record)
+            whose = ("the study's own choice" if theirs is None or body in theirs
+                     else "the only method the catalogue offers there")
+            now = f"it comes from {record.label()}, {whose}"
+        elif owner == "system":
+            now = "it is read from the mixture the body holds"
+        elif owner.startswith("stated:"):
+            now = "it is a number stated for it"
+        else:
+            use = next((e for e in self.engine_uses if e.id == owner), None)
+            now = (f"it comes from {use.label()} as one number" if use else
+                   "nothing here works it out" if not owner else
+                   f"it comes from {owner} as one number")
+        options = []
+        for cap, method in self._candidates(quantity, body, view):
+            if record is not None and (cap.id, method.id) == (
+                    record.capability, record.method):
+                continue
+            if self._answers_as_field(view, spec, quantity, body, cap, method,
+                                      record):
+                options.append((cap.id, method.id,
+                                f"{cap.label} - {method.label}"))
+        engines = [engine.label for engine in g4catalog.ENGINES
+                   if any(quantity in listed for listed in engine.modes.values())]
+        can = ("; ".join(label for _c, _m, label in options)
+               or "no method the catalogue has for it here does")
+        by = ("; or an engine the study states that answers it: "
+              + "; ".join(engines)) if engines else ""
+        return Open(
+            question=(f"The goal asks {rule} of {quantity} in {body}, and "
+                      f"{quantity} there is not a field: {now}. To ask it of "
+                      f"a field, {body} has to be solved in space for "
+                      f"{quantity} - {can}{by}."),
+            quantity=quantity, where=body, blocking=True,
+            why=f"goal {goal.id or '?'}", kind="field", options=options)
+
+    def _answers_as_field(self, view, spec, quantity, body, cap, method, record):
+        """Whether `cap`.`method` in `body`, in place of what answers it now,
+        publishes `quantity` there as a field: asked of the compiler's own
+        wiring step on a copy of the study, as though the user had chosen it."""
+        import g4compile
+        trial = self._trial()
+        aside = list(getattr(self, "_aside", ()))
+        if record is not None:
+            # Out of that body, as the go-back takes a method out: a domain of
+            # one capability is extended to a body unless its method is set
+            # aside there (`_adopt`).
+            for domain in trial.domains:
+                if ((domain.capability, domain.method)
+                        == (record.capability, record.method)
+                        and (not domain.where or body in domain.where)):
+                    domain.where = [w for w in (domain.where or view.names())
+                                    if w != body]
+            aside.append((record.capability, record.method, (body,)))
+        trial.open = [o for o in trial.open
+                      if (o.quantity, o.where) != (quantity, body)]
+        trial.open.append(Open(quantity=quantity, where=body, blocking=False,
+                               kind="choice", answer=f"{cap.id}/{method.id}"))
+        try:
+            trial._walk(view, aside)
+            refused = g4compile.wiring(trial, spec).refused
+        except Exception:
+            return False
+        return not any(found.field is not None
+                       and found.field[1:3] == (quantity, body)
+                       for found in refused)
 
     def _go_back(self, view):
         """
@@ -1189,6 +1338,7 @@ class Study:
         stated = [o for o in self.open if o.answered()]
         file_questions = [o for o in self.open if o.stated and not o.answered()]
         recorded_order = [(o.quantity, o.where) for o in self.open]
+        self._recorded_order = recorded_order       # for `_ask_fields`
         asked_before = self._asked()
         self.open = []
 
@@ -1274,6 +1424,18 @@ class Study:
                 # compiler refuses. The go-back's own notes say why each went.
                 self._record_choice(quantity, where, why, candidates, None,
                                     refused=True)
+                continue
+            elif self._decided_not_assumed(quantity, asked):
+                # How a body moves, and what controls it, are the user's
+                # decisions (roadmap stage 7, Gate's ruling on 6b's hand-over):
+                # a goal on a position used to bring a motion method and a
+                # PID on every body, whose setpoint was then asked about the
+                # first body it claimed. Asked instead, naming the body, and
+                # nothing adopted until it is answered.
+                self._record_choice(quantity, where, why, usable, None,
+                                    blocking=True,
+                                    question=self._decision_question(
+                                        quantity, where))
                 continue
             elif self._is_driver(quantity):
                 # A source nobody asked for is not an assumption to make
@@ -1395,6 +1557,30 @@ class Study:
 
         return sorted(candidates, key=rank)[0]
 
+    # Decided by the user, never assumed by the resolver (roadmap stage 7): a
+    # goal on where a body is, and the controller a movement is driven by.
+    MOVED_BY_GOAL = ("position", "position_demand")
+    CONTROLLER = "control_signal"
+
+    def _decided_not_assumed(self, quantity, asked):
+        return (quantity == self.CONTROLLER
+                or (asked and quantity in self.MOVED_BY_GOAL))
+
+    def _decision_question(self, quantity, where):
+        """The question for a decision `_decided_not_assumed` leaves to the
+        user, naming the body it is about."""
+        if quantity == self.CONTROLLER:
+            moved = sorted({body for d in self.domains
+                            for method in [d.spec()] if method is not None
+                            and quantity in method.requires
+                            for body in (d.where or ["every body"])})
+            bodies = ", ".join(moved) or "a body"
+            return (f"What controls the movement of {bodies}? It is driven by "
+                    f"a controller's signal, and none is assumed: choose the "
+                    f"controller.")
+        return (f"What moves {where}? The goal asks for its {quantity}, and "
+                f"no movement is assumed: choose how it moves.")
+
     def _is_driver(self, quantity):
         """A source quantity the user did not ask about is a driver: something
         acting on the system from outside. Those get offered, not assumed."""
@@ -1419,7 +1605,7 @@ class Study:
         return simple[0]
 
     def _record_choice(self, quantity, where, why, candidates, chosen,
-                       refused=False):
+                       refused=False, blocking=None, question=None):
         """Ask which of `candidates` produces this, with `chosen` as the
         provisional answer. `refused`: every candidate was set aside because
         the compiler refuses it, which the go-back's notes say - not that
@@ -1437,13 +1623,15 @@ class Study:
         options = [(cap.id, method.id, f"{cap.label} - {method.label}")
                    for cap, method in candidates]
         picked = f"{chosen[0].id}/{chosen[1].id}" if chosen else ""
-        blocking = bool(refused and not (spec and spec.kind == "source"))
+        if blocking is None:
+            blocking = bool(refused and not (spec and spec.kind == "source"))
         self.open.append(Open(
-            question=spec.ask(where) if spec else f"What produces {quantity}?",
+            question=question or (spec.ask(where) if spec
+                                  else f"What produces {quantity}?"),
             quantity=quantity, where=where, blocking=blocking, why=why,
             kind="choice", options=options, provisional=picked,
             answer=None))
-        if chosen is None and not refused:
+        if chosen is None and not refused and question is None:
             self.notes.append(
                 f"{quantity}{place} is zero - nothing simple produces it"
                 f"{unit and ', and no value was stated'}.")
@@ -1849,8 +2037,9 @@ class Study:
         present = {(o.quantity, o.where) for o in self.open}
         for hole in file_questions:
             key = (hole.quantity, hole.where)
-            if key in present:
-                continue
+            if key in present or hole.kind == "field":
+                continue            # a field question is asked again, or named
+                                    # as gone, by `_ask_fields`
             by = owner.get(key, "")
             chosen = hole.provisional.split("/")[0] if hole.provisional else ""
             if not by or by == f"domain:{chosen}":

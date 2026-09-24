@@ -362,24 +362,29 @@ class ASetpointOrALimitIsGiven(unittest.TestCase):
                                                     name + ".json"))
             self.assertIsNone(g4compile.refusal(study, study.spec()), name)
 
-    def test_the_goals_that_bring_a_pid_ask_its_setpoint(self):
-        # Measured (probe t2_controllers.py): the resolver brings a PID on its
+    def test_a_goal_on_a_position_brings_no_pid_and_asks_what_moves_it(self):
+        # Measured (probe t2_controllers.py): the resolver brought a PID on its
         # own for a goal on position or position_demand - "Movement needs
         # it" - in 224 of the goals a person could add to a shipped file, over
         # the 47 files M1b measured; 228 since milestone 3b added the wall
         # placed from two files, whose two bodies bring four of their own
         # (measured per file: m3b\pid_count.py); 246 since 3c added the tube
-        # bank, whose nine bodies bring eighteen (m3c_pid_count.py).
-        # Each now asks for the setpoint instead of holding the body at 0 K.
-        # Whether the resolver should bring a controller nobody asked for is
-        # stage 7's (ROADMAP's hand-over).
+        # bank, whose nine bodies bring eighteen (m3c_pid_count.py). From
+        # M1b each asked for the PID's setpoint, about the first body it
+        # claimed. Stage 7 (Gate's ruling on 6b's hand-over): none brings a
+        # PID; each asks what moves the goal's own body, and adopts nothing.
+        # 255 such goals, not 246: nine more on 22a420b brought no PID - in
+        # 01_msr a position on Core, Vessel or Jacket was answered by
+        # extending the Rod's stated schedule to that body, and a
+        # position_demand was a gap; in couette_study a movement was adopted
+        # with no controller. Each of the nine asks now too (measured:
+        # stage7_measurements/m1, the 22a420b export).
         import glob
-        import g4compile
         import reopen_sweep
         files = sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))) + \
             sorted(glob.glob(os.path.join(ROOT, "examples", "engines",
                                           "*study*.json")))
-        asked, lacks = 0, []
+        asked = 0
         for path in files:
             probe = g4study.Study.load(path)
             view = g4catalog.SystemView(probe.spec())
@@ -396,21 +401,20 @@ class ASetpointOrALimitIsGiven(unittest.TestCase):
                                                     quantity=quantity,
                                                     where=[body]))
                     study.resolve(g4catalog.SystemView(spec))
-                    if not any(d.capability == "control_loop" and not d.kept()
-                               for d in study.domains):
-                        continue
-                    found = g4compile.refusal(study, spec)
-                    if found.unavailable:
-                        # What this machine lacks is said first (a study that
-                        # needs Cantera, on a Python without it).
-                        lacks.append((os.path.basename(path), body))
-                        continue
-                    self.assertEqual((found.kind, found.record.capability),
-                                     ("input", "control_loop"), (path, body))
-                    self.assertIn("state setpoint", found.words)
+                    self.assertFalse(
+                        [d for d in study.domains if not d.kept()
+                         and d.capability in ("control_loop", "motion")],
+                        (path, body))
+                    question = [o for o in study.open
+                                if (o.quantity, o.where) == (quantity, body)]
+                    self.assertEqual(len(question), 1, (path, body))
+                    self.assertEqual((question[0].kind, question[0].blocking,
+                                      question[0].provisional),
+                                     ("choice", True, ""), (path, body))
+                    self.assertTrue(question[0].question.startswith(
+                        f"What moves {body}?"), (path, body))
                     asked += 1
-        self.assertEqual(asked + len(lacks), 246)
-        self.assertTrue(set(lacks) <= {("cantera_study.json", "Gas")}, lacks)
+        self.assertEqual(asked, 255)
 
 
 if __name__ == "__main__":
