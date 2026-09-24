@@ -1727,7 +1727,7 @@ What part A does not do:
 frozen until stage 8, and the three new studies are examples. 2,502 unknowns
 (old count 41) and 1 of 28, re-derived by `tests/indicators.py` at the end.
 
-### Stage 6b — The rest of the geometry loop *(parked 21 September 2026 on Casper's word; begun the same day on his go, as a stage of its own before stage 7)*
+### Stage 6b — The rest of the geometry loop *(parked 21 September 2026 on Casper's word; begun the same day on his go, as a stage of its own before stage 7; done 24 September 2026)*
 
 Three pieces of stage 6 that its done-when did not need. Each has a consumer
 and a latest point; none blocks stage 7 or 7b. Whoever picks one up sends Gate
@@ -1739,12 +1739,13 @@ stage 6b can be fixed right now") unparked it; Gate approved the plan with
 conditions, in the order below: milestone 1 the recommender, 2 the two
 descriptions, 3 repeated geometry and a part's place (reviewed as 3a+3b and
 3c); and, on Gate's ruling during milestone 1's review, M1b between 1 and 2.
-**Milestones 1, M1b and 2 are built, and milestone 3's three commits (3a, 3b
-and 3c); milestones 1 and M1b are closed by their two reviews each,
-milestone 2's two rounds are resolved - the last finding of its second (Y1)
-on Casper's decision, `a85203d` - and 3a and 3b hold on their first review,
-3c going to Reviewer** - their bullets say what each does and what was
-measured; the stage's measured table comes with its end.
+**Done (24 September 2026): milestones 1, M1b, 2 and 3 (3a, 3b and 3c) are
+built, and each closed at review - milestones 1 and M1b by their two rounds
+each, milestone 2's two rounds resolved (the last finding of its second, Y1,
+on Casper's decision, `a85203d`), 3a and 3b holding on their first, 3c on its
+second (review 9, whose six findings, none blocking, are resolved in
+`0470da0` and read at Gate's audit).** Their bullets say what each does and
+what was measured; the stage's measured table is at its end.
 
 - **The recommender resolves, compiles and goes back** (stage 6's milestone 4;
   handed over by stage 5d). The recommender still picks a gradient stress
@@ -2440,6 +2441,128 @@ measured; the stage's measured table comes with its end.
   same, its self-test 43 caught - 40 as different and 3 as refused, none by an
   error of its own; the solver tier 31 of 31, none skipped, every summary as
   `8365fa8`'s; the indicators unmoved.
+
+**Done (24 September 2026), `0470da0`.** The three pieces stage 6 parked are
+built, each reviewed in two rounds and closed at review, and each measured on
+the tree before its commit, with nothing held moving but what is named below.
+Stage 6b had no done-when of its own: each piece carried its consumer, its
+latest point and Gate's conditions (C6, C7, Q2 and Q3 of the answer to stage
+6's plan), and the milestones' bullets above say how each was met.
+
+| | Measured |
+|---|---|
+| The recommender goes back (M1) | The resolver asks the compiler's own model step of what it adopted, and sets aside, in the one body that refused it, a method of its own choosing refused as unfit; a refusal says its kind where it is raised - `Unfit`, `NeedsInput`, `Unavailable`. All 15 `D3_REFUSED` cases go back to `thermal_stress/constrained_1d` and compile; the 14 refusals that are the user's own answers stay refused, each asserted by its words. Over the 9,692 goals a person could add to a shipped file, none is left refused on an unfit choice of the resolver's own; 890 end on an input nobody gave, which is the user's. The model step costs 9.6 ms over all 47 files |
+| What a seeded zero means (M1b) | every door's seeded zero or blank read as the catalogue's words say, in a dozen methods beyond stress (fatigue, crack growth, corrosion, both flow networks, every schedule's stop, a drive's start); Norton creep's activation energy declared once, in J/mol; a controller's setpoint and a trip's limit asked for, never assumed (224 goals bring a PID and ask) |
+| A NaN never shipped again (M1, R2) | study 07's electrolyte had published a NaN yield margin in every sample since it shipped; now it publishes none, a goal that would read one is refused naming the input, and `study_snapshot.py compare` names any signal that is not a number |
+| Two descriptions of one body (M2) | OpenMC's own volume of the cells a connection names against the body's: study 28's slices 21.1101 ± 0.011 cm3 against 21.1241, they agree (-0.066 %, 1.3 sigma); a mesh's volume against its geometry where the mesh is made; `mesh_deficit` published per engine mesh - study 28's pin +0.0164 (1.642 % less); the one new signal any shipped study gained this stage |
+| DAGMC, measured, not adopted (M2) | against an equal-volume CSG cylinder: -137 ± 62 pcm at 1.5 mm and +5 ± 64 at 0.75 mm, 99.4-99.5 % of 1,280 heating bins within 3 sigma, 3.8-4.1x slower - it passes the rule set before measuring; adoption is Casper's word. The faceting itself moves k: +215 ± 61 pcm against the exact cylinder |
+| The accessor move (M3a) | every reader of a geometry's volume list goes through `g4placement` - as written or as placed; 62 readers in 13 modules; behaviour-neutral, measured alone with the solver tier (Gate's G4) |
+| A part's place (M3b) | a body is solved where it is drawn: its mesh made in its own frame and moved by gmsh (nodes 1e-15 m, temperatures 1e-9 K, the deficit equal at any pos); a body that touches another no stated interface names is refused by name; two files placed to touch are meshed as one - the two-file wall's shared face one face on both, 312.1105 K against the closed form's 312.1212 and the one-file wall's 312.1074 (two different conformal meshes), CalculiX within 5.0e-05 K |
+| Repeated geometry (M3c) | a body written once and placed by a rule, solved as its instances; one rule for every name a study states, every engine setting read as its engine reads it (474 names in 49 files, none refused); a body's name written with `#` refused where every reader passes; one mesh moved to each instance (one mesh call for nine; nodes to 1e-15 m); an instance takes its description's stated matter, key by key beneath what its own entry states, never a held value or a motion (every region key of the 49 files in one of the two lists), and a save writes the matter back as stated - the tube bank states it once, on `Tube`. The tube bank: every tube within 1.54 % of its own closed form at 1.2 mm (3.09 / 1.54 / 0.76 % at 2.4 / 1.2 / 0.8 mm), both swap tests refused, CalculiX 5.0e-05 K; three tubes in a plate's bores solved as one under both backends, three distinct shared faces of 628.3185 mm2 each; at most 49 bodies placed by a study's rules (9 / 49 / 64 / 100 tubes: 9.9 / 84.3 / 137.9 / 328.3 s against study 28's 99.9 s) |
+| A compile refusal added at the stage's close: a body an engine names that holds no matter (review 9, D2; older than the stage) | every engine is handed only the bodies that hold matter, so a body any engine names - in its `where` or in a setting it reads by body - that holds none is out of its solve. On `989bfa3` such a body written once, named by a meshing engine's per-body boundary with no `where`, was compiled, run and left out, a line in the solver's log the only word; one its `where` named was refused in words saying it was not a body. Refused by name where every compile starts now, for every engine, written or placed by a rule, and the resolver does not go back on it: none of the 49 shipped studies names one (54 names read out of their engines' settings), and the three planted are refused |
+| A balance that cannot divide by zero (M3c, a stage-5c defect), and each body's own (M3c round 2) | meshfem's `energy_balance` scaled by the gross flow: a lone through-body -1.0 -> -2.3e-15; a source with one face out -8.952838470577182e-15 on both codes; three balance lines in the meshfem checks' output changed by the definition, on purpose (`cad_part`'s 1.1e-15 -> 3.3e-16 and 2.3e-15 -> 2.5e-15, `cad_assembly`'s Lower +3.2e-03 -> +3.1e-03), their summaries not. Among bodies solved as one, each body's own account by its own elements, a held node on a shared face counted with that face: three bars' first 0.447 -> 0.0997 at 2 mm (Reviewer's 6.278 W by its own elements and 5.652 W by the gradient, to the digit); the plate held at its top and bottom, whose held faces meet its bores' rims, 2.4e-06 -> 7.6e-07; the wall's slabs and the plate's tubes bit for bit on both backends. It closes far slower than the mesh size at a singular edge (1.07 to 2.4 per halving, and the plate's grew), the wall by 1.99 |
+| What did not move | at each hard line, against the code before it: the 27 older studies identical - but study 07's NaN margin, withdrawn once at `ff9a0fd` - and study 28 within OpenMC's spread (k to ~1e-14 relative), plus its `mesh_deficit@Fuel` from M2; against the stage's baseline at the end (07's less that margin), 27 of 28 identical in every final number and 28 with that one new signal; the 21 domain cases identical; the 28 study files exported byte for byte; the engine examples and CAD parts made again byte for byte, but the tube bank's file where review 9 made it state its matter once (its numbers the same) |
+| The suites | `tests/run_all.py` 64 of 64 (58 at stage 6's end; `go_back`, `seeded_defaults`, `review_stage6b`, `two_descriptions`, `placement`, `repeat` and others added); `scenarios/run_all.py` 22 scenarios and 153 checks; `tests/run_engines.py` 31 of 31, none skipped (29 at stage 6's end; `two_descriptions`, `tube_bank`); the reopen sweep 0 of 822 not same over 49 files, its self-test 43 breakages caught, each by what it breaks |
+| The solver tier's log, start against end | all 29 checks of `989bfa3`'s log print the same verdict and summary in `0470da0`'s hard line (a residual below 1e-12 W read as that); the two new, `two_descriptions` and `tube_bank`, pass |
+
+What changed: `g4placement.py` is new - the one reading of the bodies a
+geometry holds, as written or as placed, a repeat's rule and its instances'
+names. `g4study` resolves, compiles and goes back, holds every name a study
+states to one rule and refuses a body an engine names that holds no matter;
+`g4compile.refusal` is the model step the resolver asks; `g4system`'s refusals
+say their kind; `g4mech`, `g4domain` and the doors read a seeded zero as the
+catalogue says; `g4catalog` gained one quantity, `mesh_deficit`, and no
+method. `g4native`'s meshfem bridge solves a body where it is placed, meshes a
+description's instances as one mesh moved, fragments what touches, and counts
+each body's own account by its own elements (`g4fem.Operator.face_flows`'
+`leave_out`); OpenMC's bridge measures its cells' volumes against the body.
+`g4volmesh` meshes a placed family and records it once; `g4cad` places a part
+and refuses a repeated operand; `g4regions` gives an instance its
+description's matter and writes it back as stated; the preview draws every
+instance and takes a colour per placed body. No bridge, no method and no
+study file changed; study 07 publishes one signal fewer, its NaN. Nine
+reviews - `problems_stage6b.md` to `problems_stage6b_review9.md` - each
+finding resolved with a test that fails on the code before, their probes in
+`tests/repro_stage6b*.py`.
+
+Corrections to the plan, found by doing it:
+
+- **The line between going back and not was first drawn by phase** (M1's
+  first review). A refusal's KIND, said where it is raised, is what decides.
+- **"Nothing unfit waits behind this input" is checked by giving the input**
+  and resolving again as the app does (M1's second review, R1): taking the
+  asking domain out said nothing waited, and giving a contact the partner it
+  asked for met "this body has no thickness". A contact asks whether a body
+  can take a pressure first now; of the 58 contact goals 50 go back, and the
+  eight left never meet an unfit method.
+- **A scan's claim ("everywhere") said more than it measured** (M1b's first
+  review, T1): it read the domain classes, and wrapped blocks resolve their
+  settings elsewhere.
+- **The results page read goals by a second copy of the study's rule** (M2's
+  first review, X1); one rule, one place.
+- **A part was drawn at its origin and solved at the file's** (M3's Ruling 1);
+  and gmsh meshes a solid OpenCASCADE has moved differently, so a placed body
+  is meshed in its own frame and its mesh moved.
+- **The name check the plan called "a function" had to be wired** as one list
+  of what a study names, asked where every compile starts - it had been called
+  nowhere, and C3's refusal of a repeat was not wired either.
+- **The plan's "exact closed form" for tubes in a plate** is exact in the
+  continuum, and to discretisation on the mesh: a faceted cylinder's
+  triangles lean.
+- **The tube cases exposed a stage-5c defect**: a balance divided by the net
+  flow, zero for a body heat only runs through.
+- **The ceiling was a guess (64) until measured (49)**; and it had counted
+  written bodies only where a rule placed some (review 8) - it bounds what
+  rules place.
+- **The one rule for a name read engine settings its own way** (review 8, B1)
+  - a face as a body, an overridden setting as in effect. It reads them as
+  each engine's own reader does now. The corpus scan could not see it, having
+  read with the rule's own reader: a scan reads the input as its consumer
+  does.
+- **"A name holding # is refused" held only for repeated bodies**; the
+  refusal is where every reader passes now.
+- **A body's own balance among several mixed the whole's reactions with its
+  own elements' gradient** (review 8, B3); Gate's decision (a) counts it by
+  its own elements, and the edge where a held face meets a shared face belongs
+  to the shared face - the first build counted it twice.
+- **An instance takes its description's stated matter** (Gate): what
+  describes the matter inherits, what is done to a body never. First read as
+  "a statement for the instance wins whole", which left an instance stating
+  only its start with no matter and out of the solve (review 9, D2); it wins
+  key by key. And a save wrote the matter out per instance (D1).
+- **A body with no matter that an engine names was out of its solve without a
+  word before this stage** - found measuring D2 on `989bfa3`, on Gate's word,
+  and refused at compile for every engine.
+- **A cause written for a number that did not move** (review 9, D5): "the
+  plate's tubes moved below their sixth digit" was six printed digits agreeing
+  with nothing beyond them compared, and the reason given read the wrong
+  faces. Measured at full precision they did not move at all.
+
+What stage 6b does not do:
+
+- **A goal a compile refuses after the model step** - an engine block, a
+  wire, a reduction - is not gone back from; stage 7 says whether it has to.
+  The recommender that brings a controller nobody asked for is stage 7's.
+- **DAGMC is measured, not adopted**; adoption is Casper's word, at stage 8.
+- **A body placed away from its own origin under a transport engine** is
+  refused by an OpenMC connection until the transport geometry is described
+  from the app's own (stage 8).
+- **Turns are not composed up the mother chain**, and a primitive and a part
+  are not meshed as one (stage 8's opening).
+- **An interface for "every instance to X" or "each to its neighbour"**, a
+  repeated mother and a ring off a principal axis are refused by name (stage
+  8); so are a held pair stated once for every instance and a face named on a
+  description where some instances share it (stage 8's ring).
+- **A repeat is written in the file**, not made in the app; the touch question
+  is asked of every pair, not once for all (the SMR's lattice).
+- **The preview draws a part as the box measured around it**, and a turned
+  body unturned at its place, and says so.
+
+**The indicators did not move, and were not meant to:** 2,502 unknowns solved
+(study 28; 41 counted the old way) and 1 of 28 studies with an external
+solver, re-derived by `tests/indicators.py` at the end. The stage's new
+example, the tube bank, is an example - beside the headline, never in it:
+described, one tube's 6,257 nodes; placed, x9.
 
 ### Stage 7 — Field-aware results, goals and criteria
 

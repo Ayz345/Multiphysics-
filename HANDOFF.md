@@ -58,6 +58,15 @@ asserted refused in `tests/reopen_sweep.py`), one geometry with two
 descriptions (DAGMC measured against CSG), and repeated geometry with a part's
 placement. Each has a latest point there. Next is stage 7, on Casper's go.*
 
+*24 September 2026: **stage 6b is done** - unparked on Casper's go of 21
+September and built as its own stage: the recommender goes back on what the
+compiler refuses, a seeded zero means what the catalogue says, one body's two
+descriptions are measured against each other (DAGMC measured, not adopted),
+a body is solved where it is placed, and a body described once is placed by a
+rule and solved as its instances. Nine reviews, `problems_stage6b.md` to
+`_review9.md`, every finding resolved; the last code commit is `0470da0`.
+The indicators did not move. Next is stage 7, on Casper's go.*
+
 *Order of work, reset 19 September 2026: 5c, then 5d, 6, 7, 7b (fluids), 8,
 9, 10 and the breadth track; the SMR specialization waits for those.
 `ROADMAP.md` has each.*
@@ -112,6 +121,7 @@ were deleted on purpose; do not revive one from git history.
 
 | **5d - A saved study reopens as saved** | Resolving a study that is already resolved changes nothing. Reading a file is what keeps it - by the app's Open, a script or a test alike - and the pin mark is written back as read. An empty `where` is every body in the resolver too; what a file's domain reads and the file left unfed stays unfed, held for the domain that reads it so a later goal on the same quantity is still worked out, and said by name; an answer is kept as its record, or its going is named; an edit undone is undone. One re-resolve gave back 17 of 44 files by what would run, and gives back 44; `Study.load` then resolve gave back 1, and gives back 44. It could not mend the recommender picking what the compiler refuses: 13 measured cases go to stage 6 as a failing target | `test_reopen_sweep.py`, which breaks the resolver 29 ways before it trusts the sweep, and `test_reopen.py` |
 | **6 - A real part, a face, a run; two bodies that touch** (its milestones 4 to 6 are parked as 6b) | `g4cad` is the contract for a CAD part: gmsh's OpenCASCADE kernel imports it, in the unit the file declares, and a face's name is kept by what the face is - type, area, centre and box, matched among the body's own faces - never by a tag, so an edit elsewhere moves no name and an edit of the face refuses it by name. Import part, Name faces and Combine on the geometry page; the part's file is referenced, never copied, and its digest is its identity. Every mesh leaves a record against its geometry - volume enclosed, each named face's area, gmsh's element quality. A file of several solids is several bodies, the face two share stated once as `A\|B`; they solve as one conformal system under both backends, each body's balance its own elements' account of the shared face. A hollow cylinder from a STEP file sits within 1.25 % of its closed form at every node; the two-slab wall's shared face reads 312.107 K against 312.121. Study 11's refusal (touching boxes with no stated face) is mended; 15 gradient-stress refusals remain for milestone 4 | `test_cad_parts.py`, `test_cad_gui.py`, `test_cad_assembly.py`; `check_cad_part.py` and `check_cad_assembly.py` with the real solvers; the reopen sweep, which now breaks the code 33 ways |
+| **6b - The rest of the geometry loop** | The recommender resolves, compiles and goes back on a method of its own choosing that the compiler refuses as unfit, in the one body that refused it; a refusal says its kind where it is raised, and a seeded zero means what the catalogue's words say. One geometry, two descriptions: OpenMC's cells measured against the body (study 28's slices agree to -0.066 %), a mesh's deficit published as `mesh_deficit`, DAGMC measured and not adopted. A body is solved where it is placed, two files placed to touch are meshed as one, and a body described once is placed by a rule and solved as its instances - the tube bank's nine tubes each within 1.54 % of its own closed form. Every name a study states is held to one rule where every compile starts, and a body an engine names that holds no matter is refused, not left out of the solve | `test_go_back.py`, `test_seeded_defaults.py`, `test_placement.py`, `test_repeat.py`, `test_review_stage6b.py`; `check_two_descriptions.py` and `check_tube_bank.py` with the real solvers; the reopen sweep, which now breaks the code 43 ways |
 
 Every stage ended with all 27 shipped studies giving the same numbers as the
 code before it, compared exactly rather than to a tolerance - the method is now
@@ -191,11 +201,12 @@ that runs off a figure.
 
 ### What is next
 
-**Stage 6b is under way** (begun 21 September 2026 on Casper's go, as a stage
-of its own before stage 7; `ROADMAP.md` "Stage 6b"). Then **stage 7 -
-field-aware results, goals and criteria**, with its own plan to Gate first.
+**Stage 6b is done** (24 September 2026, `0470da0`; `ROADMAP.md` "Stage 6b"
+has its measured table). The next is **stage 7 - field-aware results, goals
+and criteria**, on Casper's go, with its own plan to Gate first - whose first
+question to Gate is whether it touches how a goal reaches a method.
 
-Stage 6b's three pieces, each with the latest point it had while parked:
+Stage 6b's three pieces, as built, and what each hands on:
 
 - **The recommender resolves, compiles and goes back - built, as stage 6b's
   milestone 1.** The resolver asks the compiler's model step of what it
@@ -303,7 +314,8 @@ The catalogue (82 methods), the study files (28, the 28th unfrozen by stage
 quantity, `transfer_balance`, and stage 4 one more, `stress`, the tensor; neither
 added a method, and preCICE is a mapper, not a bridge. Stage 5 added no
 quantity, method or bridge; scikit-fem is a library the app's own domains are
-assembled with.
+assembled with. Stage 6b added one quantity, `mesh_deficit`, derived and
+approved at its milestone 2, and no method, bridge or study file.
 
 ### What the next stage has to keep true
 
@@ -1780,7 +1792,7 @@ Flow of a study: **catalog → resolver → study file → compiler → graph �
 ## Where it stands
 
 ```
-catalog        50 capabilities, 82 methods, 132 quantities, 7 engines,
+catalog        50 capabilities, 82 methods, 133 quantities, 7 engines,
                9 external loads, 16 criteria         <- frozen until stage 8
 native bridges 6: Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad, and meshfem,
                which meshes the app's own geometry; Geant4 runs through g4field
@@ -1809,7 +1821,7 @@ studies        27 files, each carrying its own model: 4 to 41 states, median 8;
                resolved for a shortened run, reproducible, and with stated
                assumptions - 26 of them resolved in time alone
 settings       367 method parameters, all reachable from the interview
-roadmap        ROADMAP.md: stages 0-6 done (6 as its part A; 6b parked); stage 7 next
+roadmap        ROADMAP.md: stages 0-6b done (6 as its part A, 6b its parked rest); stage 7 next
 ```
 
 Buildable means a domain or a stated source exists. The fourteen that are not
@@ -2102,6 +2114,18 @@ operator at every evaluation, took three times as long.
   examples and the parts "made again: DIFFER", which is the measurement doing
   its job. `.gitattributes` marks `*.step`, `*.stp` and `*.brep` `-text`, so a
   checkout keeps their bytes; anything that copies one must keep them too.
+- **gmsh numbers a STEP file's entities per process, so the order parts are
+  written in is part of their bytes.** `make_cad_parts` writes every part in
+  one process; a part added after the others leaves their bytes - and every
+  digest a study records of them - as they were, and one added before them
+  changes their bytes. Stage 6b's `bar_part.step` and `holed_plate.step` were
+  appended after the six, and the six stayed byte for byte.
+- **A scan reads the input the way its consumer does.** Stage 6b's one rule
+  for a name was scanned over the corpus's 420 names with the rule's own
+  reader, found nothing, and could not have: that reader misread what the
+  engine reads - a face as a body, an overridden setting as in effect (review
+  8, B1). A zero from a scan is vacuous until a planted hit is found, and the
+  planted hit is read by the consumer's reader.
 - **A goal that names several bodies still has to answer with one number,
   and which one cannot be the order they were typed in.** `goal_value` returned
   `values[0]`. A wind farm whose second machine took the fatigue reported its
