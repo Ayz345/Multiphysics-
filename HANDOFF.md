@@ -79,8 +79,6 @@ removes it with the last commit:
 
 `Tree held by: <session title> - <what> - since <date time>`
 
-Tree held by: Coder - stage 6b - since 21 September 2026 08:36
-
 Anyone who finds a claim that is not theirs does not edit, does not commit and
 does not run the suites in this folder. On 19 September two sessions shared the
 tree unannounced: a review's verification runs were contaminated by a repair
