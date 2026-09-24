@@ -2132,9 +2132,10 @@ measured; the stage's measured table comes with its end.
   its INSTANCES, `Tube#1` .. `Tube#9`, each with its own name, place, mesh
   record and answer. What does not grow with the count is the geometry's
   list of bodies - one entry and its rule, whatever it places; the tube bank's
-  file states its matter, its held pairs, its answers and its goals once per
-  instance - nine regions, nine pairs, nine answers, ten goals (review 8,
-  B10). Of those, an instance takes its description's stated MATTER where the
+  file states its held pairs, its answers and its goals once per instance -
+  nine pairs, nine answers, ten goals (review 8, B10) - and its matter once,
+  on `Tube`, each tube stating only where it starts (review 9, D1). Of those,
+  an instance takes its description's stated MATTER where the
   file states none for it by name (Gate's placement on B10: reading the
   description's own words, not assuming), on one principle - what describes
   the matter inherits, what is done to a body never does: `g4regions.
@@ -2142,17 +2143,24 @@ measured; the stage's measured table comes with its end.
   processes run and the parameters of its matter they read (`mixture`,
   `temperature`, `chemistry`, `damage`, `displacement_energy`,
   `cascade_efficiency`, `defect_kinetics`, `sink_strength`), and a statement
-  for the instance by name wins, whole; `NOT_INHERITED` its own name, a held
-  temperature, a motion and its notes. A load, a held value, an answer or a
-  goal is never inherited (C4): each is keyed by a body's name and the one
-  rule refuses the description's; a description's matter that states a held
-  temperature or a motion is refused by name, not dropped. Every key a region
-  entry holds is in one list or the other - a test holds the shipped files'
-  128 entries and the app's own writer to it, and catches a planted key in
-  neither. A repeat put on a body that has matter leaves every
-  instance with that matter (it had left each with none); the app saves each
-  instance's matter under its own name. Whether a held pair may be stated once
-  for every instance is stage 8's, beside the interface forms handed on below.
+  for the instance by name wins key by key - what its own entry states is its
+  own, the rest of its matter still the description's (review 9, D2: it had
+  won whole, and an instance stating only where it starts was left with no
+  matter and out of the solve without a word); `NOT_INHERITED` its own name,
+  a held temperature, a motion and its notes. A load, a held value, an answer
+  or a goal is never inherited (C4): each is keyed by a body's name and the
+  one rule refuses the description's; a description's matter that states a
+  held temperature or a motion is refused by name, not dropped. Every key a
+  region entry holds is in one list or the other - a test holds the shipped
+  files' 128 entries and the app's own writer to it, and catches a planted key
+  in neither. A repeat put on a body that has matter leaves every instance
+  with that matter (it had left each with none). A save writes back what was
+  stated: the description's entry as the file stated it, and an instance's
+  only as far as its own entry stated or it has changed since (review 9, D1:
+  it had written the matter out per instance, the reopen sweep called such a
+  file `kept: different`, and the next edit of the rule lost the matter for
+  the bodies it added). Whether a held pair may be stated once for every
+  instance is stage 8's, beside the interface forms handed on below.
   `g4placement.volumes` expands it (M3a's accessor, which is what it was for:
   every reader moved onto it sees the instances unchanged, and a body with no
   rule still passes through by identity); an instance is looked up in
@@ -2386,9 +2394,52 @@ measured; the stage's measured table comes with its end.
   byte; `run_all` 64 of 64; the sweep 0 of 822 not same, its self-test 43
   caught; the solver tier 31 of 31, none skipped, every summary as
   `54388b6`'s; every balance line of the six meshfem checks as `54388b6`'s,
-  the wall's to the digit - B3 moves only a body whose held face meets a face
-  it shares, and the plate's tubes, which do, moved below their sixth digit;
-  the bars that it moves are held in `test_repeat`.
+  the wall's to the digit. B3 moves only a body whose held face meets a face
+  it shares: in the plate case, the plate itself where it is held at its top
+  and bottom, which meet each bore at its rims (its own account 2.4e-06 ->
+  7.6e-07 of what runs through it, under the check's printed 3.0e-05, a
+  tube's). The plate's tubes, whose held ends stand 15 mm clear of the plate,
+  did not move at all, nor did the wall - balances, meshes and fields bit for
+  bit, at 2 mm under both backends and at 1 mm under the app's: the row of a
+  held node no other body's element touches is the same terms either way, and
+  nothing of such a body is left out (review 9, D5, measured on both commits'
+  exports: this had said the tubes' held faces meet a shared face and that
+  they moved below their sixth digit - six printed digits that agreed, and
+  nothing beyond them compared). The bars that it moves are held in
+  `test_repeat`.
+  **Review 9, 3c's last round: M3c holds, and milestone 3 with it** (no third
+  round - its six findings, none blocking, are read at Gate's audit of the
+  stage). Resolved after it, each with a test that fails on `8365fa8`: a save
+  writes back the matter stated once, and an instance's own entry wins key by
+  key (D1, D2 - above), and the tube bank states its matter once. A body an
+  engine names - in its `where` or in a setting it reads by body - that
+  nothing gives matter is refused by name where every compile starts, written
+  or placed by a rule (found here, on Gate's placement for D2): an engine is
+  handed only the bodies that hold matter, and on `989bfa3`, the stage's
+  start, such a body written once was compiled, run and left out of the solve
+  where the per-body boundary named it and `where` did not - its neighbour's
+  shared face insulated, a line in the solver's log the only word - and was
+  refused in words saying it was not a body where `where` named it; none of
+  the 49 shipped studies names one. The Combine door leaves a repeated body
+  out and says so in C3's words, and a recipe refuses an operand a rule
+  repeats (D3 - a plate cut by a cell three times over had lost one hole of
+  three). The results page tints each placed body by its own value and ghosts
+  only a body that holds no matter, and the Geometry page ghosts the same way:
+  the preview takes a colour by a placed body's name, as a repeat's bodies are
+  written nowhere (D4 - it had ghosted every tube of the bank; no mean, by
+  Gate's word). The sentence above on the plate's tubes, traced (D5). And the
+  reopen sweep reports a file the app refuses to open in the app's own words,
+  where its stand-in app had crashed on the refusal's dialog (D6 - the
+  self-test's "repeat expanded" was being caught by that crash).
+  Measured on the tree before the commit: the 28 studies as `8365fa8` left
+  them but study 28's last bits (k 1.4e-14 relative - OpenMC's spread, on a
+  path this commit does not change); the 21 domain cases identical; the 28
+  study files, the 51 engine-example files - the tube bank's in the form the
+  maker now writes - and the 8 CAD parts byte for byte; `run_all` 64 of 64;
+  `scenarios/run_all.py` 22 scenarios and 153 checks; the sweep 0 of 822 not
+  same, its self-test 43 caught - 40 as different and 3 as refused, none by an
+  error of its own; the solver tier 31 of 31, none skipped, every summary as
+  `8365fa8`'s; the indicators unmoved.
 
 ### Stage 7 — Field-aware results, goals and criteria
 

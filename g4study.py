@@ -109,6 +109,56 @@ def names_refused(study, geometry):
         for name, whats in naming.items() if name not in placed)
 
 
+def engine_bodies_without_matter(study, spec):
+    """
+    '' or the refusal, by name, of every body an engine names - in its
+    `where` or in a setting it reads by body, as it reads it
+    (`EngineUse.bodies_named`) - that nothing gives matter (roadmap stage 6b,
+    review 9, D2; Gate's placement).
+
+    An engine is handed the bodies that hold matter and no others
+    (`g4domain.CoupledModel.configure`), so a body it names that holds none is
+    not in its solve. Measured on 989bfa3, the stage's start, before any body
+    was repeated: a written body with no matter that a meshing engine's
+    per-body `boundary` named, with no `where`, was compiled, run and left out
+    of the solve - its neighbour's shared face insulated, a note in the
+    solver's log the only word - and one its `where` named was refused in
+    words saying it was not a body at all. An instance whose entry took none
+    of its description's matter was the same fault (review 9, D2). Never a
+    body silently out of a solve: it is refused here, by name, whether it is
+    written or placed by a rule.
+
+    Asked where every compile starts, after `names_refused`, whose answer it
+    stands on: every name it reads is a body the geometry places.
+    """
+    import g4placement
+    try:
+        holding = {region.name for region in spec.region_list()
+                   if region.mixture}
+        table = g4placement.instance_table(getattr(spec, "config", None) or {})
+    except (AttributeError, g4placement.PlacementError):
+        return ""
+    refusals = []
+    for use in study.engine_uses:
+        named = {}
+        for key, names in use.bodies_named():
+            for name in names:
+                if name not in holding and key not in named.get(name, []):
+                    named.setdefault(name, []).append(key)
+        for name, keys in named.items():
+            settings = (", ".join(keys[:-1]) + " and " + keys[-1]
+                        if len(keys) > 1 else keys[0])
+            given = (f"its own, or {table[name][0]['name']}'s, the body the "
+                     f"rule repeats, which each of its instances takes"
+                     if name in table else "on the Regions page")
+            refusals.append(
+                f"{name} is in {use.id}'s {settings}, and nothing gives it "
+                f"matter. An engine solves only a body that holds some, so "
+                f"{name} would be left out of that solve without a word. Give "
+                f"it a mixture - {given} - or take it out of {settings}.")
+    return " ".join(refusals)
+
+
 def _set_aside(pair, where, aside):
     """Whether the go-back set this (capability, method) aside for `where`:
     `aside` holds (capability id, method id, the bodies it was refused in),

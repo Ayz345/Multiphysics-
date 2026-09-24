@@ -294,6 +294,11 @@ def _model_step(plan, made=None):
     refused = g4study.names_refused(study, getattr(spec, "config", None) or {})
     if refused:
         raise g4system.NeedsInput(refused)
+    # ... and every body an engine names holds matter, or it is not in that
+    # engine's solve - which was without a word (stage 6b, review 9, D2).
+    refused = g4study.engine_bodies_without_matter(study, spec)
+    if refused:
+        raise g4system.NeedsInput(refused)
     domains, missing = _domains_for(study, made)
     plan.problems.extend(missing)
     if not domains and study.engine_uses:

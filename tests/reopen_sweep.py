@@ -246,17 +246,29 @@ def plain(value):
                                                    default=repr)))
 
 
+class RefusedOnOpen(Exception):
+    """The app's Open study refused the file, in the app's own words - an
+    outcome to report, never a crash of the sweep's stand-in app (stage 6b,
+    review 9, D6: the refusal is a dialog, which the stand-in cannot parent)."""
+
+
 def opened(path):
-    """The study, opened the way the app's Open study does it."""
+    """The study, opened the way the app's Open study does it; where the app
+    refuses to open the file, `RefusedOnOpen` with its words."""
     app = SimpleNamespace(fonts=None, config_data={}, _log_write=lambda *a: None,
                           wait_window=lambda dialog: None)
     flow = g4interview.SystemFlow(app, SimpleNamespace(spec=None))
     for name in ("_render", "_refresh_goals", "_refresh_review",
                  "_advance_after_choice"):
         setattr(flow, name, lambda *a, **k: None)
+    refusals = []
     with patch.object(g4interview.filedialog, "askopenfilename",
-                      return_value=os.path.abspath(path)):
+                      return_value=os.path.abspath(path)), \
+            patch.object(g4interview.messagebox, "showerror",
+                         lambda title, message, **k: refusals.append(str(message))):
         flow._open_study()
+    if refusals:
+        raise RefusedOnOpen(refusals[-1])
     if AFTER_OPEN is not None:
         AFTER_OPEN(flow.study, flow.view())
     return flow
@@ -469,7 +481,13 @@ def measure(path, app_only=False):
                     [] if reference.get("wired")
                     else [(reference.get("problems") or [reference.get("error", "")])[0]])
 
-    flow = opened(path)
+    try:
+        flow = opened(path)
+    except RefusedOnOpen as refusal:
+        # the file itself will not open: every column that opens it says so
+        row.update({column: ("refused on open", [str(refusal)])
+                    for column in COLUMNS if column not in ("saved",) + NO_APP})
+        return said(row)
     row["open"] = outcome(reference, compiled(flow.study, flow.spec()),
                           original, flow.study.to_dict())
 
@@ -492,17 +510,25 @@ def measure(path, app_only=False):
     row["derived added"] = derived_added(original, saved)
 
     second = os.path.join(tempfile.mkdtemp(), os.path.basename(path))
-    back = opened(first)
-    row_reopen = outcome(reference, compiled(back.study, back.spec()))
-    back.study.resolve(back.view())
-    resolved_reopen = outcome(reference, compiled(back.study, back.spec()))
-    back.study.save(second, back.spec())
-    with open(first, "rb") as a, open(second, "rb") as b:
-        identical = a.read() == b.read()
-    row["fixed"] = (("same", []) if identical else
-                    verdict(differences(saved, read(second))
-                            or ["the bytes differ and the documents do not"]))
-    row["reopen"] = (row_reopen if row_reopen[0] != "same" else resolved_reopen)
+    try:
+        back = opened(first)
+    except RefusedOnOpen as refusal:
+        # what the app saved, it will not open again: said, and `kept` keeps
+        # the verdict it has already reached
+        back = None
+        row["fixed"] = row["reopen"] = ("refused on open", [str(refusal)])
+    if back is not None:
+        row_reopen = outcome(reference, compiled(back.study, back.spec()))
+        back.study.resolve(back.view())
+        resolved_reopen = outcome(reference, compiled(back.study, back.spec()))
+        back.study.save(second, back.spec())
+        with open(first, "rb") as a, open(second, "rb") as b:
+            identical = a.read() == b.read()
+        row["fixed"] = (("same", []) if identical else
+                        verdict(differences(saved, read(second))
+                                or ["the bytes differ and the documents do not"]))
+        row["reopen"] = (row_reopen if row_reopen[0] != "same"
+                         else resolved_reopen)
 
     if not app_only:
         api = g4study.Study.load(path)

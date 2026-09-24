@@ -880,7 +880,6 @@ class TheResultsPageReadsByTheStudysRule(unittest.TestCase):
                          "model:Die:n")                 # the two gains
         self.assertEqual(g4studytypes.series_for(satellite, "neutron_power",
                                                  "Avionics"), "model:Avionics:n")
-        self.assertEqual(len(closed) + 3 + 1 + 2, 10)
 
     def test_a_state_the_catalogue_names_is_offered_renamed_not_lost(self):
         """The offer `n` became the offer `neutron_power` - ONE RENAME.

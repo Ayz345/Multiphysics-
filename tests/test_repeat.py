@@ -944,6 +944,31 @@ class ARepeatIsRefusedWhereItCannotBeHonoured(unittest.TestCase):
         self.assertEqual([s["name"] for s in scene["shapes"]],
                          ["Cell#1", "Cell#2", "Cell#3"])
 
+    def test_a_body_made_of_others(self):
+        # review 9, D3: a recipe takes each operand once, where its pos puts
+        # it - a repeated cell cut out of a plate had left one hole of three
+        if not has_gmsh():
+            self.skipTest("gmsh is not installed in this interpreter")
+        import g4cad
+        plate = {"name": "Plate", "shape": "box", "unit": "mm", "pos_unit": "mm",
+                 "params": {"half_x": 60.0, "half_y": 20.0, "half_z": 5.0},
+                 "pos": {"x": 0.0, "y": 0.0, "z": 0.0}}
+        cell = {"name": "Cell", "shape": "box", "unit": "mm", "pos_unit": "mm",
+                "params": {"half_x": 5.0, "half_y": 5.0, "half_z": 10.0},
+                "pos": {"x": -20.0, "y": 0.0, "z": 0.0},
+                "repeat": {"kind": "grid", "counts": [3, 1, 1],
+                           "pitch": [20.0, 0.0, 0.0]}}
+        with self.assertRaises(g4cad.CadError) as caught:
+            g4cad.describe_boolean({"op": "cut", "of": plate, "with": [cell]},
+                                   "Holed")
+        self.assertIn("Holed: Cell (grid) is repeated by a rule, and a body "
+                      "made of others takes each operand once",
+                      str(caught.exception))
+        cell.pop("repeat")
+        record, _faces = g4cad.describe_boolean(
+            {"op": "cut", "of": plate, "with": [cell]}, "Holed")
+        self.assertAlmostEqual(record["volume_m3"] * 1e6, 48.0 - 1.0, delta=1e-9)
+
 
 @unittest.skipUnless(has_gmsh(), "gmsh is not installed in this interpreter")
 class OneMeshForEveryInstance(unittest.TestCase):
@@ -1498,18 +1523,113 @@ class ThePageNeverHandsAnInstanceToAnEditor(unittest.TestCase):
         self.assertTrue([p for p in problems if p.startswith(
             "Cell#2 is one of the bodies Cell's rule places")], problems)
 
-    def test_the_drawing_ghosts_a_repeat_only_where_none_of_it_holds_matter(self):
+    def test_the_drawing_ghosts_only_an_instance_without_matter(self):
+        # review 9, D4: it had ghosted a repeat only where none of its bodies
+        # held matter
         from unittest.mock import patch
         workspace = self.workspace()
         shown = []
-        with patch.object(workspace.geo_preview, "show", side_effect=shown.append):
+        with patch.object(workspace.geo_preview, "show",
+                          side_effect=lambda config, colours=None:
+                          shown.append((config, colours))):
             workspace._draw_geometry()
-            for region in workspace.spec.regions.values():
-                region.mixture = None
+            workspace.spec.regions["Cell#2"].mixture = None
             workspace._draw_geometry()
-        held, empty = (g4placement.described(config)[0] for config in shown)
-        self.assertNotIn("color", held)
-        self.assertEqual(empty["color"], "0.30 0.34 0.40 0.18")
+        (held, none), (one_empty, ghosted) = shown
+        self.assertEqual(none, {})
+        self.assertEqual(ghosted, {"Cell#2": "0.30 0.34 0.40 0.18"})
+        for config in (held, one_empty):
+            self.assertNotIn("color", g4placement.described(config)[0])
+
+    def test_the_combine_door_leaves_a_repeated_body_out_and_says_so(self):
+        # review 9, D3: the door offered the description as one operand
+        from unittest.mock import patch
+        workspace = self.workspace()
+        with patch("g4spatialpage.messagebox.showinfo") as said, \
+                patch("g4cadui.CombineDialog",
+                      side_effect=AssertionError("offered a repeated body")):
+            workspace._combine()
+        words = said.call_args[0][1]
+        self.assertIn("Combining takes two bodies", words)
+        self.assertIn("Cell (grid) is repeated by a rule, and a body made of "
+                      "others takes each operand once", words)
+        self.assertTrue([line for line in self.root.logged
+                         if line.startswith("Combine: Cell (grid)")])
+
+
+class TheResultsPageTintsEachInstance(unittest.TestCase):
+    """Review 9, D4: the results page tinted and ghosted by the written list's
+    names, and a repeat's bodies are not written - every tube of the bank was
+    drawn ghosted. Each placed body is tinted by its own value and ghosted
+    only where it holds no matter itself, through the preview's colours by a
+    placed body's name (Gate: no mean)."""
+
+    class Recorded:
+        def __init__(self, values):
+            self.data = {f"model.temperature@{body}": [(0.0, value)]
+                         for body, value in values.items()}
+
+        def at(self, name, time):
+            return self.data[name][-1][1]
+
+    def shown(self, spec, quantity, values):
+        from types import SimpleNamespace
+        import g4catalog
+        import g4interview
+        drawn, scale = [], []
+        page = SimpleNamespace(
+            result=self.Recorded(values), _result_time=1.0,
+            result_time_label=SimpleNamespace(configure=lambda **k: None),
+            result_plot=SimpleNamespace(set_marker=lambda t: None),
+            spec=lambda: spec, view=lambda: g4catalog.SystemView(spec),
+            field_var=SimpleNamespace(get=lambda: quantity),
+            result_preview=SimpleNamespace(
+                show=lambda config, colours=None: drawn.append(
+                    (config, colours))),
+            field_scale=SimpleNamespace(configure=lambda **k: scale.append(
+                k.get("text", ""))),
+            _move_fields=lambda: None)
+        g4interview.SystemFlow._show_moment(page, 1.0)
+        config, colours = drawn[-1]
+        (written,) = g4placement.described(config)
+        self.assertNotIn("color", written)      # nothing written is coloured
+        return config, colours, scale[-1]
+
+    def test_tinted_by_a_field_each_body_by_its_own_value(self):
+        import g4preview
+        import g4sysui
+        spec = cells()
+        config, colours, scale = self.shown(
+            spec, "temperature", {"Cell#1": 300.0, "Cell#2": 310.0,
+                                  "Cell#3": 320.0})
+        self.assertEqual(colours, {"Cell#1": g4sysui.ramp_colour(0.0),
+                                   "Cell#2": g4sysui.ramp_colour(0.5),
+                                   "Cell#3": g4sysui.ramp_colour(1.0)})
+        self.assertEqual(len(set(colours.values())), 3)
+        self.assertTrue(scale.startswith("temperature: 300 to 320 K"), scale)
+        self.assertNotIn("mean", scale)
+        # and the preview paints each placed body in its own
+        drawn = {shape["name"]: shape["color"] for shape in
+                 g4preview.compute_scene(config, colours)["shapes"]}
+        self.assertEqual(drawn, {name: g4preview.parse_color(colour)
+                                 for name, colour in colours.items()})
+
+    def test_a_body_with_no_value_is_ghosted_and_its_neighbours_are_not(self):
+        spec = cells()
+        _config, colours, _scale = self.shown(
+            spec, "temperature", {"Cell#1": 300.0, "Cell#3": 320.0})
+        self.assertEqual(colours["Cell#2"], "0.30 0.34 0.40 0.18")
+        self.assertNotEqual(colours["Cell#1"], "0.30 0.34 0.40 0.18")
+
+    def test_untinted_only_an_instance_without_matter_is_ghosted(self):
+        spec = cells()
+        _config, colours, _scale = self.shown(spec, "(nothing)", {})
+        self.assertEqual(colours, {})                           # drawn as written
+        spec.regions["Cell#1"].mixture = None
+        spec.regions["Cell#2"].mixture = None
+        _config, colours, _scale = self.shown(spec, "(nothing)", {})
+        self.assertEqual(colours, {"Cell#1": "0.30 0.34 0.40 0.18",
+                                   "Cell#2": "0.30 0.34 0.40 0.18"})
 
 
 def connected(study_file, connection, entry=None):
@@ -2045,10 +2165,10 @@ class AnInstanceTakesItsDescriptionsMatter(unittest.TestCase):
     """Review 8, B10 (Gate's placement): an instance takes the matter its
     description's own entry states - what fills it, the state it starts in,
     which of its processes run (`g4regions.INHERITED`) - unless the file
-    states it for the instance by name, which wins whole. A held temperature
-    and a motion never: a description's entry stating one is refused by name,
-    not dropped. A repeat put on a body that has matter leaves every instance
-    with it."""
+    states it for the instance by name, which wins key by key (review 9, D2).
+    A held temperature and a motion never: a description's entry stating one
+    is refused by name, not dropped. A repeat put on a body that has matter
+    leaves every instance with it."""
 
     def model(self, described, own=None):
         """A study's model: Cell repeated 3, its matter stated on `Cell`, and
@@ -2081,7 +2201,7 @@ class AnInstanceTakesItsDescriptionsMatter(unittest.TestCase):
                                   region.displacement_energy), (400.0, True, 25.0))
         mine = spec.regions["Cell#2"]
         self.assertEqual((mine.temperature, mine.damage, mine.displacement_energy),
-                         (350.0, False, 40.0))       # its own entry, whole
+                         (350.0, False, 40.0))       # each key its entry states
         self.assertIsNotNone(mine.mixture)
 
     def test_a_held_temperature_and_a_motion_are_never_taken_and_are_refused(self):
@@ -2137,17 +2257,59 @@ class AnInstanceTakesItsDescriptionsMatter(unittest.TestCase):
                           "displacement_energy", "cascade_efficiency",
                           "defect_kinetics", "sink_strength"))
 
-    def test_saved_it_is_stated_per_instance_and_reads_back_the_same(self):
+    def test_saved_it_says_what_was_stated_and_reads_back_the_same(self):
+        # review 9, D1: the description's entry as the file stated it, an
+        # instance's own as stated, and nothing for those that take theirs
         import json
         import g4regions
         model = self.model({"temperature": 400.0},
                            own={"Cell#2": {"temperature": 350.0}})
         spec = g4regions.SystemSpec.from_dict(model)
         saved = json.loads(json.dumps(spec.to_dict()))
-        self.assertEqual(sorted(saved["regions"]), ["Cell#1", "Cell#2", "Cell#3"])
+        self.assertEqual(sorted(saved["regions"]), ["Cell", "Cell#2"])
+        self.assertEqual(saved["regions"]["Cell"], model["regions"]["Cell"])
+        self.assertEqual(saved["regions"]["Cell#2"], model["regions"]["Cell#2"])
         again = g4regions.SystemSpec.from_dict(saved)
         self.assertEqual({n: r.to_dict() for n, r in again.regions.items()},
                          {n: r.to_dict() for n, r in spec.regions.items()})
+
+    def test_an_instance_stating_only_its_start_keeps_the_described_matter(self):
+        # review 9, D2: what its own entry states wins key by key; it had won
+        # whole, and a body stating only where it starts had no matter at all
+        import g4regions
+        model = self.model({"temperature": 400.0, "damage": True})
+        model["regions"]["Cell#3"] = {"temperature": 450.0}
+        model["regions"]["Cell#2"] = {"fixed_temperature": True}
+        spec = g4regions.SystemSpec.from_dict(model)
+        started = spec.regions["Cell#3"]
+        self.assertIsNotNone(started.mixture)
+        self.assertEqual((started.temperature, started.damage), (450.0, True))
+        held = spec.regions["Cell#2"]
+        self.assertIsNotNone(held.mixture)
+        self.assertEqual((held.temperature, held.fixed_temperature, held.damage),
+                         (400.0, True, True))
+
+    def test_a_save_writes_back_what_was_stated_and_what_changed(self):
+        # review 9, D1: and the next edit of the rule still reads the matter
+        # the file states once
+        import json
+        import g4regions
+        model = self.model({"temperature": 400.0})
+        model["regions"]["Cell#3"] = {"temperature": 450.0}
+        spec = g4regions.SystemSpec.from_dict(model)
+        saved = json.loads(json.dumps(spec.to_dict()))
+        self.assertEqual(saved["regions"], {"Cell": model["regions"]["Cell"],
+                                            "Cell#3": {"temperature": 450.0}})
+        spec.regions["Cell#1"].temperature = 500.0
+        saved = json.loads(json.dumps(spec.to_dict()))
+        self.assertEqual(saved["regions"]["Cell#1"], {"temperature": 500.0})
+        saved["geometry"]["volumes"][0]["repeat"]["counts"] = [4, 1, 1]
+        wider = g4regions.SystemSpec.from_dict(saved)
+        self.assertEqual(sorted(wider.regions),
+                         ["Cell#1", "Cell#2", "Cell#3", "Cell#4"])
+        self.assertIsNotNone(wider.regions["Cell#4"].mixture)
+        self.assertEqual([wider.regions[f"Cell#{k}"].temperature
+                          for k in (1, 2, 3, 4)], [500.0, 400.0, 450.0, 400.0])
 
     def test_every_region_key_is_in_one_list_or_the_other(self):
         # Gate's guard: what describes the matter inherits, what is done to a
@@ -2178,6 +2340,84 @@ class AnInstanceTakesItsDescriptionsMatter(unittest.TestCase):
                        "Cell#2": {"notes": "", "coating": "black"}}}]
         self.assertEqual(unlisted(region_keys(planted)),
                          ["coating", "emissivity_override"])
+
+
+class ABodyAnEngineNamesHoldsMatter(unittest.TestCase):
+    """Review 9, D2 (Gate's placement): a body an engine names - in `where`,
+    or in a setting it reads by body - that nothing gives matter is refused by
+    name where every compile starts, written or placed by a rule. An engine is
+    handed only the bodies that hold matter; measured on 989bfa3, the stage's
+    start, such a body written once was compiled, run and left out of the
+    solve where the per-body boundary named it and `where` did not, and was
+    refused in words saying it was not a body where `where` named it."""
+
+    WALL = os.path.join(ROOT, "examples", "engines", "wall_study.json")
+    BANK = os.path.join(ROOT, "examples", "engines", "tube_bank_study.json")
+
+    def emptied(self, path, body, **params):
+        """The shipped study with `body`'s matter taken away, `params` over its
+        engine's entry, and no goal naming the body - so nothing but the
+        engine could say it is gone."""
+        import g4study
+        study = g4study.Study.load(path)
+        study.engine_uses[0].params.update(params)
+        study.goals = [g for g in study.goals if body not in g.where]
+        spec = study.spec()
+        spec.regions[body].mixture = None
+        return study, spec
+
+    def refused(self, study, spec):
+        import g4compile
+        plan = g4compile.compile_study(study, spec)
+        self.assertFalse(plan.wired())
+        return plan.problems
+
+    def test_a_written_body_the_boundary_names_is_refused_not_left_out(self):
+        # on 989bfa3 this compiled, ran, and solved Lower alone
+        study, spec = self.emptied(self.WALL, "Upper", where=None)
+        self.assertEqual(self.refused(study, spec), [
+            "Upper is in engine:meshfem:per_step's boundary and conductivity, "
+            "and nothing gives it matter. An engine solves only a body that "
+            "holds some, so Upper would be left out of that solve without a "
+            "word. Give it a mixture - on the Regions page - or take it out of "
+            "boundary and conductivity."])
+
+    def test_a_written_body_where_names_is_refused_saying_why(self):
+        # which had been "engine where must list existing region names"
+        study, spec = self.emptied(self.WALL, "Upper")
+        problems = self.refused(study, spec)
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith(
+            "Upper is in engine:meshfem:per_step's where, boundary and "
+            "conductivity, and nothing gives it matter."), problems[0])
+
+    def test_an_instance_with_no_matter_is_refused_pointing_at_its_description(self):
+        study, spec = self.emptied(self.BANK, "Tube#3")
+        self.assertEqual(self.refused(study, spec), [
+            "Tube#3 is in engine:meshfem:per_step's boundary, and nothing gives "
+            "it matter. An engine solves only a body that holds some, so Tube#3 "
+            "would be left out of that solve without a word. Give it a mixture "
+            "- its own, or Tube's, the body the rule repeats, which each of its "
+            "instances takes - or take it out of boundary."])
+
+    def test_the_resolver_never_goes_back_on_it(self):
+        import g4compile
+        study, spec = self.emptied(self.BANK, "Tube#3")
+        found = g4compile.refusal(study, spec)
+        self.assertEqual(found.kind, "input")
+        self.assertIn("Tube#3 is in engine:meshfem:per_step's boundary", found.words)
+
+    def test_a_body_that_holds_matter_passes_and_so_does_one_no_engine_names(self):
+        import g4study
+        for path in (self.WALL, self.BANK):
+            with self.subTest(study=os.path.basename(path)):
+                study = g4study.Study.load(path)
+                self.assertEqual(g4study.engine_bodies_without_matter(
+                    study, study.spec()), "")
+        # Upper with no matter, and the engine naming Lower alone
+        study, spec = self.emptied(self.WALL, "Upper", where=["Lower"],
+                                   boundary={"under": 300.0}, conductivity=15.0)
+        self.assertEqual(g4study.engine_bodies_without_matter(study, spec), "")
 
 
 def region_keys(documents):

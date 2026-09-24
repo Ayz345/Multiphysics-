@@ -721,16 +721,20 @@ def cad_tube_bank():
     rows, columns = TUBE_BANK
     g4placement.described(spec.config)[0]["repeat"] = {
         "kind": "grid", "counts": [columns, rows, 1], "pitch": [0.03, 0.03, 0.0]}
-    steel = spec.regions["Tube"].mixture
-    spec.sync_regions()
+    # The matter stated once, on the tube's own entry, which each of the nine
+    # takes (review 8, B10), and each tube stating only where it starts - its
+    # skin's temperature - for itself, key by key (review 9, D2): the file a
+    # person writes, read the way the app reads one, so the save writes it
+    # back as stated (review 9, D1).
+    model = spec.to_dict()
     boundary = {}
     for name, (_description, number) in g4placement.instance_table(
             spec.config).items():
         row, column = divmod(number - 1, columns)
         bore, skin = tube_bank_pair(row, column)
         boundary[name] = {"bore": bore, "skin": skin}
-        spec.regions[name].mixture = steel
-        spec.regions[name].temperature = skin
+        model["regions"][name] = {"temperature": skin}
+    spec = g4regions.SystemSpec.from_dict(model)
     study = g4study.Study("A bank of nine tubes, described once and placed by a rule")
     study.goals = [g4study.Goal(quantity="temperature", where=[name],
                                 reduce="max") for name in boundary]

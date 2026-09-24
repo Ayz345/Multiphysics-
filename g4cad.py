@@ -432,6 +432,15 @@ def _combined(gmsh, recipe, label):
             f"{label}: a body made of others says `op`, one of "
             f"{', '.join(OPERATIONS)}, `of` one body and `with` at least one "
             f"more - not {recipe!r}")
+    # A recipe places each operand once, where its own pos puts it; one that a
+    # rule repeats is refused by the rule's name, as every reader that cannot
+    # honour a repeat refuses it (Gate's C3; review 9, D3 - a plate cut by a
+    # cell three times over had lost one cell and said nothing)
+    repeated = g4placement.refuse_repeated(
+        _operands(recipe), "a body made of others",
+        "takes each operand once, where its own pos puts it")
+    if repeated:
+        raise CadError(f"{label}: {repeated}")
     built = []
     for operand in _operands(recipe):
         name = str(operand.get("name") or "an operand")

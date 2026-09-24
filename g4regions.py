@@ -338,6 +338,13 @@ class Region:
         # happens to it afterwards.
         self.motions = []
         self.notes = ""
+        # Read from a file, never saved (as `g4study.Domain.stated`): for a
+        # body a repeat's rule places, the description whose matter it takes,
+        # and the keys its own entry stated - None where it had no entry - so
+        # a save writes back what was stated, and what changed since (stage
+        # 6b, review 9, D1).
+        self.inherits_from = None
+        self.stated_keys = None
 
     # -- derived from the geometry and the mixture --------------------------
     def volume_m3(self):
@@ -723,8 +730,12 @@ processes run in it, and the parameters of its matter those processes read.
 WHAT IS DONE TO A BODY NEVER DOES - a held value, a motion, a load, an answer,
 a goal - and neither does what is that body's own, its name and the notes
 about it (`NOT_INHERITED`). Reading the description's own words, not assuming
-(M1b; stage 6b, review 8, B10). A statement for the instance by name wins,
-whole.
+(M1b; stage 6b, review 8, B10). A statement for the instance by name wins key
+by key: what its own entry states is its own, and the rest of its matter is
+still the description's - a body that states only where it starts is not left
+with no matter (review 9, D2). A save writes the description's entry back as
+the file stated it, and an instance's only as far as its own entry stated or
+it has changed since (review 9, D1).
 
 A description's entry that states a held temperature (`fixed_temperature`, a
 held value, C4) or a motion (a body a rule places does not move on its own,
@@ -781,6 +792,10 @@ class SystemSpec:
         self.conduction = True
         self.diffusion = True
         self.molecules = {}           # custom molecules, by name
+        # A repeated body's own entry in the file's `regions`, as the file
+        # states it: its instances take their matter from it, and a save
+        # writes it back as read (stage 6b, review 9, D1).
+        self.described = {}
         self.beam = {
             "mode": "off",            # off | constant | geant4
             "dose_rate": 0.0,         # Gy/s, applied to every region
@@ -980,12 +995,51 @@ class SystemSpec:
                           f"niel_{region.name}")
 
     # -- persistence ---------------------------------------------------------
+    def _library(self):
+        library = dict(g4molecule.MOLECULES)
+        library.update(self.molecules)
+        return library
+
+    def _regions_as_stated(self):
+        """{name: entry} to write: every region's, and a repeated body's own
+        entry as the file stated it (`described`) - an instance that takes
+        its matter from it writing only what its own entry stated and what has
+        changed since, so a file that states the matter once says it once
+        after a save, and the next edit of the rule still reads it (stage 6b,
+        review 9, D1)."""
+        table = g4placement.instance_table(self.config)
+        current = {by.get("name") for by, _number in table.values()}
+        # the description's entry first, as a person writes it: the matter,
+        # then what each instance says of itself
+        written = {name: copy.deepcopy(self.described[name])
+                   for name in sorted(current) if name in self.described}
+        bases = {}
+        for name, region in self.regions.items():
+            full = region.to_dict()
+            source = region.inherits_from
+            if source not in current or source not in self.described:
+                written[name] = full
+                continue
+            if source not in bases:
+                base = Region(name, region.volume)
+                base.load_dict({key: value for key, value
+                                in self.described[source].items()
+                                if key in INHERITED}, self._library())
+                bases[source] = base.to_dict()
+            stated = region.stated_keys or set()
+            own = {key: value for key, value in full.items()
+                   if key in stated
+                   or (key != "name" and value != bases[source].get(key))}
+            if own or region.stated_keys is not None:
+                written[name] = own
+        return written
+
     def to_dict(self):
         return {
             "format": "g4system-spatial",
             "version": MODULE_VERSION,
             "geometry": self.config,
-            "regions": {n: r.to_dict() for n, r in self.regions.items()},
+            "regions": self._regions_as_stated(),
             "reactions": self.reactions,
             "g_values": dict(self.g_values),
             "diffusivity": dict(self.diffusivity),
@@ -1019,16 +1073,26 @@ class SystemSpec:
         spec.sync_regions()
         saved = data.get("regions") or {}
         table = g4placement.instance_table(spec.config)
+        spec.described = {
+            name: copy.deepcopy(saved[name])
+            for name in {by.get("name") for by, _number in table.values()}
+            if isinstance(saved.get(name), dict)}
         for name, region in spec.regions.items():
             entry = saved.get(name)
-            if entry is None and name in table:
-                # stated for the instance by name, that wins; otherwise the
-                # matter its description states, and nothing else of it
-                # (stage 6b, review 8, B10)
-                described = saved.get(table[name][0].get("name"))
-                if isinstance(described, dict):
-                    entry = {key: described[key] for key in INHERITED
-                             if key in described}
+            source = table[name][0].get("name") if name in table else None
+            if source in spec.described:
+                # the matter its description states, beneath what its own
+                # entry states - which wins key by key (stage 6b, review 8,
+                # B10; review 9, D2: a whole own entry had dropped the rest,
+                # and a body that stated only its start was left with none)
+                region.inherits_from = source
+                region.stated_keys = (set(entry) if isinstance(entry, dict)
+                                      else None)
+                inherited = {key: value for key, value
+                             in spec.described[source].items()
+                             if key in INHERITED}
+                entry = dict(inherited, **(entry if isinstance(entry, dict)
+                                           else {}))
             if entry is not None:
                 region.load_dict(entry, library)
         spec.reactions = data.get("reactions", DEFAULT_REACTIONS)

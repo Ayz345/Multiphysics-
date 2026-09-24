@@ -1022,5 +1022,10 @@ code gave it, and `tube_bank` passing where M3c's own tier had skipped it by
 the runner's requirement (mended after that run); and every balance line of
 the six meshfem checks as `54388b6`'s export gives it, the wall's to the
 digit, but for the tube bank's three wall-clock times. B3 moved none of
-them: it moves a body whose held face meets a face it shares, and the
-plate's tubes, which do, moved below their sixth digit.
+them: it moves a body whose held face meets a face it shares - the plate
+where it is held at its top and bottom, 2.4e-06 -> 7.6e-07 of what runs
+through it, under the printed 3.0e-05 - and the plate's tubes, which do not
+- their held ends stand 15 mm clear of the plate - did not move at all, bit
+for bit (corrected after review 9, D5, measured on both commits' exports; it
+had said they do, and that they moved below their sixth digit, of six
+printed digits that agreed).

@@ -1858,25 +1858,36 @@ class SystemFlow:
                     values[region.name] = result.at(name, self._result_time)
                 except Exception:
                     pass
+        # Tinted and ghosted body by body as placed - each of a repeat's bodies
+        # by its own value, and ghosted only where it holds no matter itself -
+        # through the preview's colours by a placed body's name: a colour is
+        # written on what somebody wrote, and a repeat's bodies are written
+        # nowhere (review 9, D4; this read the written names, and every tube
+        # of the bank was drawn ghosted).
+        try:
+            placed = [volume["name"] for volume in g4placement.volumes(config)]
+        except g4placement.PlacementError:
+            placed = []         # the preview says why, where it would draw
+        colours = {}
         if values:
             finite = [v for v in values.values() if v == v]
             low, high = (min(finite), max(finite)) if finite else (0.0, 1.0)
             span = (high - low) or 1.0
-            for volume in g4placement.described(config):
-                value = values.get(volume["name"])
-                volume["color"] = ("0.30 0.34 0.40 0.18" if value is None
-                                   else g4sysui.ramp_colour((value - low) / span))
+            for name in placed:
+                value = values.get(name)
+                colours[name] = ("0.30 0.34 0.40 0.18" if value is None
+                                 else g4sysui.ramp_colour((value - low) / span))
             unit = g4catalog.quantity(quantity)
             self.field_scale.configure(
                 text=f"{quantity}: {low:.4g} to {high:.4g} "
                      f"{unit.unit if unit else ''}   (blue is low, red is high)")
         else:
-            for volume in g4placement.described(config):
-                region = self.spec().regions.get(volume["name"])
+            for name in placed:
+                region = self.spec().regions.get(name)
                 if region is None or not region.mixture:
-                    volume["color"] = "0.30 0.34 0.40 0.18"
+                    colours[name] = "0.30 0.34 0.40 0.18"
             self.field_scale.configure(text="")
-        self.result_preview.show(config)
+        self.result_preview.show(config, colours)
         self._move_fields()
 
     def _move_fields(self):

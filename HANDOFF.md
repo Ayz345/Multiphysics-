@@ -239,14 +239,18 @@ Stage 6b's three pieces, each with the latest point it had while parked:
   - and is then a description; the study solves the bodies it places,
   `Tube#1` .. `Tube#9`, each with its own name, place, mesh record and answer.
   The geometry's volume list does not grow with the count; the tube bank's
-  file states its matter, held pairs, answers and goals once per instance. An
-  instance takes its description's stated matter where the file states none
-  for it by name (`g4regions.INHERITED` lists the keys); a load, a held value,
-  an answer or a goal is never inherited (a held pair stated once for all is
-  stage 8's question). The
-  instances of a description solved alone are one mesh moved to each place by
-  gmsh; what touches is fragmented and meshed as one where the face is
-  stated, and refused by name where it is not. Every name a study states is
+  file states its held pairs, answers and goals once per instance, and its
+  matter once, on `Tube`. An instance takes its description's stated matter,
+  key by key beneath what its own entry states (`g4regions.INHERITED` lists
+  the keys), and a save writes the matter back as stated, once; a load, a
+  held value, an answer or a goal is never inherited (a held pair stated once
+  for all is stage 8's question). A body an engine names that nothing gives
+  matter is refused by name at compile (`g4study.
+  engine_bodies_without_matter`): an engine is handed only the bodies that
+  hold matter, and one it named with none had been left out of its solve.
+  The instances of a description solved alone are one mesh moved to each
+  place by gmsh; what touches is fragmented and meshed as one where the face
+  is stated, and refused by name where it is not. Every name a study states is
   held to one rule where every compile starts (`g4study.names_refused`),
   every engine setting read as that engine reads it: a repeated body's own
   name is its description, not a body, and is refused pointing at its

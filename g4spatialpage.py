@@ -421,11 +421,23 @@ class SpatialWorkspace:
         """A body made of two others - cut, fused, or what they share - and
         then straight on to its faces, which are new and have no names."""
         import g4cadui
-        volumes = [v for v in g4placement.described(self.spec.config)
-                   if v.get("shape") in ("box", "tube", "sphere", "cad")]
+        shapes = [v for v in g4placement.described(self.spec.config)
+                  if v.get("shape") in ("box", "tube", "sphere", "cad")]
+        # A recipe takes each operand once, where its pos puts it, so a body a
+        # rule repeats is not offered, and that is said in C3's words (review
+        # 9, D3: it was taken as one operand, and a cut lost all but one hole)
+        left_out = g4placement.refuse_repeated(
+            shapes, "a body made of others",
+            "takes each operand once, where its own pos puts it")
+        instances = g4placement.instance_table(self.spec.config)
+        repeated = {by.get("name") for by, _number in instances.values()}
+        volumes = [v for v in shapes if v.get("name") not in repeated]
+        if left_out:
+            self.app._log_write(f"Combine: {left_out}")
         if len(volumes) < 2:
             messagebox.showinfo("Combine", "Combining takes two bodies: boxes, "
-                                           "tubes, spheres or CAD parts.")
+                                           "tubes, spheres or CAD parts."
+                                + (f"\n\n{left_out}" if left_out else ""))
             return
         by_name = {v["name"]: v for v in g4placement.described(self.spec.config)}
         centres = {v["name"]: g4regions.absolute_centre(v, by_name)
@@ -813,18 +825,18 @@ class SpatialWorkspace:
         # config_at puts every moving body where its formula says it is at this
         # moment; with nothing moving it hands back the configuration unchanged.
         config = copy.deepcopy(self.spec.config_at(getattr(self, "geo_time", 0.0)))
-        # A colour is written on what somebody wrote, and a repeat's bodies are
-        # drawn in its description's: ghosted only where none of them holds
-        # matter.
-        table = g4placement.instance_table(config)
-        holding = {name for name, region in self.spec.regions.items()
-                   if region.mixture}
-        for volume in g4placement.described(config):
-            bodies = ({name for name, (by, _n) in table.items() if by is volume}
-                      or {volume["name"]})
-            if not bodies & holding:
-                volume["color"] = "0.30 0.34 0.40 0.18"
-        self.geo_preview.show(config)
+        # Ghosted body by body as placed: a repeat's body holding no matter is
+        # ghosted and its neighbours are not, through the preview's colours by
+        # a placed body's name - a colour is written on what somebody wrote,
+        # and a repeat's bodies are written nowhere (review 9, D4; it had
+        # ghosted a repeat only where none of its bodies held matter).
+        try:
+            placed = [volume["name"] for volume in g4placement.volumes(config)]
+        except g4placement.PlacementError:
+            placed = []         # the preview says why, where it would draw
+        colours = {name: "0.30 0.34 0.40 0.18" for name in placed
+                   if not getattr(self.spec.regions.get(name), "mixture", None)}
+        self.geo_preview.show(config, colours)
 
     def _selected_region(self):
         selection = self.geo_tree.selection()

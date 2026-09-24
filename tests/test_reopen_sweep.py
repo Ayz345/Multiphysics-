@@ -44,6 +44,67 @@ SELFTEST_ON = ["01_", "02_", "08_", "28_", "pellet", "fuelrod", "bracket",
                "wall", "rod_split", "two_meshes", "tube_bank"]
 
 
+class ARefusalOnOpenIsAnOutcome(unittest.TestCase):
+    """Stage 6b, review 9, D6: where the app refuses to open a file, the sweep
+    reports the refusal in the app's words - it had crashed on the refusal's
+    dialog, which its stand-in app cannot show, and a breakage was then caught
+    by the crash rather than by the difference it was written to find."""
+
+    BANK = os.path.join(ROOT, "examples", "engines", "tube_bank_study.json")
+
+    def test_a_file_the_app_refuses_is_refused_on_open(self):
+        import json
+        import tempfile
+        import g4placement
+        with open(self.BANK, encoding="utf-8") as handle:
+            data = json.load(handle)
+        geometry = data["model"]["geometry"]
+        geometry["volumes"] = [dict(v) for v in g4placement.volumes(geometry)]
+        folder = tempfile.mkdtemp(prefix="refused_")
+        path = os.path.join(folder, "expanded_study.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        with self.assertRaises(reopen_sweep.RefusedOnOpen) as caught:
+            reopen_sweep.opened(path)
+        self.assertTrue(str(caught.exception).startswith(
+            "Tube#1: a body's name may not hold '#'"), caught.exception)
+
+    def test_a_save_that_writes_the_rule_out_is_kept_different(self):
+        from unittest.mock import patch
+        import g4study
+        did = []
+        with patch.object(g4study.Study, "to_dict",
+                          reopen_sweep._expands_a_repeat(did, "repeat expanded")):
+            row = reopen_sweep.measure(self.BANK, app_only=True)
+        self.assertTrue(did)
+        self.assertEqual(row["kept"][0], "different")
+        self.assertIn("/model/geometry/volumes: 1 items -> 9", row["kept"][1])
+        self.assertEqual(row["reopen"][0], "refused on open")
+        self.assertIn("may not hold '#'", row["reopen"][1])
+
+
+class MatterStatedOnceIsKeptOnce(unittest.TestCase):
+    """Stage 6b, review 9, D1: a repeat's matter stated once, on the
+    description, is written back once - a save had written it out per
+    instance, and the sweep called the file `kept: different`."""
+
+    BANK = ARefusalOnOpenIsAnOutcome.BANK
+
+    def test_a_file_stating_its_matter_once_is_kept_as_stated(self):
+        import json
+        with open(self.BANK, encoding="utf-8") as handle:
+            regions = json.load(handle)["model"]["regions"]
+        # the shipped bank is such a file (review 9, D1): its matter once, on
+        # `Tube`, and each tube stating only where it starts
+        self.assertTrue(regions["Tube"]["mixture"])
+        self.assertEqual({name: sorted(entry) for name, entry in regions.items()
+                          if name != "Tube"},
+                         {f"Tube#{k}": ["temperature"] for k in range(1, 10)})
+        row = reopen_sweep.measure(self.BANK, app_only=True)
+        self.assertEqual(row["kept"][0], "same", row["kept"])
+        self.assertEqual(row["fixed"][0], "same", row["fixed"])
+
+
 class TheSweepIsEnforced(unittest.TestCase):
 
     def test_1_the_sweep_can_fail(self):

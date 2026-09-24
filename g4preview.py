@@ -124,13 +124,19 @@ def volume_center_mm(vol):
     return (to_mm(pos.get("z", 0), pu), to_mm(pos.get("x", 0), pu))
 
 
-def compute_scene(config):
+def compute_scene(config, colours=None):
     """
     Flatten the config into drawable primitives in millimetres.
 
     Returns a dict with the world half-extents, a list of shapes, the source
     marker, and any warnings worth surfacing (volumes escaping the World).
+
+    `colours`, where given, is {a placed body's name: 'R G B [A]'}: that
+    body's colour over the one written on it. The one way to colour a body a
+    repeat's rule places, which is written nowhere - a colour written on the
+    description paints every instance alike (stage 6b, review 9, D4).
     """
+    colours = colours or {}
     w = config.get("world", {})
     wu = w.get("unit", "m")
     world_hz = to_mm(w.get("half_z", 1), wu)
@@ -164,7 +170,7 @@ def compute_scene(config):
             "name": vol.get("name", "?"),
             "shape": vol.get("shape"),
             "cz": cz, "cx": cx, "hz": hz, "hx": hx, "inner": inner,
-            "color": parse_color(vol.get("color")),
+            "color": parse_color(colours.get(vol.get("name"), vol.get("color"))),
             "sensitive": bool(vol.get("sensitive")),
             "material": vol.get("material", ""),
         }
@@ -322,6 +328,7 @@ class GeometryPreview(tk.Canvas):
                          highlightbackground=theme.HAIRLINE, **kw)
         self.fonts = fonts
         self._config_data = None
+        self._colours = {}
         self.mode = "2d"
 
         # 2D view state
@@ -346,8 +353,10 @@ class GeometryPreview(tk.Canvas):
         self.bind("<Button-5>", lambda e: self._zoom_by(1 / 1.15))
 
     # -- public --
-    def show(self, config):
+    def show(self, config, colours=None):
+        """Draw `config`; `colours` as `compute_scene` takes them."""
         self._config_data = config
+        self._colours = dict(colours or {})
         self._redraw()
 
     def set_mode(self, mode):
@@ -400,7 +409,7 @@ class GeometryPreview(tk.Canvas):
         if w < 40 or h < 40 or not self._config_data:
             return
         try:
-            scene = compute_scene(self._config_data)
+            scene = compute_scene(self._config_data, self._colours)
         except g4placement.PlacementError as error:
             # a geometry that cannot be placed - a rule nobody can read, a
             # name written with the instances' mark - is said where it would

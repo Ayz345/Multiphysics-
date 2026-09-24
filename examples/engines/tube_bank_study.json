@@ -390,8 +390,8 @@
       }
     },
     "regions": {
-      "Tube#1": {
-        "name": "Tube#1",
+      "Tube": {
+        "name": "Tube",
         "mixture": {
           "components": [
             [
@@ -434,357 +434,32 @@
         "motions": [],
         "notes": ""
       },
+      "Tube#1": {
+        "temperature": 400.0
+      },
       "Tube#2": {
-        "name": "Tube#2",
-        "mixture": {
-          "components": [
-            [
-              "Iron",
-              0.6490093431911672
-            ],
-            [
-              "Chromium",
-              0.1823059629139172
-            ],
-            [
-              "Nickel",
-              0.11400314314670701
-            ],
-            [
-              "Molybdenum",
-              0.014528370854415655
-            ],
-            [
-              "Manganese",
-              0.020299205409460588
-            ],
-            [
-              "Silicon",
-              0.019853974484332307
-            ]
-          ],
-          "density": 8.0,
-          "conductivity": null,
-          "specific_heat": null
-        },
-        "temperature": 395.0,
-        "fixed_temperature": false,
-        "chemistry": true,
-        "damage": false,
-        "displacement_energy": 40.0,
-        "cascade_efficiency": 0.3,
-        "defect_kinetics": false,
-        "sink_strength": 100000000000000.0,
-        "motions": [],
-        "notes": ""
+        "temperature": 395.0
       },
       "Tube#3": {
-        "name": "Tube#3",
-        "mixture": {
-          "components": [
-            [
-              "Iron",
-              0.6490093431911672
-            ],
-            [
-              "Chromium",
-              0.1823059629139172
-            ],
-            [
-              "Nickel",
-              0.11400314314670701
-            ],
-            [
-              "Molybdenum",
-              0.014528370854415655
-            ],
-            [
-              "Manganese",
-              0.020299205409460588
-            ],
-            [
-              "Silicon",
-              0.019853974484332307
-            ]
-          ],
-          "density": 8.0,
-          "conductivity": null,
-          "specific_heat": null
-        },
-        "temperature": 390.0,
-        "fixed_temperature": false,
-        "chemistry": true,
-        "damage": false,
-        "displacement_energy": 40.0,
-        "cascade_efficiency": 0.3,
-        "defect_kinetics": false,
-        "sink_strength": 100000000000000.0,
-        "motions": [],
-        "notes": ""
+        "temperature": 390.0
       },
       "Tube#4": {
-        "name": "Tube#4",
-        "mixture": {
-          "components": [
-            [
-              "Iron",
-              0.6490093431911672
-            ],
-            [
-              "Chromium",
-              0.1823059629139172
-            ],
-            [
-              "Nickel",
-              0.11400314314670701
-            ],
-            [
-              "Molybdenum",
-              0.014528370854415655
-            ],
-            [
-              "Manganese",
-              0.020299205409460588
-            ],
-            [
-              "Silicon",
-              0.019853974484332307
-            ]
-          ],
-          "density": 8.0,
-          "conductivity": null,
-          "specific_heat": null
-        },
-        "temperature": 398.0,
-        "fixed_temperature": false,
-        "chemistry": true,
-        "damage": false,
-        "displacement_energy": 40.0,
-        "cascade_efficiency": 0.3,
-        "defect_kinetics": false,
-        "sink_strength": 100000000000000.0,
-        "motions": [],
-        "notes": ""
+        "temperature": 398.0
       },
       "Tube#5": {
-        "name": "Tube#5",
-        "mixture": {
-          "components": [
-            [
-              "Iron",
-              0.6490093431911672
-            ],
-            [
-              "Chromium",
-              0.1823059629139172
-            ],
-            [
-              "Nickel",
-              0.11400314314670701
-            ],
-            [
-              "Molybdenum",
-              0.014528370854415655
-            ],
-            [
-              "Manganese",
-              0.020299205409460588
-            ],
-            [
-              "Silicon",
-              0.019853974484332307
-            ]
-          ],
-          "density": 8.0,
-          "conductivity": null,
-          "specific_heat": null
-        },
-        "temperature": 393.0,
-        "fixed_temperature": false,
-        "chemistry": true,
-        "damage": false,
-        "displacement_energy": 40.0,
-        "cascade_efficiency": 0.3,
-        "defect_kinetics": false,
-        "sink_strength": 100000000000000.0,
-        "motions": [],
-        "notes": ""
+        "temperature": 393.0
       },
       "Tube#6": {
-        "name": "Tube#6",
-        "mixture": {
-          "components": [
-            [
-              "Iron",
-              0.6490093431911672
-            ],
-            [
-              "Chromium",
-              0.1823059629139172
-            ],
-            [
-              "Nickel",
-              0.11400314314670701
-            ],
-            [
-              "Molybdenum",
-              0.014528370854415655
-            ],
-            [
-              "Manganese",
-              0.020299205409460588
-            ],
-            [
-              "Silicon",
-              0.019853974484332307
-            ]
-          ],
-          "density": 8.0,
-          "conductivity": null,
-          "specific_heat": null
-        },
-        "temperature": 388.0,
-        "fixed_temperature": false,
-        "chemistry": true,
-        "damage": false,
-        "displacement_energy": 40.0,
-        "cascade_efficiency": 0.3,
-        "defect_kinetics": false,
-        "sink_strength": 100000000000000.0,
-        "motions": [],
-        "notes": ""
+        "temperature": 388.0
       },
       "Tube#7": {
-        "name": "Tube#7",
-        "mixture": {
-          "components": [
-            [
-              "Iron",
-              0.6490093431911672
-            ],
-            [
-              "Chromium",
-              0.1823059629139172
-            ],
-            [
-              "Nickel",
-              0.11400314314670701
-            ],
-            [
-              "Molybdenum",
-              0.014528370854415655
-            ],
-            [
-              "Manganese",
-              0.020299205409460588
-            ],
-            [
-              "Silicon",
-              0.019853974484332307
-            ]
-          ],
-          "density": 8.0,
-          "conductivity": null,
-          "specific_heat": null
-        },
-        "temperature": 396.0,
-        "fixed_temperature": false,
-        "chemistry": true,
-        "damage": false,
-        "displacement_energy": 40.0,
-        "cascade_efficiency": 0.3,
-        "defect_kinetics": false,
-        "sink_strength": 100000000000000.0,
-        "motions": [],
-        "notes": ""
+        "temperature": 396.0
       },
       "Tube#8": {
-        "name": "Tube#8",
-        "mixture": {
-          "components": [
-            [
-              "Iron",
-              0.6490093431911672
-            ],
-            [
-              "Chromium",
-              0.1823059629139172
-            ],
-            [
-              "Nickel",
-              0.11400314314670701
-            ],
-            [
-              "Molybdenum",
-              0.014528370854415655
-            ],
-            [
-              "Manganese",
-              0.020299205409460588
-            ],
-            [
-              "Silicon",
-              0.019853974484332307
-            ]
-          ],
-          "density": 8.0,
-          "conductivity": null,
-          "specific_heat": null
-        },
-        "temperature": 391.0,
-        "fixed_temperature": false,
-        "chemistry": true,
-        "damage": false,
-        "displacement_energy": 40.0,
-        "cascade_efficiency": 0.3,
-        "defect_kinetics": false,
-        "sink_strength": 100000000000000.0,
-        "motions": [],
-        "notes": ""
+        "temperature": 391.0
       },
       "Tube#9": {
-        "name": "Tube#9",
-        "mixture": {
-          "components": [
-            [
-              "Iron",
-              0.6490093431911672
-            ],
-            [
-              "Chromium",
-              0.1823059629139172
-            ],
-            [
-              "Nickel",
-              0.11400314314670701
-            ],
-            [
-              "Molybdenum",
-              0.014528370854415655
-            ],
-            [
-              "Manganese",
-              0.020299205409460588
-            ],
-            [
-              "Silicon",
-              0.019853974484332307
-            ]
-          ],
-          "density": 8.0,
-          "conductivity": null,
-          "specific_heat": null
-        },
-        "temperature": 386.0,
-        "fixed_temperature": false,
-        "chemistry": true,
-        "damage": false,
-        "displacement_energy": 40.0,
-        "cascade_efficiency": 0.3,
-        "defect_kinetics": false,
-        "sink_strength": 100000000000000.0,
-        "motions": [],
-        "notes": ""
+        "temperature": 386.0
       }
     },
     "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
