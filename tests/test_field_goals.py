@@ -12,9 +12,10 @@ the compile then said "nothing in this study publishes it there as a field".
 
 Measured at the stage's start (C:/dev/stage7_measurements/probe): put as
 field questions, 8,911 of the 10,551 goals a person could add to a shipped
-file are refused there; a go-back reaching that step mends 10 - the rest are
-the study's own choice, or nothing the resolver may adopt answers them as a
-field. So:
+file are refused there; a go-back reaching that step seemed to mend 10 - and
+review 1 found all ten were one mend that answers nothing (a transport
+adopted with no model, F2). The rest are the study's own choice, or nothing
+the resolver may adopt answers them as a field. So:
 
   - The compile's second step - everything before the machine is asked,
     `validate` - is one function, `g4compile._wiring_step`, which the compile
@@ -36,11 +37,13 @@ No solver, no display.
 """
 
 import ast
+import glob
 import json
 import os
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -50,8 +53,11 @@ for folder in (ROOT, HERE):
         sys.path.insert(0, folder)
 os.chdir(ROOT)
 
+import g4blocks             # noqa: E402
 import g4catalog            # noqa: E402
 import g4compile            # noqa: E402
+import g4engine             # noqa: E402
+import g4native             # noqa: E402
 import g4study              # noqa: E402
 import g4system             # noqa: E402
 
@@ -75,6 +81,26 @@ def with_field_goal(name, quantity, body, how="max", fresh=False):
     study.goals.append(g4study.Goal(ask=f"{how} {quantity} in {body}",
                                     quantity=quantity, where=[body],
                                     reduce=how))
+    study.resolve(view)
+    return study, spec, view
+
+
+def sizing_with_goal(body="T1"):
+    """24's farm, which answers no temperature, asked for sizing, and a goal
+    on the largest temperature in `body`: heat is the resolver's own there,
+    adopted in this resolve (the sweep's built/sizing_study.json)."""
+    with open(study_file("24_uncertainty_farm"), encoding="utf-8") as handle:
+        data = json.load(handle)
+    data.setdefault("study", {})["rigor"] = "sizing"
+    path = os.path.join(tempfile.mkdtemp(), "sizing_study.json")
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle)
+    study = g4study.Study.load(path)
+    spec = study.spec()
+    view = g4catalog.SystemView(spec)
+    study.goals.append(g4study.Goal(ask=f"max temperature in {body}",
+                                    quantity="temperature", where=[body],
+                                    reduce="max"))
     study.resolve(view)
     return study, spec, view
 
@@ -172,16 +198,18 @@ class TheGoBackReachesTheWiring(unittest.TestCase):
         self.assertEqual(found.field[1:], ("neutron_flux", "Waste", "max"))
 
     def test_the_resolvers_own_producer_is_set_aside(self):
-        study, spec, _view = with_field_goal("03_repository", "neutron_flux",
-                                             "Waste")
-        adopted = [(d.capability, d.method) for d in study.domains
-                   if "Waste" in d.where and not d.kept()]
-        self.assertIn(("neutronics", "monte_carlo"), adopted)
-        self.assertNotIn(("flux_schedule", "profile"), adopted)
-        self.assertTrue(any("flux_schedule.profile was set aside in Waste" in n
+        # A study sized at screening answers T1's temperature, which nothing
+        # else in 24's farm asks for, with one temperature a body. A goal on
+        # its largest value sets that aside there for the profile of the
+        # next method - and the study is ready to run, not only sound.
+        study, spec, _view = sizing_with_goal()
+        heat = [(d.method, d.where) for d in study.domains
+                if d.capability == "heat"]
+        self.assertIn(("stack_1d", ["T1"]), heat)
+        self.assertTrue(any("heat.lumped was set aside in T1" in n
                             and "as a field" in n for n in study.notes))
-        self.assertTrue(g4compile.compile_study(study, spec).wired())
         self.assertEqual(field_questions(study), [])
+        self.assertTrue(g4compile.compile_study(study, spec).ready())
 
     def test_resolving_twice_is_resolving_once(self):
         for name, quantity, body in (("03_repository", "neutron_flux", "Waste"),
@@ -204,7 +232,9 @@ class WhatIsLeftIsAQuestion(unittest.TestCase):
         self.assertEqual(len(asked), 1)
         self.assertTrue(asked[0].blocking)
         self.assertIn(("heat", "stack_1d"), [o[:2] for o in asked[0].options])
-        self.assertIn("the study's own choice", asked[0].question)
+        self.assertIn("it comes from Temperature - One temperature per body, "
+                      "conduction across contacts as one number",
+                      asked[0].question)
         problems = g4compile.compile_study(study, spec).problems
         self.assertTrue(any("which is an open question of this study" in p
                             for p in problems), problems[:1])
@@ -214,22 +244,26 @@ class WhatIsLeftIsAQuestion(unittest.TestCase):
     def test_nothing_adoptable_names_the_engine(self):
         # The tube built from its goal alone: the three stress methods the
         # catalogue has are one number each; what answers it as a field is
-        # CalculiX, which a study states.
+        # CalculiX, which a study states with a connection. Nothing takes
+        # the resolver's pick's place, so it stays and is named as such -
+        # not set aside for another that answers no better (review 1, F2).
         study, _spec, _view = with_field_goal("tube_study", "stress_vm", "Tube",
                                               fresh=True)
         asked = field_questions(study, "stress_vm", "Tube")
         self.assertEqual(len(asked), 1)
         self.assertEqual(asked[0].options, [])
-        self.assertIn("CalculiX", asked[0].question)
-        others = [o for o in study.open if (o.quantity, o.where)
-                  == ("stress_vm", "Tube") and o.kind != "field"]
-        self.assertEqual(others, [], "the set-aside methods offered as answers")
-        # Every method went: nothing is left to compute, and the refusal
-        # names the question rather than "only described in the catalog".
+        self.assertIn("CalculiX - stress and heat on a reference mesh, with a "
+                      "connection whose deck and outputs name the body's "
+                      "element set", asked[0].question)
+        self.assertIn("Stress from the temperature profile itself as one "
+                      "number", asked[0].question)
+        self.assertFalse([n for n in study.notes if "was set aside" in n])
+        self.assertIn(("thermal_stress", "gradient_1d", ["Tube"]),
+                      [(d.capability, d.method, d.where) for d in study.domains])
         problems = g4compile.compile_study(study, study.spec()).problems
-        self.assertTrue(any("stress_vm in Tube as a field, which is an open "
-                            "question of this study" in p for p in problems),
-                        problems)
+        self.assertTrue(any("the largest value of stress_vm in Tube, which is "
+                            "an open question of this study" in p
+                            for p in problems), problems)
 
     def test_a_save_and_a_reopen_give_it_back(self):
         study, _spec, view = with_field_goal("02_fusion", "temperature", "Armour")
@@ -348,6 +382,238 @@ class MovementIsDecided(unittest.TestCase):
             self.assertEqual(len(asked), 1, quantity)
             self.assertTrue(asked[0].blocking, quantity)
 
+
+class WhatReviewOneFound(unittest.TestCase):
+    """
+    Review 1 of milestone 1 (problems_stage7.md, F1-F6): what "wired" and
+    "mended" came to when they were run, and the words around them. Each
+    fails on 9f14f3b; none needs a solver.
+    """
+
+    # F1 - an engine's port that no call fills is no field.
+
+    def test_an_engine_answering_one_number_is_asked_not_wired(self):
+        # coupled_study's two engines are formulas, one number a body each.
+        # On 9f14f3b a goal on the largest of either was wired to the
+        # engine's profile port, which no call fills, and read 0.0.
+        for quantity in ("heat_source", "temperature"):
+            study, spec, _view = with_field_goal("coupled_study", quantity,
+                                                 "Fuel")
+            self.assertEqual(len(field_questions(study, quantity, "Fuel")), 1,
+                             quantity)
+            plan = g4compile.wiring(study, spec)
+            self.assertNotIn((quantity, "Fuel", "max"), plan.reductions)
+
+    def test_the_solvers_that_answer_one_number_are_asked(self):
+        # The review's three 0.0s, and pincell's activity by the same port -
+        # asked of the compile's wiring step, which starts no solver.
+        for name, quantity, body in (
+                ("decay_study", "activity", "Sample"),
+                ("pincell_burn_study", "activity", "Fuel"),
+                ("calphad_study", "melt_fraction", "Body"),
+                ("meshfem_fem_study", "energy_balance", "Fuel")):
+            study, spec, _view = with_field_goal(name, quantity, body)
+            self.assertEqual(len(field_questions(study, quantity, body)), 1,
+                             name)
+            plan = g4compile.wiring(study, spec)
+            self.assertNotIn((quantity, body, "max"), plan.reductions, name)
+
+    def test_a_shape_that_is_sent_is_a_field(self):
+        # The control: gradient_study's engines write shapes, and the goal
+        # reads the one standing in for OpenFOAM's.
+        study, spec, _view = with_field_goal("gradient_study", "temperature",
+                                             "Fuel")
+        self.assertEqual(field_questions(study), [])
+        plan = g4compile.wiring(study, spec)
+        self.assertEqual(g4compile._field_source(plan, "temperature", "Fuel"),
+                         ("engine_cfd_per_step", "temperature.profile@Fuel",
+                          "profile"))
+
+    def test_a_bridge_says_what_a_call_sends_by_its_connection(self):
+        meshfem = g4native.MeshedHeatAdapter("meshfem")
+        self.assertTrue(meshfem.sends_profile("temperature", "Fuel"))
+        self.assertFalse(meshfem.sends_profile("energy_balance", "Fuel"))
+
+        def openmc(name):
+            return g4native.OpenMCAdapter("openmc", {"config": os.path.join(
+                ROOT, "examples", "engines", name + ".json")})
+        loop = openmc("pin_loop")
+        self.assertTrue(loop.sends_profile("neutron_flux", "Fuel"))
+        self.assertFalse(loop.sends_profile("neutron_flux", "Clad"))
+        self.assertTrue(loop.sends_mesh("heat_source", "Fuel"))
+        self.assertFalse(loop.sends_mesh("neutron_flux", "Fuel"))
+        # A depletion answers one number a body, however it is connected.
+        self.assertEqual(openmc("decay").profile_outputs(), ())
+        self.assertFalse(openmc("openmc").sends_profile("neutron_flux", "Body"))
+
+    def test_a_field_missing_after_an_answer_is_refused_by_name(self):
+        block = g4blocks.Reduction("r", {"how": "max", "rank": "profile",
+                                         "quantity": "temperature",
+                                         "region": "Fuel", "unit": "K"})
+        block.configure()
+        block.producer = SimpleNamespace(name="engine_x", answered=lambda: False)
+        self.assertEqual(block.outputs(0.0, [], {"in": None}), {"out": 0.0})
+        block.producer = SimpleNamespace(name="engine_x", answered=lambda: True)
+        with self.assertRaises(g4system.SystemError) as caught:
+            block.outputs(0.0, [], {"in": None})
+        self.assertIn("engine_x has answered and sent no profile of "
+                      "temperature in Fuel", str(caught.exception))
+
+    def test_a_run_through_an_empty_port_stops_with_the_engines_name(self):
+        # The compile of before, every engine port taken for a field: the
+        # run stops at the engine's first answer, by name - it read 0.0.
+        study, spec, view = opened("coupled_study")
+        study.goals.append(g4study.Goal(ask="x", quantity="temperature",
+                                        where=["Fuel"], reduce="max"))
+        with patch.object(g4engine.EngineBlock, "sends_field",
+                          lambda self, quantity, region, rank: True):
+            study.resolve(view)
+            plan = g4compile.compile_study(study, spec)
+        self.assertTrue(plan.ready(), plan.problems + plan.unavailable)
+        with self.assertRaises(g4system.SystemError) as caught:
+            plan.run()
+        self.assertIn("engine_cfd_per_step has answered and sent no profile "
+                      "of temperature in Fuel", str(caught.exception))
+
+    # F2 - the go-back mends only to what answers, and runs.
+
+    def test_no_mend_to_a_transport_with_no_connection(self):
+        # 03's neutron flux in Waste: on 9f14f3b the flux schedule was set
+        # aside for a Monte Carlo transport brought with no model, "wired"
+        # and unable to run. The schedule stays, and the question names the
+        # transport with what its connection must name.
+        study, spec, _view = with_field_goal("03_repository", "neutron_flux",
+                                             "Waste")
+        self.assertIn(("flux_schedule", "profile"),
+                      [(d.capability, d.method) for d in study.domains])
+        self.assertNotIn("neutronics", [d.capability for d in study.domains])
+        self.assertEqual([u.engine for u in study.engine_uses
+                          if u.engine == "openmc"], [])
+        self.assertFalse([n for n in study.notes if "was set aside" in n])
+        asked = field_questions(study, "neutron_flux", "Waste")
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(asked[0].options, [])
+        self.assertIn("OpenMC - reference-model neutron transport, with a "
+                      "connection that names a profile tally or a mesh tally "
+                      "of neutron_flux for the body", asked[0].question)
+        self.assertTrue(any(r.field is not None and r.field[1:3]
+                            == ("neutron_flux", "Waste")
+                            for r in g4compile.wiring(study, spec).refused))
+
+    def test_an_engine_nobody_connected_is_no_mend_whatever_it_declares(self):
+        # With every port taken for a field, the transport would answer 03's
+        # goal as the compile sees it; it is still not adopted, because its
+        # connection names no model, and no method brings one.
+        taken = patch.object(g4engine.EngineBlock, "sends_field",
+                             lambda self, quantity, region, rank: True)
+        with taken:
+            study, _spec, _view = with_field_goal("03_repository",
+                                                  "neutron_flux", "Waste")
+        self.assertNotIn("neutronics", [d.capability for d in study.domains])
+        # And the case is live: without that rule too, it is the mend of
+        # 9f14f3b.
+        with taken, patch.object(g4study, "unconnected", lambda plan: set()):
+            study, _spec, _view = with_field_goal("03_repository",
+                                                  "neutron_flux", "Waste")
+        self.assertIn("neutronics", [d.capability for d in study.domains])
+
+    def test_a_method_that_asks_an_input_first_is_offered_and_not_adopted(self):
+        # 27's plate: its resistance in Wall is one number, and the method
+        # that solves Wall along the current asks first how far it runs. On
+        # 9f14f3b the go-back set the resistance aside for it all the same,
+        # and the compile refused the input. Now nothing is set aside, and
+        # the question offers it, saying it asks for something first.
+        study, _spec, _view = with_field_goal("27_converge_plate", "resistance",
+                                              "Wall")
+        self.assertFalse([n for n in study.notes if "was set aside" in n])
+        asked = field_questions(study, "resistance", "Wall")
+        self.assertEqual(len(asked), 1)
+        self.assertEqual([o[:2] for o in asked[0].options],
+                         [("joule_heating", "spatial_1d")])
+        self.assertTrue(asked[0].options[0][2].endswith(
+            ", once it is given what it asks for"))
+
+    def test_what_a_connection_lacks_is_read_off_it(self):
+        self.assertEqual(g4native.OpenMCAdapter("openmc", {}).unstated(),
+                         ["model", "regions", "source_rate"])
+        connected = g4native.OpenMCAdapter("openmc", {"config": os.path.join(
+            ROOT, "examples", "engines", "openmc.json")})
+        self.assertEqual(connected.unstated(), [])
+        self.assertEqual(g4engine.AnalyticAdapter("formula").unstated(), [])
+
+    # F3 - an engine is named only where it can answer as a field.
+
+    def test_the_question_names_no_engine_for_a_number_only(self):
+        study, _spec, _view = with_field_goal("03_repository", "activity",
+                                              "Waste")
+        asked = field_questions(study, "activity", "Waste")
+        self.assertEqual(len(asked), 1)
+        self.assertNotIn("OpenMC", asked[0].question)
+        self.assertIn("no engine the catalogue has answers it as a field",
+                      asked[0].question)
+
+    def test_each_bridge_answers_as_a_field_only_what_it_declares(self):
+        for key, bridge in g4native.NATIVE.items():
+            self.assertLessEqual(set(bridge.FIELD_WHEN), set(bridge.PRODUCES),
+                                 key)
+        # And every shipped connection's fields - on a mesh, or as shapes -
+        # are among what its bridge declares it can answer as one.
+        looked = 0
+        paths = (sorted(glob.glob(os.path.join(ROOT, "examples", "engines",
+                                               "*study*.json")))
+                 + sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))))
+        for path in paths:
+            study = g4study.Study.load(path)
+            plan = g4compile.wiring(study, study.spec())
+            for block in plan.engines.values():
+                adapter = block.adapter
+                if not isinstance(adapter, g4native.NativeAdapter):
+                    continue
+                looked += 1
+                sent = set(adapter.mesh_outputs()) | set(adapter.profile_outputs())
+                self.assertLessEqual(sent, set(type(adapter).FIELD_WHEN),
+                                     os.path.basename(path))
+        self.assertGreater(looked, 10)
+
+    # F4 - a rule on one number for the model is refused at the goal.
+
+    def test_a_rule_on_one_number_for_the_model_is_refused_at_the_goal(self):
+        study, spec, view = opened("28_coupled_pin")
+        study.goals.append(g4study.Goal(ask="x", quantity="k_eff", where=[],
+                                        reduce="max"))
+        study.resolve(view)
+        self.assertEqual(field_questions(study), [])
+        refused = g4compile.wiring(study, spec).refused
+        self.assertTrue(any("k_eff is one number for the whole model" in r.words
+                            for r in refused), [r.words for r in refused])
+        self.assertTrue(all(r.field is None for r in refused))
+
+    # F6 - a refusal before the goals says the field question waits.
+
+    def test_a_refusal_before_the_goals_says_the_field_waits(self):
+        study, _spec, view = opened("02_fusion")
+        study.goals.append(g4study.Goal(ask="x", quantity="temperature",
+                                        where=["Armour"], reduce="max"))
+        study.goals.append(g4study.Goal(ask="y", quantity="position",
+                                        where=["Heatsink"]))
+        study.resolve(view)
+        for quantity, answer in (("position", "motion/feedback"),
+                                 ("control_signal", "control_loop/pid")):
+            next(o for o in study.open if o.quantity == quantity).answer = answer
+            study.resolve(view)
+        waiting = [n for n in study.notes if "is not asked yet" in n]
+        self.assertEqual(len(waiting), 1)
+        self.assertIn("goals' numbers of temperature", waiting[0])
+        self.assertIn("state setpoint", waiting[0])
+        self.assertEqual(field_questions(study), [])
+        # Given, the question is asked and the note goes.
+        for domain in study.domains:
+            if domain.capability == "control_loop":
+                domain.params["setpoint"] = 1000.0
+                domain.pinned = True
+        study.resolve(view)
+        self.assertFalse([n for n in study.notes if "is not asked yet" in n])
+        self.assertEqual(len(field_questions(study, "temperature", "Armour")), 1)
 
 if __name__ == "__main__":
     program = unittest.main(exit=False, verbosity=1)

@@ -878,6 +878,44 @@ class Adapter:
         """Quantities it can take as values on a mesh it solves on. None here."""
         return ()
 
+    # What a connection has to name for a quantity this bridge answers to
+    # come back as a field - a shape through the body, or values on a mesh -
+    # by quantity: read by a goal's field question, which names an engine
+    # only where its bridge says it can, and says what that takes (roadmap
+    # stage 7, review 1, F3). Empty here: every answer is one number.
+    FIELD_WHEN = {}
+
+    def profile_outputs(self):
+        """
+        Quantities a call sends a shape for, beside the number. None here.
+
+        Declared as values on a mesh are (`mesh_outputs`), and for the same
+        reason: an engine's profile port is there for every quantity it
+        answers in a body, and one that no call fills is no field - a goal's
+        number read from it was 0.0, with no error (stage 7, review 1, F1).
+        """
+        return ()
+
+    def sends_profile(self, quantity, region):
+        """Whether a call sends `quantity`'s shape in `region`."""
+        return quantity in self.profile_outputs()
+
+    def sends_mesh(self, quantity, region):
+        """Whether a call answers `quantity` in `region` as values on a mesh."""
+        return quantity in self.mesh_outputs()
+
+    def unstated(self):
+        """
+        What this bridge's connection must name and does not: [].
+
+        An input nobody gave, which no machine supplies - where `available`
+        says what this machine lacks. Read from the connection alone; nothing
+        is started. The resolver asks it of an engine a method of its own
+        brought in, which cannot bring a connection with it (stage 7, review
+        1, F2).
+        """
+        return []
+
     def mesh_for(self, region, geometry):
         """The `g4meshfield.Mesh` it solves a body on, or None if it has none."""
         return None
@@ -1001,6 +1039,10 @@ class AnalyticAdapter(Adapter):
 
     def needs(self):
         return list(self._needs)
+
+    def profile_outputs(self):
+        """A shape for every quantity one is written for, and nothing else."""
+        return tuple(self.shapes)
 
     def prepare(self, ctx=None):
         both = sorted(set(self.formulas) & set(self.shapes))
@@ -1782,6 +1824,7 @@ class EngineBlock(Block):
         self._state_time = None     # the time that carried state describes
         self._step = 0
         self._counted_at = None     # macro step this engine has already counted
+        self._answered = False      # whether a call has answered in this run
         self.log_lines = []
         # What produced this engine's answers: solver, version, data library.
         # Collected across the run and carried out on the result, because a
@@ -1830,6 +1873,31 @@ class EngineBlock(Block):
     def _mesh_support(self, quantity):
         """Where an answer on a mesh lives: in the body, or on a face of it."""
         return self.adapter.mesh_support(quantity) if self.adapter is not None else "body"
+
+    def sends_field(self, quantity, region, rank):
+        """
+        Whether a call fills this engine's port for `quantity` in `region` of
+        `rank` - "profile" or "mesh_field" - asked of its bridge, which reads
+        its connection (roadmap stage 7, review 1, F1).
+
+        The profile port is declared for every quantity answered in a body,
+        so that an engine a shape is wired from can pass one on when a call
+        sends it; a port declared and never filled is no field to take a
+        goal's number from.
+        """
+        adapter = self.adapter
+        if adapter is None:
+            return False
+        try:
+            return bool(adapter.sends_profile(quantity, region)
+                        if rank == "profile"
+                        else adapter.sends_mesh(quantity, region))
+        except Exception:
+            return False
+
+    def answered(self):
+        """Whether a call of this engine has answered in this run."""
+        return self._answered
 
     def _answers(self):
         """The numbers this engine holds, and the shape behind each one."""
@@ -1926,6 +1994,7 @@ class EngineBlock(Block):
         self._state_time = None
         self._step = 0
         self._counted_at = None
+        self._answered = False
         self._last_inputs = {}
         self.log_lines = []
         if self.surrogate is not None:
@@ -2038,6 +2107,7 @@ class EngineBlock(Block):
             "held": dict(self._held),
             "fields": dict(self._profiles),
             "mesh_fields": dict(self.mesh_out),
+            "answered": self._answered,
             "provenance": copy.deepcopy(self.provenance),
             "coefficients": (copy.deepcopy(self.coefficient_sink.coefficients)
                              if self.coefficient_sink is not None else None),
@@ -2069,6 +2139,8 @@ class EngineBlock(Block):
         self._held = dict(snapshot["held"])
         self._profiles = dict(snapshot["fields"])
         self.mesh_out = dict(snapshot.get("mesh_fields") or {})
+        # An older restart record does not say, and the block's own word stands.
+        self._answered = bool(snapshot.get("answered", self._answered))
         # Older restart records have no provenance; retain that as unknown.
         self.provenance = copy.deepcopy(snapshot.get("provenance", {}))
         coefficients = snapshot.get("coefficients")
@@ -2364,6 +2436,9 @@ class EngineBlock(Block):
                     f"{self.name} was given a mesh of {region} to solve on and "
                     f"answered {quantity} on a different one.")
             self.mesh_out[port] = field
+        # From here a port this call left empty is what the engine answered,
+        # not what it has yet to: a goal's number is not read from it.
+        self._answered = True
         if self.surrogate is not None:
             self.surrogate.update(self._last_inputs,
                                   {k: float(v) for k, v in response.values.items()})

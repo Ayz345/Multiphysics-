@@ -596,6 +596,17 @@ class NativeAdapter(Adapter):
         except Exception as error:
             return False, str(error)
 
+    def unstated(self):
+        """The keys its connection must name and does not (`REQUIRED`) - the
+        study's to give, where `available` reports them among what the machine
+        lacks. A connection that cannot be read is `available`'s to say."""
+        try:
+            options = self.options()
+        except Exception:
+            return []
+        return [key for key in self.REQUIRED
+                if key not in options or options[key] in (None, "", {})]
+
     def needed_modules(self, options):
         """The Python packages this connection's worker has to import.
 
@@ -704,6 +715,12 @@ class OpenMCAdapter(NativeAdapter):
             wanted.append(source)
         return wanted
 
+    # A statepoint's tally can be split along the body or over a mesh, for
+    # what a transport scores; a depletion answers a number per body.
+    FIELD_WHEN = {quantity: (f"a connection that names a profile tally or a "
+                             f"mesh tally of {quantity} for the body")
+                  for quantity in ("neutron_flux", "heat_source", "power_density")}
+
     def mesh_outputs(self):
         """What the connection tallies over a mesh, for any of its bodies."""
         try:
@@ -713,6 +730,33 @@ class OpenMCAdapter(NativeAdapter):
         return tuple(sorted({quantity for entry in regions.values()
                              if isinstance(entry, dict)
                              for quantity in (entry.get("meshes") or {})}))
+
+    def _tallied(self, key, region=None):
+        """The quantities the connection names a `key` tally for - "profiles"
+        or "meshes" - in `region`, or in any body; none where it burns a
+        schedule, whose answers are one number a body (`deplete_openmc`)."""
+        try:
+            options = self.options()
+        except Exception:
+            return ()
+        if options.get("depletion"):
+            return ()
+        regions = options.get("regions") or {}
+        entries = ([regions.get(region)] if region is not None
+                   else list(regions.values()))
+        return tuple(sorted({quantity for entry in entries
+                             if isinstance(entry, dict)
+                             for quantity in (entry.get(key) or {})}))
+
+    def profile_outputs(self):
+        """What the connection names a profile tally for, in any body."""
+        return self._tallied("profiles")
+
+    def sends_profile(self, quantity, region):
+        return quantity in self._tallied("profiles", region)
+
+    def sends_mesh(self, quantity, region):
+        return quantity in self._tallied("meshes", region)
 
     def mesh_kind(self, quantity):
         """Heating is watts in each bin, and sums; a flux or a power density
@@ -792,6 +836,10 @@ class CalculixAdapter(NativeAdapter):
     REFERENCE_CASE = True
     BY_BODY = dict(NativeAdapter.BY_BODY, outputs=keyed_per_quantity,
                    origin=keyed)
+
+    FIELD_WHEN = {quantity: ("a connection whose deck and outputs name the "
+                             "body's element set")
+                  for quantity in PRODUCES}
 
     def mesh_outputs(self):
         """Everything: a CalculiX answer is a field on the deck's mesh."""
@@ -1037,8 +1085,16 @@ class MeshedHeatAdapter(NativeAdapter):
         """Heat, as watts at the nodes of the mesh this bridge solves on."""
         return ("heat_source",)
 
+    FIELD_WHEN = {"temperature": ("a connection that names its mesh size, "
+                                   "conductivity and boundary")}
+
     def mesh_outputs(self):
         """Temperature at those nodes: what was solved, before any reduction."""
+        return ("temperature",)
+
+    def profile_outputs(self):
+        """And the same temperature binned along the body, with it - the
+        worker's `to_field`. Its energy balance is a number and nothing else."""
         return ("temperature",)
 
     def mesh_kind(self, quantity):
@@ -1140,6 +1196,19 @@ class OpenFOAMAdapter(NativeAdapter):
             quantity for quantity, per_body in outputs.items()
             if isinstance(per_body, dict)
             and any(isinstance(e, dict) and e.get("patch") for e in per_body.values())}))
+
+    FIELD_WHEN = {quantity: ("a connection whose output reads a patch of the "
+                             "body - values on a face of it")
+                  for quantity in PRODUCES}
+
+    def sends_mesh(self, quantity, region):
+        """Where the connection reads a patch for that body."""
+        try:
+            entry = ((self.options().get("outputs") or {}).get(quantity)
+                     or {}).get(region)
+        except Exception:
+            return False
+        return isinstance(entry, dict) and bool(entry.get("patch"))
 
     def mesh_support(self, quantity):
         """A patch is a surface of the body, not the body."""

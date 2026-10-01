@@ -1860,6 +1860,9 @@ class Reduction(Block):
         Param("unit", kind="text", default=""),
     )
     FEEDTHROUGH = "all"
+    # The engine the field comes from, where one does - set by the compiler.
+    # Once it has answered, a field still missing is not one yet to come.
+    producer = None
 
     def input_specs(self):
         return [Port("in", self.p("quantity") or "signal", self.p("unit") or "",
@@ -1888,6 +1891,17 @@ class Reduction(Block):
     def outputs(self, t, y, u):
         import g4reduce
         value = u.get("in")
+        answered = getattr(self.producer, "answered", None)
+        if value is None and answered is not None and answered():
+            producer = self.producer
+            # The engine has answered, and sent no field: there is nothing to
+            # take the number from, and 0.0 would be a number nobody computed
+            # read as an answer (stage 7, review 1, F1).
+            raise SystemError(
+                f"{self.name}: {producer.name} has answered and sent no "
+                f"{(self.p('rank') or 'mesh_field').replace('_', ' ')} of "
+                f"{self.p('quantity')} in {self.p('region')}, so there is no "
+                f"field to take {self._how.describe()} from")
         if value is None:
             # Nothing has been answered yet - an engine before its first call.
             # The number reads what the engine's own number reads then, the

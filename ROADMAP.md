@@ -2661,9 +2661,11 @@ plan's first question, answered by measurement: yes, a goal on a field touches
 how a goal reaches a method, and going back further buys almost nothing. Put as
 field questions - `"reduce": "max"` - 8,911 of the 10,551 goals a person could
 add to a shipped file were refused where the compile wires a goal's number to
-its field; a go-back reaching that step mends 10 of them. The rest are the
-study's own choice, or nothing the resolver may adopt answers the quantity as a
-field there. Asked of what the files already compute, 1,436 of 1,497 such goals
+its field; a go-back reaching that step seemed to mend 10 of them - and all ten
+were one mend that answers nothing, a flux schedule set aside for a Monte Carlo
+transport brought with no model (review 1, below). The rest are the study's own
+choice, or nothing the resolver may adopt answers the quantity as a field
+there. Asked of what the files already compute, 1,436 of 1,497 such goals
 were refused and none could be mended. So the go-back was taken that far
 because it is cheap and right, and the work on the question is the refusal
 turned into the user's question.
@@ -2681,12 +2683,15 @@ turned into the user's question.
 - **A goal's number of a field that nothing publishes as one is refused by
   object**: `Unfit`, traced to the domain that answers the quantity as one
   number (`Refusal.field`). The go-back sets that domain aside where the
-  resolver chose it: 03's neutron flux in Waste, answered by a flux schedule, is
-  answered by the Monte Carlo transport instead.
+  resolver chose it, and keeps it aside only where what takes its place answers
+  the field (review 1): a study sized at screening has one temperature a body,
+  which a goal on the largest temperature sets aside for `heat.stack_1d`'s
+  profile. 03's neutron flux in Waste stays the flux schedule's, and is asked.
 - **What is left is an open question on the goal**, kind `field`
   (`Study._ask_fields`). It names the methods that would answer the quantity as
   a field there - each found by asking the wiring step of the study with that
-  method in place - and the engines whose connections answer it. It blocks; the
+  method in place - and the engines whose bridges can answer it as a field,
+  with what their connections must name (review 1). It blocks; the
   compile's refusal names it; every resolve makes it again, a save and a reopen
   keep it as the file's, and its going is named. `tube_study.json` built from
   its goal alone asks, naming CalculiX; 02_fusion's lumped temperature, asked
@@ -2766,6 +2771,103 @@ turned into the user's question.
   (153 checks); the solver tier 31 of 31, each printing what it printed at the
   stage's start; the indicators 2,502 / 41 / 1 of 28, not moved and not meant
   to.
+
+**Milestone 1's review, round 1** (Reviewer, 24-25 September;
+`problems_stage7.md`, its probes `tests/repro_stage7.py`): does not hold, on two
+blocking findings. Both were about what "wired" and "mended" came to when run.
+All six findings are fixed in one commit on `9f14f3b`, and each probe is now a
+test that fails on `9f14f3b`: 15 of the 32 in `tests/test_field_goals.py`, and
+2 in `tests/test_reopen_sweep.py`.
+
+- **An engine's port that no call fills was taken for a field** (F1, a defect
+  older than the stage). An engine declares a profile port for every quantity
+  it answers in a body. The compile took any such port as a goal's field, and
+  the goal's number read 0.0 wherever no call sent a shape: `decay_study`'s
+  largest activity came out 0.0 beside OpenMC's 7.7e13 Bq, and CALPHAD's melt
+  fraction 0.0 beside 0.461. Now each bridge says what a call fills, read off
+  its connection (`Adapter.profile_outputs`, `sends_profile`, `sends_mesh`), and
+  a goal takes an engine's port only where the bridge says so:
+  - meshfem sends its temperature, on a mesh and as a profile;
+  - OpenMC sends the tallies its connection names for that body, and nothing
+    when it burns a schedule;
+  - OpenFOAM sends a body's patch;
+  - a formula engine sends its written shapes.
+
+  An empty field after an engine has answered is refused by that engine's name
+  (`Reduction.producer`, `EngineBlock.answered`).
+- **The one mend answered nothing** (F2). All ten of the corpus's mends were
+  the same mend: 03's flux schedule was set aside for a Monte Carlo transport
+  that arrived with no model, was counted as wired, and could not run. A
+  set-aside for a goal's field now stands only when the first try after it
+  that reaches the goals answers the field, and brings in no engine whose
+  connection lacks a key it must name (`g4study.unconnected`, read off
+  `Adapter.unstated`). Otherwise the set-aside is taken back, and the goal
+  asks its question. Asked of the go-back as built, over the 11,152 goals of
+  the two corpora, it mends 12 goals on `9f14f3b`, all of them that one mend,
+  and none now; 51 goals moved, all to asked. A saved file's domains are its
+  own, so a mend happens only where the resolver adopts something in that very
+  resolve. The one shown here is a study sized at screening: its heat model
+  there gives one temperature per body, the go-back sets that aside for a
+  profile, and the study is ready to run. The sweep now builds that study.
+- **The question names what could answer, with what it needs** (F3, and two
+  more found by the fix). It names an engine only where that engine's bridge
+  declares it can answer the quantity as a field (`Adapter.FIELD_WHEN`), with
+  what the connection must name. A method that stops first at an input it
+  asks for is offered as such, and the go-back never adopts it. The words no
+  longer say whose choice the producer was: a save made the resolver's pick the
+  file's own, so the words changed on reopening.
+- **Also:**
+  - A rule on one number for the whole model, such as `k_eff`, is refused at
+    the goal (F4).
+  - The sweep's `+field` column judges by a plan that is ready here, so an
+    outcome that depends on the machine reads `unavailable` and names what is
+    missing (F5).
+  - A refusal that comes before the goals says that the field question waits
+    on it (F6).
+- **B's narrow test ran** (Gate's placement): 10 functions, each run by 1 to 6
+  groups, were mutated one at a time, and every group was run each time. It
+  held: in all ten, the groups that failed were exactly the groups the map
+  selected. It took 2 h 6 min beside other work. Gate adopted B for run_all
+  only, from milestone 2's first commit, under these conditions:
+  - it selects only when every changed line is inside a function body;
+  - a new function, a changed signature, a module-level change or a change to
+    a file that is not Python falls back to the import scan;
+  - the map is retaken at each milestone, and after any commit that changes a
+    runner's list;
+  - each milestone mutates three more functions narrowly.
+
+  Scenarios and the solver tier stay on the scan.
+- **Placed by Gate into milestone 2.**
+  - *An engine's missing connection keys are the study's.* A connection that
+    lacks a key it must name is to be the study's `NeedsInput` at the wiring
+    step, split from what the machine lacks; the go-back's guard against an
+    unconnected engine then folds into that kind rule. Until then, such an
+    engine is reported among what the machine lacks everywhere but the
+    go-back.
+  - *Samples before the first answer.* A goal's samples from before its
+    producer first answers are to be left out of its reading. Measured: a
+    per_step engine answers before the first record, so its first sample is
+    real. An engine at usage `post` records 0.0 until its call, so the smallest
+    temperature a goal read was 0.0 - and so was the engine's own number. The
+    largest value and the final value were right.
+- Committed on 1 October. The machine failed on 25 September, seconds before
+  this commit. Gate compared the tree byte for byte with what the hard line had
+  measured, and the light half was run again on the machine before the commit
+  (below).
+- Measured on the tree before the commit (25 September; the light half again on
+  1 October, matching):
+  - 27 of 28 studies identical to milestone 1's in every number; 28 differs in
+    its last bits (OpenMC's scatter).
+  - 21 of 21 domain cases identical.
+  - The 28 study files and the 51 + 8 made files byte-identical.
+  - The sweep: 0 of 890 not the same (a built row adds 18). Against milestone
+    1's, 8 `+field` cells moved and nothing else did. `+field` now reads asked
+    32, wired 17, mended 1, unavailable 1 (Cantera, on the base Python), none 1.
+  - Its self-test: 47 caught.
+  - run_all 65 of 65 in parallel and serially, 0 differing.
+  - Scenarios 22 of 22 (153 checks).
+  - The solver tier: 31 of 31, each printing what it printed at milestone 1.
+  - The indicators unmoved.
 
 
 ### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*

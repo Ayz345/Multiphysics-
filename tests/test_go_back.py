@@ -662,9 +662,10 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
     five contact faces were gone back from, to one temperature; a face is an
     input, and review N4 put them back to the user. Two ask the most of a
     field no domain publishes, which was stage 7's (ROADMAP, stage 7): since
-    its milestone 1 the go-back sets aside the stress methods that answer it
-    as one number, and the goal is an open question naming CalculiX, which
-    the refusal names (`tests/test_field_goals.py`). Thirteen
+    review 1 of its milestone 1 the resolver's stress method stays - nothing
+    that could take its place answers it as a field - and the goal is an open
+    question naming CalculiX with the connection it needs, which the refusal
+    names (`tests/test_field_goals.py`). Thirteen
     since 3c's tube bank: built from its goals alone it has no meshing engine,
     and its goal on Tube#5's mesh_deficit is refused as milestone 2 refuses a
     deficit nothing meshes."""
@@ -677,13 +678,13 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
         "15_chip.json": "nothing says which face of",
         "16_quantum.json": "nothing in this study can be computed yet",
         "19_satellite.json": "nothing says which face of",
-        "calculix_study.json": "stress_vm in Body as a field, which is an open "
-                               "question of this study",
+        "calculix_study.json": "the largest value of stress_vm in Body, which "
+                               "is an open question of this study",
         "cantera_study.json": "nothing in this study can be computed yet",
         "decay_study.json": "list at least one nuclide",
         "pincell_burn_study.json": "list at least one nuclide",
-        "tube_study.json": "stress_vm in Tube as a field, which is an open "
-                           "question of this study",
+        "tube_study.json": "the largest value of stress_vm in Tube, which is "
+                           "an open question of this study",
         "tube_bank_study.json": "nothing in this study solves Tube#5 on a mesh",
     }
 
@@ -704,9 +705,14 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
                 refused[os.path.basename(path)] = " ".join(plan.problems)
             found = g4compile.refusal(study, spec)
             if found is not None and found.kind == "unfit":
-                # Nothing unfit of the resolver's own is left to the compile.
-                self.assertTrue(found.record is None or found.record.kept(),
-                                (path, found))
+                # Nothing unfit of the resolver's own is left to the compile -
+                # but a goal's field that nothing taking its place would
+                # answer, which is asked instead (stage 7, review 1, F2).
+                asked = found.field is not None and any(
+                    o.kind == "field" and (o.quantity, o.where)
+                    == tuple(found.field[1:3]) for o in study.open)
+                self.assertTrue(found.record is None or found.record.kept()
+                                or asked, (path, found))
         self.assertEqual(sorted(refused), sorted(self.REFUSED))
         for name, words in self.REFUSED.items():
             self.assertIn(words, refused[name], name)

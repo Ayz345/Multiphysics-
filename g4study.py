@@ -71,6 +71,59 @@ GLOBAL = "*"
 GO_BACK_LIMIT = 12
 
 
+def unconnected(plan):
+    """
+    The engines a method the resolver adopted brought in whose connections
+    name nothing they must - {(engine, usage, the domain that brought it,
+    the keys missing)} - read off a compile's wiring step (`g4compile.
+    wiring`), which builds each engine's bridge and starts nothing.
+
+    A method cannot bring a connection with it: a transport's model, a deck,
+    a case are the study's to give. A walk that adopts such a method adopts
+    an input nobody gave, which the compile later files among what the
+    machine lacks - so the go-back does not mend to one, and the field
+    question does not offer one as a method (roadmap stage 7, review 1, F2):
+    it names the engine and what its connection must name.
+    """
+    out = set()
+    for use in plan.study.engine_uses:
+        block = plan.engines.get(use.id)
+        if block is None or not use.adopted_by or use.pinned:
+            continue
+        try:
+            missing = list(block.adapter.unstated())
+        except Exception:
+            continue
+        if missing:
+            out.add((use.engine, use.usage, use.adopted_by, tuple(missing)))
+    return out
+
+
+def field_engines(quantity):
+    """
+    The engines the catalogue has whose bridges can answer `quantity` as a
+    field - a shape through a body, or values on a mesh - each with what its
+    connection has to name for it: ["label, with what"]. Read off each
+    bridge's own declaration (`Adapter.FIELD_WHEN`), never off the lists of
+    what an engine answers, which answer one number a body as readily
+    (roadmap stage 7, review 1, F3).
+    """
+    import g4engine
+    out = []
+    for engine in g4catalog.ENGINES:
+        bridge = g4engine.adapter_class(engine.id, {})
+        when = (getattr(bridge, "FIELD_WHEN", None) or {}).get(quantity)
+        if when:
+            out.append(f"{engine.label}, with {when}")
+    return out
+
+
+def _is_global(quantity):
+    """Whether `quantity` is one number for the whole model (`scope`)."""
+    entry = g4catalog.quantity(quantity)
+    return entry is not None and entry.scope == "global"
+
+
 def names_refused(study, geometry):
     """
     '' or the refusal, by name, of every body name `study` states that is not
@@ -940,8 +993,9 @@ class Study:
         user chose, which is theirs to change - or nothing the resolver may
         adopt. The question names the methods that would answer it as a
         field there, each found by asking the same step of the study with
-        that method in place, and the engines whose connections answer the
-        quantity. It blocks: the goal cannot be answered as it is asked.
+        that method in place, and the engines whose bridges can answer it as
+        a field, with what their connections must name (`field_engines`). It
+        blocks: the goal cannot be answered as it is asked.
 
         Made again by every resolve, from the study as it stands, so that
         resolving twice is resolving once; a question the file held that is
@@ -957,21 +1011,37 @@ class Study:
         except Exception:
             return
         wanted = {}         # (quantity, body) -> (goal, rule, producer record)
-        for found in g4compile.wiring(self, spec).refused:
+        plan = g4compile.wiring(self, spec)
+        for found in plan.refused:
             if found.field is None:
                 continue
             goal, quantity, body, how = found.field
             wanted.setdefault((quantity, body), (goal, how, found.record))
         owners = getattr(self, "_owners", {})
         for goal in self.goals:
-            if not goal.reduce:
+            if not goal.reduce or _is_global(goal.quantity):
+                # One number for the model has no field; the compile refuses
+                # a rule on it at the goal (stage 7, review 1, F4).
                 continue
             for body in self._goal_regions(goal, view):
                 if body != GLOBAL and (goal.quantity, body) not in owners:
                     wanted.setdefault((goal.quantity, body),
                                       (goal, goal.reduce, None))
+        if not plan.goals_reached and plan.refused:
+            # A refusal before the goals hides what they would have said, and
+            # it is said that they wait (stage 7, review 1, F6).
+            waiting = sorted({goal.quantity for goal in self.goals
+                              if goal.reduce and not _is_global(goal.quantity)})
+            if waiting:
+                self.notes.append(
+                    f"Whether the goals' numbers of {', '.join(waiting)} can "
+                    f"be answered as fields is not asked yet - it is asked "
+                    f"once this, where the compile stops before the goals, is "
+                    f"answered: {plan.refused[0].words}")
+        mine_now = unconnected(plan)
         asked = [self._field_question(view, spec, goal, quantity, body, how,
-                                      record, owners.get((quantity, body), ""))
+                                      record, owners.get((quantity, body), ""),
+                                      mine_now)
                  for (quantity, body), (goal, how, record) in wanted.items()]
         mine = {(o.quantity, o.where) for o in asked}
         self.open = [o for o in self.open
@@ -997,19 +1067,21 @@ class Study:
                 f"number - and the question went with it.")
 
     def _field_question(self, view, spec, goal, quantity, body, how, record,
-                        owner):
+                        owner, unconnected_now=frozenset()):
         """The open question on a goal's number of a field that nothing here
-        answers as a field in `body`. See `_ask_fields`."""
+        answers as a field in `body`. See `_ask_fields`. `unconnected_now` is
+        what `unconnected` reads off the study as it stands."""
         import g4reduce
         try:
             rule = g4reduce.parse(how).describe()
         except Exception:
             rule = how
         if record is not None:
-            theirs = self._theirs(record)
-            whose = ("the study's own choice" if theirs is None or body in theirs
-                     else "the only method the catalogue offers there")
-            now = f"it comes from {record.label()}, {whose}"
+            # Not whose choice it is: a save makes the resolver's pick the
+            # file's own (stage 5d), and the question is the file's too - its
+            # words read the same after a save and a reopen (review 1, found
+            # by the sweep's `+field` on 03 once the go-back left it asked).
+            now = f"it comes from {record.label()} as one number"
         elif owner == "system":
             now = "it is read from the mixture the body holds"
         elif owner.startswith("stated:"):
@@ -1024,16 +1096,19 @@ class Study:
             if record is not None and (cap.id, method.id) == (
                     record.capability, record.method):
                 continue
-            if self._answers_as_field(view, spec, quantity, body, cap, method,
-                                      record):
+            answers = self._answers_as_field(view, spec, quantity, body, cap,
+                                             method, record, unconnected_now)
+            if answers:
                 options.append((cap.id, method.id,
-                                f"{cap.label} - {method.label}"))
-        engines = [engine.label for engine in g4catalog.ENGINES
-                   if any(quantity in listed for listed in engine.modes.values())]
+                                f"{cap.label} - {method.label}"
+                                + (", once it is given what it asks for"
+                                   if answers == "input" else "")))
+        engines = field_engines(quantity)
         can = ("; ".join(label for _c, _m, label in options)
                or "no method the catalogue has for it here does")
-        by = ("; or an engine the study states that answers it: "
-              + "; ".join(engines)) if engines else ""
+        by = ("; or an engine the study states: " + "; ".join(engines)
+              if engines else
+              "; no engine the catalogue has answers it as a field")
         return Open(
             question=(f"The goal asks {rule} of {quantity} in {body}, and "
                       f"{quantity} there is not a field: {now}. To ask it of "
@@ -1042,10 +1117,16 @@ class Study:
             quantity=quantity, where=body, blocking=True,
             why=f"goal {goal.id or '?'}", kind="field", options=options)
 
-    def _answers_as_field(self, view, spec, quantity, body, cap, method, record):
+    def _answers_as_field(self, view, spec, quantity, body, cap, method, record,
+                          unconnected_now=frozenset()):
         """Whether `cap`.`method` in `body`, in place of what answers it now,
         publishes `quantity` there as a field: asked of the compiler's own
-        wiring step on a copy of the study, as though the user had chosen it."""
+        wiring step on a copy of the study, as though the user had chosen it.
+        "field" where it does; "input" where the step stops first at an input
+        that method itself asks for (`NeedsInput`), which the user gives once
+        they choose it; "" otherwise - and where it would answer only through
+        an engine it brings whose connection names nothing it must
+        (`unconnected`): that is the engine's to offer, with what it needs."""
         import g4compile
         trial = self._trial()
         aside = list(getattr(self, "_aside", ()))
@@ -1066,12 +1147,21 @@ class Study:
                                kind="choice", answer=f"{cap.id}/{method.id}"))
         try:
             trial._walk(view, aside)
-            refused = g4compile.wiring(trial, spec).refused
+            plan = g4compile.wiring(trial, spec)
         except Exception:
-            return False
-        return not any(found.field is not None
-                       and found.field[1:3] == (quantity, body)
-                       for found in refused)
+            return ""
+        if unconnected(plan) - set(unconnected_now):
+            return ""       # only by what is not there
+        if not plan.goals_reached:
+            first = plan.refused[0] if plan.refused else None
+            asks = (first is not None and first.kind == "input"
+                    and first.record is not None
+                    and (first.record.capability, first.record.method)
+                    == (cap.id, method.id))
+            return "input" if asks else ""
+        return "" if any(found.field is not None
+                         and found.field[1:3] == (quantity, body)
+                         for found in plan.refused) else "field"
 
     def _go_back(self, view):
         """
@@ -1081,8 +1171,9 @@ class Study:
         Each try walks a copy of the study as it stands (`_trial`); the study
         itself is walked once, after, so everything a walk names as gone is
         named in the resolve in which it went. Each try is put to the
-        compiler's model step, `g4compile.refusal` - every domain claimed and
-        asked its own check, no engine built, nothing meshed. A method refused
+        compiler's model and wiring steps, `g4compile.wiring` - every domain
+        claimed and asked its own check, the engines' bridges built and
+        nothing of them started, nothing meshed. A method refused
         as unfit for a body the resolver chose it for sets that method aside
         in that body (`_resolvers`), and the walk is tried again. Anything
         else ends it: nothing refused; an input nobody gave; any refusal that
@@ -1094,6 +1185,14 @@ class Study:
         anything unfit after it is found; that is gone back from once the
         input is given. What the machine lacks, and a resolver that cannot ask
         at all, is said rather than passed over.
+
+        A method set aside because a goal's number of a field cannot be taken
+        from it stays set aside only where what the walk adopts in its place
+        answers that field, and not through an engine it brought whose
+        connection names nothing it must (`unconnected`): a transport with no
+        model answers nothing. Otherwise the resolver's pick stays, and the
+        goal's question is asked, naming what could answer (stage 7, review
+        1, F2).
         """
         spec = getattr(view, "spec", None)
         if spec is None:
@@ -1109,14 +1208,41 @@ class Study:
                 f"{error}): whether the methods the resolver picked compile "
                 f"was not asked, so the compile may still refuse one."), ())]
         aside, said = [], []
+        # A set-aside for a goal's number of a field is proved by the first
+        # try after it that reaches the goals: that field answered, and not
+        # through an engine nobody connected (`unconnected`). Unproved - a
+        # try refused before the goals, the tries ending first - it is taken
+        # back with everything set aside after it, and the resolver's pick
+        # stays: the goal's question asks (stage 7, review 1, F2).
+        pending = None      # (where it starts in aside, in said, field, before)
+
+        def proved(plan):
+            _a, _s, field, before = pending
+            return (plan.goals_reached and not unconnected(plan) - before
+                    and not any(r.field is not None
+                                and tuple(r.field[1:3]) == field
+                                for r in plan.refused))
+
+        def taken_back():
+            del aside[pending[0]:]
+            del said[pending[1]:]
+            return aside, said
+
         bodies = len(view.names()) if hasattr(view, "names") else 1
         for _try in range(GO_BACK_LIMIT * max(1, bodies)):
             trial = self._trial()
             trial._walk(view, aside)
-            found = g4compile.refusal(trial, spec)
+            plan = g4compile.wiring(trial, spec)
+            if pending is not None and plan.goals_reached:
+                if not proved(plan):
+                    return taken_back()
+                pending = None
+            found = plan.refused[0] if plan.refused else None
             if found is None:
-                return aside, said
+                return taken_back() if pending is not None else (aside, said)
             if found.unavailable:
+                if pending is not None:
+                    return taken_back()
                 said.append((None, (
                     f"The go-back was not asked past this: {found.words} - "
                     f"what this machine lacks is not the study's, so whether "
@@ -1125,12 +1251,17 @@ class Study:
                 return aside, said
             key = trial._resolvers(found)
             if key is None:
-                return aside, said
+                return taken_back() if pending is not None else (aside, said)
             if key in aside:
                 break           # no way forward; said below
             aside.append(key)
             said.append((key, found.words,
                          trial._involved(found.record, key[2])))
+            if found.field is not None and pending is None:
+                pending = (len(aside) - 1, len(said) - 1,
+                           tuple(found.field[1:3]), unconnected(plan))
+        if pending is not None:
+            taken_back()        # never proved: the tries ran out on it
         said.append((None, (
             f"The resolver stopped going back after {len(aside)} "
             f"set-aside(s); what it adopted last may still be refused at "

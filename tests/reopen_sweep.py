@@ -149,6 +149,7 @@ import copy
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 from collections import Counter
@@ -164,6 +165,7 @@ os.chdir(ROOT)
 import g4cad            # noqa: E402
 import g4catalog        # noqa: E402
 import g4compile        # noqa: E402
+import g4engine         # noqa: E402
 import g4interview      # noqa: E402
 import g4study          # noqa: E402
 
@@ -878,15 +880,24 @@ def edit_add_deficit_goal(path, name):
 
 # Stage 7: a goal's number of a field - its largest value - asked of what the
 # file already answers in a body. It comes to one of three, each of which has
-# to be shown somewhere in the corpus (`main`): wired as it stands, mended by
-# the go-back at the wiring step, or asked - a field question on the goal
-# that blocks, that the compile's refusal names, and that a save, a reopen
-# and two resolves give back as it was.
+# to be shown somewhere in the corpus (`main`): wired as it stands and ready
+# to run, mended by the go-back at the wiring step and ready, or asked - a
+# field question on the goal that blocks, that the compile's refusal names,
+# and that a save, a reopen and two resolves give back as it was. A fourth,
+# `unavailable`, is a study wired and not ready, what the machine lacks said
+# beside it: it depends on the machine, and nothing requires it shown.
 FIELD_SHOWN = {"wired": [], "mended": [], "asked": []}
-# Where the resolver's own producer is gone back from: 03's neutron flux,
-# which a flux schedule answers as one number and a transport as a field -
-# so `mended` is due there, and a go-back that stops at the model step shows.
-NAMED_FIELD_GOALS = {"03_": ("neutron_flux", "Waste", "mended")}
+# Where the outcome is known, and due. The one mend the go-back can make: a
+# screening study's one temperature a body, adopted for a goal on T1's, set
+# aside for the profile of the next method (`built_cases`). 03's neutron flux, which a flux schedule
+# answers as one number and only a transport with a connection that tallies
+# it as a field: asked - the transport adopted with no model was the mend
+# review 1 refused (F2). And decay_study's activity, which its depletion
+# answers as one number a body however it is connected: asked, where an
+# engine's port that no call fills was counted wired (F1).
+NAMED_FIELD_GOALS = {"03_": ("neutron_flux", "Waste", "asked"),
+                     "sizing_study": ("temperature", "T1", "mended"),
+                     "decay_study": ("activity", "Sample", "asked")}
 
 
 def field_goal_to_add(flow, name):
@@ -944,7 +955,10 @@ def edit_add_field_goal(path, name):
     go-back set the resolver's own producer aside and a field now answers,
     `asked` where the producer is the study's own choice or nothing the
     resolver may adopt answers it as a field - a field question, asked once,
-    blocking, named by the compile, kept by a save and a reopen.
+    blocking, named by the compile, kept by a save and a reopen. Wired and
+    mended are judged by a compile that is ready to run here; one that is
+    wired and not ready is `unavailable`, with what the machine lacks (stage
+    7, review 1, F5).
     """
     flow = opened(path)
     picked = field_goal_to_add(flow, name)
@@ -968,6 +982,11 @@ def edit_add_field_goal(path, name):
              and (o.quantity, o.where) == (quantity, where)]
     went_back = any("was set aside" in n and "as a field" in n for n in notes)
     wired = str(compile_said) == "compile: wired"
+    lacking = []
+    if wired and not asked:
+        # Sound is not answered: what the machine lacks stands between the
+        # two, and says which it is.
+        lacking = g4compile.compile_study(flow.study, flow.spec()).unavailable
     if len(asked) > 1:
         said.insert(0, f"the field question on {quantity}@{where} is asked "
                        f"{len(asked)} times")
@@ -983,14 +1002,18 @@ def edit_add_field_goal(path, name):
         said += field_question_kept(flow.study, quantity, where)
         # Its refusal is its question, whoever answered the quantity.
         compile_said = Compiled(str(compile_said))
+    elif wired and lacking:
+        came = "unavailable"
+        said_lacking = f"not ready here: {short(lacking[0], 160)}"
+        compile_said = Compiled(f"{compile_said}; {said_lacking}")
     elif wired and went_back:
         came = "mended"
     elif wired:
         came = "wired"
     else:
         came = f"nothing it should be ({short(str(compile_said), 120)})"
-        said.insert(0, f"max {quantity}@{where} is neither wired, mended nor "
-                       f"asked")
+        said.insert(0, f"max {quantity}@{where} is neither wired, mended, "
+                       f"unavailable nor asked")
     if due is not None and came != due:
         said.insert(0, f"max {quantity}@{where} came to {came}, where {due} "
                        f"was due")
@@ -1315,24 +1338,26 @@ def _broken(kind, did):
 
 def _without_go_back(did, kind):
     """
-    `Study.resolve` with its go-back switched off (stage 6b): the compiler's
-    model step answers "nothing refused" to every try, so the walk keeps
-    whatever it recommended - the resolver as it was before. `did` gets a
-    mark whenever the real step would have refused a domain the resolver
-    adopted, which is when there is something here for the breakage to break.
+    `Study.resolve` with its go-back switched off (stage 6b): nothing is set
+    aside, so the walk keeps whatever it recommended - the resolver as it was
+    before. `did` gets a mark whenever the real go-back would have set aside a
+    domain the resolver adopted, which is when there is something here for
+    the breakage to break. Switched off where it answers, `Study._go_back`:
+    since stage 7's review 1 it reads the whole of the compile's wiring plan
+    (`g4compile.wiring`), which the field question reads too, so the step it
+    asks cannot be the switch.
     """
     real_resolve = g4study.Study.resolve
-    real_refusal = g4compile.refusal
+    real_go_back = g4study.Study._go_back
 
-    def refusal(study, spec):
-        found = real_refusal(study, spec)
-        if (found is not None and found.record is not None
-                and not found.record.kept()):
+    def go_back(self, view):
+        aside, _said = real_go_back(self, view)
+        if aside:
             did.append(kind)
-        return None
+        return [], []
 
     def resolve(self, view):
-        with patch.object(g4compile, "refusal", refusal):
+        with patch.object(g4study.Study, "_go_back", go_back):
             return real_resolve(self, view)
     return resolve
 
@@ -1437,6 +1462,19 @@ def _asks_a_field_twice(did, kind):
             self.open.extend(copy.deepcopy(twice))
             did.append(kind)
     return [patch.object(g4study.Study, "_ask_fields", ask_fields)]
+
+
+def _any_port_a_field(did, kind):
+    """`EngineBlock.sends_field`, saying yes of every port: an engine's
+    profile port that no call fills taken for a field, as the compile did
+    before stage 7's review 1 (F1) - a goal's number read from it was 0.0."""
+    real = g4engine.EngineBlock.sends_field
+
+    def sends_field(self, quantity, region, rank):
+        if not real(self, quantity, region, rank):
+            did.append(kind)
+        return True
+    return [patch.object(g4engine.EngineBlock, "sends_field", sends_field)]
 
 
 def _drops_a_rotation(did, kind):
@@ -1555,8 +1593,27 @@ def built_cases():
     second = os.path.join(folder, "built_two_meshes_study.json")
     with open(second, "w", encoding="utf-8") as handle:
         json.dump(data, handle, indent=1)
+    # With its part beside it, as the wall's is, so that it is a study that
+    # can run here, and `+field` judges what it answers (stage 7, review 1).
+    shutil.copy2(os.path.join(ROOT, "examples", "engines", "wall.step"), folder)
     BUILT[second] = "built/two_meshes_study.json"
-    return [path, second]
+    # And a study sized at screening (stage 7, review 1): 24's farm, which
+    # answers no temperature, asked for sizing. A goal on the largest
+    # temperature in T1 brings heat the resolver adopts in that resolve - one
+    # temperature a body, at screening - and the go-back at the wiring step
+    # sets it aside for the profile of the next method: the one case it
+    # mends, so `+field` shows `mended` on a study that runs. (A saved file's
+    # domains are its own - stage 5d - so a shipped file's goal on a
+    # quantity it already answers cannot show it.)
+    with open(os.path.join(ROOT, "studies", "24_uncertainty_farm.json"),
+              encoding="utf-8") as handle:
+        data = json.load(handle)
+    data.setdefault("study", {})["rigor"] = "sizing"
+    third = os.path.join(folder, "built_sizing_study.json")
+    with open(third, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=1)
+    BUILT[third] = "built/sizing_study.json"
+    return [path, second, third]
 
 
 def shown(path):
@@ -1621,6 +1678,9 @@ SELFTEST = (("narrowed on open", ("open",)),
             # that loses it, a resolve that asks it twice.
             ("field question dropped", ("+field",)),
             ("field question asked twice", ("+field",)),
+            # Review 1: an engine's port that no call fills taken for a field
+            # - decay_study's activity counted wired, answering 0.0 (F1, F5).
+            ("any port a field", ("+field",)),
             # And where the go-back splits a capability between bodies, the
             # split undone: the refused method comes back to the body.
             ("split off", ("+goal",)),
@@ -1724,6 +1784,9 @@ def selftest(files):
                 elif kind == "field question asked twice":
                     broken = columns_of(path, name, column,
                                         also=_asks_a_field_twice(did, kind))
+                elif kind == "any port a field":
+                    broken = columns_of(path, name, column,
+                                        also=_any_port_a_field(did, kind))
                 elif kind == "repeat dropped":
                     broken = columns_of(path, name, column,
                                         to_dict=_drops_a_repeat(did, kind))

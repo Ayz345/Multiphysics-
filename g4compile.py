@@ -72,6 +72,10 @@ class RunPlan:
         self.made = []
         self.refused = []
         self.by_object = {}         # index in `problems` -> its `Refusal`
+        # Whether the wiring step got as far as the goals' numbers of a field:
+        # a refusal before it hides what they would have said (stage 7,
+        # review 1, F6), and the resolve says so.
+        self.goals_reached = False
         self.result = None
         self.runtime_config = None  # configuration used again by study executors
 
@@ -397,8 +401,10 @@ def refusal(study, spec):
     wiring step: None, or the first `Refusal`, saying what refused and whose
     it was.
 
-    `g4study.Study.resolve` asks it of its own choices before it keeps them
-    (roadmap stages 6b and 7). It is `wiring` - `_model_step` and
+    `g4study.Study.resolve` asks the same of its own choices before it keeps
+    them (roadmap stages 6b and 7), reading the whole of the plan `wiring`
+    leaves - since review 1 of stage 7's first milestone, a set-aside for a
+    goal's field is proved on it. It is `wiring` - `_model_step` and
     `_wiring_step`, the start of every compile: the domains claimed and
     checked, the engine blocks built and wired, a goal's named number of a
     field wired after its field - and nothing that asks the machine: no
@@ -1292,6 +1298,7 @@ def _wire_goal_reductions(plan):
     is the study's to say rather than the reader's to guess.
     """
     model = plan.model
+    plan.goals_reached = True
     for goal in plan.study.goals:
         regions = goal.where or [r.name for r in plan.coupled.regions]
         if not goal.reduce:
@@ -1304,6 +1311,16 @@ def _wire_goal_reductions(plan):
             continue
         entry = g4catalog.quantity(goal.quantity)
         unit = entry.unit if entry else ""
+        if entry is not None and entry.scope == "global":
+            # One number for the whole model has no values at places to take
+            # a rule's number of, in any body: refused at the goal, and not a
+            # question on each body (stage 7, review 1, F4).
+            plan.problems.append(
+                f"the goal asks for {how.describe()} of {goal.quantity}, and "
+                f"{goal.quantity} is one number for the whole model, with no "
+                f"values at places to take that of: take the rule (\"reduce\") "
+                f"off the goal, and it reads that number")
+            continue
         for region in regions:
             source = _field_source(plan, goal.quantity, region)
             if source is None:
@@ -1341,9 +1358,15 @@ def _wire_goal_reductions(plan):
                         f"holds a different number; two answers under one name "
                         f"would be read as one.")
                 continue            # two goals asking one number share its block
-            model.add(g4blocks.Reduction(name, {
+            reduction = g4blocks.Reduction(name, {
                 "how": goal.reduce, "rank": rank, "quantity": goal.quantity,
-                "region": str(region), "unit": unit}))
+                "region": str(region), "unit": unit})
+            # An engine's field is there once it has answered, or never: the
+            # block is told which engine, so that a field still missing after
+            # an answer is refused by name rather than read as 0.0.
+            reduction.producer = (model.blocks.get(producer)
+                                  if producer != "model" else None)
+            model.add(reduction)
             try:
                 model.connect(producer, port, name, "in")
             except SystemError as error:
@@ -1391,18 +1414,34 @@ def _producer_of(plan, quantity, region):
 
 
 def _field_source(plan, quantity, region):
-    """(block, port, rank) publishing a quantity in a body as a field, or None."""
+    """
+    (block, port, rank) publishing a quantity in a body as a field, or None.
+
+    An engine's port counts only where its bridge says a call fills it
+    (`EngineBlock.sends_field`): a profile port is declared for every quantity
+    an engine answers in a body, filled or not, and a goal's number taken
+    from one no call fills was 0.0 (stage 7, review 1, F1).
+    """
     profile = g4system.profile_port_name(quantity, region)
     if plan.coupled is not None and plan.coupled.output_spec(profile) is not None:
         return "model", profile, "profile"
     mesh = g4system.mesh_port_name(quantity, region)
     for block in plan.engines.values():
-        if block.output_spec(mesh) is not None:
+        if (block.output_spec(mesh) is not None
+                and _sends(block, quantity, region, "mesh_field")):
             return block.name, mesh, "mesh_field"
     for block in plan.engines.values():
-        if block.output_spec(profile) is not None:
+        if (block.output_spec(profile) is not None
+                and _sends(block, quantity, region, "profile")):
             return block.name, profile, "profile"
     return None
+
+
+def _sends(block, quantity, region, rank):
+    """Whether a call of an engine fills that port, asked of its bridge; a
+    block that is no engine answers what it declares, from its own outputs."""
+    asked = getattr(block, "sends_field", None)
+    return True if asked is None else asked(quantity, region, rank)
 
 
 def _goal_names_no_number(plan, goal, regions):

@@ -20,6 +20,7 @@ No solver. About three minutes.
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -39,9 +40,13 @@ import reopen_sweep         # noqa: E402
 # which the go-back splits a capability between bodies; and the wall it
 # builds with two meshing engines, where a goal on mesh_deficit is refused;
 # and ("wall" again) the wall placed from two files, the one body stated turned;
-# and, since 3c, the tube bank, the one body stated repeated.
+# and, since 3c, the tube bank, the one body stated repeated; and, since stage
+# 7's review 1, the study the sweep builds sized at screening, the one case
+# the go-back at the wiring step mends, and decay_study, whose activity no
+# call sends whole.
 SELFTEST_ON = ["01_", "02_", "03_", "08_", "28_", "pellet", "fuelrod", "bracket",
-               "wall", "rod_split", "two_meshes", "tube_bank"]
+               "wall", "rod_split", "two_meshes", "tube_bank", "sizing",
+               "decay_study"]
 
 
 class ARefusalOnOpenIsAnOutcome(unittest.TestCase):
@@ -118,6 +123,40 @@ class TheSweepIsEnforced(unittest.TestCase):
         self.assertEqual(reopen_sweep.main(["--enforce"]), 0,
                          "a shipped study or example does not reopen as saved")
 
+
+class TheFieldColumnJudgesWhatRuns(unittest.TestCase):
+    """Stage 7, review 1, F5: `+field` says wired or mended only of a study
+    ready to run here - what the machine lacks is said where it is not - and
+    the outcomes named in advance come as due."""
+
+    def test_wired_and_not_ready_is_unavailable_and_says_why(self):
+        path = os.path.join(ROOT, "examples", "engines", "gradient_study.json")
+        real = reopen_sweep.g4compile.compile_study
+
+        def lacking(study, spec, runtime_config=None):
+            plan = real(study, spec, runtime_config)
+            plan.unavailable.append("planted: no solver on this machine")
+            return plan
+        with patch.object(reopen_sweep.g4compile, "compile_study", lacking):
+            state, said = reopen_sweep.edit_add_field_goal(
+                path, "gradient_study.json")
+        self.assertEqual(state, "same", said)
+        self.assertIn("-> unavailable", said)
+        self.assertIn("planted: no solver on this machine", said)
+
+    def test_the_named_outcomes_come_as_due(self):
+        sizing = next(path for path in reopen_sweep.built_cases()
+                      if "sizing" in path)
+        engines = os.path.join(ROOT, "examples", "engines")
+        for path, name, due in (
+                (sizing, "sizing_study.json", "mended"),
+                (os.path.join(engines, "decay_study.json"),
+                 "decay_study.json", "asked"),
+                (os.path.join(ROOT, "studies", "03_repository.json"),
+                 "03_repository.json", "asked")):
+            state, said = reopen_sweep.edit_add_field_goal(path, name)
+            self.assertEqual(state, "same", f"{name}: {said}")
+            self.assertIn(f"-> {due}", said, name)
 
 if __name__ == "__main__":
     program = unittest.main(exit=False, verbosity=1)
