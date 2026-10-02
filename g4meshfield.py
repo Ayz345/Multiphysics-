@@ -93,6 +93,11 @@ FRAMES_NOTE = ("a frame names the coordinates the points are in, such as "
 TENSOR_ORDER = ("xx", "yy", "zz", "xy", "yz", "xz")
 VECTOR_ORDER = ("x", "y", "z")
 COMPONENTS = {1: 0, 3: 1, 6: 2}          # components -> tensor rank
+# Where a field's extreme is, said with how far the field stays near it: the
+# places within this share of the field's own spread (largest - smallest over
+# the places asked) of the extreme. Unit-free, and it does not collapse for a
+# smallest value near zero (stage 7, milestone 2's review, H3 - Gate's choice).
+NEAR_SHARE = 0.01
 
 # How far a stated tetrahedron or triangle measure may sit from the one its
 # coordinates give. Rounding in a solver's output file is well inside this; a
@@ -787,11 +792,21 @@ class Place:
     """
 
     __slots__ = ("value", "index", "location", "at", "ties", "box", "faces",
-                 "frame")
+                 "frame", "band", "near", "near_box")
 
-    def __init__(self, value, index, location, at, ties, box, faces, frame):
+    def __init__(self, value, index, location, at, ties, box, faces, frame,
+                 band=0.0, near=None, near_box=None):
         self.value, self.index, self.location, self.at = value, index, location, at
         self.ties, self.box, self.faces, self.frame = ties, box, faces, frame
+        # How far the field stays near its extreme: the `near` locations
+        # within `band` of the value - NEAR_SHARE of the field's own spread
+        # over the locations asked - and the box they span (stage 7,
+        # milestone 2's review, H3). Exact ties say where the value is; this
+        # says how much one place of it means, on a plateau whose top the
+        # noise of a solver may pick.
+        self.band = band
+        self.near = ties if near is None else near
+        self.near_box = box if near_box is None else near_box
 
     def describe(self, unit=""):
         where = ", ".join(f"{c:.4g}" for c in self.at)
@@ -847,5 +862,11 @@ def extreme(field, which="max", face=None):
     faces = (sorted(name for name, points in mesh.faces.items()
                     if set(points) == set(tied))
              if field.location == "point" and len(tied) > 1 else [])
+    other = (min if which == "max" else max)(values[i] for i in indices)
+    band = NEAR_SHARE * abs(best - other)
+    close = [i for i in indices if abs(values[i] - best) <= band]
+    near = [place_of(field, i) for i in close]
+    near_box = (tuple(min(p[k] for p in near) for k in range(len(near[0]))),
+                tuple(max(p[k] for p in near) for k in range(len(near[0]))))
     return Place(best, tied[0], field.location, places[0], len(tied), box,
-                 faces, mesh.frame)
+                 faces, mesh.frame, band, len(close), near_box)

@@ -260,6 +260,26 @@ class TheGrammar(unittest.TestCase):
         goal.against = "yield_ss316"            # a criterion on another quantity
         self.assertEqual(g4reduce.of_goal(goal), "fraction_above")
 
+    def test_a_bare_share_against_a_minimum_is_refused_by_name(self):
+        # chf_margin: chf_ratio must stay above 1.3. The share over it is the
+        # share that meets it, so no limit is taken from it, and the compile
+        # says why (stage 7, milestone 2's review, H2).
+        goal = g4study.Goal(quantity="chf_ratio", where=["Fuel"],
+                            reduce="fraction_above", against="chf_margin")
+        self.assertEqual(g4reduce.of_goal(goal), "fraction_above")
+        said = g4compile._limit_refused(goal, g4reduce.parse("fraction_above"), "")
+        self.assertIn("its criterion chf_margin is a minimum - chf_ratio must "
+                      "stay above 1.3 - so the share over it is the share "
+                      "that meets it", said)
+        plan = pellet_on_a_mesh(goal)
+        self.assertTrue(any("chf_margin is a minimum" in p for p in plan.problems),
+                        plan.problems[:3])
+        # a limit written is the study's own, and stands
+        goal.reduce = "fraction_above(1.3)"
+        self.assertEqual(g4reduce.of_goal(goal), "fraction_above(1.3)")
+        self.assertEqual(g4compile._limit_refused(
+            goal, g4reduce.parse("fraction_above(1.3)"), ""), "")
+
     def test_the_compile_refuses_a_limit_it_cannot_read(self):
         for reduce, against, words in (
                 ("fraction_above(1700)", "", "with no unit"),
@@ -295,6 +315,42 @@ class TheGrammar(unittest.TestCase):
         self.assertEqual(result.final("peak.out"), 400.0)
         self.assertEqual(result.final("peak.at_x"), 0.005)
         self.assertEqual(result.final("peak.ties"), 9.0)
+
+    def test_the_account_says_how_far_the_field_stays_near_its_extreme(self):
+        # T = 350 + 1e4 x + 50 z on the cube, 2 a side: the largest, 400.25 K,
+        # at the three points of x = z = +5 mm; within 1 % of the field's
+        # spread (100.5 K) of it, every point of x = +5 mm - a stretch of z
+        # the ties alone do not show (stage 7, milestone 2's review, H3).
+        # Said in words from the recorded field the reduction read, off its
+        # wire; no signal is added.
+        field = linear(2)
+        field = field.with_values([350.0 + 1e4 * p[0] + 50.0 * p[2]
+                                   for p in field.mesh.points])
+        place = g4meshfield.extreme(field, "max")
+        self.assertEqual((place.value, place.ties, place.near), (400.25, 3, 9))
+        self.assertAlmostEqual(place.band, 0.01 * 100.5)
+        self.assertEqual(place.near_box, ((0.005, -0.005, -0.005),
+                                          (0.005, 0.005, 0.005)))
+        name = g4reduce.block_name("temperature", "Box", "max")
+        model = g4system.System("near")
+        source = Thermometer("source")
+        source.value = field
+        model.add(source)
+        model.add(g4blocks.Reduction(name, {"how": "max", "rank": "mesh_field",
+                                            "quantity": "temperature"}))
+        model.connect("source", "t", name, "in")
+        model.solver.update(t_end=1, dt=1)
+        result = model.run()
+        self.assertEqual(result.read_from, {f"{name}.out": "source.t"})
+        before = set(result.data)
+        goal = g4study.Goal(quantity="temperature", where=["Box"], reduce="max")
+        said = dict(g4studytypes.goal_account(result, goal, "Box"))["where"]
+        self.assertIn("400.25 K at (0.005, -0.005, 0.005) m", said)
+        self.assertIn("held there at 3 places of the mesh; within 1.01 K of it (1% "
+                      "of the field's spread) at 9 places, from (0.005, -0.005, "
+                      "-0.005) to (0.005, 0.005, 0.005) m", said)
+        self.assertEqual(set(result.data), before)
+        self.assertNotIn(f"{name}.near", result.data)
 
 
 class TheAnswerSaysIt(unittest.TestCase):
@@ -355,7 +411,7 @@ class ConvergeSeesTheMesh(unittest.TestCase):
             self.skipTest("meshfem is not here: " + "; ".join(plan.unavailable))
         result = plan.run()
         knob = g4qualify.knob_for(self.MESH_KNOB, [0.0018, 0.0009, 0.00045])
-        size = g4studytypes._size_of(result, knob)
+        size = g4studytypes._size_of(result, knob, study)
         meshes = [snaps[-1][1].mesh for snaps in result.fields.values()
                   if hasattr(snaps[-1][1], "mesh")]
         self.assertTrue(meshes)
@@ -365,22 +421,162 @@ class ConvergeSeesTheMesh(unittest.TestCase):
                 for m in [re.search(r", (\d+) nodes, ", str(text))] if m]
         self.assertEqual(size, len(meshes[0].points))
         self.assertEqual([size], said)
+        # And its h is the mesh made's volume per cell, to the third - not
+        # the 0.9 mm asked (stage 7, milestone 2's review, H1).
+        h = g4studytypes._h_of(result, knob, study)
+        made = (math.fsum(meshes[0].measures) / len(meshes[0].cells)) ** (1 / 3)
+        self.assertAlmostEqual(h, made, delta=1e-15 * made)
+        self.assertNotAlmostEqual(h, 0.0009, delta=1e-5)
 
     def test_a_space_knob_with_nothing_divided_has_no_size(self):
         import g4qualify
+        study = g4study.Study.load(os.path.join(
+            ROOT, "examples", "engines", "meshfem_converge_study.json"))
         knob = g4qualify.knob_for(self.MESH_KNOB, [0.004, 0.002, 0.001])
         # no field recorded, many signals: no size, not their count
         self.assertIsNone(g4studytypes._size_of(
-            g4system.Result(["a", "b", "model:Fuel:T"]), knob))
+            g4system.Result(["a", "b", "model:Fuel:T"]), knob, study))
+        self.assertIsNone(g4studytypes._h_of(
+            g4system.Result(["a", "b", "model:Fuel:T"]), knob, study))
         # the app's own nodes: the unknowns the model solved
         nodes = g4qualify.knob_for("domains.heat.params.nodes", [5, 10, 20])
         self.assertEqual(g4studytypes._size_of(g4system.Result(
-            ["model:Wall:T0", "model:Wall:T1", "model.q@Wall"]), nodes), 2)
+            ["model:Wall:T0", "model:Wall:T1", "model.q@Wall"]), nodes, None), 2)
         # a knob that is not space keeps its count of signals
         step = g4qualify.knob_for("schedule.dt", [1.0, 0.5, 0.25])
         if step is not None:
             self.assertEqual(g4studytypes._size_of(
-                g4system.Result(["a", "b"]), step), 2)
+                g4system.Result(["a", "b"]), step, None), 2)
+
+    def test_only_the_meshes_of_the_engine_the_knob_names_count(self):
+        # A field of another block on another mesh beside the knob's engine's
+        # own: it is not refined by the knob, and neither its points nor its
+        # cells enter the level's size (H1).
+        import g4qualify
+        study = g4study.Study.load(os.path.join(
+            ROOT, "examples", "engines", "meshfem_converge_study.json"))
+        block = g4compile._ident(study.engine_uses[0].id)
+        own, other = cube(2), cube(3)
+        result = g4system.Result(["a"])
+        result.record_fields(0.0, {
+            f"{block}.temperature": MeshField(own, [1.0] * len(own.points),
+                                              "local", "point"),
+            "engine_openmc.heat_source": MeshField(
+                other, [1.0] * len(other.cells), "local", "cell")})
+        knob = g4qualify.knob_for(self.MESH_KNOB, [0.004, 0.002, 0.001])
+        self.assertEqual(g4studytypes._size_of(result, knob, study),
+                         len(own.points))
+        self.assertAlmostEqual(
+            g4studytypes._h_of(result, knob, study),
+            (math.fsum(own.measures) / len(own.cells)) ** (1 / 3))
+
+    def test_the_order_is_computed_on_the_mesh_made(self):
+        # A stand-in ladder: the answers are 1 + h^2 exactly, on meshes made
+        # 1.73 and 1.94 times finer where 2 and 2 were asked - the pellet's
+        # (H1). On the h made the order is the 2 the answers hold; on the h
+        # asked it is not, and the extrapolation and the cost follow h.
+        import g4qualify
+        knob = g4qualify.knob_for(self.MESH_KNOB, [0.0018, 0.0009, 0.00045])
+        made = [0.9004e-3, 0.5215e-3, 0.2684e-3]
+        scale = 1 / made[0]
+        values = [1.0 + (h * scale) ** 2 for h in made]
+        asked = g4qualify.Ladder(knob, values)
+        measured = g4qualify.Ladder(knob, values, h=made,
+                                    costs=[1.0, 4.0, 25.0])
+        self.assertAlmostEqual(measured.order, 2.0, places=6)
+        self.assertGreater(abs(asked.order - 2.0), 0.1)
+        self.assertAlmostEqual(measured.extrapolated, 1.0, places=6)
+        self.assertEqual(measured.ratios,
+                         [made[0] / made[1], made[1] / made[2]])
+        # time ~ h^-c fitted on the h made
+        xs = [-math.log(h) for h in made]
+        ys = [math.log(c) for c in (1.0, 4.0, 25.0)]
+        mx, my = sum(xs) / 3, sum(ys) / 3
+        slope = (sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+                 / sum((x - mx) ** 2 for x in xs))
+        self.assertAlmostEqual(measured.cost_exponent(), slope, places=9)
+        said = measured.describe()
+        self.assertIn("observed order 2.00 against a formal 2 on h from the "
+                      "meshes made", said)
+        self.assertIn("0.9004, 0.5215, 0.2684 mm, where 0.0018, 0.0009, "
+                      "0.00045 were asked", said)
+        self.assertNotIn("meshes made", asked.describe())
+        with self.assertRaises(ValueError):
+            g4qualify.Ladder(knob, values, h=made[:2])
+
+    def test_a_band_not_asymptotic_carries_the_distance_to_the_finest(self):
+        # The pellet's ladder on the meshes made: order 2.98 against a formal
+        # 2, so not asymptotic and no correction - the study's own value, at
+        # 0.9 mm, one level coarser than the finest, is quoted as it is. The
+        # finest's band is a band on the finest value; on the study's value it
+        # must also carry the distance between them, or it misses the closed
+        # form (1426.31 K). Older than the stage: found by doing H1, Gate's
+        # option (i).
+        import g4qualify
+        knob = g4qualify.knob_for(self.MESH_KNOB, [0.0018, 0.0009, 0.00045])
+        knob.baseline = 0.0009
+        values = [1459.5837, 1433.9608, 1428.5720]
+        made = [0.9004e-3, 0.5215e-3, 0.2684e-3]
+        ladder = g4qualify.Ladder(knob, values, "temperature", h=made)
+        self.assertFalse(ladder.asymptotic())
+        fine = ladder.finest_band()
+        ladder.unit = "K"
+        ladder.carry_to(values[1])
+        self.assertAlmostEqual(ladder.absolute_band(),
+                               abs(values[1] - values[2]) + fine, places=9)
+        estimate = g4qualify.Estimate("temperature", values[1], "Fuel")
+        estimate.add_ladder(ladder)
+        for inside in (values[2], 1426.31):
+            self.assertLessEqual(abs(values[1] - inside), estimate.discretisation)
+        self.assertIn(f"on the study's own setting +/- {ladder.absolute_band():.4g} "
+                      f"K: 5.389 from this setting to the finest level tried, "
+                      f"and the finest's {fine:.4g} on an assumed order",
+                      ladder.describe())
+        # at the finest level, or asymptotic: nothing carried
+        ladder.carry_to(values[2])
+        self.assertEqual(ladder.absolute_band(), fine)
+        clean = g4qualify.Ladder(knob, [1.0 + h ** 2 / made[0] ** 2 for h in made],
+                                 h=made)
+        self.assertTrue(clean.asymptotic())
+        clean.carry_to(clean.values[1])
+        self.assertEqual(clean.distance, 0.0)
+        self.assertNotIn("own setting", clean.describe())
+
+    def test_a_study_not_at_its_finest_level_states_a_band_that_reaches_it(self):
+        # The same defect, run whole and with only what 22a420b already had:
+        # 27's plate with its nodes refined 2, 4, 40 and the study at 4. The
+        # ladder is not asymptotic (order 0.47 against 2), no correction is
+        # made, and 22a420b stated 724.864 +/- 0.0123 K - a band of the
+        # finest level's, which misses the finest value, 725.271, by 0.39 K
+        # (C1: fails on 22a420b; found by doing H1, Gate's option (i)).
+        study = g4study.Study.load(os.path.join(
+            ROOT, "studies", "27_converge_plate.json"))
+        study.vary = [v for v in study.vary
+                      if v.target == "domains.heat.params.nodes"]
+        study.vary[0].values = [2, 4, 40]
+        g4studytypes.apply_assignment(study, "domains.heat.params.nodes", 4)
+        out = g4studytypes.run_study(study, study.spec())
+        estimate = out.estimates[0]
+        ladder = estimate.ladders[0]
+        self.assertFalse(ladder.asymptotic())
+        self.assertEqual(estimate.value, ladder.values[1])
+        self.assertLessEqual(abs(estimate.value - ladder.values[-1]),
+                             estimate.discretisation)
+
+    def test_the_apps_own_nodes_make_the_count_asked(self):
+        # Measured, not assumed: 27's heat stack at each level of its ladder
+        # solves exactly the nodes asked, so its h is the level's own and the
+        # ladder is computed on it as before.
+        import g4studytypes as st
+        for nodes in (5, 10, 20, 40):
+            study = g4study.Study.load(os.path.join(
+                ROOT, "studies", "27_converge_plate.json"))
+            study.study_type = "transient"
+            st.apply_assignment(study, "domains.heat.params.nodes", nodes)
+            plan = g4compile.compile_study(study, study.spec())
+            states = sum(len(block.state_names())
+                         for block in plan.model.blocks.values())
+            self.assertEqual(states, nodes)
 
     def test_a_ladder_with_no_sizes_does_not_call_space_refined(self):
         import g4qualify

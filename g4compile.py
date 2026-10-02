@@ -1440,6 +1440,18 @@ def _limit_refused(goal, how, unit):
                     f"and its criterion {crit.id} is on {crit.quantity}, not "
                     f"{goal.quantity}: write the limit, as "
                     f"{how.operator}(value {unit or 'with no unit'})")
+        if crit is not None and crit.compare != "max":
+            # Stage 7, milestone 2's review, H2: the share over a minimum is
+            # the share that meets it.
+            return (f"the goal asks for {how.describe()} of {goal.quantity}, "
+                    f"and its criterion {crit.id} is a minimum - "
+                    f"{goal.quantity} must stay above {crit.value:g}"
+                    f"{' ' + crit.unit if crit.unit else ''} - so the share "
+                    f"over it is the share that meets it, not the share that "
+                    f"breaks it. The share below a minimum is not asked here; "
+                    f"write the limit, as {how.operator}(value "
+                    f"{unit or 'with no unit'}), if the share over it is what "
+                    f"is meant")
         return (f"the goal asks for {how.describe()} of {goal.quantity} and "
                 f"names no limit: write one, as {how.operator}(value "
                 f"{unit or 'with no unit'}), or give the goal a criterion on "

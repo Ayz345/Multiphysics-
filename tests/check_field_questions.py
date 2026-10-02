@@ -221,10 +221,21 @@ check(bool(estimates) and all(e.space() == "refined" for e in estimates),
       + ", ".join(str(e.space()) for e in estimates))
 import g4qualify                                           # noqa: E402
 knob = g4qualify.knob_for("engines.meshfem.params.mesh_size", [0.0018, 0.0009, 0.00045])
-nodes = [g4studytypes._size_of(run.result, knob) for run in done]
+nodes = [g4studytypes._size_of(run.result, knob, pellet) for run in done]
 print(f"  the levels' sizes, the meshes' nodes: {nodes}")
 check(nodes == sorted(nodes) and len(set(nodes)) == len(nodes),
       "each level is bigger than the last, by its mesh")
+# The order is computed on the h each mesh made, not the h asked (stage 7,
+# milestone 2's review, H1): the ladder's h is the meshes' volume per cell,
+# to the third.
+made = [g4studytypes._h_of(run.result, knob, pellet) for run in done]
+ladder = estimates[0].ladders[0] if estimates and estimates[0].ladders else None
+print(f"  h made {[round(h * 1e3, 4) for h in made]} mm, ratios "
+      f"{[round(a / b, 3) for a, b in zip(made, made[1:])]}; the ladder's h "
+      f"{[round(h * 1e3, 4) for h in ladder.h] if ladder else None} mm, "
+      f"order {ladder.order if ladder else None}")
+check(ladder is not None and ladder.h_measured and ladder.h == made,
+      "the ladder's order is on the h of the meshes made")
 # The closed form on the axis: a cylinder heated uniformly, its rim held, its
 # ends adiabatic - 900 + P / (4 pi k H) (make_studies.meshed_pellet_in_process:
 # 250 W, k 3 W/m/K, H 12.6 mm).
@@ -236,6 +247,19 @@ print(f"  the largest temperature by level {[round(v, 2) for v in values]}; "
       f"the axis in closed form {AXIS:.2f} K; misses {[round(m, 2) for m in misses]}")
 check(all(abs(b) < abs(a) for a, b in zip(misses, misses[1:])),
       "each finer level is closer to the closed form on the axis")
+# Whatever the verdict, the band the study states holds the closed form
+# (Gate on milestone 2's review: the acceptance that matters).
+stated = estimates[0] if estimates else None
+verdict = ("asymptotic" if ladder is not None and ladder.asymptotic()
+           else "not asymptotic")
+print(f"  the study states {stated.value:.6g} +/- {stated.discretisation:.4g} K "
+      f"[{stated.value - stated.discretisation:.6g}, "
+      f"{stated.value + stated.discretisation:.6g}]; the ladder is {verdict}"
+      if stated is not None and stated.discretisation is not None else
+      "  the study states no band")
+check(stated is not None and stated.discretisation is not None
+      and abs(stated.value - AXIS) <= stated.discretisation,
+      f"the closed form {AXIS:.2f} K lies inside the band the study states")
 finest = done[-1].result
 base = g4studytypes.goal_signal(finest, goal, "Fuel")[:-len(".out")]
 off_axis = math.hypot(finest.final(base + ".at_x"), finest.final(base + ".at_y"))

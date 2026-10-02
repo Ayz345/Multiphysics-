@@ -440,7 +440,7 @@ class Ladder:
     """
 
     def __init__(self, knob, values, quantity="", costs=None, sizes=None,
-                 floor=0.0):
+                 floor=0.0, h=None):
         self.knob = knob
         self.quantity = quantity
         self.values = [float(v) for v in values]
@@ -459,7 +459,29 @@ class Ladder:
         # nothing in a convergence table says which.
         self.costs = [float(c) for c in (costs or [])]
         self.sizes = [int(n) for n in (sizes or [])]
-        self.ratios = knob.ratios()[-(len(self.values) - 1):] if len(self.values) > 1 else []
+        # The study's own value's distance from the finest, where the band is
+        # carried to it (`carry_to`), and the answer's unit for saying so.
+        self.distance = 0.0
+        self.unit = ""
+        # Each level's representative h, coarse to fine. Measured off the
+        # mesh made where the caller has it - a mesher does not make the size
+        # it is asked for, and the order, the extrapolation, the band and the
+        # cost are all computed on h (stage 7, milestone 2's review, H1) -
+        # and otherwise the level's own, which the app's nodes and cells make
+        # exactly.
+        if h is not None:
+            if len(h) != len(self.values) or any(
+                    not (x > 0 and math.isfinite(x)) for x in h):
+                raise ValueError(f"{knob.target}: {len(h)} measured sizes "
+                                 f"for {len(self.values)} levels, each "
+                                 f"positive and finite")
+            self.h = [float(x) for x in h]
+        else:
+            self.h = [knob.size(v) for v in knob.ordered()][-len(self.values):] \
+                if self.values else []
+        self.h_measured = h is not None
+        self.ratios = ([a / b for a, b in zip(self.h, self.h[1:])]
+                       if len(self.values) > 1 else [])
         if self.flat():
             # Measured on differences that are below the floor, an order is
             # arithmetic on noise. Refused here rather than computed and then
@@ -573,11 +595,39 @@ class Ladder:
             return self.extrapolated
         return self.values[-1] if self.values else None
 
-    def absolute_band(self):
-        """The band in the answer's own units rather than as a fraction."""
+    def finest_band(self):
+        """The band on the finest level's value, in the answer's own units."""
         if self.band is None:
             return None
         return self.band * (abs(self.values[-1]) or 1.0)
+
+    def absolute_band(self):
+        """The band in the answer's own units rather than as a fraction - on
+        the value of the study's own setting, where `carry_to` was told it."""
+        fine = self.finest_band()
+        if fine is None:
+            return None
+        return fine + self.distance
+
+    def carry_to(self, here):
+        """
+        Say the band on `here`, the value at the study's own setting.
+
+        Where this ladder is not asymptotic no correction is made, and the
+        study's value is quoted as it is; the band built on the finest level
+        is a band on the finest value, and the study's value sits its distance
+        from it - a bias the band has to carry. So that distance is added to
+        this ladder's band: |here - exact| <= |here - finest| + |finest -
+        exact| holds whenever the finest's own band does, and nothing is
+        computed from an order that is not trusted (stage 7, milestone 2's
+        review: found by doing H1, Gate's option (i); older than the stage).
+        An asymptotic or flat ladder, or a study run at the finest level,
+        carries nothing.
+        """
+        self.distance = 0.0
+        if (here is not None and self.values and not self.asymptotic()
+                and self.band is not None):
+            self.distance = abs(float(here) - self.values[-1])
 
     def cost_exponent(self):
         """How the run time grows as this knob is refined: time ~ h^-c.
@@ -588,9 +638,9 @@ class Ladder:
         setup reports an exponent near zero and is telling the truth about
         itself.
         """
-        pairs = [(self.knob.size(level), cost)
-                 for level, cost in zip(self.knob.ordered(), self.costs)
-                 if cost > 0]
+        hs = (self.h if self.h_measured
+              else [self.knob.size(level) for level in self.knob.ordered()])
+        pairs = [(h, cost) for h, cost in zip(hs, self.costs) if cost > 0]
         if len(pairs) < 2:
             return None
         xs = [-math.log(h) for h, _ in pairs]         # finer is larger
@@ -632,7 +682,14 @@ class Ladder:
         if self.order is not None:
             parts.append(f"observed order {self.order:.2f}" +
                          (f" against a formal {self.knob.formal_order:g}"
-                          if self.knob.formal_order else ""))
+                          if self.knob.formal_order else "") +
+                         (" on h from the meshes made (each one's measure per "
+                          "cell, to one over its dimension): "
+                          + ", ".join(f"{h * 1e3:.4g}" for h in self.h)
+                          + " mm, where "
+                          + ", ".join(f"{v:g}" for v in
+                                      self.knob.ordered()[-len(self.h):])
+                          + " were asked" if self.h_measured else ""))
             if self.short_of_formal():
                 parts.append("converging cleanly but below the scheme's own "
                              "order, which is what an observable read at a "
@@ -646,6 +703,18 @@ class Ladder:
             parts.append(f"band {self.band * 100:.3g}%" +
                          ("" if self.asymptotic() else
                           " on an assumed order, so read it as an indication"))
+        if self.distance > 0:
+            unit = f" {self.unit}" if self.unit else ""
+            parts.append(
+                f"on the study's own setting +/- "
+                f"{self.absolute_band():.4g}{unit}: {self.distance:.4g} from "
+                f"this setting to the finest level tried, and the finest's "
+                f"{self.finest_band():.4g}"
+                + (" on an assumed order" if self.assumed_order else ""))
+        if (not self.h_measured and self.knob.refines_space()
+                and self.knob.target.startswith("domains.")):
+            parts.append("h is the setting itself: the app's own grid makes "
+                         "the count asked")
         return "; ".join(parts)
 
 

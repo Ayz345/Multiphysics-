@@ -46,6 +46,7 @@ import statistics
 
 import g4catalog
 import g4compile
+import g4meshfield
 import g4reduce
 import g4study
 
@@ -348,6 +349,15 @@ def goal_account(result, goal, region):
                 f"first at t = {times[index]:.6g} s")
         if ties > 1:
             text += f"; held there at {ties} places of the mesh"
+        near = _near_extreme(result, name, how, times[index], best)
+        if near is not None:
+            low, high = near.near_box
+            text += (f"; within {near.band:.3g}{unit} of it ("
+                     f"{g4meshfield.NEAR_SHARE:.0%} of the field's spread) at "
+                     f"{near.near} place{'s' if near.near != 1 else ''}, "
+                     + (f"from ({', '.join(f'{c:.4g}' for c in low)}) to "
+                        f"({', '.join(f'{c:.4g}' for c in high)}) m"
+                        if near.near > 1 else "that one alone"))
         if when > 1:
             text += f"; at {when} of the {len(series)} samples"
         said.append(("where" if how.operator == "max" else "where, the smallest",
@@ -374,6 +384,29 @@ def goal_account(result, goal, region):
                      f"{result.t[-1] - held:.6g} s after it are not counted")
         said.append((f"{beyond} {crit.label}", text))
     return said
+
+
+def _near_extreme(result, name, how, t, best):
+    """
+    The `Place` of the recorded field a reduction's extreme was taken of, at
+    the sample `t` the goal's value is from - asked of the one copy, so it
+    says how far the field stays near its extreme (stage 7, milestone 2's
+    review, H3) - or None where the run kept no such field: the reduction's
+    wire names none it recorded, or none at that sample, or what is there
+    does not hold the value the goal read.
+    """
+    source = getattr(result, "read_from", {}).get(name)
+    if source is None:
+        return None
+    field = next((f for at, f in reversed(result.fields.get(source, []))
+                  if at == t), None)
+    if field is None or not hasattr(field, "mesh"):
+        return None
+    try:
+        place = g4meshfield.extreme(field, how.operator, how.face)
+    except g4meshfield.MeshFieldError:
+        return None
+    return place if place.value == best else None
 
 
 def series_for(result, quantity, region, reduce=""):
@@ -1893,6 +1926,7 @@ def _converge(runner):
     cost = {}                         # knob -> [seconds per level]
     size = {}                         # knob -> [what each level divided]
     unsized = {}                      # space knob -> [levels with no size]
+    made = {}                         # engine's space knob -> [h of the mesh made]
     noise = {}                        # goal index -> engine-reported spread
     balances = {}                     # signal -> worst residual seen anywhere
     for knob in knobs:
@@ -1906,10 +1940,13 @@ def _converge(runner):
                 continue
             cost.setdefault(knob.target, []).append(
                 float(getattr(run.result, "wall_time", 0.0) or 0.0))
-            measured = _size_of(run.result, knob)
+            measured = _size_of(run.result, knob, runner.study)
             if measured is None:
                 unsized.setdefault(knob.target, []).append(level)
             size.setdefault(knob.target, []).append(measured)
+            if knob.refines_space() and knob.target.startswith("engines."):
+                made.setdefault(knob.target, []).append(
+                    _h_of(run.result, knob, runner.study))
             for signal, worst in getattr(run.result, "balances", {}).items():
                 balances[signal] = max(balances.get(signal, 0.0), worst)
             for index, goal in enumerate(goals):
@@ -1978,10 +2015,18 @@ def _converge(runner):
             rtol = float(runner.study.schedule.get("rtol", 1e-6) or 1e-6)
             floor = rtol * max(abs(v) for v in values)
             blind = unsized.get(knob.target)
+            # An engine's mesh is what its mesher made, not what it was asked
+            # for: the ladder's h is measured off the meshes where every level
+            # recorded one (stage 7, milestone 2's review, H1). The app's own
+            # nodes and cells make the count they are asked for, so their h is
+            # the level's.
+            hs = made.get(knob.target)
+            measured_h = (hs if hs and len(hs) == len(values)
+                          and all(h is not None for h in hs) else None)
             ladder = g4qualify.Ladder(knob, values, goal.quantity,
                                       costs=cost.get(knob.target),
                                       sizes=None if blind else size.get(knob.target),
-                                      floor=floor)
+                                      floor=floor, h=measured_h)
             if blind:
                 # A space knob whose runs recorded nothing it divided: its
                 # levels' sizes are not known, and the space is not called
@@ -1991,9 +2036,16 @@ def _converge(runner):
                     f"{knob.label}: no run at "
                     f"{', '.join(f'{v:g}' for v in blind)} recorded a mesh or "
                     f"an unknown it divided, so the levels' sizes are not "
-                    f"known and the space is not called refined")
-            estimate.add_ladder(ladder)
+                    f"known, the order is on the sizes asked, and the space "
+                    f"is not called refined")
+            # The study's own value: the knob's baseline is always one of its
+            # levels (refused above otherwise), and every level ran, so it is
+            # here. A ladder not asymptotic carries its distance from the
+            # finest in its band (Gate's option (i), found by doing H1).
             here = dict(zip(knob.ordered(), values)).get(knob.baseline)
+            ladder.unit = goal_unit(goal)
+            ladder.carry_to(here)
+            estimate.add_ladder(ladder)
             if here is None:
                 continue
             # Every ladder passes through the study's own settings, so they
@@ -2034,8 +2086,11 @@ def _converge(runner):
                 exponent = ladder.cost_exponent()
                 summary.append(
                     f"    the finest level took {ladder.costs[-1]:.3g} s; "
-                    f"time grows as h^{-exponent:+.2f}, so halving it again "
-                    f"would cost about {price:.3g} s")
+                    + (f"time grows as h^{-exponent:+.2f} against the meshes "
+                       f"made, so a mesh of half the finest's h would cost "
+                       f"about {price:.3g} s" if ladder.h_measured else
+                       f"time grows as h^{-exponent:+.2f}, so halving it again "
+                       f"would cost about {price:.3g} s"))
         for note in estimate.notes:
             summary.append("  " + note)
     summary.extend(refused)
@@ -2134,35 +2189,85 @@ def _regression(runner):
     return StudyResult("regression", runner.runs, summary)
 
 
-def _size_of(result, knob):
+def _knob_meshes(result, knob, study):
+    """
+    The distinct meshes (by fingerprint) that the engine an `engines.<name>`
+    knob names recorded its own fields on - only that engine's: a study with
+    a tally mesh of another engine beside it would otherwise count that mesh,
+    which the knob does not refine (stage 7, milestone 2's review, H1).
+    """
+    engine = knob.target.split(".")[1] if knob.target.count(".") >= 1 else ""
+    try:
+        block = g4compile._ident(_engine_use(study, engine).id)
+    except AssignmentError:
+        return []
+    meshes = {}
+    for name, snapshots in (getattr(result, "fields", None) or {}).items():
+        if not name.startswith(block + "."):
+            continue
+        field = snapshots[-1][1] if snapshots else None
+        mesh = getattr(field, "mesh", None)
+        if mesh is not None:
+            meshes.setdefault(mesh.fingerprint(), mesh)
+    return list(meshes.values())
+
+
+def _size_of(result, knob, study):
     """
     How big one level of a ladder was, or None where the run cannot say.
 
     A knob that divides space is sized by what the run divided, read off the
     run's own structured record and never off a sentence (roadmap stage 7;
     Gate on milestone 2): an engine's knob - its mesh size, its cells - by the
-    points of every distinct mesh the run recorded a field on (`Result.fields`,
-    each `MeshField` with its `Mesh`, as it came back from the worker); a
-    domain's knob - the app's own nodes or cells - by the unknowns the model
-    solved, its state variables. A space knob whose run recorded neither is
-    None, and the converge study says so by name and does not call the space
-    refined: counting the recorded signals, which a mesh size does not change,
-    is the defect this replaced. Any other knob keeps the count of recorded
-    signals, as it always had.
+    points of the distinct meshes that engine recorded its fields on
+    (`_knob_meshes`: each `MeshField` with its `Mesh`, as it came back from
+    the worker); a domain's knob - the app's own nodes or cells - by the
+    unknowns the model solved, its state variables. A space knob whose run
+    recorded neither is None, and the converge study says so by name and does
+    not call the space refined: counting the recorded signals, which a mesh
+    size does not change, is the defect this replaced. Any other knob keeps
+    the count of recorded signals, as it always had.
     """
     if not knob.refines_space():
         return len(getattr(result, "names", ()) or ())
     if knob.target.startswith("engines."):
-        meshes = {}
-        for snapshots in (getattr(result, "fields", None) or {}).values():
-            field = snapshots[-1][1] if snapshots else None
-            mesh = getattr(field, "mesh", None)
-            if mesh is not None:
-                meshes[mesh.fingerprint()] = len(mesh.points)
-        return sum(meshes.values()) if meshes else None
+        meshes = _knob_meshes(result, knob, study)
+        return sum(len(mesh.points) for mesh in meshes) if meshes else None
     states = [name for name in (getattr(result, "names", ()) or ())
               if ":" in name]
     return len(states) or None
+
+
+# The dimension a mesh's cells fill, for its representative size.
+_MESH_DIMENSION = {"body": 3, "face": 2}
+
+
+def _h_of(result, knob, study):
+    """
+    The representative cell size of the mesh an engine's space knob made, in
+    metres, or None where the run recorded no mesh of that engine's.
+
+    h = (the meshes' measure / their cells)^(1/d) - the volume (or area) per
+    cell, to the power of one over the dimension the cells fill - which is
+    the h the grid convergence procedure takes for an unstructured mesh
+    (Celik et al. 2008, the GCI procedure; ASME V&V 20). A mesher does not
+    make the size it is asked for: asked to halve the pellet's elements, it
+    made meshes 1.73 and 1.94 times finer, and an order computed on the
+    halving it was asked for is an order of a refinement that did not happen
+    (stage 7, milestone 2's review, H1). Over every mesh of the engine's that
+    fills the same dimension - its bodies if it has any, else its faces.
+    """
+    meshes = _knob_meshes(result, knob, study)
+    for support in ("body", "face"):
+        chosen = [mesh for mesh in meshes if mesh.support == support]
+        if not chosen:
+            continue
+        cells = sum(len(mesh.cells) for mesh in chosen)
+        measure = math.fsum(math.fsum(mesh.measures) for mesh in chosen)
+        if cells <= 0 or not measure > 0:
+            return None
+        return (measure / cells) ** (1.0 / _MESH_DIMENSION[support])
+    return None
 
 def _write_baseline(path, result):
     data = {name: result.final(name) for name in result.data}

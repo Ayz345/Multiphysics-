@@ -2940,19 +2940,35 @@ between meshes (Gate's C6).
 - **converge refines a spatial knob** (C11): an engine that meshes the app's
   geometry counts as a body in cells, and a level's size is what its run
   divided, read off the run's own structured record:
-  - an engine's knob, by the points of every distinct mesh the run recorded a
-    field on - the `MeshField` as it came back from the worker;
+  - an engine's knob, by the meshes that engine recorded its fields on - the
+    `MeshField` as it came back from the worker, and only that engine's;
   - a domain's knob, by the model's state unknowns.
 
-  A space knob whose run recorded neither has no size. The study says so by
-  name and does not call the space refined.
+  The ladder's h is the mesh MADE, not the size asked: h = (the meshes'
+  volume / their cells)^(1/3) - area and 1/2 for a face mesh - the h of the
+  grid convergence procedure (Roache; ASME V&V 20). The observed order, the
+  extrapolation, the band and the cost exponent all read it, and the words
+  give the h made beside the sizes asked. Nodes are reported, not used for h.
+  A domain's nodes or cells make exactly the count asked - measured on 27, 5,
+  10, 20 and 40 states at 5, 10, 20 and 40 nodes - so its h is the setting
+  itself, said in one line. A space knob whose run recorded neither has no
+  size: the study says so by name, the order is on the sizes asked, and the
+  space is not called refined.
 
-  The pellet at 1.8, 0.9 and 0.45 mm (h is the size asked; the meshes have
-  272, 1116 and 6833 nodes, not eight times more each, since the coarse meshes
-  are dominated by their boundary) gives 1459.58, 1433.96 and 1428.57 K
-  against the axis's closed form, 1426.31 K. Richardson's observed order on
-  the asked sizes is 2.25. Against the closed form, the pairwise orders are
-  2.12 and then 1.76, so 2.25 is not better than the formal 2.
+  The pellet asked at 1.8, 0.9 and 0.45 mm made meshes with h = 0.900, 0.522
+  and 0.268 mm (272, 1116 and 6833 nodes) - 1.73 and 1.94 times finer, not 2
+  and 2: the coarse meshes are dominated by the body. They give 1459.58,
+  1433.96 and 1428.57 K against the axis's closed form, 1426.31 K. On the h
+  made the observed order is 2.98, above the formal 2 by more than the module
+  allows, so the ladder is not asymptotic: no correction is made, the band is
+  on the formal order with the wider safety, and the study states its own
+  setting's value, 1433.96 +/- 11.22 K, which holds the closed form. Against
+  the closed form, the pairwise orders on the h made fall from 2.69 to 1.83.
+
+  *Corrected by review 3* (Reviewer's H1, upheld): this record first said
+  "h is the size asked" and an observed order of 2.25 against a formal 2. That
+  was the order of a halving the mesher did not make; the sizes were measured
+  and stored, and read by nothing that decided.
 
   The hottest node is 0.008 mm off the axis.
 
@@ -3011,11 +3027,11 @@ between meshes (Gate's C6).
   - The sweep's self-test catches 47.
   - run_all: 66 of 66, in parallel and serially, with 0 differing once the
     comparer stopped half-reading a random temporary name as a time.
-  - Scenarios: 22 of 22 (153 checks), measured on the code before Gate's
-    2 October asks (`0a09fb4`).
-  - The solver tier: 32 of 32, measured on the code before Gate's 2 October
-    asks (`0a09fb4`). The 31 that were there print as they did at `8a02a40`,
-    and `field_questions` is new.
+  - Scenarios: 22 of 22 (153 checks), and the solver tier, 32 of 32 - first
+    on the code before Gate's 2 October asks (`0a09fb4`), then on `e2936ed`
+    itself after the commit (Gate's condition): no scenario row moved, and
+    each of the 32 printed what it printed before. The 31 that were there
+    print as they did at `8a02a40`, and `field_questions` is new.
   - The indicators are unmoved.
   - Re-measured after Gate's asks on the final code: run_all 66 of 66; the sweep
     0 of 924, nothing moved; 21 of 21 domain cases; 90 made files
@@ -3032,6 +3048,63 @@ between meshes (Gate's C6).
   - no go-back past `validate`;
   - no call of a per_step engine at the clock's end: it would move every
     per_step study's last sample. The held step is said instead.
+
+**Milestone 2's review, round 1** (Reviewer, 3 October;
+`problems_stage7_review3.md`): does not hold, on one blocking finding, and two
+lesser. Gate ruled each, and one older defect found by doing the first.
+- **H1 (blocking) - converge's order was computed on the mesh size asked, not
+  the mesh made.** Upheld, and part of it was Gate's own acceptance of "h is
+  the size asked" on 2 October. Fixed as Gate ruled: the ladder's h is the
+  mesh made, from that engine's meshes only (the paragraph above, corrected).
+  A test with a stand-in ladder whose sizes do not halve fails on `e2936ed`.
+- **Found by doing H1, older than the stage - a band that missed its closed
+  form.** Where a ladder is not asymptotic, no correction is made and the
+  study states its own setting's value, but the band it stated was the
+  finest level's - a band on another number. On the pellet, 1433.96 +/- 5.83
+  K missed 1426.31 K. Gate's option (i): such a ladder's band on the study's
+  value adds its distance to the finest level, and the words say both parts
+  ("+/- 11.22 K: 5.389 from this setting to the finest level tried, and the
+  finest's 5.826 on an assumed order"). It holds whenever the finest's own
+  band does, and computes nothing from an order that is not trusted.
+  Asymptotic and flat ladders, and a study run at its finest level, carry
+  nothing. The C1 test, 27's plate refined 2, 4, 40 with the study at 4 and
+  only what `22a420b` had, fails on `22a420b` and on `e2936ed`: 724.864 +/-
+  0.0123 K stated, the finest 725.271 K.
+- **H2 - a bare share against a minimum criterion took the wrong side.** A
+  share over a minimum is the share that meets it. A bare `fraction_above` or
+  `volume_above` now takes a limit from a maximum only, and against a minimum
+  it is refused by name, with the criterion's words; a written limit stands.
+- **H3 - study 28's place read as more than it is.** Its largest temperature
+  is at one node, and the field stays within 1 K of it 13 mm along the axis:
+  a plateau whose top the Monte Carlo noise picks. Gate's choice: beside the
+  place and its exact ties, the account says how far the field stays near its
+  extreme - the places within 1 % of the field's own spread (`NEAR_SHARE`),
+  their count and their box - in words only, from the recorded field the
+  reduction read (`Result.read_from`, off the model's wire; not a signal).
+  Study 28 now reads: "1288.24 K at (-1.347e-05, 5.562e-06, -0.01067) m ...;
+  within 3.88 K of it (1% of the field's spread) at 7 places, from (..., ...,
+  -0.01229) to (..., ..., 0.01063) m". After a reopen there is no run, and
+  nothing is said.
+- Every converge study shipped, measured before and after: 27 and the
+  pellet example. 27's estimate is unchanged to the last digit (its nodes
+  ladder asymptotic, its step ladder flat); its words gain the line that its h
+  is the setting. The pellet example moves on purpose, from 1427.14 +/- 1.79
+  to 1433.96 +/- 11.22 K, and the solver check asserts that the closed form
+  lies inside the band the study states.
+- Measured on the tree before the commit (3 October):
+  - 27 of 28 studies are identical to `e2936ed`'s in every number. Study 28
+    differs in its last bits (relative 1e-16 to 2e-14), with no new signal.
+  - 21 of 21 domain cases; the 28 study files and the 54 + 8 made files are
+    byte-identical.
+  - The sweep: 0 of 924 checks are not the same, and no cell moved against
+    `e2936ed`'s - the minimum's refusal moves no shipped goal. Its self-test
+    catches 47.
+  - run_all: 66 of 66; one group differs from `e2936ed`'s only by
+    `field_questions`' seven new tests.
+  - Scenarios: 22 of 22 (153 checks), no row moved. The solver tier: 32 of 32,
+    each printing what it printed at `e2936ed`.
+  - The solver check: 24 of 24, the closed form inside the band stated.
+  - The indicators are unmoved.
 
 
 ### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*

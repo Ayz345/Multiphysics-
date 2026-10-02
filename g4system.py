@@ -1575,6 +1575,11 @@ class Result:
         # it. A goal's time above a limit counts up to it and no further
         # (`g4studytypes.answered_span`, stage 7).
         self.held = {}
+        # A reduction's number -> the recorded field it was taken of
+        # (`<block>.<port>` in `fields`), from the model's own wires: what the
+        # account reads to say how far a field stays near its extreme (stage
+        # 7, milestone 2's review, H3). Not a signal.
+        self.read_from = {}
         self.solver_settings = {}
         # block name -> {what: which version}. What actually produced the
         # numbers - the solver, its build, the data library it read. Recorded
@@ -4162,6 +4167,13 @@ class System:
                                         dict)().items():
                     if at is not None and at < result.t[-1]:
                         result.held[f"{name}.{port}"] = float(at)
+        # Which recorded field each reduction read, off its wire.
+        for conn in self.connections:
+            block = self.blocks.get(conn.dst)
+            source = f"{conn.src}.{conn.src_port}"
+            if (getattr(block, "TYPE", "") == "reduce" and conn.dst_port == "in"
+                    and source in result.fields):
+                result.read_from[f"{conn.dst}.out"] = source
         self._collect_noise(result)
         self._collect_balances(result)
         if result.provenance:

@@ -236,6 +236,11 @@ def of_goal(goal):
     crit = g4catalog.criterion(goal.against) if goal.against else None
     if crit is None or crit.quantity != goal.quantity:
         return text
+    if crit.compare != "max":
+        # The share over a minimum is the share that meets it, not the share
+        # that breaks it: no limit is taken from one, and the compiler refuses
+        # the bare rule by name (stage 7, milestone 2's review, H2).
+        return text
     return Reduction(how.operator, limit=crit.value, unit=crit.unit).text()
 
 
