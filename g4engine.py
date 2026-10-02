@@ -75,8 +75,8 @@ import subprocess
 import tempfile
 
 import g4blocks
-from g4system import (Block, Param, Port, SystemError, Unavailable,
-                      lu_decompose, lu_solve, mesh_port_name,
+from g4system import (Block, NeedsInput, Param, Port, SystemError,
+                      Unavailable, lu_decompose, lu_solve, mesh_port_name,
                       profile_port_name)
 
 MODULE_VERSION = 7
@@ -89,6 +89,15 @@ USAGE_MODES = ("precompute", "per_step", "on_trigger", "post")
 # ===========================================================================
 # What an adapter is asked, and what it answers
 # ===========================================================================
+
+def unstated_words(missing):
+    """What a connection that lacks keys it must name is told - the one
+    wording, at the wiring step and when the block is configured alike."""
+    return (f"its connection names no {', '.join(missing)}, which it must: "
+            f"the study's to state, in the connection file the engine use "
+            f"names (\"config\") or on the use itself - no method brings them "
+            f"with it")
+
 
 class Request:
     """Everything an engine is told about the system before being asked."""
@@ -1825,6 +1834,7 @@ class EngineBlock(Block):
         self._step = 0
         self._counted_at = None     # macro step this engine has already counted
         self._answered = False      # whether a call has answered in this run
+        self._answered_at = None    # the start of the interval it last answered
         self.log_lines = []
         # What produced this engine's answers: solver, version, data library.
         # Collected across the run and carried out on the result, because a
@@ -1899,6 +1909,27 @@ class EngineBlock(Block):
         """Whether a call of this engine has answered in this run."""
         return self._answered
 
+    def not_yet(self):
+        """Its number ports, until a call has answered: what they hold then is
+        a placeholder for whoever is wired to them, not an answer, and the
+        record says so (`System._record`, stage 7)."""
+        if self._answered:
+            return ()
+        return tuple(port.name for port in self.output_specs()
+                     if port.rank == "scalar")
+
+    def held_since(self):
+        """({port: the time of the answer it holds}) for a per_step engine:
+        each call answers at the start of its step, from that moment's inputs,
+        and nothing is called at the clock's end - so the last sample holds
+        the last step's answer (stage 7, Gate on milestone 2). Empty for
+        every other usage: a precomputed answer is meant to stand for the run,
+        and one asked after the clock answers at its end."""
+        if self.usage != "per_step" or self._answered_at is None:
+            return {}
+        return {port.name: self._answered_at for port in self.output_specs()
+                if port.rank == "scalar"}
+
     def _answers(self):
         """The numbers this engine holds, and the shape behind each one."""
         answers = dict(self._held)
@@ -1964,6 +1995,12 @@ class EngineBlock(Block):
         refused = self.adapter.refuses(list(self.regions), geometry)
         if refused:
             raise SystemError(refused)
+        # What its connection must name and does not is the study's to give,
+        # not what this machine lacks (stage 7, Gate's placement on milestone
+        # 1's review): asked before the machine is.
+        missing = self.adapter.unstated()
+        if missing:
+            raise NeedsInput(unstated_words(missing))
         usable, why = self.adapter.available()
         # And what these bodies need beyond the solver - a part's file, say.
         # Asked whether or not the solver is here, so that a machine lacking
@@ -1995,6 +2032,7 @@ class EngineBlock(Block):
         self._step = 0
         self._counted_at = None
         self._answered = False
+        self._answered_at = None
         self._last_inputs = {}
         self.log_lines = []
         if self.surrogate is not None:
@@ -2108,6 +2146,7 @@ class EngineBlock(Block):
             "fields": dict(self._profiles),
             "mesh_fields": dict(self.mesh_out),
             "answered": self._answered,
+            "answered_at": self._answered_at,
             "provenance": copy.deepcopy(self.provenance),
             "coefficients": (copy.deepcopy(self.coefficient_sink.coefficients)
                              if self.coefficient_sink is not None else None),
@@ -2141,6 +2180,7 @@ class EngineBlock(Block):
         self.mesh_out = dict(snapshot.get("mesh_fields") or {})
         # An older restart record does not say, and the block's own word stands.
         self._answered = bool(snapshot.get("answered", self._answered))
+        self._answered_at = snapshot.get("answered_at", self._answered_at)
         # Older restart records have no provenance; retain that as unknown.
         self.provenance = copy.deepcopy(snapshot.get("provenance", {}))
         coefficients = snapshot.get("coefficients")
@@ -2439,6 +2479,7 @@ class EngineBlock(Block):
         # From here a port this call left empty is what the engine answered,
         # not what it has yet to: a goal's number is not read from it.
         self._answered = True
+        self._answered_at = t0
         if self.surrogate is not None:
             self.surrogate.update(self._last_inputs,
                                   {k: float(v) for k, v in response.values.items()})

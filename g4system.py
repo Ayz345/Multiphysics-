@@ -1512,13 +1512,37 @@ class RunContext:
 # Results
 # ---------------------------------------------------------------------------
 
-def _on_a_line(name, field):
-    """Refuse a position along a line for a field that is not on one."""
-    if not hasattr(field, "edges"):
-        raise SystemError(
-            f"{name} is a field on a mesh, and where it peaked is a place in "
-            f"the body rather than a position along a line; that question is "
-            f"asked of the mesh, which is roadmap stage 7.")
+def crossing_time(t0, v0, t1, v1, limit):
+    """When the line from (t0, v0) to (t1, v1) meets `limit`: the one
+    interpolation of a crossing between two samples, which a lifetime's first
+    crossing (`g4studytypes.crossing`) and a time above a limit both use."""
+    if v1 == v0:
+        return t1
+    part = (limit - v0) / (v1 - v0)
+    if not 0.0 <= part <= 1.0:          # not between them, or not a number
+        return t1
+    return t0 + part * (t1 - t0)
+
+
+def time_above(times, values, limit):
+    """
+    How long a sampled quantity stood strictly above `limit`, taking it as
+    the line between each pair of samples - so a crossing is placed between
+    them, not at the next sample. From the first sample to the last, and
+    nothing after it; a peak that rises and falls between two samples is not
+    seen, the limit of every sampled quantity here (roadmap stage 7: it used
+    to count each whole interval by its first sample).
+    """
+    total = 0.0
+    pairs = list(zip(times, values))
+    for (t0, v0), (t1, v1) in zip(pairs, pairs[1:]):
+        above0, above1 = v0 > limit, v1 > limit
+        if above0 and above1:
+            total += t1 - t0
+        elif above0 or above1:
+            when = crossing_time(t0, v0, t1, v1, limit)
+            total += (t1 - when) if above1 else (when - t0)
+    return total
 
 
 class Result:
@@ -1540,6 +1564,17 @@ class Result:
         self.cancelled = False
         self.stiff_warning = False
         self.invalid_signals = set()
+        # name -> how many of its first samples were recorded before it had a
+        # value at all: an engine before its first call, a reduction of its
+        # field, a transfer into an engine not yet asked. Recorded as they
+        # always were - the placeholder a port holds, or NaN where nothing is
+        # held - and read by no goal (`g4studytypes.answered`, stage 7).
+        self.waiting = {}
+        # name -> the time of the answer its last samples hold, where that is
+        # before the last sample: a per_step engine's, and what is read from
+        # it. A goal's time above a limit counts up to it and no further
+        # (`g4studytypes.answered_span`, stage 7).
+        self.held = {}
         self.solver_settings = {}
         # block name -> {what: which version}. What actually produced the
         # numbers - the solver, its build, the data library it read. Recorded
@@ -1610,15 +1645,22 @@ class Result:
         return min(series, key=lambda pair: abs(pair[0] - t_query))[1]
 
     def hottest(self, name):
-        """(time, position, value) where this field reached its extreme.
+        """(time, where, value) where this field reached its largest value.
 
-        Position is the centre of the cell, in the body's own 0-to-1
-        coordinate. "Where did the maximum occur" is the question a profile
-        exists to answer, and it needs the mesh as well as the number.
+        On a profile, where is the centre of the cell, in the body's own
+        0-to-1 coordinate. On a mesh it is a `g4meshfield.Place` - a point or
+        a cell of the mesh's own, in its coordinates, with how many locations
+        held the value exactly (roadmap stage 7; this refused a mesh field
+        before). The time is the first sample that reached it.
         """
+        import g4meshfield
         best = None
         for t, field in self.field_series(name):
-            _on_a_line(name, field)
+            if hasattr(field, "mesh"):
+                place = g4meshfield.extreme(field, "max")
+                if best is None or place.value > best[2]:
+                    best = (t, place, place.value)
+                continue
             widths = field.widths()
             for index, value in enumerate(field.values):
                 if best is None or value > best[2]:
@@ -1627,32 +1669,40 @@ class Result:
         return best
 
     def fraction_above(self, name, threshold, t_query=None):
-        """How much of the body is over a limit, by volume fraction.
+        """How much of the body is strictly over a limit, by volume fraction.
 
-        Weighted by each cell's own measure where the field carries them, so
-        this is a genuine volume fraction for a pellet and not merely the
-        share of its radius. Without measures it falls back to the share of
-        the coordinate, which is the same thing only for equal cells.
+        On a profile, weighted by each cell's own measure where the field
+        carries them, so it is a genuine volume fraction for a pellet and not
+        merely the share of its radius; without measures, the share of the
+        coordinate. On a mesh, `g4meshfield.over`'s share - each cell counted
+        whole by its value, the mean of its corners for a field at points -
+        whose bracket `over` gives beside it (roadmap stage 7: this counted a
+        mesh field's points by lumped shares, zipped a tensor's six numbers
+        against one weight each, and compared an amount per cell with a
+        limit, all without a word).
         """
+        import g4meshfield
         field = (self.field_at(name, t_query) if t_query is not None
                  else self.field_series(name)[-1][1])
+        if hasattr(field, "mesh"):
+            measure, _low, _high, whole = g4meshfield.over(field, threshold)
+            return measure / whole
         weights = field.weights()
         over = math.fsum(w for v, w in zip(field.values, weights) if v > threshold)
         return over / math.fsum(weights)
 
     def time_above(self, name, threshold):
-        """How long any part of the body stood over a limit, in seconds.
-
-        Measured between recorded samples, so it is as coarse as `dt` is - a
-        peak that rises and falls inside one macro step is not seen at all,
-        which is the same limit every sampled quantity here has.
-        """
+        """How long any part of the body stood strictly over a limit, in
+        seconds: the field's largest value at each sample, as a line between
+        samples (`time_above`, the module's). A peak inside one interval is
+        not seen; nothing after the last sample is counted (roadmap stage 7:
+        this counted each whole interval by its first sample, and read a
+        tensor by its largest component)."""
+        import g4meshfield
         series = self.field_series(name)
-        total = 0.0
-        for (t0, first), (t1, _second) in zip(series, series[1:]):
-            if max(first.values) > threshold:
-                total += t1 - t0
-        return total
+        peaks = [g4meshfield.extreme(field, "max").value if hasattr(field, "mesh")
+                 else max(field.values) for _t, field in series]
+        return time_above([t for t, _field in series], peaks, threshold)
 
     def record(self, t, values, pending=()):
         """One sample. A name in `pending` has no value yet and is not one
@@ -1663,6 +1713,8 @@ class Result:
             value = values.get(n, float("nan"))
             self.data[n].append(value)
             if n in pending:
+                if self.waiting.get(n, 0) == len(self.data[n]) - 1:
+                    self.waiting[n] = len(self.data[n])
                 continue
             if not isinstance(value, (int, float)) or not math.isfinite(value):
                 self.invalid_signals.add(n)
@@ -4101,6 +4153,15 @@ class System:
             recorded = getattr(self.blocks[name], "provenance", None)
             if recorded:
                 result.provenance[name] = dict(recorded)
+        # And where a block's last samples hold an answer from before the
+        # last sample - a per_step engine's last step - said by the block,
+        # not guessed from two equal numbers (stage 7, Gate on milestone 2).
+        if result.t:
+            for name in sorted(self.blocks):
+                for port, at in getattr(self.blocks[name], "held_since",
+                                        dict)().items():
+                    if at is not None and at < result.t[-1]:
+                        result.held[f"{name}.{port}"] = float(at)
         self._collect_noise(result)
         self._collect_balances(result)
         if result.provenance:
@@ -4229,6 +4290,15 @@ class System:
             values.update(recorded)
             pending.update(n for n in getattr(block, "recorded_names", list)()
                            if n not in recorded)
+            # And a block's ports with nothing answered on them yet - an engine
+            # before its first call, a reduction of its field: recorded as they
+            # always were, the placeholder they hold for whoever is wired to
+            # them, and marked as not there yet, so that a goal's reading
+            # starts at the first answer (stage 7, Gate's placement on
+            # milestone 1's review). Never a NaN in the record: the record is
+            # what it was, and only its readers changed.
+            for port in getattr(block, "not_yet", tuple)():
+                pending.add(f"{name}.{port}")
         for name in sorted(self.blocks):
             lo, hi = self._slices[name]
             if hi == lo:

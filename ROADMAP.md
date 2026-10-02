@@ -2601,11 +2601,15 @@ a profile as steps and as a carpet through time, the volume histogram against a
 limit, the coupling residual and every conservation balance - in the app, as a
 self-contained HTML report, and as `.vtu`/`.pvd` for ParaView. So a person can
 now *see* where a mesh field peaked. A study still cannot *ask*:
-`Result.hottest`, `fraction_above` and `time_above` refuse a mesh field on
-purpose (`g4system._on_a_line`), and that refusal is this stage's work, not
-something the drawing layer should paper over. `g4viz.volume_histogram` already
-weights by cell measure and is the natural thing for `fraction_above` on a mesh
-to reuse.
+`Result.hottest` refuses a mesh field on purpose (`g4system._on_a_line`), and
+that refusal is this stage's work, not something the drawing layer should
+paper over. *(Corrected by stage 7's plan, measured: this said `fraction_above`
+and `time_above` refused one too. They did not - `fraction_above` answered a
+mesh field wrongly, a six-number stress 0.25 where von Mises gives 1.0 and an
+amount per cell 1.0 where `g4viz` gave 0.5, and `time_above` counted each
+interval by its first sample; milestone 2 mends both.)* `g4viz.volume_histogram`
+already weights by cell measure and is the natural thing for `fraction_above`
+on a mesh to reuse.
 
 *(Handed over by stage 6b, 21 September 2026.)* **How far a goal's method is
 gone back from.** Stage 6b's resolver asks the compiler's model step
@@ -2868,6 +2872,166 @@ test that fails on `9f14f3b`: 15 of the 32 in `tests/test_field_goals.py`, and
   - Scenarios 22 of 22 (153 checks).
   - The solver tier: 31 of 31, each printing what it printed at milestone 1.
   - The indicators unmoved.
+
+**Milestone 2 - the questions a field is for.** A goal can now ask three things
+of a field and get an answer that says where it came from:
+- where the largest or smallest value is, and how many places hold it;
+- how much of a body is over a limit, with the bracket the answer carries;
+- how long a value stood beyond its criterion.
+
+Each answer goes through one copy of the arithmetic, which reads the mesh's own
+places and measures. Nothing interpolates, locates a point in a mesh, or maps
+between meshes (Gate's C6).
+
+- **One copy of each question** (`g4meshfield`).
+  - `over(field, limit)` answers the share of a body over a limit as `g4viz`'s
+    cell-mean rule: a cell is over when its value is, for a field on cells, or
+    when the mean of its corners is, for a field at points. It always comes with
+    a bracket: [the cells wholly over, the cells partly over]. The exact share
+    lies inside it, the width of the bracket is the share of the cells the limit
+    crosses, and the bracket shrinks as the mesh does - O(h). On a field on
+    cells, the bracket collapses to the share itself.
+  - `extreme` answers where a largest or smallest value is: a node of the mesh
+    for a field at points, a cell's centroid for a field on cells, never a
+    point between them. On a plateau it gives the first place in mesh order and
+    the count of ties, with ties meaning exact equality. The place is in metres,
+    where the body is placed.
+  - `numbers_only` refuses a field holding a NaN, by count and first place,
+    before any question reads it (C2).
+  - `g4viz`, `g4reduce` and `Result` call this one copy; `g4viz`'s own was
+    moved here (G4).
+- **The grammar** (`g4reduce`):
+  - `max` and `min` publish, beside the number, where it is (`at_x`, `at_y`,
+    `at_z`) and how many places tie.
+  - `max(face)` and `min(face)` ask the question of a named face's own nodes or
+    facets.
+  - `fraction_above(v unit)` and `volume_above(v unit)` publish the bracket
+    beside the number. Their limit is written in the quantity's catalogue unit,
+    or taken from the goal's criterion when none is written (`of_goal`).
+  - Refused by name:
+    - a limit with no unit, or in another unit;
+    - a criterion on another quantity;
+    - an amount (`kind total`);
+    - several numbers at each place;
+    - a volume question of a face mesh;
+    - a face or share rule on a profile, which has no face and no cells to take
+      a share of. It is refused by object at the wiring step, and asked as the
+      goal's field question.
+- **How long** (`g4system.time_above`, `crossing_time`): the time a goal's
+  reading stands strictly beyond its criterion. Crossings are linear between
+  samples, through the same interpolation `g4studytypes.crossing` uses (called,
+  not copied). A peak between two samples is not seen, and that is said. The
+  interval after the last sample is not counted.
+- **The answer says it**: the results page and the report give the place, the
+  bracket, and the time beyond the criterion (`goal_account`). A goal's unit is
+  its quantity's, except for a share (a fraction) and a volume (m3).
+- **Defects older than the stage**, each pinned by a test that fails on
+  `22a420b` (Gate's C1):
+  - `Result.fraction_above` answered wrongly: a six-number stress gave 0.25
+    where von Mises gives 1.0; an amount per cell gave 1.0 where `g4viz` gave
+    0.5; and the two copies disagreed on a scalar, 1/6 against 0, where the
+    exact answer is 1/12.
+  - `time_above` judged a stress by its largest component, and counted each
+    interval by its first sample.
+  - `converge` recorded a level's size as the number of recorded signals.
+
+  The roadmap's sentence that all three "refuse a mesh field on purpose" was
+  corrected where it stands.
+- **converge refines a spatial knob** (C11): an engine that meshes the app's
+  geometry counts as a body in cells, and a level's size is what its run
+  divided, read off the run's own structured record:
+  - an engine's knob, by the points of every distinct mesh the run recorded a
+    field on - the `MeshField` as it came back from the worker;
+  - a domain's knob, by the model's state unknowns.
+
+  A space knob whose run recorded neither has no size. The study says so by
+  name and does not call the space refined.
+
+  The pellet at 1.8, 0.9 and 0.45 mm (h is the size asked; the meshes have
+  272, 1116 and 6833 nodes, not eight times more each, since the coarse meshes
+  are dominated by their boundary) gives 1459.58, 1433.96 and 1428.57 K
+  against the axis's closed form, 1426.31 K. Richardson's observed order on
+  the asked sizes is 2.25. Against the closed form, the pairwise orders are
+  2.12 and then 1.76, so 2.25 is not better than the formal 2.
+
+  The hottest node is 0.008 mm off the axis.
+
+  Found by running the check, which had never run:
+  - the first size reader parsed a sentence of the provenance, and its unit
+    test built the structure it read. A reader is tested on what a real run
+    produces;
+  - at 1.8 mm, one of the profile's eight radial cells held no element. The
+    example asks for four.
+- **A per_step engine's last sample**: each call answers at the start of its
+  step, and nothing is called at the clock's end. So the last sample holds the
+  answer of the last step's start, as it did on `22a420b` (measured on the
+  slab: 1674.96 K at both 140 and 150 s).
+  - The run now says from when (`EngineBlock.held_since`, `Result.held`, also
+    for a reduction read from it).
+  - A time above a limit counts up to the last answer and no further
+    (`answered_span`), and the words beside the answer say how much after it
+    is not counted.
+  - The slab at three ramp rates: every answered sample is within 0.385 % of
+    the rise of its closed form. The time above is within 0.37 s of the closed
+    form on the answered span. A ramp whose crossing falls inside the held
+    step reads 0 s up to the last answer, and says that the 10 s after it are
+    not counted.
+- **Gate's placements on milestone 1's review**, built here:
+  - A goal's samples from before its producer first answers are left out of
+    its reading (`Result.waiting`, `g4studytypes.answered`). A post engine's
+    smallest value had read 0.0; it now reads 577.
+  - A connection that lacks a key it must name is the study's input at the
+    wiring step, not what the machine lacks. It was measured first: no shipped
+    engine use lacks one. Built from their goals alone, godiva and pincell are
+    now refused for it.
+  - B selects run_all's groups by function, on Gate's terms. The map was
+    retaken on milestone 2's code, and three more functions were mutated one
+    at a time: it held, with no false skip. One of the three, `Clock.outputs`,
+    repeats milestone 1's ten.
+- **Milestone 1's second review** (G1, G2):
+  - A method whose trial stops at an input it asks for itself is named in the
+    question with the refusal's words, not offered as an answer. The trial
+    holds the catalogue's own defaults, so such an input is one whose default
+    the method refuses - 27's `conductor_length`, 0 m - and no other value is
+    invented.
+  - A method this machine could not try is said in the question, and a
+    set-aside taken back for it keeps the go-back's note.
+- Measured on the tree before the commit:
+  - 27 of 28 studies are identical to `8a02a40`'s in every number. Study 28
+    differs in its last bits (relative 1e-16 to 2e-14), plus four new signals:
+    where its largest temperature is, on the axis at z = -10.7 mm, with 1 tie.
+    Sample and step counts are unchanged, and no value is non-finite.
+  - The shipped studies with a post engine are `decay_study` and
+    `pincell_burn_study`. No study under `studies/` has one.
+  - 21 of 21 domain cases are identical.
+  - The 28 study files and the 54 + 8 made files are byte-identical.
+  - The sweep: 0 of 924 checks are not the same. Two new rows are the slab and
+    the converge examples. One cell's words moved: 01's `method` edit, refused
+    before and after, now first for the transport's missing keys.
+  - The sweep's self-test catches 47.
+  - run_all: 66 of 66, in parallel and serially, with 0 differing once the
+    comparer stopped half-reading a random temporary name as a time.
+  - Scenarios: 22 of 22 (153 checks), measured on the code before Gate's
+    2 October asks (`0a09fb4`).
+  - The solver tier: 32 of 32, measured on the code before Gate's 2 October
+    asks (`0a09fb4`). The 31 that were there print as they did at `8a02a40`,
+    and `field_questions` is new.
+  - The indicators are unmoved.
+  - Re-measured after Gate's asks on the final code: run_all 66 of 66; the sweep
+    0 of 924, nothing moved; 21 of 21 domain cases; 90 made files
+    byte-identical; 27 of 28 studies identical, 28 in its last bits; the
+    solver check 22 of 22 on the tree.
+- *Does not do* (the stage's list):
+  - no transient 3-D solver of ours - the slab's series is quasi-steady;
+  - no clipping inside a cell, so a share is a bracket;
+  - no comparison of two runs on different meshes - stage 9, preCICE's
+    mapping;
+  - no new method, study file or bridge;
+  - no keyed lookup for `series_for` (7b);
+  - no input-as-question beyond field goals;
+  - no go-back past `validate`;
+  - no call of a per_step engine at the clock's end: it would move every
+    per_step study's last sample. The held step is said instead.
 
 
 ### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*

@@ -414,7 +414,9 @@ class ASetpointOrALimitIsGiven(unittest.TestCase):
                     self.assertTrue(question[0].question.startswith(
                         f"What moves {body}?"), (path, body))
                     asked += 1
-        self.assertEqual(asked, 255)
+        # 259 since stage 7's two examples: the slab and the converged
+        # pellet, one body each, asked position and position_demand.
+        self.assertEqual(asked, 259)
 
 
 if __name__ == "__main__":

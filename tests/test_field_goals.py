@@ -510,28 +510,107 @@ class WhatReviewOneFound(unittest.TestCase):
             study, _spec, _view = with_field_goal("03_repository",
                                                   "neutron_flux", "Waste")
         self.assertNotIn("neutronics", [d.capability for d in study.domains])
-        # And the case is live: without that rule too, it is the mend of
-        # 9f14f3b.
-        with taken, patch.object(g4study, "unconnected", lambda plan: set()):
+        # And the case is live: with the connection taken as complete too, it
+        # is the mend of 9f14f3b.
+        with taken, patch.object(g4native.NativeAdapter, "unstated",
+                                 lambda self: []):
             study, _spec, _view = with_field_goal("03_repository",
                                                   "neutron_flux", "Waste")
         self.assertIn("neutronics", [d.capability for d in study.domains])
 
-    def test_a_method_that_asks_an_input_first_is_offered_and_not_adopted(self):
+    def test_a_method_that_asks_an_input_first_is_named_not_offered(self):
         # 27's plate: its resistance in Wall is one number, and the method
         # that solves Wall along the current asks first how far it runs. On
         # 9f14f3b the go-back set the resistance aside for it all the same,
-        # and the compile refused the input. Now nothing is set aside, and
-        # the question offers it, saying it asks for something first.
+        # and the compile refused the input. Nothing is set aside now - and,
+        # since the second review of milestone 1 (G1), it is not offered
+        # either: given its input it answers the resistance as one number
+        # too, so an option would lead back to the same question. It is said
+        # beside them, as a method that asks first.
         study, _spec, _view = with_field_goal("27_converge_plate", "resistance",
                                               "Wall")
         self.assertFalse([n for n in study.notes if "was set aside" in n])
         asked = field_questions(study, "resistance", "Wall")
         self.assertEqual(len(asked), 1)
-        self.assertEqual([o[:2] for o in asked[0].options],
-                         [("joule_heating", "spatial_1d")])
-        self.assertTrue(asked[0].options[0][2].endswith(
-            ", once it is given what it asks for"))
+        self.assertEqual(asked[0].options, [])
+        # The trial held the catalogue's own default for the input - 0 m,
+        # which the method refuses - and no other value is invented: named,
+        # with what it asks.
+        self.assertIn("asks first: joule_heating.spatial_1d in Wall: a current "
+                      "running along the body needs to know how far it runs. "
+                      "State conductor_length. - whether it answers as a field "
+                      "is asked once that is given", asked[0].question)
+
+    def test_what_the_machine_lacks_is_said_when_a_set_aside_is_taken_back(self):
+        # Milestone 1's second review, G2: the screening study's mend, with
+        # every try holding heat.stack_1d answered as what this machine lacks
+        # (planted, as Reviewer's R4). The set-aside is unproved and taken
+        # back - and the resolve says what stopped it.
+        real = g4compile.wiring
+
+        def lacking(study, spec):
+            plan = real(study, spec)
+            if (any((d.capability, d.method) == ("heat", "stack_1d")
+                    for d in study.domains) and not plan.refused):
+                plan.refused.append(g4compile.Refusal(
+                    "heat.stack_1d needs scikit-fem in the app Python "
+                    "environment (planted)", unavailable=True, step="wiring"))
+                plan.goals_reached = False
+            return plan
+        with patch.object(g4compile, "wiring", lacking):
+            study, _spec, _view = sizing_with_goal()
+        self.assertIn(("lumped", ["T1"]),
+                      [(d.method, d.where) for d in study.domains
+                       if d.capability == "heat"])
+        self.assertTrue(any(n.startswith("The go-back was not asked past this: "
+                                         "heat.stack_1d needs scikit-fem")
+                            for n in study.notes), study.notes)
+        self.assertFalse([n for n in study.notes if "was set aside" in n])
+        # and the question says it too (Gate's placement)
+        asked = field_questions(study, "temperature", "T1")
+        self.assertEqual(len(asked), 1)
+        self.assertIn("could not be tried here: heat.stack_1d needs scikit-fem",
+                      asked[0].question)
+
+    def test_a_key_the_use_states_is_not_missing(self):
+        # Gate on placement 2 (6b's B1): tube_bank's connection file names no
+        # `boundary`, and its study's engine use states it - the use is read,
+        # not the file alone.
+        path = os.path.join(ROOT, "examples", "engines", "tube_bank_meshfem.json")
+        self.assertEqual(g4native.MeshedHeatAdapter(
+            "meshfem", {"config": path}).unstated(), ["boundary"])
+        study, spec, _view = opened("tube_bank_study")
+        plan = g4compile.wiring(study, spec)
+        blocks = [b for b in plan.engines.values()
+                  if isinstance(b.adapter, g4native.MeshedHeatAdapter)]
+        self.assertTrue(blocks)
+        self.assertEqual([b.adapter.unstated() for b in blocks],
+                         [[] for _b in blocks])
+
+    def test_a_connection_lacking_what_it_must_name_is_the_studys_input(self):
+        # Gate's placement into milestone 2: what a connection must name and
+        # does not is refused at the wiring step as the study's input - by
+        # kind, traced to the method that brought the engine - and not filed
+        # among what this machine lacks. Before, "openmc connection is missing
+        # model" was an Unavailable, and the plan "wired".
+        study, spec, view = opened("03_repository")
+        study.open.append(g4study.Open(quantity="neutron_flux", where="Waste",
+                                       blocking=False, kind="choice",
+                                       answer="neutronics/monte_carlo"))
+        study.resolve(view)
+        self.assertIn("openmc", [u.engine for u in study.engine_uses])
+        plan = g4compile.wiring(study, spec)
+        asked = [r for r in plan.refused if r.kind == "input"
+                 and "its connection names no model, regions, source_rate"
+                 in r.words]
+        self.assertEqual(len(asked), 1, [r.words for r in plan.refused])
+        self.assertEqual(asked[0].step, "wiring")
+        self.assertEqual((asked[0].record.capability, asked[0].record.method),
+                         ("neutronics", "monte_carlo"))
+        full = g4compile.compile_study(study, spec)
+        self.assertFalse(full.wired())
+        self.assertEqual(sum(p == asked[0].words for p in full.problems), 1)
+        self.assertFalse([u for u in full.unavailable if "missing model" in u])
 
     def test_what_a_connection_lacks_is_read_off_it(self):
         self.assertEqual(g4native.OpenMCAdapter("openmc", {}).unstated(),

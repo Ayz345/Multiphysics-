@@ -1850,8 +1850,10 @@ class Reduction(Block):
     PARAMS = (
         Param("how", kind="text", default="max",
               help="sum, mean, volume_mean, surface_mean, surface_mean(face), "
-                   "max, min, or probe(x, y, z) in metres, where the body is "
-                   "placed - probe(x, y, z):rbf to name the interpolation"),
+                   "max, min, max(face), min(face), fraction_above(limit unit), "
+                   "volume_above(limit unit), or probe(x, y, z) in metres, "
+                   "where the body is placed - probe(x, y, z):rbf to name the "
+                   "interpolation"),
         Param("rank", kind="choice", default="mesh_field",
               choices=["mesh_field", "profile"]),
         Param("quantity", kind="text", default="signal"),
@@ -1868,8 +1870,54 @@ class Reduction(Block):
         return [Port("in", self.p("quantity") or "signal", self.p("unit") or "",
                      rank=self.p("rank") or "mesh_field")]
 
+    def not_yet(self):
+        """Every port, until the engine its field comes from has answered:
+        the number then is a placeholder, and no goal reads it (stage 7)."""
+        answered = getattr(self.producer, "answered", None)
+        if answered is None or answered():
+            return ()
+        return ("out",) + tuple(name for name, _unit in self._beside())
+
+    def held_since(self):
+        """Its ports hold what its engine's field held: from the time of the
+        engine's last answer, where the engine says one is held."""
+        held = getattr(self.producer, "held_since", None)
+        if held is None:
+            return {}
+        times = set(held().values())
+        if len(times) != 1:
+            return {}
+        at = times.pop()
+        return {name: at for name in ("out",) + tuple(
+            name for name, _unit in self._beside())}
+
+    def _rule(self):
+        """The parsed rule, or None where it does not parse (configure says)."""
+        import g4reduce
+        try:
+            return g4reduce.parse(self.p("how"))
+        except g4reduce.ReductionError:
+            return None
+
+    def _beside(self):
+        """What this rule publishes beside its number, on a mesh field (stage
+        7): where an extreme is, the bracket around a share."""
+        import g4reduce
+        how = self._rule()
+        if how is None or (self.p("rank") or "mesh_field") != "mesh_field":
+            return ()
+        return g4reduce.BESIDE.get(how.operator, ())
+
     def output_specs(self):
-        return [Port("out", self.p("quantity") or "signal", self.p("unit") or "")]
+        import g4reduce
+        how = self._rule()
+        if how is not None and how.operator in g4reduce.UNIT_OF:
+            # A share is a fraction of the body, a volume is in the mesh's
+            # measure: neither is in the quantity's own unit.
+            out = Port("out", "signal", g4reduce.UNIT_OF[how.operator])
+        else:
+            out = Port("out", self.p("quantity") or "signal", self.p("unit") or "")
+        return [out] + [Port(name, "signal", unit) for name, unit in self._beside()]
 
     def configure(self):
         import g4reduce
@@ -1891,6 +1939,7 @@ class Reduction(Block):
     def outputs(self, t, y, u):
         import g4reduce
         value = u.get("in")
+        beside = [name for name, _unit in self._beside()]
         answered = getattr(self.producer, "answered", None)
         if value is None and answered is not None and answered():
             producer = self.producer
@@ -1906,19 +1955,22 @@ class Reduction(Block):
             # Nothing has been answered yet - an engine before its first call.
             # The number reads what the engine's own number reads then, the
             # port's default, rather than a value nobody computed.
-            return {"out": 0.0}
+            return dict({"out": 0.0}, **{name: 0.0 for name in beside})
         # Asked at every evaluation of the graph. The number is remembered by
         # g4reduce against what the field holds, not here: this block carries
         # nothing from one call to the next, so there is nothing of it for a
         # restart or a rewound sweep to put back.
         try:
-            number = g4reduce.reduce(value, self._how, label=f"input {self.name}.in")
+            number, extra = g4reduce.reduce(value, self._how,
+                                            label=f"input {self.name}.in",
+                                            beside=True)
         except ValueError as error:
             if type(error).__name__ == "MappingUnavailable":
                 from g4system import Unavailable
                 raise Unavailable(str(error)) from None
             raise SystemError(f"{self.name}: {error}") from None
-        return {"out": number}
+        return dict({"out": number}, **{name: extra.get(name, 0.0)
+                                        for name in beside})
 
 
 @register

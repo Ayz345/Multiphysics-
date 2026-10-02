@@ -429,16 +429,23 @@ class AMeshFieldMovesThroughTheMachinery(unittest.TestCase):
         result = model.run(t_end=2, dt=1)
         self.assertIn("heater.heat", result.field_names())
         self.assertIs(result.field_series("heater.heat")[-1][1], field)
-        # A volume fraction is a question a mesh field can answer, weighted by
-        # each point's lumped share. Only the +x face is over 300 K here, and a
-        # face's points hold half of the half of the cube beside them - twelve
-        # of the twenty-four corner shares of its six tetrahedra per cube - so
-        # the answer is a quarter. That is the lumping convention, pinned.
-        self.assertAlmostEqual(result.fraction_above("heater.heat", 300.0), 0.25,
-                               places=9)
-        # ...and a position along a line is not.
-        with self.assertRaises(g4system.SystemError):
-            result.hottest("heater.heat")
+        # A volume fraction is a question a mesh field can answer. Until stage
+        # 7 it was weighted by each point's lumped share, and read a quarter
+        # here where the linear field is over 300 K in exactly half the cube.
+        # Now each cell counts whole by the mean of its corners
+        # (`g4meshfield.over`, the rule g4viz drew by), and the bracket beside
+        # it - cells wholly over, cells partly over - holds the exact half.
+        self.assertAlmostEqual(result.fraction_above("heater.heat", 300.0), 0.5,
+                               places=12)
+        measure, low, high, whole = g4meshfield.over(field, 300.0)
+        self.assertLessEqual(low / whole, 0.5)
+        self.assertGreaterEqual(high / whole, 0.5)
+        # ...and where it is hottest is a place in the body: the +x face,
+        # nine points holding 350 K exactly.
+        when, place, value = result.hottest("heater.heat")
+        self.assertEqual((value, place.ties, place.location), (350.0, 9, "point"))
+        self.assertAlmostEqual(place.at[0], 0.005, places=15)
+        self.assertEqual(when, result.field_series("heater.heat")[0][0])
 
     def test_a_required_one_has_to_arrive(self):
         model, _solid = heated(None, holds=FINE)

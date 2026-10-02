@@ -663,3 +663,189 @@ def _field_from(data, transfer):
         return field
     return MeshField(field.mesh, field.values, field.kind, field.location,
                      field.components, field.body, transfer=transfer)
+
+
+# ---------------------------------------------------------------------------
+# The questions a field exists to answer (roadmap stage 7): where its largest
+# value is, and how much of the body is over a limit. The one copy of each:
+# `g4reduce`, `g4viz` and `g4system.Result` all ask these. Arithmetic on the
+# values and measures the field already has - nothing is evaluated inside a
+# cell, and nothing is interpolated.
+# ---------------------------------------------------------------------------
+
+def place_of(field, index):
+    """Where location `index` of `field` is, in the mesh's own coordinates:
+    the point, for a field at points; the mean of its corners - the cell's
+    centroid - for a field on cells."""
+    mesh = field.mesh
+    if field.location == "point":
+        return tuple(mesh.points[index])
+    corners = [mesh.points[i] for i in mesh.cells[index]]
+    return tuple(sum(p[k] for p in corners) / len(corners)
+                 for k in range(len(corners[0])))
+
+
+def numbers_only(field, question):
+    """Refuse a field holding a value that is not a number, naming how many
+    and where the first is; `field` otherwise. Asked before any number is
+    taken from a field (stage 7): where a NaN sits decides what `max`
+    returns, and a NaN never enters a goal (stage 6b)."""
+    width = max(field.components, 1)
+    bad = [i for i, v in enumerate(field.values) if not math.isfinite(v)]
+    if bad:
+        first = bad[0] // width
+        at = ", ".join(f"{c:.6g}" for c in place_of(field, first))
+        raise MeshFieldError(
+            f"{question}: {len(bad)} of the {len(field.values)} values of the "
+            f"field are not numbers - the first at {field.location} {first}, "
+            f"({at}) in {field.mesh.frame!r} - so no number is taken from it")
+    return field
+
+
+def asked_of(field, question, amounts=False, volume=False):
+    """
+    `field`, if `question` can be asked of it; refused by name otherwise.
+
+    First, a value that is not a number: where it sits decides what `max`
+    returns - the same NaN gives nan at one node and the true largest value at
+    another - so no question reads a field holding one, and the refusal says
+    how many and where the first is. Then several numbers at each place (a
+    tensor, read as a named scalar first); amounts per location, where the
+    answer would depend on how finely the body was cut (`amounts` allows
+    them); and a volume question of a field on a surface (`volume`).
+    """
+    numbers_only(field, question)
+    if field.components != 1:
+        raise MeshFieldError(
+            f"{question} needs one number at each place, and this field has "
+            f"{field.components}; read it as one named scalar first - a von "
+            f"Mises stress rather than the tensor")
+    if field.kind != "local" and not amounts:
+        raise MeshFieldError(
+            f"{question} of amounts per location depends on how finely the "
+            f"body was cut, so it is not a property of the body")
+    if volume and field.mesh.support != "body":
+        raise MeshFieldError(
+            f"{question} is a question of volume, and this field is on a "
+            f"{field.mesh.support}")
+    return field
+
+
+def cell_values(field):
+    """One value per cell: its own, for a field on cells; the mean of its
+    corners, for a field at points. The rule `g4viz` drew its histogram by,
+    now the one copy (stage 7)."""
+    if field.location == "cell":
+        return list(field.values)
+    values = field.values
+    return [sum(values[i] for i in cell) / len(cell) for cell in field.mesh.cells]
+
+
+def over(field, limit):
+    """
+    How much of the body is strictly over `limit`: (measure, low, high,
+    whole), in the mesh's own measure.
+
+    `measure` counts a cell whole by its value - its own on cells, the mean of
+    its corners at points. `low` counts the cells whose lowest corner is over,
+    `high` those whose highest is: a linear field in a tetrahedron lies between
+    its corner values, so the exact share of that field, and the count by
+    means, both lie in [low, high]. Measured on T = 300 + 1e4 x over a cube cut
+    n to a side (stage 7's plan): the bracket held the exact share in 8 cases
+    of 8 and its width was 1/n; the two point conventions the app had before
+    were O(h) and not monotone. On cells the three are one number. Error:
+    O(h), bounded in each run by the bracket's width. A value equal to the
+    limit is not over it.
+    """
+    asked_of(field, "how much of it is over a limit", volume=True)
+    measures = field.mesh.measures
+    measure = math.fsum(m for v, m in zip(cell_values(field), measures) if v > limit)
+    if field.location == "cell":
+        low = high = measure
+    else:
+        values = field.values
+        lows, highs = [], []
+        for cell, m in zip(field.mesh.cells, measures):
+            corners = [values[i] for i in cell]
+            if min(corners) > limit:
+                lows.append(m)
+            if max(corners) > limit:
+                highs.append(m)
+        low, high = math.fsum(lows), math.fsum(highs)
+    return measure, low, high, math.fsum(measures)
+
+
+class Place:
+    """
+    Where a field reached its largest or smallest value: `value`; `index`, a
+    location of the field's own - a point, or a cell - and `at`, its place in
+    the mesh's coordinates (`frame`); and, where several locations hold the
+    value exactly, `ties` of them within `box`, `at` being the first by the
+    mesh's own order - which a renumbered mesh can move, so the count and the
+    box always go with it - and `faces`, the named faces whose points are
+    exactly the tied ones.
+    """
+
+    __slots__ = ("value", "index", "location", "at", "ties", "box", "faces",
+                 "frame")
+
+    def __init__(self, value, index, location, at, ties, box, faces, frame):
+        self.value, self.index, self.location, self.at = value, index, location, at
+        self.ties, self.box, self.faces, self.frame = ties, box, faces, frame
+
+    def describe(self, unit=""):
+        where = ", ".join(f"{c:.4g}" for c in self.at)
+        text = (f"{self.value:.6g}{(' ' + unit) if unit else ''} at {self.location} "
+                f"{self.index}, ({where}) m in {self.frame!r}")
+        if self.ties > 1:
+            low, high = self.box
+            text += (f" - held at {self.ties} {self.location}s, within "
+                     f"({', '.join(f'{c:.4g}' for c in low)}) to "
+                     f"({', '.join(f'{c:.4g}' for c in high)})")
+        if self.faces:
+            text += f", on face {', '.join(self.faces)}"
+        return text
+
+    def __repr__(self):
+        return f"<Place {self.describe()}>"
+
+
+def extreme(field, which="max", face=None):
+    """
+    The field's largest (`which` "max") or smallest value, and where - a
+    `Place`. On `face`, a named face of a body mesh: over the face's points,
+    so for a field at points only.
+
+    Never a place between locations: the value is one the field holds, at a
+    point or a cell of its own. Ties are exact equality.
+    """
+    question = f"its {'largest' if which == 'max' else 'smallest'} value"
+    asked_of(field, question + (f" on face {face}" if face else ""))
+    mesh = field.mesh
+    if face is not None:
+        if field.location != "point":
+            raise MeshFieldError(
+                f"{question} on face {face}: a face of the body is read by its "
+                f"points, and this field is on cells")
+        if mesh.support != "body":
+            raise MeshFieldError(f"{question} on face {face}: this field is "
+                                 f"already on a surface; ask it without a face")
+        if face not in mesh.faces:
+            named = ", ".join(sorted(mesh.faces)) or "none"
+            raise MeshFieldError(f"{question} on face {face}: its mesh names "
+                                 f"no such face - it names {named}")
+        indices = sorted(set(mesh.faces[face]))
+    else:
+        indices = range(len(field.values))
+    values = field.values
+    pick = max if which == "max" else min
+    best = pick(values[i] for i in indices)
+    tied = [i for i in indices if values[i] == best]
+    places = [place_of(field, i) for i in tied]
+    box = (tuple(min(p[k] for p in places) for k in range(len(places[0]))),
+           tuple(max(p[k] for p in places) for k in range(len(places[0]))))
+    faces = (sorted(name for name, points in mesh.faces.items()
+                    if set(points) == set(tied))
+             if field.location == "point" and len(tied) > 1 else [])
+    return Place(best, tied[0], field.location, places[0], len(tied), box,
+                 faces, mesh.frame)

@@ -212,12 +212,36 @@ def _goal_rows(result, study):
             value = g4studytypes.goal_value(result, goal)
         except Exception:
             value = None
-        unit = _quantity_unit(goal.quantity)
+        try:
+            unit = g4studytypes.goal_unit(goal)
+        except Exception:
+            unit = _quantity_unit(goal.quantity)
         asked = goal.ask or goal.describe()
         rows.append((_e(asked),
                      f'<span class="mono">{g4viz.fmt(value)}</span>',
                      _e(unit or "")))
+        # Where its extreme was, the bracket around a share, how long it stood
+        # beyond its criterion - the words the results page uses (stage 7).
+        for region in (goal.where or _bodies(result, goal)):
+            try:
+                account = g4studytypes.goal_account(result, goal, region)
+            except Exception:
+                account = []
+            for what, said in account:
+                rows.append((_e(f"   {region}, {what}"), _e(said), ""))
     return rows
+
+
+def _bodies(result, goal):
+    """The bodies a goal that names none has an answer recorded for."""
+    import g4studytypes
+    found = []
+    for name in sorted(result.data):
+        if "@" in name:
+            body = name.rsplit("@", 1)[1].split(".")[0]
+            if body not in found and g4studytypes.goal_signal(result, goal, body):
+                found.append(body)
+    return found
 
 
 def _pick_overview(result, study):

@@ -795,7 +795,11 @@ class TheResultsPageReadsByTheStudysRule(unittest.TestCase):
         self.assertFalse(hasattr(g4interview, "_series_for"))
         source = inspect.getsource(g4interview)
         self.assertNotIn('endswith(f"{quantity}@', source)
-        self.assertEqual(source.count("g4studytypes.series_for("), 3)
+        # Three readings by the study types' rule: series_for, and since
+        # stage 7 goal_signal, the one way a goal is read (a bare share
+        # completed by its criterion).
+        self.assertEqual(source.count("g4studytypes.series_for(")
+                         + source.count("g4studytypes.goal_signal("), 3)
 
     def test_a_longer_quantity_ending_in_the_goals_is_no_answer(self):
         import g4studytypes

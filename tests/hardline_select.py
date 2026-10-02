@@ -5,6 +5,8 @@ selection (roadmap stage 7; Gate's ruling G1 on the stage's plan).
     python tests/hardline_select.py <base>        what the tree's changes since
                                                   the commit <base> reach
     python tests/hardline_select.py --selftest    planted readers of every form
+    ... --map <coverage.json>                     run_all's groups chosen by the
+                                                  functions a change touches (B)
 
 Every commit still runs the snapshots, the byte-identity of the exports and
 the makers, and the reopen sweep with its self-test; every milestone commit
@@ -33,6 +35,7 @@ part, a data file, a runner's own list) selects every entry of every runner.
 
 import ast
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -197,6 +200,150 @@ def select(changed, root=ROOT, overlay=None):
     return out, why
 
 
+# ---------------------------------------------------------------------------
+# B, by function (Gate's G1-B): which run_all groups ran a function a change
+# touches, from a coverage map recorded on the full set (tests/coverage_map.py).
+# Measured before its use, at stage 7's milestone 1: a mutation self-test of 30
+# functions of the core modules, then 10 narrowly run ones mutated one at a
+# time with every group run each time, found no group failing that the map had
+# not selected - in all ten, exactly the selected groups failed. Adopted by
+# Gate for run_all only, from milestone 2 (the scenarios and the solver tier
+# stay on the scan above), on these terms: it selects only where every changed
+# line is inside the body of a function the base already had; a new function,
+# a changed signature or decorator, a change at module or class level, a new
+# or gone file, or any change that is not Python falls back to the scan for
+# the whole of run_all. The map is retaken at each milestone and after any
+# commit that changes a runner's list, and records the commit it was taken on.
+
+def function_spans(source, headers=False):
+    """[(qualified name, first line, last line)] of every function in
+    `source`, named as Python names its code (`Class.method`,
+    `outer.<locals>.inner`) - with the last line of its header (decorators,
+    signature) fourth where `headers` is asked."""
+    tree = ast.parse(source)
+    spans = []
+
+    def walk(node, prefix):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                name = prefix + child.name
+                first = min([child.lineno] + [d.lineno for d in child.decorator_list])
+                span = (name, first, child.end_lineno)
+                spans.append(span + (child.body[0].lineno - 1,) if headers else span)
+                walk(child, name + ".<locals>.")
+            elif isinstance(child, ast.ClassDef):
+                walk(child, prefix + child.name + ".")
+            else:
+                walk(child, prefix)
+    walk(tree, "")
+    return spans
+
+
+def touched(old, new):
+    """(the functions a change from text `old` to text `new` touches, and
+    why it is not B's to select by function - '' where it is). A removed line
+    is placed in the old text, an added one in the new. Not B's: a line
+    outside every function, a line of a function's header (a decorator, the
+    signature), or a function the old text does not have."""
+    import difflib
+    old_lines, new_lines = old.splitlines(), new.splitlines()
+    old_spans = function_spans(old, headers=True)
+    new_spans = function_spans(new, headers=True)
+    had = {span[0] for span in old_spans}
+
+    def innermost(spans, line):
+        found = [s for s in spans if s[1] <= line <= s[2]]
+        return min(found, key=lambda s: s[2] - s[1]) if found else None
+
+    names, why = set(), []
+    matcher = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        places = ([(old_spans, n + 1) for n in range(i1, i2)]
+                  + [(new_spans, n + 1) for n in range(j1, j2)])
+        if not places:                      # an insertion between two lines
+            places = [(new_spans, j1 + 1)]
+        for spans, line in places:
+            span = innermost(spans, line)
+            if span is None:
+                why.append(f"line {line} outside every function")
+                continue
+            name, _first, _last, header_end = span
+            if line <= header_end:
+                why.append(f"{name}'s header (decorator or signature)")
+            elif name not in had:
+                why.append(f"{name} is new")
+            names.add(name)
+    return names, "; ".join(sorted(set(why)))
+
+
+def load_map(path):
+    """{run_all group: {(file, qualified name)}} from a coverage map. Its
+    `__map__` entry - the commit it was taken on - is not a group."""
+    with open(path, encoding="utf-8") as handle:
+        rows = json.load(handle)
+    return {group: {(os.path.normpath(f), q) for f, q, _line in row["functions"]}
+            for group, row in rows.items() if not group.startswith("__")}
+
+
+def map_taken(path):
+    """What a coverage map says of where it was taken: '<commit> (+n paths
+    changed)', or that it does not say."""
+    with open(path, encoding="utf-8") as handle:
+        rows = json.load(handle)
+    taken = rows.get("__map__")
+    if not taken:
+        return "not recorded in the map"
+    dirty = taken.get("dirty", 0)
+    return (f"{taken.get('commit', '?')}"
+            + (f" + {dirty} uncommitted path(s)" if dirty else "")
+            + (f" - {taken['note']}" if taken.get("note") else ""))
+
+
+def select_by_map(changed, old_text, coverage, root=ROOT, overlay=None):
+    """
+    As `select`, with run_all's groups chosen by function where the map can
+    say: `old_text(path)` is the file at the base (None where it is new).
+    Returns (selection, why).
+    """
+    floor = []
+    functions = set()
+    why = []
+    for path in changed:
+        path = os.path.normpath(path)
+        before = old_text(path) if path.endswith(".py") else None
+        if before is None or not os.path.exists(os.path.join(root, path)):
+            floor.append(path)
+            why.append(f"{path}: new, not Python, or gone - the scan")
+            continue
+        names, not_b = touched(before, _source(root, path, overlay))
+        if not_b:
+            floor.append(path)
+            why.append(f"{path}: {not_b} - the scan")
+        functions |= {(path, name) for name in names}
+    picked, more = select(changed, root, overlay)
+    if floor:
+        # Not B's to select at all: the scan chooses run_all's groups too.
+        return picked, why + more + [
+            f"by function: not used - {len(floor)} path(s) the map cannot "
+            f"answer for; run_all by the scan"]
+    chosen, every = [], picked["run_all"][1]
+    for group in every:
+        ran = coverage.get(group)
+        if ran is None:
+            chosen.append(group)
+            why.append(f"run_all:{group}: not in the map - selected")
+            continue
+        hit = any((f, q) in ran or any(r[0] == f and r[1].startswith(q + ".<locals>.")
+                                       for r in ran)
+                  for f, q in functions)
+        if hit:
+            chosen.append(group)
+    picked = dict(picked, run_all=(chosen, every))
+    return picked, why + more + [f"by function: {len(functions)} touched"]
+
+
 def changed_since(base, root=ROOT):
     def lines(*command):
         done = subprocess.run(["git", "-C", root] + list(command),
@@ -272,15 +419,111 @@ def selftest(root=ROOT):
     return 1 if failed else 0
 
 
+def at_base(base, root=ROOT):
+    """The text of a path at commit `base`, or None where it is not there."""
+    def text(path):
+        done = subprocess.run(["git", "-C", root, "show",
+                               f"{base}:{path.replace(os.sep, '/')}"],
+                              capture_output=True)
+        if done.returncode != 0:
+            return None
+        return done.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    return text
+
+
+def selftest_map(coverage, root=ROOT):
+    """B's planted changes, read the way the selection reads a diff: one
+    inside a function the map says some groups ran and others did not - the
+    selection is exactly those groups; one at module level - the scan."""
+    failed = []
+    counts = {}
+    for group, functions in coverage.items():
+        for key in functions:
+            counts.setdefault(key, set()).add(group)
+    every = set(coverage)
+    target = None
+    for (path, name), groups in sorted(counts.items()):
+        if (path == "g4reduce.py" and "<" not in name and 1 < len(groups) < len(every)
+                and name in {n for n, _f, _l in function_spans(_source(root, path, None))}):
+            target = (path, name, groups)
+            break
+    if target is None:
+        print("NOT SHOWN  no function of g4reduce.py that some groups ran and others did not")
+        return 1
+    path, name, groups = target
+    text = _source(root, path, None).replace("\r\n", "\n")
+    node = next(n for n in ast.walk(ast.parse(text))
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and n.name == name.split(".")[-1])
+    first = node.body[0]
+    lines = text.splitlines(True)
+    planted = " " * first.col_offset + "pass  # planted\n"
+    inside = lines[:first.lineno - 1] + [planted] + lines[first.lineno - 1:]
+    picked, _why = select_by_map([path], lambda p: text, coverage, root,
+                                 {path: "".join(inside)})
+    chosen = set(picked["run_all"][0])
+    extra = {g for g in picked["run_all"][1] if g not in coverage}
+    ok = chosen == groups | extra
+    print(f"{'found ' if ok else 'WRONG '} a change inside {path}:{name} selects the "
+          f"{len(groups)} groups that ran it (selected {len(chosen)})")
+    if not ok:
+        failed.append("inside")
+    floor = select([path], root)[0]["run_all"][0]
+    # the signature's last line - the one before the body - gains a parameter
+    last = node.body[0].lineno - 2
+    cut = lines[last].rfind("):")
+    header = (lines[:last] + [lines[last][:cut] + ", planted=None"
+                              + lines[last][cut:]] + lines[last + 1:]
+              if cut >= 0 else lines)
+    planted_new = text + "\n\ndef planted_new():\n    return 1\n"
+    for label, changed_text in (
+            ("a change at module level", text + "\nPLANTED = 1\n"),
+            ("a changed signature", "".join(header)),
+            ("a new function", planted_new)):
+        if changed_text == text:
+            print(f"NOT SHOWN  {label}: nothing planted")
+            failed.append(label)
+            continue
+        picked, _why = select_by_map([path], lambda p: text, coverage, root,
+                                     {path: changed_text})
+        ok = picked["run_all"][0] == floor
+        print(f"{'found ' if ok else 'WRONG '} {label} falls back to the scan "
+              f"({len(floor)} groups)")
+        if not ok:
+            failed.append(label)
+    picked, _why = select_by_map([path, "ROADMAP.md"], lambda p: text if p == path else "",
+                                 coverage, root, {path: "".join(inside)})
+    ok = picked["run_all"][0] == select([path, "ROADMAP.md"], root)[0]["run_all"][0]
+    print(f"{'found ' if ok else 'WRONG '} a change beside one that is not Python falls "
+          f"back to the scan")
+    if not ok:
+        failed.append("not Python")
+    missing = [label for label in select([], root)[0]["run_all"][1] if label not in coverage]
+    print(f"{'whole ' if not missing else 'NEWER '} the map knows {len(coverage)} groups; "
+          f"not in it (selected whenever asked): {missing or 'none'}")
+    print("\nMAP SELF-TEST " + ("FAILED: " + repr(failed) if failed else "PASSED"))
+    return 1 if failed else 0
+
+
 def main(argv):
+    mapped = map_path = None
+    if "--map" in argv:
+        where = argv.index("--map")
+        map_path = argv[where + 1]
+        mapped = load_map(map_path)
+        argv = argv[:where] + argv[where + 2:]
     if "--selftest" in argv:
-        return selftest()
+        return selftest_map(mapped) if mapped is not None else selftest()
     if not argv:
         print(__doc__.strip().split("\n\n")[1])
         return 2
     changed = changed_since(argv[0])
-    picked, why = select(changed)
+    picked, why = (select_by_map(changed, at_base(argv[0]), mapped)
+                   if mapped is not None else select(changed))
     print(f"changed since {argv[0]}: {len(changed)} paths: " + ", ".join(changed))
+    if mapped is not None:
+        print(f"run_all by the coverage map {map_path}, taken at "
+              f"{map_taken(map_path)}")
     for line in why:
         print(f"  {line}")
     for suite, (chosen, every) in picked.items():

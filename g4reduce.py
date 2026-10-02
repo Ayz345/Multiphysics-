@@ -19,7 +19,17 @@ and any other number is an operator the study names:
     surface_mean         the mean by area of a field on a surface          (local)
     surface_mean(face)   the mean by area over a named face of a body mesh,
                          for values at its points                          (local)
-    max, min             the extreme value at any location                 (local)
+    max, min             the extreme value at any location, and where it is:
+                         a point or a cell of the field's own, never between
+                         them, with how many hold it exactly (stage 7) (local)
+    max(face), min(face) the same over a named face's points              (local)
+    fraction_above(v u)  the share of the body strictly over v, in the
+                         quantity's own unit u - each cell counted whole by
+                         its value, the bracket [cells wholly over, cells
+                         partly over] beside it (stage 7)                  (local)
+    volume_above(v u)    the same as a volume, in the mesh's measure       (local)
+                         Written bare, either takes its limit from the goal's
+                         criterion (`of_goal`).
     probe(x, y, z)       the value at a place: metres, where the body is
                          placed - a mesh the app makes stands where the body's
                          pos and rotation put it (stage 6b); a solver's own
@@ -55,9 +65,19 @@ import math
 import re
 
 # The operators, in the order they are offered to a person.
-OPERATORS = ("max", "min", "volume_mean", "surface_mean", "probe", "mean", "sum")
+OPERATORS = ("max", "min", "volume_mean", "surface_mean", "probe", "mean", "sum",
+             "fraction_above", "volume_above")
 STAGE_TWO = ("sum", "mean", "max", "min")     # what a profile wire always meant
+OVER = ("fraction_above", "volume_above")     # a limit, and how much is over it
 DEFAULT_PROBE = "linear-cell-interpolation"
+# What a reduction publishes beside its number, by operator (stage 7): where
+# an extreme is, and the bracket around a share. (port, unit); a unit of None
+# is the quantity's own.
+BESIDE = {"max": (("at_x", "m"), ("at_y", "m"), ("at_z", "m"), ("ties", "")),
+          "min": (("at_x", "m"), ("at_y", "m"), ("at_z", "m"), ("ties", "")),
+          "fraction_above": (("low", ""), ("high", "")),
+          "volume_above": (("low", "m3"), ("high", "m3"))}
+UNIT_OF = {"fraction_above": "", "volume_above": "m3"}
 
 _SPEC = re.compile(r"^\s*([a-z_]+)\s*(?:\((.*)\))?\s*(?::\s*([a-z-]+))?\s*$")
 
@@ -69,19 +89,27 @@ class ReductionError(ValueError):
 class Reduction:
     """A parsed reduction: which operator, and on what."""
 
-    __slots__ = ("operator", "face", "point", "method")
+    __slots__ = ("operator", "face", "point", "method", "limit", "unit")
 
-    def __init__(self, operator, face=None, point=None, method=None):
+    def __init__(self, operator, face=None, point=None, method=None,
+                 limit=None, unit=""):
         self.operator = operator
         self.face = face
         self.point = point
         self.method = method
+        self.limit = limit
+        self.unit = unit
 
     def text(self):
         """The one way of writing this reduction, whatever way it was typed."""
         if self.operator == "probe":
             where = ", ".join(_number(c) for c in self.point)
             return f"probe({where}):{self.method}"
+        if self.operator in OVER:
+            if self.limit is None:
+                return self.operator
+            unit = f" {self.unit}" if self.unit else ""
+            return f"{self.operator}({_number(self.limit)}{unit})"
         if self.face is not None:
             return f"{self.operator}({self.face})"
         return self.operator
@@ -91,6 +119,15 @@ class Reduction:
         if self.operator == "probe":
             where = ", ".join(_number(c) for c in self.point)
             return f"the value at ({where}) m, by {self.method}"
+        if self.operator in OVER:
+            limit = ("the limit of its criterion" if self.limit is None else
+                     f"{_number(self.limit)}{' ' + self.unit if self.unit else ''}")
+            return (f"the share of the body over {limit}"
+                    if self.operator == "fraction_above" else
+                    f"the volume of the body over {limit}")
+        if self.operator in ("max", "min") and self.face is not None:
+            which = "largest" if self.operator == "max" else "smallest"
+            return f"the {which} value on face {self.face}"
         if self.operator == "surface_mean" and self.face is not None:
             return f"the mean by area over face {self.face}"
         return {"sum": "the total", "mean": "the mean by measure",
@@ -149,17 +186,57 @@ def parse(spec):
             raise ReductionError(f"{method!r} is not an interpolation method; "
                                  f"one of {', '.join(MAP_METHODS)}")
         return Reduction("probe", point=point, method=method)
+    if operator in OVER:
+        if inside is None or not inside.strip():
+            return Reduction(operator)          # its limit is the criterion's
+        parts = inside.split()
+        try:
+            limit = float(parts[0])
+        except ValueError:
+            limit = None
+        if limit is None or not math.isfinite(limit) or len(parts) > 2:
+            raise ReductionError(
+                f"{spec!r}: {operator} takes a limit - a number and the "
+                f"quantity's unit, as {operator}(1700 K) - or nothing, when the "
+                f"goal's criterion gives it")
+        return Reduction(operator, limit=limit,
+                         unit=parts[1] if len(parts) == 2 else "")
     if inside is not None:
-        if operator != "surface_mean":
+        if operator not in ("surface_mean", "max", "min"):
             raise ReductionError(
                 f"{spec!r}: {operator} takes nothing in brackets; only "
-                f"surface_mean(face) and probe(x, y, z) do")
+                f"surface_mean(face), max(face), min(face), "
+                f"fraction_above(limit), volume_above(limit) and "
+                f"probe(x, y, z) do")
         face = inside.strip()
         if not face or "," in face:
-            raise ReductionError(f"{spec!r}: surface_mean names one face, as "
-                                 f"surface_mean(inner)")
-        return Reduction("surface_mean", face=face)
+            raise ReductionError(f"{spec!r}: {operator} names one face, as "
+                                 f"{operator}(inner)")
+        return Reduction(operator, face=face)
     return Reduction(operator)
+
+
+def of_goal(goal):
+    """
+    The rule a goal's number is made by: its `reduce` as written, with a bare
+    `fraction_above` or `volume_above` given the limit of the goal's criterion
+    (roadmap stage 7) - the one place that is done, so the compiler that makes
+    the number and a reader of the run's record name it alike. A bare one
+    with no criterion on its quantity is returned as written, and the
+    compiler refuses it by name.
+    """
+    text = getattr(goal, "reduce", "") or ""
+    try:
+        how = parse(text) if text else None
+    except ReductionError:
+        return text
+    if how is None or how.operator not in OVER or how.limit is not None:
+        return text
+    import g4catalog
+    crit = g4catalog.criterion(goal.against) if goal.against else None
+    if crit is None or crit.quantity != goal.quantity:
+        return text
+    return Reduction(how.operator, limit=crit.value, unit=crit.unit).text()
 
 
 def _ident(text):
@@ -206,12 +283,14 @@ def signal_name(quantity, region, spec):
 # Applying one
 # ---------------------------------------------------------------------------
 
-_numbers = {}               # (field digest, rule) -> the number it gave
+_numbers = {}               # (field digest, rule) -> (number, what beside it)
 
 
-def reduce(value, spec, label="a field"):
+def reduce(value, spec, label="a field", beside=False):
     """
-    One number from `value` - a profile or a mesh field - by `spec`.
+    One number from `value` - a profile or a mesh field - by `spec`; with
+    `beside`, (number, {port: value}) - where an extreme is, the bracket
+    around a share (`BESIDE`, stage 7), {} where the rule has nothing beside.
 
     A reduction is asked at every evaluation of a graph, and a mesh field can
     hold tens of thousands of values. So a number made from a mesh field is
@@ -227,19 +306,63 @@ def reduce(value, spec, label="a field"):
             f"{label} reduces by {how.text()!r}, which needs a profile or a "
             f"mesh field, and a {type(value).__name__} arrived")
     if not on_a_mesh or how.operator == "probe":
-        return _reduce(value, how, label, on_a_mesh)
+        if on_a_mesh:
+            _asked(value, how, label, "numbers_only")
+        answer = (_reduce(value, how, label, on_a_mesh), {})
+        return answer if beside else answer[0]
     key = (value.digest(), how.text())
-    if key in _numbers:
-        return _numbers[key]
-    number = _reduce(value, how, label, on_a_mesh)
-    if len(_numbers) >= 256:
-        _numbers.clear()
-    _numbers[key] = number
-    return number
+    answer = _numbers.get(key)
+    if answer is None:
+        answer = _on_a_mesh(value, how, label)
+        if len(_numbers) >= 256:
+            _numbers.clear()
+        _numbers[key] = answer
+    return answer if beside else answer[0]
+
+
+def _asked(field, how, label, question, *args):
+    """A `g4meshfield` question of `field`, its refusal in this label's words."""
+    import g4meshfield
+    try:
+        return getattr(g4meshfield, question)(field, *args) if args else \
+            getattr(g4meshfield, question)(field, how.describe())
+    except g4meshfield.MeshFieldError as error:
+        raise ReductionError(f"{label}: {error}") from None
+
+
+def _on_a_mesh(field, how, label):
+    """(number, beside) of a mesh field, which holds only numbers (stage 7)."""
+    _asked(field, how, label, "numbers_only")
+    if how.operator in ("max", "min"):
+        if how.face is None and (field.components != 1 or field.kind != "local"):
+            # A tensor, or an amount per location, is refused in the words it
+            # always was.
+            return _reduce(field, how, label, True), {}
+        place = _asked(field, how, label, "extreme", how.operator, how.face)
+        at = tuple(place.at) + (0.0,) * (3 - len(place.at))
+        return place.value, {"at_x": at[0], "at_y": at[1], "at_z": at[2],
+                             "ties": float(place.ties)}
+    if how.operator in OVER:
+        if how.limit is None:
+            raise ReductionError(
+                f"{label}: {how.operator} names no limit - write it, as "
+                f"{how.operator}(1700 K), or give the goal a criterion on "
+                f"this quantity")
+        measure, low, high, whole = _asked(field, how, label, "over", how.limit)
+        if how.operator == "fraction_above":
+            return measure / whole, {"low": low / whole, "high": high / whole}
+        return measure, {"low": low, "high": high}
+    return _reduce(field, how, label, True), {}
 
 
 def _reduce(value, how, label, on_a_mesh):
     """The arithmetic, once the rule is parsed and the value is known a field."""
+    if not on_a_mesh and (how.face is not None or how.operator in OVER):
+        raise ReductionError(
+            f"{label} is a profile - cells along one line through a body - and "
+            f"{how.describe()} needs "
+            + ("a named face" if how.face is not None else "cells with a volume")
+            + " of a mesh, which a profile does not have. Publish the field on a mesh.")
     if how.operator in STAGE_TWO:
         # The rules a profile wire has had since stage 2, in the words the
         # field itself uses to refuse.

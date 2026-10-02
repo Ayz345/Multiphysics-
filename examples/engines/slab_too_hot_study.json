@@ -1,0 +1,183 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "A slab heated by a ramp: how long its open face was too hot",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "",
+      "ask": "the hottest place on the open face, x+",
+      "quantity": "temperature",
+      "where": [
+        "Slab"
+      ],
+      "against": "melt_generic",
+      "reduce": "max(x+)"
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [
+    {
+      "capability": "heat_load",
+      "method": "profile",
+      "where": [
+        "Slab"
+      ],
+      "params": {
+        "shape": "ramp",
+        "value": 400.0,
+        "baseline": 0.0,
+        "start": 0.0,
+        "width": 100.0
+      },
+      "why": "",
+      "pinned": false
+    }
+  ],
+  "engines": [
+    {
+      "engine": "meshfem",
+      "usage": "per_step",
+      "produces": [
+        "temperature",
+        "energy_balance"
+      ],
+      "params": {
+        "config": "examples/engines/slab_meshfem.json",
+        "workdir": "tests/meshfem_runs"
+      },
+      "why": "Meshes the slab out of this study's own geometry and solves it steady at every step with g4fem: face x- held at 900 K, face x+ and the four sides open."
+    }
+  ],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 150.0,
+    "dt": 10.0,
+    "output_every": 10.0,
+    "phases": []
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 1.0,
+        "half_y": 1.0,
+        "half_z": 1.0,
+        "unit": "m",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Slab",
+          "shape": "box",
+          "mother": "World",
+          "unit": "cm",
+          "params": {
+            "half_x": 0.5,
+            "half_y": 1.0,
+            "half_z": 1.0
+          },
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Slab": {
+        "name": "Slab",
+        "mixture": {
+          "components": [
+            [
+              "Uranium dioxide (depleted)",
+              1.0
+            ]
+          ],
+          "density": 10.4,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 900.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

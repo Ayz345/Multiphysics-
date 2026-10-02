@@ -79,6 +79,13 @@ CHECKS = [
     ("tube_bank", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/tube_part_meshfem.json")], [], 2),
+    # Stage 7, milestone 2: where, how much and how long, asked of CalculiX's
+    # tube at two element sizes and of meshfem's slab at two ramp rates, each
+    # against a closed form; and converge on the pellet's mesh size.
+    ("field_questions", "CalculiX", "engines",
+     [("connection", "fem", "examples/engines/tube.json"), ("module", "gmsh"),
+      ("module", "skfem"),
+      ("connection", "meshfem", "examples/engines/slab_meshfem.json")], [], 4),
     ("openfoam_couette", "OpenFOAM", "engines",
      [("connection", "cfd", "examples/engines/couette.json")], [], 3),
     ("coupled_openfoam", "OpenFOAM", "engines",

@@ -577,10 +577,11 @@ def _cut_by_centre(field, axis, position, other):
 
 
 def _cell_means(field):
-    """A point-located field read as one value per cell."""
+    """A point-located field read as one value per cell - the mean of its
+    corners, `g4meshfield.cell_values`, the one copy of that rule (stage 7)."""
     _scalar_only(field, "averaging a field over its cells")
-    return [sum(field.values[i] for i in cell) / len(cell)
-            for cell in field.mesh.cells]
+    import g4meshfield
+    return g4meshfield.cell_values(field)
 
 
 def project(points, azimuth=35.0, elevation=22.0):
@@ -768,10 +769,10 @@ def volume_above(field, limit):
     with any particular limit.
     """
     _scalar_only(field, "weighing a field by volume")
-    values = (list(field.values) if field.location == "cell"
-              else _cell_means(field))
-    return math.fsum(weight for value, weight
-                     in zip(values, field.mesh.measures) if value > limit)
+    import g4meshfield
+    # The one copy (stage 7), which also refuses what this used to count
+    # without a word: an amount per cell against a limit, a value not a number.
+    return g4meshfield.over(field, limit)[0]
 
 
 # ---------------------------------------------------------------------------

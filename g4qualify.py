@@ -735,8 +735,10 @@ class Estimate:
                 and all(l.asymptotic() for l in self.ladders))
 
     def refined_in_space(self):
-        """Whether any ladder behind this divided a body more finely."""
-        return any(l.knob.refines_space() for l in self.ladders)
+        """Whether any ladder behind this divided a body more finely - and its
+        runs recorded what they divided (`Ladder.sized`, stage 7)."""
+        return any(l.knob.refines_space() and getattr(l, "sized", True)
+                   for l in self.ladders)
 
     def space(self):
         """What this answer can say about space, in one word.
@@ -837,8 +839,10 @@ class Estimate:
                 "assumption - every body one value throughout - which no "
                 "refinement here can measure")
         elif self.ladders and where == "unrefined":
-            bodies = ", ".join(f"{quantity}@{body} ({cells} cells)"
-                               for quantity, body, cells in self.bodies_in_cells)
+            bodies = ", ".join(
+                f"{quantity}@{body} ({cells} cells)" if isinstance(cells, int)
+                else f"{quantity}@{body} (on a mesh an engine makes of it)"
+                for quantity, body, cells in self.bodies_in_cells)
             one = len(self.bodies_in_cells) == 1
             parts.append(
                 f"{bodies} {'is' if one else 'are'} solved on cells that no "

@@ -683,9 +683,28 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
         "cantera_study.json": "nothing in this study can be computed yet",
         "decay_study.json": "list at least one nuclide",
         "pincell_burn_study.json": "list at least one nuclide",
+        # stage 7: the slab asks the largest temperature on a face of a mesh, which only a
+        # meshing engine answers - built from its goal alone, a field question
+        "slab_too_hot_study.json": "the largest value on face x+ of temperature "
+                                   "in Slab, which is an open question of this "
+                                   "study",
+        # and the two walls: a mean over the face the slabs share, which a
+        # profile has no face for. On 22a420b this compiled and failed only
+        # in the run; since stage 7 it is refused as the goal is wired, and
+        # asked (a defect older than the stage)
+        "wall_study.json": "which is an open question of this study",
+        "wall_placed_study.json": "which is an open question of this study",
         "tube_study.json": "the largest value of stress_vm in Tube, which is "
                            "an open question of this study",
         "tube_bank_study.json": "nothing in this study solves Tube#5 on a mesh",
+        # and, since Gate's placement on stage 7's review 1, the two whose
+        # k_eff goal brings a transport the resolver can give no model: the
+        # study's input at the wiring step, where it was filed among what the
+        # machine lacks and the plan "wired"
+        "godiva_study.json": "its connection names no model, regions, "
+                             "source_rate, which it must",
+        "pincell_study.json": "its connection names no model, regions, "
+                              "source_rate, which it must",
     }
 
     def test_thirteen_are_refused_each_for_what_it_asks(self):
@@ -695,8 +714,9 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
             sorted(glob.glob(os.path.join(ROOT, "examples", "engines",
                                           "*_study.json")))
         # 47 until stage 6b's milestone 3b added the wall placed from two
-        # files; 49 since its 3c added the tube bank
-        self.assertEqual(len(files), 49)
+        # files; 49 since its 3c added the tube bank; 51 since stage 7 added
+        # the slab too hot and the pellet converged
+        self.assertEqual(len(files), 51)
         for path in files:
             study, spec, view = loaded(path)
             cleared(study).resolve(view)
@@ -882,7 +902,7 @@ class TheMachineIsNotTheStudy(RodCase):
         if os.path.exists(engines):
             runs["engines' Python"] = [engines, ""]
         got = {label: self._resolved(*run) for label, run in runs.items()}
-        self.assertEqual(len(got["here"]), 49)      # the tube bank, 6b's 3c
+        self.assertEqual(len(got["here"]), 51)      # + stage 7's two examples
         for label, resolved in got.items():
             self.assertEqual(self._domains(resolved), self._domains(got["here"]),
                              f"with {label} a file resolved otherwise")

@@ -1813,8 +1813,7 @@ class SystemFlow:
         wanted = []
         for goal in self.study.goals:
             for region in (goal.where or [r.name for r in self.view().filled()]):
-                found = g4studytypes.series_for(result, goal.quantity, region,
-                                                goal.reduce)
+                found = g4studytypes.goal_signal(result, goal, region)
                 if found in names:
                     wanted.append(found)
         for index, name in enumerate(names):
@@ -3649,26 +3648,32 @@ class RunDialog(tk.Toplevel):
 def _goal_answer(plan, result, goal):
     """What the run says about one goal, in the words the goal was asked in."""
     lines = [goal.ask or goal.describe()]
-    spec = g4catalog.quantity(goal.quantity)
-    unit = f" {spec.unit}" if spec and spec.unit else ""
+    # A share over a limit is a fraction, a volume over one is in the mesh's
+    # measure (stage 7); and the criterion such a goal names is its limit, not
+    # a verdict on the share.
+    unit = g4studytypes.goal_unit(goal)
+    unit = f" {unit}" if unit else ""
     where = goal.where or [r.name for r in plan.coupled.regions]
     crit = g4catalog.criterion(goal.against)
+    if g4studytypes.is_share(goal):
+        crit = None
     for region in where:
         # The study types' rule, the one a goal is read by (stage 6b, M2's
         # first review, X1: this page kept a second copy of it, which the
         # delimiting did not reach - 15 of 12,635 pairs read differently).
-        name = g4studytypes.series_for(result, goal.quantity, region, goal.reduce)
+        name = g4studytypes.goal_signal(result, goal, region)
         if name is None:
             lines.append(f"   {region}: nothing in the model computed this.")
             continue
         try:
-            history = result.series(name)
+            # From its first answer (`g4studytypes.answered`, stage 7).
+            _times, history = g4studytypes.answered(result, name)
             if not history or not all(math.isfinite(v) for v in history):
                 lines.append(f"   {region}: undefined/non-finite results; "
                              "no numerical answer or criterion verdict.")
                 continue
-            value = result.final(name)
-            highest = result.maximum(name)
+            value = history[-1]
+            highest = max(history)
         except KeyError:
             lines.append(f"   {region}: not recorded.")
             continue
@@ -3681,6 +3686,8 @@ def _goal_answer(plan, result, goal):
             text += (f"   -   {'PASS at recorded samples' if passed else 'FAIL'} against "
                      f"{crit.label} ({limit:g}{unit}), margin {margin:.4g}")
         lines.append(text)
+        lines.extend(f"      {what}: {said}"
+                     for what, said in g4studytypes.goal_account(result, goal, region))
     return lines
 
 

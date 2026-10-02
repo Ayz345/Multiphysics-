@@ -755,9 +755,75 @@ def cad_tube_bank():
     return "tube_bank_study.json", study, spec
 
 
+def slab_too_hot():
+    """How long a surface stood too hot (roadmap stage 7).
+
+    A slab 1 cm thick and 2 cm by 2 cm across, meshed out of this study's own
+    geometry and solved by g4fem at every step: face x- is HELD at 900 K,
+    face x+ is OPEN, and so are the four sides - no heat crosses them. The
+    heating is uniform, a power that ramps from nothing to 400 W over 100 s
+    (heat_load.profile). Nothing here solves a 3-D body transiently, so this
+    is a quasi-steady series - the steady answer at every step - and the open
+    face's temperature is 900 + (P / V) L^2 / (2 k) in closed form. The goal
+    asks the hottest place on the open face against melt_generic's 1700 K;
+    its answer says how long it stood above it, which the closed form puts at
+    150 - 48 = 102 s. `tests/check_field_questions.py` runs it, and again at
+    half the rate.
+
+    Needs gmsh and scikit-fem; see ENGINE_INTEGRATIONS.md.
+    """
+    spec = spec_for("Slab", "box", {"half_x": 0.5, "half_y": 1.0, "half_z": 1.0},
+                    uranium_dioxide(), 900.0)
+    study = g4study.Study("A slab heated by a ramp: how long its open face was too hot")
+    study.domains = [g4study.Domain("heat_load", "profile", where=["Slab"], params={
+        "shape": "ramp", "value": 400.0, "baseline": 0.0, "start": 0.0,
+        "width": 100.0})]
+    study.goals = [g4study.Goal(ask="the hottest place on the open face, x+",
+                                quantity="temperature", where=["Slab"],
+                                reduce="max(x+)", against="melt_generic")]
+    study.engine_uses = [g4study.EngineUse(
+        "meshfem", usage="per_step", produces=["temperature", "energy_balance"],
+        params={"config": "examples/engines/slab_meshfem.json",
+                "workdir": "tests/meshfem_runs"},
+        why="Meshes the slab out of this study's own geometry and solves it "
+            "steady at every step with g4fem: face x- held at 900 K, face x+ "
+            "and the four sides open.")]
+    study.schedule.update(t_end=150.0, dt=10.0, output_every=10.0)
+    return "slab_too_hot_study.json", study, spec
+
+
+def pellet_converged():
+    """A spatial knob that means something (roadmap stage 7): the pellet of
+    `meshfem_fem_study.json`, its mesh size refined as a converge ladder -
+    1.8, 0.9 and 0.45 mm - with a goal on its largest temperature, which lies
+    on the axis and is 900 + P / (4 pi k H) in closed form. Each level's size
+    is the nodes of the mesh the run solved on. `tests/check_field_questions.py`
+    runs it.
+
+    Needs gmsh and scikit-fem; see ENGINE_INTEGRATIONS.md.
+    """
+    _name, study, spec = meshed_pellet_in_process()
+    study.title = "The pellet's largest temperature, its mesh refined"
+    study.study_type = "converge"
+    study.goals = [g4study.Goal(ask="the largest temperature in the pellet, and where",
+                                quantity="temperature", where=["Fuel"],
+                                reduce="max")]
+    study.vary = [g4study.Vary(target="engines.meshfem.params.mesh_size",
+                               kind="list", values=[0.0018, 0.0009, 0.00045])]
+    # Four cells along the radius for the profile beside the mesh field: at
+    # 1.8 mm the connection's eight leave one with no element in it, which
+    # the worker refuses rather than invent (measured; the goal reads the mesh
+    # field, not the profile).
+    for use in study.engine_uses:
+        if use.engine == "meshfem":
+            use.params["cells"] = 4
+    return "meshfem_converge_study.json", study, spec
+
+
 BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
             pellet, fuel_rod, meshed_pellet, meshed_pellet_in_process,
-            cad_bracket, cad_tube, cad_wall, cad_wall_placed, cad_tube_bank)
+            cad_bracket, cad_tube, cad_wall, cad_wall_placed, cad_tube_bank,
+            slab_too_hot, pellet_converged)
 
 
 def volume_disagreement(study, region, volume_m3):

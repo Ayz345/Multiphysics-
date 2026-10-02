@@ -31,8 +31,11 @@ FOOTER = re.compile(r"\n={72}\n(all \d+ checks passed|FAILED[^\n]*)(\n[^\n]*)*\s
 
 
 def plain(text):
-    """The output with its times and temporary folders' names taken out."""
-    return TEMP.sub(r"\1\2<tmp>", TIME.sub("<t>", text))
+    """The output with its times and temporary folders' names taken out -
+    the names first: a random name can end in what reads as a time
+    (`a7lip12s`), and taken as one it is no longer a name to take out
+    (stage 7, milestone 2's hard line: two groups read "DIFFER" so)."""
+    return TIME.sub("<t>", TEMP.sub(r"\1\2<tmp>", text))
 
 
 def groups(text):
@@ -109,7 +112,10 @@ def selftest():
                                                   ("two", temp_b + "\nOK")], footer), 1),
         ("a planted number", _log(base), _log([("one", "Ran 3 tests in 0.5s\n\nOK"),
                                                  ("two", temp_b + "\nOK 1.25e-3")], footer), 1),
-        ("a group run in one only", _log(base), _log(other[:1], footer), 1))
+        ("a group run in one only", _log(base), _log(other[:1], footer), 1),
+        ("a temporary name that ends in what reads as a time", _log(base),
+         _log([("one", "Ran 3 tests in 2.004s\n\nOK"),
+               ("two", temp_a.replace("cb5vz5g2", "a7lip12s") + "\nOK")], footer), 0))
     for label, serial, parallel, wanted in cases:
         _lines, differ = compare(serial, parallel)
         ok = len(differ) == wanted

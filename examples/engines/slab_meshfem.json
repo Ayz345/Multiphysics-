@@ -1,0 +1,18 @@
+{
+  "backend": "g4fem",
+  "mesh_size": 0.001,
+  "conductivity": 3.0,
+  "where": [
+    "Slab"
+  ],
+  "boundary": {
+    "Slab": {
+      "x-": 900.0
+    }
+  },
+  "axis": "x",
+  "cells": 10,
+  "min_quality": 0.05,
+  "python": "../../.venv-engines/Scripts/python.exe",
+  "timeout": 900
+}

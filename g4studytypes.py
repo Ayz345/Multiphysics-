@@ -224,6 +224,158 @@ def _copy(study):
 STATE_NAMES = {"temperature": "T", "dpa": "dpa", "neutron_power": "n"}
 
 
+def goal_signal(result, goal, region):
+    """The recorded signal that holds `goal`'s answer in `region`: its
+    number of a field by the rule it names, a bare share completed by its
+    criterion (`g4reduce.of_goal`, stage 7), or its own number - the one way
+    a goal is read, by the study types and the results page alike."""
+    return series_for(result, goal.quantity, region, g4reduce.of_goal(goal))
+
+
+def goal_unit(goal):
+    """The unit a goal's answer is in: its quantity's, except a share over a
+    limit (a fraction of the body) and a volume over one (the mesh's
+    measure) - stage 7."""
+    try:
+        how = g4reduce.parse(g4reduce.of_goal(goal)) if goal.reduce else None
+    except g4reduce.ReductionError:
+        how = None
+    if how is not None and how.operator in g4reduce.UNIT_OF:
+        return g4reduce.UNIT_OF[how.operator]
+    spec = g4catalog.quantity(goal.quantity)
+    return spec.unit if spec else ""
+
+
+def is_share(goal):
+    """Whether the goal's number is how much of a body is over a limit - whose
+    criterion, if it names one, is that limit rather than a verdict."""
+    try:
+        return bool(goal.reduce) and (g4reduce.parse(goal.reduce).operator
+                                      in g4reduce.OVER)
+    except g4reduce.ReductionError:
+        return False
+
+
+def goal_criterion(goal):
+    """The criterion a goal's number is judged against, or None: a share's
+    criterion is the limit the share is over, and a fraction of the body is
+    never compared with a temperature (stage 7)."""
+    if goal is None or not goal.against or is_share(goal):
+        return None
+    return g4catalog.criterion(goal.against)
+
+
+def answered(result, name):
+    """
+    (times, values) of the recorded signal `name` from its first answer on.
+
+    Samples recorded before the block that makes it had answered at all - an
+    engine before its first call, a reduction of that engine's field - are
+    not part of any goal's reading: they hold the placeholder a port keeps
+    for whoever is wired to it, not an answer (`Result.waiting` counts them).
+    An engine asked only after the clock answers in the last sample alone,
+    and a goal's smallest value over time read the 0.0 before it (stage 7,
+    Gate's placement on milestone 1's review).
+    """
+    start = getattr(result, "waiting", {}).get(name, 0)
+    return result.t[start:], result.series(name)[start:]
+
+
+def answered_span(result, name):
+    """
+    (times, values) of `name` from its first answer to its last.
+
+    `answered`, and then no further than the answer its last samples hold: a
+    per_step engine answers at the start of each step and nothing is called
+    at the clock's end, so its last sample repeats the last step's answer
+    (`Result.held`). The time after that answer is not counted by a time
+    above a limit - nothing says what the value did then - and the words
+    beside the answer say so (`goal_account`). Stage 7, Gate on milestone 2:
+    the engine loop is not changed here; a call at the clock's end would
+    move every per_step study's last sample.
+    """
+    times, series = answered(result, name)
+    held = getattr(result, "held", {}).get(name)
+    if held is None:
+        return times, series
+    keep = [i for i, at in enumerate(times) if at <= held]
+    return [times[i] for i in keep], [series[i] for i in keep]
+
+
+def time_beyond(result, name, criterion):
+    """How long the recorded signal `name` stood beyond `criterion` - above a
+    "max" limit, below a "min" one - as a line between samples, from its
+    first answer to its last (`answered_span`, `g4system.time_above`, stage
+    7)."""
+    import g4system
+    times, series = answered_span(result, name)
+    if criterion.compare == "max":
+        return g4system.time_above(times, series, criterion.value)
+    return g4system.time_above(times, [-v for v in series], -criterion.value)
+
+
+def goal_account(result, goal, region):
+    """
+    What a goal's number has beside it in the run's record, in words -
+    [(what, text)] - for the results page and the report alike (stage 7):
+    where a largest or smallest value was, at the sample the run reached it;
+    the bracket around a share over a limit; and how long the number stood
+    beyond the goal's criterion. Empty where there is nothing beside it.
+    """
+    name = goal_signal(result, goal, region)
+    if name is None or name not in result.data:
+        return []
+    try:
+        how = g4reduce.parse(g4reduce.of_goal(goal)) if goal.reduce else None
+    except g4reduce.ReductionError:
+        how = None
+    unit = goal_unit(goal)
+    unit = f" {unit}" if unit else ""
+    base = name[:-len(".out")] if name.endswith(".out") else None
+    times, series = answered(result, name)
+    if not series or not all(math.isfinite(v) for v in series):
+        return []
+    skipped = len(result.t) - len(times)
+    said = []
+    if (how is not None and how.operator in ("max", "min") and base
+            and f"{base}.at_x" in result.data):
+        best = max(series) if how.operator == "max" else min(series)
+        index = series.index(best)
+        at = [result.series(f"{base}.at_{k}")[skipped + index] for k in "xyz"]
+        ties = int(result.series(f"{base}.ties")[skipped + index])
+        when = sum(1 for v in series if v == best)
+        text = (f"{best:.6g}{unit} at ({', '.join(f'{c:.4g}' for c in at)}) m, "
+                f"first at t = {times[index]:.6g} s")
+        if ties > 1:
+            text += f"; held there at {ties} places of the mesh"
+        if when > 1:
+            text += f"; at {when} of the {len(series)} samples"
+        said.append(("where" if how.operator == "max" else "where, the smallest",
+                     text))
+    if (how is not None and how.operator in g4reduce.OVER and base
+            and f"{base}.low" in result.data):
+        low = result.series(f"{base}.low")[-1]
+        high = result.series(f"{base}.high")[-1]
+        said.append((f"over {how.describe().split(' over ', 1)[-1]}",
+                     f"{series[-1]:.4g}{unit} at the end - between {low:.4g} and "
+                     f"{high:.4g}: the cells wholly over and the cells partly "
+                     f"over"))
+    crit = g4catalog.criterion(goal.against) if goal.against else None
+    if crit is not None and (how is None or how.operator not in g4reduce.OVER):
+        beyond = "above" if crit.compare == "max" else "below"
+        span_times, _span = answered_span(result, name)
+        text = (f"{time_beyond(result, name, crit):.6g} s of the "
+                f"{span_times[-1] - span_times[0]:.6g} s answered, taken as a "
+                f"line between samples - a peak between two samples is not "
+                f"seen")
+        held = getattr(result, "held", {}).get(name)
+        if held is not None:
+            text += (f"; the last answer is from t = {held:.6g} s, and the "
+                     f"{result.t[-1] - held:.6g} s after it are not counted")
+        said.append((f"{beyond} {crit.label}", text))
+    return said
+
+
 def series_for(result, quantity, region, reduce=""):
     """Which recorded signal answers this quantity for this body.
 
@@ -272,7 +424,7 @@ def worst_of(values, goal):
         return None
     if len(values) == 1:
         return values[0][0]
-    crit = g4catalog.criterion(goal.against) if goal.against else None
+    crit = goal_criterion(goal)
     if crit is not None and crit.compare != "max":
         return min(values)[0]
     if crit is not None:
@@ -285,20 +437,22 @@ def goal_parts(result, goal, regions=None, how="final"):
     where = goal.where or list(regions or [])
     parts = []
     for region in where:
-        name = series_for(result, goal.quantity, region, goal.reduce)
+        name = goal_signal(result, goal, region)
         if name is None:
             return []
         try:
-            history = result.series(name)
-            if (len(history) != len(result.t) or not history or
-                    not all(math.isfinite(value) for value in history)):
+            if len(result.series(name)) != len(result.t):
+                return []
+            # From its first answer: samples recorded before it are no number.
+            _times, history = answered(result, name)
+            if not history or not all(math.isfinite(value) for value in history):
                 return []
             if how == "max":
-                parts.append((result.maximum(name), region))
+                parts.append((max(history), region))
             elif how == "min":
-                parts.append((result.minimum(name), region))
+                parts.append((min(history), region))
             else:
-                parts.append((result.final(name), region))
+                parts.append((history[-1], region))
         except Exception:
             return []
     return parts
@@ -350,23 +504,23 @@ def crossing(result, goal, criterion, regions=None):
     if not where or not goal_parts(result, goal, where):
         raise ValueError("limit assessment needs complete finite histories for every body")
     for region in where:
-        name = series_for(result, goal.quantity, region, goal.reduce)
+        name = goal_signal(result, goal, region)
         if name is None:
             continue
-        series = result.series(name)
+        times, series = answered_span(result, name)
         for index, value in enumerate(series):
             broken = (value > criterion.value if criterion.compare == "max"
                       else value < criterion.value)
             if not broken:
                 continue
-            when = result.t[index]
+            when = times[index]
             if index > 0:
-                before = series[index - 1]
-                if before != value:
-                    part = (criterion.value - before) / (value - before)
-                    if 0.0 <= part <= 1.0:
-                        when = (result.t[index - 1]
-                                + part * (result.t[index] - result.t[index - 1]))
+                # The one interpolation of a crossing, which a time above a
+                # limit uses too (roadmap stage 7).
+                import g4system
+                when = g4system.crossing_time(times[index - 1],
+                                              series[index - 1], times[index],
+                                              value, criterion.value)
             if first is None or when < first[0]:
                 first = (when, region)
             break
@@ -1024,11 +1178,13 @@ def _uncertainty_value(run, goal, regions, schedule):
             return None, "goal has no resolved bodies"
         values = []
         for region in where:
-            name = series_for(result, goal.quantity, region, goal.reduce)
+            name = goal_signal(result, goal, region)
             if name is None:
                 return None, f"missing {goal.quantity} for {region}"
-            history = result.series(name)
-            if len(history) != len(times) or not history:
+            if len(result.series(name)) != len(times):
+                return None, f"incomplete {goal.quantity} history for {region}"
+            _answered_times, history = answered(result, name)
+            if not history:
                 return None, f"incomplete {goal.quantity} history for {region}"
             if not all(math.isfinite(v) for v in history):
                 return None, f"nonfinite {goal.quantity} history for {region}"
@@ -1171,7 +1327,7 @@ def _event(runner):
     if not run.ok():
         return StudyResult("event", runner.runs, ["The run did not finish."])
     for goal in runner.study.goals:
-        crit = g4catalog.criterion(goal.against)
+        crit = goal_criterion(goal)
         if crit is None:
             summary.append(f"{goal.quantity}: no limit was set, so there is "
                            f"nothing to cross.")
@@ -1208,10 +1364,10 @@ def _steady_state(runner):
     if run.ok():
         for goal in runner.study.goals:
             for region in goal.where or runner.regions():
-                name = series_for(run.result, goal.quantity, region, goal.reduce)
+                name = goal_signal(run.result, goal, region)
                 if name is None:
                     continue
-                series = run.result.series(name)
+                _times, series = answered(run.result, name)
                 if len(series) < 3:
                     continue
                 last, previous = series[-1], series[-2]
@@ -1231,7 +1387,7 @@ def _steady_state(runner):
 def _design_point(runner):
     entries = runner.study.vary
     goal = runner.study.goals[0] if runner.study.goals else None
-    crit = g4catalog.criterion(goal.against) if goal else None
+    crit = goal_criterion(goal)
     if not entries or goal is None or crit is None:
         return StudyResult("design_point", [], [
             "This needs one thing to vary and a goal with a limit on it."])
@@ -1426,7 +1582,7 @@ def _optimise(runner):
     if not entries or goal is None:
         return StudyResult("optimise", [], [
             "This needs something to vary and a goal to minimise."])
-    crit = g4catalog.criterion(goal.against)
+    crit = goal_criterion(goal)
 
     # A design that breaks the constraint is not an answer, but it is not
     # featureless either: one that misses by a little is nearer an answer than
@@ -1735,7 +1891,8 @@ def _converge(runner):
     regions = runner.regions()
     ladders = {}                      # (goal index, knob) -> values
     cost = {}                         # knob -> [seconds per level]
-    size = {}                         # knob -> [state variables per level]
+    size = {}                         # knob -> [what each level divided]
+    unsized = {}                      # space knob -> [levels with no size]
     noise = {}                        # goal index -> engine-reported spread
     balances = {}                     # signal -> worst residual seen anywhere
     for knob in knobs:
@@ -1749,8 +1906,10 @@ def _converge(runner):
                 continue
             cost.setdefault(knob.target, []).append(
                 float(getattr(run.result, "wall_time", 0.0) or 0.0))
-            size.setdefault(knob.target, []).append(
-                len(getattr(run.result, "names", ()) or ()))
+            measured = _size_of(run.result, knob)
+            if measured is None:
+                unsized.setdefault(knob.target, []).append(level)
+            size.setdefault(knob.target, []).append(measured)
             for signal, worst in getattr(run.result, "balances", {}).items():
                 balances[signal] = max(balances.get(signal, 0.0), worst)
             for index, goal in enumerate(goals):
@@ -1818,10 +1977,21 @@ def _converge(runner):
             # integrator's rounding rather than a fact about the mesh.
             rtol = float(runner.study.schedule.get("rtol", 1e-6) or 1e-6)
             floor = rtol * max(abs(v) for v in values)
+            blind = unsized.get(knob.target)
             ladder = g4qualify.Ladder(knob, values, goal.quantity,
                                       costs=cost.get(knob.target),
-                                      sizes=size.get(knob.target),
+                                      sizes=None if blind else size.get(knob.target),
                                       floor=floor)
+            if blind:
+                # A space knob whose runs recorded nothing it divided: its
+                # levels' sizes are not known, and the space is not called
+                # refined on its word (stage 7, Gate on milestone 2).
+                ladder.sized = False
+                estimate.notes.append(
+                    f"{knob.label}: no run at "
+                    f"{', '.join(f'{v:g}' for v in blind)} recorded a mesh or "
+                    f"an unknown it divided, so the levels' sizes are not "
+                    f"known and the space is not called refined")
             estimate.add_ladder(ladder)
             here = dict(zip(knob.ordered(), values)).get(knob.baseline)
             if here is None:
@@ -1918,10 +2088,22 @@ def _study_facts(runner):
         return notes, None
     import g4engine
     blocks = getattr(getattr(plan, "model", None), "blocks", None) or {}
-    if any(isinstance(block, g4engine.EngineBlock) for block in blocks.values()):
-        return notes, None
+    meshed = []
+    for block in blocks.values():
+        if not isinstance(block, g4engine.EngineBlock):
+            continue
+        adapter = getattr(block, "adapter", None)
+        # An engine that meshes the app's own geometry divides its bodies
+        # where this can see it - the mesh is made from the study, and a
+        # converge ladder can refine it (stage 7); one that keeps a
+        # discretisation of its own cannot be seen into.
+        if adapter is None or not adapter.makes_meshes():
+            return notes, None
+        meshed += [(quantity, region, "a mesh of")
+                   for quantity in (adapter.mesh_outputs() or adapter.produces())
+                   for region in block.regions]
     try:
-        return notes, coupled.bodies_in_cells()
+        return notes, coupled.bodies_in_cells() + meshed
     except Exception:
         return notes, None
 
@@ -1951,6 +2133,36 @@ def _regression(runner):
                    else f"{len(summary)} signals differ from the baseline:")
     return StudyResult("regression", runner.runs, summary)
 
+
+def _size_of(result, knob):
+    """
+    How big one level of a ladder was, or None where the run cannot say.
+
+    A knob that divides space is sized by what the run divided, read off the
+    run's own structured record and never off a sentence (roadmap stage 7;
+    Gate on milestone 2): an engine's knob - its mesh size, its cells - by the
+    points of every distinct mesh the run recorded a field on (`Result.fields`,
+    each `MeshField` with its `Mesh`, as it came back from the worker); a
+    domain's knob - the app's own nodes or cells - by the unknowns the model
+    solved, its state variables. A space knob whose run recorded neither is
+    None, and the converge study says so by name and does not call the space
+    refined: counting the recorded signals, which a mesh size does not change,
+    is the defect this replaced. Any other knob keeps the count of recorded
+    signals, as it always had.
+    """
+    if not knob.refines_space():
+        return len(getattr(result, "names", ()) or ())
+    if knob.target.startswith("engines."):
+        meshes = {}
+        for snapshots in (getattr(result, "fields", None) or {}).values():
+            field = snapshots[-1][1] if snapshots else None
+            mesh = getattr(field, "mesh", None)
+            if mesh is not None:
+                meshes[mesh.fingerprint()] = len(mesh.points)
+        return sum(meshes.values()) if meshes else None
+    states = [name for name in (getattr(result, "names", ()) or ())
+              if ":" in name]
+    return len(states) or None
 
 def _write_baseline(path, result):
     data = {name: result.final(name) for name in result.data}

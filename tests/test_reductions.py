@@ -100,7 +100,9 @@ class AReductionIsANamedRule(unittest.TestCase):
                             g4reduce.block_name("t", "B", "probe(1, 5.2, 3)"))
 
     def test_a_malformed_rule_is_refused_by_name(self):
-        for spec in ("median", "max(3)", "probe(1, 2)", "probe(1, 2, nan)",
+        # "max(3)" was here until stage 7 made max(face) a rule: a face may be
+        # named anything, so two faces in one bracket is what is malformed.
+        for spec in ("median", "max(a, b)", "probe(1, 2)", "probe(1, 2, nan)",
                      "probe(1, 2, 3):spline", "mean:rbf", "surface_mean(a, b)",
                      "", None, 3):
             with self.subTest(spec=spec), self.assertRaises(g4reduce.ReductionError):
@@ -309,7 +311,14 @@ class AGoalNamesItsNumber(unittest.TestCase):
     def test_a_block_reads_nothing_until_a_field_arrives(self):
         block = g4blocks.Reduction("r", {"how": "max"})
         block.configure()
-        self.assertEqual(block.outputs(0.0, [], {"in": None}), {"out": 0.0})
+        # And what it publishes beside its number since stage 7 - where the
+        # largest value is - reads nothing either.
+        self.assertEqual(block.outputs(0.0, [], {"in": None}),
+                         {"out": 0.0, "at_x": 0.0, "at_y": 0.0, "at_z": 0.0,
+                          "ties": 0.0})
+        mean = g4blocks.Reduction("m", {"how": "volume_mean"})
+        mean.configure()
+        self.assertEqual(mean.outputs(0.0, [], {"in": None}), {"out": 0.0})
         with self.assertRaises(g4system.SystemError):
             g4blocks.Reduction("bad", {"how": "median"}).configure()
 
@@ -317,17 +326,19 @@ class AGoalNamesItsNumber(unittest.TestCase):
         block = g4blocks.Reduction("r", {"how": "max", "rank": "mesh_field",
                                          "quantity": "temperature"})
         block.configure()
-        calls, real = [], g4reduce._reduce
+        # What reduces a mesh field is `_on_a_mesh` since stage 7 (it answers
+        # where the extreme is too); `_reduce` was, before.
+        calls, real = [], g4reduce._on_a_mesh
 
-        def counting(value, how, label, on_a_mesh):
+        def counting(value, how, label):
             calls.append(how.text())
-            return real(value, how, label, on_a_mesh)
+            return real(value, how, label)
 
         # Values no other test uses, so nothing another test remembered answers.
         field = MeshField(FINE, [312.25 + 1e4 * p[0] for p in FINE.points], "local",
                           "point")
         carried = dict(vars(block))
-        with patch.object(g4reduce, "_reduce", counting):
+        with patch.object(g4reduce, "_on_a_mesh", counting):
             first = block.outputs(0, [], {"in": field})["out"]
             self.assertEqual(block.outputs(0, [], {"in": field})["out"], first)
             self.assertEqual(len(calls), 1, "the same values were reduced twice")

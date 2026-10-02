@@ -203,7 +203,9 @@ def _build(plan, runtime_config):
             continue
         if problem.startswith("UNAVAILABLE "):
             plan.unavailable.append(problem[12:])
-        else:
+        elif problem not in plan.problems:
+            # Not twice: what the wiring step already refused (a connection
+            # lacking a key) the block's own check refuses again, in its words.
             plan.problems.append(problem)
     _check_goals_are_readable(plan, study, coupled)
     _check_goals_are_written(plan, study, coupled)
@@ -272,6 +274,22 @@ def _wiring_step(plan, runtime_config):
             continue
         model.add(block)
         plan.engines[use.id] = block
+        # A connection that lacks a key it must name - a model, a case, a mesh
+        # size - is the study's input, at this step, where the resolver sees
+        # it: a method that brought the engine brought none of them (stage 7,
+        # Gate's placement on milestone 1's review).
+        missing = block.adapter.unstated() if block.adapter is not None else []
+        if missing:
+            plan.problems.append(
+                f"{block.name}: {g4engine.unstated_words(missing)}")
+            # The study's record of the method that brought it, if one did:
+            # an engine-backed method builds no domain of the model, so it is
+            # found among the study's records, by the id the use names.
+            record = next((entry for entry in study.domains
+                           if use.adopted_by and entry.id == use.adopted_by),
+                          None)
+            plan.by_object[len(plan.problems) - 1] = Refusal(
+                plan.problems[-1], record=record, kind="input", step="wiring")
         if block.surrogate is not None:
             coupled.surrogates.append(block.surrogate)
         # Coefficients an engine reports go into the model, where a domain can
@@ -1305,7 +1323,9 @@ def _wire_goal_reductions(plan):
             _goal_names_no_number(plan, goal, regions)
             continue
         try:
-            how = g4reduce.parse(goal.reduce)
+            # A bare share takes its limit from the goal's criterion, and a
+            # reader of the record completes it the same way (stage 7).
+            how = g4reduce.parse(g4reduce.of_goal(goal))
         except g4reduce.ReductionError as error:
             plan.problems.append(f"the goal on {goal.quantity}: {error}")
             continue
@@ -1320,6 +1340,10 @@ def _wire_goal_reductions(plan):
                 f"{goal.quantity} is one number for the whole model, with no "
                 f"values at places to take that of: take the rule (\"reduce\") "
                 f"off the goal, and it reads that number")
+            continue
+        refused = _limit_refused(goal, how, unit)
+        if refused:
+            plan.problems.append(refused)
             continue
         for region in regions:
             source = _field_source(plan, goal.quantity, region)
@@ -1339,6 +1363,28 @@ def _wire_goal_reductions(plan):
                     plan, goal, region, how, plan.problems[-1])
                 continue
             producer, port, rank = source
+            if rank != "mesh_field" and (how.face is not None
+                                         or how.operator in g4reduce.OVER):
+                # A face's points or cells with a volume are a mesh's: a
+                # profile answers the quantity as a field, but not this
+                # question of it - refused by object like any field the goal
+                # cannot be asked of, so the go-back and the field question
+                # see it (stage 7).
+                asked = next((o for o in plan.study.open if o.kind == "field"
+                              and (o.quantity, o.where) == (goal.quantity,
+                                                            region)), None)
+                plan.problems.append(
+                    f"the goal asks for {how.describe()} of {goal.quantity} in "
+                    f"{region}, which is an open question of this study: "
+                    f"{asked.question}" if asked is not None else
+                    f"the goal asks for {how.describe()} of {goal.quantity} in "
+                    f"{region}, which is asked of a mesh - a named face's "
+                    f"points, or cells with a volume - and {goal.quantity} "
+                    f"there is a profile, cells along one line through the "
+                    f"body.")
+                plan.by_object[len(plan.problems) - 1] = _not_a_field(
+                    plan, goal, region, how, plan.problems[-1])
+                continue
             name = g4reduce.block_name(goal.quantity, region, how)
             existing = model.blocks.get(name)
             if existing is not None:
@@ -1359,7 +1405,8 @@ def _wire_goal_reductions(plan):
                         f"would be read as one.")
                 continue            # two goals asking one number share its block
             reduction = g4blocks.Reduction(name, {
-                "how": goal.reduce, "rank": rank, "quantity": goal.quantity,
+                "how": g4reduce.of_goal(goal), "rank": rank,
+                "quantity": goal.quantity,
                 "region": str(region), "unit": unit})
             # An engine's field is there once it has answered, or never: the
             # block is told which engine, so that a field still missing after
@@ -1373,6 +1420,37 @@ def _wire_goal_reductions(plan):
                 plan.problems.append(str(error))
                 continue
             plan.reductions[(goal.quantity, region, how.text())] = name
+
+
+def _limit_refused(goal, how, unit):
+    """
+    Why a goal's share over a limit cannot be made as it is written, or ''
+    (roadmap stage 7, Gate's G5): a limit written or taken from the goal's
+    criterion, in the quantity's own catalogue unit - no conversion is made,
+    so a number with no unit where the quantity has one, or in another unit,
+    is refused; and a criterion on another quantity gives no limit for this
+    one.
+    """
+    if how.operator not in g4reduce.OVER:
+        return ""
+    if how.limit is None:
+        crit = g4catalog.criterion(goal.against) if goal.against else None
+        if crit is not None and crit.quantity != goal.quantity:
+            return (f"the goal asks for {how.describe()} of {goal.quantity}, "
+                    f"and its criterion {crit.id} is on {crit.quantity}, not "
+                    f"{goal.quantity}: write the limit, as "
+                    f"{how.operator}(value {unit or 'with no unit'})")
+        return (f"the goal asks for {how.describe()} of {goal.quantity} and "
+                f"names no limit: write one, as {how.operator}(value "
+                f"{unit or 'with no unit'}), or give the goal a criterion on "
+                f"{goal.quantity}")
+    if how.unit != unit:
+        written = f"in {how.unit}" if how.unit else "with no unit"
+        wanted = f"in {unit}" if unit else "with no unit"
+        return (f"the goal's limit {how.text()} is {written}, and "
+                f"{goal.quantity} is {wanted} in the catalogue: write it "
+                f"{wanted} - no unit is converted here")
+    return ""
 
 
 def _not_a_field(plan, goal, region, how, words):

@@ -83,7 +83,12 @@ def lines_of(ids, per=12):
     return [", ".join(str(i) for i in ids[k:k + per]) for k in range(0, len(ids), per)]
 
 
-def main():
+def main(folder=HERE, size=SIZE, executable="../../tools/solvers/calculix/ccx_static.exe"):
+    """Write tube.inp and tube.json into `folder`, meshed at `size` - by
+    default the shipped case beside this file. A check that asks a question
+    at two mesh sizes writes the second into a folder of its own (stage 7),
+    naming the solver by an absolute path."""
+    folder = Path(folder)
     gmsh.initialize()
     try:
         gmsh.option.setNumber("General.Terminal", 0)
@@ -98,8 +103,8 @@ def main():
         if len(quarter) != 1:
             raise SystemExit(f"expected one solid, got {quarter}")
         surfaces = classify(gmsh)
-        gmsh.option.setNumber("Mesh.MeshSizeMax", SIZE)
-        gmsh.option.setNumber("Mesh.MeshSizeMin", SIZE / 2)
+        gmsh.option.setNumber("Mesh.MeshSizeMax", size)
+        gmsh.option.setNumber("Mesh.MeshSizeMin", size / 2)
         gmsh.option.setNumber("Mesh.ElementOrder", 1)
         gmsh.model.mesh.generate(3)
         version = gmsh.__version__
@@ -163,11 +168,11 @@ def main():
              "*STEP", "*STATIC",
              "*DSLOAD", "INNER, P, {{pressure:Tube}}",
              "*END STEP"]
-    (HERE / "tube.inp").write_text("\n".join(deck) + "\n", encoding="utf-8")
+    (folder / "tube.inp").write_text("\n".join(deck) + "\n", encoding="utf-8")
 
     connection = {
         "case": "tube.inp",
-        "executable": "../../tools/solvers/calculix/ccx_static.exe",
+        "executable": executable,
         "fixed_geometry": True,
         "where": ["Tube"],
         "needs": ["pressure"],
@@ -184,7 +189,7 @@ def main():
                  f"tube's. Lame: E = {YOUNG:g} Pa, nu = {POISSON}."),
         "timeout": 900,
     }
-    (HERE / "tube.json").write_text(json.dumps(connection, indent=2) + "\n",
+    (folder / "tube.json").write_text(json.dumps(connection, indent=2) + "\n",
                                     encoding="utf-8")
     print(f"tube.inp: {len(nodes)} nodes, {len(tets)} tetrahedra, "
           f"{len(loaded['INNER'])} faces on the bore, "
