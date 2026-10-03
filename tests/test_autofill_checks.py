@@ -1498,6 +1498,287 @@ check("every unit a catalogue criterion has is one LIMIT_UNITS reads",
 
 
 # ===========================================================================
+# STREAM - Stop frees the server: the answer travels as a stream
+# ===========================================================================
+# Measured on Ollama (stop_probe.log): a plain request dropped by Stop kept
+# the server generating ~90 s, so the next ask waited behind an answer nobody
+# would read; a streamed one, its connection closed, ended in 0.2 s. The
+# stand-in below generates as a local server does - it learns the client has
+# gone only when a write fails - so a plain answer is generated to its end.
+
+import http.server
+
+
+class Generator(BaseHTTPRequestHandler):
+    """Answers `answers` (one per request, the last one repeated) in `pieces`
+    pieces, one every `step` seconds: streamed when asked to (NDJSON on
+    /api/chat, server events on /v1/chat/completions), whole when not.
+    `fault` spoils a stream - "no_final" (every piece, no last chunk),
+    "malformed" (a chunk that is not JSON), "cut" (the connection lost
+    mid-answer), "error" (the server's own error chunk), "endless" (pieces
+    until the client goes). `refuse_schema` answers a schema with 400."""
+
+    protocol_version = "HTTP/1.1"
+    answers, pieces, step, fault, refuse_schema = ['{"ok": true}'], 8, 0.0, None, False
+    asked = []          # (path, streamed, shape asked)
+    ended = None        # when it stopped generating
+    dropped = False     # a write failed: the client had gone
+
+    def log_message(self, *_a):
+        pass
+
+    def _whole(self, code, obj):
+        body = _json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        cls = Generator
+        payload = _json.loads(
+            self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        openai = self.path.endswith("/chat/completions")
+        shape = payload.get("response_format" if openai else "format")
+        streamed = bool(payload.get("stream"))
+        cls.asked.append((self.path, streamed, shape))
+        if cls.refuse_schema and isinstance(shape, dict) and (
+                not openai or shape.get("type") == "json_schema"):
+            self._whole(400, {"error": "format: unsupported value"})
+            return
+        answer = cls.answers.pop(0) if len(cls.answers) > 1 else cls.answers[0]
+        count = max(1, cls.pieces)
+        cut = [answer[i * len(answer) // count:(i + 1) * len(answer) // count]
+               for i in range(count)]
+        try:
+            if not streamed:
+                for _piece in cut:          # generating; the client's leaving is not seen
+                    time.sleep(cls.step)
+                cls.ended = time.perf_counter()
+                self._whole(200, {"choices": [{"message": {
+                    "role": "assistant", "content": answer},
+                    "finish_reason": "stop"}]} if openai else {"message": {
+                        "role": "assistant", "content": answer}, "done": True})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream" if openai
+                             else "application/x-ndjson")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+
+            def send(obj):
+                data = obj if isinstance(obj, bytes) else _json.dumps(obj).encode()
+                data = (b"data: " + data + b"\n\n") if openai else (data + b"\n")
+                self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
+                self.wfile.flush()
+
+            def piece(text, last=False):
+                if openai:
+                    return {"choices": [{"delta": {"content": text},
+                                         "finish_reason": "stop" if last else None}]}
+                chunk = {"message": {"role": "assistant", "content": text},
+                         "done": last}
+                if last:
+                    chunk["done_reason"] = "stop"
+                return chunk
+
+            index = 0
+            while cls.fault == "endless" or index < len(cut):
+                time.sleep(cls.step)
+                if cls.fault == "endless":
+                    send(piece("x"))
+                    continue
+                if index == len(cut) // 2:
+                    if cls.fault == "malformed":
+                        send(b'{"message": {"content": "tr')
+                    elif cls.fault == "cut":
+                        self.wfile.flush()
+                        self.connection.shutdown(socket.SHUT_RDWR)
+                        self.close_connection = True
+                        return
+                    elif cls.fault == "error":
+                        send({"error": "the model ran out of memory"})
+                        self.wfile.write(b"0\r\n\r\n")
+                        return
+                send(piece(cut[index]))
+                index += 1
+            if cls.fault != "no_final":
+                send(piece("", last=True))
+                if openai:
+                    send(b"[DONE]")
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
+        except OSError:
+            cls.dropped = True
+        finally:
+            if cls.ended is None:
+                cls.ended = time.perf_counter()
+
+
+gen = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Generator)
+gen.daemon_threads = True
+threading.Thread(target=gen.serve_forever, daemon=True).start()
+GEN = f"http://127.0.0.1:{gen.server_address[1]}"
+SAY = [{"role": "user", "content": "x"}]
+LONG = '{"note": "' + "a" * 300 + '"}'
+
+
+def generator(answers=('{"ok": true}',), pieces=8, step=0.0, fault=None,
+              refuse_schema=False):
+    Generator.answers, Generator.pieces = list(answers), pieces
+    Generator.step, Generator.fault = step, fault
+    Generator.refuse_schema = refuse_schema
+    Generator.asked, Generator.ended, Generator.dropped = [], None, False
+
+
+def gen_client(provider="ollama", timeout=10.0):
+    return g4llm.Client(g4llm.Settings(
+        provider=provider, base_url=GEN + ("/v1" if provider == "openai" else ""),
+        model="stand-in", timeout=timeout))
+
+
+def went_on_after(moment, limit=5.0):
+    """How long the stand-in went on generating after `moment`."""
+    deadline = time.perf_counter() + limit
+    while Generator.ended is None and time.perf_counter() < deadline:
+        time.sleep(0.02)
+    return (Generator.ended or time.perf_counter()) - moment
+
+
+def outcome_of(call):
+    try:
+        return f"answered: {call()!r}"
+    except g4llm.Cancelled as e:
+        return f"cancelled: {e}"
+    except g4llm.LLMError as e:
+        return f"refused: {e}"
+
+
+# -- Stop ends the generating (the failing-first check) ---------------------
+for provider in ("ollama", "openai"):
+    generator(answers=[LONG], pieces=60, step=0.05)
+    asked_at = time.perf_counter()
+    said = outcome_of(lambda: gen_client(provider).chat(
+        SAY, cancel=lambda: time.perf_counter() - asked_at > 0.3))
+    stopped = time.perf_counter()
+    went_on = went_on_after(stopped)
+    check(f"STREAM {provider}: after Stop the server stops generating within "
+          f"half a second, not at the end of its answer",
+          said.startswith("cancelled") and went_on < 0.5,
+          (said[:80], round(went_on, 2), Generator.asked))
+    check(f"STREAM {provider}: ...and Stop is still answered within half a "
+          f"second", stopped - asked_at < 0.8, round(stopped - asked_at, 2))
+
+# -- the chunks put together are the plain answer -----------------------------
+TEXT = ('{"note": "Çekirdek sıcaklığı – 600 K\\n\\"alıntı\\" ✓ \\\\ son", '
+        '"n": [1, 2.5], "empty": ""}')
+for provider in ("ollama", "openai"):
+    for pieces in (1, 7, len(TEXT) + 5):
+        generator(answers=[TEXT], pieces=pieces)
+        url = GEN + ("/v1/chat/completions" if provider == "openai"
+                     else "/api/chat")
+        whole = g4llm._request(url, {"model": "stand-in", "messages": SAY,
+                                     "stream": False}, timeout=10)
+        plain = (whole["choices"][0]["message"]["content"]
+                 if provider == "openai" else whole["message"]["content"])
+        streamed = gen_client(provider).chat(SAY)
+        check(f"STREAM {provider}: {pieces} chunk(s) put together are exactly "
+              f"the text the plain request returned",
+              streamed == plain == TEXT and Generator.asked[-1][1] is True,
+              (streamed, plain, Generator.asked[-1][:2]))
+
+# -- a stream that does not end as a stream ends is refused, by name ----------
+FAULTS = (("no_final", "ends without its last chunk", "last chunk"),
+          ("malformed", "has a chunk that is not JSON", "not JSON"),
+          ("cut", "loses its connection mid-answer", "lost mid-answer"),
+          ("error", "carries the server's error", "ran out of memory"))
+for provider in ("ollama", "openai"):
+    for fault, what, named in FAULTS:
+        generator(answers=['{"answers": []}'], pieces=6, fault=fault)
+        said = outcome_of(lambda: gen_client(provider).chat(SAY))
+        check(f"STREAM {provider}: a stream that {what} is refused by name, "
+              f"never taken as a whole answer",
+              said.startswith("refused") and named in said
+              and Generator.asked and Generator.asked[0][1], said[:160])
+
+
+class HalfScripted(g4llm.Client):
+    """The first passes scripted; the method pass asked of the stand-in."""
+
+    def __init__(self, scripted):
+        super().__init__(g4llm.Settings(provider="ollama", base_url=GEN,
+                                        model="stand-in", timeout=10.0))
+        self.scripted = scripted
+
+    def chat_json(self, messages, schema=None, temperature=None, cancel=None,
+                  retries=1, log=None):
+        if "raised these questions" in messages[-1]["content"]:
+            return super().chat_json(messages, schema=schema, cancel=cancel,
+                                     retries=retries, log=log)
+        return self.scripted.chat_json(messages, schema=schema, cancel=cancel,
+                                       log=log)
+
+
+stress_c = {"loads": [{"load": "applied_stress", "where": ["Wall"],
+                       "value": 5e7, "note": "50 MPa of applied stress"}],
+            "t_end_seconds": 3600, "t_end_note": "for an hour"}
+for fault, what, named in FAULTS:              # STRESS asks a method question
+    generator(answers=['{"answers": []}'], pieces=6, fault=fault)
+    draft = g4autofill.Planner(HalfScripted(Scripted(stress_q, stress_c, None)),
+                               vessel()).run(STRESS)
+    stage = str(draft.stages.get("methods", ""))
+    check(f"STREAM a method pass whose stream {what} ends 'failed' in "
+          f"Draft.stages, naming it, with no answer taken",
+          stage.startswith("failed") and named in stage and not draft.answers
+          and any(streamed for _p, streamed, _s in Generator.asked),
+          (stage[:160], len(draft.answers), Generator.asked))
+
+# -- F5, F9 and the per-call timeout hold on the streamed path ----------------
+generator(answers=['{"goals": "wrong type"}',
+                   '{"goals": [{"quantity": "temperature"}]}'], pieces=5)
+got = gen_client().chat_json(SAY, schema=SHAPE)
+check("STREAM F5 a wrong shape that came streamed is asked again once, and "
+      "the second answer is the one used",
+      got == {"goals": [{"quantity": "temperature"}]}
+      and [streamed for _p, streamed, _s in Generator.asked] == [True, True],
+      (got, Generator.asked))
+for provider in ("ollama", "openai"):
+    generator(refuse_schema=True)
+    said = outcome_of(lambda: gen_client(provider).chat_json(
+        SAY, schema={"type": "object"}))
+    check(f"STREAM F9 {provider}: a refused schema steps down the ladder once "
+          f"and the next shape is asked as a stream",
+          said == "answered: {'ok': True}" and len(Generator.asked) == 2
+          and Generator.asked[1][1] is True, (said, Generator.asked))
+generator(fault="endless", step=0.05)
+asked_at = time.perf_counter()
+said = outcome_of(lambda: gen_client(timeout=1.0).chat(SAY))
+took = time.perf_counter() - asked_at
+went_on = went_on_after(asked_at + took)
+check("STREAM the per-call timeout holds on a stream that never ends: refused "
+      "at the limit, and the server stops generating",
+      said.startswith("refused") and "1 s" in said and 0.9 < took < 1.7
+      and went_on < 0.5, (said[:120], round(took, 2), round(went_on, 2)))
+
+# -- what a recording stores is unchanged: the whole answer per exchange ------
+import eval_autofill
+
+generator(answers=[TEXT], pieces=9)
+tape = eval_autofill.Recording("real")
+recorder = eval_autofill.RecordingClient(gen_client().settings, tape)
+got = recorder.chat_json(SAY, schema={"type": "object"})
+again = eval_autofill.ReplayClient({"calls": tape.calls},
+                                   eval_autofill.Recording("replay"))
+check("STREAM a recorded exchange stores the whole answer, and replays",
+      len(tape.calls) == 1 and tape.calls[0]["raw"] == TEXT
+      and tape.calls[0]["parsed"] == got
+      and again.chat_json(SAY, schema={"type": "object"}) == got
+      and Generator.asked[-1][1] is True, (tape.calls, Generator.asked))
+gen.shutdown()
+
+
+# ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================
 # Gate, on 3303370: the harness selftest failed unseen across four commits
