@@ -1281,6 +1281,23 @@ check("S7 a share asked of a shipped study is added beside its goals",
       ([g.reduce for g in draft.goals], [g.reduce for g in study.goals]))
 
 
+# ===========================================================================
+# The evaluation's own selftest, run here so nobody has to remember it
+# ===========================================================================
+# Gate, on 3303370: the harness selftest failed unseen across four commits
+# because running it was a habit. A shipped test runs it now.
+
+import contextlib
+import io
+
+import eval_autofill
+
+with contextlib.redirect_stdout(io.StringIO()) as said:
+    failed = eval_autofill.selftest()
+check("the evaluation harness's selftest passes", failed == 0,
+      [line for line in said.getvalue().splitlines() if line.startswith("FAIL")])
+
+
 if __name__ == "__main__":
     width = max(len(c) for c, _o, _d in CHECKS)
     for claim, ok, detail in CHECKS:
