@@ -124,6 +124,7 @@ class Shell(tk.Tk):
         header = tk.Frame(self, bg=theme.RAIL, height=58)
         header.pack(fill="x")
         header.pack_propagate(False)
+        self.header = header
 
         mark = tk.Canvas(header, width=26, height=26, bg=theme.RAIL,
                          highlightthickness=0)

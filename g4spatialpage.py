@@ -194,8 +194,7 @@ class SpatialWorkspace:
     def _page_geometry(self):
         page, content = self.app._page_frame(
             "Geometry",
-            "The same bodies the Geant4 project pages describe - edited here, "
-            "and filled with molecules rather than named materials.")
+            "The bodies, filled with molecules rather than named materials.")
         self.build_geometry(content)
         return page
 

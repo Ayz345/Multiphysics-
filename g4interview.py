@@ -280,9 +280,8 @@ class SystemFlow:
                  "metals, oxides, gases and the usual radiolysis products.",
                  build=self._build_molecules, wide=True, cache=True),
             Step("geometry", "system", "What shape is it, and what fills it?",
-                 "The same bodies the Geant4 pages describe. Give each one a "
-                 "mixture rather than a material name, and both the transport "
-                 "and the chemistry are generated from it.",
+                 "Give each one a mixture rather than a material name, and "
+                 "both the transport and the chemistry are generated from it.",
                  build=self._build_geometry, wide=True, cache=True,
                  ready=self._has_matter),
             Step("study_type", "question", "What kind of question is this?",
@@ -570,10 +569,8 @@ class SystemFlow:
         entry.bind("<FocusOut>", lambda e: self._read_title())
         entry.focus_set()
         tk.Label(parent,
-                 text="This workspace answers a different question from the "
-                      "other two. They ask what the radiation does here. This "
-                      "one asks what the system becomes: transport, chemistry, "
-                      "heat, diffusion and damage on one clock.",
+                 text="This workspace asks what the system becomes: transport, "
+                      "chemistry, heat, diffusion and damage on one clock.",
                  bg=theme.PANEL, fg=theme.TEXT_MUTED, font=self.fonts.body,
                  wraplength=680, justify="left", anchor="w").pack(fill="x")
 
