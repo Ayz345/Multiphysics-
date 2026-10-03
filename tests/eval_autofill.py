@@ -616,11 +616,19 @@ def oracle_draft(case, spec, target):
 # Running one case
 # ===========================================================================
 
-def run_case(case, client, recording, oracle=False):
+# A whole case's wall time, beyond which it is stopped and recorded as a
+# timeout - a run, counted, never dropped or retried. Each model call has its
+# own limit too: llm_config.json's timeout (600 s as shipped). The app's Stop
+# is looked at between calls on every tree, and inside a call from F8 on.
+CASE_TIMEOUT = 1800.0
+
+
+def run_case(case, client, recording, oracle=False, case_timeout=None):
     spec, target = build(case)
     before_target = copy.deepcopy(target)
     errors = []
     t0 = time.perf_counter()
+    deadline = t0 + case_timeout if case_timeout else None
     draft = None
     try:
         if oracle:
@@ -631,8 +639,13 @@ def run_case(case, client, recording, oracle=False):
             import inspect
             kwargs = ({"study": copy.deepcopy(target)} if "study" in
                       inspect.signature(g4autofill.Planner).parameters else {})
+            if deadline is not None:
+                kwargs["cancel"] = lambda: time.perf_counter() > deadline
             draft = g4autofill.Planner(client, copy.deepcopy(spec),
                                        **kwargs).run(case["text"])
+    except g4llm.Cancelled as e:
+        errors.append(f"timeout: stopped after {time.perf_counter() - t0:.0f} s "
+                      f"(case limit {case_timeout:.0f} s): {e}")
     except Exception as e:
         errors.append(f"draft: {type(e).__name__}: {e}")
     seconds = time.perf_counter() - t0
@@ -1660,11 +1673,18 @@ def table(out_dir, details=False):
              "ambiguity_named": "ambiguity", "changed_unstated": "changed",
              "kept": "kept", "goals_after": "goals_aft",
              "model_right": "model", "seconds": "seconds"}
-    lines = ["case  runs mode    distinct " + " ".join(short[k].rjust(9) for k in KEYS)
+    lines = ["case  runs mode    distinct errors " + " ".join(short[k].rjust(9) for k in KEYS)
              + "  events p/n/l/m"]
     totals = {k: [] for k in KEYS}
-    invented_runs = 0
+    invented_runs = error_runs = timeout_runs = 0
     for cid, runs in rows.items():
+        # A run that errored or timed out is a run: counted here, and its
+        # measures are what it left (Gate).
+        errored = sum(1 for r in runs if r.get("errors"))
+        timed_out = sum(1 for r in runs
+                        if any(e.startswith("timeout") for e in r.get("errors", [])))
+        error_runs += errored
+        timeout_runs += timed_out
         values = {}
         for k in KEYS:
             values[k] = mean([r["measures"].get(k) for r in runs])
@@ -1677,6 +1697,7 @@ def table(out_dir, details=False):
                                     for c in r["proposal"]], sort_keys=True,
                                    default=str) for r in runs})
         lines.append(f"{cid:<5} {len(runs):>4} {runs[0]['mode']:<7} {distinct:>8} "
+                     + f"{errored:>6} "
                      + " ".join(("-" if values[k] is None else f"{values[k]:g}")
                                 .rjust(9) for k in KEYS) + f"  {events}")
         if details:
@@ -1695,10 +1716,13 @@ def table(out_dir, details=False):
                                      f"{', '.join(e['named_by']) or 'nobody'})")
                 if r.get("errors"):
                     lines.append("      ERRORS: " + "; ".join(r["errors"]))
-    lines.append("ALL   " + " " * 22 + " ".join(
+    lines.append("ALL   " + " " * 29 + " ".join(
         ("-" if mean(totals[k]) is None else f"{mean(totals[k]):g}").rjust(9)
         for k in KEYS))
     lines.append(f"runs with anything invented: {invented_runs}")
+    lines.append(f"runs that errored: {error_runs} (of which timed out: "
+                 f"{timeout_runs}; case limit {CASE_TIMEOUT:.0f} s, each model "
+                 "call by llm_config.json's timeout)")
     text = "\n".join(lines)
     print(text)
     return text
@@ -1769,6 +1793,38 @@ def main(argv=None):
     order = ([(case, run) for run in range(1, args.runs + 1) for case in cases]
              if args.by_run else
              [(case, run) for case in cases for run in range(1, args.runs + 1)])
+    if args.skip_done:
+        # A resume goes onto the same thing only (Gate): the commit, a clean
+        # tree, the set, the scoring, the harness and the model's config
+        # each as the records already there say - or it refuses.
+        now = dict(origin)
+        if settings is not None:
+            now_config = settings.to_dict()
+            now_config.pop("api_key", None)
+        for name in sorted(os.listdir(args.out)):
+            if not name.endswith(".json") or name == "summary.json":
+                continue
+            with open(os.path.join(args.out, name), encoding="utf-8") as fh:
+                old = json.load(fh)
+            then = old.get("provenance", {})
+            differs = [key for key in ("app_commit", "tree_clean",
+                                       "cases_sha256", "scoring_sha256",
+                                       "harness_sha256")
+                       if then.get(key) != now.get(key)]
+            if settings is not None:
+                old_config = dict(old.get("config") or {})
+                old_config.pop("seed", None)
+                differs += [f"config.{key}" for key in
+                            ("model", "temperature", "num_ctx", "provider",
+                             "base_url", "timeout")
+                            if old_config.get(key) != now_config.get(key)]
+            if not now.get("tree_clean"):
+                differs.append("the tree is not clean now")
+            if differs:
+                print(f"REFUSED to resume onto {args.out}: {name} was made "
+                      f"with a different {', '.join(sorted(set(differs)))}.")
+                return 2
+    case_timeout = CASE_TIMEOUT if args.mode == "real" else None
     for case, run in order:
         if args.skip_done and os.path.exists(
                 os.path.join(args.out, f"{case['id']}_{run}.json")):
@@ -1793,7 +1849,8 @@ def main(argv=None):
             recording = Recording("standin")
             client = NullStandIn(recording)
         result = run_case(case, client, recording,
-                          oracle=args.mode == "oracle")
+                          oracle=args.mode == "oracle",
+                          case_timeout=case_timeout)
         result["run"] = run
         result["set_version"] = doc.get("version")
         result["provenance"] = origin
