@@ -55,8 +55,11 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
-for path in (ROOT, HERE):
+# The app evaluated: this tree, or the one EVAL_APP_ROOT names - so the
+# harness can be run, as a file of its own, against an older app (the
+# baseline) without being written into that tree.
+ROOT = os.environ.get("EVAL_APP_ROOT") or os.path.dirname(HERE)
+for path in (ROOT, os.path.join(ROOT, "tests")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
@@ -231,6 +234,11 @@ def provenance(cases_path):
         "scoring_sha256": hashlib.sha256(scoring_bytes()).hexdigest(),
         "harness_commit": _git("log", "-1", "--format=%H", "--",
                                "tests/eval_autofill.py"),
+        # The file that ran, whatever tree it sits in: a harness copied beside
+        # an older app (the baseline) is named by its bytes, not that tree.
+        "harness_sha256": hashlib.sha256(
+            open(os.path.abspath(__file__), "rb").read()).hexdigest(),
+        "harness_path": os.path.abspath(__file__),
         "app_commit": _git("rev-parse", "HEAD"),
         "tree_clean": _git("status", "--porcelain") == "",
     }
@@ -1714,6 +1722,10 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--rec", help="recordings to replay (a run directory)")
     p.add_argument("--only", default="", help="comma-separated case ids")
+    p.add_argument("--by-run", action="store_true",
+                   help="every case's run 1, then every case's run 2, ...")
+    p.add_argument("--skip-done", action="store_true",
+                   help="leave a case-run already written in --out alone")
     p = sub.add_parser("table")
     p.add_argument("dir")
     p.add_argument("--details", action="store_true")
@@ -1749,43 +1761,51 @@ def main(argv=None):
     origin = provenance(args.cases)
     settings = g4llm.load_settings(os.path.join(ROOT, "llm_config.json")) \
         if args.mode == "real" else None
-    for case in doc["cases"]:
-        if case["id"] in retired or (only and case["id"] not in only):
+    cases = [case for case in doc["cases"]
+             if case["id"] not in retired and (not only or case["id"] in only)]
+    # By run, every case once before any twice: a real run stopped part way
+    # still covers the whole set evenly. And resumable: a case-run already
+    # written is not asked again.
+    order = ([(case, run) for run in range(1, args.runs + 1) for case in cases]
+             if args.by_run else
+             [(case, run) for case in cases for run in range(1, args.runs + 1)])
+    for case, run in order:
+        if args.skip_done and os.path.exists(
+                os.path.join(args.out, f"{case['id']}_{run}.json")):
             continue
-        for run in range(1, args.runs + 1):
-            client = None
-            if args.mode == "real":
-                config = settings.to_dict()
-                config.pop("api_key", None)
-                config["seed"] = None
-                recording = Recording("real", settings.model, config)
-                client = RecordingClient(settings, recording)
-            elif args.mode == "replay":
-                with open(os.path.join(args.rec, f"{case['id']}_{run}.json"),
-                          encoding="utf-8") as fh:
-                    old = json.load(fh)
-                recording = Recording("replay", old.get("model", ""),
-                                      old.get("config"))
-                client = ReplayClient({"calls": old["proposal"]}, recording)
-            elif args.mode == "oracle":
-                recording = Recording("oracle")
-            else:
-                recording = Recording("standin")
-                client = NullStandIn(recording)
-            result = run_case(case, client, recording,
-                              oracle=args.mode == "oracle")
-            result["run"] = run
-            result["set_version"] = doc.get("version")
-            result["provenance"] = origin
-            path = os.path.join(args.out, f"{case['id']}_{run}.json")
-            with open(path, "w", encoding="utf-8") as fh:
-                json.dump(result, fh, indent=1, ensure_ascii=False, default=repr)
-            m = result["measures"]
-            print(f"{case['id']} run {run} [{recording.mode}] "
-                  f"goal={m.get('goal_right')} body={m.get('body_right')} "
-                  f"numbers={m.get('numbers_carried')} invented={m.get('invented')} "
-                  f"{'ERRORS ' + '; '.join(result['errors']) if result['errors'] else ''}",
-                  flush=True)
+        client = None
+        if args.mode == "real":
+            config = settings.to_dict()
+            config.pop("api_key", None)
+            config["seed"] = None
+            recording = Recording("real", settings.model, config)
+            client = RecordingClient(settings, recording)
+        elif args.mode == "replay":
+            with open(os.path.join(args.rec, f"{case['id']}_{run}.json"),
+                      encoding="utf-8") as fh:
+                old = json.load(fh)
+            recording = Recording("replay", old.get("model", ""),
+                                  old.get("config"))
+            client = ReplayClient({"calls": old["proposal"]}, recording)
+        elif args.mode == "oracle":
+            recording = Recording("oracle")
+        else:
+            recording = Recording("standin")
+            client = NullStandIn(recording)
+        result = run_case(case, client, recording,
+                          oracle=args.mode == "oracle")
+        result["run"] = run
+        result["set_version"] = doc.get("version")
+        result["provenance"] = origin
+        path = os.path.join(args.out, f"{case['id']}_{run}.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(result, fh, indent=1, ensure_ascii=False, default=repr)
+        m = result["measures"]
+        print(f"{case['id']} run {run} [{recording.mode}] "
+              f"goal={m.get('goal_right')} body={m.get('body_right')} "
+              f"numbers={m.get('numbers_carried')} invented={m.get('invented')} "
+              f"{'ERRORS ' + '; '.join(result['errors']) if result['errors'] else ''}",
+              flush=True)
     table(args.out, details=True)
     return 0
 
