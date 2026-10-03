@@ -94,6 +94,14 @@ F8  Stop did nothing while an answer was on its way: asked 0.15 s into a
     generating; its answer is dropped, and that is said); the known ports are
     asked at once; the window asks off its thread, each time with its own
     copy of the settings, and a stale answer is not shown.
+
+F10 A load that switches on or off at a stated time became a constant load
+    for the whole run, with a warning that the event could not be encoded -
+    though the catalogue's own profile methods (heat_load/profile,
+    dose_schedule/profile) hold exactly that. The rule (Gate, 3 October
+    2026): a timed load is put on the profile method, every number from the
+    request's own words; what cannot be put there is named as not placed,
+    and is not left on as a constant.
 """
 
 import copy
@@ -995,6 +1003,103 @@ check("F8 the window's 'Find one' returns at once, the search off its thread",
       returned is not None and returned < 0.3, returned)
 check("F8 ...and what was found is shown when it comes",
       "Ollama" in shown, shown)
+
+
+# ===========================================================================
+# F10 - a load with a time is put on a profile, or named
+# ===========================================================================
+
+def timed(text, loads, t_end, note, methods=None):
+    question = {"title": "t", "study_type": "transient", "rigor": "design",
+                "goals": [{"ask": "how hot", "evidence": "How hot",
+                           "quantity": "temperature", "where": ["Wall"]}]}
+    conditions = {"loads": loads, "t_end_seconds": t_end, "t_end_note": note}
+    spec = vessel()
+    draft = g4autofill.Planner(
+        Scripted(question, conditions, methods or (lambda _p: {"answers": []})),
+        spec).run(text)
+    study = g4study.Study()
+    g4autofill.apply(draft, study, spec=spec)
+    study.resolve(g4catalog.SystemView(spec))
+    profile = next((d for d in study.domains
+                    if (d.capability, d.method) == ("heat_load", "profile")
+                    and "Wall" in d.where), None)
+    return draft, study, profile
+
+
+def params_of(domain, *names):
+    return None if domain is None else tuple(domain.params.get(n) for n in names)
+
+
+E05 = ("Heat the wall with 5 kW for 60 seconds; the heater trips off after 20 "
+       "seconds. How hot does the wall get?")
+draft, study, profile = timed(E05, [{"load": "heat_load", "where": ["Wall"],
+                                     "value": 5000, "note": "5 kW"}],
+                              60, "for 60 seconds")
+check("F10 'trips off after 20 seconds' puts 5 kW on a profile that stops at "
+      "20 s",
+      profile is not None and abs(profile.params.get("value", 0) - 5000) < 1e-6
+      and (profile.params.get("stop") == 20.0
+           or (profile.params.get("shape") == "pulse"
+               and profile.params.get("width") == 20.0)),
+      params_of(profile, "shape", "value", "start", "width", "stop"))
+check("F10 ...and not also as a constant load for the whole run",
+      not any(l.load == "heat_load" for l in study.loads),
+      [(l.load, l.value) for l in study.loads])
+
+T05 = ("Duvarı 60 saniye boyunca 5 kW ile ısıt; ısıtıcı 20 saniye sonra "
+       "devreden çıkıyor. Duvar ne kadar ısınır?")
+draft, study, profile = timed(T05, [{"load": "heat_load", "where": ["Wall"],
+                                     "value": 5000, "note": "5 kW"}],
+                              60, "60 saniye")
+check("F10 the same in Turkish",
+      profile is not None and (profile.params.get("stop") == 20.0
+                               or profile.params.get("width") == 20.0),
+      params_of(profile, "shape", "value", "start", "width", "stop"))
+
+E13 = ("A 500 mW heater on the wall switches on after 5 minutes and stays on. "
+       "Follow the wall temperature for one hour.")
+draft, study, profile = timed(E13, [{"load": "heat_load", "where": ["Wall"],
+                                     "value": 0.5, "note": "500 mW"}],
+                              3600, "for one hour")
+check("F10 'switches on after 5 minutes' puts 0.5 W on a step from 300 s",
+      profile is not None and profile.params.get("shape") == "step"
+      and abs(profile.params.get("value", 0) - 0.5) < 1e-9
+      and profile.params.get("start") == 300.0,
+      params_of(profile, "shape", "value", "start", "stop"))
+
+for text, note in (("Heat the wall with 5 kW; the heater trips off after 1.5 "
+                    "seconds. How hot does the wall get in 10 seconds?", "5 kW"),
+                   ("Duvarı 5 kW ile ısıt; ısıtıcı 1,5 saniye sonra devreden "
+                    "çıkıyor. Duvar 10 saniyede ne kadar ısınır?", "5 kW")):
+    draft, study, profile = timed(text, [{"load": "heat_load",
+                                          "where": ["Wall"], "value": 5000,
+                                          "note": note}], 10, "10 seconds")
+    check(f"F10 a time with a decimal separator ({'en' if 'trips' in text else 'tr'}) "
+          "is read whole: 1.5 s",
+          profile is not None and profile.params.get("stop") == 1.5,
+          params_of(profile, "shape", "value", "stop"))
+
+PLAIN = "A 5 kW heater warms the wall. How hot does the wall get over 2 hours?"
+draft, study, profile = timed(PLAIN, [{"load": "heat_load", "where": ["Wall"],
+                                       "value": 5000, "note": "5 kW"}],
+                              7200, "over 2 hours")
+check("F10 a load with no time stated stays a constant load",
+      profile is None and any(l.load == "heat_load" and l.value == 5000.0
+                              for l in study.loads),
+      [(l.load, l.value) for l in study.loads])
+
+AMPS = ("The wall carries 50 A of current; the current trips off after 10 "
+        "seconds. How hot does the wall get in a minute?")
+draft, study, profile = timed(AMPS, [{"load": "current", "where": ["Wall"],
+                                      "value": 50, "note": "50 A"}],
+                              60, "in a minute")
+check("F10 a timed load with no profile method is named as not placed",
+      any("Not placed" in w and "current" in w.lower() and "10 s" in w
+          for w in draft.warnings), draft.warnings)
+check("F10 ...and is not left on as a constant for the whole run",
+      not any(l.load == "current" for l in study.loads),
+      [(l.load, l.value) for l in study.loads])
 
 
 if __name__ == "__main__":

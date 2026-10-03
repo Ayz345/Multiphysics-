@@ -934,6 +934,7 @@ class Draft:
         self.unplaced_loads = []        # loads on no body that can take them
         self.unconfirmed_limits = []    # goal ids whose limit is the catalogue's
         self.stages = {}                # each pass: "done", or "failed: why"
+        self.timed_loads = []           # loads with a time, put on a schedule
         self.review = []                # kept / replaced / added / not applied
         self.model = None               # staged geometry/material operations
 
@@ -1674,6 +1675,8 @@ Rules for this pass:
             draft.loads.append(g4study.Applied(
                 load=load_id, where=where, value=value, note=note))
 
+        self._timed_loads(description, draft)
+
         draft.clock_note = _text(data.get("t_end_note"), 160)
         stated_end = duration_in_request(draft.clock_note, description)
         t_end = duration_seconds(data.get("t_end_seconds"), 3600.0)
@@ -1715,6 +1718,99 @@ Rules for this pass:
         if samples and 1 <= samples <= 100000:
             draft.samples = int(samples)
 
+    # -- a load with a time: on a schedule, or named (F10) ---------------------
+    # "trips off after 20 seconds", "switches on after 5 minutes", and the
+    # Turkish "20 saniye sonra devreden çıkıyor" / "devreye giriyor": the
+    # edge, and the words that say when.
+    SWITCH = (
+        ("off", r"(?:trips?|switch(?:es|ed)?|turns?|turned|shuts?|cuts?|goes"
+                r"|is\s+(?:switched|turned|shut|cut))\s+off\s+(?:after|at)\s+"
+                r"(?P<when>(?:\d[.,]\d|[^,.;])+?)(?=[,.;]|$|\s+and\b)"),
+        ("on", r"(?:switch(?:es|ed)?|turns?|turned|comes?"
+               r"|is\s+(?:switched|turned))\s+on\s+(?:after|at)\s+"
+               r"(?P<when>(?:\d[.,]\d|[^,.;])+?)(?=[,.;]|$|\s+and\b)"),
+        ("off", r"(?P<when>(?:\d[.,]\d|[^,.;])+?)\s+sonra\s+(?:devreden\s+\w+|kapan\w*"
+                r"|durdurul\w*|kesil\w*)"),
+        ("on", r"(?P<when>(?:\d[.,]\d|[^,.;])+?)\s+sonra\s+(?:devreye\s+\w+|açıl\w*"
+               r"|çalışmaya\s+başla\w*)"),
+    )
+    SCHEDULES = {"heat_load": "heat_load/profile",
+                 "dose_rate": "dose_schedule/profile"}
+
+    def _timed_loads(self, description, draft):
+        """
+        A stated load whose own sentence says it switches on or off at a
+        stated time is taken out of the constant loads and held for a
+        schedule (F10): left constant, it would be on for the whole run, the
+        one thing the request says it is not. Every number is the request's:
+        the load's from its quote, the time from the words that state it.
+        """
+        sentences = re.split(r"(?<=[.!?])\s+", description)
+        kept = []
+        for load in draft.loads:
+            sentence = next((s for s in sentences
+                             if load.note and quoted_in(load.note, s)), "")
+            found = []
+            for edge, pattern in self.SWITCH:
+                for match in re.finditer(pattern, sentence, re.IGNORECASE):
+                    when = duration_in_request(match.group("when"), description)
+                    if when is not None:
+                        found.append((edge, when, match.group(0).strip()))
+            if len(found) != 1:
+                kept.append(load)
+                if len(found) > 1:
+                    draft.warnings.append(
+                        f"{load.describe()} has {len(found)} switching times in "
+                        "its sentence; it is kept constant - set its schedule "
+                        "yourself.")
+                continue
+            edge, when, quote = found[0]
+            spec = g4catalog.load(load.load)
+            params = ({"shape": "constant", "value": load.value, "stop": when}
+                      if edge == "off" else
+                      {"shape": "step", "value": load.value, "start": when,
+                       "baseline": 0.0})
+            draft.timed_loads.append({
+                "load": load.load, "where": list(load.where),
+                "value": load.value, "note": load.note, "quote": quote,
+                "edge": edge, "at": when, "params": params,
+                "choice": self.SCHEDULES.get(load.load, ""),
+                "label": (f"{spec.label if spec else load.load} "
+                          f"{load.value:g} {spec.unit if spec else ''}, "
+                          f"{edge} at {_time_text(when)}"),
+                "placed": False})
+        draft.loads = kept
+
+    def _place_timed(self, draft, holes):
+        """Answer, for each timed load, the question that offers its schedule
+        method, with the request's numbers; name what cannot be put there.
+        Returns the questions still to ask."""
+        left = list(holes)
+        for item in draft.timed_loads:
+            choice = item["choice"]
+            cap_id, _, method_id = choice.partition("/")
+            taken = [hole for hole in left
+                     if (cap_id, method_id) in {(c, m) for c, m, _l in hole.options}
+                     and (not item["where"] or hole.where in item["where"])]
+            if not choice or not taken:
+                draft.warnings.append(
+                    f"Not placed: {item['label']} (\"{item['note']}\"; "
+                    f"\"{item['quote']}\") - nothing here follows a schedule "
+                    "for it. It was not kept on for the whole run; set it "
+                    "yourself.")
+                continue
+            for hole in taken:
+                left.remove(hole)
+                draft.answers.append((
+                    hole, choice,
+                    f'the request times it; from "{item["quote"]}"'))
+            draft.method_params.setdefault(choice, {}).update(item["params"])
+            draft.parameter_notes.setdefault(choice, {}).update(
+                {name: (item["note"] if name == "value" else item["quote"])
+                 for name in item["params"]})
+            item["placed"] = True
+        return left
+
     # -- pass 3: the method choices the resolver raises ----------------------
     def _stage_methods(self, description, draft):
         """
@@ -1741,6 +1837,7 @@ Rules for this pass:
         # What the resolver leaves to the user is not put to the model at all:
         # it stays asked, and the audit reports it as required.
         holes = [hole for hole in holes if not users_own(hole)]
+        holes = self._place_timed(draft, holes)
         unresolved = []
         for hole in holes:
             grounded = self._goal_provider_choice(hole, draft)
@@ -2264,12 +2361,22 @@ type, material, power class, or geometry.
             description, re.IGNORECASE))
         if timed:
             cues = ", ".join(dict.fromkeys(match.group(0) for match in timed))
+            placed = [item for item in draft.timed_loads if item.get("placed")]
+            if placed:
+                draft.notes.append(
+                    "Put on a schedule: " + "; ".join(
+                        f'{item["label"]} - "{item["quote"]}"'
+                        for item in placed) + ".")
             draft.warnings.append(
                 "The description contains a timed action or changing load "
-                f"({cues}). Autofill sets initial conditions and "
-                "method choices, but it cannot encode that event schedule yet. "
-                "Add the rod, flow, trip, or load profile explicitly before "
-                "running; otherwise the event you asked about is absent.")
+                f"({cues}). "
+                + ("A load switched on or off at a stated time is put on a "
+                   "schedule (see the notes); any other " if placed else
+                   "Autofill sets initial conditions and method choices, but "
+                   "a ")
+                + "timed event - a rod, a flow, a trip - is not encoded. Add "
+                "it explicitly before running; otherwise the event you asked "
+                "about is absent.")
 
         for load in draft.loads:
             if re.search(r"\b(at the start|initially|then|after|ramp|coast)",
@@ -2281,7 +2388,10 @@ type, material, power class, or geometry.
 
         evidence = ([draft.clock_note]
                     + list(draft.goal_notes.values())
-                    + [load.note for load in draft.loads])
+                    + [load.note for load in draft.loads]
+                    + [part for item in draft.timed_loads
+                       if item.get("placed")
+                       for part in (item["note"], item["quote"])])
         if draft.model:
             for operation in draft.model.operations:
                 evidence.extend(operation.get(
