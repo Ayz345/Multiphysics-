@@ -691,16 +691,27 @@ bare = g4autofill.Planner(ScriptedModel(), empty_spec).run("same again")
 check("with no bodies it says so instead of making some",
       any("no bodies" in note for note in bare.notes)
       and empty_config["volumes"] == [], bare.notes)
-check("with no bodies every goal is about 'anywhere'",
-      all(not g.where for g in bare.goals),
-      [(g.quantity, g.where) for g in bare.goals])
-# Track L, F6: with no bodies the goals that name one are held unplaced, not
-# put on everywhere, so the question is carried as goals or unplaced goals
-# (this read `bool(bare.goals)`, which only widening could satisfy).
-check("with no bodies the question is still answered",
-      bare.study_type == "lifetime"
-      and bool(bare.goals or bare.unplaced_goals),
-      (bare.goals, bare.unplaced_goals))
+# Track L, F6 (and Gate's reading of f92f67f): with no bodies, each goal the
+# scripted model put on a body is held unplaced, naming that body, and none is
+# put on everywhere - so these two checks say exactly what the draft holds.
+# They read "with no bodies every goal is about 'anywhere'" - all() over the
+# goals, which after F6 is an empty list and passed on nothing - and
+# `bool(bare.goals)`, which only widening could satisfy.
+check("with no bodies no goal is placed: each that named a body is held "
+      "unplaced, naming it",
+      bare.goals == []
+      and [(u["quantity"], u["names"][0].split(" ")[0].strip('"'))
+           for u in bare.unplaced_goals]
+      == [("dbtt_shift", "Wall"), ("temperature", "Coolant"),
+          ("temperature", "Atlantis")],
+      ([(g.quantity, g.where) for g in bare.goals],
+       [(u["quantity"], u["names"]) for u in bare.unplaced_goals]))
+check("with no bodies the question is still answered - three goals carried, "
+      "each named as not placed",
+      bare.study_type == "lifetime" and len(bare.unplaced_goals) == 3
+      and sum("Not placed" in w for w in bare.warnings) == 3,
+      (bare.study_type, len(bare.unplaced_goals),
+       sum("Not placed" in w for w in bare.warnings)))
 
 
 # ===========================================================================
