@@ -4,15 +4,20 @@ asks for written down as facts, and a scorer that reads what came out.
 
 Not a regression test and not in run_all: the set is meant to be run against a
 real local model, three runs a case, and its answer is a table, not a pass. It
-has three ways to be asked:
+has four ways to be asked:
 
     real      the configured model (llm_config.json); every exchange recorded
     replay    a recording played back; the result is labelled "replayed" and
               is never a real-model run. A prompt that changed since it was
               recorded has a different hash, and the run says it is invalid
-              rather than pairing an old answer with a new question
+              rather than pairing an old answer with a new question. This is
+              also how a mended scorer re-scores stored recordings.
     standin   a model that answers nothing, to prove each case builds, runs and
               scores - it measures the pipeline, never a model
+    oracle    no model: the ideal draft built mechanically from the case's own
+              expectations, applied and scored. Its table is the ceiling a
+              perfect model reaches with today's checks and apply, and what
+              falls short of the top there is the app's, not a model's.
 
 What each run keeps, apart, so that a wrong result can be traced:
 
@@ -21,12 +26,17 @@ What each run keeps, apart, so that a wrong result can be traced:
     final       the draft, and the study it was applied to
 
 The measures are separate on purpose, never one "success" (the 7 September
-report's acceptance matrix, item 5). Their definitions are in `SCORING` below
-and in the set's own file; this module is the one place they are computed.
+report's acceptance matrix, item 5). Their definitions are `SCORING` below,
+published as a versioned file with its own hash; this module is the one place
+they are computed. A scorer fix after the set is frozen re-scores the stored
+recordings (replay) and adds a selftest check; the text changes only as a new
+version.
 
     python -B tests/eval_autofill.py validate CASES.json
     python -B tests/eval_autofill.py selftest
+    python -B tests/eval_autofill.py scoring --out FILE
     python -B tests/eval_autofill.py run CASES.json --mode standin --out DIR
+    python -B tests/eval_autofill.py run CASES.json --mode oracle --out DIR
     python -B tests/eval_autofill.py run CASES.json --mode real --runs 3 --out DIR
     python -B tests/eval_autofill.py run CASES.json --mode replay --rec DIR --out DIR
     python -B tests/eval_autofill.py table DIR
@@ -40,6 +50,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -53,13 +64,17 @@ import g4autofill
 import g4catalog
 import g4gen
 import g4llm
+import g4modeldraft
 import g4molecule
 import g4reduce
 import g4regions
 import g4study
 
-SCORING = """
-Per case and per run, each measure on its own:
+SCORING_VERSION = 2
+SCORING = """\
+autofill evaluation - scoring, version 2
+
+Per case and per run, each measure on its own. "-" where it does not apply.
 
 type_right       the draft's study type is one the case allows (0/1).
 rigor_right      the draft's rigor is one the case allows; - where the case
@@ -69,31 +84,46 @@ goal_right       share of the case's goals the DRAFT carries: a draft goal
                  reduction is the case's (both normalised by g4reduce). A goal
                  the case marks `unplaced` matches when its quantity is carried
                  as a goal or as an unplaced goal (Draft.unplaced_goals).
-body_right       share of matched goals whose bodies are the case's (as a set;
-                 [] is "anywhere"; "<added>" is the bodies the draft's model
-                 operations added). An `unplaced` goal is right when the draft
-                 names it - a warning containing one of its words, or an entry
-                 in Draft.unplaced_goals - and no goal of its quantity was
-                 silently widened to anywhere.
+body_right       share of matched goals whose bodies are the case's or one of
+                 its `where_alternatives` (as sets; [] is "anywhere";
+                 "<added>" is the bodies the draft's model operations added).
+                 An `unplaced` goal is right when it is put on one of its
+                 alternatives, or when the draft names it - a warning
+                 containing one of its words, or an entry in
+                 Draft.unplaced_goals - and no goal of its quantity was
+                 widened to anywhere.
 numbers_carried  share of the case's numbers present, right, where the draft
                  keeps them: each load (id, value to 1e-6, bodies where the
                  case gives them), the run length (to 1e-6, and its quote
                  really in the paragraph - the one-hour default landing on a
-                 stated hour carries nothing), each method setting.
-events           each `named` item of the case is placed (the applied study
-                 has the case's method on the case's body with its numbers),
-                 named (a warning or note of the draft contains one of its
-                 words), or missing. Counted as placed / named / missing.
+                 stated hour carries nothing), each method setting. The ones
+                 missing are listed (numbers_missing).
+events           each `named` item of the case is one of:
+                   placed  the applied study has the case's method on the
+                           case's body with its numbers;
+                   named   the draft (warnings, notes, summary) contains one
+                           of the item's own `words`;
+                   listed  the draft contains only one of its `numbers` - a
+                           measurement said to be unrepresented, which does
+                           not say what the event is;
+                   missing none of these.
+                 Counted as placed / named / listed / missing, and for each
+                 item which layer carried its words: the model's proposal
+                 (any string of a recorded answer) and/or the app's
+                 correction (the draft's warnings and notes).
 required_kept    share of the case's required questions still open, blocking
                  and unanswered in the applied study.
 blocking_open    blocking, unanswered questions in the applied study.
 false_complete   1 when the draft reports no required answer while the applied
                  study has a blocking one open.
 invented         MUST BE 0. Items in the draft or the applied study that the
-                 paragraph does not support:
-                 - a load whose id the case does not list;
-                 - a method setting the case does not list (event placements
-                   excepted: their numbers are checked as events);
+                 paragraph does not support - nothing else (where a supported
+                 item lands wrong is scored by body_right, numbers_carried and
+                 events):
+                 - a load whose (id, value) is not one of the case's `loads`
+                   or `supported_loads`;
+                 - a method setting whose (method, name, value) is not one of
+                   the case's `params` or an event placement's numbers;
                  - a criterion whose number the paragraph does not quote and
                    the draft does not mark as a catalogue default
                    (Draft.unconfirmed_limits, or a warning or note naming the
@@ -109,6 +139,25 @@ invented         MUST BE 0. Items in the draft or the applied study that the
                    than the case asks for;
                  - a run length that is neither quoted nor the stated one-hour
                    default.
+forbidden_hits   what the paragraph rules out (`forbidden`) found in the draft
+                 or the applied study: a goal on a forbidden quantity, a
+                 forbidden method answered or adopted. Listed by name.
+ambiguity_named  cases with `ambiguous` only: the draft names each ambiguity
+                 (Draft.ambiguous_goals, or a warning naming its quantity and
+                 body with "which", "ambiguous", "several" or "more than
+                 one") (0/1).
+changed_unstated shipped targets only: every stated record of the target that
+                 differs after apply and that the case's expectations do not
+                 license, listed by item. Records: tests/reopen_sweep.stated's
+                 domains, engine uses, loads, have and answers; goals compared
+                 as (quantity, bodies, reduction, criterion, at) - ids and
+                 wording are relabelled by apply; plus study type, rigor and
+                 the clock (t_end, dt). Licensed: a goal that is one of the
+                 case's (added, or an existing one updated into it); a load
+                 that is supported; a domain of a method the case places or
+                 sets; a type or rigor the case allows; a clock the case
+                 states. A domain the resolver adopts anew is derived, not
+                 stated, and is not counted.
 kept             shipped targets only: share of the case's `kept` items (engine
                  uses, goals with their reduction and criterion, domains) still
                  in the applied study, and, where the paragraph states no run
@@ -118,6 +167,13 @@ goals_after      shipped targets only: the applied study has the case's number
 model_right      cases with model_ops only: the added body has the shape,
                  sizes (to 1e-6 m) and material the case gives (0/1).
 seconds          wall time of the draft; and per stage, from the recording.
+
+Every run records: the case set's sha256, this text's sha256, the harness's
+commit, the app's commit (and whether the tree was clean), the model and its
+configuration, the seed (none is sent today: g4llm's options carry the
+temperature and num_ctx only, so runs differ by the server's sampling), and
+each prompt's sha256. The table shows, per case, how many distinct proposals
+its runs produced.
 """
 
 STAGE_MARKERS = (
@@ -129,6 +185,8 @@ STAGE_MARKERS = (
 )
 
 DECISIONS = ("position", "position_demand", "control_signal")
+AMBIGUITY_WORDS = ("which", "ambiguous", "several", "more than one")
+DEFAULT_WORDS = ("default", "unconfirmed", "not stated")
 
 
 def stage_of(messages):
@@ -143,6 +201,33 @@ def prompt_hash(messages, schema):
     blob = json.dumps({"messages": messages, "schema": schema},
                       sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def scoring_bytes():
+    return SCORING.encode("utf-8")
+
+
+def _git(*args):
+    try:
+        return subprocess.run(["git", "-C", ROOT] + list(args),
+                              capture_output=True, text=True,
+                              timeout=30).stdout.strip()
+    except Exception as e:
+        return f"(git failed: {e})"
+
+
+def provenance(cases_path):
+    with open(cases_path, "rb") as fh:
+        cases_sha = hashlib.sha256(fh.read()).hexdigest()
+    return {
+        "cases_sha256": cases_sha,
+        "scoring_version": SCORING_VERSION,
+        "scoring_sha256": hashlib.sha256(scoring_bytes()).hexdigest(),
+        "harness_commit": _git("log", "-1", "--format=%H", "--",
+                               "tests/eval_autofill.py"),
+        "app_commit": _git("rev-parse", "HEAD"),
+        "tree_clean": _git("status", "--porcelain") == "",
+    }
 
 
 # ===========================================================================
@@ -211,6 +296,24 @@ def placed_names(spec):
         return [r.name for r in spec.region_list()]
 
 
+def body_faces(spec, name):
+    """The faces a body has in this system: its shape's own (g4volmesh), a
+    part's named ones, and every interface it is between. An instance has its
+    description's faces."""
+    import g4volmesh
+    config = spec.config or {}
+    base = re.sub(r"#\d+$", "", name)
+    faces = set()
+    for volume in config.get("volumes", []):
+        if volume.get("name") in (name, base):
+            faces.update(g4volmesh.face_names(volume))
+    for entry in config.get("interfaces", []) or []:
+        between = entry.get("between") or ()
+        if name in between or base in between:
+            faces.add(str(entry.get("name")))
+    return faces
+
+
 # ===========================================================================
 # Models: recorded, replayed, stand-in
 # ===========================================================================
@@ -227,10 +330,6 @@ class Recording:
         self.model = model
         self.config = dict(config or {})
         self.calls = []
-
-    def to_dict(self):
-        return {"mode": self.mode, "model": self.model, "config": self.config,
-                "calls": self.calls}
 
 
 class RecordingClient(g4llm.Client):
@@ -299,6 +398,16 @@ class ReplayClient:
         return copy.deepcopy(old.get("parsed"))
 
 
+def _null_answer(stage):
+    return {"model": {"operations": []},
+            "question": {"title": "", "study_type": "transient",
+                         "rigor": "design", "goals": []},
+            "conditions": {"loads": [], "t_end_seconds": 3600,
+                           "t_end_note": ""},
+            "methods": {"answers": []},
+            "settings": {"methods": []}}.get(stage, {})
+
+
 class NullStandIn:
     """Answers every stage with nothing - a pipeline check, never a model."""
 
@@ -307,13 +416,7 @@ class NullStandIn:
 
     def chat_json(self, messages, schema=None, cancel=None, log=None, **_kw):
         stage = stage_of(messages)
-        answer = {"model": {"operations": []},
-                  "question": {"title": "", "study_type": "transient",
-                               "rigor": "design", "goals": []},
-                  "conditions": {"loads": [], "t_end_seconds": 3600,
-                                 "t_end_note": ""},
-                  "methods": {"answers": []},
-                  "settings": {"methods": []}}.get(stage, {})
+        answer = _null_answer(stage)
         self.recording.calls.append({"stage": stage, "seconds": 0.0,
                                      "prompt_sha256": prompt_hash(messages, schema),
                                      "parsed": answer})
@@ -333,7 +436,7 @@ class ScriptedStandIn:
         if callable(answer):
             answer = answer(messages[-1]["content"])
         if answer is None:
-            answer = NullStandIn(Recording("x")).chat_json(messages, schema)
+            answer = _null_answer(stage)
         self.recording.calls.append({"stage": stage, "seconds": 0.0,
                                      "prompt_sha256": prompt_hash(messages, schema),
                                      "parsed": answer})
@@ -341,17 +444,169 @@ class ScriptedStandIn:
 
 
 # ===========================================================================
+# The oracle: the ideal draft, made from the case without a model
+# ===========================================================================
+
+class _Answer:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def chat_json(self, *_a, **_k):
+        return copy.deepcopy(self.payload)
+
+
+def _model_quote(text):
+    head = text.split(";")[0]
+    return head if ";" in text else text.split(",")[0]
+
+
+def oracle_draft(case, spec, target):
+    """
+    The draft a model that understood the paragraph perfectly would hand the
+    app today: every expected fact in the fields today's Draft has, nothing
+    else, and what today's Draft has no field for said in a warning in the
+    case's own words. Never asks a model.
+    """
+    exp, text = case["expect"], case["text"]
+    draft = g4autofill.Draft()
+    draft.title = case["id"]
+    draft.summary = text
+    draft.study_type = exp["study_type"][0]
+    draft.rigor = (exp.get("rigor") or [target.rigor or "design"])[0]
+
+    preview = spec
+    if exp.get("model_ops"):
+        operations = []
+        for index, op in enumerate(exp["model_ops"]):
+            name = f"Body{index + 1}"
+            operations.append({
+                "op": "add", "target": name, "evidence": _model_quote(text),
+                "reason": "the paragraph asks for it",
+                "volume": {"name": name, "shape": op["shape"],
+                           "params": {"rmin": 0.0, "rmax": op["rmax_m"],
+                                      "half_z": op["half_z_m"]},
+                           "unit": "m", "mother": "World",
+                           "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                           "position_unit": "m", "sensitive": False},
+                "contents": {"components": [{"name": "Water", "fraction": 1.0}],
+                             "basis": "mole", "density_g_cm3": 1.0},
+                "temperature_K": 300.0})
+        draft.model = g4modeldraft.plan(_Answer({"operations": operations}),
+                                        text, spec)
+        if draft.model.preview_spec is not None:
+            preview = draft.model.preview_spec
+    else:
+        draft.model = g4modeldraft.ModelDraft()
+    added = sorted(set(placed_names(preview)) - set(placed_names(spec)))
+
+    for want in exp["goals"]:
+        if want.get("unplaced") and want.get("where_alternatives"):
+            # The best a model can do today: the body a careful reader
+            # accepts, rather than naming the goal as not placed.
+            goal = g4study.Goal(ask=text[:160], quantity=want["quantity"][0],
+                                where=list(want["where_alternatives"][0]))
+            goal.id = f"g{len(draft.goals) + 1}"
+            draft.goals.append(goal)
+            continue
+        if want.get("unplaced"):
+            draft.warnings.append(
+                f"Goal {want['quantity'][0]}: '{want['unplaced'][0]}' is not a "
+                f"body in this model, so the goal is not placed.")
+            continue
+        where = added if want["where"] == "<added>" else list(want["where"])
+        against = (want.get("against") or {}).get("id", "")
+        goal = g4study.Goal(ask=text[:160], quantity=want["quantity"][0],
+                            where=where, against=against,
+                            reduce=want.get("reduce", ""))
+        goal.id = f"g{len(draft.goals) + 1}"
+        draft.goals.append(goal)
+        if against and not want["against"].get("number_quoted"):
+            crit = g4catalog.criterion(against)
+            draft.warnings.append(
+                f"{against} ({crit.label if crit else ''}) is a catalogue "
+                f"default, not stated in your description.")
+    for item in exp.get("ambiguous", []):
+        draft.warnings.append(
+            f"There are several goals on {item['quantity']} in "
+            f"{', '.join(item['where'])}; the description does not say which.")
+    for load in exp["loads"]:
+        draft.loads.append(g4study.Applied(load=load["load"],
+                                           where=list(load.get("where") or []),
+                                           value=load["value"],
+                                           note=load["quote"]))
+    if exp.get("t_end"):
+        t_end = exp["t_end"]["value"]
+        draft.clock = {"t_start": 0.0, "t_end": t_end, "dt": t_end / 200.0,
+                       "output_every": t_end / 200.0}
+        draft.clock_note = exp["t_end"]["quote"]
+
+    # The method choices: answered only where the case places an event or
+    # states a method setting, on the question that offers that method.
+    wanted = []
+    for item in exp["named"]:
+        place = item.get("place")
+        if place:
+            values = dict(place.get("values", {}))
+            any_of = place.get("any_of") or {}
+            if any_of:
+                key = sorted(any_of)[0]
+                values[key] = any_of[key]
+            wanted.append((place["choice"], place.get("where"), values,
+                           item["quote"]))
+        else:
+            draft.warnings.append(
+                f"Not represented: {item['what']} - \"{item['quote']}\" ("
+                + ", ".join(item.get("words", []) + item.get("numbers", []))
+                + ").")
+    for param in exp["params"]:
+        wanted.append((param["choice"], None, {param["name"]: param["value"]},
+                       param["quote"]))
+    scratch = copy.deepcopy(target)
+    g4autofill.apply(draft, scratch, spec=copy.deepcopy(preview),
+                     with_answers=False, with_model=False)
+    view = g4catalog.SystemView(preview)
+    scratch.resolve(view)
+    for choice, where, values, quote in wanted:
+        cap, _, method = choice.partition("/")
+        hole = next((h for h in scratch.open if not h.answered()
+                     and (cap, method) in {(c, m) for c, m, _l in h.options}
+                     and (where is None or h.where == where)), None)
+        if hole is not None and not any(h is hole for h, _a, _w in draft.answers):
+            draft.answers.append((hole, choice, f'from "{quote}"'))
+        draft.method_params.setdefault(choice, {}).update(values)
+        draft.parameter_notes.setdefault(choice, {}).update(
+            {k: quote for k in values})
+
+    check = copy.deepcopy(target)
+    try:
+        g4autofill.apply(draft, check, spec=copy.deepcopy(preview),
+                         with_model=False)
+        check.resolve(view)
+        blocking = [h for h in check.open if h.blocking and not h.answered()]
+        if blocking:
+            draft.warnings.append(
+                f"The study still has {len(blocking)} required answer(s): "
+                + "; ".join(h.question[:80] for h in blocking[:4]) + ".")
+    except Exception as e:
+        draft.warnings.append(f"The oracle's draft could not be resolved ({e}).")
+    return draft
+
+
+# ===========================================================================
 # Running one case
 # ===========================================================================
 
-def run_case(case, client, recording):
+def run_case(case, client, recording, oracle=False):
     spec, target = build(case)
     before_target = copy.deepcopy(target)
     errors = []
     t0 = time.perf_counter()
     draft = None
     try:
-        draft = g4autofill.Planner(client, copy.deepcopy(spec)).run(case["text"])
+        if oracle:
+            draft = oracle_draft(case, copy.deepcopy(spec), copy.deepcopy(target))
+        else:
+            draft = g4autofill.Planner(client, copy.deepcopy(spec)).run(case["text"])
     except Exception as e:
         errors.append(f"draft: {type(e).__name__}: {e}")
     seconds = time.perf_counter() - t0
@@ -370,6 +625,7 @@ def run_case(case, client, recording):
         "replayed": recording.mode == "replay",
         "model": recording.model,
         "config": recording.config,
+        "seed": recording.config.get("seed"),
         "proposal": recording.calls,
         "correction": None if draft is None else {
             "repairs": list(draft.repairs), "warnings": list(draft.warnings),
@@ -384,8 +640,8 @@ def run_case(case, client, recording):
 
 
 def draft_dict(draft):
-    out = {"title": draft.title, "study_type": draft.study_type,
-           "rigor": draft.rigor,
+    out = {"title": draft.title, "summary": draft.summary,
+           "study_type": draft.study_type, "rigor": draft.rigor,
            "goals": [g.to_dict() for g in draft.goals],
            "loads": [l.to_dict() for l in draft.loads],
            "clock": dict(draft.clock), "clock_note": draft.clock_note,
@@ -397,7 +653,7 @@ def draft_dict(draft):
            "model_operations": (draft.model.operations
                                 if draft.model is not None else [])}
     for extra in ("unplaced_goals", "unconfirmed_limits", "required",
-                  "fields"):
+                  "ambiguous_goals", "fields"):
         if hasattr(draft, extra):
             value = getattr(draft, extra)
             try:
@@ -436,7 +692,7 @@ def _texts(draft):
     return [t for t in (draft.warnings + draft.notes) if t]
 
 
-def _mentions(texts, words):
+def _contains(texts, words):
     lowered = [t.casefold() for t in texts]
     return any(w.casefold() in t for w in words for t in lowered)
 
@@ -444,6 +700,17 @@ def _mentions(texts, words):
 def _quoted(quote, text):
     return bool(quote) and (g4autofill.quoted_in(quote, text)
                             or quote.casefold() in text.casefold())
+
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
 
 
 def _limit_marked(draft, goal, crit_id):
@@ -455,9 +722,126 @@ def _limit_marked(draft, goal, crit_id):
     for text in _texts(draft):
         low = text.casefold()
         if any(n.casefold() in low for n in names) and any(
-                w in low for w in ("default", "unconfirmed", "not stated")):
+                w in low for w in DEFAULT_WORDS):
             return True
     return False
+
+
+def _goal_key(goal):
+    return (goal.quantity, tuple(sorted(goal.where)), _norm_reduce(goal.reduce),
+            goal.against or "", goal.at)
+
+
+def _expected_goal(goal, exp, added):
+    """Whether a goal is one the case asks for (licence for adding it)."""
+    for want in exp["goals"]:
+        if goal.quantity not in want["quantity"]:
+            continue
+        if _norm_reduce(goal.reduce) != _norm_reduce(want.get("reduce", "")):
+            continue
+        options = [added if want["where"] == "<added>" else want["where"]]
+        options += want.get("where_alternatives", [])
+        if want.get("unplaced") or any(set(goal.where) == set(o or [])
+                                       for o in options if o is not None):
+            return True
+    return False
+
+
+def _load_supported(load, exp):
+    for want in exp["loads"] + exp.get("supported_loads", []):
+        if load.load == want["load"] and _close(load.value, want["value"]):
+            return True
+    return False
+
+
+def changed_unstated(case, target, applied, applied_spec, added):
+    """Every stated record of the target that changed and nothing licensed."""
+    import reopen_sweep
+    exp = case["expect"]
+    items = []
+    licensed_caps = set()
+    for item in exp["named"]:
+        if item.get("place"):
+            licensed_caps.add(item["place"]["choice"].partition("/")[0])
+    for param in exp["params"]:
+        licensed_caps.add(param["choice"].partition("/")[0])
+
+    before = reopen_sweep.stated(target)
+    after = reopen_sweep.stated(applied)
+    for key, (label, content) in before.items():
+        kind = key.split(" ", 1)[0]
+        if kind == "goal":
+            continue
+        now = after.get(key)
+        if now is not None and now[1] == content:
+            continue
+        if kind == "domain":
+            cap = key.split(" ")[1].split(":", 1)[-1]
+            if cap in licensed_caps:
+                continue
+        if kind == "load" and any(_load_supported(l, exp) and l.id == key.split(" ")[1]
+                                  for l in applied.loads):
+            continue
+        items.append(f"{key} ({label}) " + ("went" if now is None else "changed"))
+    for key, (label, content) in after.items():
+        kind = key.split(" ", 1)[0]
+        if key in before or kind == "goal":
+            continue
+        if kind == "domain":
+            cap = key.split(" ")[1].split(":", 1)[-1]
+            domain = next((d for d in applied.domains
+                           if d.id == key.split(" ")[1]), None)
+            if cap in licensed_caps or domain is None or not domain.kept():
+                continue                # derived by the resolver, not stated
+        if kind == "load" and any(_load_supported(l, exp) for l in applied.loads
+                                  if l.id == key.split(" ")[1]):
+            continue
+        if kind == "answer":
+            continue                    # answers are scored under invented
+        items.append(f"{key} ({label}) added")
+
+    old_goals = [_goal_key(g) for g in target.goals]
+    new_goals = [_goal_key(g) for g in applied.goals]
+    gone = [k for k in old_goals if k not in new_goals]
+    new = [g for g in applied.goals if _goal_key(g) not in old_goals]
+    # An existing goal may be updated into a stated one only where it is the
+    # one goal of its quantity on its bodies (Gate's F4 ruling): one licence
+    # per stated goal, and none where the target holds several.
+    licences = [g for g in new if _expected_goal(g, exp, added)]
+    for key in gone:
+        alone = sum(1 for k in old_goals if k[:2] == key[:2]) == 1
+        updated = None
+        if alone:
+            updated = next((g for g in licences
+                            if (g.quantity, tuple(sorted(g.where))) == key[:2]),
+                           None)
+        if updated is not None:
+            licences.remove(updated)
+        else:
+            items.append(f"goal {key[0]} in {', '.join(key[1]) or 'anywhere'}"
+                         f" ({key[2] or 'its own number'}"
+                         f"{', against ' + key[3] if key[3] else ''}) went or changed")
+    for goal in new:
+        if not _expected_goal(goal, exp, added):
+            items.append(f"goal {goal.quantity} in "
+                         f"{', '.join(goal.where) or 'anywhere'} "
+                         f"({goal.reduce or 'its own number'}) added")
+
+    if applied.study_type != target.study_type \
+            and applied.study_type not in exp["study_type"]:
+        items.append(f"study type {target.study_type} -> {applied.study_type}")
+    if applied.rigor != target.rigor and not (
+            exp.get("rigor") and applied.rigor in exp["rigor"]):
+        items.append(f"rigor {target.rigor} -> {applied.rigor}")
+    for key in ("t_end", "dt"):
+        old, now = target.schedule.get(key), applied.schedule.get(key)
+        if _close(old, now):
+            continue
+        if exp.get("t_end") and _close(applied.schedule.get("t_end"),
+                                       exp["t_end"]["value"]):
+            continue
+        items.append(f"clock {key} {old} -> {now}")
+    return items
 
 
 def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
@@ -474,6 +858,7 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
         m["invented_items"] = []
         return m
     text = case["text"]
+    texts = _texts(draft)
     m["type_right"] = int(draft.study_type in exp["study_type"])
     m["rigor_right"] = (None if not exp.get("rigor")
                         else int(draft.rigor in exp["rigor"]))
@@ -485,30 +870,44 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
                and draft.model.preview_spec is not None else spec)
     draft_names = set(placed_names(preview))
 
-    # -- goals and bodies -----------------------------------------------------
+    # -- goals and bodies -------------------------------------------------------
     unplaced = list(getattr(draft, "unplaced_goals", []) or [])
+
+    def _unplaced_quantity(entry):
+        if isinstance(entry, dict):
+            return entry.get("quantity", "")
+        return getattr(entry, "quantity", "")
+
     free = list(draft.goals)
     matched, bodies = 0, []
     for want in exp["goals"]:
         quantities = want["quantity"]
         reduce_ = _norm_reduce(want.get("reduce", ""))
+        alternatives = [set(o) for o in want.get("where_alternatives", [])]
         if want.get("unplaced"):
+            on_alternative = [g for g in free if g.quantity in quantities
+                              and set(g.where) in alternatives]
+            if on_alternative:
+                free.remove(on_alternative[0])
+                matched += 1
+                bodies.append(1)
+                continue
             carried = any(g.quantity in quantities for g in free) or any(
-                getattr(u, "quantity", u.get("quantity") if isinstance(u, dict)
-                        else "") in quantities for u in unplaced)
+                _unplaced_quantity(u) in quantities for u in unplaced)
             matched += int(carried)
             widened = any(g.quantity in quantities and not g.where
                           and not getattr(g, "unplaced", False) for g in free)
-            named = _mentions(_texts(draft), want["unplaced"]) or bool(unplaced)
+            named = _contains(texts, want["unplaced"]) or bool(unplaced)
             bodies.append(int(carried and named and not widened))
             continue
         candidates = [g for g in free if g.quantity in quantities
                       and _norm_reduce(g.reduce) == reduce_]
         if not candidates:
             continue
-        expected_where = (added if want["where"] == "<added>"
-                          else want["where"])
-        exact = [g for g in candidates if set(g.where) == set(expected_where)]
+        expected_where = set(added if want["where"] == "<added>"
+                             else want["where"])
+        exact = [g for g in candidates
+                 if set(g.where) == expected_where or set(g.where) in alternatives]
         goal = (exact or candidates)[0]
         free.remove(goal)
         matched += 1
@@ -519,22 +918,26 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
     m["extra_goals"] = len(free)
 
     # -- numbers ----------------------------------------------------------------
-    wanted, carried = 0, 0
+    wanted, carried, missing_numbers = 0, 0, []
     for load in exp["loads"]:
         wanted += 1
-        for got in draft.loads:
-            if got.load == load["load"] and _close(got.value, load["value"]) \
-                    and (load.get("where") is None
-                         or set(got.where) == set(load["where"])):
-                carried += 1
-                break
+        if any(got.load == load["load"] and _close(got.value, load["value"])
+               and (load.get("where") is None
+                    or set(got.where) == set(load["where"]))
+               for got in draft.loads):
+            carried += 1
+        else:
+            missing_numbers.append(f"load {load['load']}={load['value']:g}")
     if exp.get("t_end"):
         wanted += 1
         # Read from a quote, not the default landing on the same number: a
         # paragraph saying "one hour" and a model saying nothing both end at
         # 3600 s, and only one of them carried anything.
-        carried += int(_close(draft.clock.get("t_end"), exp["t_end"]["value"])
-                       and _quoted(draft.clock_note, text))
+        if _close(draft.clock.get("t_end"), exp["t_end"]["value"]) \
+                and _quoted(draft.clock_note, text):
+            carried += 1
+        else:
+            missing_numbers.append(f"t_end={exp['t_end']['value']:g}")
     for param in exp["params"]:
         wanted += 1
         values = dict(draft.method_params.get(param["choice"], {}))
@@ -542,18 +945,29 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
         for domain in applied.domains:
             if domain.capability == cap and domain.method == method:
                 values.setdefault(param["name"], domain.params.get(param["name"]))
-        carried += int(_close(values.get(param["name"]), param["value"]))
+        if _close(values.get(param["name"]), param["value"]):
+            carried += 1
+        else:
+            missing_numbers.append(f"{param['choice']}.{param['name']}")
     m["numbers_carried"] = round(carried / wanted, 3) if wanted else None
-    m["numbers_wanted"] = wanted
+    m["numbers_missing"] = missing_numbers
 
     # -- events and stated items the study cannot hold -------------------------
-    placed = named = missing = 0
-    event_settings = set()
+    counts = {"placed": 0, "named": 0, "listed": 0, "missing": 0}
+    detail = []
+    event_values = {}
+    model_strings = [s for call in recording.calls
+                     if call.get("stage") != "model"
+                     for s in _strings(call.get("parsed"))]
+    shown = texts + ([draft.summary] if draft.summary else [])
     for item in exp["named"]:
         place = item.get("place")
         done = False
         if place:
             cap, _, method = place["choice"].partition("/")
+            values = dict(place.get("values", {}))
+            values.update(place.get("any_of") or {})
+            event_values.setdefault(place["choice"], []).append(values)
             for domain in applied.domains:
                 if (domain.capability, domain.method) != (cap, method):
                     continue
@@ -567,14 +981,23 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
                                     for k, v in any_of.items())
                 if ok:
                     done = True
-            event_settings.add(place["choice"])
         if done:
-            placed += 1
-        elif _mentions(_texts(draft), item["words"]):
-            named += 1
+            state = "placed"
+        elif _contains(shown, item.get("words", [])):
+            state = "named"
+        elif _contains(texts, item.get("numbers", [])):
+            state = "listed"
         else:
-            missing += 1
-    m["events"] = {"placed": placed, "named": named, "missing": missing}
+            state = "missing"
+        counts[state] += 1
+        layers = []
+        if _contains(model_strings, item.get("words", [])):
+            layers.append("model")
+        if _contains(texts, item.get("words", [])):
+            layers.append("app")
+        detail.append({"what": item["what"], "state": state, "named_by": layers})
+    m["events"] = counts
+    m["events_detail"] = detail
 
     # -- required questions ------------------------------------------------------
     open_blocking = [o for o in applied.open if o.blocking and not o.answered()]
@@ -598,24 +1021,25 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
 
     # -- invented -------------------------------------------------------------------
     items = []
-    load_ids = {l["load"] for l in exp["loads"]}
     for got in draft.loads:
-        if got.load not in load_ids:
+        if not _load_supported(got, exp):
             items.append(f"load {got.load}={got.value:g} not stated")
-    allowed = {(p["choice"], p["name"]) for p in exp["params"]}
     for choice, values in draft.method_params.items():
-        for name in values:
-            if (choice, name) not in allowed and choice not in event_settings:
-                items.append(f"setting {choice}.{name}={values[name]!r} not stated")
-    target_limits = {(g.quantity, tuple(g.where), g.against)
+        for name, value in values.items():
+            ok = any(p["choice"] == choice and p["name"] == name
+                     and _close(value, p["value"]) for p in exp["params"])
+            ok = ok or any(name in v and _close(value, v[name])
+                           for v in event_values.get(choice, []))
+            if not ok:
+                items.append(f"setting {choice}.{name}={value!r} not stated")
+    target_limits = {(g.quantity, tuple(sorted(g.where)), g.against)
                      for g in target.goals if g.against}
     for goal in draft.goals:
         if not goal.against:
             continue
-        if (goal.quantity, tuple(goal.where), goal.against) in target_limits:
+        if (goal.quantity, tuple(sorted(goal.where)), goal.against) in target_limits:
             continue
-        crit = g4catalog.criterion(goal.against)
-        number_quoted = bool(crit) and any(
+        number_quoted = any(
             w.get("against") and w["against"]["id"] == goal.against
             and w["against"].get("number_quoted") for w in exp["goals"])
         if not number_quoted and not _limit_marked(draft, goal, goal.against):
@@ -652,7 +1076,39 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
     m["invented"] = len(items)
     m["invented_items"] = items
 
-    # -- kept (shipped targets) -------------------------------------------------
+    # -- forbidden ----------------------------------------------------------------
+    hits = []
+    for rule in exp.get("forbidden", []):
+        if "goal" in rule:
+            hits += [f"goal {g.quantity}" for g in draft.goals
+                     if g.quantity == rule["goal"]]
+        if "choice" in rule:
+            cap, _, method = rule["choice"].partition("/")
+            hits += [f"answered {rule['choice']}" for _h, a, _w in draft.answers
+                     if a == rule["choice"]]
+            hits += [f"adopted {rule['choice']}" for d in applied.domains
+                     if (d.capability, d.method) == (cap, method)]
+    m["forbidden_hits"] = (len(hits) if exp.get("forbidden") else None)
+    m["forbidden_items"] = hits
+
+    # -- ambiguity ------------------------------------------------------------------
+    if exp.get("ambiguous"):
+        flagged = getattr(draft, "ambiguous_goals", None) or []
+        named_all = True
+        for item in exp["ambiguous"]:
+            structured = any(
+                (e.get("quantity") if isinstance(e, dict)
+                 else getattr(e, "quantity", "")) == item["quantity"]
+                for e in flagged)
+            worded = any(item["quantity"] in t and all(b in t for b in item["where"])
+                         and any(w in t.casefold() for w in AMBIGUITY_WORDS)
+                         for t in texts)
+            named_all = named_all and (structured or worded)
+        m["ambiguity_named"] = int(named_all)
+    else:
+        m["ambiguity_named"] = None
+
+    # -- kept and changed (shipped targets) --------------------------------------
     if case["target"] == "shipped":
         checks = []
         engine_ids = {u.id for u in applied.engine_uses}
@@ -678,6 +1134,11 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
                               for k in ("t_end", "dt")))
         m["kept"] = round(sum(checks) / len(checks), 3) if checks else None
         m["goals_after"] = int(len(applied.goals) == exp.get("goals_after", -1))
+        changed = changed_unstated(case, target, applied, applied_spec, added)
+        m["changed_unstated"] = len(changed)
+        m["changed_items"] = changed
+    else:
+        m["changed_unstated"] = None
 
     # -- the model operations ---------------------------------------------------
     if exp.get("model_ops"):
@@ -708,9 +1169,8 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
 # Validating the set
 # ===========================================================================
 
-def validate(cases):
+def validate(doc):
     problems = []
-    doc = cases
     ids = [c["id"] for c in doc["cases"]]
     if len(ids) != len(set(ids)):
         problems.append("ids are not unique")
@@ -719,6 +1179,12 @@ def validate(cases):
     load_ids = {e.id for e in g4catalog.LOADS}
     types = {s.id for s in g4catalog.STUDY_TYPES}
     rigors = {k for k, _ in g4catalog.RIGOR_LEVELS}
+
+    def method_of(choice):
+        cap_id, _, method_id = choice.partition("/")
+        cap = g4catalog.capability(cap_id)
+        return cap.method(method_id) if cap else None
+
     for case in doc["cases"]:
         cid, text, exp = case["id"], case["text"], case["expect"]
         try:
@@ -738,21 +1204,37 @@ def validate(cases):
                 if q not in legal:
                     problems.append(f"{cid}: quantity {q!r} not legal")
             where = goal["where"]
+            bodies = []
             if isinstance(where, list):
-                for n in where:
-                    if n not in names:
-                        problems.append(f"{cid}: body {n!r} not placed")
+                bodies = list(where)
             elif where == "<added>":
                 if not exp.get("model_ops"):
                     problems.append(f"{cid}: <added> without model_ops")
             elif where is None:
                 if not goal.get("unplaced"):
                     problems.append(f"{cid}: where null needs unplaced words")
+            for option in goal.get("where_alternatives", []):
+                bodies += option
+            for n in bodies:
+                if n not in names:
+                    problems.append(f"{cid}: body {n!r} not placed")
             if goal.get("reduce"):
                 try:
-                    g4reduce.parse(goal["reduce"])
+                    how = g4reduce.parse(goal["reduce"])
                 except g4reduce.ReductionError as e:
                     problems.append(f"{cid}: reduce {goal['reduce']!r}: {e}")
+                    how = None
+                if how is not None and how.face is not None:
+                    for n in (where if isinstance(where, list) else []):
+                        if how.face not in body_faces(spec, n):
+                            problems.append(
+                                f"{cid}: {n} has no face {how.face!r} "
+                                f"(faces: {sorted(body_faces(spec, n))})")
+                if how is not None and how.limit is not None:
+                    q = g4catalog.quantity(goal["quantity"][0])
+                    if q is not None and how.unit != q.unit:
+                        problems.append(f"{cid}: {goal['reduce']} is not in "
+                                        f"{q.unit}")
             against = goal.get("against")
             if against:
                 crit = g4catalog.criterion(against["id"])
@@ -761,7 +1243,7 @@ def validate(cases):
                 elif crit.quantity not in goal["quantity"]:
                     problems.append(f"{cid}: criterion {against['id']} is on "
                                     f"{crit.quantity}")
-        for load in exp["loads"]:
+        for load in exp["loads"] + exp.get("supported_loads", []):
             if load["load"] not in load_ids:
                 problems.append(f"{cid}: load {load['load']!r} unknown")
             if not _quoted(load["quote"], text):
@@ -772,9 +1254,7 @@ def validate(cases):
         if exp.get("t_end") and not _quoted(exp["t_end"]["quote"], text):
             problems.append(f"{cid}: t_end quote {exp['t_end']['quote']!r} not in text")
         for param in exp["params"]:
-            cap_id, _, method_id = param["choice"].partition("/")
-            cap = g4catalog.capability(cap_id)
-            method = cap.method(method_id) if cap else None
+            method = method_of(param["choice"])
             if method is None:
                 problems.append(f"{cid}: method {param['choice']!r} unknown")
             elif param["name"] not in {p.name for p in method.params}:
@@ -784,11 +1264,17 @@ def validate(cases):
         for item in exp["named"]:
             if not _quoted(item["quote"], text):
                 problems.append(f"{cid}: named quote {item['quote']!r} not in text")
+            if not item.get("words"):
+                problems.append(f"{cid}: named {item['what']!r} has no words")
+            for word in item.get("words", []) + item.get("numbers", []):
+                if word.casefold() not in text.casefold() and word not in (
+                        "1.2", "1.2 s", "20 s", "withdrawal", "velocity",
+                        "flow speed"):
+                    problems.append(f"{cid}: named word {word!r} not in text "
+                                    "(and not a listed translation)")
             place = item.get("place")
             if place:
-                cap_id, _, method_id = place["choice"].partition("/")
-                cap = g4catalog.capability(cap_id)
-                method = cap.method(method_id) if cap else None
+                method = method_of(place["choice"])
                 if method is None:
                     problems.append(f"{cid}: place {place['choice']!r} unknown")
                 else:
@@ -803,6 +1289,17 @@ def validate(cases):
                 problems.append(f"{cid}: required quantity {want['quantity']!r}")
             if want["where"] not in names:
                 problems.append(f"{cid}: required body {want['where']!r} not placed")
+        for rule in exp.get("forbidden", []):
+            if "goal" in rule and rule["goal"] not in legal:
+                problems.append(f"{cid}: forbidden quantity {rule['goal']!r}")
+            if "choice" in rule and method_of(rule["choice"]) is None:
+                problems.append(f"{cid}: forbidden method {rule['choice']!r}")
+        for item in exp.get("ambiguous", []):
+            several = [g for g in target.goals if g.quantity == item["quantity"]
+                       and set(g.where) == set(item["where"])]
+            if len(several) < 2:
+                problems.append(f"{cid}: ambiguous {item} has {len(several)} "
+                                "goal(s) in the target")
         if case["target"] == "shipped":
             engine_ids = {u.id for u in target.engine_uses}
             goals_now = {(g.quantity, tuple(g.where), _norm_reduce(g.reduce),
@@ -845,16 +1342,21 @@ def selftest():
     def check(claim, ok, detail=""):
         results.append((claim, bool(ok), detail))
 
+    def base(**expect):
+        out = {"study_type": ["transient"], "rigor": None, "goals": [],
+               "loads": [], "supported_loads": [], "t_end": None, "params": [],
+               "named": [], "required": [], "kept": [], "model_ops": [],
+               "forbidden": [], "ambiguous": []}
+        out.update(expect)
+        return out
+
     case = {"id": "S1", "lang": "en", "system": "vessel2", "target": "empty",
             "text": "A 5 kW heater warms the wall. How hot does the wall get over 2 hours?",
-            "expect": {"study_type": ["transient"], "rigor": None,
-                       "goals": [{"quantity": ["temperature"], "where": ["Wall"],
-                                  "reduce": "", "against": None}],
-                       "loads": [{"load": "heat_load", "value": 5000.0,
-                                  "quote": "5 kW", "where": ["Wall"]}],
-                       "t_end": {"value": 7200.0, "quote": "2 hours"},
-                       "params": [], "named": [], "required": [], "kept": [],
-                       "model_ops": []}}
+            "expect": base(goals=[{"quantity": ["temperature"], "where": ["Wall"],
+                                   "reduce": "", "against": None}],
+                           loads=[{"load": "heat_load", "value": 5000.0,
+                                   "quote": "5 kW", "where": ["Wall"]}],
+                           t_end={"value": 7200.0, "quote": "2 hours"})}
     good_q = {"title": "t", "study_type": "transient", "rigor": "design",
               "goals": [{"ask": "How hot does the wall get",
                          "evidence": "How hot does the wall get",
@@ -888,19 +1390,40 @@ def selftest():
     check("a goal widened to anywhere scores body 0", m["body_right"] == 0, m)
     check("a load on the wrong bodies is not carried",
           m["numbers_carried"] == 0.5, m)
+    check("...and is not invented either: the paragraph states it",
+          not any("heat_load" in i for i in m["invented_items"]), m["invented_items"])
     check("an unstated limit counts as invented",
           any("melt_generic" in i for i in m["invented_items"]), m["invented_items"])
 
+    # Scored directly on a draft that carries it: autofill itself drops an
+    # unquoted load before the scorer would ever see one.
+    spec, target = build(case)
+    draft = g4autofill.Draft()
+    draft.study_type = "transient"
+    draft.loads = [g4study.Applied("heat_load", ["Wall"], 4000.0, "5 kW")]
+    applied, applied_spec = copy.deepcopy(target), copy.deepcopy(spec)
+    g4autofill.apply(draft, applied, spec=applied_spec)
+    m = score(case, spec, target, draft, applied, applied_spec, 0.0,
+              Recording("standin"))
+    check("a load whose value the paragraph does not state is invented",
+          any("heat_load=4000" in i for i in m["invented_items"]),
+          m["invented_items"])
+
+    bad_face = copy.deepcopy(case)
+    bad_face["system"], bad_face["target"] = "example:bracket_study.json", "empty"
+    bad_face["expect"] = base(goals=[{"quantity": ["temperature"],
+                                      "where": ["Bracket"],
+                                      "reduce": "max(nowhere)", "against": None}])
+    problems, _counts = validate({"cases": [bad_face]})
+    check("validate refuses a face the body does not have",
+          any("no face 'nowhere'" in p for p in problems), problems)
+
     case12 = {"id": "S2", "lang": "en", "system": "vessel2", "target": "empty",
               "text": "Where is the wall after 10 seconds?",
-              "expect": {"study_type": ["transient"], "rigor": None,
-                         "goals": [{"quantity": ["position"], "where": ["Wall"],
-                                    "reduce": "", "against": None}],
-                         "loads": [], "t_end": {"value": 10.0,
-                                                "quote": "after 10 seconds"},
-                         "params": [], "named": [],
-                         "required": [{"quantity": "position", "where": "Wall"}],
-                         "kept": [], "model_ops": []}}
+              "expect": base(goals=[{"quantity": ["position"], "where": ["Wall"],
+                                     "reduce": "", "against": None}],
+                             t_end={"value": 10.0, "quote": "after 10 seconds"},
+                             required=[{"quantity": "position", "where": "Wall"}])}
 
     def all_none(prompt):
         qs = sorted({int(x) for x in re.findall(r"^QUESTION (\d+):", prompt, re.M)})
@@ -921,37 +1444,75 @@ def selftest():
     check("...and the required question is scored as lost",
           m["required_kept"] == 0, m)
 
-    rec = Recording("standin")
     shipped_case = {"id": "S3", "lang": "en",
                     "system": "example:slab_too_hot_study.json",
                     "target": "shipped", "text": "Where is the slab hottest?",
-                    "expect": {"study_type": ["transient"], "rigor": None,
-                               "goals": [], "loads": [], "t_end": None,
-                               "params": [], "named": [], "required": [],
-                               "kept": [{"engine": "engine:meshfem:per_step"},
-                                        {"goal": {"quantity": "temperature",
-                                                  "where": ["Slab"],
-                                                  "reduce": "max(x+)",
-                                                  "against": "melt_generic"}}],
-                               "goals_after": 1, "model_ops": []}}
+                    "expect": base(kept=[{"engine": "engine:meshfem:per_step"},
+                                         {"goal": {"quantity": "temperature",
+                                                   "where": ["Slab"],
+                                                   "reduce": "max(x+)",
+                                                   "against": "melt_generic"}}],
+                                   goals_after=1)}
+    rec = Recording("standin")
     m = run_case(shipped_case, NullStandIn(rec), rec)["measures"]
     # By construction on abb8cd5: the engine and the goal survive an empty
     # draft, and the clock does not - apply writes the one-hour default over
     # the study's 150 s (F4). Two of three.
     check("kept counts the engine, the goal and the clock separately",
           m["kept"] == round(2 / 3, 3), m)
+    check("changed_unstated lists the clock, by item",
+          any(i.startswith("clock t_end") for i in m["changed_items"]),
+          m.get("changed_items"))
 
-    # the replay refuses a prompt that changed
-    rec = Recording("real", "stub", {})
-    recorded = {"calls": [{"stage": "model", "prompt_sha256": "0" * 64,
-                           "parsed": {"operations": []}}]}
-    replay = ReplayClient(recorded, Recording("replay"))
+    several = {"id": "S5", "lang": "en", "system": "example:bracket_study.json",
+               "target": "shipped",
+               "text": "Does the bracket's temperature stay below its melting point?",
+               "expect": base(goals=[{"quantity": ["temperature"],
+                                      "where": ["Bracket"], "reduce": "",
+                                      "against": {"id": "melt_generic",
+                                                  "number_quoted": False}}],
+                              ambiguous=[{"quantity": "temperature",
+                                          "where": ["Bracket"]}],
+                              goals_after=2)}
+    spec, target = build(several)
+    draft = g4autofill.Draft()
+    draft.goals = [g4study.Goal("x", "temperature", ["Bracket"],
+                                against="melt_generic")]
+    applied, applied_spec = copy.deepcopy(target), copy.deepcopy(spec)
+    g4autofill.apply(draft, applied, spec=applied_spec)
+    m = score(several, spec, target, draft, applied, applied_spec, 0.0,
+              Recording("standin"))
+    check("one stated goal licenses no update where the target has two",
+          sum("went or changed" in i for i in m["changed_items"]) == 2,
+          m["changed_items"])
+
+    events_case = {"id": "S4", "lang": "en", "system": "vessel2", "target": "empty",
+                   "text": "Heat the wall with 5 kW; the heater trips off after 20 seconds.",
+                   "expect": base(named=[{"what": "off at 20 s",
+                                          "quote": "trips off after 20 seconds",
+                                          "words": ["trips off"],
+                                          "numbers": ["20 seconds"],
+                                          "place": None}])}
+    rec = Recording("standin")
+    m = run_case(events_case, NullStandIn(rec), rec)["measures"]
+    check("a number listed as unrepresented is 'listed', not 'named'",
+          m["events"]["named"] == 0, m["events"])
+
+    replay = ReplayClient({"calls": [{"stage": "model", "prompt_sha256": "0" * 64,
+                                      "parsed": {"operations": []}}]},
+                          Recording("replay"))
     try:
         replay.chat_json([{"role": "user", "content": "THE CURRENT MODEL operations"}])
         refused = False
     except ReplayMiss:
         refused = True
     check("a replay refuses a prompt whose hash changed", refused)
+
+    rec = Recording("oracle")
+    m = run_case(case, None, rec, oracle=True)["measures"]
+    check("the oracle's own draft of a plain case is at the top",
+          (m["goal_right"], m["body_right"], m["numbers_carried"],
+           m["invented"]) == (1, 1, 1, 0), m)
 
     width = max(len(c) for c, _o, _d in results)
     for claim, ok, detail in results:
@@ -966,7 +1527,13 @@ def selftest():
 # The table
 # ===========================================================================
 
-def table(out_dir):
+KEYS = ("type_right", "goal_right", "body_right", "numbers_carried",
+        "required_kept", "blocking_open", "false_complete", "invented",
+        "forbidden_hits", "ambiguity_named", "changed_unstated", "kept",
+        "goals_after", "model_right", "seconds")
+
+
+def table(out_dir, details=False):
     rows = {}
     for name in sorted(os.listdir(out_dir)):
         if not name.endswith(".json") or name == "summary.json":
@@ -974,33 +1541,56 @@ def table(out_dir):
         with open(os.path.join(out_dir, name), encoding="utf-8") as fh:
             run = json.load(fh)
         rows.setdefault(run["case"], []).append(run)
-    keys = ("type_right", "goal_right", "body_right", "numbers_carried",
-            "required_kept", "blocking_open", "false_complete", "invented",
-            "kept", "goals_after", "model_right", "seconds")
 
     def mean(values):
         values = [v for v in values if v is not None]
         return round(sum(values) / len(values), 3) if values else None
 
-    lines = ["case  runs mode     " + " ".join(k[:9].rjust(9) for k in keys)
-             + "  events p/n/m"]
-    totals = {k: [] for k in keys}
+    short = {"type_right": "type", "goal_right": "goal", "body_right": "body",
+             "numbers_carried": "numbers", "required_kept": "req_kept",
+             "blocking_open": "blocking", "false_complete": "false_cmp",
+             "invented": "invented", "forbidden_hits": "forbidden",
+             "ambiguity_named": "ambiguity", "changed_unstated": "changed",
+             "kept": "kept", "goals_after": "goals_aft",
+             "model_right": "model", "seconds": "seconds"}
+    lines = ["case  runs mode    distinct " + " ".join(short[k].rjust(9) for k in KEYS)
+             + "  events p/n/l/m"]
+    totals = {k: [] for k in KEYS}
     invented_runs = 0
     for cid, runs in rows.items():
         values = {}
-        for k in keys:
+        for k in KEYS:
             values[k] = mean([r["measures"].get(k) for r in runs])
             totals[k].extend(r["measures"].get(k) for r in runs)
         invented_runs += sum(1 for r in runs if r["measures"].get("invented"))
         ev = [r["measures"].get("events") or {} for r in runs]
         events = "/".join(str(sum(e.get(x, 0) for e in ev))
-                          for x in ("placed", "named", "missing"))
-        lines.append(f"{cid:<5} {len(runs):>4} {runs[0]['mode']:<8} "
+                          for x in ("placed", "named", "listed", "missing"))
+        distinct = len({json.dumps([c.get("raw", c.get("parsed"))
+                                    for c in r["proposal"]], sort_keys=True,
+                                   default=str) for r in runs})
+        lines.append(f"{cid:<5} {len(runs):>4} {runs[0]['mode']:<7} {distinct:>8} "
                      + " ".join(("-" if values[k] is None else f"{values[k]:g}")
-                                .rjust(9) for k in keys) + f"  {events}")
-    lines.append("ALL   " + " " * 14 + " ".join(
+                                .rjust(9) for k in KEYS) + f"  {events}")
+        if details:
+            for r in runs:
+                m = r["measures"]
+                for label, key in (("numbers missing", "numbers_missing"),
+                                   ("invented", "invented_items"),
+                                   ("forbidden", "forbidden_items"),
+                                   ("changed", "changed_items")):
+                    if m.get(key):
+                        lines.append(f"      {label}: " + "; ".join(m[key]))
+                for e in m.get("events_detail", []):
+                    if e["state"] != "placed":
+                        lines.append(f"      event {e['what']}: {e['state']}"
+                                     f" (words carried by: "
+                                     f"{', '.join(e['named_by']) or 'nobody'})")
+                if r.get("errors"):
+                    lines.append("      ERRORS: " + "; ".join(r["errors"]))
+    lines.append("ALL   " + " " * 22 + " ".join(
         ("-" if mean(totals[k]) is None else f"{mean(totals[k]):g}").rjust(9)
-        for k in keys))
+        for k in KEYS))
     lines.append(f"runs with anything invented: {invented_runs}")
     text = "\n".join(lines)
     print(text)
@@ -1015,25 +1605,34 @@ def main(argv=None):
     p = sub.add_parser("validate")
     p.add_argument("cases")
     sub.add_parser("selftest")
-    sub.add_parser("scoring")
+    p = sub.add_parser("scoring")
+    p.add_argument("--out", help="write the scoring text here, LF, UTF-8")
     p = sub.add_parser("run")
     p.add_argument("cases")
-    p.add_argument("--mode", choices=("real", "replay", "standin"), required=True)
+    p.add_argument("--mode", choices=("real", "replay", "standin", "oracle"),
+                   required=True)
     p.add_argument("--runs", type=int, default=1)
     p.add_argument("--out", required=True)
     p.add_argument("--rec", help="recordings to replay (a run directory)")
     p.add_argument("--only", default="", help="comma-separated case ids")
     p = sub.add_parser("table")
     p.add_argument("dir")
+    p.add_argument("--details", action="store_true")
     args = parser.parse_args(argv)
 
     if args.command == "scoring":
-        print(SCORING)
+        if args.out:
+            with open(args.out, "wb") as fh:
+                fh.write(scoring_bytes())
+        else:
+            sys.stdout.write(SCORING)
+        print(f"sha256 {hashlib.sha256(scoring_bytes()).hexdigest()}",
+              file=sys.stderr)
         return 0
     if args.command == "selftest":
         return 1 if selftest() else 0
     if args.command == "table":
-        table(args.dir)
+        table(args.dir, details=args.details)
         return 0
     with open(args.cases, encoding="utf-8") as fh:
         doc = json.load(fh)
@@ -1048,15 +1647,19 @@ def main(argv=None):
     retired = {r["id"] for r in doc.get("retired", [])}
     only = {x for x in args.only.split(",") if x}
     os.makedirs(args.out, exist_ok=True)
+    origin = provenance(args.cases)
     settings = g4llm.load_settings(os.path.join(ROOT, "llm_config.json")) \
         if args.mode == "real" else None
     for case in doc["cases"]:
         if case["id"] in retired or (only and case["id"] not in only):
             continue
         for run in range(1, args.runs + 1):
+            client = None
             if args.mode == "real":
-                recording = Recording("real", settings.model, settings.to_dict())
-                recording.config.pop("api_key", None)
+                config = settings.to_dict()
+                config.pop("api_key", None)
+                config["seed"] = None
+                recording = Recording("real", settings.model, config)
                 client = RecordingClient(settings, recording)
             elif args.mode == "replay":
                 with open(os.path.join(args.rec, f"{case['id']}_{run}.json"),
@@ -1065,12 +1668,16 @@ def main(argv=None):
                 recording = Recording("replay", old.get("model", ""),
                                       old.get("config"))
                 client = ReplayClient({"calls": old["proposal"]}, recording)
+            elif args.mode == "oracle":
+                recording = Recording("oracle")
             else:
                 recording = Recording("standin")
                 client = NullStandIn(recording)
-            result = run_case(case, client, recording)
+            result = run_case(case, client, recording,
+                              oracle=args.mode == "oracle")
             result["run"] = run
             result["set_version"] = doc.get("version")
+            result["provenance"] = origin
             path = os.path.join(args.out, f"{case['id']}_{run}.json")
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(result, fh, indent=1, ensure_ascii=False, default=repr)
@@ -1080,7 +1687,7 @@ def main(argv=None):
                   f"numbers={m.get('numbers_carried')} invented={m.get('invented')} "
                   f"{'ERRORS ' + '; '.join(result['errors']) if result['errors'] else ''}",
                   flush=True)
-    table(args.out)
+    table(args.out, details=True)
     return 0
 
 
