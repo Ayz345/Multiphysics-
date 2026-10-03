@@ -2821,9 +2821,12 @@ def _apply_in_place(draft, study, spec=None, with_answers=True):
             study.study_type = draft.study_type
             done.append(f"Set the kind of study: {draft.study_type}.")
         elif draft.study_type != study.study_type:
+            # The draft holds no quote for its type (the clock and the rigor
+            # do), so this says only what is true: the study's own kind is
+            # kept, and what the description was read as (Gate, on be3b949).
             done.append(
-                f"Kept the kind of study, {study.study_type}: the description "
-                f"read as {draft.study_type}, which it does not state. Change "
+                f"Kept the kind of study, {study.study_type} - the study's "
+                f"own; the description was read as {draft.study_type}. Change "
                 "it on the first page if that is what you mean.")
     if draft.rigor:
         if blank or getattr(draft, "rigor_stated", False):

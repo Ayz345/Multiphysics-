@@ -399,6 +399,17 @@ check("F4 an unstated run length leaves the study's clock",
 check("F4 an unstated title and study type leave the study's",
       (study.title, study.study_type) == (title, kind),
       (study.title, study.study_type))
+# Gate, on be3b949: the draft holds no quote for its type, so the review may
+# not say the description "does not state" one - only what is true: the
+# study's own kind is kept, and what the description was read as.
+study, spec = shipped("slab_too_hot_study.json")
+done = g4autofill.apply(draft_with(study_type="steady_state"), study, spec=spec)
+said = [line for line in done if "kind of study" in line]
+check("F4 a type not applied is said truly: kept as the study's own, read as "
+      "another - never 'does not state'",
+      said and not any("does not state" in line for line in said)
+      and any("read as steady_state" in line and "transient" in line
+              for line in said), said)
 
 # a load not mentioned is kept; a stated one on the same body replaces it
 study = g4study.Study("loaded")
