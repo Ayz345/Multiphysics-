@@ -1557,6 +1557,62 @@ check("N4 a draft that only restates the study's own goal leaves nothing "
 
 
 # ===========================================================================
+# N5 - a quote that holds two numbers in a setting's unit confirms neither
+# ===========================================================================
+# After-run 4690fe7, P02 (all 3 runs, and the baseline's): the model set
+# left 300 K / right 310 K, quoting for both the one sentence that holds
+# "310 K" and "300 K"; the number check took the quote's first number in K
+# for each, so both faces became 310 K. Which face is "left" no words say.
+# The answer below is the real model's (head/P02_1, settings pass).
+
+P02_TEXT = ("The bracket's hot face is held at 310 K and its cold face at "
+            "300 K. What is the hottest temperature on the hot face, and the "
+            "mean temperature through the bracket?")
+P02_QUOTE = "The bracket's hot face is held at 310 K and its cold face at 300 K."
+
+
+def settings_read(entry, text):
+    draft = g4autofill.Draft()
+    planner = g4autofill.Planner(Scripted(moves_q, moves_c, None), vessel())
+    planner._read_method_params(entry, entry["choice"], text, draft)
+    return draft
+
+
+draft = settings_read({"choice": "heat/stack_1d",
+                       "params": {"left_temperature": "300.0",
+                                  "right_temperature": "310.0"},
+                       "param_evidence": {"left_temperature": P02_QUOTE,
+                                          "right_temperature": P02_QUOTE}},
+                      P02_TEXT)
+set_ = draft.method_params.get("heat/stack_1d", {})
+check("N5 a quote holding 310 K and 300 K confirms neither face's temperature",
+      "left_temperature" not in set_ and "right_temperature" not in set_,
+      set_)
+check("N5 ...each is named as not applied, with both numbers",
+      sum("Not applied" in w and "310" in w and "300" in w
+          for w in draft.warnings) == 2, draft.warnings)
+
+draft = settings_read({"choice": "heat/stack_1d",
+                       "params": {"left_temperature": "310"},
+                       "param_evidence": {"left_temperature":
+                                          "The left face is held at 310 K."}},
+                      "The left face is held at 310 K. How hot is the middle?")
+check("N5 a quote with one number in the unit still confirms it",
+      draft.method_params.get("heat/stack_1d", {}).get("left_temperature")
+      == 310.0, (draft.method_params, draft.warnings))
+draft = settings_read({"choice": "heat/stack_1d",
+                       "params": {"left_temperature": "310"},
+                       "param_evidence": {"left_temperature":
+                                          "the left face at 310 K, and the "
+                                          "right face at 310 K too"}},
+                      "Hold the left face at 310 K, and the right face at "
+                      "310 K too. How hot is the middle?")
+check("N5 the same number written twice is one number, and confirms",
+      draft.method_params.get("heat/stack_1d", {}).get("left_temperature")
+      == 310.0, (draft.method_params, draft.warnings))
+
+
+# ===========================================================================
 # STREAM - Stop frees the server: the answer travels as a stream
 # ===========================================================================
 # Measured on Ollama (stop_probe.log): a plain request dropped by Stop kept

@@ -557,10 +557,8 @@ def stated_param_value(param, quote, description):
         return None
     turkish = reads_as_turkish(description)
     if param.unit == "K":
-        match = re.search(
-            r"(?<![\d." + GROUPING + r"])"
-            r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(?:°\s*)?([CK])\b",
-            _decimal_commas(quote, turkish), re.IGNORECASE)
+        match = re.search(_TEMPERATURE, _decimal_commas(quote, turkish),
+                          re.IGNORECASE)
         if match:
             value = float(match.group(1))
             return value + 273.15 if match.group(2).lower() == "c" else value
@@ -573,6 +571,45 @@ def stated_param_value(param, quote, description):
     if not param.unit:
         return _number(quote)
     return None
+
+
+_TEMPERATURE = (r"(?<![\d." + GROUPING + r"])"
+                r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(?:°\s*)?([CK])\b")
+
+
+def param_values_in_quote(param, quote, description):
+    """
+    Every different number `quote` writes in `param`'s unit, converted to it
+    (N5). A quote that holds two of them cannot say which is this setting:
+    "the hot face is held at 310 K and the cold face at 300 K", quoted for
+    both faces, made both 310 K. A setting with no unit is not looked at:
+    any number then is in its unit, and its own quote is read as before.
+    """
+    if not param.unit or not quote:
+        return []
+    text = _decimal_commas(quote, reads_as_turkish(description))
+    found = []
+    if param.unit == "K":
+        for match in re.finditer(_TEMPERATURE, text, re.IGNORECASE):
+            value = float(match.group(1))
+            found.append(value + 273.15 if match.group(2).lower() == "c"
+                         else value)
+    elif param.unit in PARAM_TARGETS:
+        group, target_scale = PARAM_TARGETS[param.unit]
+        taken = []
+        for unit, factor in sorted(PARAM_UNIT_GROUPS[group],
+                                   key=lambda pair: -len(pair[0])):
+            for match in re.finditer(_unit_pattern(unit), text):
+                if any(match.start() < end and start < match.end()
+                       for start, end in taken):
+                    continue
+                taken.append(match.span())
+                found.append(float(match.group(1)) * factor / target_scale)
+    distinct = []
+    for value in found:
+        if not any(value == seen or _close(value, seen) for seen in distinct):
+            distinct.append(value)
+    return distinct
 
 
 def _bodies_given(where):
@@ -2543,6 +2580,18 @@ Rules for this pass:
                     f'Not applied: {choice}.{name} "{quote}" - {token} can be '
                     "read two ways here, so neither is used. Write it as "
                     f"{_two_ways(token)}.")
+                continue
+            values = (param_values_in_quote(param, quote, description)
+                      if numeric else [])
+            if len(values) > 1:
+                # Which of them is this setting the quote does not say (N5).
+                shown = ", ".join(f"{v:g} {param.unit}" for v in values)
+                draft.warnings.append(
+                    f'Not applied: {choice}.{name} "{quote}" - it holds '
+                    f"{len(values)} different numbers in {param.unit} "
+                    f"({shown}) and does not say which is this setting, so "
+                    "none is used. Set it yourself on the method step.")
+                draft.named_quotes.append(quote)
                 continue
             stated = stated_param_value(param, quote, description)
             if numeric and stated is not None:
