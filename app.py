@@ -1339,7 +1339,7 @@ class App(Shell):
                              f"parametric model it replaces.",
                   style="Muted.TLabel").pack(anchor="w", pady=(2, 0))
 
-        plot = ResponseCurvePlot(win, self.fonts, height=380)
+        plot = g4preview.ResponseCurvePlot(win, self.fonts, height=380)
         plot.pack(fill="both", expand=True, padx=16, pady=12)
         plot.show(self.g4_detector, g4spectrum.DetectorModel(
             **g4spectrum.DETECTOR_PRESETS["HPGe coaxial 25%"]))
