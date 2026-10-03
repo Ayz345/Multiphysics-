@@ -1092,6 +1092,33 @@ for text, note in (("Heat the wall with 5 kW; the heater trips off after 1.5 "
           profile is not None and profile.params.get("stop") == 1.5,
           params_of(profile, "shape", "value", "stop"))
 
+ON_OFF = ("A 5 kW heater on the wall switches on at 10 seconds and off at 30 "
+          "seconds. How hot does the wall get in a minute?")
+draft, study, profile = timed(ON_OFF, [{"load": "heat_load", "where": ["Wall"],
+                                        "value": 5000, "note": "5 kW"}],
+                              60, "in a minute")
+check("F10 'on at 10 s and off at 30 s' is a pulse from 10 s, 20 s wide",
+      profile is not None and profile.params.get("shape") == "pulse"
+      and profile.params.get("start") == 10.0
+      and profile.params.get("width") == 20.0,
+      params_of(profile, "shape", "value", "start", "width", "stop"))
+
+OFF_ON = ("A 5 kW heater on the wall goes off at 10 seconds and comes back on "
+          "at 30 seconds. How hot does the wall get in a minute?")
+draft, study, profile = timed(OFF_ON, [{"load": "heat_load", "where": ["Wall"],
+                                        "value": 5000, "note": "5 kW"}],
+                              60, "in a minute")
+# (with no heat load stated the resolver adopts the profile method itself, at
+# its catalogue defaults - so "not placed" means no profile carries the 5 kW)
+check("F10 two times it cannot place are named as not placed",
+      (profile is None or profile.params.get("value") != 5000)
+      and any("Not placed" in w and "5 kW" in w and "on at 30 s" in w
+              for w in draft.warnings),
+      (params_of(profile, "shape", "value"), draft.warnings[:1]))
+check("F10 ...and the load is not kept on as a constant",
+      not any(l.load == "heat_load" for l in study.loads),
+      [(l.load, l.value) for l in study.loads])
+
 PLAIN = "A 5 kW heater warms the wall. How hot does the wall get over 2 hours?"
 draft, study, profile = timed(PLAIN, [{"load": "heat_load", "where": ["Wall"],
                                        "value": 5000, "note": "5 kW"}],

@@ -1857,16 +1857,18 @@ Rules for this pass:
     # "trips off after 20 seconds", "switches on after 5 minutes", and the
     # Turkish "20 saniye sonra devreden çıkıyor" / "devreye giriyor": the
     # edge, and the words that say when.
+    # English: the edge word itself - "(trips|switches|goes|comes back) off/on
+    # after/at T" - so "on at 10 s and off at 30 s" is read as two edges.
+    # Turkish: at most three words before "sonra", so a second time in the
+    # sentence is not swallowed into the first.
+    _TR_WHEN = (r"(?P<when>(?:(?:\d[.,]\d|[^\s,.;])+\s+){0,2}"
+                r"(?:\d[.,]\d|[^\s,.;])+)")
     SWITCH = (
-        ("off", r"(?:trips?|switch(?:es|ed)?|turns?|turned|shuts?|cuts?|goes"
-                r"|is\s+(?:switched|turned|shut|cut))\s+off\s+(?:after|at)\s+"
-                r"(?P<when>(?:\d[.,]\d|[^,.;])+?)(?=[,.;]|$|\s+and\b)"),
-        ("on", r"(?:switch(?:es|ed)?|turns?|turned|comes?"
-               r"|is\s+(?:switched|turned))\s+on\s+(?:after|at)\s+"
+        (None, r"\b(?P<edge>on|off)\s+(?:after|at)\s+"
                r"(?P<when>(?:\d[.,]\d|[^,.;])+?)(?=[,.;]|$|\s+and\b)"),
-        ("off", r"(?P<when>(?:\d[.,]\d|[^,.;])+?)\s+sonra\s+(?:devreden\s+\w+|kapan\w*"
+        ("off", _TR_WHEN + r"\s+sonra\s+(?:devreden\s+\w+|kapan\w*"
                 r"|durdurul\w*|kesil\w*)"),
-        ("on", r"(?P<when>(?:\d[.,]\d|[^,.;])+?)\s+sonra\s+(?:devreye\s+\w+|açıl\w*"
+        ("on", _TR_WHEN + r"\s+sonra\s+(?:devreye\s+\w+|açıl\w*"
                r"|çalışmaya\s+başla\w*)"),
     )
     SCHEDULES = {"heat_load": "heat_load/profile",
@@ -1885,34 +1887,48 @@ Rules for this pass:
         for load in draft.loads:
             sentence = next((s for s in sentences
                              if load.note and quoted_in(load.note, s)), "")
-            found = []
-            for edge, pattern in self.SWITCH:
+            found, seen = [], set()
+            for fixed, pattern in self.SWITCH:
                 for match in re.finditer(pattern, sentence, re.IGNORECASE):
+                    edge = fixed or match.group("edge").lower()
                     when = duration_in_request(match.group("when"), description)
-                    if when is not None:
+                    if when is not None and (edge, when) not in seen:
+                        seen.add((edge, when))
                         found.append((edge, when, match.group(0).strip()))
-            if len(found) != 1:
+            if not found:
                 kept.append(load)
-                if len(found) > 1:
-                    draft.warnings.append(
-                        f"{load.describe()} has {len(found)} switching times in "
-                        "its sentence; it is kept constant - set its schedule "
-                        "yourself.")
                 continue
-            edge, when, quote = found[0]
             spec = g4catalog.load(load.load)
-            params = ({"shape": "constant", "value": load.value, "stop": when}
-                      if edge == "off" else
-                      {"shape": "step", "value": load.value, "start": when,
-                       "baseline": 0.0})
+            quote = "; ".join(q for _e, _w, q in found)
+            found.sort(key=lambda item: item[1])
+            edges = [edge for edge, _w, _q in found]
+            if edges == ["off"]:
+                params = {"shape": "constant", "value": load.value,
+                          "stop": found[0][1]}
+            elif edges == ["on"]:
+                params = {"shape": "step", "value": load.value,
+                          "start": found[0][1], "baseline": 0.0}
+            elif edges == ["on", "off"]:
+                # On, then off: a pulse that holds both times.
+                params = {"shape": "pulse", "value": load.value,
+                          "start": found[0][1],
+                          "width": found[1][1] - found[0][1], "baseline": 0.0}
+            else:
+                # Any other run of times is not one the schedule holds: named,
+                # and not left on as a constant either (Gate, on cd45fe7).
+                params = None
+            edge = "/".join(edges)
+            when = found[0][1]
             draft.timed_loads.append({
                 "load": load.load, "where": list(load.where),
                 "value": load.value, "note": load.note, "quote": quote,
                 "edge": edge, "at": when, "params": params,
-                "choice": self.SCHEDULES.get(load.load, ""),
+                "choice": (self.SCHEDULES.get(load.load, "")
+                           if params is not None else ""),
                 "label": (f"{spec.label if spec else load.load} "
                           f"{load.value:g} {spec.unit if spec else ''}, "
-                          f"{edge} at {_time_text(when)}"),
+                          + ", ".join(f"{e} at {_time_text(w)}"
+                                      for e, w, _q in found)),
                 "placed": False})
         draft.loads = kept
 
@@ -1930,8 +1946,11 @@ Rules for this pass:
             if not choice or not taken:
                 draft.warnings.append(
                     f"Not placed: {item['label']} (\"{item['note']}\"; "
-                    f"\"{item['quote']}\") - nothing here follows a schedule "
-                    "for it. It was not kept on for the whole run; set it "
+                    f"\"{item['quote']}\") - "
+                    + ("these times are not one schedule the method holds "
+                       "(on then off is; this is not)" if item.get("params")
+                       is None else "nothing here follows a schedule for it")
+                    + ". It was not kept on for the whole run; set it "
                     "yourself.")
                 continue
             for hole in taken:
