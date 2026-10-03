@@ -102,6 +102,16 @@ F10 A load that switches on or off at a stated time became a constant load
     2026): a timed load is put on the profile method, every number from the
     request's own words; what cannot be put there is named as not placed,
     and is not left on as a constant.
+
+S7  Stage 7's questions a field is for - where its extreme is, how much is
+    over a limit - could not be reached from a paragraph: a goal from
+    autofill had no reduction at all, and the model never saw a face. The
+    rule (Gate, 3 October 2026): the legal forms are g4reduce's own (read,
+    not copied - checked here against what g4reduce parses); a face is one
+    the body has, and one the request names; a limit is a number quoted with
+    its unit, in the quantity's catalogue unit (g4reduce converts none); a
+    bare share takes its limit from a maximum criterion only; what fails is
+    dropped from the goal and said. Faces are shown beside the bodies.
 """
 
 import copy
@@ -148,9 +158,11 @@ class Scripted:
     def __init__(self, question, conditions, methods):
         self.question, self.conditions, self.methods = question, conditions, methods
         self.method_prompts = []
+        self.prompts = []
 
     def chat_json(self, messages, schema=None, cancel=None, log=None):
         prompt = messages[-1]["content"]
+        self.prompts.append(prompt)
         if "THE CURRENT MODEL" in prompt and "operations" in prompt:
             return {"operations": []}
         if prompt.startswith("Work out what this request is actually asking"):
@@ -1100,6 +1112,102 @@ check("F10 a timed load with no profile method is named as not placed",
 check("F10 ...and is not left on as a constant for the whole run",
       not any(l.load == "current" for l in study.loads),
       [(l.load, l.value) for l in study.loads])
+
+
+# ===========================================================================
+# S7 - stage 7's reductions, from a paragraph
+# ===========================================================================
+
+import g4reduce
+
+forms = getattr(g4autofill, "REDUCE_OPERATORS", None)
+check("S7 the reductions offered are g4reduce's own, less the probe",
+      forms is not None
+      and tuple(forms) == tuple(o for o in g4reduce.OPERATORS if o != "probe"),
+      forms)
+
+
+def reduced(example, where, quantity, reduce_, text, against=""):
+    shipped_study = g4study.Study.load(os.path.join(EXAMPLES, example))
+    spec = shipped_study.spec()
+    names = [r.name for r in spec.region_list()]
+    draft = g4autofill.Draft()
+    entry = {"ask": text, "evidence": text, "quantity": quantity,
+             "where": where, "reduce": reduce_}
+    if against:
+        entry["against"] = against
+    g4autofill.Planner(None, spec)._read_goals([entry], draft, names, text)
+    goal = draft.goals[0] if draft.goals else None
+    return draft, goal
+
+
+for example, where, reduce_, text, want in (
+        ("bracket_study.json", ["Bracket"], "max(hot)",
+         "What is the hottest temperature on the hot face?", "max(hot)"),
+        ("bracket_study.json", ["Bracket"], "max(nowhere)",
+         "What is the hottest temperature on the hot face?", ""),
+        ("bracket_study.json", ["Bracket"], "max(cold)",
+         "What is the hottest temperature on the hot face?", ""),
+        ("wall_placed_study.json", ["Upper"], "fraction_above(350 K)",
+         "What share of the upper layer is above 350 K?",
+         "fraction_above(350 K)"),
+        ("wall_placed_study.json", ["Upper"], "fraction_above(400 K)",
+         "What share of the upper layer is above 350 K?", ""),
+        ("wall_placed_study.json", ["Upper"], "fraction_above(77 C)",
+         "What share of the upper layer is above 77 C?", ""),
+        ("bracket_study.json", ["Bracket"], "volume_mean",
+         "What is the mean temperature through the bracket?", "volume_mean"),
+        ("bracket_study.json", ["Bracket"], "the biggest",
+         "What is the hottest temperature in the bracket?", "")):
+    draft, goal = reduced(example, where, "temperature", reduce_, text)
+    said = repr(want) if want else "no reduction, said"
+    check(f"S7 {reduce_!r} from {text!r} gives {said}",
+          goal is not None and goal.reduce == want
+          and (want or any(reduce_.split("(")[0] in w or "rule" in w
+                           for w in draft.warnings)),
+          (goal and goal.reduce, draft.warnings[-2:]))
+
+shipped_study = g4study.Study.load(os.path.join(EXAMPLES,
+                                                "slab_too_hot_study.json"))
+spec = shipped_study.spec()
+for against, want in (("melt_generic", "fraction_above"), ("", "")):
+    draft = g4autofill.Draft()
+    entry = {"ask": "how much is above", "quantity": "temperature",
+             "evidence": "How much of the slab is above its melting point",
+             "where": ["Slab"], "reduce": "fraction_above"}
+    if against:
+        entry["against"] = against
+    g4autofill.Planner(None, spec)._read_goals(
+        [entry], draft, ["Slab"],
+        "How much of the slab is above its melting point?")
+    goal = draft.goals[0] if draft.goals else None
+    check(f"S7 a bare share {'with a maximum criterion keeps it' if against else 'with no criterion is dropped'}",
+          goal is not None and goal.reduce == want, goal and goal.reduce)
+
+listing = g4autofill.body_list(shipped("bracket_study.json")[1])
+check("S7 the body list shows a part's faces",
+      "hot" in listing and "cold" in listing and "face" in listing, listing)
+
+wall_q = {"title": "t", "study_type": "transient", "rigor": "design",
+          "goals": [{"ask": "What share of the upper layer is above 350 K",
+                     "evidence": "What share of the upper layer is above 350 K",
+                     "quantity": "temperature", "where": ["Upper"],
+                     "reduce": "fraction_above(350 K)"}]}
+study, spec = shipped("wall_placed_study.json")
+model = Scripted(wall_q, {"loads": [], "t_end_seconds": 3600, "t_end_note": ""},
+                 lambda _p: {"answers": []})
+draft = g4autofill.Planner(model, spec, study=copy.deepcopy(study)).run(
+    "What share of the upper layer is above 350 K?")
+question_prompt = next((p for p in model.prompts
+                        if p.startswith("Work out what this request")), "")
+check("S7 the question pass asks for a reduction, in g4reduce's words",
+      "reduce" in question_prompt and "fraction_above" in question_prompt
+      and "faces" in question_prompt, question_prompt[:200])
+g4autofill.apply(draft, study, spec=spec)
+check("S7 a share asked of a shipped study is added beside its goals",
+      [g.reduce for g in draft.goals] == ["fraction_above(350 K)"]
+      and len(study.goals) == 3,
+      ([g.reduce for g in draft.goals], [g.reduce for g in study.goals]))
 
 
 if __name__ == "__main__":

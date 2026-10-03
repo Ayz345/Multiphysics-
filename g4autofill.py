@@ -55,6 +55,7 @@ import re
 import g4catalog
 import g4llm
 import g4modeldraft
+import g4reduce
 import g4study
 
 MODULE_VERSION = 4
@@ -660,8 +661,61 @@ def body_list(spec):
         notes = _text(getattr(region, "notes", ""), 100)
         if notes:
             facts.append("role: " + notes)
+        faces = body_faces(spec, region.name)
+        if faces:
+            facts.append("faces: " + ", ".join(faces))
         lines.append(f'  "{region.name}" - ' + "; ".join(facts))
     return "\n".join(lines) or "  (none - the model has no bodies yet)"
+
+
+# The reductions a goal may name: g4reduce's own operators, read from it so
+# the two cannot drift (stage 7). The probe is left out: it is a place in
+# metres in the field's own frame, which a paragraph rarely states as one.
+REDUCE_OPERATORS = tuple(op for op in g4reduce.OPERATORS if op != "probe")
+
+REDUCE_HELP = {
+    "max": "the largest value, and where it is",
+    "min": "the smallest value, and where it is",
+    "volume_mean": "the mean through the body's volume",
+    "surface_mean": "the mean by area over its surface",
+    "mean": "the mean by measure over whatever the field covers",
+    "sum": "the total of an amount",
+    "fraction_above": "the share of the body over a limit",
+    "volume_above": "the volume of the body over a limit",
+}
+
+
+def reduce_list():
+    """The `reduce` forms, as the model is shown them."""
+    lines = []
+    for op in REDUCE_OPERATORS:
+        forms = [op]
+        if op in ("max", "min", "surface_mean"):
+            forms.append(f"{op}(FACE)")
+        if op in g4reduce.OVER:
+            forms = [f"{op}(NUMBER UNIT)", op]
+        lines.append(f"  {' or '.join(forms)} - {REDUCE_HELP.get(op, op)}")
+    return "\n".join(lines)
+
+
+def body_faces(spec, name):
+    """
+    The faces a body has here, named as a goal names them: its shape's own
+    (g4volmesh.face_names - x+ of a box, inner of a tube), a part's named
+    faces, and each interface it is between (Lower|Upper). An instance has its
+    description's faces.
+    """
+    import g4volmesh
+    config = getattr(spec, "config", None) or {}
+    base = re.sub(r"#\d+$", "", name)
+    faces = []
+    for volume in config.get("volumes", []) or []:
+        if volume.get("name") in (name, base):
+            faces.extend(g4volmesh.face_names(volume))
+    for entry in config.get("interfaces", []) or []:
+        if name in (entry.get("between") or ()) or base in (entry.get("between") or ()):
+            faces.append(str(entry.get("name")))
+    return list(dict.fromkeys(faces))
 
 
 def body_names(spec):
@@ -1189,6 +1243,7 @@ class Planner:
                         "where": {"type": "array", "items": {"type": "string"}},
                         "against": {"type": "string"},
                         "at_seconds": {"type": "number"},
+                        "reduce": {"type": "string"},
                     },
                     "required": ["ask", "evidence", "quantity", "where"]},
                     "maxItems": 8},
@@ -1218,6 +1273,9 @@ QUANTITIES - `quantity` must be one of these exact names
 
 LIMITS TO COMPARE AGAINST - `against` is one of these ids, or omitted
 {criterion_list()}
+
+WHICH NUMBER OF A FIELD - `reduce`, one of these, or omitted
+{reduce_list()}
 
 THE SHAPE TO ANSWER IN
 This example is about a completely different system - a lamp filament, which
@@ -1262,6 +1320,12 @@ Rules for this pass:
     `fatigue_spent` is on `fatigue_usage`. Do not choose a related quantity
     such as remaining thickness or cycles-to-failure and attach the limit to it.
   - `at_seconds` only if the question is about one specific moment.
+  - `reduce` only when the request asks for one particular number of a body's
+    field: its largest or smallest value and where, its mean, the share of it
+    over a limit. FACE is one of the faces listed beside that body, and only
+    one the request names. NUMBER UNIT is a limit copied from the request
+    exactly as written, in the quantity's own unit. Leave `reduce` out
+    otherwise - the goal then asks for the body's own number.
   - Read the "computed by" clause before choosing a quantity, and reject any
     whose owner makes no sense for this system. A name that sounds right is not
     enough: choosing a quantity chooses the physics that produces it, and a
@@ -1342,6 +1406,13 @@ Rules for this pass:
             quoted = bool(evidence)
 
             stated_quantity = stated_goal_quantity(evidence) if quoted else ""
+            # "the hottest/maximum temperature on the face" with a reduction
+            # is the field's largest value, not the layered stack's own
+            # temperature_max: the reduction already says "largest" (S7).
+            if (stated_quantity == "temperature_max"
+                    and quantity == "temperature"
+                    and _text(entry.get("reduce"), 80)):
+                stated_quantity = ""
             if stated_quantity and stated_quantity in legal \
                     and stated_quantity != quantity:
                 draft.repairs.append(
@@ -1469,13 +1540,15 @@ Rules for this pass:
                         f"Goal {quantity}: dropped the limit {wanted!r} - it is "
                         f"not a limit on {quantity}.")
 
+            reduce_ = self._read_reduce(entry, quantity, where, against,
+                                        description, draft)
             goal = g4study.Goal(
                 ask=_text(entry.get("ask"), 160) or quantity,
                 quantity=quantity, where=where,
                 at=duration_seconds(entry.get("at_seconds"), None),
-                against=against)
+                against=against, reduce=reduce_)
             key = (goal.quantity, tuple(sorted(set(goal.where))), goal.at,
-                   goal.against)
+                   goal.against, goal.reduce)
             if key in seen:
                 draft.repairs.append(
                     f"Dropped the duplicate goal {goal.ask!r} ({goal.quantity}).")
@@ -1500,6 +1573,68 @@ Rules for this pass:
                     "number your description states. Confirm it for this "
                     "system, or remove the limit, before relying on pass or "
                     "fail.")
+
+    def _read_reduce(self, entry, quantity, where, against, description,
+                     draft):
+        """
+        The goal's reduction as g4reduce writes it, or "" and why (S7). Held
+        to what the request and the system say: a form g4reduce parses and
+        autofill offers; bodies to reduce over; a face each body has and the
+        request names; a limit quoted with its unit, in the quantity's own
+        unit (g4reduce converts none); a bare share only from a maximum
+        criterion on the goal.
+        """
+        raw = _text(entry.get("reduce"), 80)
+        if not raw:
+            return ""
+
+        def refuse(why):
+            draft.warnings.append(
+                f"Goal {quantity}: the rule {raw!r} was not kept - {why} The "
+                "goal asks for the body's own number; set the rule yourself "
+                "if it is the one you mean.")
+            return ""
+
+        try:
+            how = g4reduce.parse(raw)
+        except g4reduce.ReductionError as e:
+            return refuse(f"{e}.")
+        if how.operator not in REDUCE_OPERATORS:
+            return refuse(f"{how.operator} is not offered here; it needs a "
+                          "place in metres in the field's own frame.")
+        if not where:
+            return refuse("a rule is asked of a body's field, and the goal "
+                          "names no body.")
+        if how.face is not None:
+            for body in where:
+                faces = body_faces(self.spec, body)
+                if how.face not in faces:
+                    return refuse(f"{body} has no face {how.face!r} (its faces: "
+                                  f"{', '.join(faces) or 'none named'}).")
+            if how.face.casefold() not in description.casefold():
+                return refuse(f"the description does not name the face "
+                              f"{how.face!r}.")
+        if how.operator in g4reduce.OVER:
+            entry_q = g4catalog.quantity(quantity)
+            unit = entry_q.unit if entry_q else ""
+            if how.limit is None:
+                crit = g4catalog.criterion(against) if against else None
+                if crit is None or crit.quantity != quantity \
+                        or crit.compare != "max":
+                    return refuse(f"a bare {how.operator} takes its limit from "
+                                  "a maximum criterion on the goal, and the "
+                                  "goal has none.")
+            else:
+                if how.unit != unit:
+                    return refuse(f"its limit is in {how.unit or 'no unit'}, "
+                                  f"and {quantity} is in {unit}; nothing here "
+                                  "converts it.")
+                stated = [float(m.group(1)) for m in re.finditer(
+                    _unit_pattern(unit), _decimal_commas(description))]
+                if not any(_close(value, how.limit) for value in stated):
+                    return refuse(f"the description does not state "
+                                  f"{how.limit:g} {unit}.")
+        return how.text()
 
     # -- pass 2: conditions and the clock ------------------------------------
     def _stage_conditions(self, description, draft, names):
