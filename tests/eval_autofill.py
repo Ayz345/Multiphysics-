@@ -545,6 +545,7 @@ def oracle_draft(case, spec, target):
         draft.clock = {"t_start": 0.0, "t_end": t_end, "dt": t_end / 200.0,
                        "output_every": t_end / 200.0}
         draft.clock_note = exp["t_end"]["quote"]
+        draft.clock_stated = True           # read where the planner has it
 
     # The method choices: answered only where the case places an event or
     # states a method setting, on the question that offers that method.
@@ -589,6 +590,7 @@ def oracle_draft(case, spec, target):
                          with_model=False)
         check.resolve(view)
         blocking = [h for h in check.open if h.blocking and not h.answered()]
+        draft.required = [h.question for h in blocking]
         if blocking:
             draft.warnings.append(
                 f"The study still has {len(blocking)} required answer(s): "
@@ -612,7 +614,13 @@ def run_case(case, client, recording, oracle=False):
         if oracle:
             draft = oracle_draft(case, copy.deepcopy(spec), copy.deepcopy(target))
         else:
-            draft = g4autofill.Planner(client, copy.deepcopy(spec)).run(case["text"])
+            # Handed the study it goes onto, as the window does, where the
+            # planner takes one (llm-track after F4); the baseline's does not.
+            import inspect
+            kwargs = ({"study": copy.deepcopy(target)} if "study" in
+                      inspect.signature(g4autofill.Planner).parameters else {})
+            draft = g4autofill.Planner(client, copy.deepcopy(spec),
+                                       **kwargs).run(case["text"])
     except Exception as e:
         errors.append(f"draft: {type(e).__name__}: {e}")
     seconds = time.perf_counter() - t0
@@ -1452,20 +1460,24 @@ def selftest():
                              t_end={"value": 10.0, "quote": "after 10 seconds"},
                              required=[{"quantity": "position", "where": "Wall"}])}
 
-    def all_none(prompt):
-        qs = sorted({int(x) for x in re.findall(r"^QUESTION (\d+):", prompt, re.M)})
-        return {"answers": [{"question": q, "choice": "none", "evidence": ""}
-                            for q in qs]}
-
-    rec = Recording("standin")
-    m = run_case(case12, ScriptedStandIn(
-        rec, question={"title": "t", "study_type": "transient", "rigor": "design",
-                       "goals": [{"ask": "Where is the wall",
-                                  "evidence": "Where is the wall",
-                                  "quantity": "position", "where": ["Wall"]}]},
-        conditions={"loads": [], "t_end_seconds": 10,
-                    "t_end_note": "after 10 seconds"},
-        methods=all_none), rec)["measures"]
+    # The faulty states below are built by hand, not by running autofill:
+    # they test the scorer, and the app no longer makes them (N1, F4).
+    spec, target = build(case12)
+    draft = g4autofill.Draft()
+    draft.study_type = "transient"
+    draft.goals = [g4study.Goal("Where is the wall", "position", ["Wall"])]
+    draft.clock, draft.clock_note = ({"t_start": 0.0, "t_end": 10.0, "dt": 0.05,
+                                      "output_every": 0.05}, "after 10 seconds")
+    probe = copy.deepcopy(target)
+    probe.goals = copy.deepcopy(draft.goals)
+    probe.resolve(g4catalog.SystemView(spec))
+    moves = next(o for o in probe.open if o.quantity == "position")
+    draft.answers = [(moves, "none", "the request does not say")]
+    applied, applied_spec = copy.deepcopy(probe), copy.deepcopy(spec)
+    next(o for o in applied.open if o.quantity == "position").answer = "none"
+    applied.resolve(g4catalog.SystemView(applied_spec))
+    m = score(case12, spec, target, draft, applied, applied_spec, 0.0,
+              Recording("standin"))
     check("a 'none' to 'What moves Wall?' without a quote counts as invented",
           any("What moves" in i for i in m["invented_items"]), m["invented_items"])
     check("...and the required question is scored as lost",
@@ -1480,11 +1492,12 @@ def selftest():
                                                    "reduce": "max(x+)",
                                                    "against": "melt_generic"}}],
                                    goals_after=1)}
-    rec = Recording("standin")
-    m = run_case(shipped_case, NullStandIn(rec), rec)["measures"]
-    # By construction on abb8cd5: the engine and the goal survive an empty
-    # draft, and the clock does not - apply writes the one-hour default over
-    # the study's 150 s (F4). Two of three.
+    spec, target = build(shipped_case)
+    applied, applied_spec = copy.deepcopy(target), copy.deepcopy(spec)
+    applied.schedule.update(t_end=3600.0, dt=18.0)  # the clock overwritten
+    m = score(shipped_case, spec, target, g4autofill.Draft(), applied,
+              applied_spec, 0.0, Recording("standin"))
+    # The engine and the goal survive, the clock does not: two of three.
     check("kept counts the engine, the goal and the clock separately",
           m["kept"] == round(2 / 3, 3), m)
     check("changed_unstated lists the clock, by item",
@@ -1506,7 +1519,7 @@ def selftest():
     draft.goals = [g4study.Goal("x", "temperature", ["Bracket"],
                                 against="melt_generic")]
     applied, applied_spec = copy.deepcopy(target), copy.deepcopy(spec)
-    g4autofill.apply(draft, applied, spec=applied_spec)
+    applied.goals = copy.deepcopy(draft.goals)       # the list replaced
     m = score(several, spec, target, draft, applied, applied_spec, 0.0,
               Recording("standin"))
     check("one stated goal licenses no update where the target has two",
