@@ -1282,6 +1282,33 @@ check("S7 a share asked of a shipped study is added beside its goals",
 
 
 # ===========================================================================
+# The three unit tables agree where they overlap (Gate, on 5578b87)
+# ===========================================================================
+
+spelled = {}
+for name, aliases in g4autofill.LOAD_UNITS.items():
+    base = next(a for a, f in aliases if f == 1.0)
+    for alias, factor in aliases:
+        spelled.setdefault(alias, set()).add(("load", base, round(factor, 15)))
+for group, aliases in g4autofill.PARAM_UNIT_GROUPS.items():
+    for alias, factor in aliases:
+        spelled.setdefault(alias, set()).add(("param", group, round(factor, 15)))
+for unit, aliases in g4autofill.LIMIT_UNITS.items():
+    for alias, factor in aliases:
+        spelled.setdefault(alias, set()).add(("limit", unit, round(factor, 15)))
+shared = {alias: kinds for alias, kinds in spelled.items()
+          if len({k for k, _b, _f in kinds}) > 1}
+check("the load, setting and limit unit tables spell a shared unit with one "
+      "factor",
+      len(shared) >= 15 and all(len({(b, f) for _k, b, f in kinds}) == 1
+                                for kinds in shared.values()),
+      {a: k for a, k in shared.items() if len({(b, f) for _x, b, f in k}) > 1})
+units = {c.unit for c in g4catalog.CRITERIA if c.unit}
+check("every unit a catalogue criterion has is one LIMIT_UNITS reads",
+      units <= set(g4autofill.LIMIT_UNITS), units - set(g4autofill.LIMIT_UNITS))
+
+
+# ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================
 # Gate, on 3303370: the harness selftest failed unseen across four commits

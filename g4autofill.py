@@ -794,9 +794,17 @@ def obtainable_instead(quantity, names, spec):
 
 # The units a criterion's number may be quoted in, written as the symbol is
 # (case is the prefix), with their factor to the criterion's own unit.
+#
+# Kept apart from LOAD_UNITS and PARAM_UNIT_GROUPS because they are keyed by a
+# criterion's unit; where they spell the same symbol the factors agree, and a
+# check in tests/test_autofill_checks.py holds them to it. Every unit a
+# catalogue criterion has is here; the criteria with no unit (10 of 16 when
+# this was written: fatigue usage, CHF ratio, swelling, ...) are never
+# confirmed by a quote - see limit_number_quoted.
 LIMIT_UNITS = {
     "K": (("K", 1.0),),
-    "Pa": (("Pa", 1.0), ("kPa", 1e3), ("MPa", 1e6), ("GPa", 1e9)),
+    "Pa": (("Pa", 1.0), ("kPa", 1e3), ("MPa", 1e6), ("GPa", 1e9),
+           ("bar", 1e5), ("mbar", 1e2)),
     "m": (("m", 1.0), ("cm", 1e-2), ("mm", 1e-3), ("um", 1e-6), ("µm", 1e-6)),
     "Sv/h": (("Sv/h", 1.0), ("mSv/h", 1e-3), ("uSv/h", 1e-6), ("µSv/h", 1e-6)),
 }
@@ -811,6 +819,10 @@ def limit_number_quoted(criterion, description):
     """
     if criterion is None or not criterion.unit:
         return False
+    # Not through _value_in_units, which reads the first number a note
+    # states: a limit is looked for among every number in the paragraph, so
+    # each match is read here - case-sensitive only, never folded, since a
+    # limit confirmed by a folded prefix is the error F1 was.
     description = _decimal_commas(description)
     for unit, factor in sorted(LIMIT_UNITS.get(criterion.unit, ()),
                                key=lambda pair: -len(pair[0])):
