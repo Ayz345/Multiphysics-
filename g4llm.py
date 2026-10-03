@@ -62,7 +62,20 @@ PROVIDERS = ["ollama", "openai"]
 
 
 class LLMError(Exception):
-    """Anything that stops an answer coming back, phrased for a dialog."""
+    """Anything that stops an answer coming back, phrased for a dialog.
+
+    `status` is the HTTP status where the server answered with one, so a
+    caller reads what it was rather than searching the words for it (F9)."""
+
+    def __init__(self, message="", status=None):
+        super().__init__(message)
+        self.status = status
+
+
+# The statuses that mean "this request's shape was not accepted": the only
+# ones a simpler `format` can help with. A refused key (401, 403), a missing
+# model or path (404), a busy server (429) are the same answer three times.
+FORMAT_REFUSED = (400, 422)
 
 
 class Cancelled(LLMError):
@@ -165,7 +178,8 @@ def _request(url, payload=None, timeout=30.0, api_key="", method=None):
         except Exception:
             pass
         raise LLMError(f"the server answered {e.code} {e.reason}"
-                       + (f": {detail}" if detail.strip() else "")) from None
+                       + (f": {detail}" if detail.strip() else ""),
+                       status=e.code) from None
     except urllib.error.URLError as e:
         raise LLMError(f"could not reach {url}: {e.reason}") from None
     except OSError as e:
@@ -245,7 +259,7 @@ class Client:
             }
             data = self._with_fallback(
                 _url(s.base_url, "/api/chat"), base, "format",
-                self._format_ladder(schema))
+                self._format_ladder(schema), cancel)
             text = (data.get("message") or {}).get("content", "")
         else:
             base = {
@@ -256,7 +270,7 @@ class Client:
             }
             data = self._with_fallback(
                 _url(s.base_url, "/chat/completions"), base, "response_format",
-                self._response_format_ladder(schema))
+                self._response_format_ladder(schema), cancel)
             choices = data.get("choices") or []
             if not choices:
                 raise LLMError("the server returned no completion.")
@@ -294,7 +308,7 @@ class Client:
                 {"type": "json_object"},
                 None]
 
-    def _with_fallback(self, url, base, key, ladder):
+    def _with_fallback(self, url, base, key, ladder, cancel=None):
         # Where the ladder got to last time. A study is four calls, and a
         # server that refused a schema on the first one will refuse it on the
         # other three: remembering that is three wasted round trips saved, and
@@ -302,6 +316,8 @@ class Client:
         start = self._rung if len(ladder) > 1 else 0
         last = None
         for index in range(start, len(ladder)):
+            if index > start and cancel is not None and cancel():
+                raise Cancelled("stopped between attempts.")
             payload = dict(base)
             if ladder[index] is not None:
                 payload[key] = ladder[index]
@@ -313,10 +329,11 @@ class Client:
                 return answer
             except LLMError as e:
                 last = e
-                # Only a rejection of the request itself is worth stepping
-                # down for. A timeout or a dead socket means trying a simpler
-                # `format` three times over, which helps nobody.
-                if index + 1 >= len(ladder) or "the server answered 4" not in str(e):
+                # Only a rejection of the request's shape is worth stepping
+                # down for. A timeout, a dead socket, a refused key, a missing
+                # model or a busy server means trying a simpler `format` three
+                # times over, which helps nobody (F9).
+                if index + 1 >= len(ladder) or e.status not in FORMAT_REFUSED:
                     raise
         raise last
 

@@ -933,6 +933,7 @@ class Draft:
         self.unplaced_goals = []        # goals on no body that can hold them
         self.unplaced_loads = []        # loads on no body that can take them
         self.unconfirmed_limits = []    # goal ids whose limit is the catalogue's
+        self.stages = {}                # each pass: "done", or "failed: why"
         self.review = []                # kept / replaced / added / not applied
         self.model = None               # staged geometry/material operations
 
@@ -1117,20 +1118,29 @@ class Planner:
                 "There are no bodies in the current or proposed model, "
                 "so goals cannot point at a particular body.")
 
+        draft.stages["model"] = "done"
+        # Each pass records how it ended - done, or failed and why - so a
+        # pass that could not run is never silent (F9). The first two raise:
+        # without the question there is no draft.
         self.log("Reading the question: what you want to know.")
         self._stage_question(description, draft, names)
+        draft.stages["question"] = "done"
 
         self.log("Reading the conditions: what acts on it, and over how long.")
         self._stage_conditions(description, draft, names)
+        draft.stages["conditions"] = "done"
 
         self.log("Resolving the study to see what it still has to ask.")
         self._stage_methods(description, draft)
+        draft.stages.setdefault("methods", "done")
 
         self.log("Reading any method settings stated in the description.")
         self._stage_parameters(description, draft)
+        draft.stages.setdefault("settings", "done")
 
         self.log("Checking the completed proposal.")
         self._audit(draft, description)
+        draft.stages.setdefault("audit", "done")
         self._review(draft)
 
         self.log("Done.")
@@ -1721,6 +1731,7 @@ Rules for this pass:
             apply(draft, scratch, with_answers=False, with_model=False)
             scratch.resolve(g4catalog.SystemView(self.spec))
         except Exception as e:
+            draft.stages["methods"] = f"failed: {e}"
             draft.notes.append(
                 f"Could not work out the method choices in advance ({e}). The "
                 f"interview will ask them one at a time.")
@@ -1888,6 +1899,7 @@ Rules for this pass:
         try:
             data = self._ask(prompt, schema, "the method choices", draft)
         except AutofillError as e:
+            draft.stages["methods"] = f"failed: {e}"
             draft.notes.append(f"The method questions went unanswered ({e}). "
                                f"The interview will ask them.")
             return
@@ -2048,7 +2060,13 @@ Rules for this pass:
                   with_model=False)
             if not scratch.domains and not scratch.open:
                 scratch.resolve(g4catalog.SystemView(self.spec))
-        except Exception:
+        except Exception as e:
+            # Said, not swallowed (F9): this used to return with no word.
+            draft.stages["settings"] = f"failed: {e}"
+            draft.notes.append(
+                f"Method settings were not read: the study could not be "
+                f"resolved for the settings pass ({e}). Catalog defaults stand "
+                "until you set them.")
             return
 
         domains = []
@@ -2103,6 +2121,7 @@ type, material, power class, or geometry.
             try:
                 data = self._ask(prompt, schema, "the method settings", draft)
             except AutofillError as e:
+                draft.stages["settings"] = f"failed: {e}"
                 draft.notes.append(
                     f"Method settings could not be read ({e}); catalog defaults "
                     "remain visible in the preflight.")
@@ -2163,6 +2182,7 @@ type, material, power class, or geometry.
             if not scratch.domains and not scratch.open:
                 scratch.resolve(g4catalog.SystemView(self.spec))
         except Exception as e:
+            draft.stages["audit"] = f"failed: {e}"
             draft.warnings.append(
                 f"The completed proposal could not be resolved ({e}). Fill "
                 "only the parts you have checked, then finish the interview.")

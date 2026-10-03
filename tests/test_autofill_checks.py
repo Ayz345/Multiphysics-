@@ -78,6 +78,14 @@ F5  The model's JSON was never checked against the shape it was asked for:
     shape the stage cannot use is asked again once, with the problem named
     by its field; what still does not fit is dropped and listed, field by
     field; a number or a run length written as text is read as before.
+
+F9  Every 4xx was taken for "this server does not take that format": a 401,
+    a 404 and a 429 were each sent three times, stepping down a ladder that
+    cannot help, with no look at Stop between the steps; and the settings
+    pass swallowed any failure and returned, saying nothing. The rule: only a
+    request the server rejected as malformed (400, 422) steps down; Stop is
+    looked at before each step; each pass records how it ended
+    (Draft.stages), and a pass that failed says so.
 """
 
 import copy
@@ -739,6 +747,96 @@ draft = read_goals([{"ask": "how hot", "evidence": "how hot",
 check("F5 a body given as text where a list was asked is read as that body",
       [g.where for g in draft.goals] == [["Wall"]],
       [g.where for g in draft.goals])
+
+
+# ===========================================================================
+# F9 - a status is read as what it is
+# ===========================================================================
+
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+class Status(BaseHTTPRequestHandler):
+    code, seen = 400, []
+
+    def log_message(self, *_a):
+        pass
+
+    def do_POST(self):
+        Status.seen.append(self.path)
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.send_response(Status.code)
+        self.end_headers()
+        self.wfile.write(b'{"error": "scripted"}')
+
+
+server = HTTPServer(("127.0.0.1", 0), Status)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def asks(code, cancel=None):
+    Status.code, Status.seen = code, []
+    client = g4llm.Client(g4llm.Settings(provider="ollama", base_url=BASE,
+                                         model="stand-in", timeout=5.0))
+    try:
+        client.chat_json([{"role": "user", "content": "x"}],
+                         schema={"type": "object"}, cancel=cancel)
+        outcome = "answered"
+    except g4llm.Cancelled:
+        outcome = "cancelled"
+    except g4llm.LLMError as e:
+        outcome = f"error {getattr(e, 'status', None)}: {e}"
+    return len(Status.seen), outcome
+
+
+for code in (401, 403, 404, 429):
+    sent, outcome = asks(code)
+    check(f"F9 a {code} is sent once, not down the format ladder",
+          sent == 1, (sent, outcome))
+check("F9 ...and the error carries its status",
+      asks(404)[1].startswith("error 404"), asks(404)[1])
+sent, outcome = asks(400)
+check("F9 a 400 still steps down the ladder (3 shapes)", sent == 3,
+      (sent, outcome))
+flag = {"calls": 0}
+
+
+def stop_after_first():
+    flag["calls"] += 1
+    return flag["calls"] > 1
+
+
+sent, outcome = asks(400, cancel=stop_after_first)
+check("F9 Stop is looked at between the ladder's steps",
+      sent == 1 and outcome == "cancelled", (sent, outcome))
+server.shutdown()
+
+
+class FailingSettings(g4autofill.Planner):
+    """The settings pass's copy of the study cannot be made."""
+
+    calls = 0
+
+    def _scratch(self):
+        FailingSettings.calls += 1
+        if FailingSettings.calls == 2:
+            raise RuntimeError("scripted failure in the settings pass")
+        return super()._scratch()
+
+
+draft = FailingSettings(Scripted(moves_q, moves_c, lambda _p: {"answers": []}),
+                        vessel()).run(MOVES)
+stages = getattr(draft, "stages", {})
+check("F9 each pass records how it ended",
+      {"question", "conditions", "methods", "settings", "audit"}
+      <= set(stages), stages)
+check("F9 a settings pass that failed says so",
+      str(stages.get("settings", "")).startswith("failed")
+      and any("settings" in n.lower() and "scripted failure" in n
+              for n in draft.notes + draft.warnings),
+      (stages, draft.notes))
 
 
 if __name__ == "__main__":
