@@ -646,6 +646,37 @@ def obtainable_instead(quantity, names, spec):
     return candidates[0] if len(candidates) == 1 else ""
 
 
+# The units a criterion's number may be quoted in, written as the symbol is
+# (case is the prefix), with their factor to the criterion's own unit.
+LIMIT_UNITS = {
+    "K": (("K", 1.0),),
+    "Pa": (("Pa", 1.0), ("kPa", 1e3), ("MPa", 1e6), ("GPa", 1e9)),
+    "m": (("m", 1.0), ("cm", 1e-2), ("mm", 1e-3), ("um", 1e-6), ("µm", 1e-6)),
+    "Sv/h": (("Sv/h", 1.0), ("mSv/h", 1e-3), ("uSv/h", 1e-6), ("µSv/h", 1e-6)),
+}
+
+
+def limit_number_quoted(criterion, description):
+    """
+    Whether the request itself states this criterion's number, in a unit of
+    the criterion's own quantity (F11). Case-sensitive, because in SI the case
+    is the prefix; a unitless criterion is never confirmed this way - a bare
+    number cannot be told from any other in the paragraph.
+    """
+    if criterion is None or not criterion.unit:
+        return False
+    for unit, factor in sorted(LIMIT_UNITS.get(criterion.unit, ()),
+                               key=lambda pair: -len(pair[0])):
+        for match in re.finditer(_unit_pattern(unit), description):
+            try:
+                value = float(match.group(1)) * factor
+            except ValueError:
+                continue
+            if _close(value, criterion.value):
+                return True
+    return False
+
+
 def users_own(hole):
     """
     Whether the resolver leaves this question to the user: a field question
@@ -808,6 +839,7 @@ class Draft:
         self.ambiguous_goals = []       # stated goals with no single match
         self.unplaced_goals = []        # goals on no body that can hold them
         self.unplaced_loads = []        # loads on no body that can take them
+        self.unconfirmed_limits = []    # goal ids whose limit is the catalogue's
         self.review = []                # kept / replaced / added / not applied
         self.model = None               # staged geometry/material operations
 
@@ -1353,6 +1385,17 @@ Rules for this pass:
                 draft.warnings.append(
                     f"Goal '{goal.ask}' has no exact source quote. Check that "
                     "it was requested and points at the right body.")
+            # A limit is the user's only where the request states its number;
+            # otherwise it is the catalogue's default, held and said (F11).
+            crit = g4catalog.criterion(goal.against) if goal.against else None
+            if crit is not None and not limit_number_quoted(crit, description):
+                draft.unconfirmed_limits.append(goal.id)
+                draft.warnings.append(
+                    f"Limit {crit.id} on goal {goal.quantity}: "
+                    f"{crit.describe()} is the catalogue's default, not a "
+                    "number your description states. Confirm it for this "
+                    "system, or remove the limit, before relying on pass or "
+                    "fail.")
 
     # -- pass 2: conditions and the clock ------------------------------------
     def _stage_conditions(self, description, draft, names):
@@ -2407,6 +2450,13 @@ def _apply_in_place(draft, study, spec=None, with_answers=True):
         study.samples = draft.samples
     ambiguous = _merge_goals(draft, study, done)
     draft.ambiguous_goals = ambiguous
+    for goal in draft.goals:
+        if goal.id in getattr(draft, "unconfirmed_limits", ()):
+            crit = g4catalog.criterion(goal.against)
+            done.append(
+                f"Limit {goal.against} on {goal.quantity}: the catalogue's "
+                f"default ({crit.describe() if crit else goal.against}), not "
+                "stated in the description - confirm it.")
     _merge_loads(draft, study, done)
     if draft.clock:
         if blank or getattr(draft, "clock_stated", False):

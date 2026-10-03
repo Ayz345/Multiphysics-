@@ -40,6 +40,14 @@ F6  A body the system does not have, or one that cannot hold what is asked,
     could take it, and never applied in place of what was asked. Where the
     quoted words name one body that can, that is reading the request, and
     stays.
+
+F11 A catalogue criterion became a limit the user had set: 50 K of
+    transition-temperature shift, 1 mm of wall thinning, from a paragraph that
+    states neither number. The rule (Gate, 3 October 2026): a limit whose
+    number the request does not quote is the catalogue's default, unconfirmed
+    - held on the goal, marked (Draft.unconfirmed_limits), and said with its
+    number; one whose number the request quotes, in its own unit, is the
+    user's.
 """
 
 import copy
@@ -487,6 +495,47 @@ for where, label in ((["Narnia"], "a body nothing is called"),
               for u in getattr(draft, "unplaced_loads", []))
           and any(where[0] in w for w in draft.warnings),
           (getattr(draft, "unplaced_loads", None), draft.warnings))
+
+
+# ===========================================================================
+# F11 - a catalogue limit is the catalogue's until the request states it
+# ===========================================================================
+
+def limited(text, quantity, against):
+    draft = read_goals([{"ask": text, "evidence": text, "quantity": quantity,
+                         "where": ["Wall"], "against": against}], text)
+    goal = next((g for g in draft.goals if g.quantity == quantity), None)
+    return draft, goal
+
+
+draft, goal = limited("how much does the wall thin", "wall_loss", "wall_thinned")
+marked = getattr(draft, "unconfirmed_limits", [])
+check("F11 a limit the request gives no number for is marked unconfirmed",
+      goal is not None and goal.against == "wall_thinned"
+      and goal.id in marked, (goal and goal.against, marked))
+check("F11 ...and the warning gives the catalogue's number",
+      any("wall_thinned" in w and "0.001 m" in w and "catalogue" in w
+          for w in draft.warnings), draft.warnings)
+
+draft, goal = limited("does the wall stay below its 1700 K melting point",
+                      "temperature", "melt_generic")
+check("F11 a limit whose number the request quotes is the user's",
+      goal is not None and goal.against == "melt_generic"
+      and goal.id not in getattr(draft, "unconfirmed_limits", []),
+      (goal and goal.against, getattr(draft, "unconfirmed_limits", None)))
+
+draft, goal = limited("does the wall stay below 900 K", "temperature",
+                      "melt_generic")
+check("F11 a different number in the limit's unit does not confirm it",
+      goal is not None and goal.id in getattr(draft, "unconfirmed_limits", []),
+      (goal and goal.against, getattr(draft, "unconfirmed_limits", None)))
+
+study = g4study.Study()
+draft, goal = limited("how much does the wall thin", "wall_loss", "wall_thinned")
+done = g4autofill.apply(draft, study, spec=vessel())
+check("F11 applying it says the limit is the catalogue's",
+      any("wall_thinned" in line and "catalogue" in line for line in done),
+      done)
 
 
 if __name__ == "__main__":
