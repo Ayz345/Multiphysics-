@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """
-Multiphysics System Simulator - a desktop app for describing a physical system
-and evolving it in time, with the couplings between domains made explicit.
+Radiation Tools - the Geant4 project builder and the NAA workspace.
 
-The System workspace is the app: a geometry filled with real matter, evolving
-heat, chemistry, flow, mechanics, transport, damage and the rest on one clock,
-solved in-process or handed to a native solver. The Geant4 project and NAA
-workspaces are the tooling this grew out of; particle transport is one domain
-here and Geant4 one engine among several.
+These are the tooling the Multiphysics program grew out of, and a program of
+their own since track S: Multiphysics (multiphysics.py) is the system simulator,
+where particle transport is one domain and Geant4 one engine among several.
+The two programs share the dialogs (g4dialogs) and the window shell (g4shell),
+and neither imports the other.
 
 Run with:
     python app.py
@@ -33,76 +32,19 @@ import g4gen
 import g4placement
 import g4preview
 import g4spectrum
-import g4interview
-import g4spatialpage
 import theme
 # Moved out for track S; re-exported here because the Geant4 pages and the
 # tests reach them as app.VolumeDialog and the rest.
 from g4dialogs import (UNITS_LENGTH, UNITS_ENERGY, IsotopeDialog,  # noqa: F401
                        ElementDialog, MaterialDialog, VolumeDialog,
                        LayerDialog, LayeredShapeDialog)
-from g4shell import Shell
+from g4shell import Shell, run
 
 
 # ---------------------------------------------------------------------------
 # Main application
 # ---------------------------------------------------------------------------
-# Required companion module versions. Files are updated together; loading a
-# stale one produces confusing AttributeErrors deep in a callback, so check up
-# front and say plainly which file is out of date.
 GEANT4_PRESET = "Geant4 measured (loaded)"
-
-REQUIRED_VERSIONS = {
-    "g4activation": 5,
-    "g4spectrum": 6,
-    "g4preview": 3,
-    "g4system": 6,
-    "g4blocks": 5,
-    "g4fem": 2,
-    "g4physics": 1,
-    "g4molecule": 4,
-    "g4mesh": 1,
-    "g4regions": 3,
-    "g4molecule": 4,
-    "g4spatialpage": 6,
-    "g4catalog": 7,
-    "g4motion": 1,
-    "g4engine": 7,
-    "g4domain": 7,
-    "g4compile": 5,
-    "g4studytypes": 5,
-    "g4qualify": 2,
-    "g4props": 2,
-    "g4sysui": 4,
-    "g4study": 2,
-    "g4interview": 13,
-    "g4viz": 1,
-    "g4viewui": 1,
-    "g4vtk": 1,
-    "g4report": 1,
-}
-
-
-def check_module_versions():
-    """Return a list of human-readable problems, empty if everything matches."""
-    problems = []
-    try:
-        import g4catalog
-        import g4domain          # registers what it can build
-        problems.extend(g4catalog.drift())
-    except Exception:
-        pass
-    for name, needed in REQUIRED_VERSIONS.items():
-        module = sys.modules.get(name)
-        if module is None:
-            continue
-        found = getattr(module, "MODULE_VERSION", 0)
-        if found < needed:
-            path = getattr(module, "__file__", name + ".py")
-            problems.append(
-                f"{os.path.basename(path)} is out of date "
-                f"(found version {found}, need {needed})")
-    return problems
 
 
 class ElementConcDialog(tk.Toplevel):
@@ -405,17 +347,11 @@ class ElementConcDialog(tk.Toplevel):
 
 
 class App(Shell):
-    # The System workspace is the app, and it opens first. The Geant4 project
-    # builder and the NAA workspace are the tooling it grew out of - kept because
-    # they still do their job, and reached from Tools, because a person opening
-    # a multiphysics simulator should not land in a neutron-activation spectrum.
-    # The two tools share almost nothing with each other either: different
-    # inputs, different outputs, one rail each.
+    # Radiation Tools: the Geant4 project builder, which opens first, and the
+    # NAA workspace. The two share almost nothing with each other: different
+    # inputs, different outputs, one rail each. The System workspace they grew
+    # into is its own program now (multiphysics.py).
     SECTIONS = [
-        # No page list: this workspace is a sequence rather than a set of
-        # pages, so it owns the whole area and navigates itself. An empty list
-        # is what tells show_section to put the rail away.
-        ("system", "System model", []),
         ("builder", "Geant4 project", [
             ("Project", "Name and world volume"),
             ("Materials", "Isotopes and enrichment"),
@@ -430,12 +366,13 @@ class App(Shell):
             ("Spectrum", "Detector response and output"),
         ]),
     ]
-    # The sections reached from the Tools menu rather than from the header.
-    TOOLS = ("builder", "naa")
+    # Both sections sit on the header; there is no Tools menu left to fill.
+    TOOLS = ()
+    HEADER = "Radiation Tools"
 
     def __init__(self):
         super().__init__()
-        self.title("Multiphysics System Simulator")
+        self.title("Radiation Tools")
         self.geometry("1200x900")
         self.minsize(1020, 820)
         self._set_app_icon()
@@ -455,11 +392,11 @@ class App(Shell):
         self.g4_matrix_path = None
         self.nuclide_library = None
         self.library_path = None
-        self.section = "system"
+        self.section = "builder"
 
         self._build_chrome()
         self._build_pages()
-        self.show_section("system")
+        self.show_section("builder")
 
         # Data files are expensive to make and there is only one current version
         # of each, so pick them up automatically instead of asking every session.
@@ -476,7 +413,7 @@ class App(Shell):
                     self._page_generate]
         naa = [self._page_activation, self._page_spectrum]
 
-        self.section_pages = {"builder": [], "naa": [], "system": []}
+        self.section_pages = {"builder": [], "naa": []}
         for fn in builders:
             page = fn()
             self.pages.append(page)
@@ -485,18 +422,6 @@ class App(Shell):
             page = fn()
             self.pages.append(page)
             self.section_pages["naa"].append(page)
-
-        # The system workspace builds its own pages; it needs the log panels
-        # from the pages above to exist first, since it writes into them, and
-        # it reads self.config_data for the geometry it fills with matter.
-        self.system_workspace = g4spatialpage.SpatialWorkspace(self)
-
-        # The flow reads the same SystemSpec the spatial panels edit, so it is
-        # built after them and handed the workspace rather than the config.
-        self.interview = g4interview.SystemFlow(self, self.system_workspace)
-        flow = self.interview.page()
-        self.pages.append(flow)
-        self.section_pages["system"].append(flow)
 
         # Geometry preview lives on the third builder page.
         self.geometry_page = self.section_pages["builder"][2]
@@ -2176,13 +2101,6 @@ class App(Shell):
             self.runner.cancel()
 
     def _on_close(self):
-        workspace = getattr(self, "system_workspace", None)
-        if workspace and workspace.is_running():
-            if not messagebox.askyesno(
-                    "Still running",
-                    "A system simulation is still going. Stop it and quit?"):
-                return
-            workspace.cancel()
         if self.runner.is_running():
             if not messagebox.askyesno(
                     "Still running",
@@ -2198,42 +2116,7 @@ class App(Shell):
 
 
 def main():
-    stale = check_module_versions()
-    if stale:
-        root = tk.Tk()
-        root.withdraw()
-        messagebox.showerror(
-            "Files are out of step",
-            "These files are older than app.py expects:\n\n  "
-            + "\n  ".join(stale)
-            + "\n\nDownload the matching versions and put them in the same "
-              "folder as app.py, then start again.")
-        root.destroy()
-        return
-
-    app = App()
-
-    # Without a console (the .pyw launcher), an exception inside a button
-    # callback would otherwise vanish silently and leave the UI stuck. Show it.
-    def report(exc, val, tb):
-        import traceback
-        text = "".join(traceback.format_exception(exc, val, tb))
-        try:
-            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                   "error_log.txt"), "a", encoding="utf-8") as f:
-                f.write(text + "\n")
-        except OSError:
-            pass
-        try:
-            app._log_write("Internal error: " + str(val), "err")
-        except Exception:
-            pass
-        messagebox.showerror("Something went wrong",
-                             f"{type(val).__name__}: {val}\n\n"
-                             "Details were written to error_log.txt next to app.py.")
-
-    app.report_callback_exception = report
-    app.mainloop()
+    run(App)
 
 
 if __name__ == "__main__":

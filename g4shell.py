@@ -4,12 +4,14 @@ status bar, the page frame, the log panels and the small helpers the pages
 share.
 
 Moved unchanged from app.py's App (track S). A program subclasses Shell and
-supplies SECTIONS, TOOLS, fonts, config_data and logs, as App always did.
+supplies SECTIONS, TOOLS, HEADER, fonts, config_data and logs, as App always
+did; run(app_class) starts one, after checking its modules are in step.
 """
 
 import os
+import sys
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 
 import g4gen
 import g4placement
@@ -92,6 +94,12 @@ class RailItem(tk.Frame):
 class Shell(tk.Tk):
     """The chrome and helpers shared by every window; see the module docstring."""
 
+    # What a program sets: its sections (key, label, rail pages), the ones it
+    # keeps under a Tools menu rather than on the header, and the header's words.
+    SECTIONS = []
+    TOOLS = ()
+    HEADER = ""
+
     # ---------- window icon ----------
     def _set_app_icon(self):
         here = os.path.dirname(os.path.abspath(__file__))
@@ -123,12 +131,12 @@ class Shell(tk.Tk):
             mark.create_line(13, 13, 13 + dx, 13 + dy, fill=col, width=1)
         mark.create_oval(10, 10, 16, 16, fill=theme.TEXT, outline="")
 
-        self.header_label = tk.Label(header, text="Multiphysics System Simulator",
+        self.header_label = tk.Label(header, text=self.HEADER,
                                      bg=theme.RAIL, fg=theme.TEXT,
                                      font=(self.fonts.ui, 13, "bold"))
         self.header_label.pack(side="left", pady=16)
-        # The app itself, then its tools: one button for the System workspace,
-        # and one menu holding the Geant4 and NAA workspaces.
+        # One button per section on the header, and a Tools menu holding the
+        # sections a program keeps under it (TOOLS) - no menu when there are none.
         switch = tk.Frame(header, bg=theme.RAIL)
         switch.pack(side="left", padx=26)
         self.section_buttons = {}
@@ -148,14 +156,15 @@ class Shell(tk.Tk):
             if key in self.TOOLS:
                 self.tools_menu.add_command(
                     label=label, command=lambda k=key: self.show_section(k))
-        self.tools_button = tk.Label(switch, text="Tools  \u25be", bg=theme.RAIL,
-                                     fg=theme.TEXT_MUTED, font=self.fonts.rail,
-                                     cursor="hand2", padx=14, pady=6)
-        self.tools_button.pack(side="left", padx=(0, 4))
-        self.tools_button.bind("<Button-1>", self._post_tools)
-        self.tools_button.bind("<Enter>", lambda e: self.tools_button.configure(
-            fg=theme.TEXT))
-        self.tools_button.bind("<Leave>", lambda e: self._paint_section_buttons())
+        if self.TOOLS:
+            self.tools_button = tk.Label(switch, text="Tools  \u25be", bg=theme.RAIL,
+                                         fg=theme.TEXT_MUTED, font=self.fonts.rail,
+                                         cursor="hand2", padx=14, pady=6)
+            self.tools_button.pack(side="left", padx=(0, 4))
+            self.tools_button.bind("<Button-1>", self._post_tools)
+            self.tools_button.bind("<Enter>", lambda e: self.tools_button.configure(
+                fg=theme.TEXT))
+            self.tools_button.bind("<Leave>", lambda e: self._paint_section_buttons())
 
         theme.hairline(self).pack(fill="x")
 
@@ -327,3 +336,98 @@ class Shell(tk.Tk):
                 box.see("end")
             except tk.TclError:
                 pass
+
+
+# Required companion module versions. Files are updated together; loading a
+# stale one produces confusing AttributeErrors deep in a callback, so check up
+# front and say plainly which file is out of date.
+REQUIRED_VERSIONS = {
+    "g4activation": 5,
+    "g4spectrum": 6,
+    "g4preview": 3,
+    "g4system": 6,
+    "g4blocks": 5,
+    "g4fem": 2,
+    "g4physics": 1,
+    "g4molecule": 4,
+    "g4mesh": 1,
+    "g4regions": 3,
+    "g4molecule": 4,
+    "g4spatialpage": 6,
+    "g4catalog": 7,
+    "g4motion": 1,
+    "g4engine": 7,
+    "g4domain": 7,
+    "g4compile": 5,
+    "g4studytypes": 5,
+    "g4qualify": 2,
+    "g4props": 2,
+    "g4sysui": 4,
+    "g4study": 2,
+    "g4interview": 13,
+    "g4viz": 1,
+    "g4viewui": 1,
+    "g4vtk": 1,
+    "g4report": 1,
+}
+
+
+def check_module_versions():
+    """Return a list of human-readable problems, empty if everything matches."""
+    problems = []
+    try:
+        import g4catalog
+        import g4domain          # registers what it can build
+        problems.extend(g4catalog.drift())
+    except Exception:
+        pass
+    for name, needed in REQUIRED_VERSIONS.items():
+        module = sys.modules.get(name)
+        if module is None:
+            continue
+        found = getattr(module, "MODULE_VERSION", 0)
+        if found < needed:
+            path = getattr(module, "__file__", name + ".py")
+            problems.append(
+                f"{os.path.basename(path)} is out of date "
+                f"(found version {found}, need {needed})")
+    return problems
+
+
+def run(app_class):
+    stale = check_module_versions()
+    if stale:
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror(
+            "Files are out of step",
+            "These files are older than app.py expects:\n\n  "
+            + "\n  ".join(stale)
+            + "\n\nDownload the matching versions and put them in the same "
+              "folder as app.py, then start again.")
+        root.destroy()
+        return
+
+    app = app_class()
+
+    # Without a console (the .pyw launcher), an exception inside a button
+    # callback would otherwise vanish silently and leave the UI stuck. Show it.
+    def report(exc, val, tb):
+        import traceback
+        text = "".join(traceback.format_exception(exc, val, tb))
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                   "error_log.txt"), "a", encoding="utf-8") as f:
+                f.write(text + "\n")
+        except OSError:
+            pass
+        try:
+            app._log_write("Internal error: " + str(val), "err")
+        except Exception:
+            pass
+        messagebox.showerror("Something went wrong",
+                             f"{type(val).__name__}: {val}\n\n"
+                             "Details were written to error_log.txt next to app.py.")
+
+    app.report_callback_exception = report
+    app.mainloop()

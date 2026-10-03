@@ -2246,8 +2246,8 @@ class SystemFlow:
 
         # A study names bodies, so it is no use without them. Where the file
         # carries its own model, that comes too - the geometry, what fills it,
-        # the reaction set and any motions - and the Geant4 pages see the same
-        # geometry, because there is only ever one.
+        # the reaction set and any motions - into this window's one geometry,
+        # which the geometry panel edits and the Geant4 engine is handed.
         if model is not None:
             self.spatial.spec = model
             self.spatial.path = None

@@ -6,11 +6,11 @@ Two pages so far:
     Molecules   what substances exist, and what mixtures they make
     Geometry    the bodies, and which molecules fill each one
 
-The Geometry page edits the same volume list the Geant4 project pages describe -
-one geometry, two views of it, so a shape added here appears there and vice
-versa. What this workspace adds is contents: a body holds a mixture of molecules
-rather than the name of a material. Contents are keyed to a body by name and
-survive reshaping and renaming.
+The Geometry page edits a volume list of the same form the Geant4 project pages
+describe (g4gen's configuration), held by the Multiphysics window; Radiation
+Tools keeps its own. What this workspace adds is contents: a body holds a
+mixture of molecules rather than the name of a material. Contents are keyed to
+a body by name and survive reshaping and renaming.
 
 Shape editing reuses the project pages' own dialogs, so the two behave
 identically; they live in g4dialogs, which imports neither program.
