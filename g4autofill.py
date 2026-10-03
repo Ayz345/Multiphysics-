@@ -908,6 +908,108 @@ def limit_number_quoted(criterion, description):
     return False
 
 
+# A limit the user states for a goal's quantity: a comparison and a number
+# (N3). English puts the comparison first ("under 500 K", "less than 0.5");
+# Turkish after ("500 K'nin altında"). A number with no unit counts only
+# straight after the comparison, and only where no unit or duration follows
+# it - "under 0.5 over forty years" is 0.5; "over 2 hours" is a duration.
+_COMPARE_EN = (r"(?:under|below|above|over|beneath|exceed(?:s|ing)?|"
+               r"less\s+than|more\s+than|greater\s+than|lower\s+than|"
+               r"higher\s+than|at\s+most|at\s+least|beyond|no\s+more\s+than|"
+               r"no\s+higher\s+than|not\s+exceed|limit(?:ed)?\s+(?:of|to))")
+_COMPARE_TR = (r"(?:altında|altına|altinda|altina|üstünde|üzerinde|üzerine|"
+               r"ustunde|uzerinde|aşmamalı|aşmasın|asmamali|asmasin|"
+               r"geçmemeli|geçmesin|gecmemeli|gecmesin)\w*")
+_NUMBER = (r"(?<![\d." + GROUPING + r"])"
+           r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)(?![\d" + GROUPING + r"])")
+
+
+def _unit_words():
+    words = set(DURATIONS) | {"%", "°"}
+    for table in (LOAD_UNITS.values(), PARAM_UNIT_GROUPS.values(),
+                  LIMIT_UNITS.values()):
+        for aliases in table:
+            words.update(alias for alias, _f in aliases)
+    return sorted(words, key=len, reverse=True)
+
+
+def own_limit(description, evidence, quantity, reduce_=""):
+    """
+    The limit the request states for `quantity` - {"value", "unit", "phrase"}
+    in the quantity's own unit - or None (N3). Looked for in the goal's own
+    words and the sentence they are in; a number that is the goal's own
+    reduction limit (a share over it) is that, not a limit.
+    """
+    if not evidence:
+        return None
+    entry = g4catalog.quantity(quantity)
+    unit = entry.unit if entry else ""
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+", description)
+                 if quoted_in(evidence, s)] or [evidence]
+    turkish = reads_as_turkish(description)
+    taken = None
+    if reduce_:
+        try:
+            taken = g4reduce.parse(reduce_).limit
+        except g4reduce.ReductionError:
+            taken = None
+    for sentence in sentences:
+        text = _decimal_commas(sentence, turkish)
+        found = []
+        if unit and unit in LIMIT_UNITS:
+            aliases = sorted(LIMIT_UNITS[unit], key=lambda pair: -len(pair[0]))
+            names = "|".join(re.escape(a) for a, _f in aliases)
+            factors = dict(aliases)
+            for match in re.finditer(
+                    r"\b" + _COMPARE_EN + r"\s+(?:(?![-+]?\d)\S+\s+){0,3}?"
+                    + _NUMBER + r"\s*(" + names + r")(?![A-Za-z0-9/^])",
+                    text, re.IGNORECASE):
+                found.append((match.group(1), match.group(2), factors,
+                              match.group(0)))
+            for match in re.finditer(
+                    _NUMBER + r"\s*(" + names + r")(?:'?\w+)?\s+"
+                    + _COMPARE_TR, text, re.IGNORECASE):
+                found.append((match.group(1), match.group(2), factors,
+                              match.group(0)))
+        elif not unit:
+            stop = "|".join(re.escape(w) for w in _unit_words())
+            for match in re.finditer(
+                    r"\b" + _COMPARE_EN + r"\s+" + _NUMBER
+                    + r"(?!\s*(?:" + stop + r")(?![A-Za-z]))", text,
+                    re.IGNORECASE):
+                found.append((match.group(1), "", {"": 1.0}, match.group(0)))
+        for number, written, factors, phrase in found:
+            factor = factors.get(written)
+            if factor is None:          # matched case-blind: refuse a fold
+                continue
+            value = float(number) * factor
+            if taken is not None and _close(value, taken):
+                continue
+            return {"value": value, "unit": unit, "phrase": phrase.strip(),
+                    "written": f"{number} {written}".strip()}
+    return None
+
+
+def answered_as_field(study, quantity, where, spec):
+    """Whether an engine this study states answers `quantity` as a field in
+    every body of `where` (its bridge's own FIELD_WHEN) - where the share
+    over a limit can be asked."""
+    if study is None or not where:
+        return False
+    import g4engine
+    import g4placement
+    try:
+        names = list(g4placement.names(spec.config))
+    except Exception:
+        names = [r.name for r in spec.region_list()]
+    for use in getattr(study, "engine_uses", []):
+        bridge = g4engine.adapter_class(use.engine, use.params)
+        when = getattr(bridge, "FIELD_WHEN", None) or {}
+        if quantity in when and all(b in use.regions(names) for b in where):
+            return True
+    return False
+
+
 def users_own(hole):
     """
     Whether the resolver leaves this question to the user: a field question
@@ -1074,6 +1176,8 @@ class Draft:
         self.stages = {}                # each pass: "done", or "failed: why"
         self.timed_loads = []           # loads with a time, put on a schedule
         self.clears = []                # quoted asks to remove, never applied
+        self.unplaced_limits = []       # the user's own limit numbers (N3)
+        self.named_quotes = []          # words named "Not applied" - said, so represented
         self.review = []                # kept / replaced / added / not applied
         self.model = None               # staged geometry/material operations
 
@@ -1628,6 +1732,36 @@ Rules for this pass:
 
             reduce_ = self._read_reduce(entry, quantity, where, against,
                                         description, draft)
+            # The user's own limit (N3): a criterion the paragraph contradicts
+            # is not attached, and the user's number is held and named.
+            stated = own_limit(description, evidence, quantity, reduce_) \
+                if quoted else None
+            crit = g4catalog.criterion(against) if against else None
+            if stated is not None and not (
+                    crit is not None and crit.unit == stated["unit"]
+                    and _close(crit.value, stated["value"])):
+                unit_text = f" {stated['unit']}" if stated["unit"] else ""
+                offer = (f"fraction_above({stated['value']:g}{unit_text})"
+                         if stated["unit"] and answered_as_field(
+                             self.study, quantity, where, self.spec) else "")
+                draft.unplaced_limits.append({
+                    "quantity": quantity, "where": list(where),
+                    "value": stated["value"], "unit": stated["unit"],
+                    "phrase": stated["phrase"], "differs_from": against,
+                    "offer": offer})
+                draft.named_quotes.append(stated["phrase"])
+                draft.warnings.append(
+                    f'Not applied: your limit "{stated["phrase"]}" - '
+                    f"{stated['value']:g}{unit_text} on {quantity} in "
+                    f"{', '.join(where) or 'anywhere'}. "
+                    + (f"The catalogue's {crit.id} is {crit.describe()}, a "
+                       "different number, so it is not attached either. "
+                       if crit is not None else
+                       "No limit in the catalogue holds your number. ")
+                    + "Set the limit yourself on the goals step"
+                    + (f", or ask for the share over it, {offer}." if offer
+                       else "."))
+                against = ""
             goal = g4study.Goal(
                 ask=_text(entry.get("ask"), 160) or quantity,
                 quantity=quantity, where=where,
@@ -2677,8 +2811,11 @@ type, material, power class, or geometry.
                     "stored as a constant, but its quoted wording is time "
                     "dependent. Replace it with a profile or decay method.")
 
+        # Represented means applied, or named as not applied - not merely
+        # inside a goal's quote (N3: the user's 500 K hid there).
         evidence = ([draft.clock_note]
-                    + list(draft.goal_notes.values())
+                    + [goal.reduce for goal in draft.goals if goal.reduce]
+                    + list(draft.named_quotes)
                     + [load.note for load in draft.loads]
                     + [part for item in draft.timed_loads
                        if item.get("placed")

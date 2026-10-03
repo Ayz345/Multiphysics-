@@ -49,6 +49,15 @@ F11 A catalogue criterion became a limit the user had set: 50 K of
     number; one whose number the request quotes, in its own unit, is the
     user's.
 
+N3  The user's OWN limit number was lost (own_limit_probe.log): "keep the wall
+    under 500 K" got the catalogue's 1700 K, marked only "unconfirmed", and the
+    audit counted the 500 K as represented because the goal's quote held it.
+    The rule (Gate, 3 October): a default the paragraph contradicts is not
+    attached; the user's number is held (Draft.unplaced_limits) and named,
+    with the catalogue's limit it differs from; the share over it may be
+    offered where the body's field is solved, never chosen; a number is
+    represented only when applied or named, not because a quote holds it.
+
 F1b A method setting's unit was matched case-blind, so the SI prefix was
     lost: 5 mW read as 5 MW (5e6 W), 5 mPa as 5 MPa, 5 MA as 5 mA, 5 meV as
     5 MeV, 5 Mm as 5 mm. Loads were mended earlier; settings were not. The
@@ -642,9 +651,17 @@ check("F11 a limit whose number the request quotes is the user's",
 
 draft, goal = limited("does the wall stay below 900 K", "temperature",
                       "melt_generic")
-check("F11 a different number in the limit's unit does not confirm it",
-      goal is not None and goal.id in getattr(draft, "unconfirmed_limits", []),
-      (goal and goal.against, getattr(draft, "unconfirmed_limits", None)))
+# Changed by N3 (Gate, 3 October): this read "goal.id in unconfirmed_limits"
+# - the catalogue's 1700 K kept on the goal, marked. A default the paragraph
+# contradicts is now not attached at all, and the user's 900 K is held.
+check("F11 a different number in the limit's unit does not confirm it - and "
+      "the default it contradicts is not attached (N3)",
+      goal is not None and goal.against == ""
+      and goal.id not in getattr(draft, "unconfirmed_limits", [])
+      and any(abs(u.get("value", 0) - 900.0) < 1e-9
+              for u in getattr(draft, "unplaced_limits", [])),
+      (goal and goal.against, getattr(draft, "unconfirmed_limits", None),
+       getattr(draft, "unplaced_limits", None)))
 
 study = g4study.Study()
 draft, goal = limited("how much does the wall thin", "wall_loss", "wall_thinned")
@@ -652,6 +669,106 @@ done = g4autofill.apply(draft, study, spec=vessel())
 check("F11 applying it says the limit is the catalogue's",
       any("wall_thinned" in line and "catalogue" in line for line in done),
       done)
+
+
+# ===========================================================================
+# N3 - the user's own limit number is held and named, never replaced
+# ===========================================================================
+
+def own(text, quantity, against, study=None, spec=None, where=("Wall",)):
+    first = re.split(r"(?<=[.!?])\s+", text)[0].rstrip(".?!")
+    goal = {"ask": first, "evidence": first,
+            "quantity": quantity, "where": list(where)}
+    if against:
+        goal["against"] = against
+    model = Scripted({"title": "t", "study_type": "transient", "rigor": "design",
+                      "goals": [goal]},
+                     {"loads": [], "t_end_seconds": 7200,
+                      "t_end_note": "for two hours"},
+                     lambda _p: {"answers": []})
+    kwargs = {"study": study} if study is not None else {}
+    return g4autofill.Planner(model, spec or vessel(), **kwargs).run(text)
+
+
+KEEP = "Keep the wall under 500 K for two hours. How hot does it get?"
+for against in ("melt_generic", None):
+    draft = own(KEEP, "temperature", against)
+    goal = draft.goals[0] if draft.goals else None
+    held = getattr(draft, "unplaced_limits", [])
+    check(f"N3 'under 500 K' with the model's {against or 'no'} limit: the "
+          "catalogue's is not attached",
+          goal is not None and goal.against == "", goal and goal.against)
+    check("N3 ...the user's 500 K is held and named, with the catalogue's 1700 K"
+          if against else "N3 ...the user's 500 K is held and named",
+          any(abs(u.get("value", 0) - 500.0) < 1e-9 and u.get("unit") == "K"
+              for u in held)
+          and any("Not applied" in w and "500 K" in w
+                  and ("1700 K" in w if against else True)
+                  for w in draft.warnings),
+          (held, [w[:140] for w in draft.warnings if "500" in w]))
+    check("N3 ...and the audit does not count 500 K as represented by the "
+          "quote alone - it is named instead",
+          not any("not represented" in w and "500 K" in w
+                  for w in draft.warnings) and held,
+          [w[:120] for w in draft.warnings if "represented" in w])
+
+draft = own("Keep the wall's fatigue usage under 0.5 over forty years.",
+            "fatigue_usage", "fatigue_spent")
+goal = draft.goals[0] if draft.goals else None
+check("N3 a unitless limit of the user's (fatigue usage under 0.5) replaces "
+      "no default and is held",
+      goal is not None and goal.against == ""
+      and any(abs(u.get("value", 0) - 0.5) < 1e-9
+              for u in getattr(draft, "unplaced_limits", [])),
+      (goal and goal.against, getattr(draft, "unplaced_limits", None)))
+
+draft = own("Does the wall stay below its 1700 K melting point?", "temperature",
+            "melt_generic")
+goal = draft.goals[0] if draft.goals else None
+check("N3 the catalogue's own number, stated, is still the user's limit",
+      goal is not None and goal.against == "melt_generic"
+      and not getattr(draft, "unplaced_limits", []),
+      (goal and goal.against, getattr(draft, "unplaced_limits", None)))
+
+draft = own("How hot does the wall get 5 cm from its inner face?",
+            "temperature", None)
+check("N3 a number only a goal's quote holds is listed as not represented",
+      any("not represented" in w and "5 cm" in w for w in draft.warnings),
+      [w[:120] for w in draft.warnings if "represented" in w])
+
+study, spec = shipped("bracket_study.json")
+draft = own("Keep the bracket under 320 K. How hot does it get?", "temperature",
+            "melt_generic", study=copy.deepcopy(study), spec=spec,
+            where=("Bracket",))
+check("N3 where the body's field is solved, the share over the user's number "
+      "is offered - and not chosen",
+      any("Not applied" in w and "fraction_above(320 K)" in w
+          for w in draft.warnings)
+      and not any(g.reduce for g in draft.goals),
+      ([w[:160] for w in draft.warnings if "320" in w],
+       [g.reduce for g in draft.goals]))
+draft = own(KEEP, "temperature", "melt_generic")
+check("N3 ...and not offered where it is not (the vessel's wall has no field)",
+      not any("fraction_above" in w for w in draft.warnings),
+      [w[:160] for w in draft.warnings if "fraction_above" in w])
+
+reader = getattr(g4autofill, "own_limit", None)
+FROZEN_PATH = "C:/dev/llm_measurements/eval/cases_v2.json"
+frozen = (__import__("json").load(open(FROZEN_PATH, encoding="utf-8"))["cases"]
+          if os.path.exists(FROZEN_PATH) else [])
+if frozen and reader:
+    named = []
+    for case in frozen:
+        for want in case["expect"]["goals"]:
+            found = reader(case["text"], case["text"], want["quantity"][0],
+                           want.get("reduce", ""))
+            if found:
+                named.append((case["id"], want["quantity"][0], found))
+    check("N3 the reader names no own limit anywhere in the frozen 34 (none "
+          "states one)", not named, named)
+else:
+    check("N3 the reader names no own limit anywhere in the frozen 34 (none "
+          "states one)", False, "no reader")
 
 
 # ===========================================================================
