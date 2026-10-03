@@ -803,6 +803,10 @@ class Draft:
         self.notes = []                 # things the user should know
         self.repairs = []               # what was corrected or dropped
         self.required = []              # questions still blocking, by wording
+        self.clock_stated = False       # the run length was read from a quote
+        self.rigor_stated = False       # the rigor was read from the words
+        self.ambiguous_goals = []       # stated goals with no single match
+        self.review = []                # kept / replaced / added / not applied
         self.model = None               # staged geometry/material operations
 
     def is_empty(self):
@@ -881,6 +885,8 @@ class Draft:
                         f"{choice}.{name} = {value}"
                         + (f'   <- "{source}"' if source else ""))
             out.append(("Stated method settings", settings))
+        if self.review:
+            out.append(("Against your study", list(self.review)))
         if self.warnings:
             out.append(("Needs your attention", list(self.warnings)))
         if self.notes:
@@ -952,11 +958,18 @@ class Planner:
     within a few seconds rather than at the end.
     """
 
-    def __init__(self, client, spec, log=None, cancel=None):
+    def __init__(self, client, spec, log=None, cancel=None, study=None):
         self.client = client
         self.spec = spec
         self.log = log or (lambda line: None)
         self.cancel = cancel or (lambda: False)
+        # The study the draft will be applied to. Never written: every pass
+        # that resolves works on a copy, so what it previews is what Apply
+        # will make (F4). None is a new, blank study.
+        self.study = study if study is not None else g4study.Study()
+
+    def _scratch(self):
+        return copy.deepcopy(self.study)
 
     # -- the whole thing -----------------------------------------------------
     def run(self, description):
@@ -991,9 +1004,31 @@ class Planner:
 
         self.log("Checking the completed proposal.")
         self._audit(draft, description)
+        self._review(draft)
 
         self.log("Done.")
         return draft
+
+    def _review(self, draft):
+        """What Apply would do to the study, field by field, made by applying
+        the draft to copies - so the review and the result cannot differ."""
+        if is_blank(self.study):
+            return
+        try:
+            draft.review = apply(draft, self._scratch(),
+                                 spec=copy.deepcopy(self.spec),
+                                 with_model=False)
+        except Exception as e:
+            draft.warnings.append(
+                f"What applying this would change could not be worked out "
+                f"({e}). Applying it will say so again and change nothing.")
+            return
+        for item in draft.ambiguous_goals:
+            draft.warnings.append(
+                f"The description asks about {item['quantity']} in "
+                f"{', '.join(item['where']) or 'anywhere'}, and the study has "
+                "more than one goal there; it does not say which, so neither "
+                "is changed.")
 
     # -- pass 1: the question ------------------------------------------------
     def _stage_question(self, description, draft, names):
@@ -1118,6 +1153,9 @@ Rules for this pass:
                 f"The model chose rigor {draft.rigor!r}, but the request says "
                 f"{explicit_rigor!r}; using the explicit level.")
             draft.rigor = explicit_rigor
+        # Stated only where the words say it; otherwise a study that already
+        # has a rigor keeps it (F4).
+        draft.rigor_stated = bool(explicit_rigor)
 
         spec = g4catalog.study_type(draft.study_type)
         if spec and not spec.implemented:
@@ -1461,12 +1499,18 @@ Rules for this pass:
                 "Using the quoted duration."
                 % (_time_text(t_end), _time_text(stated_end)))
             t_end = stated_end
+        elif stated_end is None and not is_blank(self.study):
+            draft.notes.append(
+                "No run length could be verified in your description, so the "
+                "study keeps its own clock.")
+            t_end = 3600.0
         elif stated_end is None:
             draft.warnings.append(
                 "No run length could be verified in your description; the "
                 "one-hour default is used. Set the clock deliberately before "
                 "running this.")
             t_end = 3600.0
+        draft.clock_stated = stated_end is not None
         if not t_end or t_end <= 0:
             t_end = 3600.0
             draft.repairs.append("The run length made no sense, so it is 1 hour.")
@@ -1499,7 +1543,7 @@ Rules for this pass:
         study it is called on, which is why the real spec can be used directly.
         """
         try:
-            scratch = g4study.Study()
+            scratch = self._scratch()
             apply(draft, scratch, with_answers=False, with_model=False)
             scratch.resolve(g4catalog.SystemView(self.spec))
         except Exception as e:
@@ -1825,7 +1869,7 @@ Rules for this pass:
     def _stage_parameters(self, description, draft):
         """Extract explicit constants for selected and automatically adopted methods."""
         try:
-            scratch = g4study.Study()
+            scratch = self._scratch()
             apply(draft, scratch, spec=self.spec, with_answers=True,
                   with_model=False)
             if not scratch.domains and not scratch.open:
@@ -1939,7 +1983,7 @@ type, material, power class, or geometry.
     def _audit(self, draft, description):
         """Deterministic preflight after every model answer has been checked."""
         try:
-            scratch = g4study.Study()
+            scratch = self._scratch()
             apply(draft, scratch, spec=self.spec, with_answers=True,
                   with_model=False)
             if not scratch.domains and not scratch.open:
@@ -2164,50 +2208,194 @@ type, material, power class, or geometry.
 # Putting it into the study
 # ===========================================================================
 
+def is_blank(study):
+    """Whether a study states nothing yet - a new one, whatever its clock
+    and title say by default. On a blank study a draft fills every field, as
+    it always did; on any other it changes only what the paragraph states."""
+    return not (study.goals or study.loads or study.domains
+                or study.engine_uses or study.have or study.vary)
+
+
+def _goal_text(goal):
+    where = ", ".join(goal.where) or "anywhere"
+    how = f", {goal.reduce}" if goal.reduce else ""
+    limit = f", against {goal.against}" if goal.against else ""
+    return f"{goal.quantity} in {where}{how}{limit}"
+
+
+def _merge_goals(draft, study, ledger):
+    """
+    The draft's goals onto the study's, by Gate's F4 rule: a stated goal
+    matches an existing one on (quantity, bodies, reduction) where it states
+    a reduction, and a different one is added; where it states none, the one
+    goal of that quantity on those bodies is updated - its reduction and
+    criterion kept unless stated - and where there are several, nothing is
+    applied and the review says it cannot tell which. Unmentioned goals are
+    never touched.
+    """
+    taken = {goal.id for goal in study.goals if goal.id}
+    mentioned = set()
+    ambiguous = []
+    for stated in draft.goals:
+        bodies = sorted(stated.where)
+        same_place = [g for g in study.goals if g.quantity == stated.quantity
+                      and sorted(g.where) == bodies]
+        if stated.reduce:
+            match = [g for g in same_place if g.reduce == stated.reduce]
+        else:
+            match = same_place
+        if len(match) > 1:
+            ambiguous.append({"quantity": stated.quantity,
+                              "where": list(stated.where),
+                              "ask": stated.ask})
+            ledger.append(
+                f"Not applied: {_goal_text(stated)} - there are "
+                f"{len(match)} goals on {stated.quantity} in "
+                f"{', '.join(stated.where) or 'anywhere'} "
+                f"({'; '.join(g.reduce or 'its own number' for g in match)}), "
+                "and the description does not say which.")
+            mentioned.update(id(g) for g in match)
+            continue
+        if match:
+            goal = match[0]
+            mentioned.add(id(goal))
+            old = _goal_text(goal)
+            if stated.against and stated.against != goal.against:
+                goal.against = stated.against
+            if stated.at is not None and stated.at != goal.at:
+                goal.at = stated.at
+            if not goal.ask:
+                goal.ask = stated.ask
+            new = _goal_text(goal)
+            ledger.append(f"Replaced goal: {old} -> {new}." if new != old
+                          else f"Kept goal: {new} (as stated).")
+            continue
+        goal = copy.deepcopy(stated)
+        index = 1
+        while f"g{index}" in taken:
+            index += 1
+        goal.id = f"g{index}"
+        taken.add(goal.id)
+        study.goals.append(goal)
+        mentioned.add(id(goal))
+        ledger.append(f"Added goal: {_goal_text(goal)}.")
+    for goal in study.goals:
+        if id(goal) not in mentioned:
+            ledger.append(f"Kept goal: {_goal_text(goal)}.")
+    return ambiguous
+
+
+def _merge_loads(draft, study, ledger):
+    """A stated load replaces the same load on the same bodies, or is added;
+    every other load is kept. Nothing is cleared."""
+    mentioned = set()
+    for stated in draft.loads:
+        same = [l for l in study.loads if l.load == stated.load
+                and sorted(l.where) == sorted(stated.where)]
+        if same:
+            old = same[0]
+            mentioned.add(id(old))
+            if old.value != stated.value or old.note != stated.note:
+                ledger.append(f"Replaced condition: {old.describe()} -> "
+                              f"{stated.describe()}.")
+                old.value, old.note = stated.value, stated.note
+            else:
+                ledger.append(f"Kept condition: {old.describe()} (as stated).")
+            continue
+        added = copy.deepcopy(stated)
+        study.loads.append(added)
+        mentioned.add(id(added))
+        ledger.append(f"Added condition: {added.describe()}.")
+    for load in study.loads:
+        if id(load) not in mentioned:
+            ledger.append(f"Kept condition: {load.describe()}.")
+
+
+def _live_question(study, hole):
+    """
+    The question of `study` an answer given to `hole` belongs to, or None and
+    why: matched by its kind as well as its quantity and body (a field
+    question and a choice question can share both - N2), then by its words
+    where that still leaves more than one.
+    """
+    same = [o for o in study.open if o.kind == hole.kind
+            and o.quantity == hole.quantity and o.where == hole.where]
+    if len(same) > 1:
+        same = [o for o in same if o.question == hole.question]
+    if len(same) == 1:
+        return same[0], ""
+    if not same:
+        return None, (f"'{hole.question[:100]}' is not a question this study "
+                      "asks")
+    return None, (f"'{hole.question[:100]}' could not be told apart from "
+                  f"{len(same) - 1} other question(s) on {hole.quantity} in "
+                  f"{hole.where}")
+
+
 def _apply_in_place(draft, study, spec=None, with_answers=True):
     """
     Write the checked interview fields into a candidate Study.
 
     This helper is deliberately private. ``apply`` owns the transaction and
-    calls it only on clones.
+    calls it only on clones. What the description did not state is kept
+    (Gate's F4 ruling: stage 5d's "stated is kept", applied to a draft), and
+    every field is said - kept, replaced, added or not applied.
     """
     done = []
+    blank = is_blank(study)
     if draft.title:
-        study.title = draft.title
-        done.append(f"Named it {draft.title!r}.")
+        if blank or study.title in ("", "Untitled study"):
+            study.title = draft.title
+            done.append(f"Named it {draft.title!r}.")
+        elif draft.title != study.title:
+            done.append(f"Kept the title {study.title!r}.")
     if draft.study_type:
-        study.study_type = draft.study_type
+        if blank:
+            study.study_type = draft.study_type
+            done.append(f"Set the kind of study: {draft.study_type}.")
+        elif draft.study_type != study.study_type:
+            done.append(
+                f"Kept the kind of study, {study.study_type}: the description "
+                f"read as {draft.study_type}, which it does not state. Change "
+                "it on the first page if that is what you mean.")
     if draft.rigor:
-        study.rigor = draft.rigor
-    if draft.study_type or draft.rigor:
-        done.append("Set the kind of study and the rigor.")
-    if draft.samples:
+        if blank or getattr(draft, "rigor_stated", False):
+            if draft.rigor != study.rigor or blank:
+                done.append(f"Set the rigor: {draft.rigor}.")
+            study.rigor = draft.rigor
+        elif draft.rigor != study.rigor:
+            done.append(f"Kept the rigor, {study.rigor}.")
+    if draft.samples and blank:
         study.samples = draft.samples
-    if draft.goals:
-        study.goals = [copy.deepcopy(goal) for goal in draft.goals]
-        for index, goal in enumerate(study.goals, start=1):
-            goal.id = f"g{index}"
-        done.append(f"Set {len(study.goals)} goal(s).")
-    if draft.loads:
-        study.loads = [copy.deepcopy(applied) for applied in draft.loads]
-        done.append(f"Set {len(study.loads)} external condition(s).")
+    ambiguous = _merge_goals(draft, study, done)
+    draft.ambiguous_goals = ambiguous
+    _merge_loads(draft, study, done)
     if draft.clock:
-        study.schedule.update(draft.clock)
-        done.append("Set the clock.")
+        if blank or getattr(draft, "clock_stated", False):
+            study.schedule.update(draft.clock)
+            done.append("Set the clock"
+                        + (f' from "{draft.clock_note}".' if draft.clock_note
+                           else "."))
+        else:
+            done.append(
+                f"Kept the clock: {_time_text(study.schedule.get('t_end', 0))} "
+                "- the description states no run length.")
 
     if (with_answers and spec is not None
             and (draft.answers or draft.method_params)):
         # The holes on the draft belong to a throwaway study, so they are
-        # matched onto this one by what they ask rather than by identity.
+        # matched onto this one by what they ask - their kind, quantity and
+        # body - rather than by identity.
         view = g4catalog.SystemView(spec)
         study.resolve(view)
-        by_key = {(hole.quantity, hole.where): hole for hole in study.open}
         matched = 0
         for hole, answer, _why in draft.answers:
-            live = by_key.get((hole.quantity, hole.where))
-            if live is not None:
-                live.answer = answer
-                matched += 1
+            live, why_not = _live_question(study, hole)
+            if live is None:
+                done.append(f"Did not answer: {why_not}.")
+                continue
+            live.answer = answer
+            matched += 1
         if matched:
             study.resolve(view)
             done.append(f"Answered {matched} of the model's own questions.")

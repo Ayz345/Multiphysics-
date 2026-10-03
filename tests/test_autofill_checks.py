@@ -14,9 +14,27 @@ N1  A "none" was taken from the model, with no quote, for any question - the
       - a blocking question is never answered "none";
       - "none" anywhere else only with a quote from the request;
       - a draft never reports no required answer while one is open.
+
+F4  A draft replaced the study it was applied to: its goals wholesale (the
+    tube bank lost 9 of its 10, every goal its reduction), its clock with the
+    one-hour default, and it was previewed on a fresh Study, not the one it
+    goes onto. The rule (Gate, 3 October 2026 - stage 5d's "stated is kept"
+    applied to a draft):
+      - the preview, method and audit passes resolve a copy of the target;
+      - a stated goal matches an existing one on (quantity, bodies,
+        reduction) where it states a reduction - a different one is added;
+        where it states none, exactly one goal on (quantity, bodies) is
+        updated, keeping its reduction and criterion; several - not applied,
+        named in the review;
+      - nothing the paragraph does not state changes; nothing is cleared;
+      - the review shows each field kept / replaced / added / not applied;
+      - on an empty study this is what it always was.
+    And (Gate's N2 note): an answer reaches the question it was given to, by
+    its kind as well as its quantity and body.
 """
 
 import copy
+import os
 import re
 
 import g4autofill
@@ -213,6 +231,170 @@ for evidence, taken in (("", False), ("Where is the wall", True)):
           f"is {'taken' if taken else 'not taken'}",
           bool(probe.answers) == taken,
           [(h.question[:40], a) for h, a, _w in probe.answers])
+
+
+# ===========================================================================
+# F4 - a draft changes only what the paragraph states
+# ===========================================================================
+
+EXAMPLES = os.path.join(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))), "examples", "engines")
+
+
+def shipped(name):
+    study = g4study.Study.load(os.path.join(EXAMPLES, name))
+    return study, study.spec()
+
+
+def goals_of(study):
+    return sorted((g.quantity, tuple(g.where), g.reduce, g.against)
+                  for g in study.goals)
+
+
+def draft_with(*goals, **fields):
+    draft = g4autofill.Draft()
+    draft.goals = list(goals)
+    for key, value in fields.items():
+        setattr(draft, key, value)
+    return draft
+
+
+# the tube bank: one stated goal, the same as one of its ten
+study, spec = shipped("tube_bank_study.json")
+before = goals_of(study)
+g4autofill.apply(draft_with(g4study.Goal("hottest in Tube#5", "temperature",
+                                         ["Tube#5"], reduce="max"),
+                            title="new", study_type="transient"),
+                 study, spec=spec)
+check("F4 the tube bank keeps all ten goals when one of them is stated",
+      goals_of(study) == before, (len(study.goals), goals_of(study)[:3]))
+
+# the layered wall: a stated different reduction is added, the max kept
+study, spec = shipped("wall_placed_study.json")
+before = goals_of(study)
+g4autofill.apply(draft_with(g4study.Goal("share above 350 K", "temperature",
+                                         ["Upper"],
+                                         reduce="fraction_above(350 K)")),
+                 study, spec=spec)
+check("F4 a stated share on Upper is added beside its max",
+      len(study.goals) == 3 and set(before) <= set(goals_of(study)),
+      goals_of(study))
+
+# the bracket: a limit, no reduction, two goals there - not applied
+study, spec = shipped("bracket_study.json")
+before = goals_of(study)
+draft = draft_with(g4study.Goal("below melting", "temperature", ["Bracket"],
+                                against="melt_generic"))
+done = g4autofill.apply(draft, study, spec=spec)
+check("F4 a limit on two goals of one body is applied to neither",
+      goals_of(study) == before, goals_of(study))
+check("F4 ...and that is said",
+      any("Bracket" in line and "which" in line for line in done), done)
+
+# the converge pellet: a limit on its one goal updates it, max kept
+study, spec = shipped("meshfem_converge_study.json")
+g4autofill.apply(draft_with(g4study.Goal("below melting", "temperature",
+                                         ["Fuel"], against="melt_generic")),
+                 study, spec=spec)
+check("F4 a limit on the one goal there updates it and keeps its reduction",
+      goals_of(study) == [("temperature", ("Fuel",), "max", "melt_generic")],
+      goals_of(study))
+
+# the slab: no run length stated - its 150 s and its type stay
+study, spec = shipped("slab_too_hot_study.json")
+clock = (study.schedule["t_end"], study.schedule["dt"])
+title, kind = study.title, study.study_type
+draft = draft_with(g4study.Goal("hottest on x+", "temperature", ["Slab"],
+                                reduce="max(x+)"),
+                   title="something else", study_type="steady_state",
+                   clock={"t_start": 0.0, "t_end": 3600.0, "dt": 18.0,
+                          "output_every": 18.0})
+g4autofill.apply(draft, study, spec=spec)
+check("F4 an unstated run length leaves the study's clock",
+      (study.schedule["t_end"], study.schedule["dt"]) == clock,
+      study.schedule)
+check("F4 an unstated title and study type leave the study's",
+      (study.title, study.study_type) == (title, kind),
+      (study.title, study.study_type))
+
+# a load not mentioned is kept; a stated one on the same body replaces it
+study = g4study.Study("loaded")
+study.goals = [g4study.Goal("t", "temperature", ["Wall"])]
+study.loads = [g4study.Applied("heat_load", ["Wall"], 123.0, "123 W"),
+               g4study.Applied("ambient_pressure", [], 1e5, "1 bar")]
+g4autofill.apply(draft_with(loads=[g4study.Applied("heat_load", ["Wall"],
+                                                   5000.0, "5 kW")]),
+                 study, spec=vessel())
+check("F4 a stated load replaces the same load on the same bodies, and an "
+      "unmentioned one is kept",
+      sorted((l.load, l.value) for l in study.loads)
+      == [("ambient_pressure", 1e5), ("heat_load", 5000.0)],
+      [(l.load, l.value) for l in study.loads])
+
+# an empty study is what it always was
+study = g4study.Study()
+draft = draft_with(g4study.Goal("t", "temperature", ["Wall"]),
+                   title="Fresh", study_type="lifetime",
+                   clock={"t_start": 0.0, "t_end": 7200.0, "dt": 36.0,
+                          "output_every": 36.0})
+g4autofill.apply(draft, study, spec=vessel())
+check("F4 on an empty study the title, type, goals and clock are the draft's",
+      (study.title, study.study_type, study.schedule["t_end"],
+       goals_of(study)) == ("Fresh", "lifetime", 7200.0,
+                            [("temperature", ("Wall",), "", "")]),
+      (study.title, study.study_type, study.schedule["t_end"]))
+
+# the preview is made on the study it goes onto
+study, spec = shipped("bracket_study.json")
+
+
+def largest(_prompt):
+    return {"answers": []}
+
+
+bracket_q = {"title": "t", "study_type": "transient", "rigor": "design",
+             "goals": [{"ask": "the largest temperature in the bracket",
+                        "evidence": "the largest temperature in the bracket",
+                        "quantity": "temperature", "where": ["Bracket"]}]}
+try:
+    planner = g4autofill.Planner(
+        Scripted(bracket_q, {"loads": [], "t_end_seconds": 3600,
+                             "t_end_note": ""}, largest),
+        spec, study=copy.deepcopy(study))
+    draft = planner.run("What is the largest temperature in the bracket?")
+    previewed = True
+except TypeError as e:
+    previewed, draft = False, None
+check("F4 the planner is given the study the draft goes onto",
+      previewed, "Planner takes no study")
+check("F4 ...and its review says what is kept",
+      draft is not None and any("kept" in line.lower()
+                                for line in getattr(draft, "review", [])),
+      getattr(draft, "review", None))
+
+# N2's shape in g4autofill: an answer reaches its own kind of question
+study, spec = shipped("slab_too_hot_study.json")
+target = g4study.Study("n2")
+target.goals = [g4study.Goal("q", "temperature", ["Slab"], reduce="max(x+)")]
+target.resolve(g4catalog.SystemView(spec))
+field_q = next((o for o in target.open if o.kind == "field"), None)
+methods_before = sorted((d.capability, d.method) for d in target.domains)
+# An answer to a choice question this study does not have. Matched by
+# (quantity, body) alone it lands on the field question, and the resolver
+# then carries it onto "What sets the temperature in Slab?" and drops the
+# heat method (N2, measured in phase0/repro_n2_resolver_carry.log).
+choice_like = g4study.Open(question="What sets the temperature in Slab?",
+                           quantity="temperature", where="Slab",
+                           blocking=False, kind="choice",
+                           options=[("heat", "stack_1d", "Heat")])
+draft = draft_with(answers=[(choice_like, "none", 'from "x"')])
+g4autofill.apply(draft, target, spec=spec)
+check("F4/N2 an answer to a choice question does not land on a field "
+      "question of the same quantity and body",
+      field_q is not None and methods_before
+      and sorted((d.capability, d.method) for d in target.domains)
+      == methods_before,
+      (methods_before, [(d.capability, d.method) for d in target.domains]))
 
 
 if __name__ == "__main__":

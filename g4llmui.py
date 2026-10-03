@@ -346,7 +346,9 @@ class AutofillDialog(tk.Toplevel):
         planner = g4autofill.Planner(
             g4llm.Client(settings), self.spec,
             log=lambda line: self._queue.put(("log", line)),
-            cancel=lambda: self._cancelled)
+            cancel=lambda: self._cancelled,
+            # what the draft is previewed on is what Apply changes (F4)
+            study=self.study)
         self._thread = threading.Thread(
             target=self._work, args=(planner, description), daemon=True)
         self._thread.start()
