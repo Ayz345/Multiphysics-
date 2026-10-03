@@ -1042,6 +1042,9 @@ class SystemFlow:
         self.app.wait_window(dialog)
         if dialog.result:
             self._plan = None
+            # The window's status counts what this changed; a test's bare window has none.
+            if hasattr(self.app, "_refresh_status"):
+                self.app._refresh_status()
             self.app._log_write("Geant4 settings changed: physics list "
                                 f"{self.app.config_data.get('physics_list')}.", "ok")
 
@@ -2284,6 +2287,9 @@ class SystemFlow:
                 "Opened %s. It carries no model, so the geometry already "
                 "loaded is what it will run against."
                 % os.path.basename(path))
+        # The window's status counts what this changed; a test's bare window has none.
+        if hasattr(self.app, "_refresh_status"):
+            self.app._refresh_status()
 
         # Opening a saved study is a request to run its recorded physics, and
         # reading the file is what keeps it (`g4study.Domain.stated`): the

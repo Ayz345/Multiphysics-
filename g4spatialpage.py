@@ -713,6 +713,9 @@ class SpatialWorkspace:
         """The shapes changed: resync regions and tell the builder page too."""
         self.spec.sync_regions()
         self._refresh_regions()
+        # The window's status counts what this changed; a test's bare window has none.
+        if hasattr(self.app, "_refresh_status"):
+            self.app._refresh_status()
         if hasattr(self.app, "_refresh_volume_tree"):
             try:
                 self.app._refresh_volume_tree()
