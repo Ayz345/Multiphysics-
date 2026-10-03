@@ -215,41 +215,84 @@ def duration_seconds(value, default=None):
     amount = _number(value)
     if amount is None:
         return default
-    for token in re.findall(r"[a-z]+", value.lower()):
+    for token in re.findall(r"[^\W\d_]+", value.lower()):
         if token in DURATIONS:
             return amount * DURATIONS[token]
+        for unit, seconds in DURATIONS_TR:       # "40 yıl", "2 saat" (F7)
+            if re.fullmatch(unit, token):
+                return amount * seconds
     return amount
 
 
+# Turkish (F7). A number word is read only before a Turkish unit, so English
+# "on" is never ten. A unit takes the suffixes Turkish puts on it - "10
+# dakikada", "30 saniye sonra", "kırk yıl boyunca"; "ay" (month) only bare or
+# with its own few, since it begins other words.
+NUMBER_WORDS_TR = {
+    "bir": 1, "iki": 2, "üç": 3, "dört": 4, "beş": 5, "altı": 6, "yedi": 7,
+    "sekiz": 8, "dokuz": 9, "on": 10, "yirmi": 20, "otuz": 30, "kırk": 40,
+    "elli": 50, "altmış": 60, "yetmiş": 70, "seksen": 80, "doksan": 90,
+    "yüz": 100,
+}
+DURATIONS_TR = (
+    (r"saniye\w*|sn", 1.0), (r"dakika\w*|dk", 60.0), (r"saat\w*", 3600.0),
+    (r"gün\w*|gun\w*", 86400.0), (r"hafta\w*", 604800.0),
+    (r"ay(?:da|dır|lık|lar\w*)?", 2629800.0), (r"yıl\w*|yil\w*", 31557600.0),
+)
+
+
+def _words_amount(words, table, hundred):
+    """A number said in words - "forty", "yirmi beş", "iki yüz" - or None."""
+    values = [table.get(word) for word in words]
+    if any(value is None for value in values):
+        return None
+    if hundred in words:
+        before = words.index(hundred)
+        amount = sum(values[:before]) * 100 if before else 100
+        return float(amount + sum(values[before + 1:]))
+    return float(sum(values))
+
+
 def duration_in_request(note, description):
-    """A duration quoted from the request, including simple number words."""
+    """A duration quoted from the request, including simple number words, in
+    English or Turkish."""
     if not note or not quoted_in(note, description):
         return None
-    lowered = note.lower().replace("-", " ")
+    lowered = _decimal_commas(note.replace("İ", "i").replace("I", "ı")
+                              if re.search(r"[çğıöşüİ]", note, re.IGNORECASE)
+                              else note).lower().replace("-", " ")
+    number = r"(?<![\d." + GROUPING + r"])[-+]?\d*\.?\d+(?:e[-+]?\d+)?"
+
     number_words = "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
     match = re.search(
-        r"([-+]?\d*\.?\d+(?:e[-+]?\d+)?|(?:" + number_words
+        r"(" + number + r"|\b(?:" + number_words
         + r")(?:\s+(?:" + number_words + r"))?)\s*"
         r"(seconds?|secs?|s|minutes?|mins?|hours?|hrs?|h|days?|d|weeks?|w|"
         r"months?|mo|years?|yrs?|y)\b", lowered)
-    if not match:
-        return None
-    raw = match.group(1).strip()
-    amount = _number(raw)
-    if amount is None:
-        words = raw.split()
-        values = [NUMBER_WORDS.get(word) for word in words]
-        if any(value is None for value in values):
+    if match:
+        raw = match.group(1).strip()
+        amount = _number(raw)
+        if amount is None:
+            amount = _words_amount(raw.split(), NUMBER_WORDS, "hundred")
+        if amount is None:
             return None
-        if "hundred" in words:
-            before = words.index("hundred")
-            amount = float((values[before - 1] if before else 1) * 100)
-            amount += sum(value for index, value in enumerate(values)
-                          if index > before)
-        else:
-            amount = float(sum(values))
-    unit = match.group(2)
-    return amount * DURATIONS.get(unit, DURATIONS.get(unit.rstrip("s"), 1.0))
+        unit = match.group(2)
+        return amount * DURATIONS.get(unit, DURATIONS.get(unit.rstrip("s"), 1.0))
+
+    words_tr = "|".join(sorted(NUMBER_WORDS_TR, key=len, reverse=True))
+    for unit, seconds in DURATIONS_TR:
+        match = re.search(
+            r"(" + number + r"|(?<!\w)(?:" + words_tr + r")(?:\s+(?:"
+            + words_tr + r"))*)\s*(?:" + unit + r")(?!\w)", lowered)
+        if not match:
+            continue
+        raw = match.group(1).strip()
+        amount = _number(raw)
+        if amount is None:
+            amount = _words_amount(raw.split(), NUMBER_WORDS_TR, "yüz")
+        if amount is not None:
+            return amount * seconds
+    return None
 
 
 def _squash(text):

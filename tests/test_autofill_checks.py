@@ -63,6 +63,13 @@ F2b A decimal comma was thrown away: with "1,5 bar" in the request, a quote
     follow ("1,500") it is a thousands separator in English and a decimal one
     in Turkish, so the number is refused rather than guessed. A quote keeps
     its commas: "15" is not "1,5".
+
+F7  A duration in Turkish was not read: "20 yıl", "2 saat", "kırk yıl" gave
+    nothing, so a model that answered 631152000 s correctly was overruled by
+    the one-hour default. Turkish units (with their suffixes: "dakikada",
+    "saniye sonra") and number words are read as the English ones are; a
+    Turkish number word only before a Turkish unit, so English "on" is never
+    ten.
 """
 
 import copy
@@ -609,6 +616,41 @@ for claim, got, want in (
     ok = (got is want) if isinstance(want, bool) or want is None else (
         got is not None and abs(got - want) <= 1e-9 * abs(want))
     check(f"F2b {claim}", ok, got)
+
+
+# ===========================================================================
+# F7 - durations in Turkish
+# ===========================================================================
+
+YEAR, MONTH, DAY = 31557600.0, 2629800.0, 86400.0
+for words, want in (("20 yıl", 20 * YEAR), ("Kırk yıl boyunca", 40 * YEAR),
+                    ("kırk yıl", 40 * YEAR), ("2 saat", 7200.0),
+                    ("bir saat", 3600.0), ("1,5 saat", 5400.0),
+                    ("30 saniye", 30.0), ("10 saniye sonra", 10.0),
+                    ("10 dakikada", 600.0), ("iki hafta", 14 * DAY),
+                    ("3 gün", 3 * DAY), ("6 ay", 6 * MONTH),
+                    ("yirmi beş yıl", 25 * YEAR), ("iki yüz saniye", 200.0),
+                    ("20 years", 20 * YEAR), ("forty years", 40 * YEAR),
+                    ("one hour", 3600.0), ("turn it on day 3", None)):
+    got = g4autofill.duration_in_request(words, words)
+    check(f"F7 {words!r} reads as {want if want is None else f'{want:g} s'}",
+          (got is None) if want is None else (
+              got is not None and abs(got - want) <= 1e-6 * want), got)
+
+for written, want in (("2 saat", 7200.0), ("10 dakika", 600.0)):
+    got = g4autofill.duration_seconds(written)
+    check(f"F7 a model's own {written!r} reads as {want:g} s", got == want, got)
+
+tr_c = {"loads": [], "t_end_seconds": 631152000, "t_end_note": "20 yıl"}
+tr_q = {"title": "t", "study_type": "transient", "rigor": "design",
+        "goals": [{"ask": "Duvar ne kadar ısınır",
+                   "evidence": "Duvar 20 yıl boyunca ne kadar ısınır",
+                   "quantity": "temperature", "where": ["Wall"]}]}
+draft = g4autofill.Planner(Scripted(tr_q, tr_c, lambda _p: {"answers": []}),
+                           vessel()).run("Duvar 20 yıl boyunca ne kadar ısınır?")
+check("F7 a model's right answer for '20 yıl' stands",
+      abs(draft.clock.get("t_end", 0) - 20 * YEAR) < 1.0
+      and draft.clock_stated, (draft.clock, draft.clock_stated))
 
 
 if __name__ == "__main__":
