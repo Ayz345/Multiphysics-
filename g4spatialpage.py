@@ -13,8 +13,7 @@ rather than the name of a material. Contents are keyed to a body by name and
 survive reshaping and renaming.
 
 Shape editing reuses the project pages' own dialogs, so the two behave
-identically; that module is imported lazily inside the handlers because app.py
-imports this one.
+identically; they live in g4dialogs, which imports neither program.
 
 Unfinished on purpose
 ---------------------
@@ -35,6 +34,7 @@ import os
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
+import g4dialogs
 import g4mesh
 import g4molecule
 import g4motion
@@ -343,11 +343,7 @@ class SpatialWorkspace:
 
     # -- shape editing, using the same dialogs as the Geant4 project pages --
     def _dialogs(self):
-        # Imported here rather than at module scope: app imports this module, so
-        # a top-level import would be circular. By the time a dialog is opened
-        # the app module is long since loaded.
-        import app
-        return app
+        return g4dialogs
 
     def _volume_names(self):
         return [v["name"] for v in g4placement.described(self.spec.config)]
