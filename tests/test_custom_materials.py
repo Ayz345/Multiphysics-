@@ -196,6 +196,23 @@ class CustomMaterialCases:
         self.assertEqual(self.volume["material"], "B4C_96")
         self.assertEqual(self.surface.world_material(), "B4C_96")
 
+    def test_a_rename_to_a_name_already_taken_is_refused(self):
+        # A defect of main found by track S: the page let a material be renamed
+        # to a custom or NIST name already taken, which add already refused.
+        self.add(material("B4C_enriched"))
+        self.add(material("B4C_natural", density=2.51))
+        self.volume["material"] = "B4C_enriched"
+        before = copy.deepcopy(self.surface.config)
+        for taken in ("B4C_natural", "G4_WATER"):
+            with self.subTest(name=taken):
+                self.said.clear()
+                self.surface.select(0)
+                self.answers.append(material(taken))
+                self.surface.edit()
+                self.assertEqual(self.surface.config, before)
+                self.assertEqual([s[:2] for s in self.said],
+                                 [("showerror", "Name already used")])
+
     def test_a_material_in_use_is_not_deleted(self):
         self.add(material("B4C_enriched"))
         for user in ("volume", "world"):

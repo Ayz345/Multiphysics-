@@ -853,8 +853,12 @@ def edit_material(window, config, idx, world):
     dlg = MaterialDialog(window, material=config["custom_materials"][idx])
     window.wait_window(dlg)
     if dlg.result:
-        config["custom_materials"][idx] = dlg.result
         new_name = dlg.result["name"]
+        if new_name != old_name and new_name in g4gen.all_material_names(config):
+            messagebox.showerror("Name already used",
+                                 "A material with that name already exists.")
+            return False
+        config["custom_materials"][idx] = dlg.result
         if new_name != old_name:
             for v in g4placement.described(config):
                 if v["material"] == old_name:
