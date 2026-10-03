@@ -572,11 +572,17 @@ check("a limit belonging to another quantity is dropped, and the goal kept",
 check("a quantity that does not exist at all takes its goal with it",
       "gobbledegook" in repairs
       and all(g.quantity != "gobbledegook" for g in draft.goals))
-check("a body name nothing is called becomes 'anywhere', and the goal lives",
-      "Atlantis" in repairs
-      and any(g.ask == "how hot somewhere else" and not g.where
-              for g in draft.goals),
-      [(g.ask, g.where) for g in draft.goals])
+# Track L, F6 (Gate, 3 October 2026): this check used to read "a body name
+# nothing is called becomes 'anywhere', and the goal lives" - it pinned the
+# widening F6 removes. The goal still lives, held unplaced and named; it is
+# never put on everywhere in place of the body asked for.
+check("a body name nothing is called is held unplaced and named, never "
+      "widened to anywhere",
+      "Atlantis" in " | ".join(draft.warnings)
+      and not any(g.ask == "how hot somewhere else" for g in draft.goals)
+      and any(u["ask"] == "how hot somewhere else"
+              for u in draft.unplaced_goals),
+      ([(g.ask, g.where) for g in draft.goals], draft.unplaced_goals))
 check("a load pointed at a nonexistent body is not allowed through",
       "Narnia" in repairs and all(a.load != "dose_rate" for a in draft.loads))
 check("an invented external condition is dropped",
@@ -688,8 +694,13 @@ check("with no bodies it says so instead of making some",
 check("with no bodies every goal is about 'anywhere'",
       all(not g.where for g in bare.goals),
       [(g.quantity, g.where) for g in bare.goals])
+# Track L, F6: with no bodies the goals that name one are held unplaced, not
+# put on everywhere, so the question is carried as goals or unplaced goals
+# (this read `bool(bare.goals)`, which only widening could satisfy).
 check("with no bodies the question is still answered",
-      bare.study_type == "lifetime" and bool(bare.goals))
+      bare.study_type == "lifetime"
+      and bool(bare.goals or bare.unplaced_goals),
+      (bare.goals, bare.unplaced_goals))
 
 
 # ===========================================================================

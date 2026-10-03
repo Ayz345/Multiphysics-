@@ -806,6 +806,8 @@ class Draft:
         self.clock_stated = False       # the run length was read from a quote
         self.rigor_stated = False       # the rigor was read from the words
         self.ambiguous_goals = []       # stated goals with no single match
+        self.unplaced_goals = []        # goals on no body that can hold them
+        self.unplaced_loads = []        # loads on no body that can take them
         self.review = []                # kept / replaced / added / not applied
         self.model = None               # staged geometry/material operations
 
@@ -1168,7 +1170,7 @@ Rules for this pass:
                 f"asked for on the review step, once the model is resolved.")
 
         self._read_goals(data.get("goals"), draft, names, description)
-        if not draft.goals:
+        if not draft.goals and not draft.unplaced_goals:
             draft.repairs.append(
                 "No usable goal came back. Add one yourself on the goals step.")
 
@@ -1191,15 +1193,13 @@ Rules for this pass:
                     f"Read the quantity {entry.get('quantity')!r} as "
                     f"{quantity!r}.")
 
-            where = []
+            where, unknown = [], []
             for raw in entry.get("where") or []:
                 snapped = _snap(_text(raw, 40), names)
                 if snapped:
                     where.append(snapped)
                 else:
-                    draft.repairs.append(
-                        f"Goal {quantity}: there is no body called {raw!r}, so "
-                        f"it asks about everywhere instead.")
+                    unknown.append(_text(raw, 40))
 
             evidence = recover_goal_evidence(
                 entry.get("evidence"), entry.get("ask"), description)
@@ -1255,21 +1255,12 @@ Rules for this pass:
                         f"body the shape that method needs, or ask for "
                         f"something else.")
 
-            invalid = [name for name in where
-                       if applicable is not None and name not in applicable]
-            if invalid:
-                candidates = sorted(applicable or ())
-                replacement = candidates if len(candidates) == 1 else []
-                draft.repairs.append(
-                    f"Goal {quantity}: {', '.join(invalid)} cannot provide that "
-                    + (f"quantity; using {replacement[0]}." if replacement else
-                       "quantity, so the goal is left as anywhere for review."))
-                where = replacement
-
             # If the quote clearly names the role of exactly one applicable
             # body, prefer it over a different body the model selected. This
             # is what distinguishes Steam_Dome from Suppression_Pool for the
-            # phrase "steam void fraction" in a many-body reactor.
+            # phrase "steam void fraction" in a many-body reactor. It is the
+            # request's own words, so it also settles a name the model gave
+            # that is no body at all.
             if quoted and applicable:
                 regions = [region for region in self.spec.region_list()
                            if region.name in applicable]
@@ -1282,11 +1273,43 @@ Rules for this pass:
                                     for region in regions
                                     if region.name in where), default=0)
                 if len(winners) == 1 and best > chosen_score:
-                    old = ", ".join(where) if where else "anywhere"
-                    where = winners
+                    old = ", ".join(where + unknown) or "anywhere"
+                    where, unknown = winners, []
                     draft.repairs.append(
                         f"Goal {quantity}: the source words point to "
                         f"{winners[0]}, not {old}; using {winners[0]}.")
+
+            # What cannot be placed is held, never moved (F6): a name that is
+            # no body, or a body that cannot hold this quantity, is not
+            # replaced by everywhere or by the bodies that can. The goal keeps
+            # the bodies that are right; the rest is said, with what could.
+            unfit = [name for name in where
+                     if applicable is not None and name not in applicable]
+            where = [name for name in where if name not in unfit]
+            if unknown or unfit:
+                could = sorted(applicable or ())
+                reasons = []
+                if unknown:
+                    reasons.append(
+                        f"there is no body called {', '.join(map(repr, unknown))}")
+                if unfit:
+                    reasons.append(f"{', '.join(unfit)} cannot hold {quantity}")
+                draft.unplaced_goals.append({
+                    "quantity": quantity, "names": unknown + unfit,
+                    "ask": _text(entry.get("ask"), 160),
+                    "evidence": evidence,
+                    "why": "; ".join(reasons),
+                    "could": could})
+                draft.warnings.append(
+                    f"Not placed: the goal {quantity} "
+                    f"('{_text(entry.get('ask'), 100)}') - "
+                    + "; ".join(reasons) + ". "
+                    + (f"{quantity} can be asked of {', '.join(could)}. "
+                       if could else "")
+                    + "Name the body, or add it to the model; nothing was "
+                      "put in its place.")
+                if not where:
+                    continue
 
             against = ""
             wanted = _text(entry.get("against"), 60)
@@ -1429,28 +1452,20 @@ Rules for this pass:
                 draft.repairs.append(
                     f"Dropped {load_id}: {entry.get('value')!r} is not a number.")
                 continue
-            where = []
+            where, unknown = [], []
             for raw in entry.get("where") or []:
                 snapped = _snap(_text(raw, 40), names)
                 if snapped:
                     where.append(snapped)
                 else:
-                    draft.repairs.append(
-                        f"{load_id}: there is no body called {raw!r}, so it "
-                        f"applies to every body instead.")
+                    unknown.append(_text(raw, 40))
 
+            # Held, never moved (F6): a name that is no body, or a body that
+            # cannot receive this condition, is not replaced by every body or
+            # by the bodies that can. Decided once the number is checked.
             applicable = applicable_load_bodies(load_id, self.spec)
-            invalid = [name for name in where if name not in applicable]
-            if invalid:
-                candidates = sorted(applicable)
-                replacement = candidates
-                draft.repairs.append(
-                    f"{load_id}: {', '.join(invalid)} cannot receive this "
-                    + ("condition; using " + ", ".join(replacement) + "."
-                       if replacement else "condition, so it was dropped."))
-                if not replacement:
-                    continue
-                where = replacement
+            unfit = [name for name in where if name not in applicable]
+            where = [name for name in where if name not in unfit]
 
             # Where the request states the number in this load's own unit, it
             # is the request that is right. Getting an exponent wrong while
@@ -1462,9 +1477,11 @@ Rules for this pass:
             stated = stated_load_value(load_id, note, description)
             if stated is None and not load_has_evidence(load_id, note, description):
                 draft.repairs.append(
-                    f"Dropped {spec.label if spec else load_id}: {value:g} "
-                    f"{spec.unit if spec else ''} was not stated in your "
-                    f"description. Add it explicitly if it is real."
+                    (f"Dropped {spec.label if spec else load_id}: {value:g} "
+                     f"{spec.unit if spec else ''} was not stated in your "
+                     f"description. Add it explicitly if it is real."
+                     + (f" It was also put on {', '.join(map(repr, unknown))},"
+                        " which is no body here." if unknown else ""))
                     .replace("  ", " "))
                 continue
             if (load_id == "heat_load"
@@ -1480,6 +1497,27 @@ Rules for this pass:
                     f"{load_id}: it wrote {value:g} but the words it quoted say "
                     f"{stated:g} {spec.unit}. Using {stated:g}.")
                 value = stated
+
+            if unknown or unfit:
+                label = spec.label if spec else load_id
+                reasons = []
+                if unknown:
+                    reasons.append(
+                        f"there is no body called {', '.join(map(repr, unknown))}")
+                if unfit:
+                    reasons.append(f"{', '.join(unfit)} cannot receive it")
+                draft.unplaced_loads.append({
+                    "load": load_id, "value": value, "note": note,
+                    "names": unknown + unfit, "why": "; ".join(reasons),
+                    "could": sorted(applicable)})
+                draft.warnings.append(
+                    f"Not placed: {label} {value:g} {spec.unit if spec else ''}"
+                    f" (\"{note}\") - " + "; ".join(reasons) + ". "
+                    + (f"It can be applied to {', '.join(sorted(applicable))}. "
+                       if applicable else "")
+                    + "Name the bodies; it was not spread over others.")
+                if not where:
+                    continue
 
             key = (load_id, tuple(sorted(set(where))))
             if key in seen_loads:

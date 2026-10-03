@@ -31,6 +31,15 @@ F4  A draft replaced the study it was applied to: its goals wholesale (the
       - on an empty study this is what it always was.
     And (Gate's N2 note): an answer reaches the question it was given to, by
     its kind as well as its quantity and body.
+
+F6  A body the system does not have, or one that cannot hold what is asked,
+    was replaced: a goal on "Atlantis" became a goal on everywhere, a goal or
+    a load on a body that cannot take it moved to the bodies that can, each
+    with only a repair line. The rule (Gate, 3 October 2026): what cannot be
+    placed stays unplaced - held in the draft, named in a warning with what
+    could take it, and never applied in place of what was asked. Where the
+    quoted words name one body that can, that is reading the request, and
+    stays.
 """
 
 import copy
@@ -395,6 +404,89 @@ check("F4/N2 an answer to a choice question does not land on a field "
       and sorted((d.capability, d.method) for d in target.domains)
       == methods_before,
       (methods_before, [(d.capability, d.method) for d in target.domains]))
+
+
+# ===========================================================================
+# F6 - what cannot be placed stays unplaced
+# ===========================================================================
+
+def read_goals(entries, description):
+    spec = vessel()
+    draft = g4autofill.Draft()
+    g4autofill.Planner(None, spec)._read_goals(
+        entries, draft, ["Coolant", "Wall"], description)
+    return draft
+
+
+def unplaced(draft, quantity):
+    return [u for u in getattr(draft, "unplaced_goals", [])
+            if u.get("quantity") == quantity]
+
+
+draft = read_goals([{"ask": "how hot does Atlantis get",
+                     "evidence": "how hot does Atlantis get",
+                     "quantity": "temperature", "where": ["Atlantis"]}],
+                   "how hot does Atlantis get")
+check("F6 a goal on a body nothing is called is not widened to anywhere",
+      not any(g.quantity == "temperature" and not g.where for g in draft.goals),
+      [(g.quantity, g.where) for g in draft.goals])
+check("F6 ...it is held as unplaced, and a warning names it",
+      unplaced(draft, "temperature")
+      and any("Atlantis" in w for w in draft.warnings),
+      (getattr(draft, "unplaced_goals", None), draft.warnings))
+
+draft = read_goals([{"ask": "how hot are the wall and Atlantis",
+                     "evidence": "how hot are the wall and Atlantis",
+                     "quantity": "temperature", "where": ["Wall", "Atlantis"]}],
+                   "how hot are the wall and Atlantis")
+check("F6 a goal on a known and an unknown body keeps the known one and holds "
+      "the other",
+      [g.where for g in draft.goals] == [["Wall"]]
+      and unplaced(draft, "temperature"),
+      ([g.where for g in draft.goals], getattr(draft, "unplaced_goals", None)))
+
+draft = read_goals([{"ask": "the void in it", "evidence": "the void in it",
+                     "quantity": "void_fraction", "where": ["Wall"]}],
+                   "what is the void in it")
+check("F6 a goal on a body that cannot hold the quantity is not moved to one "
+      "that can",
+      not any(g.quantity == "void_fraction" for g in draft.goals),
+      [(g.quantity, g.where) for g in draft.goals])
+check("F6 ...it is held, naming what could take it",
+      unplaced(draft, "void_fraction")
+      and any("Coolant" in w and "void_fraction" in w for w in draft.warnings),
+      (getattr(draft, "unplaced_goals", None), draft.warnings))
+
+draft = read_goals([{"ask": "steam void fraction",
+                     "evidence": "the coolant void fraction",
+                     "quantity": "void_fraction", "where": ["Wall"]}],
+                   "show the coolant void fraction")
+check("F6 where the quote names the one body that can, it is used",
+      [(g.quantity, g.where) for g in draft.goals]
+      == [("void_fraction", ["Coolant"])],
+      [(g.quantity, g.where) for g in draft.goals])
+
+STRESS = "The wall carries 50 MPa of applied stress for an hour. Does it yield?"
+stress_q = {"title": "t", "study_type": "transient", "rigor": "design",
+            "goals": [{"ask": "Does it yield", "evidence": "Does it yield",
+                       "quantity": "stress_vm", "where": ["Wall"]}]}
+for where, label in ((["Narnia"], "a body nothing is called"),
+                     (["Coolant"], "a body that cannot take it")):
+    loads_c = {"loads": [{"load": "applied_stress", "where": where,
+                          "value": 5e7, "note": "50 MPa of applied stress"}],
+               "t_end_seconds": 3600, "t_end_note": "for an hour"}
+    spec = vessel()
+    draft = g4autofill.Planner(Scripted(stress_q, loads_c,
+                                        lambda _p: {"answers": []}),
+                               spec).run(STRESS)
+    check(f"F6 a load on {label} is not moved onto other bodies",
+          not any(l.load == "applied_stress" for l in draft.loads),
+          [(l.load, l.where) for l in draft.loads])
+    check(f"F6 ...it is held as unplaced and named",
+          any(u.get("load") == "applied_stress"
+              for u in getattr(draft, "unplaced_loads", []))
+          and any(where[0] in w for w in draft.warnings),
+          (getattr(draft, "unplaced_loads", None), draft.warnings))
 
 
 if __name__ == "__main__":
