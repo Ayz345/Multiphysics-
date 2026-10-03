@@ -37,6 +37,7 @@ half. This module's contract stops at "well-formed JSON came back".
 import json
 import os
 import ipaddress
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -157,8 +158,39 @@ def _url(base, suffix):
     return base.rstrip("/") + suffix
 
 
-def _request(url, payload=None, timeout=30.0, api_key="", method=None):
-    """One HTTP call, with the server's own error text preserved."""
+def _request(url, payload=None, timeout=30.0, api_key="", method=None,
+             cancel=None):
+    """
+    One HTTP call, with the server's own error text preserved.
+
+    With `cancel`, the call is made on a worker thread and Stop is looked at
+    every tenth of a second, so it is answered while the answer is still on
+    its way (F8) - not when it arrives. The server is not told: a local model
+    may finish generating, and that answer is dropped when it comes.
+    """
+    if cancel is None:
+        return _request_now(url, payload, timeout, api_key, method)
+    box = {}
+
+    def work():
+        try:
+            box["value"] = _request_now(url, payload, timeout, api_key, method)
+        except BaseException as e:            # carried to the caller as is
+            box["error"] = e
+
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    while worker.is_alive():
+        worker.join(0.1)
+        if worker.is_alive() and cancel():
+            raise Cancelled("stopped while the model was answering; the server "
+                            "may finish its answer, which is dropped.")
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
+
+
+def _request_now(url, payload=None, timeout=30.0, api_key="", method=None):
     data = None
     headers = {"Accept": "application/json"}
     if payload is not None:
@@ -323,7 +355,7 @@ class Client:
                 payload[key] = ladder[index]
             try:
                 answer = _request(url, payload, timeout=self.settings.timeout,
-                                  api_key=self.settings.api_key)
+                                  api_key=self.settings.api_key, cancel=cancel)
                 if len(ladder) > 1:
                     self._rung = index
                 return answer
@@ -503,16 +535,27 @@ def discover(timeout=1.5, extra=()):
     Deliberately quick and quiet: a machine running nothing should spend about a
     second finding that out, and say so plainly rather than raising.
     """
-    found = []
-    for provider, base_url, label in list(KNOWN_SERVERS) + list(extra):
-        probe = Settings(provider=provider, base_url=base_url,
-                         timeout=timeout)
+    # Every address at once: a port nobody listens on can take the whole
+    # timeout to say so, and six of those one after another were 7.5 s (F8).
+    servers = list(KNOWN_SERVERS) + list(extra)
+    answers = [None] * len(servers)
+
+    def probe(index, provider, base_url, label):
         try:
-            models = Client(probe).models()
+            models = Client(Settings(provider=provider, base_url=base_url,
+                                     timeout=timeout)).models()
         except LLMError:
-            continue
-        found.append(Found(provider, base_url, label, models))
-    return found
+            return
+        answers[index] = Found(provider, base_url, label, models)
+
+    workers = [threading.Thread(target=probe, args=(index,) + tuple(server),
+                                daemon=True)
+               for index, server in enumerate(servers)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout + 1.0)
+    return [found for found in answers if found is not None]
 
 
 # ===========================================================================

@@ -86,6 +86,14 @@ F9  Every 4xx was taken for "this server does not take that format": a 401,
     request the server rejected as malformed (400, 422) steps down; Stop is
     looked at before each step; each pass records how it ended
     (Draft.stages), and a pass that failed says so.
+
+F8  Stop did nothing while an answer was on its way: asked 0.15 s into a
+    1.5 s answer, Cancelled came at 1.50 s. Finding a server took 7.56 s, one
+    port after another, on the window's own thread, as did Test and the model
+    list. The rule: Stop is answered within a poll (the server may finish
+    generating; its answer is dropped, and that is said); the known ports are
+    asked at once; the window asks off its thread, each time with its own
+    copy of the settings, and a stale answer is not shown.
 """
 
 import copy
@@ -837,6 +845,156 @@ check("F9 a settings pass that failed says so",
       and any("settings" in n.lower() and "scripted failure" in n
               for n in draft.notes + draft.warnings),
       (stages, draft.notes))
+
+
+# ===========================================================================
+# F8 - Stop, and finding a server, do not wait for the network
+# ===========================================================================
+
+import socket
+import time
+
+
+class Slow(BaseHTTPRequestHandler):
+    def log_message(self, *_a):
+        pass
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        time.sleep(1.5)
+        body = _json.dumps({"message": {"content": "{}"}}).encode()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except OSError:
+            pass
+
+
+slow = HTTPServer(("127.0.0.1", 0), Slow)
+threading.Thread(target=slow.serve_forever, daemon=True).start()
+client = g4llm.Client(g4llm.Settings(
+    provider="ollama", base_url=f"http://127.0.0.1:{slow.server_address[1]}",
+    model="stand-in", timeout=10.0))
+asked_at = time.perf_counter()
+stop = lambda: time.perf_counter() - asked_at > 0.15
+try:
+    client.chat([{"role": "user", "content": "x"}], cancel=stop)
+    outcome = "answered"
+except g4llm.Cancelled as e:
+    outcome = f"cancelled: {e}"
+took = time.perf_counter() - asked_at
+check("F8 Stop during an answer is answered within half a second",
+      outcome.startswith("cancelled") and took < 0.6, (outcome, round(took, 2)))
+time.sleep(1.6)
+slow.shutdown()
+
+
+def closed_port():
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+ports = [closed_port() for _ in range(6)]
+saved = g4llm.KNOWN_SERVERS          # the real ports are never asked here
+g4llm.KNOWN_SERVERS = []
+t0 = time.perf_counter()
+g4llm.discover(timeout=1.5, extra=[("openai", f"http://127.0.0.1:{ports[0]}/v1",
+                                    "one")])
+one = time.perf_counter() - t0
+t0 = time.perf_counter()
+g4llm.discover(timeout=1.5, extra=[("openai", f"http://127.0.0.1:{p}/v1", "x")
+                                   for p in ports])
+six = time.perf_counter() - t0
+g4llm.KNOWN_SERVERS = saved
+check("F8 six silent ports are asked at once, not one after another",
+      six < 2 * one + 0.5, (round(one, 2), round(six, 2)))
+
+
+class Label:
+    def __init__(self):
+        self.text = ""
+
+    def configure(self, **kw):
+        self.text = kw.get("text", self.text)
+
+
+class Var:
+    def __init__(self, value=""):
+        self.value = value
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.value = value
+
+
+class FakeWindow:
+    """What AutofillDialog's model bar touches, without a display."""
+
+    def __init__(self):
+        self.model_status, self.model_box = Label(), Label()
+        self.provider_var, self.url_var = Var("ollama"), Var("http://127.0.0.1:1")
+        self.model_var = Var("")
+        self.settings = g4llm.Settings()
+        self.pending = []
+
+    def after(self, _ms, func, *args):
+        self.pending.append((func, args))
+
+    def update_idletasks(self):
+        pass
+
+    def winfo_exists(self):
+        return True
+
+    def _save(self):
+        pass
+
+    def pump(self, seconds):
+        end = time.perf_counter() + seconds
+        while time.perf_counter() < end and self.pending:
+            func, args = self.pending.pop(0)
+            func(*args)
+            time.sleep(0.02)
+
+
+import g4llmui
+
+for name in ("_discover", "_found", "_test", "_refresh_models",
+             "_read_settings", "_in_background", "_net_done"):
+    if hasattr(g4llmui.AutofillDialog, name):
+        setattr(FakeWindow, name, getattr(g4llmui.AutofillDialog, name))
+
+real_discover = g4llm.discover
+
+
+def slow_discover(*_a, **_k):
+    time.sleep(1.0)
+    return [g4llm.Found("ollama", "http://127.0.0.1:11434", "Ollama",
+                        ["qwen2.5:7b-instruct"])]
+
+
+g4llm.discover = slow_discover
+window = FakeWindow()
+t0 = time.perf_counter()
+try:
+    window._discover()
+    returned = time.perf_counter() - t0
+    window.pump(3.0)
+    shown = window.model_status.text
+except Exception as e:
+    returned, shown = None, f"{type(e).__name__}: {e}"
+g4llm.discover = real_discover
+check("F8 the window's 'Find one' returns at once, the search off its thread",
+      returned is not None and returned < 0.3, returned)
+check("F8 ...and what was found is shown when it comes",
+      "Ollama" in shown, shown)
 
 
 if __name__ == "__main__":
