@@ -157,6 +157,24 @@ def _text(value, limit=400):
     return str(value).strip()[:limit]
 
 
+# A comma between digits that is not a decimal point for certain: exactly three
+# digits follow it, so "1,500" is fifteen hundred in English and one and a half
+# in Turkish. Marked, never guessed (F2b).
+GROUPING = "\x00"
+
+
+def _decimal_commas(text):
+    """
+    `text` with each comma between digits read as what it must be: a decimal
+    point where one, two, or four and more digits follow it ("1,5", "0,25");
+    GROUPING where exactly three follow ("1,500"), which a number read from
+    the request then refuses. Thrown away, "1,5 bar" was 15 bar (F2b).
+    """
+    return re.sub(r"(?<=\d),(\d+)",
+                  lambda m: (GROUPING if len(m.group(1)) == 3 else ".")
+                  + m.group(1), str(text))
+
+
 def _number(value, default=None):
     """A number, out of a number, a numeric string, or '3.2 cm'."""
     if isinstance(value, bool):
@@ -165,7 +183,10 @@ def _number(value, default=None):
         return float(value) if math.isfinite(value) else default
     if not isinstance(value, str):
         return default
-    match = re.search(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", value.replace(",", ""))
+    # A model's own string: a decimal comma is a point, and a three-digit
+    # group after a comma is read as thousands, as it always was here.
+    match = re.search(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?",
+                      _decimal_commas(value).replace(GROUPING, ""))
     if not match:
         return default
     try:
@@ -246,11 +267,14 @@ def _squash(text):
 # Kept when checking a quote against the source: the characters that change
 # what a number *is*. Whitespace and the punctuation around a phrase still go,
 # so a quote survives being re-spaced or re-punctuated by the model.
-_NUMERIC = set("0123456789.+-")
+_NUMERIC = set("0123456789.+-" + GROUPING)
 
 
 def _normalise_quote(text):
-    return re.sub(r"[^a-z0-9.+\-]", "", str(text or "").lower())
+    # A decimal comma is kept as the point it is - "1,5" and "1.5" are one
+    # number, and neither is "15" (F2b) - and a grouping comma as itself.
+    return re.sub(r"[^a-z0-9.+\-" + GROUPING + "]", "",
+                  _decimal_commas(text or "").lower())
 
 
 def quoted_in(quote, source):
@@ -331,7 +355,9 @@ def _unit_pattern(unit):
     # to stay escaped: a bare `^` is a start-of-string anchor and would make
     # every alias containing one impossible to match.
     escaped = re.escape(unit).replace(r"\^", r"\^?")
-    return (r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*" + escaped
+    # Never the tail of a longer number: not "500 W" out of "1,500 W" (F2b).
+    return (r"(?<![\d." + GROUPING + r"])"
+            r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*" + escaped
             + r"(?![A-Za-z0-9/^])")
 
 
@@ -357,6 +383,7 @@ def _value_in_units(aliases, note):
     """The number in `note` converted by the first of `aliases` written there
     - as written first, then case-blind only where one alias folds to it -
     or None. Shared by loads and method settings (F1b)."""
+    note = _decimal_commas(note)
     # Longer aliases first prevents `A` from matching the tail of `mA` and Pa.
     ordered = sorted(aliases, key=lambda pair: -len(pair[0]))
 
@@ -415,8 +442,9 @@ def stated_param_value(param, quote, description):
         return None
     if param.unit == "K":
         match = re.search(
+            r"(?<![\d." + GROUPING + r"])"
             r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(?:°\s*)?([CK])\b",
-            quote, re.IGNORECASE)
+            _decimal_commas(quote), re.IGNORECASE)
         if match:
             value = float(match.group(1))
             return value + 273.15 if match.group(2).lower() == "c" else value
@@ -676,6 +704,7 @@ def limit_number_quoted(criterion, description):
     """
     if criterion is None or not criterion.unit:
         return False
+    description = _decimal_commas(description)
     for unit, factor in sorted(LIMIT_UNITS.get(criterion.unit, ()),
                                key=lambda pair: -len(pair[0])):
         for match in re.finditer(_unit_pattern(unit), description):

@@ -55,6 +55,14 @@ F1b A method setting's unit was matched case-blind, so the SI prefix was
     rule is the loads': the case is the prefix, matched as written first; a
     case-blind reading only where one spelling folds to it; otherwise
     refused.
+
+F2b A decimal comma was thrown away: with "1,5 bar" in the request, a quote
+    of "15 bar" passed the quote check and set 1.5e6 Pa, and "1,5" parsed as
+    15. The rule: a comma between digits is a decimal point where one, two,
+    or four and more digits follow it ("1,5", "0,25"); where exactly three
+    follow ("1,500") it is a thousands separator in English and a decimal one
+    in Turkish, so the number is refused rather than guessed. A quote keeps
+    its commas: "15" is not "1,5".
 """
 
 import copy
@@ -568,6 +576,39 @@ for unit, quote, want in (("W", "5 mW", 0.005), ("W", "5 MW", 5e6),
           (got is None) if want is None else (
               got is not None and abs(got - want) <= 1e-9 * max(1.0, abs(want))),
           got)
+
+
+# ===========================================================================
+# F2b - a decimal comma is a decimal point, or refused
+# ===========================================================================
+
+TR = "Soğutucu 1,5 bar basınçta; duvara 0,25 MW ısı yükü uygulanıyor."
+for claim, got, want in (
+        ("a quote of '15 bar' is not in a request saying '1,5 bar'",
+         g4autofill.quoted_in("15 bar", TR), False),
+        ("a quote of '1,5 bar' is in it", g4autofill.quoted_in("1,5 bar", TR),
+         True),
+        ("a quote of '1.5 bar' is in it, the same number",
+         g4autofill.quoted_in("1.5 bar", TR), True),
+        ("'15 bar' quoted against '1,5 bar' sets no pressure",
+         g4autofill.stated_load_value("ambient_pressure", "15 bar", TR), None),
+        ("'1,5 bar' reads as 1.5 bar",
+         g4autofill.stated_load_value("ambient_pressure", "1,5 bar", TR),
+         150000.0),
+        ("'0,25 MW' reads as 0.25 MW",
+         g4autofill.stated_load_value("heat_load", "0,25 MW", TR), 250000.0),
+        ("'1,500 W' is refused - 1.5 or 1500, the text does not say",
+         g4autofill.stated_load_value("heat_load", "1,500 W", "a 1,500 W heater"),
+         None),
+        ("a setting quoted '1,5 MPa' reads as 1.5e6 Pa",
+         g4autofill.stated_param_value(Param("Pa"), "1,5 MPa", "at 1,5 MPa"),
+         1.5e6),
+        ("a limit quoted '1,7e3 K' confirms 1700 K",
+         g4autofill.limit_number_quoted(g4catalog.criterion("melt_generic"),
+                                        "below 1,7e3 K"), True)):
+    ok = (got is want) if isinstance(want, bool) or want is None else (
+        got is not None and abs(got - want) <= 1e-9 * abs(want))
+    check(f"F2b {claim}", ok, got)
 
 
 if __name__ == "__main__":
