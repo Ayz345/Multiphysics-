@@ -37,7 +37,9 @@ import theme
 # tests reach them as app.VolumeDialog and the rest.
 from g4dialogs import (UNITS_LENGTH, UNITS_ENERGY, IsotopeDialog,  # noqa: F401
                        ElementDialog, MaterialDialog, VolumeDialog,
-                       LayerDialog, LayeredShapeDialog)
+                       LayerDialog, LayeredShapeDialog, PHYSICS_NOTES,
+                       describe_material, add_material, edit_material,
+                       delete_material, refuse_numbers)
 from g4shell import Shell, run
 
 
@@ -511,78 +513,32 @@ class App(Shell):
         self._refresh_mat_tree()
         return page
 
-    def _describe_mat(self, m):
-        parts = []
-        for e in m.get("elements", []):
-            if e.get("isotopes"):
-                iso = " / ".join(f'{e["symbol"]}-{i["A"]} {i["abundance"]}%'
-                                 for i in e["isotopes"])
-                parts.append(f'{e["symbol"]}x{e.get("natoms", 1)}  [{iso}]')
-            else:
-                parts.append(f'{e["symbol"]}x{e.get("natoms", 1)} natural')
-        return "   ".join(parts)
-
     def _refresh_mat_tree(self):
         self.mat_tree.delete(*self.mat_tree.get_children())
         for idx, m in enumerate(self.config_data.get("custom_materials", [])):
             self.mat_tree.insert("", "end", iid=str(idx),
                                  values=(m["name"], f'{m["density"]} g/cm3',
-                                         self._describe_mat(m)))
+                                         describe_material(m)))
         if hasattr(self, "world_mat_box"):
             self.world_mat_box.configure(values=self._materials())
         self._refresh_status()
 
     def _add_mat(self):
-        dlg = MaterialDialog(self)
-        self.wait_window(dlg)
-        if dlg.result:
-            if dlg.result["name"] in self._materials():
-                messagebox.showerror("Name already used",
-                                     "A material with that name already exists.")
-                return
-            self.config_data.setdefault("custom_materials", []).append(dlg.result)
+        if add_material(self, self.config_data):
             self._refresh_mat_tree()
 
     def _edit_mat(self):
         sel = self.mat_tree.selection()
-        if not sel:
-            messagebox.showinfo("Nothing selected", "Select a material to edit.")
-            return
-        idx = int(sel[0])
-        old_name = self.config_data["custom_materials"][idx]["name"]
-        dlg = MaterialDialog(self, material=self.config_data["custom_materials"][idx])
-        self.wait_window(dlg)
-        if dlg.result:
-            self.config_data["custom_materials"][idx] = dlg.result
-            new_name = dlg.result["name"]
-            if new_name != old_name:
-                for v in g4placement.described(self.config_data):
-                    if v["material"] == old_name:
-                        v["material"] = new_name
-                if self.world_material_var.get() == old_name:
-                    self.world_material_var.set(new_name)
+        if edit_material(self, self.config_data, int(sel[0]) if sel else None,
+                         self.world_material_var):
             self._refresh_mat_tree()
             self._refresh_volume_tree()
 
     def _del_mat(self):
         sel = self.mat_tree.selection()
-        if not sel:
-            messagebox.showinfo("Nothing selected", "Select a material to delete.")
-            return
-        idx = int(sel[0])
-        name = self.config_data["custom_materials"][idx]["name"]
-        used_by = [v["name"] for v in g4placement.described(self.config_data)
-                   if v["material"] == name]
-        if self.world_material_var.get() == name:
-            used_by.append("World")
-        if used_by:
-            messagebox.showerror(
-                "Material in use",
-                f"{name} is used by: {', '.join(used_by)}.\n"
-                "Point those at another material first.")
-            return
-        del self.config_data["custom_materials"][idx]
-        self._refresh_mat_tree()
+        if delete_material(self.config_data, int(sel[0]) if sel else None,
+                           self.world_material_var):
+            self._refresh_mat_tree()
 
     # -- 03 Activation -----------------------------------------------------
     def _page_activation(self):
@@ -1702,18 +1658,7 @@ class App(Shell):
             "Physics", "Which interaction models Geant4 uses. Pick one reference list.")
 
         self.physics_var = tk.StringVar(value=self.config_data["physics_list"])
-        notes = {
-            "FTFP_BERT": "General purpose. The usual starting point.",
-            "QBBC": "General purpose, tuned for medical and space work.",
-            "QGSP_BERT": "Older general-purpose alternative.",
-            "QGSP_BERT_HP": "Adds high-precision neutron transport. Slower.",
-            "QGSP_BIC": "Better for light-ion and proton therapy energies.",
-            "QGSP_BIC_HP": "Binary cascade plus precise neutrons.",
-            "FTFP_BERT_HP": "FTFP_BERT with precise low-energy neutrons.",
-            "FTFP_INCLXX": "Spallation and nuclear fragmentation.",
-            "QGSP_BERT_EMV": "Faster electromagnetic physics, less precise.",
-            "QGSP_BERT_EMZ": "Most precise electromagnetic physics. Slowest.",
-        }
+        notes = PHYSICS_NOTES
 
         grid = ttk.Frame(c, style="Page.TFrame")
         grid.pack(fill="both", expand=True)
@@ -1988,8 +1933,7 @@ class App(Shell):
         try:
             config = self._collect_config()
         except tk.TclError as e:
-            messagebox.showerror("Check the numbers",
-                                 f"One of the numeric fields isn't valid.\n{e}")
+            refuse_numbers(e)
             return
 
         outdir = self.outdir_var.get().strip().strip('"').strip("'")

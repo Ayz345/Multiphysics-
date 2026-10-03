@@ -796,3 +796,337 @@ class LayeredShapeDialog(tk.Toplevel):
             return
         self.result = made
         self.destroy()
+
+
+# ---------------------------------------------------------------------------
+# Custom materials and the numbers a page reads (track S, S2b: moved from the
+# Geant4 project pages so Multiphysics uses the same copy)
+# ---------------------------------------------------------------------------
+
+PHYSICS_NOTES = {
+    "FTFP_BERT": "General purpose. The usual starting point.",
+    "QBBC": "General purpose, tuned for medical and space work.",
+    "QGSP_BERT": "Older general-purpose alternative.",
+    "QGSP_BERT_HP": "Adds high-precision neutron transport. Slower.",
+    "QGSP_BIC": "Better for light-ion and proton therapy energies.",
+    "QGSP_BIC_HP": "Binary cascade plus precise neutrons.",
+    "FTFP_BERT_HP": "FTFP_BERT with precise low-energy neutrons.",
+    "FTFP_INCLXX": "Spallation and nuclear fragmentation.",
+    "QGSP_BERT_EMV": "Faster electromagnetic physics, less precise.",
+    "QGSP_BERT_EMZ": "Most precise electromagnetic physics. Slowest.",
+}
+
+
+def describe_material(m):
+    parts = []
+    for e in m.get("elements", []):
+        if e.get("isotopes"):
+            iso = " / ".join(f'{e["symbol"]}-{i["A"]} {i["abundance"]}%'
+                             for i in e["isotopes"])
+            parts.append(f'{e["symbol"]}x{e.get("natoms", 1)}  [{iso}]')
+        else:
+            parts.append(f'{e["symbol"]}x{e.get("natoms", 1)} natural')
+    return "   ".join(parts)
+
+
+def add_material(window, config):
+    """Ask for a new custom material and keep it; True if one was added."""
+    dlg = MaterialDialog(window)
+    window.wait_window(dlg)
+    if dlg.result:
+        if dlg.result["name"] in g4gen.all_material_names(config):
+            messagebox.showerror("Name already used",
+                                 "A material with that name already exists.")
+            return False
+        config.setdefault("custom_materials", []).append(dlg.result)
+        return True
+    return False
+
+
+def edit_material(window, config, idx, world):
+    """Edit custom material `idx`; a rename reaches every volume and the
+    world (`world` reads and sets the world's material). True if changed."""
+    if idx is None:
+        messagebox.showinfo("Nothing selected", "Select a material to edit.")
+        return False
+    old_name = config["custom_materials"][idx]["name"]
+    dlg = MaterialDialog(window, material=config["custom_materials"][idx])
+    window.wait_window(dlg)
+    if dlg.result:
+        config["custom_materials"][idx] = dlg.result
+        new_name = dlg.result["name"]
+        if new_name != old_name:
+            for v in g4placement.described(config):
+                if v["material"] == old_name:
+                    v["material"] = new_name
+            if world.get() == old_name:
+                world.set(new_name)
+        return True
+    return False
+
+
+def delete_material(config, idx, world):
+    """Delete custom material `idx` unless a volume or the world uses it; True if deleted."""
+    if idx is None:
+        messagebox.showinfo("Nothing selected", "Select a material to delete.")
+        return False
+    name = config["custom_materials"][idx]["name"]
+    used_by = [v["name"] for v in g4placement.described(config)
+               if v["material"] == name]
+    if world.get() == name:
+        used_by.append("World")
+    if used_by:
+        messagebox.showerror(
+            "Material in use",
+            f"{name} is used by: {', '.join(used_by)}.\n"
+            "Point those at another material first.")
+        return False
+    del config["custom_materials"][idx]
+    return True
+
+
+def refuse_numbers(error):
+    """What is said when a numeric field does not read as a number."""
+    messagebox.showerror("Check the numbers",
+                         f"One of the numeric fields isn't valid.\n{error}")
+
+
+# ---------------------------------------------------------------------------
+# What Multiphysics hosts so the System can set Geant4 as one of its engines
+# (track S, S2b). New UI: the choices and checks are the Geant4 project pages'
+# own - g4gen's lists, PHYSICS_NOTES, the helpers above and g4gen._validate.
+# ---------------------------------------------------------------------------
+
+class WorldMaterial:
+    """The world's material in a configuration, read and set the way a Geant4
+    project page reads and sets its world-material variable."""
+
+    def __init__(self, config):
+        self.config = config
+
+    def get(self):
+        return self.config.get("world", {}).get("material", "")
+
+    def set(self, name):
+        self.config.setdefault("world", {})["material"] = name
+
+
+class CustomMaterialsDialog(tk.Toplevel):
+    """The custom materials of a configuration: add, edit, delete.
+
+    The same three helpers the Geant4 project's Materials page uses, so a
+    clash, a rename and a material in use are answered the same way.
+    `on_change` is called after anything changed."""
+
+    def __init__(self, parent, config, on_change=None):
+        super().__init__(parent)
+        self.title("Custom materials")
+        theme.style_dialog(self)
+        self.config_data = config
+        self.world = WorldMaterial(config)
+        self.on_change = on_change
+        self.grab_set()
+
+        page = ttk.Frame(self, style="Page.TFrame")
+        page.pack(fill="both", expand=True, padx=16, pady=14)
+        ttk.Label(page, text="Built-in NIST materials are always available. Define "
+                             "one here when a body needs specific isotope "
+                             "abundances and holds no mixture.",
+                  style="Muted.TLabel", wraplength=640, justify="left").pack(
+            anchor="w", pady=(0, 10))
+
+        cols = ("name", "density", "composition")
+        self.mat_tree = ttk.Treeview(page, columns=cols, show="headings", height=9)
+        for col, w in (("name", 160), ("density", 100), ("composition", 380)):
+            self.mat_tree.heading(col, text=col.upper())
+            self.mat_tree.column(col, width=w, anchor="w")
+        self.mat_tree.pack(fill="both", expand=True)
+
+        btns = ttk.Frame(page, style="Page.TFrame")
+        btns.pack(fill="x", pady=(12, 0))
+        ttk.Button(btns, text="Add material", style="Accent.TButton",
+                   command=self._add).pack(side="left")
+        ttk.Button(btns, text="Edit", command=self._edit).pack(side="left", padx=8)
+        ttk.Button(btns, text="Delete", command=self._delete).pack(side="left")
+        ttk.Button(btns, text="Close", command=self.destroy).pack(side="right")
+        self._refresh()
+
+    def _selected(self):
+        sel = self.mat_tree.selection()
+        return int(sel[0]) if sel else None
+
+    def _changed(self):
+        self._refresh()
+        if self.on_change:
+            self.on_change()
+
+    def _add(self):
+        if add_material(self, self.config_data):
+            self._changed()
+
+    def _edit(self):
+        if edit_material(self, self.config_data, self._selected(), self.world):
+            self._changed()
+
+    def _delete(self):
+        if delete_material(self.config_data, self._selected(), self.world):
+            self._changed()
+
+    def _refresh(self):
+        self.mat_tree.delete(*self.mat_tree.get_children())
+        for idx, m in enumerate(self.config_data.get("custom_materials", [])):
+            self.mat_tree.insert("", "end", iid=str(idx),
+                                 values=(m["name"], f'{m["density"]} g/cm3',
+                                         describe_material(m)))
+
+
+class Geant4SettingsDialog(tk.Toplevel):
+    """What Geant4 is handed when a study uses it as an engine and the Geant4
+    project pages are not there to set it: the physics list, the world, the
+    beam's start and direction, and the particles killed on creation.
+
+    It writes the keys the project pages write (`world`, `physics_list`,
+    `source.pos`, `source.pos_unit`, `source.dir`,
+    `run_control.kill_particles`), in the same shapes, and nothing else.
+    Save refuses what g4gen._validate refuses that the configuration did not
+    already have; Cancel changes nothing. `result` is True after a save."""
+
+    def __init__(self, parent, config):
+        super().__init__(parent)
+        self.title("Geant4 settings")
+        self.resizable(False, False)
+        theme.style_dialog(self)
+        self.config_data = config
+        self.result = None
+        self.grab_set()
+        fonts = getattr(parent.winfo_toplevel(), "fonts", None)
+
+        page = ttk.Frame(self, style="Page.TFrame")
+        page.pack(fill="both", expand=True, padx=18, pady=14)
+        ttk.Label(page, text="What Geant4 is handed when this study uses it. "
+                             "Kept with the study.",
+                  style="Muted.TLabel").grid(row=0, column=0, columnspan=3,
+                                             sticky="w", pady=(0, 6))
+
+        # Physics list
+        ttk.Label(page, text="PHYSICS LIST", style="Field.TLabel").grid(
+            row=1, column=0, sticky="w", pady=(10, 2))
+        self.physics_var = tk.StringVar(value=config.get("physics_list", ""))
+        physics = ttk.Combobox(page, textvariable=self.physics_var, state="readonly",
+                               values=g4gen.PHYSICS_LISTS, width=18)
+        physics.grid(row=1, column=1, sticky="w", padx=(16, 0), pady=(10, 2))
+        self.physics_note = ttk.Label(page, text="", style="Muted.TLabel")
+        self.physics_note.grid(row=1, column=2, sticky="w", padx=(14, 0), pady=(10, 2))
+        physics.bind("<<ComboboxSelected>>", lambda e: self._note_physics())
+        self._note_physics()
+
+        # The world
+        w = config.get("world", {})
+        ttk.Label(page, text="WORLD HALF-SIZE", style="Field.TLabel").grid(
+            row=2, column=0, sticky="w", pady=(14, 2))
+        wf = ttk.Frame(page, style="Page.TFrame")
+        wf.grid(row=2, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        self.world = [tk.DoubleVar(value=w.get(k, 1.0))
+                      for k in ("half_x", "half_y", "half_z")]
+        self._triple(wf, self.world)
+        self.world_unit_var = tk.StringVar(value=w.get("unit", "m"))
+        ttk.Combobox(wf, textvariable=self.world_unit_var, values=UNITS_LENGTH,
+                     state="readonly", width=4).pack(side="left")
+        ttk.Label(page, text="WORLD MATERIAL", style="Field.TLabel").grid(
+            row=3, column=0, sticky="w", pady=(14, 2))
+        self.world_material_var = tk.StringVar(value=w.get("material", "G4_AIR"))
+        ttk.Combobox(page, textvariable=self.world_material_var,
+                     values=g4gen.all_material_names(config), width=28).grid(
+            row=3, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+
+        # The beam
+        s = config.get("source", {})
+        ttk.Label(page, text="BEAM STARTS AT", style="Field.TLabel").grid(
+            row=4, column=0, sticky="w", pady=(14, 2))
+        pf = ttk.Frame(page, style="Page.TFrame")
+        pf.grid(row=4, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        pos = s.get("pos", {})
+        self.pos = [tk.DoubleVar(value=pos.get(k, 0.0)) for k in ("x", "y", "z")]
+        self._triple(pf, self.pos)
+        self.pos_unit_var = tk.StringVar(value=s.get("pos_unit", "cm"))
+        ttk.Combobox(pf, textvariable=self.pos_unit_var, values=UNITS_LENGTH,
+                     state="readonly", width=4).pack(side="left")
+        ttk.Label(page, text="BEAM DIRECTION", style="Field.TLabel").grid(
+            row=5, column=0, sticky="w", pady=(14, 2))
+        df = ttk.Frame(page, style="Page.TFrame")
+        df.grid(row=5, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        direction = s.get("dir", {})
+        self.dir = [tk.DoubleVar(value=direction.get(k, 0.0)) for k in ("x", "y", "z")]
+        self._triple(df, self.dir)
+        ttk.Label(df, text="A vector, normalised for you",
+                  style="Muted.TLabel").pack(side="left", padx=(4, 0))
+
+        # Killed particles
+        ttk.Label(page, text="KILL THESE", style="Field.TLabel").grid(
+            row=6, column=0, sticky="nw", pady=(14, 2))
+        kf = ttk.Frame(page, style="Page.TFrame")
+        kf.grid(row=6, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        self.kill_list = tk.Listbox(kf, selectmode="multiple", height=7, width=18,
+                                    exportselection=False)
+        if fonts is not None:
+            self.kill_list.configure(font=fonts.data)
+        theme.style_listbox(self.kill_list)
+        self.kill_list.pack(side="left")
+        killed = config.get("run_control", {}).get("kill_particles", [])
+        for i, p in enumerate(g4gen.TRACKABLE_PARTICLES):
+            self.kill_list.insert("end", p)
+            if p in killed:
+                self.kill_list.selection_set(i)
+        ttk.Label(kf, text="Discarded on creation. Changes your results",
+                  style="Muted.TLabel").pack(side="left", anchor="n", padx=(12, 0))
+
+        btns = ttk.Frame(page, style="Page.TFrame")
+        btns.grid(row=7, column=0, columnspan=3, sticky="e", pady=(18, 0))
+        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="left", padx=6)
+        ttk.Button(btns, text="Save", style="Accent.TButton",
+                   command=self._on_save).pack(side="left")
+
+    @staticmethod
+    def _triple(parent, variables):
+        for label, var in zip(("X", "Y", "Z"), variables):
+            ttk.Label(parent, text=label, style="Muted.TLabel").pack(side="left", padx=(0, 3))
+            ttk.Entry(parent, textvariable=var, width=7,
+                      style="Data.TEntry").pack(side="left", padx=(0, 10))
+
+    def _note_physics(self):
+        self.physics_note.configure(text=PHYSICS_NOTES.get(self.physics_var.get(), ""))
+
+    def settings(self):
+        """The configuration with this dialog's values written in, as a copy;
+        raises tk.TclError where a number does not read as one."""
+        c = copy.deepcopy(self.config_data)
+        hx, hy, hz = (v.get() for v in self.world)
+        c["world"] = {"half_x": hx, "half_y": hy, "half_z": hz,
+                      "unit": self.world_unit_var.get(),
+                      "material": self.world_material_var.get()}
+        c["physics_list"] = self.physics_var.get()
+        source = c.setdefault("source", {})
+        source["pos"] = dict(zip(("x", "y", "z"), (v.get() for v in self.pos)))
+        source["pos_unit"] = self.pos_unit_var.get()
+        source["dir"] = dict(zip(("x", "y", "z"), (v.get() for v in self.dir)))
+        c.setdefault("run_control", {})["kill_particles"] = [
+            self.kill_list.get(i) for i in self.kill_list.curselection()]
+        return c
+
+    def _on_save(self):
+        try:
+            candidate = self.settings()
+        except tk.TclError as e:
+            refuse_numbers(e)
+            return
+        already = set(g4gen._validate(self.config_data, writes=False))
+        new = [e for e in g4gen._validate(candidate, writes=False) if e not in already]
+        if new:
+            messagebox.showerror("Geant4 settings",
+                                 "Nothing changed. Fix these first:\n\n  "
+                                 + "\n  ".join(new), parent=self)
+            return
+        for key in ("world", "physics_list", "source", "run_control"):
+            self.config_data[key] = candidate[key]
+        self.result = True
+        self.destroy()

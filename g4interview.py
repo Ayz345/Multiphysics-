@@ -38,6 +38,7 @@ import json
 
 import g4catalog
 import g4compile
+import g4dialogs
 import g4engine
 import g4placement
 import g4studytypes
@@ -993,6 +994,12 @@ class SystemFlow:
         self.vary_button.pack(side="left", padx=(8, 0))
         if not self.study.needs_vary():
             self.vary_button.state(["disabled"])
+        # What Geant4 is handed, when the plan has it as an engine: the
+        # physics list, the world, the beam and the particles killed - settings
+        # only the Geant4 project pages set before track S (S2b).
+        if self._uses_geant4():
+            ttk.Button(bar, text="Geant4 settings...", style="Small.TButton",
+                       command=self._geant4_settings).pack(side="left", padx=(8, 0))
 
         self.domain_tree = ttk.Treeview(parent, columns=("where", "cost", "state"),
                                         show="tree headings", selectmode="browse",
@@ -1019,6 +1026,24 @@ class SystemFlow:
             self.coupling_tree.column(key, width=width)
         self.coupling_tree.pack(fill="x")
         self._refresh_review()
+
+    def _uses_geant4(self):
+        """Whether the plan has Geant4 as an engine: a method that names it,
+        or an engine use of it."""
+        for domain in self.study.domains:
+            capability = g4catalog.capability(domain.capability)
+            method = capability.method(domain.method) if capability else None
+            if method is not None and getattr(method, "engine", None) == "geant4":
+                return True
+        return any(use.engine == "geant4" for use in self.study.engine_uses)
+
+    def _geant4_settings(self):
+        dialog = g4dialogs.Geant4SettingsDialog(self.app, self.app.config_data)
+        self.app.wait_window(dialog)
+        if dialog.result:
+            self._plan = None
+            self.app._log_write("Geant4 settings changed: physics list "
+                                f"{self.app.config_data.get('physics_list')}.", "ok")
 
     def _refresh_review(self):
         tree = getattr(self, "domain_tree", None)

@@ -252,6 +252,11 @@ class SpatialWorkspace:
                    command=self._where_parts_touch).pack(side="left", padx=(0, 8))
         ttk.Button(shapes, text="Edit shape", style="Small.TButton",
                    command=self._edit_shape).pack(side="left")
+        # The materials a shape's material is picked from, beyond NIST's:
+        # where the Geant4 project's Materials page used to be the only door
+        # (track S, S2b).
+        ttk.Button(shapes, text="Materials...", style="Small.TButton",
+                   command=self._custom_materials).pack(side="left", padx=(8, 0))
         ttk.Button(shapes, text="Delete", style="Small.TButton",
                    command=self._delete_volume).pack(side="left", padx=8)
 
@@ -343,6 +348,13 @@ class SpatialWorkspace:
     # -- shape editing, using the same dialogs as the Geant4 project pages --
     def _dialogs(self):
         return g4dialogs
+
+    def _custom_materials(self):
+        """Add, edit or delete the window's custom materials; a rename reaches
+        every volume and the world, as on the Geant4 project's Materials page."""
+        dialog = g4dialogs.CustomMaterialsDialog(
+            self.app, self.app.config_data, on_change=self._geometry_changed)
+        self.app.wait_window(dialog)
 
     def _volume_names(self):
         return [v["name"] for v in g4placement.described(self.spec.config)]

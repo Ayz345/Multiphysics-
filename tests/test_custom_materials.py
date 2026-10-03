@@ -75,6 +75,53 @@ class MaterialsPage:
         return [tree.item(i, "values")[0] for i in tree.get_children()]
 
 
+class MultiphysicsMaterialsList:
+    """Multiphysics' custom materials list (track S, S2b), opened from the
+    geometry panel's Materials... button, driven through its own handlers.
+    The world's material is the configuration's, as the Geant4 settings
+    dialog sets it."""
+
+    def __init__(self):
+        import multiphysics
+        self.app = multiphysics.MultiphysicsApp()
+        self.app.withdraw()
+        self.window = None
+        with patch.object(self.app, "wait_window",
+                          side_effect=lambda d: setattr(self, "window", d)):
+            self.app.system_workspace._custom_materials()
+
+    def close(self):
+        self.window.destroy()
+        self.app.destroy()
+
+    @property
+    def config(self):
+        return self.app.config_data
+
+    def world_material(self):
+        return self.config["world"]["material"]
+
+    def set_world_material(self, name):
+        self.config["world"]["material"] = name
+
+    def select(self, index):
+        tree = self.window.mat_tree
+        tree.selection_set(() if index is None else (str(index),))
+
+    def add(self):
+        self.window._add()
+
+    def edit(self):
+        self.window._edit()
+
+    def delete(self):
+        self.window._delete()
+
+    def listed(self):
+        tree = self.window.mat_tree
+        return [tree.item(i, "values")[0] for i in tree.get_children()]
+
+
 class CustomMaterialCases:
     """The cases; a subclass says which surface (make_surface) they drive."""
 
@@ -186,6 +233,11 @@ class CustomMaterialCases:
 class OnTheGeant4MaterialsPage(CustomMaterialCases, unittest.TestCase):
     def make_surface(self):
         return MaterialsPage()
+
+
+class OnTheMultiphysicsMaterialsList(CustomMaterialCases, unittest.TestCase):
+    def make_surface(self):
+        return MultiphysicsMaterialsList()
 
 
 if __name__ == "__main__":

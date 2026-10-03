@@ -1,0 +1,224 @@
+"""
+What Multiphysics hands Geant4, set from Multiphysics.
+
+    python tests/test_geant4_settings.py
+
+Before track S the physics list, the world, the beam's start and direction,
+the particles killed on creation and the custom materials were set only on the
+Geant4 project pages, and the System ran Geant4 with whatever those pages had
+written into the one shared configuration. After the split Multiphysics keeps
+its own configuration, so it hosts the setting of them: a "Geant4 settings"
+dialog on the review step and a "Materials..." list in the geometry panel
+(S2b). These hold that:
+
+  - each of the five set there reaches what the Geant4 engine is handed - read
+    from the hand-over itself (the flow's own plan(), compile_study's
+    runtime_config, the adapter's block, g4field._transport_config(), and
+    g4live's _load_config()), not from a run's answer;
+  - Cancel changes nothing, by value;
+  - a refusal the Geant4 pages make is the same refusal here (one copy);
+  - a study file saved and reopened keeps all five when the dialog is never
+    opened.
+"""
+
+import copy
+import glob
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import g4compile
+import g4dialogs
+import g4gen
+import g4live
+import g4study
+import multiphysics
+
+PHYSICS = "QGSP_BIC_HP"
+KILLED = [p for p in g4gen.TRACKABLE_PARTICLES if p != "pi0"][:2]
+assert PHYSICS in g4gen.PHYSICS_LISTS and PHYSICS != g4gen.default_config()["physics_list"]
+
+MATERIAL = {"name": "B4C_enriched", "density": 2.52,
+            "elements": [{"symbol": "B", "natoms": 4,
+                          "isotopes": [{"A": 10, "abundance": 96.0},
+                                       {"A": 11, "abundance": 4.0}]},
+                         {"symbol": "C", "natoms": 1}]}
+
+
+class Window(unittest.TestCase):
+
+    def setUp(self):
+        self.app = multiphysics.MultiphysicsApp()
+        self.app.withdraw()
+        self.addCleanup(self.app.destroy)
+        self.said = []
+        for kind in ("showerror", "showinfo"):
+            p = patch(f"tkinter.messagebox.{kind}",
+                      side_effect=lambda *a, _k=kind, **k: self.said.append((_k,) + a))
+            p.start()
+            self.addCleanup(p.stop)
+
+    def settings_dialog(self):
+        dialog = g4dialogs.Geant4SettingsDialog(self.app, self.app.config_data)
+        self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+        return dialog
+
+    def set_all_five(self):
+        """Through the two doors: the materials list and the settings dialog."""
+        materials = g4dialogs.CustomMaterialsDialog(self.app, self.app.config_data)
+        with patch.object(materials, "wait_window",
+                          side_effect=lambda d: (setattr(d, "result", copy.deepcopy(MATERIAL)),
+                                                 d.destroy())):
+            materials._add()
+        materials.destroy()
+
+        dialog = self.settings_dialog()
+        dialog.physics_var.set(PHYSICS)
+        for var, value in zip(dialog.world, (2.0, 3.0, 4.0)):
+            var.set(value)
+        dialog.world_unit_var.set("m")
+        dialog.world_material_var.set("B4C_enriched")
+        for var, value in zip(dialog.pos, (1.0, 2.0, -30.0)):
+            var.set(value)
+        dialog.pos_unit_var.set("mm")
+        for var, value in zip(dialog.dir, (0.0, 1.0, 0.0)):
+            var.set(value)
+        dialog.kill_list.selection_clear(0, "end")
+        for i, p in enumerate(g4gen.TRACKABLE_PARTICLES):
+            if p in KILLED:
+                dialog.kill_list.selection_set(i)
+        dialog._on_save()
+        self.assertTrue(dialog.result)
+        self.assertEqual(self.said, [])
+
+    def assert_five(self, config, where):
+        with self.subTest(where=where):
+            self.assertEqual(config["physics_list"], PHYSICS)
+            self.assertEqual(config["world"], {"half_x": 2.0, "half_y": 3.0, "half_z": 4.0,
+                                               "unit": "m", "material": "B4C_enriched"})
+            self.assertEqual(config["source"]["pos"], {"x": 1.0, "y": 2.0, "z": -30.0})
+            self.assertEqual(config["source"]["pos_unit"], "mm")
+            self.assertEqual(config["source"]["dir"], {"x": 0.0, "y": 1.0, "z": 0.0})
+            self.assertEqual(config["run_control"]["kill_particles"], KILLED)
+            self.assertIn("B4C_enriched", [m["name"] for m in config["custom_materials"]])
+
+
+class TheFiveReachTheEngine(Window):
+
+    def test_what_the_engine_is_handed_holds_all_five(self):
+        self.set_all_five()
+        flow = self.app.interview
+        flow.study.engine_uses = [g4study.EngineUse("geant4", "per_step")]
+        self.assertTrue(flow._uses_geant4())
+        plan = flow.plan(rebuild=True)
+        self.assert_five(plan.runtime_config, "compile_study's runtime_config")
+
+        adapter, problem = g4compile._adapter_for(
+            flow.study.engine_uses[0], flow.spec(), plan.runtime_config)
+        self.assertIsNone(problem)
+        adapter.prepare()
+        self.assert_five(adapter._block._transport_config(), "g4field._transport_config()")
+
+        live = g4live.Geant4Live("geant4_live", {})
+        live.runtime_config = plan.runtime_config
+        live.configure()
+        self.assert_five(live._config, "g4live._load_config()")
+
+    def test_the_button_is_offered_only_where_geant4_is_an_engine(self):
+        flow = self.app.interview
+        self.assertFalse(flow._uses_geant4(), "a new study does not use Geant4")
+        flow.study.engine_uses = [g4study.EngineUse("geant4", "per_step")]
+        self.assertTrue(flow._uses_geant4())
+        flow.study.engine_uses = [g4study.EngineUse("openmc", "per_step")]
+        self.assertFalse(flow._uses_geant4())
+
+    def test_the_source_keeps_what_the_dialog_does_not_set(self):
+        before = copy.deepcopy(self.app.config_data["source"])
+        self.set_all_five()
+        after = self.app.config_data["source"]
+        for key in ("particle", "energy", "energy_unit"):
+            self.assertEqual(after[key], before[key])
+        self.assertEqual(sorted(after), sorted(before), "no new key")
+
+
+class CancelAndRefusal(Window):
+
+    def test_cancel_changes_nothing(self):
+        before = copy.deepcopy(self.app.config_data)
+        dialog = self.settings_dialog()
+        dialog.physics_var.set(PHYSICS)
+        dialog.world[0].set(9.0)
+        dialog.destroy()                       # Cancel's command
+        self.assertEqual(self.app.config_data, before)
+
+    def test_a_number_that_does_not_read_is_refused_as_the_pages_refuse_it(self):
+        before = copy.deepcopy(self.app.config_data)
+        dialog = self.settings_dialog()
+        dialog.world[1].set("two")
+        dialog._on_save()
+        self.assertEqual(self.app.config_data, before)
+        self.assertEqual(self.said[0][:2], ("showerror", "Check the numbers"))
+        self.assertTrue(dialog.winfo_exists())
+
+    def test_what_g4gen_refuses_is_refused_and_nothing_changes(self):
+        before = copy.deepcopy(self.app.config_data)
+        for field, value, reason in (
+                (lambda d: d.world[2], 0.0, "World half_z must be > 0."),
+                (lambda d: d.world_material_var, "NoSuchMaterial",
+                 "World uses unknown material 'NoSuchMaterial'.")):
+            with self.subTest(reason=reason):
+                self.said.clear()
+                dialog = self.settings_dialog()
+                field(dialog).set(value)
+                dialog._on_save()
+                self.assertEqual(self.app.config_data, before)
+                self.assertEqual(self.said[0][:2], ("showerror", "Geant4 settings"))
+                self.assertIn(reason, self.said[0][2])
+                self.assertIn(reason, g4gen._validate(dialog.settings(), writes=False))
+                dialog.destroy()
+
+
+class AStudyFileKeepsThem(Window):
+
+    def test_every_study_opened_and_saved_in_multiphysics_keeps_the_five(self):
+        """The dialog never opened: each study opened by the flow's own Open,
+        saved by its own Save, and the five read back from the file."""
+        import g4interview
+        keys = ("physics_list", "world", "source", "run_control", "custom_materials")
+        folder = tempfile.mkdtemp(prefix="track_s_studies_")
+        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
+        paths = sorted(glob.glob(os.path.join(ROOT, "studies", "*.json")))
+        self.assertGreater(len(paths), 20)
+        flow = self.app.interview
+        for path in paths:
+            with self.subTest(study=os.path.basename(path)):
+                with open(path, encoding="utf-8") as fh:
+                    saved = json.load(fh)["model"]["geometry"]
+                out = os.path.join(folder, os.path.basename(path))
+                with patch.object(g4interview.filedialog, "askopenfilename",
+                                  return_value=path):
+                    flow._open_study()
+                with patch.object(g4interview.filedialog, "asksaveasfilename",
+                                  return_value=out):
+                    flow._save_study()
+                with open(out, encoding="utf-8") as fh:
+                    again = json.load(fh)["model"]["geometry"]
+                for key in keys:
+                    self.assertEqual(again.get(key), saved.get(key), key)
+        self.assertEqual([s[:2] for s in self.said if s[0] == "showerror"], [])
+
+
+if __name__ == "__main__":
+    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    outcome = unittest.TextTestRunner(verbosity=2).run(suite)
+    if outcome.wasSuccessful():
+        print("\nWHAT GEANT4 IS HANDED IS SET WHERE THE SYSTEM IS")
+    sys.exit(0 if outcome.wasSuccessful() else 1)
