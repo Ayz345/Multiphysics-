@@ -149,6 +149,43 @@ class TheFiveReachTheEngine(Window):
         self.assertEqual(sorted(after), sorted(before), "no new key")
 
 
+class AFilesValuesArrive(Window):
+
+    def test_a_study_file_stating_them_hands_them_to_the_engine(self):
+        """A study file whose geometry states a non-default physics list and
+        beam position, opened by the flow's own Open, the dialog never touched:
+        the engine's hand-over holds the file's values."""
+        import g4interview
+        source = os.path.join(ROOT, "studies", "13_bioreactor.json")
+        with open(source, encoding="utf-8") as fh:
+            data = json.load(fh)
+        geometry = data["model"]["geometry"]
+        geometry["physics_list"] = PHYSICS
+        geometry["source"]["pos"] = {"x": 1.5, "y": -2.0, "z": -40.0}
+        geometry["source"]["pos_unit"] = "mm"
+        data.setdefault("engines", []).append(
+            {"engine": "geant4", "usage": "per_step", "produces": [], "params": {}})
+        folder = tempfile.mkdtemp(prefix="track_s_file_")
+        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
+        path = os.path.join(folder, "stated.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+
+        flow = self.app.interview
+        with patch.object(g4interview.filedialog, "askopenfilename", return_value=path):
+            flow._open_study()
+        self.assertTrue(flow._uses_geant4(), "the file's geant4 engine use was read")
+        plan = flow.plan(rebuild=True)
+        use = next(u for u in flow.study.engine_uses if u.engine == "geant4")
+        adapter, problem = g4compile._adapter_for(use, flow.spec(), plan.runtime_config)
+        self.assertIsNone(problem)
+        adapter.prepare()
+        handed = adapter._block._transport_config()
+        self.assertEqual(handed["physics_list"], PHYSICS)
+        self.assertEqual(handed["source"]["pos"], {"x": 1.5, "y": -2.0, "z": -40.0})
+        self.assertEqual(handed["source"]["pos_unit"], "mm")
+
+
 class CancelAndRefusal(Window):
 
     def test_cancel_changes_nothing(self):
