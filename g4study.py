@@ -659,8 +659,24 @@ class Open:
         # raised says nothing about the file.
         self.stated = False
 
+    # The kinds of question a stated value or choice answers, named in one
+    # place (stage 7, milestone 3; N2, Gate's C-a): a number answers a state
+    # question, a capability answers a choice. A field question is answered
+    # only by a method that publishes the field, never by a value or a choice,
+    # and a kind nobody has classed is answered by none until someone does
+    # (`tests/test_field_goals.py` fails on a kind in the source that neither
+    # tuple names).
+    ANSWERED_BY_A_VALUE = ("state", "choice")
+    NOT_ANSWERED_BY_A_VALUE = ("field",)
+
     def answered(self):
-        return self.answer is not None
+        """Whether an answer stated here answers the question: only on a kind
+        a value answers. Elsewhere an answer a file or a script states is kept
+        on its question as stated, and matched or carried nowhere else - a key
+        without its kind once moved a field question's "none" onto the walk's
+        choice of what produces the quantity, and every method that did went
+        (stage 7, milestone 3; N2, found by the LLM session)."""
+        return self.answer is not None and self.kind in self.ANSWERED_BY_A_VALUE
 
     def to_dict(self):
         return {"question": self.question, "quantity": self.quantity,
@@ -960,13 +976,19 @@ class Study:
         it stays refused, and the compile says so.
         """
         held = [o for o in self.open if o.kind == "field" and o.stated]
+        # What a file or a script stated on a field question, by its key:
+        # kept on the field question asked for that key again, said where it
+        # goes (stage 7, milestone 3; N2).
+        on_fields = {(o.quantity, o.where): (o.answer, o.why, o.stated)
+                     for o in self.open
+                     if o.kind == "field" and o.answer is not None}
         aside, said = self._go_back(view)
         self._walk(view, aside)
         self.notes.extend(self._went_back(said))
-        self._ask_fields(view, held)
+        self._ask_fields(view, held, on_fields)
         return self.open
 
-    def _ask_fields(self, view, held=()):
+    def _ask_fields(self, view, held=(), on_fields=None):
         """
         A goal that names a number of a field - its largest value, its mean
         by volume, the value at a place - where nothing here answers the
@@ -991,7 +1013,7 @@ class Study:
         """
         spec = getattr(view, "spec", None)
         if spec is None or not any(g.reduce for g in self.goals):
-            self._say_fields_gone(held, ())
+            self._say_fields_gone(held, (), on_fields or {})
             return
         try:
             import g4compile
@@ -1046,22 +1068,58 @@ class Study:
         before = {(o.quantity, o.where, o.why) for o in held}
         for hole in asked:
             hole.stated = (hole.quantity, hole.where, hole.why) in before
+            # An answer stated on this field question stays on it, as stated,
+            # and answers nothing (`Open.answered`); it is said, not carried.
+            # Carried by the key the question is asked for (one field
+            # question a quantity and body), whichever goal asks it now; a
+            # different goal from the one it was stated under is said.
+            key = (hole.quantity, hole.where)
+            if on_fields and key in on_fields:
+                hole.answer, was_why, _stated = on_fields[key]
+                place = ("" if hole.where in (None, "", GLOBAL)
+                         else f" in {hole.where}")
+                self.notes.append(
+                    f"{hole.quantity}{place}: the answer {hole.answer!r} stated "
+                    f"on its field question is kept as stated and answers "
+                    f"nothing - a field question is answered by a method that "
+                    f"publishes the field"
+                    + ("" if was_why == hole.why else
+                       "; it was stated when another goal asked the question, "
+                       "and stays on the question this goal asks"))
         order = getattr(self, "_recorded_order", [])
         place = {key: index for index, key in reversed(list(enumerate(order)))}
         self.open.sort(key=lambda o: place.get((o.quantity, o.where), len(order)))
-        self._say_fields_gone(held, mine)
+        self._say_fields_gone(held, mine, on_fields or {})
 
-    def _say_fields_gone(self, held, asked):
-        """Name a field question the file held that this resolve did not ask."""
+    def _say_fields_gone(self, held, asked, on_fields=None):
+        """Name a field question the file held that this resolve did not ask,
+        and an answer stated on one, which goes with its question - a file's
+        or a script's alike (stage 7, milestone 3; N2)."""
+        on_fields = on_fields or {}
+        said = set()
         for hole in held:
             if (hole.quantity, hole.where) in asked:
                 continue
             place = "" if hole.where in (None, "", GLOBAL) else f" in {hole.where}"
+            answer = on_fields.get((hole.quantity, hole.where))
+            said.add((hole.quantity, hole.where))
             self.notes.append(
                 f"{hole.quantity}{place} was a question the file held, on a "
                 f"goal's number of it as a field: nothing asks it now - the "
                 f"body is solved in space for it, or no goal names such a "
-                f"number - and the question went with it.")
+                f"number - and the question went with it"
+                + (f", with the answer {answer[0]!r} stated on it."
+                   if answer is not None else "."))
+        for (quantity, where), (answer, _why, _stated) in sorted(
+                on_fields.items(), key=lambda item: str(item[0])):
+            if (quantity, where) in asked or (quantity, where) in said:
+                continue
+            place = "" if where in (None, "", GLOBAL) else f" in {where}"
+            self.notes.append(
+                f"{quantity}{place}: the field question with the answer "
+                f"{answer!r} stated on it is not asked now - the body is solved "
+                f"in space for it, or no goal names such a number - and the "
+                f"answer went with it.")
 
     def _field_question(self, view, spec, goal, quantity, body, how, record,
                         owner, asked_now=frozenset(), profile=False):

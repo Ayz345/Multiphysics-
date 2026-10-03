@@ -694,6 +694,268 @@ class WhatReviewOneFound(unittest.TestCase):
         self.assertFalse([n for n in study.notes if "is not asked yet" in n])
         self.assertEqual(len(field_questions(study, "temperature", "Armour")), 1)
 
+class AnAnswerOnAFieldQuestionStaysOnIt(unittest.TestCase):
+    """N2, found from outside the review rounds by the LLM session at abb8cd5,
+    with no autofill involved (stage 7, milestone 3). An answer stated on a
+    field question - a file or a script can store one; the interview's page
+    offers none - was matched by (quantity, where) without its kind. The
+    walk honoured the field question's "none" as the choice "nothing
+    produces temperature in Slab": a new choice question appeared holding it,
+    and every method that computed the temperature went. An answer on a field
+    question answers nothing; it is kept on the question it was stated on,
+    and said."""
+
+    def slab(self):
+        shipped = g4study.Study.load(study_file("slab_too_hot_study"))
+        view = g4catalog.SystemView(shipped.spec())
+        study = g4study.Study("n2")
+        study.goals = [g4study.Goal("hottest on x+", "temperature", ["Slab"],
+                                    reduce="max(x+)", id="g1")]
+        study.resolve(view)
+        return study, view
+
+    def test_a_none_on_a_field_question_removes_nothing_and_moves_nowhere(self):
+        study, view = self.slab()
+        before = [(d.capability, d.method, d.where) for d in study.domains]
+        question = next(o for o in study.open if o.kind == "field")
+        question.answer = "none"
+        study.resolve(view)
+        self.assertEqual([(d.capability, d.method, d.where) for d in study.domains],
+                         before)
+        self.assertEqual([o.kind for o in study.open
+                          if (o.quantity, o.where) == ("temperature", "Slab")],
+                         ["field"])
+        field = next(o for o in study.open if o.kind == "field")
+        self.assertTrue(field.blocking)
+        self.assertEqual(field.answer, "none")
+        self.assertFalse(field.answered())
+        self.assertTrue(any("the answer 'none' stated on its field question is "
+                            "kept as stated and answers nothing" in n
+                            for n in study.notes), study.notes)
+
+    def test_a_saved_file_with_it_reads_as_it_resolves_twice(self):
+        study, view = self.slab()
+        next(o for o in study.open if o.kind == "field").answer = "none"
+        study.resolve(view)
+        saved = json.loads(json.dumps(study.to_dict()))
+        reopened = g4study.Study.from_dict(saved)
+        read = reopened.to_dict()
+        reopened.resolve(view)
+        once = reopened.to_dict()
+        reopened.resolve(view)
+        self.assertEqual(read, saved)
+        self.assertEqual(once, read)
+        self.assertEqual(reopened.to_dict(), once)
+        # and what it reads as is the study it was: its methods, and the
+        # answer on the field question it was stated on
+        self.assertEqual([(d["capability"], d["method"]) for d in saved["domains"]],
+                         [("heat", "stack_1d"), ("heat_load", "profile")])
+        self.assertEqual([(o["kind"], o["answer"]) for o in saved["open"]
+                          if (o["quantity"], o["where"]) == ("temperature", "Slab")],
+                         [("field", "none")])
+
+    def test_a_number_on_a_field_question_feeds_no_port(self):
+        # A number on a field question is no stated value: it does not take
+        # the temperature from the methods that compute it, and the compiler
+        # wires no constant from it - the goal is still asked.
+        study, view = self.slab()
+        before = [(d.capability, d.method, d.where) for d in study.domains]
+        next(o for o in study.open if o.kind == "field").answer = 1200.0
+        study.resolve(view)
+        self.assertEqual([(d.capability, d.method, d.where) for d in study.domains],
+                         before)
+        self.assertEqual([(o.kind, o.answer) for o in study.open
+                          if (o.quantity, o.where) == ("temperature", "Slab")],
+                         [("field", 1200.0)])
+        plan = g4compile.compile_study(study, study.spec())
+        self.assertFalse(plan.ready())
+        self.assertTrue(any("temperature" in p and "Slab" in p for p in plan.problems),
+                        plan.problems[:3])
+        # g4compile's stated values: no constant wired from it into the port
+        self.assertNotIn("stated_temperature_Slab", plan.model.blocks)
+
+    def test_missing_still_lists_it_and_it_blocks(self):
+        study, view = self.slab()
+        next(o for o in study.open if o.kind == "field").answer = "none"
+        study.resolve(view)
+        field = next(o for o in study.open if o.kind == "field")
+        listed = [m for m in study.missing() if m["text"] == field.question]
+        self.assertEqual(len(listed), 1)
+        self.assertTrue(listed[0]["blocking"])
+
+    def test_a_choice_of_none_beside_a_field_goal_on_the_same_key_both_stand(self):
+        # The other direction, two of a thing: a choice "none" for what sets
+        # the temperature in Slab - which a choice answers - and a goal on its
+        # field. The choice is honoured (nothing computes the temperature
+        # there), and the field question stands beside it, blocking. (It holds
+        # on abb8cd5 too: there a choice was always answered by its value.)
+        study, view = self.slab()
+        study.open.append(g4study.Open(question="What sets the temperature in Slab?",
+                                       quantity="temperature", where="Slab",
+                                       blocking=False, kind="choice", answer="none"))
+        study.resolve(view)
+        on_key = [(o.kind, o.answer, o.blocking) for o in study.open
+                  if (o.quantity, o.where) == ("temperature", "Slab")]
+        self.assertIn(("choice", "none", False), on_key)
+        self.assertIn(("field", None, True), on_key)
+        self.assertFalse([d for d in study.domains if d.capability == "heat"])
+
+    def test_where_the_kept_answer_goes_is_said(self):
+        # (i) asked again for the same goal: kept on it, and the note says so
+        # at every resolve, the same note - and no other study has it.
+        study, view = self.slab()
+        next(o for o in study.open if o.kind == "field").answer = "none"
+        study.resolve(view)
+        first = list(study.notes)
+        study.resolve(view)
+        self.assertEqual(study.notes, first)
+        kept = [n for n in first if "kept as stated and answers nothing" in n]
+        self.assertEqual(len(kept), 1)
+        fresh, _view = self.slab()
+        self.assertFalse([n for n in fresh.notes if "answers nothing" in n])
+        # (iii) the same key asked for another goal: carried by its key, and
+        # said to have been stated when another goal asked it
+        study.goals = [g4study.Goal("coolest on x+", "temperature", ["Slab"],
+                                    reduce="min(x+)", id="g2")]
+        study.resolve(view)
+        field = next(o for o in study.open if o.kind == "field")
+        self.assertEqual(field.answer, "none")
+        self.assertTrue(any("stated when another goal asked the question" in n
+                            for n in study.notes), study.notes)
+        # (ii) not asked any more: below, both ways it can stop being asked.
+
+    def gone(self, edit):
+        """A saved file holding "none" on its field question, reopened, and
+        `edit` made so that nothing asks the question - beside the same edit
+        on the study that never held the answer."""
+        study, view = self.slab()
+        never = g4study.Study.from_dict(json.loads(json.dumps(study.to_dict())))
+        next(o for o in study.open if o.kind == "field").answer = "none"
+        study.resolve(view)
+        held = g4study.Study.from_dict(json.loads(json.dumps(study.to_dict())))
+        for each in (held, never):
+            edit(each)
+            each.resolve(view)
+        return held, never, view
+
+    def assert_it_went_named(self, held, never, view):
+        # the question went, and the note names it and its answer
+        self.assertFalse([o for o in held.open if o.kind == "field"])
+        going = [n for n in held.notes if n.startswith("temperature in Slab")
+                 and "with the answer 'none' stated on it" in n]
+        self.assertEqual(len(going), 1, held.notes)
+        # the answer is on no other question afterwards
+        self.assertFalse([o for o in held.open if o.answer == "none"])
+        # its going changed nothing else: the study is the one that never held it
+        self.assertEqual([d.to_dict() for d in held.domains],
+                         [d.to_dict() for d in never.domains])
+        self.assertEqual([o.to_dict() for o in held.open],
+                         [o.to_dict() for o in never.open])
+        # and a second resolve says nothing more and changes nothing
+        once = held.to_dict()
+        held.resolve(view)
+        self.assertEqual(held.to_dict(), once)
+        self.assertFalse([n for n in held.notes if "'none'" in n], held.notes)
+
+    def test_when_the_goal_goes_the_answer_goes_with_its_question_named(self):
+        def without_the_goal(study):
+            study.goals = []
+        self.assert_it_went_named(*self.gone(without_the_goal))
+
+    def test_when_something_publishes_the_field_it_goes_named(self):
+        # the shipped slab study's own engine, which meshes the slab and
+        # publishes its temperature as a field: the question is answered by a
+        # method, so nothing asks it, and the answer stated on it goes
+        shipped = g4study.Study.load(study_file("slab_too_hot_study"))
+
+        def with_the_engine(study):
+            # the shipped study's own methods in place of the resolver's
+            saved = json.loads(json.dumps(shipped.to_dict()))
+            study.domains = [g4study.Domain.from_dict(d) for d in saved["domains"]]
+            study.engine_uses = [g4study.EngineUse.from_dict(d)
+                                 for d in saved["engines"]]
+        self.assert_it_went_named(*self.gone(with_the_engine))
+
+
+class NoShippedFileHoldsAnAnswerOnAFieldQuestion(unittest.TestCase):
+    """Gate's C-b, a standing check: a file holding an answer on a field
+    question nothing asks does not reopen as saved - the answer goes, named,
+    at its first resolve - and the sweep has no row that says so. So no study
+    or example shipped holds one; the day one does, this fails until someone
+    has read it (stage 7, milestone 3; N2)."""
+
+    @staticmethod
+    def answered_fields(document):
+        return [(o.get("quantity"), o.get("where"), o.get("answer"))
+                for o in document.get("open") or []
+                if o.get("kind") == "field" and o.get("answer") is not None]
+
+    def test_no_shipped_study_or_example_holds_one(self):
+        found, read = [], 0
+        for path in sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))
+                           + glob.glob(os.path.join(ROOT, "examples", "*.json"))
+                           + glob.glob(os.path.join(ROOT, "examples", "*", "*.json"))):
+            with open(path, encoding="utf-8") as handle:
+                document = json.load(handle)
+            if not isinstance(document, dict) or document.get("format") != "g4study":
+                continue
+            read += 1
+            found += [(os.path.relpath(path, ROOT),) + hit
+                      for hit in self.answered_fields(document)]
+        self.assertGreaterEqual(read, 51)
+        self.assertEqual(found, [])
+
+    def test_a_planted_one_is_found(self):
+        planted = {"format": "g4study", "open": [
+            {"kind": "choice", "quantity": "heat_source", "where": "Slab", "answer": "none"},
+            {"kind": "field", "quantity": "temperature", "where": "Slab", "answer": "none"}]}
+        self.assertEqual(self.answered_fields(planted), [("temperature", "Slab", "none")])
+
+
+class EveryKindOfQuestionIsClassed(unittest.TestCase):
+    """Gate's C-a: the kinds a stated value answers are named in one place on
+    `Open`, and a kind in the source that neither of its tuples names is
+    found - a new kind is not answered by a value until someone classes it."""
+
+    @staticmethod
+    def kinds_in(source):
+        """Every literal kind an `Open` is made with, or set to, in `source`."""
+        found = set()
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Call):
+                name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+                if name == "Open":
+                    found |= {k.value.value for k in node.keywords
+                              if k.arg == "kind" and isinstance(k.value, ast.Constant)}
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if (isinstance(target, ast.Attribute) and target.attr == "kind"
+                            and isinstance(getattr(target, "value", None), ast.Name)
+                            and target.value.id in ("hole", "record", "question")
+                            and isinstance(node.value, ast.Constant)):
+                        found.add(node.value.value)
+        return found
+
+    def test_every_kind_in_the_source_is_classed(self):
+        classed = set(g4study.Open.ANSWERED_BY_A_VALUE) | set(g4study.Open.NOT_ANSWERED_BY_A_VALUE)
+        seen = set()
+        for path in glob.glob(os.path.join(ROOT, "g4*.py")):
+            with open(path, encoding="utf-8") as handle:
+                seen |= self.kinds_in(handle.read())
+        # and the kind a question is made with when none is said
+        import inspect
+        seen.add(inspect.signature(g4study.Open).parameters["kind"].default)
+        self.assertTrue({"state", "choice", "field"} <= seen, seen)
+        self.assertEqual(seen - classed, set())
+
+    def test_a_planted_kind_is_found(self):
+        planted = 'g4study.Open(question="q", kind="decision")\nhole.kind = "verdict"\n'
+        found = self.kinds_in(planted)
+        classed = set(g4study.Open.ANSWERED_BY_A_VALUE) | set(g4study.Open.NOT_ANSWERED_BY_A_VALUE)
+        self.assertEqual(found - classed, {"decision", "verdict"})
+        self.assertFalse(g4study.Open(kind="decision", answer="x").answered())
+
+
 if __name__ == "__main__":
     program = unittest.main(exit=False, verbosity=1)
     if program.result.wasSuccessful():

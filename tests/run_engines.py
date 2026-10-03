@@ -86,6 +86,10 @@ CHECKS = [
      [("connection", "fem", "examples/engines/tube.json"), ("module", "gmsh"),
       ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/slab_meshfem.json")], [], 4),
+    # The wire's arrays' file read by readers not ours: VTK's own reader in a
+    # throwaway venv and WSL's HDF5 1.10. Each part skips by name, inside the
+    # check, where its reader is not on the machine (stage 7, milestone 3).
+    ("wire_container", "the wire", "app", [("module", "h5py")], [], 1),
     ("openfoam_couette", "OpenFOAM", "engines",
      [("connection", "cfd", "examples/engines/couette.json")], [], 3),
     ("coupled_openfoam", "OpenFOAM", "engines",

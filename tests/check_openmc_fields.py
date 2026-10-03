@@ -45,6 +45,7 @@ import g4compile                                          # noqa: E402
 import g4engine                                           # noqa: E402
 import g4gen                                              # noqa: E402
 import g4molecule                                         # noqa: E402
+import g4wire                                             # noqa: E402
 import g4regions                                          # noqa: E402
 import g4study                                            # noqa: E402
 import g4volmesh                                          # noqa: E402
@@ -271,6 +272,9 @@ def through_the_app():
     result = plan.run()
     folder = artifacts(transport.log_lines)
     sent = json.loads((folder / "request.json").read_text(encoding="utf-8"))
+    # The arrays travel in their own file beside the JSON (stage 7, M3):
+    # read back as the worker reads them, digest and all.
+    sent["request"] = g4wire.hydrate(sent["request"], folder, "the request")
     field = MeshField.from_dict(sent["request"]["mesh_fields"]["temperature"]["Fuel"])
     solved = result.field_series(f"{thermal.name}.temperature.mesh@Fuel")[-1][1]
     assert field.digest() == solved.digest(), "OpenMC was sent another field"

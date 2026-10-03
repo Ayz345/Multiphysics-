@@ -17,6 +17,7 @@ import time
 import uuid
 
 import g4placement
+import g4wire
 from g4engine import Adapter, Response, keyed, keyed_per_quantity
 from g4system import Param
 
@@ -556,7 +557,11 @@ class NativeAdapter(Adapter):
                     done = subprocess.run([docker] + args, capture_output=True, text=True, timeout=15)
                     if done.returncode:
                         return False, "Docker service/image unavailable: " + done.stderr[-500:]
-            for module in self.needed_modules(options):
+            # A wire with a mesh on it has its arrays in their own file, which
+            # both sides read and write with h5py (g4wire, stage 7): asked
+            # where the worker runs, like any module it needs.
+            for module in self.needed_modules(options) + (
+                    ["h5py"] if self.carries_mesh() else []):
                 # Asked wherever the worker will actually run. A container is
                 # taken on trust because starting one to check costs as much as
                 # the run; WSL is cheap to ask, so it is asked.
@@ -616,6 +621,12 @@ class NativeAdapter(Adapter):
         """
         return [self.MODULE] if self.MODULE else []
 
+    def carries_mesh(self):
+        """Whether this connection's wire can hold a mesh either way - a mesh
+        field sent to it, or one it answers with - and so needs h5py on both
+        sides of it (g4wire, stage 7)."""
+        return bool(self.mesh_inputs())
+
     def needed_executable(self, options):
         """The program this connection runs, or "" where it runs none."""
         return options.get("executable", self.EXECUTABLE)
@@ -652,14 +663,19 @@ class NativeAdapter(Adapter):
             if options.get("runtime") == "docker":
                 container_name = "g4solver-" + uuid.uuid4().hex
             argv, worker_options = self.worker_argv(options, folder, container_name)
-            payload = {"engine": self.ID, "options": worker_options, "request": request.to_dict()}
+            # A mesh's arrays go in their own file beside the JSON, which
+            # names it and its digest (g4wire, stage 7).
+            sent = g4wire.dehydrate(request.to_dict(), str(folder / "request.vtkhdf"))
+            payload = {"engine": self.ID, "options": worker_options, "request": sent}
             (folder / "request.json").write_text(json.dumps(payload, allow_nan=False), encoding="utf-8")
             done = subprocess.run(argv, capture_output=True, text=True,
                                   timeout=positive(options.get("timeout", 600)), shell=False)
             (folder / "worker.log").write_text(done.stdout + done.stderr, encoding="utf-8")
             if done.returncode:
                 raise RuntimeError(f"worker failed ({done.returncode}); see {folder / 'worker.log'}")
-            response = Response.from_dict(json.loads((folder / "response.json").read_text(encoding="utf-8")))
+            response = Response.from_dict(g4wire.hydrate(
+                json.loads((folder / "response.json").read_text(encoding="utf-8")),
+                folder, "the response"))
             response.errors = response.validate(request.wants)
             response.log.append(f"{self.ID} artifacts: {folder}")
             return response
@@ -700,6 +716,10 @@ class OpenMCAdapter(NativeAdapter):
     REFERENCE_CASE = True
     TRACKS_DENSITY = True   # materials are rebuilt from the live density
     BY_BODY = dict(NativeAdapter.BY_BODY, regions=keyed)
+
+    def carries_mesh(self):
+        """A mesh tally it answers with, or temperature it is sent on a mesh."""
+        return bool(self._tallied("meshes") or self.mesh_inputs())
 
     def needs(self):
         """What it reads, including the power a depletion was told to burn at.
@@ -841,6 +861,10 @@ class CalculixAdapter(NativeAdapter):
                              "body's element set")
                   for quantity in PRODUCES}
 
+    def carries_mesh(self):
+        """Every answer is a field on the deck's mesh."""
+        return True
+
     def mesh_outputs(self):
         """Everything: a CalculiX answer is a field on the deck's mesh."""
         return self.PRODUCES
@@ -959,6 +983,10 @@ class MeshedHeatAdapter(NativeAdapter):
                    edge_precedence=keyed, conductivity=keyed)
     # No REFERENCE_CASE: the geometry *is* the case, so a change in it is a
     # remesh rather than a mismatch to refuse.
+
+    def carries_mesh(self):
+        """It meshes the body, is sent heat on that mesh, and answers on it."""
+        return True
 
     def backend(self, options=None):
         """Which solver this connection asks for."""
@@ -1158,6 +1186,16 @@ class OpenFOAMAdapter(NativeAdapter):
     REFERENCE_CASE = True
     BY_BODY = dict(NativeAdapter.BY_BODY, outputs=keyed_per_quantity,
                    origin=keyed)
+
+    def carries_mesh(self):
+        """An output that names a patch comes back as a field on its faces."""
+        try:
+            outputs = self.options().get("outputs") or {}
+        except Exception:
+            return False
+        return any(isinstance(entry, dict) and entry.get("patch")
+                   for per_body in outputs.values() if isinstance(per_body, dict)
+                   for entry in per_body.values())
 
     def check(self, options, container):
         """OpenFOAM runs a list of its own utilities, not one executable."""
@@ -4116,7 +4154,9 @@ def main(path):
         bridge = NATIVE[payload["engine"]]
         if bridge.SOLVE is None:
             raise ValueError(f"{bridge.ID} has no solver attached")
-        result = bridge.SOLVE(payload["request"], payload["options"], path.parent)
+        request = g4wire.hydrate(payload["request"], path.parent, "the request")
+        result = bridge.SOLVE(request, payload["options"], path.parent)
+        result = g4wire.dehydrate(result, str(path.parent / "response.vtkhdf"))
     except Exception as error:
         result = {"errors": [f"{type(error).__name__}: {error}"]}
     finally:

@@ -1,8 +1,10 @@
 # The app itself. Tkinter ships with Python; the integrators need NumPy and
-# SciPy, and the finite-element backend (g4fem) scikit-fem, which needs nothing
-# else. Every solver engine is optional and has its own file:
-# requirements-engines.txt, requirements-mesh.txt, requirements-thermo.txt,
-# requirements-openmc-api.txt.
+# SciPy, the finite-element backend (g4fem) scikit-fem, which needs nothing
+# else, and a mesh on the wire to an engine's worker travels in its own HDF5
+# file (g4wire), written and read with h5py. Every solver engine is optional
+# and has its own file: requirements-engines.txt, requirements-mesh.txt,
+# requirements-thermo.txt, requirements-openmc-api.txt.
 numpy>=1.24
 scipy>=1.10
 scikit-fem>=12.0
+h5py>=3.10

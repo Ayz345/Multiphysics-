@@ -667,6 +667,13 @@ Evaluate in this order:
 Start with `scikit-fem`. Move to DOLFINx when a scenario demands scale, not
 before.
 
+*(The trigger, measured at stage 7's milestone 3.)* Move to DOLFINx when a
+study needs `g4fem` to solve more than about 1e5 points at once. On this
+machine its steady solve took 5.4 s at 27,435 points and 102 s at 98,328 (5.8
+GB), and 95.5 s of that was SciPy's direct `spsolve`, not the assembly (5.5
+s). It is the first of the four walls stage 7 measured - wire, mapping,
+backend, store - and the only one below 1e6 points.
+
 The measure of this stage is that the amount of physics we *maintain* goes
 **down** while what the app can do goes up — the opposite of the last eight
 stages. `heat.stack_1d`, `species_field.transport_1d` and
@@ -2574,15 +2581,22 @@ Store field snapshots with their mesh and time. Then: probes, spatial extrema
 *and where they occurred*, integrals, threshold volumes, time-above-limit, and
 location-aware comparison between two runs.
 
+*(Corrected at milestone 3, on Gate's ruling.)* This stage stores the snapshots
+in the run (`Result.fields`) and on the wire to an engine's worker. Storing
+them on disk, with a reader that opens a saved run, is stage 7b's.
+
 *(Added 19 September 2026.)* **Fields at a size that matters.** A mesh field
 crosses to a worker and back as JSON, preCICE is started as two processes for
-every carry, and the in-process backend is serial. All three are right for a
+every carry, and the in-process backend is serial. *(Corrected at milestone 3,
+where it was measured: preCICE starts one service for each mapping, which stays
+open for the run.)* All three are right for a
 pin of eight thousand nodes and none has been measured beyond it. Snapshots
 through time make the question unavoidable here, so it is answered here:
 
 - Snapshots, requests and responses hold their arrays in a binary container -
   evaluate VTKHDF and XDMF/HDF5, which ParaView reads, before `.npz` - and the
-  JSON keeps only the description.
+  JSON keeps only the description. *(Milestone 3: requests and responses do,
+  in VTKHDF; snapshots on disk are stage 7b's.)*
 - Measure the ceiling and write it down: the largest field that crosses a wire,
   is mapped, is solved by `g4fem` and is stored, each in under a minute on this
   machine. That number is the stated trigger for DOLFINx in stage 5's table,
@@ -3106,6 +3120,203 @@ lesser. Gate ruled each, and one older defect found by doing the first.
   - The solver check: 24 of 24, the closed form inside the band stated.
   - The indicators are unmoved.
 
+**Milestone 3 - fields at a size that matters.** A mesh now crosses to an
+engine's worker and back in a file of its own, and the size at which each of
+wire, mapping, backend and store stops being practical is measured and
+written down.
+
+- **The container, measured before it was chosen** (Gate's C7). One series - a
+  tetrahedral mesh and five snapshots of a point field - was written and read
+  back in four candidates, one size per process, at 1e4 to 1e6 points:
+
+  | at 1e6 points (5.8e6 tets), 5 steps | write | read | on disk | peak memory |
+  |---|---|---|---|---|
+  | today's JSON (the app's own `MeshField.to_dict`, the mesh in each step) | 79.8 s | 33.6 s | 1,360 MB | 12.5 GB |
+  | VTKHDF, written with h5py, read by VTK's own `vtkHDFReader` | 0.16 s | 0.11 s | 289 MB | 0.69 GB |
+  | XDMF + HDF5, read by VTK's `vtkXdmfReader` | 0.12 s | 0.23 s | 239 MB, two files | 0.97 GB |
+  | `.npz`, read by NumPy (no independent reader) | 0.20 s | 0.18 s | 239 MB | 0.53 GB |
+
+  All four read back bit for bit at every size. **VTKHDF was chosen**: one
+  file, so one digest beside the record; read by VTK's own reader, and
+  ParaView opens it; a mesh stored once however many fields name it.
+  *Corrected by measurement*: the "about 500 times faster, a fifth of the
+  size" it was accepted on is true of a five-step series of arrays, not of
+  the app's wire. There, with one snapshot, it is 2.4 times faster and about
+  the same size (the ceiling below). The choice stands on its other
+  reasons. The install, measured in a throwaway venv: h5py 3.16.0, 9 MB in
+  5 s; `vtk` 9.7.1, 368 MB in 135 s.
+- **The wire** (`g4wire`). A request or a response that holds a mesh or a
+  field on one has those arrays in one VTKHDF file beside its JSON - a
+  `PartitionedDataSetCollection`, one block per mesh - and the JSON keeps the
+  description (names, units, frame, kind, location, face areas) and the
+  file's name and sha256. One format: no size below which the arrays stay in
+  the JSON. The native worker's parent and worker and the command adapter all
+  go through it; every reader after it sees the payload it always saw.
+  - Refused by name, never read around: the file missing, its digest missing
+    or not the file's, arrays named and no file, a format this side's HDF5
+    cannot open, and a side without h5py. A connection whose wire can hold a
+    mesh asks for h5py where its worker runs, before anything runs
+    (`carries_mesh`: meshfem, CalculiX, OpenFOAM with a patch, OpenMC with a
+    mesh tally or cells to hold a temperature).
+  - Gate's two planted breakages are tested on the wire both ways: the worker
+    refuses a request file edited by one byte, and the parent refuses a
+    response file swapped for another exchange's.
+  - Written with h5py's defaults - `h5py.File(path, "w")`, no `libver`, read
+    off h5py as ('earliest', 'v200'), superblock version 0 - with groups that
+    keep their links' creation order, which VTK's reader walks. Without that,
+    the reader erred and then hung.
+  - Two HDF5s share this wire: h5py 3.16.0 on HDF5 2.0.0 (the app's Python
+    and the engines') and h5py 3.10.0 on HDF5 1.10.10 (WSL's system Python,
+    for the OpenFOAM worker). On a real meshfem request and response, each
+    reads what the other wrote, bit for bit. A file written with
+    `libver='latest'`, or pinned to HDF5 2.0's format, writes superblock 3,
+    which 1.10.10 also reads exactly. A file whose superblock version was
+    forged to 9, its digest updated to match, is refused by name on both
+    sides.
+  - `tests/check_wire_container.py` reads the files with VTK's own reader
+    and with WSL's HDF5, every array compared. It runs as a tier row - the
+    tier's rule is that every check runs - and each of its parts skips by
+    name where its reader is not on the machine.
+  - Made for it, beside the app: h5py into `requirements.txt` and the app's
+    Python. `python3-h5py` was installed in WSL's Ubuntu-24.04 by Gate, on
+    Casper's word: 10 packages, 40.3 MB on disk, numpy 1.26.4 with it.
+    Removed with `apt-get remove python3-h5py && apt-get autoremove`. The
+    throwaway venv for the independent reader is
+    `C:\dev\stage7_measurements\m3\venv_vtk_throwaway`, removed with
+    `Remove-Item -Recurse -Force` on that path. Docker's two bridges
+    (`openmc_docker`, `openfoam_docker`) were not checked - the daemon was
+    down - and are in no tier row and no shipped study; a container without
+    h5py is refused by name there, as any module is.
+- **The ceiling** (Gate's C8), on a quiet machine, each part in its own
+  process with its peak memory beside it, on gmsh's boxes, at 1e4, 3e4, 1e5,
+  3e5 and 1e6 points until a part passed 60 s:
+
+  | points | wire, JSON | wire, with the file | mapping, first carry (of it, the service's open) / a later one | backend: assembly / spsolve | store |
+  |---|---|---|---|---|---|
+  | 9,619 | 0.65 s, 0.12 GB | 0.26 s, 0.11 GB | 8.8 s (3.9) / 0.03 s | 0.40 / 0.24 s, 0.28 GB | 0.01 s |
+  | 27,435 | 1.69 s, 0.26 GB | 0.75 s, 0.21 GB | 7.4 s (4.7) / 0.09 s | 1.31 / 3.87 s, 0.95 GB | 0.02 s |
+  | 98,328 | 6.14 s, 0.76 GB | 2.67 s, 0.59 GB | 15.1 s (7.1) / 0.37 s | 5.5 / **95.5 s**, 5.8 GB | 0.04 s |
+  | 306,959 | 20.6 s, 2.25 GB | 8.6 s, 1.72 GB | 38.0 s (18.8) / 1.37 s | not run | 0.08 s |
+  | 1,007,276 | **67.5 s**, 7.3 GB | 28.6 s, 5.6 GB | **132 s** (74.1) / 7.6 s | not run | 0.28 s |
+
+  - **The app's own backend is the first wall**: `g4fem`'s steady solve
+    passes a minute between 3e4 and 1e5 points, and it is SciPy's direct
+    `spsolve`, not the assembly. That is the DOLFINx trigger, now written in
+    stage 5's table.
+  - The mapping's first carry is the next wall, at 1e6 - most of it the
+    service's start and the meshes sent once. A later carry on the same
+    meshes takes 7.6 s. The roadmap's "two processes for every carry" is
+    corrected where it stands: one preCICE service per mapping, kept open for
+    the run.
+  - With the file, the wire's ceiling was not reached: 28.6 s and 5.6 GB at
+    1e6, against 67.5 s with the JSON. It was measured up to 1e6, and nothing
+    is extrapolated beyond that. It is 2.4 times faster, not the store's
+    hundreds, because what is left is the app's own `Mesh` and `MeshField`,
+    lists of tuples, being built from Python lists and into them on both
+    sides. For one snapshot the file is about the JSON's size (272 MB against
+    282 at 1e6): integer cells and VTK's offsets take the room that short
+    numbers took as text. Those classes are the wire's next wall, handed to
+    stage 7b, which reads a saved run's fields and OpenFOAM's cell fields
+    through them.
+  - The store never comes near a minute.
+  - Making the gmsh box itself took 0.6, 1.8, 8.3, 33 and 136 s. That is said
+    beside the parts, not counted in them.
+- **What was deferred, by Gate's ruling.** A saved run's fields - a run
+  written to disk with its fields, and read back by the results page, the
+  report and the field questions - goes to stage 7b, with the format and the
+  writer and reader from here in hand. This stage stores snapshots in the run
+  (`Result.fields`) and on the wire. A record nobody reads is not a record,
+  so the sweep gains no record kind here. The stage's opening sentence is
+  corrected where it stands.
+- **N2, found from outside the review rounds** by the LLM session at
+  `abb8cd5`, with no autofill involved, and mended here as Gate placed it. An
+  answer stated on a field question - which a saved file or a script can
+  hold, though the interview's page offers none - was matched by (quantity,
+  body) without its kind. The walk took a field question's "none" as the
+  choice "nothing produces the temperature in Slab": a new choice question
+  appeared holding it, and every method that computed the temperature went.
+  It is the stage's own defect: milestone 1 made the field question and left
+  it answerable by its key. Every place that matches an answer by that key
+  was measured first. The kinds a stated value answers are now named in one
+  place on `Open` - a state question and a choice - and a field question is
+  not one of them: it is answered by a method that publishes the field. So
+  its answer is matched and carried nowhere - not by the walk, not by the
+  compiler's constants, not by the questions a resolve keeps. It stays on the
+  question it was stated on, and where it goes is said: kept when the field
+  question is asked again (carried by its quantity and body, and said when
+  another goal now asks it), and gone with the question when nothing asks it.
+  A test fails on any kind in the source that is not classed.
+  - Measured over the 51 study files, as saved and once resolved: no key
+    holds two questions of the kinds a value answers, and no field question
+    carries an answer. Planted cases show both counts.
+  - Tests that fail on `abb8cd5`: the finder's case, its file read back as it
+    resolves twice, and a number on a field question wiring no constant.
+  - The limit, in the stage's words: an answer written on a field question
+    is kept while the question is asked; where the question is no longer
+    asked, the answer goes with it, named, at that resolve. So a file holding
+    one on a question nothing asks does not reopen as saved - and no file the
+    app writes or ships is one, which a standing test checks.
+  - Which instrument holds which case: a field question asked again is the
+    sweep's new row, a study refused by design and judged by its own words in
+    every column (`REFUSED_BY_DESIGN`, counted on its summary line), with the
+    unit tests; a question no longer asked - its goal gone, or a method that
+    now publishes the field - and the same key asked for another goal are the
+    unit tests'. A sweep row for the second was measured and dropped: its
+    answer goes on resolve by the rule itself, so read = resolved is false
+    for it by construction.
+  - Two planted breakages - the answer moved to a choice, and the answer
+    dropped - are each caught by name in the sweep's self-test, in what a
+    file states and in a second resolve; the moved one in the reopened file
+    too.
+  - Found by doing it: the first built row could show neither breakage - the
+    shipped slab's engine answers the field, so no question was raised - and
+    the self-test said so, NOT SHOWN, refusing a row that proved nothing. And
+    a breakage that patched an old signature errored instead of breaking; the
+    self-test now reports a breakage that errors as ERRORED, a failure, never
+    as caught and never as having nothing to break.
+- B selects run_all's groups by function. The map was retaken on
+  milestone 3's code, and three functions none of the earlier milestones
+  tried were mutated one at a time -
+  `Delay.advance`, `EngineBlock.field_for` and `Ladder.absolute_band`, each
+  run by six groups or fewer. It held: every group that failed was one the map
+  selects, 0 false skips. A first try had shown three false skips, all in
+  one group. That group failed on its own, because its rule is that every
+  check file runs in the tier and the new wire check was not yet listed - so
+  the check became a tier row (the tier is 33).
+- Milestone 2's second review held with nothing new; its two files are
+  committed here, with the resolution line that nothing was to resolve. And
+  one count in milestone 2's review-1 record, said precisely: "8 of them fail
+  or error on `e2936ed`" is 7 and the real-level test's skip where the
+  engines are not there, as Reviewer counted.
+- Measured on the tree before the commit (3 October, 18:12 - 21:46):
+  - every test group OK, among them the wire's 16 and the field goals' 47;
+  - 27 of 28 studies identical to `abb8cd5`'s in every number. Study 28
+    differs in its last bits (relative 1e-16 to 7e-15), with the same 15
+    signals, though both its engines now carry their meshes through the file;
+  - 21 of 21 domain cases; the 28 study files and the 54 + 8 made files are
+    byte-identical;
+  - the sweep: 0 of 942 checks are not the same, one row refused by design
+    and judged by its own words, and no cell moved against `abb8cd5`'s - the
+    only change is the new row. Its self-test catches 52, 47 as before and
+    the five of N2's two breakages;
+  - run_all: 67 groups. The sweep's own files changed after its first pass,
+    so the five groups that read them ran again, all OK; the rest read as at
+    `abb8cd5`, but for the field goals' new tests and the wire, which is new;
+  - scenarios: 22 of 22 (153 checks), no row moved;
+  - the solver tier: 33. The 32 that were there print as they did at
+    `abb8cd5`, the two OpenFOAM rows among them, now crossing the wire on
+    HDF5 1.10, and the wire check is new. One of the 32, `openmc_fields`,
+    failed once, because the check read the request JSON for the arrays it
+    had sent; it was mended to read them back through `g4wire`, as the worker
+    does, and run again, printing as at `abb8cd5`;
+  - the run's 606 request and response files hold no mesh's points; the
+    workers wrote 264 arrays' files beside them;
+  - the solver check: 24 of 24; the wire check: 6 of 6, nothing skipped;
+  - the indicators are unmoved.
+- *Does not do*: no saved run (7b); no change to the mesh classes' lists of
+  tuples, which the wire's remaining time is (7b); no DOLFINx - its trigger is
+  written, not pulled; no faster first carry.
+
 
 ### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*
 
@@ -3116,6 +3327,25 @@ coefficient from the frozen catalogue, or an OpenFOAM case somebody wrote by
 hand whose patch fields we read. Moving fluid is the widest gap in the app, and
 it is two gaps, because a fluid is modelled at two scales that do not replace
 each other.
+
+*(Handed over by stage 7's milestone 3, on Gate's ruling.)* **A saved run's
+fields, and their reader.** Stage 7 keeps a run's field snapshots in the run and
+carries a mesh to a worker and back in a file of its own (`g4wire`, VTKHDF,
+measured and chosen). No run is saved to disk, because a record nobody reads is
+not a record. Saving one means its reader too: the results page and the report
+opening a saved run, stage 7's field questions answered on it, and the account
+reading its field. The file's digest goes in the record, so a changed file is a
+changed record, and the sweep keeps it. The format, the writer and the reader
+come from stage 7.
+
+*(Also handed over by milestone 3.)* **The mesh classes' lists of tuples.** With
+its arrays in their own file, a mesh crossing to a worker and back at 1e6
+points still took 28.6 s: what is left is `Mesh` and `MeshField` being built
+from Python lists and into them on both sides. What this stage's plan must
+answer first: `g4meshfield` is the standard library only, and the core is
+imported by a worker that has no NumPy, so arrays inside `Mesh` and
+`MeshField` meet that rule head-on. Measure where the 28.6 s goes on each side
+- `to_dict`, `from_dict`, the building of the tuples - before choosing how.
 
 **The field scale: conjugate heat transfer, coupled properly.** A solid and the
 flow over it, each on its own mesh, exchanging temperature and heat flux at the
@@ -3423,6 +3653,42 @@ hand-written physics under studies that already ship, with B6 and B8 beside it
 as the cheap in-process ones; then B1, B3, B2. Each is a stage
 with its own done-when written when it starts, in this file, in the form the
 stages above use.
+
+---
+
+## Side track L — the local model that drafts a study
+
+*(Added 3 October 2026, on Casper's word; done-when approved by him the same day.)*
+A paragraph in, a study out, is how a person first meets the app, and it has
+been checked with the real model on three scenarios only. Every stage since has
+added vocabulary the model has never been tried on. This track runs beside the
+stages, not inside one: its own session ("LLM"), its own clone and branch
+(`llm-track`), the model's files only (`g4llm`, `g4autofill`, `g4modeldraft`,
+`g4llmui` and their tests). It never writes in the main tree; a change it needs
+in shared code goes through Gate to Coder; it merges through Coder at a stage
+boundary, under the hard line.
+
+The model does not wire anything. The resolver and the compiler do, as stages 6
+and 7 built them. The model maps prose onto the catalogue's vocabulary, and
+nothing it invents reaches a study - that rule is the track's first measure,
+not its assumption.
+
+The work: measure first (which of the eleven defects of
+`LLM_ENTEGRASYON_DEGERLENDIRME_RAPORU.md` still reproduce; what stages 6-7
+added that autofill has never met); a fixed evaluation set, English and
+Turkish, including studies on given 3-D parts; the checks around the model,
+each fix pinned by a failing test; then the real model's baseline and whatever
+the table shows is weak. The machine is shared: a real-model run is announced,
+and the solver runs have priority.
+
+> **Done when**, on the fixed evaluation set, with the local model, three runs
+> a case: nothing invented reaches a study in any run; each of F1-F11 is fixed
+> with a regression test, or stated as not done with the reason; the measures
+> (goal right, body right, numbers carried, events covered, blocking questions
+> left, time) are tabled before and after; a field question of stage 7 and a
+> study on given 3-D parts can each be reached from a paragraph, or the draft
+> says by name what it could not place; and the branch merges through the hard
+> line with no shipped number moved.
 
 ---
 

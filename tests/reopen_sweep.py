@@ -246,6 +246,23 @@ USER_REFUSED = {
     # under the gradient stress its file states there.
     ("method", "rod_split_study"): "thermal_stress.gradient_1d in Fuel",
 }
+# Rows whose study the compiler refuses by design: {file name: (why, the words
+# it is refused with)}. Judged in every column - none is excused: each column
+# that compiles has to read refused by exactly these words, the same before
+# and after, so the row fails where the refusal goes away or becomes another
+# (stage 7, milestone 3; N2, Gate's ruling (C)). The summary line counts them,
+# so a new entry is a change a reviewer sees. The words are the refusal's
+# first 96 characters: the sweep cuts a compile line at 110 (`short`), so
+# longer words would never be found in it.
+REFUSED_BY_DESIGN = {
+    "field_answer_study.json": (
+        "a field question still asked, holding an answer its file states: the "
+        "goal is an open question, and a study with one is refused",
+        "the goal asks for the largest value on face x+ of temperature in "
+        "Slab, which is an open question"),
+}
+# The columns that compile the study.
+COMPILING = ("saved", "open", "resolve", "reopen", "api")
 
 # The self-test's way in: called on every study the app opens.
 AFTER_OPEN = None
@@ -480,6 +497,29 @@ def stripped(path):
     return study
 
 
+def by_design(row, name):
+    """A row whose study is refused by design, its compiling columns judged:
+    `same` only where refused by exactly the words it is refused with."""
+    design = REFUSED_BY_DESIGN.get(os.path.basename(name))
+    if design is None:
+        return row
+    reason, words = design
+    for column in COMPILING:
+        if column not in row:
+            continue
+        state, why = row[column]
+        text = " ".join(str(w) for w in why)
+        if state == "refused" and words in text:
+            row[column] = ("same", [f"refused by design, by its own words: {words}"])
+        elif state == "refused":
+            row[column] = ("different", [f"refused, and not by its own words "
+                                         f"({words!r}): {text}"])
+        else:
+            row[column] = ("different", [f"{state}: refused by design ({reason}), "
+                                         f"and no longer is"])
+    return row
+
+
 def measure(path, app_only=False):
     """One file's row. `app_only` leaves out the two columns that never open
     the file through the app, so the self-test breaks only the path it judges."""
@@ -576,7 +616,7 @@ def measure(path, app_only=False):
         strange = ("different", ["top-level key(s) this sweep does not class "
                                  "as stated or derived: " + ", ".join(strangers)])
         row.update({column: strange for column in COLUMNS if column in row})
-    return said(row)
+    return said(by_design(row, shown(path)))
 
 
 # ---------------------------------------------------------------------------
@@ -605,6 +645,17 @@ def stated(study):
         if hole.answered():
             put("answer", f"{hole.quantity}@{hole.where}",
                 f"{hole.quantity} in {hole.where}", hole.to_dict())
+        elif hole.kind == "field" and hole.answer is not None:
+            # An answer stated on a field question answers nothing, and is the
+            # file's statement all the same: kept, under its own label, so an
+            # edit that drops it is seen as `answers` sees it (stage 7,
+            # milestone 3; N2, Gate's C-e).
+            # The answer is the file's; the question's wording is the
+            # resolver's, and changes with the methods.
+            put("field answer", f"{hole.quantity}@{hole.where}",
+                f"{hole.quantity} in {hole.where}",
+                {"kind": hole.kind, "quantity": hole.quantity,
+                 "where": hole.where, "answer": hole.answer})
     return out
 
 
@@ -749,6 +800,15 @@ def judged(what, said, notes, compile_said, column="", name=""):
                    if col == column and name.startswith(prefix)), None)
     refused = compile_said.startswith("compile: refused")
     resolvers = getattr(compile_said, "resolvers", False)
+    design = REFUSED_BY_DESIGN.get(name)
+    if design is not None:
+        if refused and design[1] in compile_said:
+            resolvers = False           # refused by design, not by a choice
+            column = column if column not in RESOLVERS_CHOICE else ""
+        elif not refused and column != "-goal":
+            # wired: only removing the field goal itself may undo it
+            said = said + [f"refused by design by {design[1]!r} and no longer "
+                           f"is: {compile_said}"]
     if known is not None and not (refused and known in compile_said):
         said = said + [f"on the D3 list as refused by {known!r} and no longer "
                        f"is: take it off the list"]
@@ -1321,6 +1381,27 @@ def _broken(kind, did):
                     self.open.remove(hole)
                     did.append(kind)
                     break
+        elif kind == "field answer moved":
+            # N2 (stage 7, milestone 3): an answer stated on a field question
+            # matched by its key alone, and moved onto a choice of what
+            # produces the quantity - the resolver of abb8cd5.
+            for hole in list(self.open):
+                if hole.kind == "field" and hole.answer is not None:
+                    self.open.append(g4study.Open(
+                        question=f"What sets the {hole.quantity}?",
+                        quantity=hole.quantity, where=hole.where,
+                        blocking=False, kind="choice", answer=hole.answer))
+                    hole.answer = None
+                    did.append(kind)
+                    break
+        elif kind == "field answer dropped":
+            # N2, the other way: the answer a file states on a field question
+            # lost at resolve.
+            for hole in self.open:
+                if hole.kind == "field" and hole.answer is not None:
+                    hole.answer = None
+                    did.append(kind)
+                    break
         elif kind == "cleared pins":
             for thing in list(self.domains) + list(self.engine_uses):
                 if thing.pinned:
@@ -1455,8 +1536,8 @@ def _asks_a_field_twice(did, kind):
     """`Study._ask_fields`, asking each field question twice (stage 7)."""
     real = g4study.Study._ask_fields
 
-    def ask_fields(self, view, held=()):
-        real(self, view, held)
+    def ask_fields(self, view, held=(), on_fields=None):
+        real(self, view, held, on_fields)
         twice = [o for o in self.open if o.kind == "field"]
         if twice:
             self.open.extend(copy.deepcopy(twice))
@@ -1613,7 +1694,28 @@ def built_cases():
     with open(third, "w", encoding="utf-8") as handle:
         json.dump(data, handle, indent=1)
     BUILT[third] = "built/sizing_study.json"
-    return [path, second, third]
+    # And a saved file with an answer on a field question (stage 7, milestone
+    # 3; N2, found by the LLM session): the slab's system, a goal on the
+    # hottest place on its face x+, and "none" stated on the field question
+    # that goal raises. The page offers no answer there; a file or a script
+    # can state one, and it is kept on the question it was stated on.
+    # A study of its own on the slab's system - the shipped study's engine
+    # publishes the temperature as a field, so it raises no field question.
+    spec = g4study.Study.load(os.path.join(ROOT, "examples", "engines",
+                                           "slab_too_hot_study.json")).spec()
+    view = g4catalog.SystemView(spec)
+    slab = g4study.Study("A field question with an answer stated on it")
+    slab.goals = [g4study.Goal("hottest on x+", "temperature", ["Slab"],
+                               reduce="max(x+)", id="hot")]
+    slab.resolve(view)
+    fields = [hole for hole in slab.open if hole.kind == "field"]
+    assert fields, "the built study raises no field question to answer"
+    fields[0].answer = "none"
+    slab.resolve(view)
+    fourth = os.path.join(folder, "built_field_answer_study.json")
+    slab.save(fourth, spec)
+    BUILT[fourth] = "built/field_answer_study.json"
+    return [path, second, third, fourth]
 
 
 def shown(path):
@@ -1678,6 +1780,13 @@ SELFTEST = (("narrowed on open", ("open",)),
             # that loses it, a resolve that asks it twice.
             ("field question dropped", ("+field",)),
             ("field question asked twice", ("+field",)),
+            # Milestone 3 (N2): an answer a file states on a field question
+            # moved to another question of the same key, or dropped - seen by
+            # what a file states (`kept`, the record `stated()` keeps) and by
+            # a second resolve. The compiling columns read the study's open
+            # field question as refused, before and after.
+            ("field answer moved", ("twice", "kept", "fixed")),
+            ("field answer dropped", ("twice", "kept")),
             # Review 1: an engine's port that no call fills taken for a field
             # - decay_study's activity counted wired, answering 0.0 (F1, F5).
             ("any port a field", ("+field",)),
@@ -1752,6 +1861,7 @@ def selftest(files):
         must_break = (kind, columns) in SELFTEST
         for column in columns:
             shown_on, stayed, broke_something = None, None, False
+            errored = None
             for path in files:
                 name = shown(path)
                 if unbroken(path, name, column)[0] != "same":
@@ -1801,6 +1911,14 @@ def selftest(files):
                                         also=_either_mesh_answers(did, kind))
                 else:
                     broken = columns_of(path, name, column, _broken(kind, did))
+                if broken[column][0] == "error":
+                    # A breakage that errors - before it broke anything or
+                    # after - has broken the sweep, not the study: it is never
+                    # counted as caught, nor passed over as having nothing to
+                    # break (stage 7, M3: one that patched an old signature
+                    # errored instead, and read NOT SHOWN).
+                    errored = (name, broken[column])
+                    break
                 if not did:
                     continue            # nothing in this file to break
                 broke_something = True
@@ -1811,7 +1929,11 @@ def selftest(files):
                 if not must_break:
                     break
             line = f"{kind:30s} {column:8s}"
-            if not broke_something:
+            if errored is not None:
+                failed = True
+                print(f"ERRORED     {line} {errored[0]}: the breakage raised - "
+                      f"{short(errored[1][1], 150)}")
+            elif not broke_something:
                 failed = True
                 print(f"NOT SHOWN   {line} no file that is `same` in this "
                       f"column has anything for it to break")
@@ -1895,8 +2017,12 @@ def main(argv):
                 for column, line in unshown]
         for name, column, (state, why) in bad:
             print(f"FAIL {name} / {column}: {state} - {short(why, 200)}")
+        designed = [name for name in table
+                    if os.path.basename(name) in REFUSED_BY_DESIGN]
         print(f"\n{'HELD' if not bad else 'NOT HELD'}: {len(bad)} of "
-              f"{sum(asked.values())} checks are not `same`")
+              f"{sum(asked.values())} checks are not `same`; "
+              f"{len(designed)} row(s) refused by design, judged by their own "
+              f"words in every column: {', '.join(designed) or 'none'}")
         return 1 if bad else 0
     return 0
 

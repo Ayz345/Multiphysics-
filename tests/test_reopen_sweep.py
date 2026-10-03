@@ -43,10 +43,49 @@ import reopen_sweep         # noqa: E402
 # and, since 3c, the tube bank, the one body stated repeated; and, since stage
 # 7's review 1, the study the sweep builds sized at screening, the one case
 # the go-back at the wiring step mends, and decay_study, whose activity no
-# call sends whole.
+# call sends whole; and, since milestone 3, the field question holding an
+# answer its file states (N2), refused by design.
 SELFTEST_ON = ["01_", "02_", "03_", "08_", "28_", "pellet", "fuelrod", "bracket",
                "wall", "rod_split", "two_meshes", "tube_bank", "sizing",
-               "decay_study"]
+               "decay_study", "field_answer"]
+
+
+class AFieldAnswerIsTheFilesAndOnlyIts(unittest.TestCase):
+    """N2 (stage 7, milestone 3; Gate's conditions 1 and 4): what a file
+    states on a field question is its answer, not the resolver's wording of
+    the question; and a row refused by design is judged by its own words."""
+
+    def study(self, answer, question):
+        import g4study
+        study = g4study.Study("n2")
+        study.open = [g4study.Open(question=question, quantity="temperature",
+                                   where="Slab", kind="field", answer=answer)]
+        return study
+
+    def test_a_reworded_question_leaves_the_record_the_same(self):
+        before = reopen_sweep.stated(self.study("none", "the wording of one resolve"))
+        after = reopen_sweep.stated(self.study("none", "and of another"))
+        self.assertEqual(before, after)
+        self.assertEqual(list(before), ["field answer temperature@Slab #1"])
+
+    def test_a_changed_answer_does_not(self):
+        self.assertNotEqual(reopen_sweep.stated(self.study("none", "q")),
+                            reopen_sweep.stated(self.study(1200.0, "q")))
+
+    def test_a_row_refused_by_design_is_same_only_by_its_own_words(self):
+        name = "built/field_answer_study.json"
+        words = reopen_sweep.REFUSED_BY_DESIGN["field_answer_study.json"][1]
+        judged = reopen_sweep.by_design(
+            {"open": ("refused", [words + ", ..."]),
+             "resolve": ("refused", ["temperature in Slab would be written twice"]),
+             "api": ("same", []), "twice": ("same", [])}, name)
+        self.assertEqual(judged["open"][0], "same")
+        self.assertEqual(judged["resolve"][0], "different")     # another refusal
+        self.assertEqual(judged["api"][0], "different")         # the refusal went
+        self.assertEqual(judged["twice"], ("same", []))         # not a compiling column
+        untouched = {"open": ("refused", ["x"])}
+        self.assertEqual(reopen_sweep.by_design(dict(untouched), "studies/01_msr.json"),
+                         untouched)
 
 
 class ARefusalOnOpenIsAnOutcome(unittest.TestCase):

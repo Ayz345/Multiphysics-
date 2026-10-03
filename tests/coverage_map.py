@@ -58,4 +58,5 @@ rows["__map__"] = {"commit": commit or "?", "dirty": dirty,
                    "groups": len(rows)}
 with open(OUT, "w", encoding="utf-8") as handle:
     json.dump(rows, handle)
-print(f"{len(rows)} groups mapped, {sum(r['seconds'] for r in rows.values()):.0f} s traced")
+groups = {k: r for k, r in rows.items() if not k.startswith("__")}
+print(f"{len(groups)} groups mapped, {sum(r['seconds'] for r in groups.values()):.0f} s traced")

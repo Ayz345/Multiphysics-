@@ -75,6 +75,7 @@ import subprocess
 import tempfile
 
 import g4blocks
+import g4wire
 from g4system import (Block, NeedsInput, Param, Port, SystemError,
                       Unavailable, lu_decompose, lu_solve, mesh_port_name,
                       profile_port_name)
@@ -1321,8 +1322,21 @@ class CommandAdapter(Adapter):
         command = str(self.p("command", "")).strip()
         if not command:
             return Response(errors=[f"{self.name}: no command to run"])
-        payload = json.dumps(request.to_dict())
         workdir = self.p("workdir", "") or None
+        # A mesh's arrays travel in their own file (g4wire, stage 7): written
+        # into a folder of this call's own, which the request names in full;
+        # the command writes any answer on a mesh beside it, and that file is
+        # looked for there and nowhere else.
+        exchange = None
+        try:
+            sent = request.to_dict()
+            if g4wire.holds_arrays(sent):
+                exchange = tempfile.mkdtemp(prefix="g4wire_", dir=workdir or None)
+                sent = g4wire.dehydrate(sent, os.path.join(exchange, "request.vtkhdf"))
+                sent["sidecar"]["file"] = os.path.join(exchange, "request.vtkhdf")
+        except g4wire.WireError as error:
+            return Response(errors=[f"{self.name}: {error}"])
+        payload = json.dumps(sent)
         try:
             finished = subprocess.run(
                 command, shell=True, input=payload, capture_output=True,
@@ -1348,6 +1362,11 @@ class CommandAdapter(Adapter):
             return Response(log=log, errors=[
                 f"{self.name}: its output is not JSON ({e}). "
                 f"First line: {text.splitlines()[0][:120]!r}"])
+        try:
+            data = g4wire.hydrate(data, exchange or workdir or os.getcwd(),
+                                  "its answer")
+        except g4wire.WireError as error:
+            return Response(log=log, errors=[f"{self.name}: {error}"])
         response = Response.from_dict(data)
         response.log = log + response.log
         return response
