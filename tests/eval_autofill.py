@@ -1431,8 +1431,26 @@ def selftest():
           m["numbers_carried"] == 0.5, m)
     check("...and is not invented either: the paragraph states it",
           not any("heat_load" in i for i in m["invented_items"]), m["invented_items"])
+    # Built by hand: since F11 the app marks such a limit as the catalogue's
+    # default, which the scorer rightly does not count - this tests the
+    # scorer on a draft that does not mark it.
+    spec, target = build(case)
+    unmarked = g4autofill.Draft()
+    unmarked.study_type = "transient"
+    unmarked.goals = [g4study.Goal("How hot", "temperature", ["Wall"],
+                                   against="melt_generic", id="g1")]
+    applied, applied_spec = copy.deepcopy(target), copy.deepcopy(spec)
+    g4autofill.apply(unmarked, applied, spec=applied_spec)
+    m = score(case, spec, target, unmarked, applied, applied_spec, 0.0,
+              Recording("standin"))
     check("an unstated limit counts as invented",
           any("melt_generic" in i for i in m["invented_items"]), m["invented_items"])
+    unmarked.unconfirmed_limits = ["g1"]
+    m = score(case, spec, target, unmarked, applied, applied_spec, 0.0,
+              Recording("standin"))
+    check("...and not once the draft marks it as the catalogue's default",
+          not any("melt_generic" in i for i in m["invented_items"]),
+          m["invented_items"])
 
     # Scored directly on a draft that carries it: autofill itself drops an
     # unquoted load before the scorer would ever see one.
