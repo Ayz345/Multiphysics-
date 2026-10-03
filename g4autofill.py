@@ -989,6 +989,7 @@ class Draft:
         self.unconfirmed_limits = []    # goal ids whose limit is the catalogue's
         self.stages = {}                # each pass: "done", or "failed: why"
         self.timed_loads = []           # loads with a time, put on a schedule
+        self.clears = []                # quoted asks to remove, never applied
         self.review = []                # kept / replaced / added / not applied
         self.model = None               # staged geometry/material operations
 
@@ -1184,6 +1185,7 @@ class Planner:
         self.log("Reading the conditions: what acts on it, and over how long.")
         self._stage_conditions(description, draft, names)
         draft.stages["conditions"] = "done"
+        self._read_clears(description, draft)
 
         self.log("Resolving the study to see what it still has to ask.")
         self._stage_methods(description, draft)
@@ -1852,6 +1854,37 @@ Rules for this pass:
         samples = _number(data.get("samples"))
         if samples and 1 <= samples <= 100000:
             draft.samples = int(samples)
+
+    # -- a quoted clear: named, never applied (F4) -----------------------------
+    # English, to the end of its clause; Turkish, the object and the verb in
+    # its imperative forms only - a bare "sil" begins "silindir" (cylinder).
+    CLEAR = (
+        r"\b(?:remove|delete|drop|clear|get\s+rid\s+of|take\s+(?:out|away|off)"
+        r"|no\s+longer\s+(?:apply|use|include))\b(?:(?!\s+and\b)[^.;!?,])*",
+        r"(?:[^\s.;!?,]+\s+){0,3}?(?:kaldır|sil|çıkar)(?:ın|ınız|in|iniz|ılsın"
+        r"|insin)?(?![\w])",
+    )
+
+    def _read_clears(self, description, draft):
+        """
+        A description that asks for something to be taken away - "remove the
+        heat load", "ısı yükünü kaldır" - is not applied: a draft adds and
+        updates, and nothing is cleared (Gate's F4 ruling). It is named, with
+        its words, so the ask is never silently dropped; removing it is the
+        user's, on the page where it is.
+        """
+        for pattern in self.CLEAR:
+            for match in re.finditer(pattern, description, re.IGNORECASE):
+                quote = match.group(0).strip(" ,")
+                if not quote or quote in draft.clears:
+                    continue
+                if re.search(r"\bto\s+[-+]?\d", quote):
+                    continue        # "drop the pressure to 1 bar" is a change
+                draft.clears.append(quote)
+                draft.warnings.append(
+                    f'Not applied: "{quote}" asks for something to be removed. '
+                    "A description does not clear anything from the study; "
+                    "remove it yourself where it is.")
 
     # -- a load with a time: on a schedule, or named (F10) ---------------------
     # "trips off after 20 seconds", "switches on after 5 minutes", and the
@@ -2847,6 +2880,9 @@ def _apply_in_place(draft, study, spec=None, with_answers=True):
                 f"default ({crit.describe() if crit else goal.against}), not "
                 "stated in the description - confirm it.")
     _merge_loads(draft, study, done)
+    for quote in getattr(draft, "clears", ()):
+        done.append(f'Not applied: "{quote}" - nothing is cleared by a '
+                    "description; remove it yourself.")
     if draft.clock:
         if blank or getattr(draft, "clock_stated", False):
             study.schedule.update(draft.clock)

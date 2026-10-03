@@ -438,6 +438,39 @@ check("F4 on an empty study the title, type, goals and clock are the draft's",
                             [("temperature", ("Wall",), "", "")]),
       (study.title, study.study_type, study.schedule["t_end"]))
 
+# a quoted clear is named as not applied, never silent (Gate, on be3b949)
+for text, quote in (("Remove the heat load and tell me how hot the wall gets "
+                     "over 2 hours.", "Remove the heat load"),
+                    ("Isı yükünü kaldır; duvar 2 saatte ne kadar ısınır?",
+                     "Isı yükünü kaldır")):
+    study = g4study.Study("loaded")
+    study.goals = [g4study.Goal("t", "temperature", ["Wall"])]
+    study.loads = [g4study.Applied("heat_load", ["Wall"], 123.0, "123 W")]
+    spec = vessel()
+    question = {"title": "t", "study_type": "transient", "rigor": "design",
+                "goals": []}
+    draft = g4autofill.Planner(
+        Scripted(question, {"loads": [], "t_end_seconds": 7200,
+                            "t_end_note": ""}, lambda _p: {"answers": []}),
+        spec, study=copy.deepcopy(study)).run(text)
+    done = g4autofill.apply(draft, study, spec=spec)
+    check(f"F4 a quoted clear ({quote!r}) is named as not applied",
+          any(quote in w and "Not applied" in w for w in draft.warnings)
+          and any(quote in line for line in done),
+          (draft.warnings[:2], done[-3:]))
+    check("F4 ...and nothing is cleared",
+          [(l.load, l.value) for l in study.loads] == [("heat_load", 123.0)],
+          [(l.load, l.value) for l in study.loads])
+
+for text in ("Make a water cylinder; drop the pressure to 1 bar.",
+             "Su dolu bir silindir oluştur."):
+    probe = g4autofill.Draft()
+    reader = getattr(g4autofill.Planner(None, None), "_read_clears", None)
+    if reader:
+        reader(text, probe)
+    check(f"F4 no clear is read in {text!r}",
+          reader is not None and not probe.clears, getattr(probe, "clears", None))
+
 # the preview is made on the study it goes onto
 study, spec = shipped("bracket_study.json")
 
