@@ -518,6 +518,10 @@ def oracle_draft(case, spec, target):
             draft.warnings.append(
                 f"Goal {want['quantity'][0]}: '{want['unplaced'][0]}' is not a "
                 f"body in this model, so the goal is not placed.")
+            if hasattr(draft, "unplaced_goals"):         # llm-track after F6
+                draft.unplaced_goals.append({"quantity": want["quantity"][0],
+                                             "names": [want["unplaced"][0]],
+                                             "ask": text[:160]})
             continue
         where = added if want["where"] == "<added>" else list(want["where"])
         against = (want.get("against") or {}).get("id", "")
