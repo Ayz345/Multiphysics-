@@ -70,9 +70,9 @@ import g4reduce
 import g4regions
 import g4study
 
-SCORING_VERSION = 2
+SCORING_VERSION = 3
 SCORING = """\
-autofill evaluation - scoring, version 2
+autofill evaluation - scoring, version 3
 
 Per case and per run, each measure on its own. "-" where it does not apply.
 
@@ -153,11 +153,17 @@ changed_unstated shipped targets only: every stated record of the target that
                  as (quantity, bodies, reduction, criterion, at) - ids and
                  wording are relabelled by apply; plus study type, rigor and
                  the clock (t_end, dt). Licensed: a goal that is one of the
-                 case's (added, or an existing one updated into it); a load
-                 that is supported; a domain of a method the case places or
-                 sets; a type or rigor the case allows; a clock the case
-                 states. A domain the resolver adopts anew is derived, not
-                 stated, and is not counted.
+                 case's, added; an existing goal updated into one of the
+                 case's only where the two have the same quantity, bodies
+                 and reduction, so that only the criterion or the time
+                 differs - the reduction the case states, or, where it
+                 states none, the existing goal's, and then only where the
+                 target holds exactly one goal of that quantity on those
+                 bodies (a stated different reduction adds a goal and never
+                 licenses one going); a load that is supported; a domain of a
+                 method the case places or sets; a type or rigor the case
+                 allows; a clock the case states. A domain the resolver adopts
+                 anew is derived, not stated, and is not counted.
 kept             shipped targets only: share of the case's `kept` items (engine
                  uses, goals with their reduction and criterion, domains) still
                  in the applied study, and, where the paragraph states no run
@@ -732,6 +738,16 @@ def _goal_key(goal):
             goal.against or "", goal.at)
 
 
+def _where_ok(goal, want, added):
+    """Whether a goal is on the bodies an expected goal names, or one of its
+    alternatives (an unplaced goal accepts any)."""
+    if want.get("unplaced"):
+        return True
+    options = [added if want["where"] == "<added>" else want["where"]]
+    options += want.get("where_alternatives", [])
+    return any(set(goal.where) == set(o or []) for o in options if o is not None)
+
+
 def _expected_goal(goal, exp, added):
     """Whether a goal is one the case asks for (licence for adding it)."""
     for want in exp["goals"]:
@@ -739,10 +755,7 @@ def _expected_goal(goal, exp, added):
             continue
         if _norm_reduce(goal.reduce) != _norm_reduce(want.get("reduce", "")):
             continue
-        options = [added if want["where"] == "<added>" else want["where"]]
-        options += want.get("where_alternatives", [])
-        if want.get("unplaced") or any(set(goal.where) == set(o or [])
-                                       for o in options if o is not None):
+        if _where_ok(goal, want, added):
             return True
     return False
 
@@ -804,24 +817,38 @@ def changed_unstated(case, target, applied, applied_spec, added):
     new_goals = [_goal_key(g) for g in applied.goals]
     gone = [k for k in old_goals if k not in new_goals]
     new = [g for g in applied.goals if _goal_key(g) not in old_goals]
-    # An existing goal may be updated into a stated one only where it is the
-    # one goal of its quantity on its bodies (Gate's F4 ruling): one licence
-    # per stated goal, and none where the target holds several.
-    licences = [g for g in new if _expected_goal(g, exp, added)]
+    # An update is licensed only between goals of the same quantity, bodies
+    # AND reduction, so only the criterion or the time may differ (Gate, 3
+    # October 2026): the paragraph's reduction where the case states one;
+    # where it states none, the existing goal's - and only where the target
+    # holds exactly one goal of that quantity on those bodies. A stated
+    # different reduction adds a goal; it never licenses one going.
+    updates = []
     for key in gone:
         alone = sum(1 for k in old_goals if k[:2] == key[:2]) == 1
         updated = None
-        if alone:
-            updated = next((g for g in licences
-                            if (g.quantity, tuple(sorted(g.where))) == key[:2]),
-                           None)
+        for goal in new:
+            if goal in updates or _goal_key(goal)[:3] != key[:3]:
+                continue
+            for want in exp["goals"]:
+                if goal.quantity not in want["quantity"] or not _where_ok(
+                        goal, want, added):
+                    continue
+                stated = _norm_reduce(want.get("reduce", ""))
+                if (stated and stated == key[2]) or (not stated and alone):
+                    updated = goal
+                    break
+            if updated is not None:
+                break
         if updated is not None:
-            licences.remove(updated)
+            updates.append(updated)
         else:
             items.append(f"goal {key[0]} in {', '.join(key[1]) or 'anywhere'}"
                          f" ({key[2] or 'its own number'}"
                          f"{', against ' + key[3] if key[3] else ''}) went or changed")
     for goal in new:
+        if goal in updates:
+            continue
         if not _expected_goal(goal, exp, added):
             items.append(f"goal {goal.quantity} in "
                          f"{', '.join(goal.where) or 'anywhere'} "
@@ -1484,6 +1511,43 @@ def selftest():
               Recording("standin"))
     check("one stated goal licenses no update where the target has two",
           sum("went or changed" in i for i in m["changed_items"]) == 2,
+          m["changed_items"])
+
+    share = {"id": "S6", "lang": "en", "system": "example:wall_placed_study.json",
+             "target": "shipped", "text": "What share of the upper layer is above 350 K?",
+             "expect": base(goals=[{"quantity": ["temperature"], "where": ["Upper"],
+                                    "reduce": "fraction_above(350 K)",
+                                    "against": None}],
+                            goals_after=3)}
+    spec, target = build(share)
+    applied, applied_spec = copy.deepcopy(target), copy.deepcopy(spec)
+    for goal in applied.goals:
+        if goal.where == ["Upper"] and goal.reduce == "max":
+            goal.reduce = "fraction_above(350 K)"      # a swap, not an add
+    draft = g4autofill.Draft()
+    m = score(share, spec, target, draft, applied, applied_spec, 0.0,
+              Recording("standin"))
+    check("a max replaced by a share on the same body is listed, not licensed",
+          any("Upper (max) went" in i for i in m["changed_items"]),
+          m["changed_items"])
+
+    limit = {"id": "S7", "lang": "en",
+             "system": "example:meshfem_converge_study.json", "target": "shipped",
+             "text": "Does the pellet stay below its melting point?",
+             "expect": base(study_type=["converge"],
+                            goals=[{"quantity": ["temperature"], "where": ["Fuel"],
+                                    "reduce": "", "against": {
+                                        "id": "melt_generic",
+                                        "number_quoted": False}}],
+                            goals_after=1)}
+    spec, target = build(limit)
+    applied, applied_spec = copy.deepcopy(target), copy.deepcopy(spec)
+    applied.goals[0].against = "melt_generic"         # the one goal, updated
+    m = score(limit, spec, target, g4autofill.Draft(), applied, applied_spec,
+              0.0, Recording("standin"))
+    check("a limit stated on the one goal there is licenses its update, "
+          "reduction kept",
+          not any(i.startswith("goal ") for i in m["changed_items"]),
           m["changed_items"])
 
     events_case = {"id": "S4", "lang": "en", "system": "vessel2", "target": "empty",
