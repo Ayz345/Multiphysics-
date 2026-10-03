@@ -2701,8 +2701,10 @@ type, material, power class, or geometry.
             scratch = self._scratch()
             apply(draft, scratch, spec=self.spec, with_answers=True,
                   with_model=False)
-            if not scratch.domains and not scratch.open:
-                scratch.resolve(g4catalog.SystemView(self.spec))
+            # Resolved always, as the study Apply makes is: a study that has
+            # work keeps its old open list until it is, and a goal the draft
+            # adds would raise its blocking question unseen (N4).
+            scratch.resolve(g4catalog.SystemView(self.spec))
         except Exception as e:
             draft.stages["audit"] = f"failed: {e}"
             draft.warnings.append(

@@ -1498,6 +1498,65 @@ check("every unit a catalogue criterion has is one LIMIT_UNITS reads",
 
 
 # ===========================================================================
+# N4 - on a study that has work, a draft's required list is that of the study
+#      Apply will make
+# ===========================================================================
+# After-run 4690fe7: false_complete 0.088 (P05, P06, P07, TP5). The audit
+# resolved its copy only when it had no domains and no open questions - true
+# of a blank study, never of one that has work - so a goal the draft adds was
+# never resolved there, and the blocking question it raises never reached
+# Draft.required. The P06 answers below are the real model's (head/P06_1).
+
+def required_after_apply(name, question, conditions, request):
+    study, spec = shipped(name)
+    draft = g4autofill.Planner(
+        Scripted(question, conditions, lambda _p: {"answers": []}), spec,
+        study=copy.deepcopy(study)).run(request)
+    applied, applied_spec = copy.deepcopy(study), copy.deepcopy(spec)
+    g4autofill.apply(draft, applied, spec=applied_spec)
+    applied.resolve(g4catalog.SystemView(applied_spec))
+    blocking = [o.question for o in applied.open
+                if o.blocking and not o.answered()]
+    return draft, blocking
+
+
+P06_TEXT = ("For how long is the open face x+ of the slab above its melting "
+            "point, and where on that face is it hottest?")
+p06_q = {"title": "Slab overheating duration and hotspot location",
+         "study_type": "transient", "rigor": "sizing",
+         "goals": [{"ask": "For how long is the open face x+ of the slab "
+                           "above its melting point",
+                    "evidence": "For how long is the open face x+ of the slab "
+                                "above its melting point",
+                    "quantity": "temperature", "where": ["Slab"],
+                    "against": "melt_generic"},
+                   {"ask": "Where on that face is it hottest",
+                    "evidence": "where on that face is it hottest",
+                    "quantity": "temperature_max", "where": ["Slab"]}]}
+p06_c = {"loads": [], "t_end_seconds": 3600.0, "t_end_note": "over how long"}
+draft, blocking = required_after_apply("slab_too_hot_study.json", p06_q, p06_c,
+                                       P06_TEXT)
+check("N4 a goal added to a study with work: every blocking question Apply "
+      "leaves open is in Draft.required",
+      blocking and len(draft.required) == len(blocking),
+      (blocking, draft.required))
+check("N4 ...and the draft says so in its warnings",
+      any("required answer" in w for w in draft.warnings), draft.warnings)
+
+same_q = {"title": "t", "study_type": "transient", "rigor": "design",
+          "goals": [{"ask": "the hottest place on the open face, x+",
+                     "evidence": "hottest place on the open face",
+                     "quantity": "temperature", "where": ["Slab"],
+                     "reduce": "max(x+)", "against": "melt_generic"}]}
+draft, blocking = required_after_apply(
+    "slab_too_hot_study.json", same_q, p06_c,
+    "How hot does the hottest place on the open face get?")
+check("N4 a draft that only restates the study's own goal leaves nothing "
+      "required, and reports nothing", blocking == [] and draft.required == [],
+      (blocking, draft.required))
+
+
+# ===========================================================================
 # STREAM - Stop frees the server: the answer travels as a stream
 # ===========================================================================
 # Measured on Ollama (stop_probe.log): a plain request dropped by Stop kept
