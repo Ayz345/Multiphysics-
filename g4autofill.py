@@ -111,20 +111,23 @@ LOAD_UNITS = {
     "current": (("A", 1.0), ("mA", 1e-3), ("kA", 1e3), ("MA", 1e6)),
 }
 
+# Written as the symbols are, for the same reason as LOAD_UNITS: the case is
+# the prefix (F1b - folded, 5 mW read as five megawatts here too).
 PARAM_UNIT_GROUPS = {
-    "W": (("w", 1.0), ("kw", 1e3), ("mw", 1e6), ("gw", 1e9)),
+    "W": (("W", 1.0), ("kW", 1e3), ("MW", 1e6), ("GW", 1e9), ("mW", 1e-3)),
     "s": (("s", 1.0), ("sec", 1.0), ("second", 1.0),
           ("seconds", 1.0), ("ms", 1e-3), ("millisecond", 1e-3),
           ("milliseconds", 1e-3), ("us", 1e-6), ("µs", 1e-6),
           ("microsecond", 1e-6), ("microseconds", 1e-6),
           ("min", 60.0), ("minute", 60.0), ("minutes", 60.0),
           ("h", 3600.0), ("hour", 3600.0), ("hours", 3600.0)),
-    "Pa": (("pa", 1.0), ("kpa", 1e3), ("mpa", 1e6),
-           ("gpa", 1e9), ("bar", 1e5)),
+    "Pa": (("Pa", 1.0), ("kPa", 1e3), ("MPa", 1e6), ("GPa", 1e9),
+           ("mPa", 1e-3), ("bar", 1e5), ("mbar", 1e2)),
     "m": (("m", 1.0), ("cm", 1e-2), ("mm", 1e-3), ("um", 1e-6),
           ("µm", 1e-6)),
-    "A": (("a", 1.0), ("ma", 1e-3), ("ka", 1e3)),
-    "eV": (("ev", 1.0), ("kev", 1e3), ("mev", 1e6), ("gev", 1e9)),
+    "A": (("A", 1.0), ("mA", 1e-3), ("kA", 1e3), ("MA", 1e6)),
+    "eV": (("eV", 1.0), ("keV", 1e3), ("MeV", 1e6), ("GeV", 1e9),
+           ("meV", 1e-3)),
 }
 
 PARAM_TARGETS = {
@@ -347,7 +350,13 @@ def stated_load_value(load_id, note, description):
     """
     if not note or not quoted_in(note, description):
         return None
-    aliases = LOAD_UNITS.get(load_id, ())
+    return _value_in_units(LOAD_UNITS.get(load_id, ()), note)
+
+
+def _value_in_units(aliases, note):
+    """The number in `note` converted by the first of `aliases` written there
+    - as written first, then case-blind only where one alias folds to it -
+    or None. Shared by loads and method settings (F1b)."""
     # Longer aliases first prevents `A` from matching the tail of `mA` and Pa.
     ordered = sorted(aliases, key=lambda pair: -len(pair[0]))
 
@@ -371,6 +380,13 @@ def stated_load_value(load_id, note, description):
         folds = {round(other_factor, 12) for other, other_factor in aliases
                  if re.search(_unit_pattern(other), written, re.IGNORECASE)}
         if len(folds) > 1:
+            return None
+        # A leading letter whose other case is also an SI prefix is a
+        # different unit, listed here or not: `Mm` is not `mm`, `MBAR` not
+        # `mbar`. Folding it would be the very error case-blind matching made.
+        symbol = written[match.end(1) - match.start(0):].strip()
+        if (symbol and symbol[0] != unit[0]
+                and {symbol[0], unit[0]} in ({"m", "M"}, {"p", "P"})):
             return None
         try:
             return float(match.group(1)) * factor
@@ -407,14 +423,9 @@ def stated_param_value(param, quote, description):
     target = PARAM_TARGETS.get(param.unit)
     if target:
         group, target_scale = target
-        for unit, source_scale in sorted(PARAM_UNIT_GROUPS[group],
-                                         key=lambda pair: -len(pair[0])):
-            match = re.search(
-                r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*"
-                + re.escape(unit) + r"(?![A-Za-z0-9/^])",
-                quote, re.IGNORECASE)
-            if match:
-                return float(match.group(1)) * source_scale / target_scale
+        value = _value_in_units(PARAM_UNIT_GROUPS[group], quote)
+        if value is not None:
+            return value / target_scale
     if not param.unit:
         return _number(quote)
     return None

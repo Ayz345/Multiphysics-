@@ -48,6 +48,13 @@ F11 A catalogue criterion became a limit the user had set: 50 K of
     - held on the goal, marked (Draft.unconfirmed_limits), and said with its
     number; one whose number the request quotes, in its own unit, is the
     user's.
+
+F1b A method setting's unit was matched case-blind, so the SI prefix was
+    lost: 5 mW read as 5 MW (5e6 W), 5 mPa as 5 MPa, 5 MA as 5 mA, 5 meV as
+    5 MeV, 5 Mm as 5 mm. Loads were mended earlier; settings were not. The
+    rule is the loads': the case is the prefix, matched as written first; a
+    case-blind reading only where one spelling folds to it; otherwise
+    refused.
 """
 
 import copy
@@ -536,6 +543,31 @@ done = g4autofill.apply(draft, study, spec=vessel())
 check("F11 applying it says the limit is the catalogue's",
       any("wall_thinned" in line and "catalogue" in line for line in done),
       done)
+
+
+# ===========================================================================
+# F1b - a setting's unit keeps its prefix
+# ===========================================================================
+
+class Param:
+    def __init__(self, unit, kind="float"):
+        self.unit, self.kind = unit, kind
+
+
+for unit, quote, want in (("W", "5 mW", 0.005), ("W", "5 MW", 5e6),
+                          ("W", "5 kW", 5e3), ("W", "5 KW", 5e3),
+                          ("Pa", "5 mPa", 0.005), ("Pa", "5 MPa", 5e6),
+                          ("Pa", "155 BAR", 1.55e7), ("MPa", "200 MPa", 200.0),
+                          ("A", "5 MA", 5e6), ("A", "5 mA", 0.005),
+                          ("eV", "5 meV", 0.005), ("MeV", "5 MeV", 5.0),
+                          ("s", "40 microseconds", 4e-5), ("s", "2 ms", 0.002),
+                          ("m", "5 Mm", None), ("m", "5 mm", 0.005)):
+    got = g4autofill.stated_param_value(Param(unit), quote, quote)
+    check(f"F1b a setting in {unit} quoted as {quote!r} reads "
+          f"{'as refused' if want is None else want}",
+          (got is None) if want is None else (
+              got is not None and abs(got - want) <= 1e-9 * max(1.0, abs(want))),
+          got)
 
 
 if __name__ == "__main__":
