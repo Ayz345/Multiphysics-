@@ -337,7 +337,27 @@ class Client:
                              cancel=cancel)
             last = text
             try:
-                return extract_json(text)
+                data = extract_json(text)
+                # A server given the schema may still not keep to it, and one
+                # that refused it never saw it as a schema: the shape is
+                # checked here, and a wrong one asked again with what was
+                # wrong named - once, on the same budget as a parse (F5).
+                problems = (check_schema(data, schema)[1]
+                            if schema is not None else [])
+                if not problems or attempt >= retries:
+                    return data
+                if log:
+                    log(f"The answer did not have the shape asked for "
+                        f"({problems[0]}). Asking again.")
+                history = history + [
+                    {"role": "assistant", "content": text[:4000]},
+                    {"role": "user",
+                     "content": "That JSON does not have the shape asked "
+                                "for: " + "; ".join(problems[:6])
+                                + ". Reply again with the JSON object only, "
+                                  "in the shape asked for."},
+                ]
+                continue
             except ValueError as e:
                 if attempt >= retries:
                     break
@@ -352,6 +372,88 @@ class Client:
                 ]
         raise LLMError("the model would not produce valid JSON. It last said:\n"
                        + last[:600])
+
+
+# ===========================================================================
+# Holding an answer to its shape
+# ===========================================================================
+
+DROP = object()       # what check_schema returns for a value that cannot stay
+
+
+def _kind(value):
+    if isinstance(value, bool):
+        return "true/false"
+    if isinstance(value, dict):
+        return "an object"
+    if isinstance(value, list):
+        return "a list"
+    if isinstance(value, str):
+        return "text"
+    if isinstance(value, (int, float)):
+        return "a number"
+    return type(value).__name__
+
+
+def check_schema(value, schema, path=""):
+    """
+    (what of `value` fits `schema`, [each problem, named by its field]).
+
+    The subset of JSON schema the planner writes - object, array, string,
+    number, integer - and only where a value cannot be used as it stands
+    (F5): a container of the wrong kind, an item that is not what the list
+    holds, a list or an object where text or a number was asked. A number or
+    a duration written as text passes, since its reader parses it ("40
+    years"), and a null is an omitted field. Text where a list of text was
+    asked is read as a list of one, and said. Keys the schema does not name
+    pass through untouched: nothing reads them. Enums are left to the
+    caller, which snaps a near miss and says so.
+    """
+    if not isinstance(schema, dict):
+        return value, []
+    label = path or "the answer"
+    kind = schema.get("type")
+    if value is None:
+        return DROP, []
+    if kind == "object":
+        if not isinstance(value, dict):
+            return DROP, [f"{label}: expected an object, got {_kind(value)}"]
+        out, problems = {}, []
+        props = schema.get("properties") or {}
+        for key, item in value.items():
+            if key not in props:
+                out[key] = item
+                continue
+            clean, found = check_schema(item, props[key],
+                                        f"{path}.{key}" if path else key)
+            problems += found
+            if clean is not DROP:
+                out[key] = clean
+        return out, problems
+    if kind == "array":
+        items = schema.get("items")
+        if isinstance(value, str) and isinstance(items, dict) \
+                and items.get("type") == "string":
+            return [value], [f"{label}: expected a list, got text - read as "
+                             f"[{value!r}]"]
+        if not isinstance(value, list):
+            return DROP, [f"{label}: expected a list, got {_kind(value)}"]
+        out, problems = [], []
+        for index, item in enumerate(value):
+            clean, found = check_schema(item, items, f"{label}[{index}]")
+            problems += found
+            if clean is not DROP:
+                out.append(clean)
+        return out, problems
+    if kind == "string":
+        if isinstance(value, (bool, list, dict)):
+            return DROP, [f"{label}: expected text, got {_kind(value)}"]
+        return value, []
+    if kind in ("number", "integer"):
+        if isinstance(value, (bool, list, dict)):
+            return DROP, [f"{label}: expected a number, got {_kind(value)}"]
+        return value, []
+    return value, []
 
 
 # ===========================================================================

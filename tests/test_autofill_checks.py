@@ -70,6 +70,14 @@ F7  A duration in Turkish was not read: "20 yıl", "2 saat", "kırk yıl" gave
     "saniye sonra") and number words are read as the English ones are; a
     Turkish number word only before a Turkish unit, so English "on" is never
     ten.
+
+F5  The model's JSON was never checked against the shape it was asked for:
+    goals sent as an object raised a KeyError out of the planner, a title
+    sent as a list became the text "['not', 'a', 'string']", and chat_json
+    handed back {"goals": "wrong type"} as if it were an answer. The rule: a
+    shape the stage cannot use is asked again once, with the problem named
+    by its field; what still does not fit is dropped and listed, field by
+    field; a number or a run length written as text is read as before.
 """
 
 import copy
@@ -651,6 +659,86 @@ draft = g4autofill.Planner(Scripted(tr_q, tr_c, lambda _p: {"answers": []}),
 check("F7 a model's right answer for '20 yıl' stands",
       abs(draft.clock.get("t_end", 0) - 20 * YEAR) < 1.0
       and draft.clock_stated, (draft.clock, draft.clock_stated))
+
+
+# ===========================================================================
+# F5 - the answer's shape is checked, field by field
+# ===========================================================================
+
+import json as _json
+
+import g4llm
+
+
+class Wire(g4llm.Client):
+    """A client whose server says what it is told to, recording each ask."""
+
+    def __init__(self, answers):
+        super().__init__(g4llm.Settings(provider="ollama",
+                                        base_url="http://127.0.0.1:1",
+                                        model="stand-in"))
+        self.answers, self.asked = list(answers), []
+
+    def chat(self, messages, schema=None, temperature=None, cancel=None):
+        self.asked.append(messages)
+        return _json.dumps(self.answers.pop(0))
+
+
+SHAPE = {"type": "object", "properties": {
+    "goals": {"type": "array", "items": {"type": "object"}}}}
+wire = Wire([{"goals": "wrong type"}, {"goals": [{"quantity": "temperature"}]}])
+got = wire.chat_json([{"role": "user", "content": "x"}], schema=SHAPE)
+check("F5 a wrong shape is asked again, with the field named",
+      len(wire.asked) == 2 and "goals" in wire.asked[1][-1]["content"]
+      and "list" in wire.asked[1][-1]["content"], [m[-1] for m in wire.asked])
+check("F5 ...and the second answer is the one used",
+      got == {"goals": [{"quantity": "temperature"}]}, got)
+
+wire = Wire([{"goals": "wrong type"}])
+got = wire.chat_json([{"role": "user", "content": "x"}], schema=SHAPE,
+                     retries=0)
+checker = getattr(g4llm, "check_schema", None)
+clean, problems = checker(got, SHAPE) if checker else (got, [])
+check("F5 g4llm.check_schema drops what does not fit and names it",
+      checker is not None and "goals" not in clean
+      and any("goals" in p and "list" in p for p in problems),
+      (clean, problems))
+
+for label, question in (
+        ("goals sent as an object",
+         {"title": "t", "study_type": "transient", "rigor": "design",
+          "goals": {"ask": "how hot", "quantity": "temperature",
+                    "where": ["Wall"]}}),
+        ("a title sent as a list",
+         {"title": ["not", "a", "string"], "study_type": "transient",
+          "rigor": "design",
+          "goals": [{"ask": "how hot does the wall get",
+                     "evidence": "how hot does the wall get",
+                     "quantity": "temperature", "where": ["Wall"]}]})):
+    try:
+        draft = g4autofill.Planner(
+            Scripted(question, {"loads": [], "t_end_seconds": 7200,
+                                "t_end_note": "over 2 hours"},
+                     lambda _p: {"answers": []}),
+            vessel()).run("how hot does the wall get over 2 hours")
+        error = None
+    except Exception as e:
+        draft, error = None, f"{type(e).__name__}: {e}"
+    check(f"F5 {label} does not stop the planner", error is None, error)
+    key = "goals" if "goals" in label else "title"
+    check(f"F5 ...and the repair names {key}",
+          draft is not None and any(key in r and ("list" in r or "object" in r
+                                                  or "text" in r)
+                                    for r in draft.repairs),
+          draft and draft.repairs)
+check("F5 a title that was a list is not turned into its printed form",
+      draft is not None and "[" not in draft.title, draft and draft.title)
+
+draft = read_goals([{"ask": "how hot", "evidence": "how hot",
+                     "quantity": "temperature", "where": "Wall"}], "how hot")
+check("F5 a body given as text where a list was asked is read as that body",
+      [g.where for g in draft.goals] == [["Wall"]],
+      [g.where for g in draft.goals])
 
 
 if __name__ == "__main__":

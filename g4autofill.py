@@ -502,6 +502,16 @@ def stated_param_value(param, quote, description):
     return None
 
 
+def _bodies_given(where):
+    """The body names a goal or a load was given: a list as it is, and one
+    name written as text read as that one name, not as its letters (F5)."""
+    if isinstance(where, str):
+        return [where] if where.strip() else []
+    if isinstance(where, list):
+        return where
+    return []
+
+
 def _snap(value, allowed, cutoff=0.72):
     """
     The nearest legal id, or "".
@@ -1251,7 +1261,7 @@ Rules for this pass:
     "how long until it fails" is lifetime, "what happens over the next week" is
     transient, "which of these matters" is sensitivity.
 """
-        data = self._ask(prompt, schema, "the question")
+        data = self._ask(prompt, schema, "the question", draft)
 
         draft.title = _text(data.get("title"), 80) or "Untitled study"
         draft.summary = _text(data.get("summary"), 300)
@@ -1309,7 +1319,7 @@ Rules for this pass:
                     f"{quantity!r}.")
 
             where, unknown = [], []
-            for raw in entry.get("where") or []:
+            for raw in _bodies_given(entry.get("where")):
                 snapped = _snap(_text(raw, 40), names)
                 if snapped:
                     where.append(snapped)
@@ -1560,7 +1570,7 @@ Rules for this pass:
     default for `t_end_seconds`; do not invent a reactor lifetime.
   - `samples` only matters for studies that sample; 100 is a normal number.
 """
-        data = self._ask(prompt, schema, "the conditions")
+        data = self._ask(prompt, schema, "the conditions", draft)
 
         load_ids = [e.id for e in g4catalog.LOADS]
         seen_loads = set()
@@ -1579,7 +1589,7 @@ Rules for this pass:
                     f"Dropped {load_id}: {entry.get('value')!r} is not a number.")
                 continue
             where, unknown = [], []
-            for raw in entry.get("where") or []:
+            for raw in _bodies_given(entry.get("where")):
                 snapped = _snap(_text(raw, 40), names)
                 if snapped:
                     where.append(snapped)
@@ -1876,7 +1886,7 @@ Rules for this pass:
   - Answer every question, in order.
 """
         try:
-            data = self._ask(prompt, schema, "the method choices")
+            data = self._ask(prompt, schema, "the method choices", draft)
         except AutofillError as e:
             draft.notes.append(f"The method questions went unanswered ({e}). "
                                f"The interview will ask them.")
@@ -2091,7 +2101,7 @@ to the unit printed beside the setting. Never infer a reactor constant from its
 type, material, power class, or geometry.
 """
             try:
-                data = self._ask(prompt, schema, "the method settings")
+                data = self._ask(prompt, schema, "the method settings", draft)
             except AutofillError as e:
                 draft.notes.append(
                     f"Method settings could not be read ({e}); catalog defaults "
@@ -2349,7 +2359,7 @@ type, material, power class, or geometry.
                 % (_time_text(t_end), _time_text(fastest), steps))
 
     # -- shared --------------------------------------------------------------
-    def _ask(self, prompt, schema, what):
+    def _ask(self, prompt, schema, what, draft=None):
         if self.cancel():
             raise g4llm.Cancelled("stopped.")
         messages = [{"role": "system", "content": SYSTEM_PROMPT},
@@ -2365,6 +2375,15 @@ type, material, power class, or geometry.
             raise AutofillError(
                 f"Reading {what} failed: the model answered with a "
                 f"{type(data).__name__}, not an object.")
+        # Held to the shape it was asked for, field by field: what cannot be
+        # used as it stands is dropped and said, never read as something
+        # else - a list printed into a title, an object walked as a list (F5).
+        data, problems = g4llm.check_schema(data, schema)
+        if draft is not None:
+            for problem in problems:
+                draft.repairs.append(
+                    f"Reading {what}: {problem}"
+                    + ("." if "read as" in problem else "; dropped."))
         return data
 
 
