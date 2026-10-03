@@ -63,6 +63,12 @@ F2b A decimal comma was thrown away: with "1,5 bar" in the request, a quote
     follow ("1,500") it is a thousands separator in English and a decimal one
     in Turkish, so the number is refused rather than guessed. A quote keeps
     its commas: "15" is not "1,5".
+    The other half (Gate, on 5578b87; rule agreed 3 October): in a paragraph
+    read as Turkish, a dot followed by exactly three digits groups thousands
+    ("2.500 kW" is 2500 kW), so such a number is ambiguous - nothing is
+    applied, neither the app's reading nor the model's, and the load is named
+    with how to write it. Two groups ("1.234.567") are refused in any
+    language. English decimals ("2.718", "0.500") read as before.
 
 F7  A duration in Turkish was not read: "20 yıl", "2 saat", "kırk yıl" gave
     nothing, so a model that answered 631152000 s correctly was overruled by
@@ -701,6 +707,72 @@ for claim, got, want in (
         ("a limit quoted '1,7e3 K' confirms 1700 K",
          g4autofill.limit_number_quoted(g4catalog.criterion("melt_generic"),
                                         "below 1,7e3 K"), True)):
+    ok = (got is want) if isinstance(want, bool) or want is None else (
+        got is not None and abs(got - want) <= 1e-9 * abs(want))
+    check(f"F2b {claim}", ok, got)
+
+
+# -- the dot that groups thousands -------------------------------------------
+import json as _json
+
+reads_tr = getattr(g4autofill, "reads_as_turkish", None)
+frozen = _json.load(open(os.path.join(
+    "C:/dev/llm_measurements/eval", "cases_v2.json"), encoding="utf-8"))["cases"] \
+    if os.path.exists("C:/dev/llm_measurements/eval/cases_v2.json") else []
+if frozen:
+    tr_read = sum(1 for c in frozen if c["lang"] == "tr"
+                  and reads_tr and reads_tr(c["text"]))
+    en_read = sum(1 for c in frozen if c["lang"] == "en"
+                  and reads_tr and reads_tr(c["text"]))
+    check("F2b the frozen set's Turkish paragraphs read as Turkish, its English "
+          "ones not",
+          reads_tr is not None
+          and (tr_read, en_read) == (sum(c["lang"] == "tr" for c in frozen), 0),
+          (tr_read, en_read))
+check("F2b a Turkish sentence typed without its letters still reads as Turkish",
+      reads_tr is not None
+      and reads_tr("Duvara 2.500 kW isi yuku uygula, ne kadar isinir?"),
+      "no sign read")
+
+TR_DOT = "Duvara 2.500 kW ısı yükü uygulanıyor; duvar 2 saatte ne kadar ısınır?"
+EN_DOT = "The wall carries a 2.500 kW heat load; how hot does it get in 2 hours?"
+for label, text, value, want_kept in (
+        ("a Turkish '2.500 kW' the model read as 2.5e6 W", TR_DOT, 2.5e6, None),
+        ("a Turkish '2.500 kW' the model read as 2500 W", TR_DOT, 2500.0, None),
+        ("an English '2.500 kW' the model read as 2500 W", EN_DOT, 2500.0, 2500.0)):
+    q = {"title": "t", "study_type": "transient", "rigor": "design",
+         "goals": [{"ask": "how hot", "evidence": text.split(";")[1].strip(),
+                    "quantity": "temperature", "where": ["Wall"]}]}
+    c = {"loads": [{"load": "heat_load", "where": ["Wall"], "value": value,
+                    "note": "2.500 kW"}], "t_end_seconds": 7200,
+         "t_end_note": "2 saatte" if text is TR_DOT else "in 2 hours"}
+    draft = g4autofill.Planner(Scripted(q, c, lambda _p: {"answers": []}),
+                               vessel()).run(text)
+    kept = [l.value for l in draft.loads if l.load == "heat_load"]
+    if want_kept is None:
+        check(f"F2b {label}: nothing applied, named with how to write it",
+              not kept and any("2.500 kW" in w and "2500 kW" in w
+                               for w in draft.warnings),
+              (kept, [w[:120] for w in draft.warnings][:2]))
+    else:
+        check(f"F2b {label}: read as before", kept == [want_kept], kept)
+
+for claim, got, want in (
+        ("'1.234.567 Pa' is refused in English",
+         g4autofill.stated_load_value("ambient_pressure", "1.234.567 Pa",
+                                      "at 1.234.567 Pa"), None),
+        ("'2.718 kW' in English is a decimal",
+         g4autofill.stated_load_value("heat_load", "2.718 kW", "a 2.718 kW heater"),
+         2718.0),
+        ("'0.500 kW' in Turkish is a decimal (leading zero)",
+         g4autofill.stated_load_value("heat_load", "0.500 kW",
+                                      "duvara 0.500 kW ısı veriliyor"), 500.0),
+        ("a setting quoted '2.500 kW' in Turkish is refused",
+         g4autofill.stated_param_value(Param("W"), "2.500 kW",
+                                       "ısıtıcı 2.500 kW ile çalışıyor"), None),
+        ("a limit quoted '1.700 K' in Turkish does not confirm 1700 K",
+         g4autofill.limit_number_quoted(g4catalog.criterion("melt_generic"),
+                                        "duvar 1.700 K altında kalır mı"), False)):
     ok = (got is want) if isinstance(want, bool) or want is None else (
         got is not None and abs(got - want) <= 1e-9 * abs(want))
     check(f"F2b {claim}", ok, got)

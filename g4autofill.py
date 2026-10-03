@@ -164,16 +164,82 @@ def _text(value, limit=400):
 GROUPING = "\x00"
 
 
-def _decimal_commas(text):
+# What makes a paragraph read as Turkish, for the one rule that differs by
+# language - the dot that groups thousands. Any one sign: a Turkish letter; a
+# Turkish duration word; a decimal comma that cannot be a grouping one; or two
+# of these common Turkish words, which a paragraph typed without its letters
+# still carries. Held over the frozen set (12 of 12 Turkish, 0 of 22 English).
+TURKISH_WORDS = frozenset((
+    "ve", "ile", "için", "icin", "kadar", "nedir", "boyunca", "olan", "gibi",
+    "nasıl", "nasil", "nerede", "hangi", "sonra", "önce", "once", "bir", "iki",
+    "ne", "veya", "ama", "uygula", "hesapla", "bul", "göster", "goster"))
+
+
+def reads_as_turkish(text):
+    """Whether a paragraph is read as Turkish, by the signs above."""
+    text = str(text or "")
+    if re.search(r"[çğıöşüÇĞİÖŞÜ]", text):
+        return True
+    if re.search(r"\b(?:saniye|dakika|saat|hafta|gün|gun|yıl|yil)\w*", text,
+                 re.IGNORECASE):
+        return True
+    if re.search(r"\d,(?:\d{1,2}|\d{4,})(?!\d)", text):
+        return True
+    words = set(re.findall(r"[^\W\d_]+", text.lower()))
+    return len(words & TURKISH_WORDS) >= 2
+
+
+def _decimal_commas(text, turkish=False):
     """
-    `text` with each comma between digits read as what it must be: a decimal
-    point where one, two, or four and more digits follow it ("1,5", "0,25");
-    GROUPING where exactly three follow ("1,500"), which a number read from
-    the request then refuses. Thrown away, "1,5 bar" was 15 bar (F2b).
+    `text` with each separator between digits read as what it must be (F2b).
+
+    A comma: a decimal point where one, two, or four and more digits follow
+    it ("1,5", "0,25"); GROUPING where exactly three follow ("1,500"), which a
+    number read from the request then refuses. Thrown away, "1,5 bar" was 15
+    bar.
+
+    A dot: a decimal point - except that two or more groups of exactly three
+    ("1.234.567") are grouping in any language, and, in a paragraph read as
+    Turkish, one group of three after a digit that is not a leading zero
+    ("2.500 kW") is too: in Turkish that is two thousand five hundred. Both
+    become GROUPING and are refused; "0.500" and "2.718" stay decimals.
     """
+    text = str(text)
+    groups = r"(?<![\d.,])([1-9]\d{0,2})((?:\.\d{3}){%s})(?![\d.,]\d|\d)"
+    text = re.sub(groups % "2,",
+                  lambda m: m.group(1) + m.group(2).replace(".", GROUPING), text)
+    if turkish:
+        text = re.sub(groups % "1",
+                      lambda m: m.group(1) + m.group(2).replace(".", GROUPING),
+                      text)
     return re.sub(r"(?<=\d),(\d+)",
                   lambda m: (GROUPING if len(m.group(1)) == 3 else ".")
-                  + m.group(1), str(text))
+                  + m.group(1), text)
+
+
+def ambiguous_number(quote, description):
+    """
+    The number of `quote` that cannot be read one way here, or "": a comma
+    or a dot that groups or divides depending on the language ("1,500";
+    "2.500" in Turkish; "1.234.567" anywhere). Neither reading is applied -
+    not the app's, not the model's (Gate, on the grouping dot).
+    """
+    marked = _decimal_commas(quote, reads_as_turkish(description))
+    if GROUPING not in marked:
+        return ""
+    found = re.search(r"\d+(?:[.,]\d{3})+", str(quote))
+    return found.group(0) if found else ""
+
+
+def _two_ways(token, rest=""):
+    """How to write an ambiguous number so it is not: whole, and - where it is
+    one group - as a decimal with a comma."""
+    whole = re.sub(r"[.,]", "", token)
+    parts = re.split(r"[.,]", token)
+    ways = [f'"{whole}{rest}"']
+    if len(parts) == 2:
+        ways.append(f'"{parts[0]},{parts[1].rstrip("0") or "0"}{rest}"')
+    return " or ".join(ways)
 
 
 def _number(value, default=None):
@@ -261,7 +327,9 @@ def duration_in_request(note, description):
         return None
     lowered = _decimal_commas(note.replace("İ", "i").replace("I", "ı")
                               if re.search(r"[çğıöşüİ]", note, re.IGNORECASE)
-                              else note).lower().replace("-", " ")
+                              else note,
+                              reads_as_turkish(description)
+                              ).lower().replace("-", " ")
     number = r"(?<![\d." + GROUPING + r"])[-+]?\d*\.?\d+(?:e[-+]?\d+)?"
 
     number_words = "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
@@ -314,11 +382,11 @@ def _squash(text):
 _NUMERIC = set("0123456789.+-" + GROUPING)
 
 
-def _normalise_quote(text):
+def _normalise_quote(text, turkish=False):
     # A decimal comma is kept as the point it is - "1,5" and "1.5" are one
     # number, and neither is "15" (F2b) - and a grouping comma as itself.
     return re.sub(r"[^a-z0-9.+\-" + GROUPING + "]", "",
-                  _decimal_commas(text or "").lower())
+                  _decimal_commas(text or "", turkish).lower())
 
 
 def quoted_in(quote, source):
@@ -337,8 +405,9 @@ def quoted_in(quote, source):
     """
     if not quote:
         return False
-    needle = _normalise_quote(quote)
-    hay = _normalise_quote(source)
+    turkish = reads_as_turkish(source)
+    needle = _normalise_quote(quote, turkish)
+    hay = _normalise_quote(source, turkish)
     if not needle or needle not in hay:
         return False
     start = 0
@@ -420,14 +489,16 @@ def stated_load_value(load_id, note, description):
     """
     if not note or not quoted_in(note, description):
         return None
-    return _value_in_units(LOAD_UNITS.get(load_id, ()), note)
+    return _value_in_units(LOAD_UNITS.get(load_id, ()), note,
+                           reads_as_turkish(description))
 
 
-def _value_in_units(aliases, note):
+def _value_in_units(aliases, note, turkish=False):
     """The number in `note` converted by the first of `aliases` written there
     - as written first, then case-blind only where one alias folds to it -
-    or None. Shared by loads and method settings (F1b)."""
-    note = _decimal_commas(note)
+    or None. Shared by loads and method settings (F1b); a number of the note
+    that groups (F2b, either separator) is never read."""
+    note = _decimal_commas(note, turkish)
     # Longer aliases first prevents `A` from matching the tail of `mA` and Pa.
     ordered = sorted(aliases, key=lambda pair: -len(pair[0]))
 
@@ -484,18 +555,19 @@ def stated_param_value(param, quote, description):
     if (not quote or not quoted_in(quote, description)
             or param.kind not in ("float", "int")):
         return None
+    turkish = reads_as_turkish(description)
     if param.unit == "K":
         match = re.search(
             r"(?<![\d." + GROUPING + r"])"
             r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(?:°\s*)?([CK])\b",
-            _decimal_commas(quote), re.IGNORECASE)
+            _decimal_commas(quote, turkish), re.IGNORECASE)
         if match:
             value = float(match.group(1))
             return value + 273.15 if match.group(2).lower() == "c" else value
     target = PARAM_TARGETS.get(param.unit)
     if target:
         group, target_scale = target
-        value = _value_in_units(PARAM_UNIT_GROUPS[group], quote)
+        value = _value_in_units(PARAM_UNIT_GROUPS[group], quote, turkish)
         if value is not None:
             return value / target_scale
     if not param.unit:
@@ -823,7 +895,7 @@ def limit_number_quoted(criterion, description):
     # states: a limit is looked for among every number in the paragraph, so
     # each match is read here - case-sensitive only, never folded, since a
     # limit confirmed by a folded prefix is the error F1 was.
-    description = _decimal_commas(description)
+    description = _decimal_commas(description, reads_as_turkish(description))
     for unit, factor in sorted(LIMIT_UNITS.get(criterion.unit, ()),
                                key=lambda pair: -len(pair[0])):
         for match in re.finditer(_unit_pattern(unit), description):
@@ -1644,7 +1716,9 @@ Rules for this pass:
                                   f"and {quantity} is in {unit}; nothing here "
                                   "converts it.")
                 stated = [float(m.group(1)) for m in re.finditer(
-                    _unit_pattern(unit), _decimal_commas(description))]
+                    _unit_pattern(unit),
+                    _decimal_commas(description,
+                                    reads_as_turkish(description)))]
                 if not any(_close(value, how.limit) for value in stated):
                     return refuse(f"the description does not state "
                                   f"{how.limit:g} {unit}.")
@@ -1770,6 +1844,17 @@ Rules for this pass:
             note = _text(entry.get("note"), 160)
             spec = g4catalog.load(load_id)
 
+            token = ambiguous_number(note, description) \
+                if quoted_in(note, description) else ""
+            if token:
+                rest = note[note.find(token) + len(token):]
+                rest = rest.split(",")[0].split(";")[0].rstrip()
+                draft.warnings.append(
+                    f'Not applied: {spec.label if spec else load_id} "{note}" - '
+                    f"{token} can be read two ways here, so neither is used "
+                    f"(nor the {value:g} the model read). Write it as "
+                    f"{_two_ways(token, rest)}.")
+                continue
             stated = stated_load_value(load_id, note, description)
             if stated is None and not load_has_evidence(load_id, note, description):
                 draft.repairs.append(
@@ -2317,6 +2402,13 @@ Rules for this pass:
                 draft.repairs.append(
                     f"Dropped {choice}.{name}={raw_value!r}: its quote does "
                     "not identify that setting.")
+                continue
+            token = ambiguous_number(quote, description) if numeric else ""
+            if token:
+                draft.warnings.append(
+                    f'Not applied: {choice}.{name} "{quote}" - {token} can be '
+                    "read two ways here, so neither is used. Write it as "
+                    f"{_two_ways(token)}.")
                 continue
             stated = stated_param_value(param, quote, description)
             if numeric and stated is not None:
