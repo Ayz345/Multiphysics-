@@ -99,6 +99,10 @@ class Shell(tk.Tk):
     SECTIONS = []
     TOOLS = ()
     HEADER = ""
+    # Whether start-up checks the catalogue against what the domains can build.
+    # Only a program that uses the catalogue says yes: checking it imports the
+    # whole engine, and a program that does not use it must start without it.
+    CHECKS_CATALOGUE = False
 
     # ---------- window icon ----------
     def _set_app_icon(self):
@@ -372,15 +376,16 @@ REQUIRED_VERSIONS = {
 }
 
 
-def check_module_versions():
+def check_module_versions(catalogue=True):
     """Return a list of human-readable problems, empty if everything matches."""
     problems = []
-    try:
-        import g4catalog
-        import g4domain          # registers what it can build
-        problems.extend(g4catalog.drift())
-    except Exception:
-        pass
+    if catalogue:
+        try:
+            import g4catalog
+            import g4domain          # registers what it can build
+            problems.extend(g4catalog.drift())
+        except Exception:
+            pass
     for name, needed in REQUIRED_VERSIONS.items():
         module = sys.modules.get(name)
         if module is None:
@@ -395,7 +400,7 @@ def check_module_versions():
 
 
 def run(app_class):
-    stale = check_module_versions()
+    stale = check_module_versions(catalogue=app_class.CHECKS_CATALOGUE)
     if stale:
         root = tk.Tk()
         root.withdraw()

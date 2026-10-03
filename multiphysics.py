@@ -37,6 +37,7 @@ class MultiphysicsApp(Shell):
     ]
     TOOLS = ()
     HEADER = "Multiphysics System Simulator"
+    CHECKS_CATALOGUE = True
 
     def __init__(self):
         super().__init__()

@@ -42,13 +42,26 @@ RADIATION = {"app", "g4build", "g4activation", "g4spectrum", "g4sweep",
              "g4hpge", "g4nuclide"}
 
 
-def loaded(modules, extra_path=None):
-    """The project modules a fresh Python holds after importing `modules`."""
+def loaded(modules, extra_path=None, started=None):
+    """The project modules a fresh Python holds after importing `modules` -
+    and, with `started` = (module, class), after that program's start-up check
+    has run and its window has been built, withdrawn, as run() does it."""
+    start = ""
+    if started:
+        module, cls = started
+        start = (
+            "import g4shell\n"
+            f"program = getattr(sys.modules[{module!r}], {cls!r})\n"
+            "g4shell.check_module_versions(catalogue=program.CHECKS_CATALOGUE)\n"
+            "window = program()\n"
+            "window.withdraw()\n"
+            "window.update_idletasks()\n")
     code = (
         "import json, sys\n"
         f"sys.path[:0] = {json.dumps([p for p in (extra_path, ROOT) if p])}\n"
         f"for name in {json.dumps(modules)}:\n"
         "    __import__(name)\n"
+        + start +
         "print(json.dumps(sorted(sys.modules)))\n")
     done = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT,
                           capture_output=True, text=True, timeout=300)
@@ -75,6 +88,22 @@ class RadiationToolsLeavesTheSystemOut(unittest.TestCase):
                          "Radiation Tools imported a module that is neither its "
                          "own nor on the shared list")
         self.assertNotIn("multiphysics", got)
+
+
+class NeitherStartsTheOther(unittest.TestCase):
+    """Module level was the first rule; started is the one a person meets: the
+    start-up check run and the window built. Geant4's g4build still loads in
+    Multiphysics when a study uses the engine - on use, not on start."""
+
+    def test_multiphysics_started_holds_none_of_radiation_tools(self):
+        got = loaded(["multiphysics"], started=("multiphysics", "MultiphysicsApp"))
+        self.assertEqual(sorted(got & RADIATION), [])
+
+    def test_radiation_tools_started_holds_only_its_own_and_the_shared_list(self):
+        got = loaded(["app"], started=("app", "App"))
+        self.assertEqual(sorted(got - RADIATION - SHARED), [],
+                         "Radiation Tools loaded, on starting, a module that is "
+                         "neither its own nor on the shared list")
 
 
 class TheReaderSeesWhatIsPlanted(unittest.TestCase):
