@@ -646,6 +646,20 @@ def obtainable_instead(quantity, names, spec):
     return candidates[0] if len(candidates) == 1 else ""
 
 
+def users_own(hole):
+    """
+    Whether the resolver leaves this question to the user: a field question
+    (stage 7), or a decision - how a body moves, what controls it - which the
+    resolver asks blocking and adopts nothing for until it is answered
+    (`Study.MOVED_BY_GOAL`, `Study.CONTROLLER`). Read off the resolver's own
+    marks; autofill never answers either, whatever the model says (N1).
+    """
+    if getattr(hole, "kind", "") == "field":
+        return True
+    decisions = tuple(g4study.Study.MOVED_BY_GOAL) + (g4study.Study.CONTROLLER,)
+    return bool(hole.blocking and hole.quantity in decisions)
+
+
 def provider_capabilities(quantity):
     return {cap.id for cap in g4catalog.CAPABILITIES
             if quantity in cap.provides}
@@ -788,6 +802,7 @@ class Draft:
         self.warnings = []              # must be read before applying
         self.notes = []                 # things the user should know
         self.repairs = []               # what was corrected or dropped
+        self.required = []              # questions still blocking, by wording
         self.model = None               # staged geometry/material operations
 
     def is_empty(self):
@@ -1494,6 +1509,9 @@ Rules for this pass:
             return
 
         holes = [hole for hole in scratch.open if not hole.answered()]
+        # What the resolver leaves to the user is not put to the model at all:
+        # it stays asked, and the audit reports it as required.
+        holes = [hole for hole in holes if not users_own(hole)]
         unresolved = []
         for hole in holes:
             grounded = self._goal_provider_choice(hole, draft)
@@ -1657,6 +1675,7 @@ Rules for this pass:
             return
 
         seen = set()
+        unquoted_none = 0
         for entry in data.get("answers") or []:
             if not isinstance(entry, dict):
                 continue
@@ -1667,6 +1686,11 @@ Rules for this pass:
             if index in seen:
                 continue
             hole = holes[index]
+            if users_own(hole):
+                draft.repairs.append(
+                    f"Did not answer '{hole.question[:120]}': it is yours to "
+                    "decide, and stays asked.")
+                continue
             choice = _text(entry.get("choice"), 80)
             evidence = _text(entry.get("evidence"), 160)
             quoted = bool(evidence and
@@ -1676,7 +1700,18 @@ Rules for this pass:
                 legal = ["none"] + [f"{c}/{m}" for c, m, _ in hole.options]
                 snapped = _snap(choice, legal)
                 if snapped:
-                    if snapped == "none":
+                    if snapped == "none" and hole.blocking:
+                        # "Nothing" to a required question is not an answer:
+                        # it is the question going away, and the study then
+                        # looks complete while nothing computes what the goal
+                        # asks (N1).
+                        draft.warnings.append(
+                            f"Left '{hole.question[:120]}' asked: it is "
+                            "required, and 'nothing' would leave out what a "
+                            "goal needs.")
+                    elif snapped == "none" and not quoted:
+                        unquoted_none += 1
+                    elif snapped == "none":
                         answer = snapped
                     elif (quoted and self._method_evidence(
                             snapped, evidence, hole)):
@@ -1707,6 +1742,13 @@ Rules for this pass:
             draft.answers.append((hole, answer, why))
             if isinstance(answer, str) and answer != "none":
                 self._read_method_params(entry, answer, description, draft)
+        if unquoted_none:
+            # The ordinary case, summarised once rather than line by line: an
+            # optional question left unanswered stays at its default anyway.
+            draft.notes.append(
+                f"{unquoted_none} optional question(s) the model answered "
+                "'nothing' without a quote from your description are left "
+                "unanswered, at their default.")
 
     def _read_method_params(self, entry, choice, description, draft):
         cap_id, _, method_id = choice.partition("/")
@@ -1914,6 +1956,9 @@ type, material, power class, or geometry.
                     if not hole.answered() and hole.blocking]
         optional = [hole for hole in scratch.open
                     if not hole.answered() and not hole.blocking]
+        # Held as a list, not only as a sentence: a draft never reports no
+        # required answer while one is open (N1).
+        draft.required = [hole.question for hole in blocking]
         if blocking:
             names = "; ".join(hole.question for hole in blocking[:4])
             more = (f"; and {len(blocking) - 4} more" if len(blocking) > 4

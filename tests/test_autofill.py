@@ -166,8 +166,11 @@ class ScriptedModel:
                 current = int(line.split()[1].rstrip(":"))
             elif current not in (None, 0) and 'choice "' in line \
                     and 'choice "none"' not in line:
+                # Quoted: a "nothing" with no quote is not taken (track L,
+                # N1), and these answers are here to be counted against the
+                # questions really raised, not to test that rule.
                 answers.append({"question": current, "choice": "none",
-                                "evidence": "",
+                                "evidence": "Forty years of fast flux",
                                 "why": "the request does not say"})
                 current = None
         answers.append({"question": 99, "choice": "none"})
