@@ -2183,6 +2183,24 @@ check("LIMIT with no number in the limit's unit stated, the catalogue's "
       (goal and goal.against, draft.unconfirmed_limits))
 
 
+# -- 6. A GOAL WHOSE WORDS NAME NO BODY: THE MODEL'S BODY IS AN ASSUMPTION ----
+H08_TEXT = "Buhar jeneratörü 15 dakikada ne kadar ısınır?"
+H08_Q = {"title": "Buhar jeneratörü ısınma süre hesaplaması",
+         "study_type": "transient", "rigor": "sizing",
+         "goals": [{"ask": "Buhar jeneratörü 15 dakikada ne kadar ısınır",
+                    "evidence": "Buhar jeneratörü 15 dakikada ne kadar ısınır",
+                    "quantity": "coolant_temperature", "where": ["Coolant"]}]}
+H08_C = {"loads": [], "t_end_seconds": 900.0, "t_end_note": "15 dakikada"}
+draft = held(H08_TEXT, H08_Q, H08_C)
+check("ASSUMED a goal whose words name no body here has the model's body shown "
+      "as an assumption under Needs your attention (H08: Coolant)",
+      any("Coolant" in w and "name no body" in w for w in draft.warnings),
+      draft.warnings)
+draft = held(H01_TEXT, H01_Q, H01_C)
+check("ASSUMED ...and a goal whose words name its body is not (H01: the wall)",
+      not any("name no body" in w for w in draft.warnings), draft.warnings)
+
+
 # ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================

@@ -1845,6 +1845,18 @@ Rules for this pass:
                 if not where:
                     continue
 
+            # Words that name no body here leave the model's choice an
+            # assumption, shown as one (after the held-out, F: "Buhar
+            # jeneratörü ... ısınır" went onto Coolant as an ordinary goal).
+            if (quoted and where and len(names) > 1
+                    and not any(body_relevance(evidence, region) > 0
+                                for region in self.spec.region_list())):
+                draft.warnings.append(
+                    f"Assumed: the goal {quantity} is put on "
+                    f"{', '.join(where)} - its words (\"{evidence}\") name no "
+                    "body here; the model chose it. Check that it is the one "
+                    "you mean, or name the body.")
+
             against = ""
             wanted = _text(entry.get("against"), 60)
             if wanted:
