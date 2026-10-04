@@ -1,4 +1,6 @@
-# Multiphysics System Simulator
+# Multiphysics and Radiation Tools
+
+Two programs from one folder: **Multiphysics**, the system simulator, and **Radiation Tools**, the Geant4 project builder and NAA workspace it grew out of.
 
 A desktop app for describing a physical system and evolving it in time. Fill a
 geometry with real matter, say what you want to know, and it works out which
@@ -56,12 +58,13 @@ engine is needed only by the studies that call it.
    ```powershell
    python -m pip install -r requirements.txt
    ```
-3. **Make the app launchable** - creates Desktop and Start Menu shortcuts:
+3. **Make the programs launchable** - creates Desktop and Start Menu shortcuts for **Multiphysics** and **Radiation Tools**:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\create_shortcut.ps1
    ```
+   A shortcut made earlier as "Geant4 Project Builder" still works and opens Radiation Tools.
 
-After that, launch it like any other program from the Desktop or Start Menu.
+After that, launch either program like any other from the Desktop or Start Menu.
 No terminal needed.
 
 ### Engines, as you need them
@@ -84,7 +87,7 @@ tooling it grew out of is still here, because it still does its job, under
 
 **System model** - fill a geometry with molecules and watch what it becomes:
 transport, chemistry, heat, flow, mechanics, diffusion and lattice damage
-evolving together on one clock. It works differently from the other two - a
+evolving together on one clock. It works differently from Radiation Tools' Geant4 and NAA workspaces - a
 guided sequence of questions rather than a rail of pages - and has its own
 section below.
 
@@ -171,13 +174,13 @@ no difference to a photon crossing them. For transport that is exactly right. Fo
 everything that happens next it is useless - a bond cannot break if the model
 does not know a bond exists.
 
-So this workspace fills the geometry with **molecules**, and evolves it. There
-is one geometry, editable from either place: the System workspace has its own
-Geometry page with the same shapes, the same dialogs and the same 2D/3D preview
-as the Geant4 project pages, and every body can hold matter. Reshape or rename
-something and its contents follow it.
+So this workspace fills the geometry with **molecules**, and evolves it. The
+Geometry page uses the same shapes, the same dialogs and the same 2D/3D preview
+as Radiation Tools' Geant4 project pages, and keeps its own geometry. The two
+programs share no file. Every body can hold matter. Reshape or rename something
+and its contents follow it.
 
-This workspace does not work like the other two. They are tool panels: you know
+This workspace does not work like Radiation Tools' two workspaces. They are tool panels: you know
 what you are doing, so you go to the page that does it. Here you usually do not
 yet know what you want to describe, and a rail of pages full of empty tables
 tells you nothing - every screen looks like a form waiting for somebody who
@@ -1013,7 +1016,11 @@ paths - MSBuild refuses to build there.
 
 | File | Purpose |
 |---|---|
-| `app.py` | The GUI |
+| `app.py` | Radiation Tools: the Geant4 project builder and the NAA workspace |
+| `multiphysics.py` | Multiphysics: the system simulator |
+| `g4shell.py` | The window shell both programs share: header, rail, page host, status bar, logs |
+| `g4dialogs.py` | The isotope, element, material, volume and layer dialogs both programs use |
+| `launcher.py` | What both double-click launchers do: no console, errors in a dialog and in error_log.txt |
 | `theme.py` | Palette, fonts and widget styling - warm paper, five accent hues |
 | `g4activation.py` | Activation physics and nuclear data table |
 | `g4spectrum.py` | HPGe detector response and spectrum synthesis |
@@ -1064,11 +1071,12 @@ paths - MSBuild refuses to build there.
 | `scenarios/` | Twenty whole systems, worked end to end - `python scenarios/run_all.py` |
 | `studies/` | The same twenty as study files you can open in the app and run |
 | `retired/` | Code parked while unfinished, not imported by the app |
-| `Geant4Builder.pyw` | Double-click launcher (no console window) |
+| `Multiphysics.pyw` | Double-click launcher for Multiphysics (no console window) |
+| `Geant4Builder.pyw` | Double-click launcher for Radiation Tools (the name existing shortcuts point at) |
 | `make_icon.py` | Regenerates `app_icon.ico` / `app_icon.png` |
 | `create_shortcut.ps1` | Creates Desktop + Start Menu shortcuts |
 | `install_geant4_windows.ps1` | Installs Geant4 itself |
-| `build_exe.ps1` | Optional: packages a standalone .exe via PyInstaller |
+| `build_exe.ps1` | Optional: packages each program as a standalone .exe via PyInstaller |
 
 ## Running without shortcuts
 
@@ -1077,7 +1085,8 @@ scikit-fem for its finite-element backend:
 
 ```bash
 pip install -r requirements.txt
-python app.py
+python multiphysics.py     # opens Multiphysics, the system simulator
+python app.py              # opens Radiation Tools, the Geant4 project and NAA workspace
 ```
 
 ## Notes

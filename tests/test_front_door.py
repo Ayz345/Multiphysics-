@@ -1,14 +1,34 @@
 """
-What a person sees when they open the app.
+What a person sees when they open either program.
 
     python tests/test_front_door.py
 
 The window said "Multiphysics System Simulator", the header inside it said
 "Geant4 Project Builder", and it opened on the neutron-activation workspace -
-three statements about what the app is, disagreeing on the first screen. The
-System workspace is the app now and opens first; the Geant4 builder and the NAA
-workspace are the tooling it grew out of, and live under Tools. This builds the
-real window, withdrawn, and reads its widgets back.
+three statements about what the app is, disagreeing on the first screen. Stage
+0 made the System workspace the app and put the Geant4 builder and the NAA
+workspace under Tools. Track S made them two programs: Multiphysics, which is
+the System workspace, and Radiation Tools, which is the Geant4 builder and the
+NAA workspace. This builds each real window, withdrawn, and reads its widgets
+back.
+
+Stage 0's four assertions, old -> new (track S; none dropped):
+  1. opens on "system"                      -> Multiphysics opens on "system";
+                                               Radiation Tools on "builder"
+  2. title bar and header both say
+     "Multiphysics System Simulator"         -> Multiphysics: the title bar says
+                                               "Multiphysics", the header's words
+                                               are kept; Radiation Tools: both
+                                               say "Radiation Tools"
+  3. the Tools menu holds Geant4 + NAA, the
+     header carries only "system"            -> Radiation Tools' header carries
+                                               "Geant4 project" and "NAA
+                                               simulation" and no Tools menu;
+                                               Multiphysics' header carries only
+                                               "system" and no Tools menu
+  4. a tool opens and the header names it    -> in Radiation Tools each header
+                                               button opens its section and is
+                                               the one painted active
 """
 
 import os
@@ -20,14 +40,17 @@ ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import app as application
+import app as radiation_tools
+import multiphysics
+import theme
 
 
-class TheAppOpensOnTheApp(unittest.TestCase):
+class Window(unittest.TestCase):
+    program = None
 
     @classmethod
     def setUpClass(cls):
-        cls.app = application.App()
+        cls.app = cls.program()
         cls.app.withdraw()
         cls.app.update_idletasks()
 
@@ -35,38 +58,68 @@ class TheAppOpensOnTheApp(unittest.TestCase):
     def tearDownClass(cls):
         cls.app.destroy()
 
-    def tearDown(self):
-        self.app.show_section("system")
-
-    def test_it_opens_on_the_system_workspace(self):
-        fresh = application.App()
+    def opened_on(self):
+        fresh = self.program()
         try:
             fresh.withdraw()
-            self.assertEqual(fresh.section, "system")
+            return fresh.section
         finally:
             fresh.destroy()
 
-    def test_the_window_and_the_header_say_the_same_thing(self):
-        self.assertEqual(self.app.title(), "Multiphysics System Simulator")
+
+class MultiphysicsOpensOnTheSystem(Window):
+    program = multiphysics.MultiphysicsApp
+
+    def test_it_opens_on_the_system_workspace(self):
+        self.assertEqual(self.opened_on(), "system")
+
+    def test_the_title_bar_is_the_programs_name_and_the_header_keeps_its_words(self):
+        self.assertEqual(self.app.title(), "Multiphysics")
         self.assertEqual(self.app.header_label.cget("text"),
                          "Multiphysics System Simulator")
 
-    def test_the_geant4_and_naa_workspaces_are_tools(self):
-        menu = self.app.tools_menu
-        labels = [menu.entrycget(i, "label") for i in range(menu.index("end") + 1)]
-        self.assertEqual(labels, ["Geant4 project", "NAA simulation"])
-        self.assertEqual(set(self.app.section_buttons), {"system"},
-                         "the header itself carries only the app")
+    def test_the_header_carries_only_the_system_and_no_tools(self):
+        self.assertEqual(set(self.app.section_buttons), {"system"})
+        self.assertIsNone(getattr(self.app, "tools_button", None))
+        self.assertEqual(set(self.app.section_pages), {"system"},
+                         "no Geant4 or NAA page is built in this window")
 
-    def test_a_tool_opens_and_the_header_says_which_one(self):
-        self.app.tools_menu.invoke(1)
-        self.assertEqual(self.app.section, "naa")
-        self.assertIn("NAA simulation", self.app.tools_button.cget("text"))
-        self.app.tools_menu.invoke(0)
-        self.assertEqual(self.app.section, "builder")
-        self.assertIn("Geant4 project", self.app.tools_button.cget("text"))
-        self.app.show_section("system")
-        self.assertNotIn(":", self.app.tools_button.cget("text"))
+
+class RadiationToolsOpensOnTheBuilder(Window):
+    program = radiation_tools.App
+
+    def tearDown(self):
+        self.app.show_section("builder")
+
+    def test_it_opens_on_the_geant4_project(self):
+        self.assertEqual(self.opened_on(), "builder")
+
+    def test_the_title_bar_and_the_header_say_the_same_thing(self):
+        self.assertEqual(self.app.title(), "Radiation Tools")
+        self.assertEqual(self.app.header_label.cget("text"), "Radiation Tools")
+
+    def test_the_header_carries_both_tools_and_no_menu(self):
+        labels = {key: button.cget("text")
+                  for key, button in self.app.section_buttons.items()}
+        self.assertEqual(labels, {"builder": "Geant4 project",
+                                  "naa": "NAA simulation"})
+        self.assertIsNone(getattr(self.app, "tools_button", None))
+        self.assertEqual(set(self.app.section_pages), {"builder", "naa"},
+                         "no System page is built in this window")
+
+    def test_a_header_button_opens_its_section_and_is_painted_active(self):
+        # A click is delivered only to a window on screen: show it for this test.
+        self.app.deiconify()
+        self.addCleanup(self.app.withdraw)
+        self.app.update()
+        for key in ("naa", "builder"):
+            with self.subTest(section=key):
+                self.app.section_buttons[key].event_generate("<Button-1>", x=4, y=4)
+                self.app.update()
+                self.assertEqual(self.app.section, key)
+                for other, button in self.app.section_buttons.items():
+                    self.assertEqual(button.cget("fg"),
+                                     theme.TEXT if other == key else theme.TEXT_MUTED)
 
 
 if __name__ == "__main__":

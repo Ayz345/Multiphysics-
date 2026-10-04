@@ -38,6 +38,7 @@ import json
 
 import g4catalog
 import g4compile
+import g4dialogs
 import g4engine
 import g4placement
 import g4studytypes
@@ -280,9 +281,8 @@ class SystemFlow:
                  "metals, oxides, gases and the usual radiolysis products.",
                  build=self._build_molecules, wide=True, cache=True),
             Step("geometry", "system", "What shape is it, and what fills it?",
-                 "The same bodies the Geant4 pages describe. Give each one a "
-                 "mixture rather than a material name, and both the transport "
-                 "and the chemistry are generated from it.",
+                 "Give each one a mixture rather than a material name, and "
+                 "both the transport and the chemistry are generated from it.",
                  build=self._build_geometry, wide=True, cache=True,
                  ready=self._has_matter),
             Step("study_type", "question", "What kind of question is this?",
@@ -570,10 +570,8 @@ class SystemFlow:
         entry.bind("<FocusOut>", lambda e: self._read_title())
         entry.focus_set()
         tk.Label(parent,
-                 text="This workspace answers a different question from the "
-                      "other two. They ask what the radiation does here. This "
-                      "one asks what the system becomes: transport, chemistry, "
-                      "heat, diffusion and damage on one clock.",
+                 text="This workspace asks what the system becomes: transport, "
+                      "chemistry, heat, diffusion and damage on one clock.",
                  bg=theme.PANEL, fg=theme.TEXT_MUTED, font=self.fonts.body,
                  wraplength=680, justify="left", anchor="w").pack(fill="x")
 
@@ -996,6 +994,12 @@ class SystemFlow:
         self.vary_button.pack(side="left", padx=(8, 0))
         if not self.study.needs_vary():
             self.vary_button.state(["disabled"])
+        # What Geant4 is handed, when the plan has it as an engine: the
+        # physics list, the world, the beam and the particles killed - settings
+        # only the Geant4 project pages set before track S (S2b).
+        if self._uses_geant4():
+            ttk.Button(bar, text="Geant4 settings...", style="Small.TButton",
+                       command=self._geant4_settings).pack(side="left", padx=(8, 0))
 
         self.domain_tree = ttk.Treeview(parent, columns=("where", "cost", "state"),
                                         show="tree headings", selectmode="browse",
@@ -1022,6 +1026,27 @@ class SystemFlow:
             self.coupling_tree.column(key, width=width)
         self.coupling_tree.pack(fill="x")
         self._refresh_review()
+
+    def _uses_geant4(self):
+        """Whether the plan has Geant4 as an engine: a method that names it,
+        or an engine use of it."""
+        for domain in self.study.domains:
+            capability = g4catalog.capability(domain.capability)
+            method = capability.method(domain.method) if capability else None
+            if method is not None and getattr(method, "engine", None) == "geant4":
+                return True
+        return any(use.engine == "geant4" for use in self.study.engine_uses)
+
+    def _geant4_settings(self):
+        dialog = g4dialogs.Geant4SettingsDialog(self.app, self.app.config_data)
+        self.app.wait_window(dialog)
+        if dialog.result:
+            self._plan = None
+            # The window's status counts what this changed; a test's bare window has none.
+            if hasattr(self.app, "_refresh_status"):
+                self.app._refresh_status()
+            self.app._log_write("Geant4 settings changed: physics list "
+                                f"{self.app.config_data.get('physics_list')}.", "ok")
 
     def _refresh_review(self):
         tree = getattr(self, "domain_tree", None)
@@ -2246,8 +2271,8 @@ class SystemFlow:
 
         # A study names bodies, so it is no use without them. Where the file
         # carries its own model, that comes too - the geometry, what fills it,
-        # the reaction set and any motions - and the Geant4 pages see the same
-        # geometry, because there is only ever one.
+        # the reaction set and any motions - into this window's one geometry,
+        # which the geometry panel edits and the Geant4 engine is handed.
         if model is not None:
             self.spatial.spec = model
             self.spatial.path = None
@@ -2262,6 +2287,9 @@ class SystemFlow:
                 "Opened %s. It carries no model, so the geometry already "
                 "loaded is what it will run against."
                 % os.path.basename(path))
+        # The window's status counts what this changed; a test's bare window has none.
+        if hasattr(self.app, "_refresh_status"):
+            self.app._refresh_status()
 
         # Opening a saved study is a request to run its recorded physics, and
         # reading the file is what keeps it (`g4study.Domain.stated`): the

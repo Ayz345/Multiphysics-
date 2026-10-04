@@ -1,11 +1,15 @@
 <#
 .SYNOPSIS
-    Creates Desktop and Start Menu shortcuts for the Geant4 Project Builder,
-    using the app icon, so you can launch it like any other Windows program.
+    Creates Desktop and Start Menu shortcuts for the two programs - Radiation
+    Tools (the Geant4 project builder and NAA) and Multiphysics - using the app
+    icon, so you can launch them like any other Windows program.
 
 .DESCRIPTION
-    Points a shortcut at pythonw.exe (the console-less Python launcher) running
-    Geant4Builder.pyw from this folder, with app_icon.ico as the icon.
+    Points each shortcut at pythonw.exe (the console-less Python launcher)
+    running a launcher from this folder - Geant4Builder.pyw for Radiation Tools,
+    Multiphysics.pyw for Multiphysics - with app_icon.ico as the icon. A
+    shortcut made earlier under the old name "Geant4 Project Builder" still
+    works and opens Radiation Tools.
 
     Run it once, from this folder:
         powershell -ExecutionPolicy Bypass -File .\create_shortcut.ps1
@@ -20,12 +24,21 @@ function Write-Step($m) { Write-Host ""; Write-Host "==> $m" -ForegroundColor Cy
 function Fail($m) { Write-Host ""; Write-Host "ERROR: $m" -ForegroundColor Red; exit 1 }
 
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Launcher = Join-Path $Here "Geant4Builder.pyw"
 $IconPath = Join-Path $Here "app_icon.ico"
 
+# Each program: its shortcut's name, its launcher, and what the shortcut says.
+$Programs = @(
+    @{ Name = "Radiation Tools"; Launcher = "Geant4Builder.pyw";
+       Description = "Build Geant4 simulation projects and NAA spectra from a GUI" },
+    @{ Name = "Multiphysics"; Launcher = "Multiphysics.pyw";
+       Description = "Describe a physical system and evolve it in time" }
+)
+
 Write-Step "Checking files"
-if (-not (Test-Path $Launcher)) {
-    Fail "Geant4Builder.pyw not found in $Here. Keep all the app files together."
+foreach ($p in $Programs) {
+    if (-not (Test-Path (Join-Path $Here $p.Launcher))) {
+        Fail "$($p.Launcher) not found in $Here. Keep all the app files together."
+    }
 }
 if (-not (Test-Path $IconPath)) {
     Write-Host "app_icon.ico not found - generating it..."
@@ -57,28 +70,31 @@ Write-Host "Using: $pythonw"
 Write-Step "Creating shortcuts"
 $shell = New-Object -ComObject WScript.Shell
 
-$targets = @(
-    (Join-Path ([Environment]::GetFolderPath("Desktop")) "Geant4 Project Builder.lnk"),
-    (Join-Path ([Environment]::GetFolderPath("StartMenu")) "Programs\Geant4 Project Builder.lnk")
-)
+foreach ($p in $Programs) {
+    $launcher = Join-Path $Here $p.Launcher
+    $targets = @(
+        (Join-Path ([Environment]::GetFolderPath("Desktop")) "$($p.Name).lnk"),
+        (Join-Path ([Environment]::GetFolderPath("StartMenu")) "Programs\$($p.Name).lnk")
+    )
 
-foreach ($lnkPath in $targets) {
-    $parent = Split-Path -Parent $lnkPath
-    if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+    foreach ($lnkPath in $targets) {
+        $parent = Split-Path -Parent $lnkPath
+        if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
 
-    $sc = $shell.CreateShortcut($lnkPath)
-    $sc.TargetPath = $pythonw
-    $sc.Arguments = "`"$Launcher`""
-    $sc.WorkingDirectory = $Here
-    $sc.Description = "Build Geant4 simulation projects from a GUI"
-    if (Test-Path $IconPath) { $sc.IconLocation = $IconPath }
-    $sc.Save()
-    Write-Host "  Created: $lnkPath"
+        $sc = $shell.CreateShortcut($lnkPath)
+        $sc.TargetPath = $pythonw
+        $sc.Arguments = "`"$launcher`""
+        $sc.WorkingDirectory = $Here
+        $sc.Description = $p.Description
+        if (Test-Path $IconPath) { $sc.IconLocation = $IconPath }
+        $sc.Save()
+        Write-Host "  Created: $lnkPath"
+    }
 }
 
 Write-Host ""
 Write-Host "=========================================================" -ForegroundColor Green
-Write-Host " Done. Look for 'Geant4 Project Builder' on your Desktop" -ForegroundColor Green
+Write-Host " Done. Look for 'Radiation Tools' and 'Multiphysics' on your Desktop" -ForegroundColor Green
 Write-Host " and in the Start Menu." -ForegroundColor Green
 Write-Host "=========================================================" -ForegroundColor Green
 Write-Host ""

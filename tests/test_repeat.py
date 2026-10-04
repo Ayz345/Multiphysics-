@@ -1449,10 +1449,10 @@ class ThePageNeverHandsAnInstanceToAnEditor(unittest.TestCase):
     def test_edit_opens_the_description_and_a_rename_keeps_every_instances_matter(self):
         import copy
         from unittest.mock import patch
-        import app
+        import g4dialogs
         handed = []
 
-        class Watching(app.VolumeDialog):
+        class Watching(g4dialogs.VolumeDialog):
             def __init__(self, parent, names, materials, volume=None):
                 handed.append(copy.deepcopy(volume))
                 super().__init__(parent, names, materials, volume=volume)
@@ -1464,7 +1464,7 @@ class ThePageNeverHandsAnInstanceToAnEditor(unittest.TestCase):
         workspace = self.workspace(answer)
         matter = {n: r.mixture for n, r in workspace.spec.regions.items()}
         self.pick(workspace, "Cell#2")
-        with patch.object(app, "VolumeDialog", Watching):
+        with patch.object(g4dialogs, "VolumeDialog", Watching):
             workspace._edit_shape()
         (volume,) = handed
         self.assertEqual(volume["name"], "Cell")

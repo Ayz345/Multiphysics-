@@ -84,6 +84,13 @@ for a limit the user states in 7b's plan. Next: the side sessions' branches
 merged one at a time, and stage 7b's plan, which Casper set going at the
 close.*
 
+*Also 4 October 2026: **side track S is merged - the app is two programs.**
+Multiphysics (`multiphysics.py`, `Multiphysics.pyw`) is the system simulator;
+Radiation Tools (`app.py`, `Geant4Builder.pyw`) is the Geant4 project and the
+NAA workspace. They share the window shell and the dialogs and no file; "What
+it is" below and `ROADMAP.md` "Side track S" say what it did and what it does
+not do. Track L merges next.*
+
 *Order of work, reset 19 September 2026: 5c, then 5d, 6, 7, 7b (fluids), 8,
 9, 10 and the breadth track; the SMR specialization waits for those.
 `ROADMAP.md` has each.*
@@ -636,8 +643,8 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
 ### How to verify
 
 ```
-python tests/run_all.py                  67 regression groups, one at a time (2 h 4 min
-                                         on 3 October, beside other work)
+python tests/run_all.py                  75 regression groups, one at a time (67 took
+                                         2 h 4 min on 3 October, beside other work)
 python tests/run_all.py --jobs=8         the same, side by side (31 min on 4 October;
                                          stage 7; tests/compare_run_all.py compares two logs)
 python scenarios/run_all.py              22 scenarios, 153 checks, ~10 min
@@ -649,6 +656,14 @@ python tests/reopen_sweep.py             what the app gives back of every study;
 python tests/run_engines.py --quick      the same, leaving out the long ones
 python tests/run_all.py --engines        the first tier, then the second
 ```
+
+There are two programs to verify, not one (track S). Their groups in
+`run_all.py` - `front_door`, `two_programs` and the seven after it - build a
+program's window withdrawn and ask what it holds; none shows a window to a
+person. A change to either window is looked at by driving it: `python
+multiphysics.py` opens Multiphysics, `python app.py` opens Radiation Tools.
+`test_two_programs.py` is the one that fails if either program comes to import
+the other's modules at start.
 
 `run_engines.py --list` shows what each check needs and which Python runs it.
 The runner decides that a check cannot run here by asking the adapter's own
@@ -996,16 +1011,29 @@ describing a physical system and evolving it: a general multi-domain simulator
 of 50 capabilities over 82 methods and 15 study types, in which particle
 transport is one domain and Geant4 one engine.
 
-It opens on the **System workspace**, which is the app: fill a geometry with
-molecules and evolve transport, chemistry, heat, flow, mechanics, diffusion,
-damage and neutronics on one clock, in-process or through the six native solver
-bridges. It is a guided sequence, one question per screen.
+It is **two programs** since track S, sharing one window shell (`g4shell.py`),
+one set of shape and material dialogs (`g4dialogs.py`) and the theme.
 
-Under **Tools** in the header are the two workspaces it grew out of, kept
-because they still do their job, and both page-and-rail: **Geant4 project**
-configures a Geant4 simulation and generates, builds and runs its C++, and
-**NAA simulation** does activation physics and synthetic HPGe spectra. Do not
-let that origin bound the design. The scope is the whole engineering-simulation
+**Multiphysics** (`multiphysics.py`, launched by `Multiphysics.pyw`) is the
+system simulator: fill a geometry with molecules and evolve transport,
+chemistry, heat, flow, mechanics, diffusion, damage and neutronics on one clock,
+in-process or through the six native solver bridges. It is a guided sequence,
+one question per screen. Geant4 is one of its engines, reached through
+g4engine, g4field and g4live, not through the other program.
+
+**Radiation Tools** (`app.py`, launched by `Geant4Builder.pyw`, the name
+existing shortcuts point at) holds the two workspaces the simulator grew out
+of, kept because they still do their job, both page-and-rail and both on its
+header. **Geant4 project** configures a Geant4 simulation and generates, builds
+and runs its C++. **NAA simulation** does activation physics and synthetic HPGe
+spectra.
+
+The two programs share no file. Each window keeps its own geometry, and a study
+file carries the Geant4 settings the simulator runs with.
+`tests/test_two_programs.py` holds that neither imports the other at module
+level.
+
+Do not let that origin bound the design. The scope is the whole engineering-simulation
 space, including the non-physics half - control, reliability, economics,
 compliance - and "what kind of question is this" is its own axis, most of whose
 answers are not a forward run.
@@ -1026,6 +1054,10 @@ the thing can do, and the place a defect in new physics surfaces first.
 
 | | |
 |---|---|
+| `multiphysics.py` | The Multiphysics window: the System flow and its geometry panel, nothing of the Geant4 or NAA pages |
+| `g4shell.py` | The window shell both programs subclass: header, rail, page host, status bar, logs, the module-version check, `run()` |
+| `g4dialogs.py` | The isotope, element, material, volume and layer dialogs both programs edit bodies with |
+| `launcher.py` | What both double-click launchers do: no console, errors in a dialog and in error_log.txt |
 | `g4interview.py` | The System flow: one question per screen, the results view. `MethodDialog` picks a method **and sets its constants** through `ParamEditor` |
 | `g4llmui.py` | "Describe it in words": the paragraph, the proposal, and the button that applies it. Nothing is changed until that button |
 | `g4autofill.py` | Prose → a `Draft`, through focused goal, condition, method, parameter, and audit stages, **every field checked against the catalog and source text**. Answers the interview and only the interview: it reads `SystemSpec` for body names and **never writes to it**. `Draft.repairs` is what was corrected or dropped, and it is shown, not swallowed. `apply()` is the only thing here that mutates anything, and it mutates only the `Study` |

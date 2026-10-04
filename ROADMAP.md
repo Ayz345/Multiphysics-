@@ -141,6 +141,19 @@ and stop the repository arguing with itself.
   header label inside says "Geant4 Project Builder", and the app opens on the
   NAA workspace. Open on System; fix the label; move the Geant4 builder and NAA
   tools behind a Tools menu. `app.py:1216`, `app.py:1255`.
+
+  **Amended by track S (October 2026).** The app is now two programs.
+  - Multiphysics opens on the System flow. Its title bar says "Multiphysics",
+    and its header keeps "Multiphysics System Simulator" until the restyle.
+  - Radiation Tools opens on the Geant4 project, with both tools on its header
+    and no Tools menu.
+  - Stage 0's four assertions were carried over old -> new in
+    `tests/test_front_door.py`; none was dropped.
+  - Casper's decisions: "Radiation Tools" is the name of the Geant4 + NAA
+    program; the old shortcut and `Geant4Builder.pyw` open Radiation Tools; the
+    two programs do not share geometry; the launcher is `Multiphysics.pyw`.
+  - Gate's decision under Casper's delegation: Multiphysics hosts what it needs
+    to set Geant4 as an engine (track S, S2b).
 - **A second runner tier.** `tests/run_all.py` runs 43 `test_*.py` files and
   none of the 20 `check_*.py` files — which are exactly the ones that drive
   OpenMC, OpenFOAM, CalculiX, Cantera, pycalphad and Geant4. Add a tier that
@@ -4022,6 +4035,62 @@ and the solver runs have priority.
 > study on given 3-D parts can each be reached from a paragraph, or the draft
 > says by name what it could not place; and the branch merges through the hard
 > line with no shipped number moved.
+
+---
+
+## Side track S — two programs from one window
+
+*(Confirmed by Casper on 3 October 2026; merged through Coder at stage 7's
+boundary, its merge commit the one that brings this section.)* One app became two programs: **Multiphysics**, the System
+flow, and **Radiation Tools**, the Geant4 project and the NAA workspace the
+simulator grew out of. Its own session ("Frontend"), its own clone and branch
+(`split`), the windows, launchers and dialogs only; it merges through Coder
+under the hard line, as track L does.
+
+> **Done when** the programs start from their launchers and each real window
+> was driven; every regression group passes with its changed assertions
+> listed; no shipped number or file moved; what the piece does NOT do is
+> written down; the text for HANDOFF / README / ROADMAP is handed to Coder;
+> Casper has seen it.
+
+Its last part, as it happened: Casper looked at Multiphysics on 4 October in a
+preview copy of the branch and found the 3-D view of the bodies gone ("ability
+to see the objects in 3d is gone" - the preview had no room at the default
+size), which mend 4 mended; after it, "yea yea 3d view is back" (his words, as
+Gate reported them). His other wish, materials and system creation "a lot
+better", is Frontend's next piece, with its own plan to Gate, not this one.
+
+What it did, in twelve commits, each classed as a move, a behaviour change or
+an addition (`C:/dev/split_measurements/TRACK_S_REPORT.md`): the dialogs and
+the window shell moved out of `app.py` unchanged (`g4dialogs.py`, `g4shell.py`,
+checked token for token); two programs from one shell (`multiphysics.py`,
+`Multiphysics.pyw`, `launcher.py`; `app.py` is Radiation Tools); each program
+checks at start what it uses, so Radiation Tools no longer imports seventeen
+engine modules on start; Multiphysics sets what it hands Geant4 - a materials
+list and a Geant4 settings dialog writing only the keys Radiation Tools'
+Generate writes; and five defects of main mended, each failing first - a
+material renamed to a name already taken, NAA's measured response curves that
+raised NameError, Multiphysics' status bar that did not refresh, the geometry
+preview that lost its room at small sizes, and a window that could be made
+narrower than its widest step. Eight run_all groups are new (`two_programs`,
+`custom_materials`, `geant4_settings`, `multiphysics_notes`,
+`response_curves`, `multiphysics_status`, `geometry_preview_room`,
+`multiphysics_min_size`).
+
+A fact for the record, measured by the track: before the split, the Geant4
+project, source, physics and run-control pages reached the shared
+configuration only when Generate was pressed; volumes and custom materials
+were shared live. So the coupling the split removed was weaker than "one
+geometry, two views" made it sound.
+
+What it does not do: change any page's look or layout (the restyle is its own
+piece, with a plan to Gate) - but for two mends of a defect: mend 4 changed the
+geometry panel's layout (the preview packed first, the button rows wrap) and
+mend 5 the window's minimum size; change the file format, a study file, the
+catalogue, a bridge or engine code; share geometry between the programs; make
+the five Geant4 settings parameters of an engine's use (a stage 8 design
+question); change Multiphysics' header words; run `create_shortcut.ps1` or
+`build_exe.ps1`, which are changed and parse-checked, never exercised.
 
 ---
 

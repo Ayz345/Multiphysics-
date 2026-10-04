@@ -4,10 +4,9 @@ Each file carries a study *and* the system it is about - the
 geometry, what fills every body, the reaction set, any motions, and
 every constant set on every method. Nothing has to be re-entered.
 
-**To run one:** open the app, switch to the **System model**
-workspace, choose **Open study**, pick a file, then walk forward to
-the contract page and press Run. The geometry arrives with it, so the
-Geant4 pages show the same bodies.
+**To run one:** open **Multiphysics**, choose **Open**, pick a file,
+then walk forward to the contract page and press Run. The geometry
+arrives with it.
 
 Regenerate them all with `python scenarios/export_studies.py`.
 
