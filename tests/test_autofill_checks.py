@@ -2475,6 +2475,25 @@ check("MODELOP a time quoted only by a model operation is named, not counted "
       (draft.model and draft.model.operations, draft.warnings))
 
 
+# -- 2.5 A GOAL WITH NO QUOTE ON A BODY IS SHOWN AS ASSUMED -------------------
+J18_TEXT = "Türbin kanadı 5 dakikada kaç dereceye çıkar?"
+J18_C = {"loads": [{"load": "heat_load", "value": 50000,
+                    "note": "5 dakikada kaç dereceye çıkar", "where": []}],
+         "t_end_seconds": 300.0, "t_end_note": "5 dakikada"}
+draft = held(J18_TEXT,
+             {"title": "Turbine blade temperature rise", "study_type": "transient",
+              "rigor": "sizing",
+              "goals": [{"ask": "how much does the blade temperature rise in 5 "
+                                "minutes",
+                         "evidence": "kaanadı 5 dakikada kaç dereceye çıkar",
+                         "quantity": "temperature_max", "where": ["Wall"],
+                         "at_seconds": 300}]}, J18_C)
+check("UNQUOTED a goal whose words are not in the paragraph, put on a body, "
+      "is shown as the model's assumption (J18 run 3: Wall)",
+      any(w.startswith("Assumed:") and "Wall" in w for w in draft.warnings),
+      draft.warnings)
+
+
 # ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================

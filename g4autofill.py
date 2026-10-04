@@ -1944,13 +1944,22 @@ Rules for this pass:
             # Words that name no body here leave the model's choice an
             # assumption, shown as one (after the held-out, F: "Buhar
             # jeneratörü ... ısınır" went onto Coolant as an ordinary goal).
-            if (quoted and where and len(names) > 1
+            if (where and len(names) > 1 and quoted
                     and not any(body_relevance(evidence, region) > 0
                                 for region in self.spec.region_list())):
                 draft.warnings.append(
                     f"Assumed: the goal {quantity} is put on "
                     f"{', '.join(where)} - its words (\"{evidence}\") name no "
                     "body here; the model chose it. Check that it is the one "
+                    "you mean, or name the body.")
+            elif where and len(names) > 1 and not quoted:
+                # No words of the paragraph behind it at all (after held-out
+                # 2, J18 run 3): the body is the model's, and said to be.
+                draft.warnings.append(
+                    f"Assumed: the goal {quantity} "
+                    f"('{_text(entry.get('ask'), 100)}') is put on "
+                    f"{', '.join(where)} - no words of your description back "
+                    "it; the model chose the body. Check that it is the one "
                     "you mean, or name the body.")
 
             against = ""
