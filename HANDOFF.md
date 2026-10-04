@@ -67,6 +67,18 @@ rule and solved as its instances. Nine reviews, `problems_stage6b.md` to
 `_review9.md`, every finding resolved; the last code commit is `0470da0`.
 The indicators did not move. Next is stage 7, on Casper's go.*
 
+*4 October 2026: **stage 7 is built and reviewed, and its done-when goes to
+Gate's audit** - begun 24 September on Casper's go. A study can ask where a
+field's largest value is, how much of a body is over a limit and how long a
+face stood beyond its criterion, each answered by one copy of the arithmetic
+on the mesh's own places; a goal on a field that nothing answers as a field
+becomes the user's question; `converge` refines a mesh by the mesh made; a
+mesh crosses to a worker and back in a file of its own; and the size at which
+each of wire, mapping, backend and store stops being practical is measured.
+Six reviews, `problems_stage7.md` to `_review6.md`, every finding resolved;
+the last code commit is `37fa4ba`. The indicators did not move. Next is stage
+7b, on Casper's go.*
+
 *Order of work, reset 19 September 2026: 5c, then 5d, 6, 7, 7b (fluids), 8,
 9, 10 and the breadth track; the SMR specialization waits for those.
 `ROADMAP.md` has each.*
@@ -120,6 +132,7 @@ were deleted on purpose; do not revive one from git history.
 | **5d - A saved study reopens as saved** | Resolving a study that is already resolved changes nothing. Reading a file is what keeps it - by the app's Open, a script or a test alike - and the pin mark is written back as read. An empty `where` is every body in the resolver too; what a file's domain reads and the file left unfed stays unfed, held for the domain that reads it so a later goal on the same quantity is still worked out, and said by name; an answer is kept as its record, or its going is named; an edit undone is undone. One re-resolve gave back 17 of 44 files by what would run, and gives back 44; `Study.load` then resolve gave back 1, and gives back 44. It could not mend the recommender picking what the compiler refuses: 13 measured cases go to stage 6 as a failing target | `test_reopen_sweep.py`, which breaks the resolver 29 ways before it trusts the sweep, and `test_reopen.py` |
 | **6 - A real part, a face, a run; two bodies that touch** (its milestones 4 to 6 are parked as 6b) | `g4cad` is the contract for a CAD part: gmsh's OpenCASCADE kernel imports it, in the unit the file declares, and a face's name is kept by what the face is - type, area, centre and box, matched among the body's own faces - never by a tag, so an edit elsewhere moves no name and an edit of the face refuses it by name. Import part, Name faces and Combine on the geometry page; the part's file is referenced, never copied, and its digest is its identity. Every mesh leaves a record against its geometry - volume enclosed, each named face's area, gmsh's element quality. A file of several solids is several bodies, the face two share stated once as `A\|B`; they solve as one conformal system under both backends, each body's balance its own elements' account of the shared face. A hollow cylinder from a STEP file sits within 1.25 % of its closed form at every node; the two-slab wall's shared face reads 312.107 K against 312.121. Study 11's refusal (touching boxes with no stated face) is mended; 15 gradient-stress refusals remain for milestone 4 | `test_cad_parts.py`, `test_cad_gui.py`, `test_cad_assembly.py`; `check_cad_part.py` and `check_cad_assembly.py` with the real solvers; the reopen sweep, which now breaks the code 33 ways |
 | **6b - The rest of the geometry loop** | The recommender resolves, compiles and goes back on a method of its own choosing that the compiler refuses as unfit, in the one body that refused it; a refusal says its kind where it is raised, and a seeded zero means what the catalogue's words say. One geometry, two descriptions: OpenMC's cells measured against the body (study 28's slices agree to -0.066 %), a mesh's deficit published as `mesh_deficit`, DAGMC measured and not adopted. A body is solved where it is placed, two files placed to touch are meshed as one, and a body described once is placed by a rule and solved as its instances - the tube bank's nine tubes each within 1.54 % of its own closed form. Every name a study states is held to one rule where every compile starts, and a body an engine names that holds no matter is refused, not left out of the solve | `test_go_back.py`, `test_seeded_defaults.py`, `test_placement.py`, `test_repeat.py`, `test_review_stage6b.py`; `check_two_descriptions.py` and `check_tube_bank.py` with the real solvers; the reopen sweep, which now breaks the code 43 ways |
+| **7 - Field-aware results, goals and criteria** | A goal on a field reaches what can answer it, or asks: a goal's number of a field that nothing publishes as one is refused where the compile wires it, the go-back reaches that step, and what is left is an open question of kind `field` naming what would answer; a goal on where a body is asks what moves it, and no PID arrives that nobody chose. `max`, `min`, a face's, `fraction_above` and `volume_above` publish where, how many places tie, and the bracket a share carries, from one copy of the arithmetic in `g4meshfield`; a criterion reads how long a value stood beyond it. Study 28 says where its hottest place is - 1288.24 K on the axis at z = -10.7 mm. `converge` reads a ladder's h from the mesh made: the pellet states 1433.96 ± 11.22 K, which holds the closed form's 1426.31 K. A mesh crosses to a worker and back in a VTKHDF file beside its JSON (`g4wire`), and the ceiling is measured: `g4fem`'s direct solve is the first wall, between 3e4 and 1e5 points - the DOLFINx trigger | `test_field_goals.py`, `test_field_questions.py`, `test_wire.py`; `check_field_questions.py` and `check_wire_container.py` in the solver tier; the reopen sweep, which now breaks the code 52 ways |
 
 Every stage ended with all 27 shipped studies giving the same numbers as the
 code before it, compared exactly rather than to a tolerance - the method is now
@@ -128,7 +141,9 @@ identical. Stage 6b withdrew one recorded signal: study 07 had published its
 electrolyte's yield margin as NaN in every sample since it shipped - no yield
 strength behind it - and from `ff9a0fd` publishes none (M1's second review,
 R2). From there the baseline for 07 is the earlier snapshot less that one
-signal, and `compare` names any signal that is not a number. Each stage's
+signal, and `compare` names any signal that is not a number. Stage 7 added
+four signals to study 28, where its largest temperature is and how many places
+tie, and moved none. Each stage's
 section in `ROADMAP.md` records its measurements and the corrections that doing
 it made to the plan.
 
@@ -199,10 +214,35 @@ that runs off a figure.
 
 ### What is next
 
+**Stage 7 is built and reviewed** (4 October 2026, `37fa4ba`; `ROADMAP.md`
+"Stage 7" has its measured table, and its done-when goes to Gate's audit).
+The next is **stage 7b - fluids that are a field, and fluids that are a
+network**, on Casper's go, with its own plan to Gate first. What stage 7
+hands it, by name in the roadmap:
+
+- **A saved run's fields.** A run written to disk with its field snapshots,
+  read back by the results page, the report and the field questions, in
+  `g4wire`'s format with its writer and reader. Stage 7 keeps snapshots in
+  the run (`Result.fields`) and on the wire only.
+- **The mesh classes, and validating a mesh on every read.** With its arrays
+  in their own file, a mesh crossing to a worker and back at 1e6 points still
+  takes 52.1 s, and five snapshots stored through the same classes 64.5 s: of
+  the parent's 26.0 s read, the mesh's validation is 16.6 s and building the
+  field 3.7 s. `g4meshfield` is the standard library only, imported by a
+  worker with no NumPy; whether a mesh already validated is validated again
+  on every read is 7b's plan's question. Stage 7 weakened no validation.
+- **`series_for` as a keyed lookup**, where two engines answer one quantity
+  in one body - 7b's interface temperature.
+- **DOLFINx's trigger is written, not pulled**: `g4fem`'s direct solve passes
+  a minute between 3e4 and 1e5 points.
+
+And beyond 7b: comparing two runs at a place is stage 9's on two meshes (a
+mapping); a NeedsInput refusal and a field question are two doors, side by
+side in the roadmap, for stage 8's opening to unify if its flagship needs it;
+a PID's setpoint question still names the first body it claims (stage 10).
+
 **Stage 6b is done** (24 September 2026, `0470da0`; `ROADMAP.md` "Stage 6b"
-has its measured table). The next is **stage 7 - field-aware results, goals
-and criteria**, on Casper's go, with its own plan to Gate first - whose first
-question to Gate is whether it touches how a goal reaches a method.
+has its measured table).
 
 Stage 6b's three pieces, as built, and what each hands on:
 
@@ -313,7 +353,9 @@ quantity, `transfer_balance`, and stage 4 one more, `stress`, the tensor; neithe
 added a method, and preCICE is a mapper, not a bridge. Stage 5 added no
 quantity, method or bridge; scikit-fem is a library the app's own domains are
 assembled with. Stage 6b added one quantity, `mesh_deficit`, derived and
-approved at its milestone 2, and no method, bridge or study file.
+approved at its milestone 2, and no method, bridge or study file. Stage 7
+added none of the four; three engine examples, and h5py as a dependency of
+the app's Python and of any worker whose wire can hold a mesh.
 
 ### What the next stage has to keep true
 
@@ -521,13 +563,70 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   it, whether its own number, a reduction of it or a criterion read from it,
   in those words (`g4compile._check_goals_are_written`). A NaN never enters a
   goal, a reduction or a criterion.
+- **A goal on a field reaches what can answer it, or asks** (stage 7, M1). A
+  compile is three steps - the model step, the wiring step, `validate` - each
+  one function the compile calls and the resolver asks
+  (`g4compile.refusal`, `g4compile.wiring`). A goal's number of a field that
+  nothing publishes as one is refused by object at the wiring step, the
+  go-back sets aside the resolver's own choice only where what takes its
+  place answers the field, and what is left is an open question of kind
+  `field` (`Study._ask_fields`): it blocks, names what would answer and with
+  what it needs, is kept by a save and is said when it goes. `validate` - what
+  the machine lacks - is never gone back from.
+- **A bridge says what a call fills.** An engine declares a port for every
+  quantity it answers; a goal takes that port only where the bridge says a
+  call fills it (`Adapter.profile_outputs`, `sends_profile`, `sends_mesh`), and
+  an empty field after an engine has answered is refused by that engine's
+  name.
+- **A value answers only a question of a kind a value answers**
+  (`Open.ANSWERED_BY_A_VALUE`: a state question and a choice; stage 7, N2 and
+  K2). A field question is answered by a method that publishes the field;
+  an answer written on it stays on it, is carried nowhere and said. Every
+  reader that matches an answer by (quantity, where) asks the kind - the
+  walk, the compiler's constants, a resolve's keepers, Vary's
+  `open.<quantity>.<where>`, the sweep's `owner_of` - and a kind nobody has
+  classed fails `test_field_goals` until someone does. (`g4autofill`'s own
+  match by key is track L's, at its merge.)
+- **A field question has one copy of its arithmetic** (`g4meshfield.over`,
+  `extreme`, `numbers_only`), which `g4viz`, `g4reduce` and `Result` call;
+  it reads the mesh's own places and measures, and nothing here interpolates,
+  locates a point in a mesh or maps between meshes - that is preCICE's. A
+  place is a node or a centroid, the first in mesh order with its ties
+  counted; a share is a bracket; a field holding a NaN is refused before a
+  question reads it.
+- **A time beyond a criterion counts what was answered.** Crossings are
+  linear between samples through `g4studytypes.crossing`; a goal's samples
+  from before its producer first answers are left out (`Result.waiting`), and
+  after its last answer are not counted (`answered_span`) - a per_step
+  engine's last sample is held from its step's start, and said.
+- **A ladder's h is the mesh made** (stage 7, M2's review, H1): from that
+  engine's own meshes, h = (volume / cells)^(1/3); a knob whose run recorded
+  no mesh has no size and says so. A ladder that is not asymptotic makes no
+  correction, and the band on the study's own value adds its distance to the
+  finest level tried.
+- **A mesh on the wire travels in a file of its own** (`g4wire`, stage 7,
+  M3): one VTKHDF file beside the JSON, named with its sha256; the JSON keeps
+  the description. What is wrong is refused by name, never read around - the
+  file missing, a digest missing or not the file's, a side without h5py, a
+  description built without `g4wire.hydrate`. A connection whose wire can hold
+  a mesh asks for h5py where its worker runs (`carries_mesh`). The file is
+  written with h5py's defaults so HDF5 1.10 in WSL reads it; the solver tier's
+  wire row reads it with VTK's own reader and with WSL's HDF5.
+- **A timing claim says what its clock held, on a quiet machine** (stage 7,
+  M3's review, K1). A ceiling is timed on the app's own path - the function
+  the app calls, or the line it mirrors named - with what a solve makes made
+  before the clock; a timing run lists the machine's processes at its start
+  and end. A number timed on a path nobody runs decides nothing.
 
 ### How to verify
 
 ```
-python tests/run_all.py                  62 regression groups, ~35 min
+python tests/run_all.py                  67 regression groups, one at a time (2 h 4 min
+                                         on 3 October, beside other work)
+python tests/run_all.py --jobs=8         the same, side by side (31 min on 4 October;
+                                         stage 7; tests/compare_run_all.py compares two logs)
 python scenarios/run_all.py              22 scenarios, 153 checks, ~10 min
-python tests/run_engines.py              the 30 checks that drive real solvers
+python tests/run_engines.py              the 33 checks that drive real solvers
                                          or are too slow for the first tier, ~70 min
 python tests/indicators.py               the two numbers at the bottom of the roadmap
 python tests/reopen_sweep.py             what the app gives back of every study; --enforce judges,
@@ -618,6 +717,18 @@ built that way.
   person has pinned is theirs to decide. `create_shortcut.ps1` remakes it.
 - **Codex may be running beside you.** Check for `codex.exe` before any bulk
   file operation, and look at what changed in the tree before committing.
+- **h5py** (stage 7): 3.16.0 on HDF5 2.0.0 in the base Python and in
+  `.venv-engines`; `python3-h5py` (3.10.0 on HDF5 1.10.10) in WSL's
+  Ubuntu-24.04 system Python, for the OpenFOAM worker's wire, installed by
+  Gate on Casper's word - `apt-get remove python3-h5py && apt-get autoremove`
+  removes it.
+- **`.venv-vtk/`** on Windows, git-ignored: VTK 9.7.1 and NumPy, nothing of the
+  app's - the solver tier's independent reader of the wire's file, never
+  `.venv-engines`. ENGINE_INTEGRATIONS ("Where the worker runs") gives the one
+  command that makes it. **A clean export of a commit needs a junction to it**
+  (`<export>\.venv-vtk` -> `C:\dev\Geant4app\.venv-vtk`), as to
+  `.venv-engines`, or `G4_VTK_PYTHON` set, for the wire row to read with VTK;
+  without it the row reads with WSL's HDF5 alone, and its line says so.
 
 ### Things learned that the code does not say on its own
 
@@ -1819,7 +1930,8 @@ studies        27 files, each carrying its own model: 4 to 41 states, median 8;
                resolved for a shortened run, reproducible, and with stated
                assumptions - 26 of them resolved in time alone
 settings       367 method parameters, all reachable from the interview
-roadmap        ROADMAP.md: stages 0-6b done (6 as its part A, 6b its parked rest); stage 7 next
+roadmap        ROADMAP.md: stages 0-6b done (6 as its part A, 6b its parked rest);
+               stage 7 built and reviewed, at Gate's audit (4 October); 7b next
 ```
 
 Buildable means a domain or a stated source exists. The fourteen that are not

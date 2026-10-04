@@ -3472,6 +3472,141 @@ K2 to K4 have tests that fail on `afcc3dc`; K1 was measured again.
     to this record and to `g4wire`'s docstring is records only - its diff,
     and `g4wire`'s syntax tree equal with its docstrings removed.
 
+**Milestone 3's review, round 2** (Reviewer, 4 October;
+`problems_stage7_review6.md`): holds, with nothing new. Each of K2 to K4 and
+P1 has tests that fail on `afcc3dc` and pass on `37fa4ba`, run by Reviewer;
+K1's record says what each clock held and matches the quiet take's table.
+Reviewer corrected one figure of its own: its store's read clock compared
+digests, so `64.5 s` is the fairer number, and the conclusion is the same.
+The seven tier rows that carry a mesh, on a clean export, quiet: 7 of 7.
+
+**Built and reviewed (4 October 2026); the last code commit is `37fa4ba`,
+and the done-when goes to Gate's audit.** Three milestones, each reviewed in
+two rounds and closed at review, each measured on the tree before its commit
+against the code before it. The done-when, clause by clause, each held by
+something that is run:
+
+- *"Where did the maximum occur"*: a goal's `"reduce": "max"` publishes,
+  beside the number, the place it is - a node of the mesh or a cell's
+  centroid, in metres where the body is placed - and how many places hold it
+  (`at_x`, `at_y`, `at_z`, `ties`); the account says how far the field stays
+  near it. Study 28 publishes its own: 1288.24 K on the axis at z = -10.7 mm,
+  one place, and within 1 % of the field's spread at 7 places along 23 mm of
+  the axis (`tests/check_field_questions.py`, `test_field_questions.py`).
+- *"How much material exceeded the limit"*: `fraction_above` and
+  `volume_above` answer the share of a body over a limit with the bracket the
+  answer carries - the cells wholly over, the cells partly over - the exact
+  share inside it, the bracket shrinking with the mesh.
+- *"How long was this surface too hot"*: a goal's criterion on `max(face)`
+  reads how long the face stood beyond it, crossings linear between samples
+  and counted up to the producer's last answer; on the slab at three ramp
+  rates, within 0.37 s of the closed form (`slab_too_hot_study.json`).
+- *"`converge` can refine a spatial knob that means something"*: a ladder of
+  an engine's mesh size is read by the meshes that engine made - h is the
+  mesh made, not the size asked - and the pellet's study states 1433.96 ±
+  11.22 K, which holds the closed form's 1426.31 K
+  (`meshfem_converge_study.json`).
+- *"The size at which each of wire, mapping, backend and store stops being
+  practical is measured and recorded"*: milestone 3's table, on the app's own
+  path. `g4fem`'s steady solve is the first wall, between 3e4 and 1e5 points
+  (SciPy's `spsolve`) - the DOLFINx trigger, written in stage 5's table; the
+  mapping's first carry the next, at 1e6; the wire with its file stays under a
+  minute at 1e6 (52.1 s) and the JSON's does not (64.6 s); a store through
+  today's classes passes a minute at 1e6 (64.5 s) where the format's floor is
+  0.27 s.
+
+| | Measured |
+|---|---|
+| A goal on a field reaches what can answer it, or asks (M1) | 8,911 of the 10,551 goals a person could add to a shipped file, put as field questions, were refused where the compile wires a goal's number to its field; the go-back taken to that step mends none that answers (its ten apparent mends were one transport with no model). What is left is an open question of kind `field`, which names what would answer and with what it needs, blocks, is kept by a save and said when it goes. Asking costs 1.6 ms a try at the median. 255 goals on where a body is ask what moves it, where 246 brought a PID nobody chose |
+| The questions a field is for (M2) | one copy of each in `g4meshfield` (`over`, `extreme`, `numbers_only`), called by `g4viz`, `g4reduce` and `Result`; nothing interpolates, locates a point or maps between meshes. Study 28's four new signals, its largest temperature's place; the slab's time beyond its limit within 0.37 s of the closed form at three ramp rates |
+| A spatial knob, refined (M2) | the pellet asked at 1.8, 0.9 and 0.45 mm made h = 0.900, 0.522 and 0.268 mm; observed order 2.98 on the h made, not asymptotic, so the band adds the distance to the finest level: 1433.96 ± 11.22 K against 1426.31 K. 27's estimate unchanged to the last digit |
+| A mesh on the wire, in a file of its own (M3) | VTKHDF, chosen after four candidates were measured; read bit for bit by VTK's own reader and by HDF5 1.10 in WSL, both ways; a wrong file refused by name, never read around. A tier run's 606 request and response files hold no mesh's points; 264 arrays' files beside them |
+| The ceiling, at 1e6 points (M3, on the app's path) | wire, JSON 64.6 s; wire with the file 52.1 s (1.24 times; Reviewer's take 62.4 / 49.7 s); mapping, first carry 132 s, later 7.6 s; `g4fem` spsolve 95.5 s already at 98,328 points; store, five snapshots through today's classes 64.5 s (Reviewer's 73.6), the format's floor 0.27 s. Of the parent's read with the file, the mesh's validation is 16.6 s of 26.0 |
+| Defects older than the stage, each pinned by a test that fails on the code before | `Result.fraction_above` answered a six-number stress 0.25 where von Mises gives 1.0 and an amount per cell 1.0 where `g4viz` gave 0.5; `time_above` judged a stress by its largest component and counted each interval by its first sample; `converge` recorded a level's size as the number of recorded signals; an engine's profile port that no call fills read 0.0 (`decay_study`'s activity beside OpenMC's 7.7e13 Bq); a stated schedule stretched onto another body; a movement with nothing to drive it; a post engine's smallest sample 0.0; a band on another number than the one stated (the pellet's 1433.96 ± 5.83 K missed 1426.31 K) |
+| What did not move | at every hard line, against the code before it: 27 of 28 studies identical in every number and study 28 in its last bits (OpenMC's scatter); against the stage's start, `22a420b`, at the end: 27 of 28 identical in every final number, recorded field, sample count and step count, and study 28 in its last bits with four new signals, its largest temperature's place; the 21 domain cases identical; the 28 study files exported byte for byte; the 51 engine examples and 8 CAD parts made again byte for byte, beside three new examples |
+| The suites | `tests/run_all.py` 67 of 67 (64 at stage 6b's end; `field_goals`, `field_questions` and `wire` new), run serially and in parallel at each milestone commit with 0 differing; `scenarios/run_all.py` 22 scenarios and 153 checks; `tests/run_engines.py` 33 of 33, none skipped (31 at the start; `field_questions`, `wire_container`); the reopen sweep 0 of 942 not same over 55 rows (822 at the start), its self-test 52 breakages caught (43) |
+| The solver tier's log, start against end | all 31 checks of `22a420b`'s log print the same verdict and summary in the last hard line (a residual below 1e-12 W read as that); the two new pass, the wire's naming both readers |
+
+What changed: `g4wire.py` is new - a mesh's arrays on the wire, in a file
+beside the JSON. `g4meshfield` gained the one copy of each field question and
+a refusal for a description nobody read back; `g4reduce` the grammar of
+`max`, `min`, a face's, `fraction_above` and `volume_above`; `g4system`
+`time_above` and `crossing_time`, and an engine's held answer said;
+`g4compile` is three steps, the model step, the wiring step and `validate`,
+each one function the compile calls and the resolver asks; `g4study` asks a
+field question, asks what moves a body, and takes a connection's missing key
+as the study's input; `g4engine` and `g4native` say what a call fills and
+carry a mesh through the wire; `g4qualify` reads a ladder's h from the mesh
+made; `g4studytypes` reads a goal's samples from its producer's first answer
+and sets a value only on a question a value answers; the results page and the
+report give the place, the bracket and the time beyond. `g4interview` shows a
+field question as a page of its own. `h5py` joined `requirements.txt`. No
+method, quantity, bridge or study file changed; three engine examples are new
+(`slab_meshfem.json`, `slab_too_hot_study.json`,
+`meshfem_converge_study.json`). Six reviews - `problems_stage7.md` to
+`problems_stage7_review6.md` - each finding resolved with a test that fails
+on the code before, their probes in `tests/repro_stage7*.py`.
+
+Corrections to the plan, found by doing it:
+
+- **The go-back reaching the wiring step was the plan's first question, and
+  it buys almost nothing** (M1): its one apparent mend was a transport with
+  no model. The work was the refusal turned into the user's question.
+- **"Refuses a mesh field on purpose" was true of one of three** (the plan's
+  probes): `fraction_above` and `time_above` answered, wrongly.
+- **An engine's port was taken for a field whether or not a call fills it**
+  (M1's review, F1, older than the stage); a bridge says what a call fills
+  now.
+- **The import-graph selector selects everything for a core change** (the
+  plan's probes, Gate's G1): a function map was measured before it was used,
+  and is used for run_all only, on Gate's terms.
+- **converge's h was the size asked, not the mesh made** (M2's review, H1) -
+  and Gate's own acceptance of that; and a band on the finest level stood for
+  a study stated at another (found by doing H1).
+- **A reader tested on a structure its own test built** read a sentence of
+  the provenance (M2): a reader is tested on what a real run produces.
+- **preCICE starts one service per mapping, kept open**, not two processes
+  per carry (M3).
+- **"About 500 times faster, a fifth of the size"** was true of a series of
+  arrays, not of the app's wire: 1.24 times on the app's path, the same size
+  (M3, and its review's K1).
+- **The ceiling's first numbers were timed off the app's path** (M3's review,
+  K1, and Gate's acceptance of them): a clock holds the lines the app runs,
+  and says which. A first re-take ran beside another session's unannounced
+  work; a quiet take lists the machine's processes at its start and end.
+- **A key without its kind** carried a field question's answer as a choice
+  (N2, found by the LLM session) and was still read by two readers (K2): every
+  match by (quantity, where) asks the kind.
+- **Storing snapshots on disk** was in this stage's opening; Gate's ruling
+  moved a saved run to 7b with the format, writer and reader from here.
+
+What stage 7 does not do:
+
+- **No saved run.** A run written to disk with its fields, read back by the
+  results page, the report and the field questions, is stage 7b's.
+- **No comparison of two runs at a place**, on one mesh or two - the
+  opening's "location-aware comparison between two runs". On two meshes it is
+  a mapping, stage 9's (preCICE).
+- **No change to the mesh classes' lists of tuples, or to validating a mesh
+  on every read**, which are the wire's and a store's remaining time (7b);
+  stage 7 removes and weakens no validation.
+- **No keyed lookup for `series_for`** (7b, where two engines answer one
+  quantity in one body).
+- **No DOLFINx** - its trigger is written, not pulled; no faster first carry.
+- **No transient 3-D solver of the app's own**; the slab's series is
+  quasi-steady. No clipping inside a cell, so a share is a bracket.
+- **No input-as-question beyond field goals**; no go-back past `validate`.
+- **No call of a per_step engine at the clock's end**: its last sample is held
+  from its step's start, and said.
+- **A PID's setpoint question, once the user picks one, still names the first
+  body it claims** (stage 10's).
+
+**The indicators did not move, and were not meant to:** 2,502 unknowns solved
+(study 28; 41 counted the old way) and 1 of 28 studies with an external
+solver, re-derived by `tests/indicators.py` at the last hard line. Study 28
+answers a new question of its own field - where its hottest place is - and
+that is a new answer, not a new unknown.
+
 
 ### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*
 
