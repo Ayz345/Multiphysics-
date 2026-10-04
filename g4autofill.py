@@ -1227,6 +1227,27 @@ def stated_numbers(text):
     return [(phrase, kind) for _at, phrase, kind in sorted(found)]
 
 
+# Words that say something is switched at a time, not how long anything runs
+# (after the held-out, C): a quote holding one times an event. English and
+# Turkish stems; bare "on" is not one ("on the wall"), nor "start" / "end" /
+# "başla" ("90 seconds from the start", "at the end of 3 minutes" are run
+# lengths; "başlangıç" is a beginning).
+SWITCHING = re.compile(
+    r"\b(?:off|cut\w*|shut\w*|switch\w*|trip\w*|turn(?:s|ed)?\s+(?:on|off)"
+    r"|comes?\s+on|goes\s+on|stops?|stopped|scram\w*|removed)\b"
+    r"|(?<!\w)(?:kapan\w*|kesil\w*|durdurul\w*|devre\w*|açıl\w*)",
+    re.IGNORECASE)
+
+
+def _clause_of(phrase, text):
+    """The clause of `text` that holds `phrase`: split at . ; , and at "and"
+    / "ve" - the words a switching time and a run length are said apart by."""
+    for clause in re.split(r"[.;,!?]\s*|\s+(?:and|ve)\s+", str(text)):
+        if phrase and phrase in clause:
+            return clause
+    return ""
+
+
 def measurement_phrases(text):
     """Short numeric phrases worth accounting for in the final proposal."""
     pattern = re.compile(
@@ -2149,6 +2170,51 @@ Rules for this pass:
         draft.clock_note = _text(data.get("t_end_note"), 160)
         stated_end = duration_in_request(draft.clock_note, description)
         t_end = duration_seconds(data.get("t_end_seconds"), 3600.0)
+        # A duration that times a switch, or a timed load's own time, is not
+        # how long the run is (after the held-out, C: H15 ran 40 s from "40
+        # saniye geçince güç kesiliyor" while "İki dakika" stood beside it).
+        # Judged on the clause of the duration the quote is read for, not the
+        # whole quote: "60 saniye boyunca 5 kW ile ısıt; ısıtıcı 20 saniye
+        # sonra devreden çıkıyor" is read as 60 s, whose clause switches
+        # nothing (T05). The paragraph's one other duration, outside any
+        # switching clause, is the candidate - said; with none or several,
+        # the default - named.
+        read = next((phrase for phrase, kind in stated_numbers(draft.clock_note)
+                     if kind == "time" and stated_end is not None
+                     and _close(duration_in_request(phrase, description) or -1,
+                                stated_end)), "")
+        switch_quotes = [item["quote"] for item in draft.timed_loads]
+        if stated_end is not None and (
+                SWITCHING.search(_clause_of(read, draft.clock_note)
+                                 if read else draft.clock_note)
+                or any(quote and (read or draft.clock_note) in quote
+                       for quote in switch_quotes)):
+            refused = draft.clock_note
+            others = [phrase for phrase, kind in stated_numbers(description)
+                      if kind == "time" and phrase not in refused
+                      and not SWITCHING.search(_clause_of(phrase, description))
+                      and duration_in_request(phrase, description)]
+            others = list(dict.fromkeys(others))
+            if len(others) == 1:
+                stated_end = duration_in_request(others[0], description)
+                draft.repairs.append(
+                    f'The run length is not taken from "{refused}" - that '
+                    "times a switch, not the run. Using "
+                    f'"{others[0]}" ({_time_text(stated_end)}), the '
+                    "description's other duration.")
+                draft.clock_note = others[0]
+                t_end = stated_end
+            else:
+                draft.warnings.append(
+                    f'The run length is not taken from "{refused}" - that '
+                    "times a switch, not the run - and "
+                    + ("no other duration is stated"
+                       if not others else
+                       "the description states more than one other ("
+                       + ", ".join(f'"{o}"' for o in others) + ")")
+                    + ", so none is chosen. Set the clock yourself.")
+                draft.clock_note = ""
+                stated_end = None
         if stated_end is not None and not _close(stated_end, t_end):
             draft.repairs.append(
                 "The model wrote a run length of %s, but its quote says %s. "

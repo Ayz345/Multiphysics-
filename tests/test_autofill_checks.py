@@ -1976,9 +1976,16 @@ draft = held(H03_TEXT, H03_Q, H03_C)
 check("NET a switching time the draft does not use is named (H03: '90. "
       "saniyede')", "90. saniyede" in attention(draft), draft.warnings)
 draft = held(H15_TEXT, H15_Q, H15_C)
-check("NET a stated duration the draft does not use is named, so the draft is "
-      "not shown as complete (H15: 'İki dakika')",
-      draft.warnings and "İki dakika" in attention(draft), draft.warnings)
+# Every stated time of H15 is used (the clock's own words) or named, and the
+# draft is never shown as complete. (Mend 2 then made "İki dakika" the run
+# length and "40 saniye" the unused one; the claim is the same.)
+check("NET every stated time the draft does not use is named, so the draft is "
+      "not shown as complete (H15)",
+      draft.warnings and all(
+          g4autofill.quoted_in(phrase, draft.clock_note)
+          or phrase in attention(draft)
+          for phrase, kind in g4autofill.stated_numbers(H15_TEXT)
+          if kind == "time"), (draft.clock_note, draft.warnings))
 draft = held(H12_TEXT, H12_Q, H12_C)
 check("NET a decimal comma is one number: '1,2 MW', used, is not listed as an "
       "unused '2 MW'", not re.search(r"(?<![\d,])2 MW", attention(draft)),
@@ -1995,6 +2002,59 @@ for phrase, kind in (("90. saniyede", "time"), ("İki dakika", "time"),
             r"saniye|dakika|saat", phrase) else f"Do it at {phrase} now.")
     check(f"NET stated_numbers reads {phrase!r} whole, as a {kind}",
           (phrase, kind) in found, found)
+
+
+# -- 2. A RUN LENGTH IS NOT A SWITCHING TIME ----------------------------------
+_close = g4autofill._close
+draft = held(H15_TEXT, H15_Q, H15_C)
+check("RUNLEN a quote that times a switch does not set the run length; the "
+      "paragraph's one other duration does (H15: 120 s from 'İki dakika')",
+      _close(draft.clock.get("t_end", 0), 120.0)
+      and "dakika" in draft.clock_note.lower(), (draft.clock, draft.clock_note))
+check("RUNLEN ...and the draft says which quote it did not take, and why",
+      any("40 saniye geçince güç kesiliyor" in line
+          for line in draft.repairs + draft.warnings + draft.notes),
+      draft.repairs + draft.warnings)
+TWO_LEFT = ("The wall takes 2 kW and is switched off after 30 seconds. Report "
+            "it at 5 minutes and at 10 minutes.")
+draft = held(TWO_LEFT, {"title": "t", "study_type": "transient",
+                        "rigor": "design",
+                        "goals": [{"ask": "the wall", "evidence": "Report it",
+                                   "quantity": "temperature",
+                                   "where": ["Wall"]}]},
+             {"loads": [], "t_end_seconds": 30.0,
+              "t_end_note": "switched off after 30 seconds"})
+check("RUNLEN with two other durations neither is chosen: the default, and "
+      "the switch quote named under Needs your attention",
+      _close(draft.clock.get("t_end", 0), 3600.0)
+      and any("switched off after 30 seconds" in w for w in draft.warnings),
+      (draft.clock, draft.warnings))
+draft = held("Heat the wall with 5 kW for 60 seconds; the heater trips off "
+             "after 20 seconds. How hot does the wall get?",
+             {"title": "t", "study_type": "transient", "rigor": "design",
+              "goals": [{"ask": "How hot does the wall get",
+                         "evidence": "How hot does the wall get",
+                         "quantity": "temperature", "where": ["Wall"]}]},
+             {"loads": [{"load": "heat_load", "value": 5000,
+                         "note": "Heat the wall with 5 kW"}],
+              "t_end_seconds": 60.0, "t_end_note": "for 60 seconds"})
+check("RUNLEN a run length whose quote times nothing is taken as before",
+      _close(draft.clock.get("t_end", 0), 60.0), draft.clock)
+T05_TEXT = ("Duvarı 60 saniye boyunca 5 kW ile ısıt; ısıtıcı 20 saniye sonra "
+            "devreden çıkıyor. Duvar ne kadar ısınır?")
+draft = held(T05_TEXT, {"title": "t", "study_type": "transient",
+                        "rigor": "design",
+                        "goals": [{"ask": "Duvar ne kadar ısınır",
+                                   "evidence": "Duvar ne kadar ısınır",
+                                   "quantity": "temperature",
+                                   "where": ["Wall"]}]},
+             {"loads": [{"load": "heat_load", "value": 5000,
+                         "note": "5 kW ile ısıt"}], "t_end_seconds": 80.0,
+              "t_end_note": "60 saniye boyunca 5 kW ile ısıt; ısıtıcı 20 "
+                            "saniye sonra devreden çıkıyor"})
+check("RUNLEN judged on the clause of the duration read: a quote spanning a "
+      "switch still sets the run from its own clause (the frozen T05's form, "
+      "60 s)", _close(draft.clock.get("t_end", 0), 60.0), draft.clock)
 
 
 # ===========================================================================
