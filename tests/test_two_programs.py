@@ -38,6 +38,8 @@ PROJECT = {os.path.splitext(os.path.basename(p))[0]
 SHARED = {"theme", "g4dialogs", "g4shell", "g4gen", "g4placement", "g4preview"}
 
 # Radiation Tools' own: the window, the Geant4 builder's runner, and NAA.
+# Radiation Tools' side is checked against this written list; Multiphysics'
+# side against it AND what Radiation Tools is measured to load (below).
 RADIATION = {"app", "g4build", "g4activation", "g4spectrum", "g4sweep",
              "g4hpge", "g4nuclide"}
 
@@ -70,10 +72,25 @@ def loaded(modules, extra_path=None, started=None):
     return set(json.loads(done.stdout.strip().splitlines()[-1])) & (PROJECT | {"planted"})
 
 
+_own = {}
+
+
+def radiation_tools_own(started=False, extra=(), extra_path=None):
+    """What Radiation Tools loads that is not shared - measured, not written:
+    a module only Radiation Tools imports, added after RADIATION was written,
+    is in this set and in no list (track S, review 1, S6)."""
+    key = (started, tuple(extra), extra_path)
+    if key not in _own:
+        _own[key] = loaded(["app", *extra], extra_path=extra_path,
+                           started=("app", "App") if started else None) - SHARED
+    return _own[key]
+
+
 class MultiphysicsLeavesRadiationToolsOut(unittest.TestCase):
 
     def test_none_of_radiation_tools_is_imported(self):
-        self.assertEqual(sorted(loaded(["multiphysics"]) & RADIATION), [])
+        own = radiation_tools_own() | RADIATION
+        self.assertEqual(sorted(loaded(["multiphysics"]) & own), [])
 
     def test_the_shared_list_is_what_it_shares(self):
         got = loaded(["multiphysics"])
@@ -96,8 +113,11 @@ class NeitherStartsTheOther(unittest.TestCase):
     Multiphysics when a study uses the engine - on use, not on start."""
 
     def test_multiphysics_started_holds_none_of_radiation_tools(self):
+        # Review 1, S6: against what Radiation Tools is measured to load, as
+        # well as the written list (old: got & RADIATION).
+        own = radiation_tools_own(started=True) | RADIATION
         got = loaded(["multiphysics"], started=("multiphysics", "MultiphysicsApp"))
-        self.assertEqual(sorted(got & RADIATION), [])
+        self.assertEqual(sorted(got & own), [])
 
     def test_radiation_tools_started_holds_only_its_own_and_the_shared_list(self):
         got = loaded(["app"], started=("app", "App"))
@@ -119,6 +139,18 @@ class TheReaderSeesWhatIsPlanted(unittest.TestCase):
         folder = self.plant("import g4spectrum\n")
         got = loaded(["multiphysics", "planted"], extra_path=folder)
         self.assertEqual(sorted(got & RADIATION), ["g4spectrum"])
+
+    def test_a_module_only_radiation_tools_loads_is_reported_for_multiphysics(self):
+        """Review 1, S6: a module the written list does not name, loaded by
+        Radiation Tools (planted beside app) and by Multiphysics too."""
+        folder = self.plant("import json\n")
+        self.assertNotIn("planted", RADIATION, "the written list alone misses it")
+        own = radiation_tools_own(started=True, extra=("planted",),
+                                  extra_path=folder) | RADIATION
+        self.assertIn("planted", own)
+        got = loaded(["multiphysics", "planted"], extra_path=folder,
+                     started=("multiphysics", "MultiphysicsApp"))
+        self.assertEqual(sorted(got & own), ["planted"])
 
     def test_a_planted_system_import_is_reported_for_radiation_tools(self):
         folder = self.plant("import g4interview\n")
