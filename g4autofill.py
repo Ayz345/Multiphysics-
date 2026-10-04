@@ -3338,15 +3338,23 @@ type, material, power class, or geometry.
             for operation in draft.model.operations:
                 operations.extend(operation.get(
                     "evidence_parts", [operation.get("evidence", "")]))
+        # A model operation's quote uses no time and no number but a length -
+        # the only numbers an operation carries (a body's sizes); it quoted
+        # J03's "for the first 3 minutes" and hid them (after held-out 2).
         evidence = ([draft.clock_note]
                     + [goal.reduce for goal in draft.goals if goal.reduce]
                     + named + [load.note for load in draft.loads] + timed
-                    + operations + settings)
+                    + settings)
         times_used = (([draft.clock_note] if draft.clock_stated else [])
-                      + named + timed + operations + settings)
+                      + named + timed + settings)
+        lengths = {alias for alias, _f in PARAM_UNIT_GROUPS.get("m", ())} \
+            | {"m", "cm", "mm", "km", "µm", "um", "nm"}
         unread, uncovered = [], []
         for phrase, kind in stated_numbers(description):
             pool = times_used if kind == "time" else evidence
+            unit = re.sub(r"^[-+\d.,eE\s°]*", "", phrase)
+            if kind == "measure" and unit in lengths:
+                pool = pool + operations
             if any(quoted_in(phrase, source) for source in pool if source):
                 continue
             # A goal's time uses a phrase only when it is that phrase's

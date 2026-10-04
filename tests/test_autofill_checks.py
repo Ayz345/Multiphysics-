@@ -2397,6 +2397,84 @@ check("STRUCTURE a goal quoting a switching clause ('ilk 50 saniye kapalı' - "
       _close(draft.clock.get("t_end", 0), 180.0), (draft.clock, draft.clock_note))
 
 
+# -- 2.4 A MODEL OPERATION'S QUOTE DOES NOT USE A TIME OR A NUMBER ------------
+J03_TEXT = ("Nothing heats the wall for the first 3 minutes; then a 1.2 kW heater "
+            "runs until the end. Track the wall temperature over 10 minutes.")
+
+
+class RecordedOps(Recorded):
+    """Recorded answers, the model pass included."""
+
+    def __init__(self, question, conditions, operations):
+        super().__init__(question, conditions)
+        self.operations = operations
+
+    def chat_json(self, messages, schema=None, cancel=None, log=None, **_kw):
+        prompt = messages[-1]["content"]
+        if "THE CURRENT MODEL" in prompt and "operations" in prompt:
+            return copy.deepcopy({"operations": self.operations})
+        return super().chat_json(messages, schema=schema, cancel=cancel, log=log)
+
+
+spec, target = _ev.build({"id": "held", "system": "vessel2", "target": "empty"})
+draft = g4autofill.Planner(RecordedOps(
+    {"title": "Wall temperature over time", "study_type": "transient",
+     "rigor": "sizing",
+     "goals": [{"ask": "Track the wall temperature over 10 minutes",
+                "evidence": "Track the wall temperature over 10 minutes",
+                "quantity": "temperature", "where": ["Wall"]}]},
+    {"loads": [{"load": "heat_load", "value": 1200,
+                "note": "1.2 kW heater runs until the end"},
+               {"load": "ambient_pressure", "value": 101325,
+                "note": "Nothing heats the wall for the first 3 minutes"}],
+     "t_end_seconds": 600.0, "t_end_note": "over 10 minutes", "samples": 100},
+    [{"op": "edit", "target": "Wall",
+      "evidence": "Nothing heats the wall for the first 3 minutes; then a 1.2 "
+                  "kW heater runs until the end.",
+      "reason": "Set the wall to fixed_temperature=True for the first 3 minutes "
+                "and add a heater for the remaining time.",
+      "fixed_temperature": True, "defect_kinetics": False}]),
+    spec, study=target).run(J03_TEXT)
+E11_TEXT = ("Make a water cylinder 1 m in diameter and 2 m long, heated with 10 "
+            "kW for one hour. How hot does the water get?")
+spec_e, target_e = _ev.build({"id": "held", "system": "empty", "target": "empty"})
+# An operation the model stage accepts (test_model_autofill's add_payload
+# shape) with the frozen E11's sizes: radius 50 cm, half length 100 cm.
+draft_e = g4autofill.Planner(RecordedOps(
+    {"title": "Water temperature rise", "study_type": "transient",
+     "rigor": "sizing",
+     "goals": [{"ask": "How hot does the water get?",
+                "evidence": "How hot does the water get?",
+                "quantity": "temperature", "where": []}]},
+    {"loads": [{"load": "heat_load", "value": 10000,
+                "note": "heated with 10 kW"}],
+     "t_end_seconds": 3600.0, "t_end_note": "for one hour"},
+    [{"op": "add", "target": "Water",
+      "evidence": "Make a water cylinder 1 m in diameter and 2 m long",
+      "reason": "Adds the requested water cylinder.",
+      "volume": {"name": "Water", "shape": "tube",
+                 "params": {"rmin": 0.0, "rmax": 50.0, "half_z": 100.0},
+                 "unit": "cm", "mother": "World",
+                 "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                 "position_unit": "cm", "sensitive": False},
+      "contents": {"components": [{"name": "Water", "fraction": 1.0}],
+                   "basis": "mole", "density_g_cm3": 1.0},
+      "temperature_K": 300.0, "fixed_temperature": False, "chemistry": True,
+      "damage": False, "defect_kinetics": False}]),
+    spec_e, study=target_e).run(E11_TEXT)
+check("MODELOP ...but a length an accepted operation carries is used by it "
+      "('1 m', '2 m' of a cylinder it adds are not listed)",
+      draft_e.model is not None and draft_e.model.operations
+      and not any(re.search(r"\b[12] m\b", w) for w in draft_e.warnings
+                  if "not represented" in w),
+      (draft_e.model and len(draft_e.model.operations), draft_e.warnings))
+check("MODELOP a time quoted only by a model operation is named, not counted "
+      "as used (J03 run 2: '3 minutes')",
+      draft.model is not None and draft.model.operations
+      and "3 minutes" in attention(draft),
+      (draft.model and draft.model.operations, draft.warnings))
+
+
 # ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================
