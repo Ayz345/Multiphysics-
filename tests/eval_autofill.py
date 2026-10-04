@@ -1434,7 +1434,10 @@ def selftest():
     check("proposal, correction and final are kept apart",
           out["proposal"] and out["correction"] is not None and out["final"], "")
 
-    bad_c = {"loads": [{"load": "heat_load", "where": [], "value": 5000,
+    # The wrong body is named: since mend 3 (after the held-out) the app puts
+    # a load given no body on the body its sentence names - here the wall -
+    # so a bodyless load would no longer be a wrong one.
+    bad_c = {"loads": [{"load": "heat_load", "where": ["Coolant"], "value": 5000,
                         "note": "5 kW"},
                        {"load": "ambient_pressure", "where": [], "value": 1e5,
                         "note": "A 5 kW heater warms the wall"}],
