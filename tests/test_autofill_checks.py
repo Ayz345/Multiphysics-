@@ -157,6 +157,15 @@ ADDS (made after held-out 2) The same drive: Apply's added goal made the
     by kind, quantity and body; a new one is said as Apply's, with the goal
     or condition without which it would not be asked; "still has" only for
     one the study already asks; a blank study as before.
+
+SEEN (a defect of main, found by the real window) Recorded on 4 October at
+    23:45, the drafting window's review pane was empty: its Text and
+    Scrollbar were made on the dialog before the Panedwindow and packed in_
+    its words frame, which stacked above and covered them (since 297634e).
+    Every check here read the widget, never the screen. The rule: no widget
+    is laid out in a master that stacks above it; the review Text lives in
+    the words pane. A withdrawn window is not laid out, so the screen itself
+    is checked on the recorded picture, not here.
 """
 
 import copy
@@ -3000,6 +3009,96 @@ check("ADDS a question the study already asks is still said 'still has', and "
 check("ADDS on a blank study nothing is said as Apply's: a draft fills every field",
       not any(w.startswith("Apply adds this question") for w in blank_draft.warnings),
       blank_draft.warnings)
+
+
+# ===========================================================================
+# SEEN - the review is on screen, not only in its widget (a defect of main)
+# ===========================================================================
+# The real window, recorded on 4 October at 23:45 (C:/dev/llm_measurements/
+# drive/shots_c2f584e): the drafting window's review pane was EMPTY while its
+# Text held the banner and the draft. The Text and its Scrollbar were made as
+# children of the dialog BEFORE the Panedwindow, then packed in_ its "words"
+# frame; a sibling made later stacks above, so the frame covered them. Main's
+# code since 297634e. Every check here, and every dry drive, read the widget -
+# none what a person sees. Checked in a window that is never shown: a withdrawn
+# window is not laid out (the Text is 1x1 there, and winfo_containing answers
+# None), so what can be checked hidden is the stacking - that the second
+# recorded pass checks on the picture itself.
+
+import tkinter as tk
+
+
+def _sibling_of(widget, parent):
+    """The ancestor of `widget` (itself included) whose parent is `parent`."""
+    while widget is not None and widget.master is not parent:
+        widget = widget.master
+    return widget
+
+
+def covered_slaves(top):
+    """Every widget under `top` laid out in_ a master that is not its parent
+    and stacked below that master's line (so the master draws over it):
+    [(widget, master)]."""
+    found, todo = [], [top]
+    while todo:
+        widget = todo.pop()
+        todo.extend(widget.winfo_children())
+        manager = widget.winfo_manager()
+        info = {"pack": getattr(widget, "pack_info", None),
+                "grid": getattr(widget, "grid_info", None),
+                "place": getattr(widget, "place_info", None)}.get(manager)
+        if info is None:
+            continue
+        master = info().get("in")
+        if master is None or master is widget.master:
+            continue
+        line = _sibling_of(master, widget.master)
+        order = widget.master.winfo_children()
+        if line is not None and order.index(line) > order.index(widget):
+            found.append((str(widget), str(master)))
+    return found
+
+
+try:
+    import theme
+    _root = tk.Tk()
+    _root.withdraw()
+    theme.apply(_root)
+    _root.fonts = theme.Fonts(_root)
+    _first_look, _grab = g4llmui.AutofillDialog._first_look, tk.Misc.grab_set
+    _toplevel = tk.Toplevel.__init__
+
+    def _withdrawn(self, *a, **k):
+        _toplevel(self, *a, **k)
+        self.withdraw()
+    g4llmui.AutofillDialog._first_look = lambda self: None   # no server asked
+    tk.Misc.grab_set = lambda self: None                     # no grab hidden
+    tk.Toplevel.__init__ = _withdrawn
+    try:
+        seen_study, seen_spec = shipped("slab_too_hot_study.json")
+        dialog = g4llmui.AutofillDialog(_root, seen_spec, seen_study)
+        dialog.update_idletasks()
+        covered = covered_slaves(dialog)
+        out_chain, widget = [], dialog.out
+        while widget is not None:
+            out_chain.append(widget)
+            widget = widget.master
+        panes = [w for w in dialog.winfo_children()
+                 if w.winfo_class() == "TPanedwindow"]
+        words = panes[0].panes()[0] if panes else None
+        in_words = words is not None and any(str(w) == str(words) for w in out_chain)
+    finally:
+        g4llmui.AutofillDialog._first_look, tk.Misc.grab_set = _first_look, _grab
+        tk.Toplevel.__init__ = _toplevel
+    check("SEEN no widget in the drafting window is laid out in a master that "
+          "stacks above it (so the master would cover it)",
+          not covered, covered)
+    check("SEEN the review Text lies inside the words pane of the window",
+          in_words, ([str(w) for w in out_chain], str(words)))
+    _root.destroy()
+except tk.TclError as e:
+    check("SEEN the drafting window can be built hidden (Tk is usable here)",
+          False, f"{type(e).__name__}: {e}")
 
 
 # ===========================================================================

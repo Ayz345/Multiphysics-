@@ -107,19 +107,21 @@ class AutofillDialog(tk.Toplevel):
 
         # -- what came back --------------------------------------------------
         theme.hairline(self).pack(fill="x", pady=(12, 0))
-        self.out = tk.Text(self, height=16, wrap="word")
-        theme.style_text(self.out, self.fonts)
-        scroll = ttk.Scrollbar(self, orient="vertical", command=self.out.yview)
-        self.out.configure(yscrollcommand=scroll.set, state="disabled")
-
         holder = ttk.Panedwindow(self, orient="horizontal")
         holder.pack(fill="both", expand=True, padx=14, pady=(10, 0))
         words = ttk.Frame(holder)
         picture = ttk.Frame(holder)
         holder.add(words, weight=3)
         holder.add(picture, weight=2)
-        scroll.pack(in_=words, side="right", fill="y")
-        self.out.pack(in_=words, fill="both", expand=True)
+        # Made inside the pane they show in: made on the dialog before it and
+        # packed in_ it, they stacked below the pane, which covered them - the
+        # review was never on screen (found by the real window, 4 October).
+        self.out = tk.Text(words, height=16, wrap="word")
+        theme.style_text(self.out, self.fonts)
+        scroll = ttk.Scrollbar(words, orient="vertical", command=self.out.yview)
+        self.out.configure(yscrollcommand=scroll.set, state="disabled")
+        scroll.pack(side="right", fill="y")
+        self.out.pack(fill="both", expand=True)
         self.preview_title = tk.StringVar(value="Current model")
         view_bar = ttk.Frame(picture)
         view_bar.pack(fill="x", padx=(10, 0), pady=(0, 4))
