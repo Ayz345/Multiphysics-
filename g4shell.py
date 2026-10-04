@@ -104,6 +104,14 @@ class Shell(tk.Tk):
     # whole engine, and a program that does not use it must start without it.
     CHECKS_CATALOGUE = False
 
+    def __init__(self):
+        super().__init__()
+        # Built withdrawn, and shown by run() once it is whole. On Windows,
+        # setting the icon (wm iconbitmap) maps a window that is not withdrawn,
+        # so every test that made a window put it on the desktop for a moment,
+        # before its own withdraw() (track S, review 1).
+        self.withdraw()
+
     # ---------- window icon ----------
     def _set_app_icon(self):
         here = os.path.dirname(os.path.abspath(__file__))
@@ -436,4 +444,5 @@ def run(app_class):
                              "Details were written to error_log.txt next to app.py.")
 
     app.report_callback_exception = report
+    app.deiconify()
     app.mainloop()
