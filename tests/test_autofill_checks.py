@@ -2243,6 +2243,41 @@ check("SWAP ...and a compound whose extra word is a body's name ('coolant "
 
 
 # ===========================================================================
+# AFTER HELD-OUT 2 (Gate's mends 2.1-2.7, 2026-10-04) - made after held-out 2,
+# NOT measured on unseen wording. Each failing first on the held-out-2
+# recording that showed it (heldout2_ab25586), the real model's answers.
+# ===========================================================================
+
+# -- 2.1 A ONE-LETTER UNIT IN ITS OWN CASE: "W" IS NOT WEEKS ------------------
+J09_TEXT = ("Both the coolant and the wall are heated: 300 W into the coolant and "
+            "1.1 kW into the wall, for 20 minutes. Which gets hotter?")
+J09_Q = {"title": "Coolant and Wall Heating Comparison", "study_type": "transient",
+         "rigor": "sizing",
+         "goals": [{"ask": "which gets hotter", "evidence": "Which gets hotter?",
+                    "quantity": "temperature", "where": ["Coolant", "Wall"]}]}
+J09_C = {"loads": [{"load": "heat_load", "value": 300,
+                    "note": "300 W into the coolant", "where": ["Coolant"]},
+                   {"load": "heat_load", "value": 1100,
+                    "note": "1.1 kW into the wall", "where": ["Wall"]}],
+         "t_end_seconds": 1200.0, "t_end_note": "for 20 minutes"}
+draft = held(J09_TEXT, J09_Q, J09_C)
+check("UNITCASE '300 W' is a power, not 300 weeks: no 'stated times are not "
+      "used' line names it (J09)",
+      not any("times are not used" in w and "300 W" in w for w in draft.warnings),
+      draft.warnings)
+for text, phrase, kind in (("Apply 300 W now.", "300 W", "measure"),
+                           ("Run it 3 w long.", "3 w", "time"),
+                           ("Hold 5 H of it.", "5 H", None),
+                           ("Wait 2 h.", "2 h", "time"),
+                           ("Wait 2 hours.", "2 hours", "time")):
+    found = g4autofill.stated_numbers(text)
+    check(f"UNITCASE stated_numbers({text!r}) reads {phrase!r} as "
+          f"{kind or 'no time'}",
+          ((phrase, kind) in found) if kind else
+          not any(k == "time" for _p, k in found), found)
+
+
+# ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================
 # Gate, on 3303370: the harness selftest failed unseen across four commits

@@ -1218,8 +1218,14 @@ def stated_numbers(text):
     for match in re.finditer(
             r"(?<![\w.])(?:(?:half\s+an?|an?)\s+(?:" + word_units + r")\b"
             r"|(?:" + digits + r"|(?:" + words_en + r")(?:[\s-](?:" + words_en
-            + r"))?)(?:\s+and\s+a\s+half)?\s*(?:" + units_en + r")(?![\w/]))",
+            + r"))?)(?:\s+and\s+a\s+half)?\s*(?P<unit>" + units_en
+            + r")(?![\w/]))",
             low):
+        # A one-letter unit is a time only as written in its own case: "300
+        # W" is a power, not weeks; "5 H" is no hour (after held-out 2).
+        unit = match.group("unit") or ""
+        if len(unit) == 1 and text[match.start("unit")] != unit:
+            continue
         take(match.span(), "time")
     if turkish:
         words_tr = "|".join(sorted(NUMBER_WORDS_TR, key=len, reverse=True))
