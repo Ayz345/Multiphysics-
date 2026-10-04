@@ -2027,10 +2027,12 @@ draft = held(TWO_LEFT, {"title": "t", "study_type": "transient",
                                    "where": ["Wall"]}]},
              {"loads": [], "t_end_seconds": 30.0,
               "t_end_note": "switched off after 30 seconds"})
+# Restated after held-out 2 (mend 2.2 decides by the question's own clause
+# first, which here holds both durations): the default, the times named.
 check("RUNLEN with two other durations neither is chosen: the default, and "
-      "the switch quote named under Needs your attention",
+      "the durations named under Needs your attention",
       _close(draft.clock.get("t_end", 0), 3600.0)
-      and any("switched off after 30 seconds" in w for w in draft.warnings),
+      and any("5 minutes" in w and "10 minutes" in w for w in draft.warnings),
       (draft.clock, draft.warnings))
 draft = held("Heat the wall with 5 kW for 60 seconds; the heater trips off "
              "after 20 seconds. How hot does the wall get?",
@@ -2297,8 +2299,11 @@ J06_C = {"loads": [{"load": "heat_load", "value": 5000,
                     "note": "Ambient pressure"}],
          "t_end_seconds": 900.0, "t_end_note": "Ninety seconds in", "samples": 100}
 draft = held(J06_TEXT, J06_Q, J06_C)
-check("FRACTION 'a quarter of an hour', not used, is named (J06)",
-      "a quarter of an hour" in attention(draft), draft.warnings)
+# Restated after mend 2.2, which makes it J06's run length: used or named.
+check("FRACTION 'a quarter of an hour' is used as the run length or named (J06)",
+      g4autofill.quoted_in("a quarter of an hour", draft.clock_note)
+      or "a quarter of an hour" in attention(draft),
+      (draft.clock_note, draft.warnings))
 for words, seconds in (("a quarter of an hour", 900.0), ("an hour", 3600.0),
                        ("half an hour", 1800.0), ("a minute", 60.0),
                        ("three quarters of an hour", 2700.0),
@@ -2316,6 +2321,80 @@ for words, seconds in (("a quarter of an hour", 900.0), ("an hour", 3600.0),
 draft = held(H12_TEXT, H12_Q, H12_C)
 check("FRACTION 'iki buçuk saat' now sets the run length: 9000 s (H12)",
       _close(draft.clock.get("t_end", 0), 9000.0), draft.clock)
+
+
+# -- 2.2 THE RUN LENGTH BY STRUCTURE: THE QUESTION'S OWN DURATION ------------
+J02_TEXT = ("Duvara 6 kW uygulanıyor ve 75 saniye sonra ısıtma duruyor. Beş "
+            "dakikanın sonunda duvar kaç kelvin olur?")
+J02_Q = {"title": "Wall temperature after cooldown", "study_type": "transient",
+         "rigor": "sizing",
+         "goals": [{"ask": "Be five minutes after the heater stops",
+                    "evidence": "Be five minutes after the heater stops",
+                    "quantity": "temperature", "where": ["Wall"],
+                    "at_seconds": 300}]}
+J02_C = {"loads": [{"load": "heat_load", "value": 6000, "note": "6 kW uygulanıyor"},
+                   {"load": "heat_load", "value": 0,
+                    "note": "75 saniye sonra ısıtma duruyor"}],
+         "t_end_seconds": 450.0, "t_end_note": "75 saniye sonra ısıtma duruyor",
+         "samples": 100}
+draft = held(J02_TEXT, J02_Q, J02_C)
+check("STRUCTURE the question's own duration is the run length, not a switch "
+      "time from another sentence (J02: 300 s from 'Beş dakikanın')",
+      _close(draft.clock.get("t_end", 0), 300.0), (draft.clock, draft.clock_note))
+check("STRUCTURE ...and the refused quote is said",
+      any("75 saniye sonra ısıtma duruyor" in line
+          for line in draft.repairs + draft.warnings), draft.repairs)
+draft = held(J06_TEXT, J06_Q, J06_C)
+check("STRUCTURE J06: 900 s from 'a quarter of an hour', not 90 s from "
+      "'Ninety seconds in'", _close(draft.clock.get("t_end", 0), 900.0),
+      (draft.clock, draft.clock_note))
+E08_TEXT = ("At a rated thermal power of 3 GW with a neutron generation time of "
+            "40 microseconds, run a full-power control-rod withdrawal transient "
+            "followed by a scram at 1.2 seconds, show neutron power in Core_Wall, "
+            "and whether the trip actuates. Run for 60 seconds.")
+draft = held(E08_TEXT, {"title": "t", "study_type": "transient",
+                        "rigor": "design",
+                        "goals": [{"ask": "show neutron power",
+                                   "evidence": "show neutron power in Core_Wall",
+                                   "quantity": "temperature",
+                                   "where": ["Wall"]}]},
+             {"loads": [], "t_end_seconds": 60.0,
+              "t_end_note": "Run for 60 seconds"})
+check("STRUCTURE a goal clause that states no duration leaves the run length "
+      "to its own sentence (the frozen E08's form: 60 s, not 40 us)",
+      _close(draft.clock.get("t_end", 0), 60.0), (draft.clock, draft.clock_note))
+draft = held("A 3 kW heater warms the wall. How hot is the wall at 5 minutes "
+             "and at 10 minutes?",
+             {"title": "t", "study_type": "transient", "rigor": "design",
+              "goals": [{"ask": "How hot is the wall",
+                         "evidence": "How hot is the wall at 5 minutes and at "
+                                     "10 minutes", "quantity": "temperature",
+                         "where": ["Wall"]}]},
+             {"loads": [], "t_end_seconds": 600.0,
+              "t_end_note": "at 10 minutes"})
+check("STRUCTURE two durations in the question's own clause: neither is "
+      "chosen, both named", _close(draft.clock.get("t_end", 0), 3600.0)
+      and any("5 minutes" in w and "10 minutes" in w for w in draft.warnings),
+      (draft.clock, draft.warnings))
+check("STRUCTURE 'duruyor' (stops) is a switching word",
+      bool(g4autofill.SWITCHING.search("75 saniye sonra ısıtma duruyor")), "")
+J04_TEXT = ("Isıtıcı ilk 50 saniye kapalı, sonra duvara 700 W veriyor. Duvar "
+            "sıcaklığını üç dakika izle.")
+draft = held(J04_TEXT,
+             {"title": "Wall temperature transient", "study_type": "transient",
+              "rigor": "design",
+              "goals": [{"ask": "the first 50 seconds",
+                         "evidence": "Isıtıcı ilk 50 saniye kapalı",
+                         "quantity": "temperature", "where": ["Wall"]},
+                        {"ask": "after 50 seconds",
+                         "evidence": "sonra duvara 700 W veriyor",
+                         "quantity": "temperature", "where": ["Wall"]}]},
+             {"loads": [{"load": "heat_load", "value": 700,
+                         "note": "duvara 700 W veriyor"}],
+              "t_end_seconds": 180.0, "t_end_note": "üç dakika izle"})
+check("STRUCTURE a goal quoting a switching clause ('ilk 50 saniye kapalı' - "
+      "off) gives no run length: 180 s from 'üç dakika' (J04 run 3's answers)",
+      _close(draft.clock.get("t_end", 0), 180.0), (draft.clock, draft.clock_note))
 
 
 # ===========================================================================

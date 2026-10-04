@@ -1324,14 +1324,18 @@ def stated_numbers(text):
 SWITCHING = re.compile(
     r"\b(?:off|cut\w*|shut\w*|switch\w*|trip\w*|turn(?:s|ed)?\s+(?:on|off)"
     r"|comes?\s+on|goes\s+on|stops?|stopped|scram\w*|removed)\b"
-    r"|(?<!\w)(?:kapan\w*|kesil\w*|durdurul\w*|devre\w*|açıl\w*)",
+    r"|(?<!\w)(?:kapan\w*|kapal\w*|kesil\w*|durdurul\w*|devre\w*|açıl\w*"
+    r"|dur(?:uyor|du|ur|acak)\w*)",
     re.IGNORECASE)
 
 
 def _clause_of(phrase, text):
     """The clause of `text` that holds `phrase`: split at . ; , and at "and"
     / "ve" - the words a switching time and a run length are said apart by."""
-    for clause in re.split(r"[.;,!?]\s*|\s+(?:and|ve)\s+", str(text)):
+    # A dot or a comma splits only before a space: "1.2 seconds", "1,2
+    # saniyede" are one number (after held-out 2).
+    for clause in re.split(r"[;!?]\s*|[.,](?=\s|$)\s*|\s+(?:and|ve)\s+",
+                           str(text)):
         if phrase and phrase in clause:
             return clause
     return ""
@@ -2314,7 +2318,34 @@ Rules for this pass:
                      and _close(duration_in_request(phrase, description) or -1,
                                 stated_end)), "")
         switch_quotes = [item["quote"] for item in draft.timed_loads]
-        if stated_end is not None and (
+        # By structure first (after held-out 2): when the question's own
+        # clause states a duration, read or not, it is the run length's only
+        # candidate - a duration elsewhere never replaces it (J02 ran 75 s
+        # from "75 saniye sonra ısıtma duruyor" while the question said "Beş
+        # dakikanın sonunda"). Read: used, and a different quote of the
+        # model's said. Not read, or several: the default, named.
+        asked = self._asked_durations(description, draft)
+        if len(asked) == 1:
+            seconds = duration_in_request(asked[0], description)
+            if seconds is not None:
+                if draft.clock_note and not quoted_in(asked[0], draft.clock_note):
+                    draft.repairs.append(
+                        f'The run length is the question\'s own, "{asked[0]}" '
+                        f'({_time_text(seconds)}) - not "{draft.clock_note}".')
+                draft.clock_note, stated_end, t_end = asked[0], seconds, seconds
+            else:
+                draft.warnings.append(
+                    f'The question states its run length as "{asked[0]}", '
+                    "which could not be read; the one-hour default is used. "
+                    "Set the clock yourself.")
+                draft.clock_note, stated_end = "", None
+        elif len(asked) > 1:
+            draft.warnings.append(
+                "The question states more than one time ("
+                + ", ".join(f'"{a}"' for a in asked) + "); none is taken as "
+                "the run length. Set the clock yourself.")
+            draft.clock_note, stated_end = "", None
+        elif stated_end is not None and (
                 SWITCHING.search(_clause_of(read, draft.clock_note)
                                  if read else draft.clock_note)
                 or any(quote and (read or draft.clock_note) in quote
@@ -2492,6 +2523,39 @@ Rules for this pass:
                                       for e, w, _q in found)),
                 "placed": False})
         draft.loads = kept
+
+    def _asked_durations(self, description, draft):
+        """The time phrases of the question's own clause (after held-out 2),
+        outside any switching clause: for each goal whose words are quoted,
+        the clauses of its sentence its words touch - split at ; , and at
+        while / when / whereas / iken, not at "and" ("at 5 minutes and at 10
+        minutes" is one ask); with no goal quoted, the sentences that ask
+        (end in "?"). A goal's clause, not its whole sentence: "...with a
+        neutron generation time of 40 microseconds, ... show neutron power
+        ..." holds a property's time, not the run's (the frozen E08)."""
+        sentences = re.split(r"(?<=[.!?])\s+", description)
+        notes = [note for note in (draft.goal_notes.get(goal.id, "")
+                                   for goal in draft.goals)
+                 if note and quoted_in(note, description)]
+        texts = []
+        for note in notes:
+            for sentence in sentences:
+                if not quoted_in(note, sentence):
+                    continue
+                for clause in re.split(r";\s*|,(?=\s)\s*|\s+(?:while|whilst|when"
+                                       r"|whereas|iken)\s+", sentence):
+                    bare = clause.strip(" .?!")
+                    if bare and (quoted_in(bare, note) or quoted_in(note, clause)):
+                        texts.append(clause)
+        if not notes:
+            texts = [s for s in sentences if s.rstrip().endswith("?")]
+        found = []
+        for text in texts:
+            for phrase, kind in stated_numbers(text):
+                if (kind == "time" and phrase not in found
+                        and not SWITCHING.search(_clause_of(phrase, text))):
+                    found.append(phrase)
+        return found
 
     def _place_bodyless(self, description, draft):
         """
