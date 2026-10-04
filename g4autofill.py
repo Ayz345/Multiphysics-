@@ -3259,6 +3259,45 @@ type, material, power class, or geometry.
                 "on the goals step.")
             goal.against = ""
 
+    def _required_keys(self, study):
+        """The required questions `study` asks once resolved, by key."""
+        study.resolve(g4catalog.SystemView(self.spec))
+        return {_hole_key(hole) for hole in study.open
+                if not hole.answered() and hole.blocking}
+
+    def _raised_by(self, draft, key):
+        """The draft's goals and conditions without which the study Apply
+        makes would not ask `key` - each tried by applying the draft without
+        it to a copy of the study. Empty where no single one does."""
+        causes = []
+        model, draft.model = draft.model, None
+        try:
+            for field, item in ([("goals", g) for g in draft.goals]
+                                + [("loads", a) for a in draft.loads]):
+                without = copy.deepcopy(draft)
+                index = getattr(draft, field).index(item)
+                del getattr(without, field)[index]
+                trial = self._scratch()
+                try:
+                    apply(without, trial, spec=self.spec, with_answers=True,
+                          with_model=False)
+                    if key in self._required_keys(trial):
+                        continue
+                except Exception:
+                    continue
+                if field == "goals":
+                    known = any(g.quantity == item.quantity
+                                and sorted(g.where) == sorted(item.where)
+                                for g in self.study.goals)
+                    causes.append(("the goal " if known else "the added goal ")
+                                  + f"{item.quantity} in "
+                                  + (", ".join(item.where) or "anywhere"))
+                else:
+                    causes.append(f"the condition {item.describe()}")
+        finally:
+            draft.model = model
+        return causes
+
     def _audit(self, draft, description):
         """Deterministic preflight after every model answer has been checked."""
         self._block_defaults(draft, description)
@@ -3286,13 +3325,32 @@ type, material, power class, or geometry.
         # Held as a list, not only as a sentence: a draft never reports no
         # required answer while one is open (N1).
         draft.required = [hole.question for hole in blocking]
-        if blocking:
-            names = "; ".join(hole.question for hole in blocking[:4])
-            more = (f"; and {len(blocking) - 4} more" if len(blocking) > 4
+        # A required question the study does not ask now is Apply's, and said
+        # so, with what raises it where that can be told (made after held-out
+        # 2: P06 on slab_too_hot_study read "still has" for a question Apply
+        # brings). On a blank study every question is the draft's, as before.
+        own = self._required_keys(self._scratch()) if not is_blank(self.study) else None
+        still = [hole for hole in blocking if own is None or _hole_key(hole) in own]
+        added = [hole for hole in blocking if own is not None
+                 and _hole_key(hole) not in own]
+        if still:
+            names = "; ".join(hole.question for hole in still[:4])
+            more = (f"; and {len(still) - 4} more" if len(still) > 4
                     else "")
             draft.warnings.append(
-                f"The study still has {len(blocking)} required answer(s): "
+                f"The study still has {len(still)} required answer(s): "
                 f"{names}{more}. The interview will ask for them.")
+        for hole in added[:4]:
+            causes = self._raised_by(draft, _hole_key(hole))
+            draft.warnings.append(
+                "Apply adds this question - the study asks nothing about it "
+                f"now; it is a required answer: {hole.question}"
+                + (f" It comes from {' and '.join(causes)}." if causes else "")
+                + " The interview will ask for it.")
+        if len(added) > 4:
+            draft.warnings.append(
+                f"Apply adds {len(added) - 4} more required question(s) the "
+                "study does not ask now; the interview will ask for them.")
         if optional:
             draft.notes.append(
                 f"{len(optional)} optional source(s) remain at zero because "
@@ -3585,6 +3643,14 @@ def kept_after_apply(draft, applied):
             for key in ("t_start", "t_end", "output_every") if key in draft.clock):
         kept["clock"] = _time_text(applied.schedule.get("t_end", 0))
     return kept
+
+
+def _hole_key(hole):
+    """What a question is about, apart from its wording - which can change
+    with the method a resolve picks."""
+    where = hole.where
+    return (hole.kind, hole.quantity,
+            tuple(where) if isinstance(where, list) else where)
 
 
 def _goal_text(goal):

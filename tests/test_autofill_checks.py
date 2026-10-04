@@ -149,6 +149,14 @@ KEPT (made after held-out 2) The real window's dry drive showed two clocks:
     from the study Apply leaves - not restated from its rules, so the marks
     follow Apply; checked by simulating two drifts); on a blank study nothing
     is marked.
+
+ADDS (made after held-out 2) The same drive: Apply's added goal made the
+    study ask a question it does not ask now, and the draft said "The study
+    still has 1 required answer(s)". The rule (Gate): the audit compares the
+    required questions of the study the draft makes with the target's own,
+    by kind, quantity and body; a new one is said as Apply's, with the goal
+    or condition without which it would not be asked; "still has" only for
+    one the study already asks; a blank study as before.
 """
 
 import copy
@@ -2947,6 +2955,51 @@ for label, drift, expect in (
     check(f"KEPT the marks follow what Apply does ({label}): marked are "
           f"{sorted(expect)}",
           set(drifted.kept) == expect, sorted(drifted.kept))
+
+
+# ===========================================================================
+# ADDS - a required question Apply brings is said as Apply's (made after held-out 2)
+# ===========================================================================
+# The dry drive (P06 on slab_too_hot_study): the study asks nothing before
+# Apply (its CalculiX engine publishes Slab's temperature on a mesh); after it,
+# the added goal temperature_max brings the 1-D method and the study's own
+# max(x+) goal asks for a mesh (C:/dev/llm_measurements/merge/required_probe.log).
+# The draft said "The study still has 1 required answer(s): ..." - as if it had
+# been there. Gate's rule: the audit compares the required answers of the
+# study the draft makes with the target's own; a new one is said as Apply's,
+# naming the added or changed thing that raises it where the audit can tell;
+# "still has" only for a question the study already had.
+
+attention_lines = list(p06.warnings)
+adds = [w for w in attention_lines if w.startswith(
+    "Apply adds this question - the study asks nothing about it now; it is a "
+    "required answer:")]
+check("ADDS P06 on the slab study: the question is said as Apply's, the study "
+      "asks nothing about it now",
+      len(adds) == 1 and "largest value on face x+ of temperature in Slab" in adds[0],
+      attention_lines)
+check("ADDS ...and it names what raises it: the added goal temperature_max in Slab",
+      adds and "the added goal temperature_max in Slab" in adds[0], adds)
+check("ADDS ...and nothing says the study 'still has' it",
+      not any("still has" in w for w in attention_lines), attention_lines)
+check("ADDS ...and the draft's required list still holds it (N1)",
+      any("largest value on face x+" in q for q in p06.required), p06.required)
+
+asks_already, _choice = k2_slab()
+own_required = [o.question for o in asks_already.open
+                if not o.answered() and o.blocking]
+before_draft = g4autofill.Planner(Recorded(P06_Q, P06_C, P06_S), slab_spec,
+                                  study=asks_already).run(P06_TEXT)
+still = [w for w in before_draft.warnings if w.startswith("The study still has")]
+check("ADDS a question the study already asks is still said 'still has', and "
+      "not as Apply's",
+      own_required and still and all(q[:60] in still[0] for q in own_required)
+      and not any(w.startswith("Apply adds this question") and q[:60] in w
+                  for w in before_draft.warnings for q in own_required),
+      (own_required, before_draft.warnings))
+check("ADDS on a blank study nothing is said as Apply's: a draft fills every field",
+      not any(w.startswith("Apply adds this question") for w in blank_draft.warnings),
+      blank_draft.warnings)
 
 
 # ===========================================================================
