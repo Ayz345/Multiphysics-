@@ -1405,6 +1405,15 @@ class Draft:
         self.review = []                # kept / replaced / added / not applied
         self.model = None               # staged geometry/material operations
         self.description = ""           # the paragraph, so a source is shown only if in it
+        self.kept = {}                  # top field -> the study's own, kept by Apply
+
+    def _kept(self, field):
+        """A top line's tail where Apply keeps the study's own value: said on
+        the line itself, so what will happen is never a second, contradicting
+        line further down (made after held-out 2: the real window showed
+        "Clock: 0 s to 1 h" above "Kept the clock: 2.5 min")."""
+        own = self.kept.get(field)
+        return f" - not applied: the study keeps its own, {own}" if own else ""
 
     def _source(self, quote):
         """A quote as a source line's tail - only where it is the paragraph's
@@ -1428,7 +1437,7 @@ class Draft:
                         self.model.describe()))
         head = []
         if self.title:
-            head.append(f"Title: {self.title}")
+            head.append(f"Title: {self.title}" + self._kept("title"))
         if self.summary:
             head.append(self.summary)
         if head:
@@ -1439,14 +1448,20 @@ class Draft:
             spec = g4catalog.study_type(self.study_type)
             question.append(
                 f"Kind of study: {spec.label if spec else self.study_type}"
-                f" - {spec.says if spec else ''}")
+                f" - {spec.says if spec else ''}" + self._kept("study_type"))
         if self.rigor:
             question.append("Rigor: " + dict(g4catalog.RIGOR_LEVELS).get(
-                self.rigor, self.rigor))
+                self.rigor, self.rigor) + self._kept("rigor"))
+        ambiguous = {(item["quantity"], tuple(sorted(item["where"])))
+                     for item in self.ambiguous_goals}
         for goal in self.goals:
             source = self.goal_notes.get(goal.id, "")
+            unused = ""
+            if (goal.quantity, tuple(sorted(goal.where))) in ambiguous:
+                unused = (" - not applied: the study has more than one goal "
+                          "there, and the description does not say which")
             question.append(f"Goal: {goal.ask or goal.quantity} "
-                            f"({goal.describe()})" + self._source(source))
+                            f"({goal.describe()})" + unused + self._source(source))
         if question:
             out.append(("The question", question))
 
@@ -1462,9 +1477,9 @@ class Draft:
                 % (_time_text(self.clock.get("t_start", 0.0)),
                    _time_text(self.clock.get("t_end", 0.0)),
                    _time_text(self.clock.get("output_every", 0.0)),
-                   self._source(self.clock_note)))
+                   self._kept("clock") + self._source(self.clock_note)))
         if self.samples:
-            conditions.append(f"Samples: {self.samples}")
+            conditions.append(f"Samples: {self.samples}" + self._kept("samples"))
         if conditions:
             out.append(("Conditions and the clock", conditions))
 
@@ -1629,6 +1644,7 @@ class Planner:
         the draft to copies - so the review and the result cannot differ."""
         if is_blank(self.study):
             return
+        draft.kept = kept_by_study(draft, self.study)
         try:
             draft.review = apply(draft, self._scratch(),
                                  spec=copy.deepcopy(self.spec),
@@ -3539,6 +3555,39 @@ def is_blank(study):
     it always did; on any other it changes only what the paragraph states."""
     return not (study.goals or study.loads or study.domains
                 or study.engine_uses or study.have or study.vary)
+
+
+def kept_by_study(draft, study):
+    """
+    The draft's top values Apply will not use on `study`, each with the
+    study's own that it keeps: {field: text}. By _apply_in_place's own rules
+    (stated is kept, F4): on a study with work the kind is never changed, the
+    rigor and the clock only where the description states them, the samples
+    never, the title only where the study has none. A value equal to the
+    study's own is not listed - keeping it changes nothing. Empty on a blank
+    study, where a draft fills every field.
+    """
+    if is_blank(study):
+        return {}
+    kept = {}
+    if (draft.title and study.title not in ("", "Untitled study")
+            and draft.title != study.title):
+        kept["title"] = repr(study.title)
+    if draft.study_type and draft.study_type != study.study_type:
+        spec = g4catalog.study_type(study.study_type)
+        kept["study_type"] = spec.label if spec else (study.study_type or "none")
+    if (draft.rigor and not draft.rigor_stated
+            and draft.rigor != study.rigor):
+        label = dict(g4catalog.RIGOR_LEVELS).get(study.rigor, study.rigor)
+        kept["rigor"] = label.split(" - ")[0] if label else "none"
+    if draft.samples and draft.samples != study.samples:
+        kept["samples"] = str(study.samples)
+    if draft.clock and not draft.clock_stated and any(
+            not _close(float(draft.clock.get(key) or 0.0),
+                       float(study.schedule.get(key) or 0.0))
+            for key in ("t_start", "t_end", "output_every") if key in draft.clock):
+        kept["clock"] = _time_text(study.schedule.get("t_end", 0))
+    return kept
 
 
 def _goal_text(goal):

@@ -140,6 +140,13 @@ K2  (at the merge, stage 7's review rule) Apply matched a draft's answer to
     The rule (Reviewer's K2, Gate's word): only a kind in
     g4study.Open.ANSWERED_BY_A_VALUE takes an answer; the rest are said as
     not answered.
+
+KEPT (made after held-out 2) The real window's dry drive showed two clocks:
+    "Clock: 0 s to 1 h" at the top of the review and "Kept the clock: 2.5
+    min" further down, and the same for the rigor. The rule (Gate): on a
+    study that has work, every top line whose value Apply will not use says
+    so on that line, with what is kept (Draft.kept, from kept_by_study, by
+    Apply's own rules); on a blank study nothing is marked.
 """
 
 import copy
@@ -2781,6 +2788,124 @@ live, why_not = g4autofill._live_question(
                         quantity="temperature", where="Slab"))
 check("K2 a state question still takes its number",
       live is study.open[0], why_not)
+
+
+# ===========================================================================
+# KEPT - a top line Apply will not use says so on that line (made after held-out 2)
+# ===========================================================================
+# The real window's dry drive (C:/dev/llm_measurements/drive/dry_run1.log), frozen
+# case P06 on slab_too_hot_study: "Rigor: Rough sizing" and "Clock: 0 s to 1 h"
+# at the top, "Kept the rigor, design" and "Kept the clock: 2.5 min" further
+# down - two clocks. Gate's rule: on a study that has work, every top line whose
+# value Apply will not use says so on that same line, with what is kept. The
+# model's answers below are P06's frozen final recording, run 1 (5f94278).
+
+P06_TEXT = ("For how long is the open face x+ of the slab above its melting "
+            "point, and where on that face is it hottest?")
+P06_Q = {"title": "Slab overheating duration and hotspot location",
+         "study_type": "transient", "rigor": "sizing",
+         "goals": [{"ask": "For how long is the open face x+ of the slab above "
+                           "its melting point",
+                    "evidence": "For how long is the open face x+ of the slab "
+                                "above its melting point",
+                    "quantity": "temperature", "where": ["Slab"],
+                    "against": "melt_generic"},
+                   {"ask": "Where on that face is it hottest",
+                    "evidence": "where on that face is it hottest",
+                    "quantity": "temperature_max", "where": ["Slab"]}]}
+P06_C = {"loads": [{"load": "heat_load", "value": 1000,
+                    "note": "above its melting point"},
+                   {"load": "heat_load", "value": 500,
+                    "note": "where on that face is it hottest"}],
+         "t_end_seconds": 3600.0, "t_end_note": "over how long"}
+P06_S = {"methods": [{"choice": "heat_load/profile", "params": {"shape": "step"},
+                      "param_evidence": {"shape": "shape: Shape; default 'pulse'; "
+                                         "choices: constant, pulse, train, ramp, "
+                                         "step, exp, table;"}},
+                     {"choice": "heat_load/profile",
+                      "params": {"start": "0.0", "width": "1.0"},
+                      "param_evidence": {"start": "starts at s; default 0.0;",
+                                         "width": "width: Width s; default 1.0;"}}]}
+slab, slab_spec = shipped("slab_too_hot_study.json")
+p06 = g4autofill.Planner(Recorded(P06_Q, P06_C, P06_S), slab_spec,
+                         study=copy.deepcopy(slab)).run(P06_TEXT)
+top = {heading: lines for heading, lines in p06.describe()
+       if heading in ("What it understood", "The question",
+                      "Conditions and the clock")}
+top_lines = [line for lines in top.values() for line in lines]
+said = lambda start: [line for line in top_lines if line.startswith(start)]
+check("KEPT P06 reads as the dry drive did: its rigor and clock are the draft's, "
+      "and Apply keeps the study's",
+      p06.rigor == "sizing" and slab.rigor == "design" and p06.clock
+      and any("Kept the clock" in line for line in p06.review)
+      and any("Kept the rigor" in line for line in p06.review),
+      (p06.rigor, slab.rigor, p06.review))
+check("KEPT the clock line says on itself that the study keeps its own, 2.5 min",
+      len(said("Clock:")) == 1
+      and said("Clock:")[0].endswith(
+          " - not applied: the study keeps its own, 2.5 min"), said("Clock:"))
+check("KEPT the rigor line says on itself that the study keeps its own, Design work",
+      len(said("Rigor:")) == 1 and said("Rigor:")[0].endswith(
+          " - not applied: the study keeps its own, Design work"), said("Rigor:"))
+check("KEPT the title line says on itself that the study keeps its own title",
+      len(said("Title:")) == 1 and said("Title:")[0].endswith(
+          f" - not applied: the study keeps its own, {slab.title!r}"),
+      said("Title:"))
+done_study = copy.deepcopy(slab)
+g4autofill._apply_in_place(p06, done_study, spec=copy.deepcopy(slab_spec))
+for field, start, used in (
+        ("rigor", "Rigor:", done_study.rigor == p06.rigor),
+        ("clock", "Clock:", abs(float(done_study.schedule.get("t_end") or 0)
+                                - float(p06.clock.get("t_end") or 0)) < 1e-9),
+        ("title", "Title:", done_study.title == p06.title),
+        ("kind", "Kind of study:", done_study.study_type == p06.study_type)):
+    lines = said(start)
+    marked = any("not applied" in line for line in lines)
+    check(f"KEPT {field}: the line is marked 'not applied' exactly when Apply "
+          "does not use its value",
+          lines and marked == (not used), (used, lines))
+blank_draft = held("How hot does the wall get when 4 kW heats it for 2 hours?",
+                   {"title": "Wall temperature", "study_type": "transient",
+                    "rigor": "design",
+                    "goals": [{"ask": "how hot does the wall get",
+                               "evidence": "How hot does the wall get",
+                               "quantity": "temperature", "where": ["Wall"]}]},
+                   {"loads": [{"load": "heat_load", "value": 4000,
+                               "note": "4 kW heats it", "where": ["Wall"]}],
+                    "t_end_seconds": 7200.0, "t_end_note": "for 2 hours"})
+check("KEPT on a blank study no top line is marked: a draft fills every field",
+      not any("not applied" in line for _h, lines in blank_draft.describe()[:4]
+              for line in lines), blank_draft.describe()[:4])
+stated = g4autofill.Planner(
+    Recorded(dict(P06_Q, rigor="sizing"),
+             dict(P06_C, t_end_seconds=600.0, t_end_note="for 10 minutes")),
+    slab_spec, study=copy.deepcopy(slab)).run(
+        P06_TEXT + " Run it for 10 minutes; a rough sizing is enough.")
+bracket, bracket_spec = shipped("bracket_study.json")
+two_there = g4autofill.Planner(Recorded(
+    {"title": "Bracket below melting", "study_type": "transient", "rigor": "design",
+     "goals": [{"ask": "Does the bracket's temperature stay below its melting point",
+                "evidence": "Does the bracket's temperature stay below its melting point",
+                "quantity": "temperature", "where": ["Bracket"],
+                "against": "melt_generic"}]},
+    {"loads": [], "t_end_seconds": 3600.0, "t_end_note": ""}),
+    bracket_spec, study=copy.deepcopy(bracket)).run(
+        "Does the bracket's temperature stay below its melting point?")
+goal_lines = [line for _h, lines in two_there.describe() for line in lines
+              if line.startswith("Goal:")]
+check("KEPT a goal Apply cannot place (the study has several there) is marked on "
+      "its own line",
+      two_there.ambiguous_goals and goal_lines and all(
+          "not applied: the study has more than one goal there" in line
+          for line in goal_lines),
+      (two_there.ambiguous_goals,
+       [(g.quantity, g.where, g.reduce) for g in bracket.goals], goal_lines))
+check("KEPT a clock the description states is used, and its line is not marked",
+      stated.clock_stated and said and not any(
+          "not applied" in line for _h, lines in stated.describe()
+          for line in lines if line.startswith("Clock:")),
+      [line for _h, lines in stated.describe() for line in lines
+       if line.startswith(("Clock:", "Rigor:"))])
 
 
 # ===========================================================================
