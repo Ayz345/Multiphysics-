@@ -32,7 +32,6 @@ Stage 0's four assertions, old -> new (track S; none dropped):
 """
 
 import os
-import re
 import sys
 import unittest
 
@@ -44,6 +43,7 @@ if ROOT not in sys.path:
 import app as radiation_tools
 import multiphysics
 import theme
+import tk_events
 
 
 class Window(unittest.TestCase):
@@ -114,25 +114,12 @@ class RadiationToolsOpensOnTheBuilder(Window):
         # <Button-1> binding is run instead, as Tk runs it for a click.
         for key in ("naa", "builder"):
             with self.subTest(section=key):
-                click(self.app.section_buttons[key])
+                tk_events.fire(self.app.section_buttons[key], "<Button-1>")
                 self.app.update()
                 self.assertEqual(self.app.section, key)
                 for other, button in self.app.section_buttons.items():
                     self.assertEqual(button.cget("fg"),
                                      theme.TEXT if other == key else theme.TEXT_MUTED)
-
-
-def click(widget):
-    """Run the widget's own <Button-1> binding as a click would, without
-    mapping its window. Tk's binding script calls a Python command with the
-    event's 19 fields (%# %b %f %h %k %s %t %w %x %y %A %E %K %N %W %T %X %Y
-    %D); they are given as Tk gives them for button 1 pressed at (4, 4)."""
-    script = widget.bind("<Button-1>")
-    command = re.search(r"\[(\S+) %#", script)
-    assert command, f"no <Button-1> binding on {widget}: {script!r}"
-    fields = ["0", "1", "0", "0", "0", "0", "0", "0", "4", "4", "", "0", "??", "0",
-              str(widget), "4", "0", "0", "0"]
-    widget.tk.call(command.group(1), *fields)
 
 
 if __name__ == "__main__":

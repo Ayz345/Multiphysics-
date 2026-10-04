@@ -383,10 +383,14 @@ class ThePainter(unittest.TestCase):
                                      self.root.fonts)
         self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
         if shown:
-            # Off the screen, but mapped: a canvas nobody has shown is one
-            # pixel wide and draws nothing to click on.
-            dialog.geometry("+4000+4000")
-            dialog.update()
+            # Laid out at a size, never mapped: no test shows a window on
+            # Casper's desktop (track S, review 1). A canvas nobody has laid
+            # out is one pixel wide and draws nothing to click on; withdrawn,
+            # it is laid out by tk_events.sized and drawn by its own redraw,
+            # which its <Configure> would have called on screen.
+            import tk_events
+            tk_events.sized(dialog, "980x640")
+            dialog.view.redraw()
         else:
             dialog.withdraw()
         return dialog
@@ -462,8 +466,9 @@ class ThePainter(unittest.TestCase):
         where = dialog.view.centre_of(face)
         self.assertIsNotNone(where, "the face is not in view")
         x, y = (int(round(c)) for c in where)
-        dialog.view.event_generate("<ButtonPress-1>", x=x, y=y)
-        dialog.view.event_generate("<ButtonRelease-1>", x=x, y=y)
+        import tk_events                     # the view's own bindings, as a click runs them
+        tk_events.fire(dialog.view, "<ButtonPress-1>", x, y)
+        tk_events.fire(dialog.view, "<ButtonRelease-1>", x, y)
         dialog.update()
 
     def test_a_click_on_the_part_gives_the_face_under_it(self):
@@ -503,9 +508,10 @@ class ThePainter(unittest.TestCase):
         dialog.name_var.set("hot")
         dialog._add_name()
         before = dialog.view.azimuth
-        dialog.view.event_generate("<ButtonPress-1>", x=200, y=200)
-        dialog.view.event_generate("<B1-Motion>", x=260, y=210)
-        dialog.view.event_generate("<ButtonRelease-1>", x=260, y=210)
+        import tk_events                     # the view's own bindings, as a drag runs them
+        tk_events.fire(dialog.view, "<ButtonPress-1>", 200, 200)
+        tk_events.fire(dialog.view, "<B1-Motion>", 260, 210)
+        tk_events.fire(dialog.view, "<ButtonRelease-1>", 260, 210)
         dialog.update()
         self.assertNotEqual(dialog.view.azimuth, before)
         self.assertEqual(dialog.naming.names["hot"], [])
