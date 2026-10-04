@@ -1990,8 +1990,11 @@ draft = held(H12_TEXT, H12_Q, H12_C)
 check("NET a decimal comma is one number: '1,2 MW', used, is not listed as an "
       "unused '2 MW'", not re.search(r"(?<![\d,])2 MW", attention(draft)),
       draft.warnings)
-check("NET 'iki buçuk saat', not read as a run length, is named",
-      "iki buçuk saat" in attention(draft), draft.warnings)
+# Restated after held-out 2 (mend 2.3 reads "iki buçuk saat"): used as the
+# run length or named - the claim, whichever the reader can do.
+check("NET 'iki buçuk saat' is used as the run length or named",
+      g4autofill.quoted_in("iki buçuk saat", draft.clock_note)
+      or "iki buçuk saat" in attention(draft), (draft.clock_note, draft.warnings))
 for phrase, kind in (("90. saniyede", "time"), ("İki dakika", "time"),
                      ("half an hour", "time"), ("iki buçuk saat", "time"),
                      ("1,2 saniyede", "time"), ("40 microseconds", "time"),
@@ -2275,6 +2278,44 @@ for text, phrase, kind in (("Apply 300 W now.", "300 W", "measure"),
           f"{kind or 'no time'}",
           ((phrase, kind) in found) if kind else
           not any(k == "time" for _p, k in found), found)
+
+
+# -- 2.3 ARTICLE AND FRACTION FORMS ARE READ, OR NAMED ------------------------
+J06_TEXT = ("Ninety seconds in, the 5 kW wall heater trips. What is the wall "
+            "temperature after a quarter of an hour?")
+J06_Q = {"title": "Wall heater trip and subsequent temperature",
+         "study_type": "transient", "rigor": "design",
+         "goals": [{"ask": "What is the wall temperature after a quarter of an "
+                           "hour?",
+                    "evidence": "What is the wall temperature after a quarter "
+                                "of an hour?",
+                    "quantity": "temperature", "where": ["Wall"],
+                    "at_seconds": 1500}]}
+J06_C = {"loads": [{"load": "heat_load", "value": 5000,
+                    "note": "5 kW wall heater trips"},
+                   {"load": "ambient_pressure", "value": 101325,
+                    "note": "Ambient pressure"}],
+         "t_end_seconds": 900.0, "t_end_note": "Ninety seconds in", "samples": 100}
+draft = held(J06_TEXT, J06_Q, J06_C)
+check("FRACTION 'a quarter of an hour', not used, is named (J06)",
+      "a quarter of an hour" in attention(draft), draft.warnings)
+for words, seconds in (("a quarter of an hour", 900.0), ("an hour", 3600.0),
+                       ("half an hour", 1800.0), ("a minute", 60.0),
+                       ("three quarters of an hour", 2700.0),
+                       ("an hour and a half", 5400.0),
+                       ("two and a half hours", 9000.0),
+                       ("iki buçuk saat", 9000.0), ("yarım saat", 1800.0),
+                       ("çeyrek saat", 900.0), ("bir buçuk dakika", 90.0)):
+    text = f"Bunu {words} boyunca izle." if re.search(r"saat|dakika", words) \
+        else f"Watch it for {words}."
+    got = g4autofill.duration_in_request(words, text)
+    found = g4autofill.stated_numbers(text)
+    check(f"FRACTION '{words}' is read as {seconds:g} s and is in the net",
+          got is not None and _close(got, seconds) and (words, "time") in found,
+          (got, found))
+draft = held(H12_TEXT, H12_Q, H12_C)
+check("FRACTION 'iki buçuk saat' now sets the run length: 9000 s (H12)",
+      _close(draft.clock.get("t_end", 0), 9000.0), draft.clock)
 
 
 # ===========================================================================

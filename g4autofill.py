@@ -376,6 +376,68 @@ def duration_in_request(note, description):
             amount = _words_amount(raw.split(), NUMBER_WORDS_TR, "yüz")
         if amount is not None:
             return amount * seconds
+    return _fraction_duration(lowered, number, number_words, words_tr)
+
+
+_EN_UNIT = r"(seconds?|minutes?|hours?|days?|weeks?|months?|years?)"
+
+
+def _en_seconds(unit):
+    return DURATIONS.get(unit, DURATIONS.get(unit.rstrip("s"), 1.0))
+
+
+def _tr_seconds(unit):
+    for pattern, seconds in DURATIONS_TR:
+        if re.fullmatch(pattern, unit):
+            return seconds
+    return None
+
+
+def _fraction_duration(lowered, number, number_words, words_tr):
+    """The article and fraction forms (after held-out 2): "an hour", "a
+    minute", "half an hour", "a quarter of an hour", "three quarters of an
+    hour", "an hour and a half", "two and a half hours"; Turkish "yarım
+    saat", "çeyrek saat", "iki buçuk saat". Longer forms first, so "an hour"
+    inside "a quarter of an hour" is not read alone."""
+    match = re.search(r"\b(a|one|three)\s+quarters?\s+of\s+an?\s+" + _EN_UNIT
+                      + r"\b", lowered)
+    if match:
+        return (0.75 if match.group(1) == "three" else 0.25) \
+            * _en_seconds(match.group(2))
+    match = re.search(r"\bhalf\s+an?\s+" + _EN_UNIT + r"\b", lowered)
+    if match:
+        return 0.5 * _en_seconds(match.group(1))
+    match = re.search(r"\b(?:an?|one)\s+" + _EN_UNIT + r"\s+and\s+a\s+half\b",
+                      lowered)
+    if match:
+        return 1.5 * _en_seconds(match.group(1))
+    match = re.search(r"(" + number + r"|\b(?:" + number_words + r"))\s+and\s+a"
+                      r"\s+half\s+" + _EN_UNIT + r"\b", lowered)
+    if match:
+        amount = _number(match.group(1))
+        if amount is None:
+            amount = _words_amount(match.group(1).split(), NUMBER_WORDS, "hundred")
+        if amount is not None:
+            return (amount + 0.5) * _en_seconds(match.group(2))
+    units_tr = "|".join(unit for unit, _s in DURATIONS_TR)
+    match = re.search(r"(?<!\w)(yarım|çeyrek)\s+(" + units_tr + r")(?!\w)", lowered)
+    if match and _tr_seconds(match.group(2)):
+        return (0.5 if match.group(1) == "yarım" else 0.25) \
+            * _tr_seconds(match.group(2))
+    match = re.search(r"(" + number + r"|(?<!\w)(?:" + words_tr + r")(?:\s+(?:"
+                      + words_tr + r"))*)\s+buçuk\s+(" + units_tr + r")(?!\w)",
+                      lowered)
+    if match and _tr_seconds(match.group(2)):
+        amount = _number(match.group(1))
+        if amount is None:
+            amount = _words_amount(match.group(1).split(), NUMBER_WORDS_TR, "yüz")
+        if amount is not None:
+            return (amount + 0.5) * _tr_seconds(match.group(2))
+    # Not "a second": that is "another" as often as a duration.
+    match = re.search(r"\ban?\s+(minutes?|hours?|days?|weeks?|months?|years?)\b",
+                      lowered)
+    if match:
+        return _en_seconds(match.group(1))
     return None
 
 
@@ -1215,8 +1277,13 @@ def stated_numbers(text):
     units_en = "|".join(sorted(list(DURATIONS) + _SHORT_TIMES.split("|"),
                                key=len, reverse=True))
     word_units = r"seconds?|minutes?|hours?|days?|weeks?|months?|years?"
+    article_units = r"minutes?|hours?|days?|weeks?|months?|years?"
     for match in re.finditer(
-            r"(?<![\w.])(?:(?:half\s+an?|an?)\s+(?:" + word_units + r")\b"
+            r"(?<![\w.])(?:(?:a|one|three)\s+quarters?\s+of\s+an?\s+(?:"
+            + word_units + r")\b"
+            r"|(?:an?|one)\s+(?:" + word_units + r")\s+and\s+a\s+half\b"
+            r"|half\s+an?\s+(?:" + word_units + r")\b"
+            r"|an?\s+(?:" + article_units + r")\b"
             r"|(?:" + digits + r"|(?:" + words_en + r")(?:[\s-](?:" + words_en
             + r"))?)(?:\s+and\s+a\s+half)?\s*(?P<unit>" + units_en
             + r")(?![\w/]))",
@@ -1231,8 +1298,9 @@ def stated_numbers(text):
         words_tr = "|".join(sorted(NUMBER_WORDS_TR, key=len, reverse=True))
         units_tr = "|".join(unit for unit, _s in DURATIONS_TR)
         for match in re.finditer(
-                r"(?<![\w.])(?:\d+(?:[.,]\d+)?\.?|(?:" + words_tr + r")(?:\s+(?:"
-                + words_tr + r"))*(?:\s+buçuk)?)\s*(?:" + units_tr + r")(?!\w)",
+                r"(?<![\w.])(?:yarım|çeyrek|(?:\d+(?:[.,]\d+)?\.?|(?:" + words_tr
+                + r")(?:\s+(?:" + words_tr + r"))*)(?:\s+buçuk)?)\s*(?:"
+                + units_tr + r")(?!\w)",
                 low):
             take(match.span(), "time")
     measures = sorted((w for w in _unit_words()
@@ -3211,14 +3279,23 @@ type, material, power class, or geometry.
                     + named + [load.note for load in draft.loads] + timed
                     + operations + settings)
         times_used = (([draft.clock_note] if draft.clock_stated else [])
-                      + [draft.goal_notes.get(goal.id, "")
-                         for goal in draft.goals if goal.at]
                       + named + timed + operations + settings)
         unread, uncovered = [], []
         for phrase, kind in stated_numbers(description):
             pool = times_used if kind == "time" else evidence
-            if not any(quoted_in(phrase, source) for source in pool if source):
-                (unread if kind == "time" else uncovered).append(phrase)
+            if any(quoted_in(phrase, source) for source in pool if source):
+                continue
+            # A goal's time uses a phrase only when it is that phrase's
+            # reading: a goal "after a quarter of an hour" held at 1500 s by
+            # the model does not (after held-out 2, J06).
+            seconds = duration_in_request(phrase, description) \
+                if kind == "time" else None
+            if seconds is not None and any(
+                    goal.at and _close(float(goal.at), seconds)
+                    and quoted_in(phrase, draft.goal_notes.get(goal.id, ""))
+                    for goal in draft.goals):
+                continue
+            (unread if kind == "time" else uncovered).append(phrase)
         if unread:
             draft.warnings.append(
                 "These stated times are not used anywhere in the proposal: "
