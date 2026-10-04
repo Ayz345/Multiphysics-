@@ -2166,6 +2166,7 @@ Rules for this pass:
                 load=load_id, where=where, value=value, note=note))
 
         self._timed_loads(description, draft)
+        self._place_bodyless(description, draft)
 
         draft.clock_note = _text(data.get("t_end_note"), 160)
         stated_end = duration_in_request(draft.clock_note, description)
@@ -2361,6 +2362,70 @@ Rules for this pass:
                           + ", ".join(f"{e} at {_time_text(w)}"
                                       for e, w, _q in found)),
                 "placed": False})
+        draft.loads = kept
+
+    def _place_bodyless(self, description, draft):
+        """
+        A constant load the model gave no body is never left on every body
+        unsaid (after the held-out, A: "Heating power: 3000 W in every body"
+        for "The wall is heated with 3 kW"). Where only one body can take it,
+        that one. Otherwise its words decide, read as F6 reads a goal's
+        (body_relevance): its own clause first, then its sentence - one body
+        named, there, said; several, those, with a warning; none, not applied:
+        held, and asked under "Needs your attention" with its number.
+        """
+        sentences = re.split(r"(?<=[.!?])\s+", description)
+        kept = []
+        for load in draft.loads:
+            applicable = sorted(applicable_load_bodies(load.load, self.spec))
+            if load.where or not applicable:
+                kept.append(load)
+                continue
+            if len(applicable) == 1:
+                load.where = applicable
+                kept.append(load)
+                continue
+            sentence = next((s for s in sentences
+                             if load.note and quoted_in(load.note, s)), "")
+            clauses = [c for c in re.split(r"[;,]\s*|\s+(?:and|ve)\s+", sentence)
+                       if load.note and quoted_in(load.note, c)]
+            regions = [r for r in self.spec.region_list() if r.name in applicable]
+            named = []
+            for text in clauses[:1] + [sentence]:
+                scores = [(body_relevance(text, r), r.name) for r in regions]
+                best = max((score for score, _n in scores), default=0)
+                named = [n for score, n in scores if score == best and score > 0]
+                if named:
+                    break
+            spec = load.spec()
+            label = spec.label if spec else load.load
+            unit = spec.unit if spec else ""
+            if len(named) == 1:
+                load.where = named
+                draft.notes.append(
+                    f'{label} {load.value:g} {unit} ("{load.note}") is put on '
+                    f"{named[0]}, the body its words name - the model named "
+                    "none.")
+                kept.append(load)
+            elif named:
+                load.where = named
+                draft.warnings.append(
+                    f'{label} {load.value:g} {unit} ("{load.note}") is put on '
+                    f"{', '.join(named)} - the bodies its sentence names; the "
+                    "model named none. Check that each one takes it.")
+                kept.append(load)
+            else:
+                draft.unplaced_loads.append({
+                    "load": load.load, "value": load.value, "note": load.note,
+                    "names": [], "why": "no body is named for it",
+                    "could": applicable})
+                draft.named_quotes.append(load.note)
+                draft.warnings.append(
+                    f'Not applied: {label} {load.value:g} {unit} '
+                    f'("{load.note}") - no body is named for it, and '
+                    f"{len(applicable)} here can take it "
+                    f"({', '.join(applicable)}). It was not put on all of "
+                    "them; name the body.")
         draft.loads = kept
 
     def _place_timed(self, draft, holes):

@@ -2057,6 +2057,56 @@ check("RUNLEN judged on the clause of the duration read: a quote spanning a "
       "60 s)", _close(draft.clock.get("t_end", 0), 60.0), draft.clock)
 
 
+# -- 3. A LOAD WITH NO BODY IS NEVER PUT ON EVERY BODY UNSAID ------------------
+H01_TEXT = ("The wall is heated with 3 kW, and the heater is cut at 45 seconds. "
+            "How hot is the wall after 2 minutes?")
+H01_Q = {"title": "Wall temperature after heating", "study_type": "transient",
+         "rigor": "design",
+         "goals": [{"ask": "How hot is the wall after 2 minutes?",
+                    "evidence": "How hot is the wall after 2 minutes?",
+                    "quantity": "temperature", "where": ["Wall"],
+                    "at_seconds": 120}]}
+H01_C = {"loads": [{"load": "heat_load", "value": 3000, "note": "with 3 kW"},
+                   {"load": "heat_load", "value": 0,
+                    "note": "and the heater is cut at 45 seconds"}],
+         "t_end_seconds": 120.0, "t_end_note": "after 2 minutes"}
+H06_TEXT = ("The coolant sits at 1.013 bar and the wall carries 1.250 kW for 10 "
+            "minutes. What is the peak wall temperature?")
+H06_Q = {"title": "t", "study_type": "transient", "rigor": "design",
+         "goals": [{"ask": "What is the peak wall temperature?",
+                    "evidence": "What is the peak wall temperature?",
+                    "quantity": "temperature_max", "where": ["Wall"]}]}
+H06_C = {"loads": [{"load": "heat_load", "value": 1250,
+                    "note": "carries 1.250 kW"},
+                   {"load": "ambient_pressure", "value": 101300,
+                    "note": "sits at 1.013 bar"}],
+         "t_end_seconds": 600.0, "t_end_note": "for 10 minutes"}
+
+
+def heat_where(draft):
+    return [(l.value, sorted(l.where)) for l in draft.loads
+            if l.load == "heat_load"]
+
+
+draft = held(H01_TEXT, H01_Q, H01_C)
+check("BODYLESS a load the model gave no body is put on the body its sentence "
+      "names (H01: 3000 W on Wall, not on every body)",
+      heat_where(draft) == [(3000.0, ["Wall"])], heat_where(draft))
+draft = held(H06_TEXT, H06_Q, H06_C)
+check("BODYLESS ...read in its own clause: 'the wall carries 1.250 kW' beside "
+      "'The coolant sits at 1.013 bar' (H06)",
+      heat_where(draft) == [(1250.0, ["Wall"])], heat_where(draft))
+draft = held(H03_TEXT, H03_Q, H03_C)
+check("BODYLESS a load whose words name no body here is not applied to all: "
+      "held, and asked under Needs your attention with its number (H03)",
+      heat_where(draft) == []
+      and any("4000" in w and "Not applied" in w for w in draft.warnings)
+      and any(u.get("load") == "heat_load" for u in draft.unplaced_loads),
+      (heat_where(draft), draft.warnings))
+check("BODYLESS no load of the draft lies on every body unsaid",
+      all(l.where for l in draft.loads), [(l.load, l.where) for l in draft.loads])
+
+
 # ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================
