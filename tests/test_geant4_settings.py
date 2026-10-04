@@ -345,6 +345,97 @@ class CancelAndRefusal(Window):
                 dialog.destroy()
 
 
+class SaveWhereAKeyIsAbsent(Window):
+    """Track S, review 1, S3. On a configuration lacking a key, a Save with
+    nothing touched wrote a default without a word: '' for the physics list,
+    a zero direction, G4_AIR, and a killed particle the list does not offer
+    dropped. An absent key is now taken from g4gen.default_config() and named;
+    an empty list or a zero direction is refused by name; an unoffered killed
+    particle is kept."""
+
+    def save_untouched(self, config):
+        before = copy.deepcopy(config)
+        dialog = g4dialogs.Geant4SettingsDialog(self.app, config)
+        self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+        intro = dialog.winfo_children()[0].grid_slaves(row=0, column=0)[0].cget("text")
+        dialog._on_save()
+        return before, dialog, intro
+
+    def test_an_absent_key_is_taken_from_the_defaults_and_named(self):
+        defaults = g4gen.default_config()
+        for label, drop, path, value in (
+                ("physics list", lambda c: c.pop("physics_list"),
+                 ("physics_list",), defaults["physics_list"]),
+                ("beam direction", lambda c: c["source"].pop("dir"),
+                 ("source", "dir"), defaults["source"]["dir"]),
+                ("world", lambda c: c["world"].pop("material"),
+                 ("world", "material"), "G4_AIR")):
+            with self.subTest(absent=label):
+                config = g4gen.default_config()
+                drop(config)
+                before, dialog, intro = self.save_untouched(config)
+                self.assertTrue(dialog.result)
+                self.assertEqual(dialog.filled_labels(), [label])
+                self.assertIn(f"taken from the defaults: {label}.", intro)
+                here = config
+                for part in path:
+                    here = here[part]
+                self.assertEqual(here, value)
+
+    def test_a_killed_particle_the_list_does_not_offer_is_kept_in_order(self):
+        config = g4gen.default_config()
+        config["run_control"]["kill_particles"] = ["geantino", "neutron"]
+        self.assertNotIn("geantino", g4gen.TRACKABLE_PARTICLES)
+        before, dialog, _ = self.save_untouched(config)
+        self.assertTrue(dialog.result)
+        self.assertEqual(config, before)
+
+    def test_an_empty_list_and_a_zero_direction_are_refused_by_name(self):
+        for reason, spoil in (
+                ("Choose a physics list.", lambda c: c.__setitem__("physics_list", "")),
+                ("The beam direction is 0 0 0: give it a direction.",
+                 lambda c: c["source"].__setitem__("dir", {"x": 0.0, "y": 0.0, "z": 0.0}))):
+            with self.subTest(reason=reason):
+                self.said.clear()
+                config = g4gen.default_config()
+                spoil(config)
+                before, dialog, _ = self.save_untouched(config)
+                self.assertIsNone(dialog.result)
+                self.assertEqual(config, before)
+                self.assertEqual(self.said[0][:2], ("showerror", "Geant4 settings"))
+                self.assertIn(reason, self.said[0][2])
+
+    def test_the_flow_says_what_was_taken_from_the_defaults(self):
+        del self.app.config_data["physics_list"]
+        with patch.object(self.app, "wait_window", side_effect=lambda d: d._on_save()):
+            self.app.interview._geant4_settings()
+        notes = self.app.notes_log.get("1.0", "end")
+        self.assertIn("Not in the study, so taken from the defaults: physics list.", notes)
+
+    def test_every_shipped_geometry_saved_untouched_changes_only_what_it_names(self):
+        paths = (sorted(glob.glob(os.path.join(ROOT, "studies", "*.json")))
+                 + sorted(glob.glob(os.path.join(ROOT, "examples", "**", "*.json"),
+                                    recursive=True)))
+        checked = 0
+        for path in paths:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+            model = data.get("model") if isinstance(data, dict) else None
+            geometry = model.get("geometry") if isinstance(model, dict) else None
+            if not isinstance(geometry, dict):
+                continue
+            checked += 1
+            with self.subTest(file=os.path.relpath(path, ROOT)):
+                self.said.clear()
+                before, dialog, _ = self.save_untouched(geometry)
+                self.assertTrue(dialog.result, self.said)
+                for key in ("physics_list", "world", "source", "run_control"):
+                    if geometry.get(key) != before.get(key):
+                        self.assertTrue(any(p == key or p.startswith(key + ".")
+                                            for p in dialog.filled), key)
+        self.assertGreater(checked, 40)
+
+
 class AStudyFileKeepsThem(Window):
 
     def test_every_study_opened_and_saved_in_multiphysics_keeps_the_five(self):

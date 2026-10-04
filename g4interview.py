@@ -1067,8 +1067,11 @@ class SystemFlow:
             # The window's status counts what this changed; a test's bare window has none.
             if hasattr(self.app, "_refresh_status"):
                 self.app._refresh_status()
+            filled = dialog.filled_labels()
             self.app._log_write("Geant4 settings changed: physics list "
-                                f"{self.app.config_data.get('physics_list')}.", "ok")
+                                f"{self.app.config_data.get('physics_list')}."
+                                + (" Not in the study, so taken from the defaults: "
+                                   + ", ".join(filled) + "." if filled else ""), "ok")
 
     def _refresh_review(self):
         tree = getattr(self, "domain_tree", None)
