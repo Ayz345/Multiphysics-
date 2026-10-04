@@ -2974,8 +2974,70 @@ type, material, power class, or geometry.
                 return False
         return True
 
+    def _block_defaults(self, draft, description):
+        """
+        A catalogue limit the request gives no number for is not attached
+        while the request states a number in that limit's unit that the draft
+        uses nowhere - it may be the user's own (after the held-out, E: "The
+        wall may not go above 480 K" was put into a pressure and dropped, and
+        melt_generic's 1700 K sat on the goal). N3 reads a limit in the goal's
+        own sentence; this is the paragraph. Both are named; the number is
+        then said, so represented.
+        """
+        used = ([draft.clock_note] if draft.clock_stated else []) \
+            + [load.note for load in draft.loads] \
+            + [goal.reduce for goal in draft.goals if goal.reduce] \
+            + list(draft.named_quotes) \
+            + [quote for notes in draft.parameter_notes.values()
+               for quote in notes.values()] \
+            + [part for item in draft.timed_loads if item.get("placed")
+               for part in (item["note"], item["quote"])]
+        turkish = reads_as_turkish(description)
+        text = _decimal_commas(description, turkish)
+        for goal in draft.goals:
+            if not goal.against or goal.id not in draft.unconfirmed_limits:
+                continue
+            crit = g4catalog.criterion(goal.against)
+            if crit is None or crit.unit not in LIMIT_UNITS:
+                continue
+            aliases = sorted(LIMIT_UNITS[crit.unit], key=lambda p: -len(p[0]))
+            names = "|".join(re.escape(a) for a, _f in aliases)
+            factors = dict(aliases)
+            unused = []
+            for match in re.finditer(_NUMBER + r"\s*(" + names
+                                     + r")(?![A-Za-z0-9/^])", text):
+                phrase = description[match.start():match.end()] \
+                    if len(text) == len(description) else match.group(0)
+                factor = factors.get(match.group(2))
+                if factor is None or any(quoted_in(match.group(0), source)
+                                         or quoted_in(phrase, source)
+                                         for source in used if source):
+                    continue
+                if _close(float(match.group(1)) * factor, crit.value):
+                    continue
+                unused.append(match.group(0).strip())
+            if not unused:
+                continue
+            shown = ", ".join(dict.fromkeys(unused))
+            draft.unconfirmed_limits = [g for g in draft.unconfirmed_limits
+                                        if g != goal.id]
+            draft.unplaced_limits.append({
+                "quantity": goal.quantity, "where": list(goal.where),
+                "value": None, "unit": crit.unit, "phrase": shown,
+                "differs_from": goal.against, "offer": ""})
+            draft.named_quotes.extend(unused)
+            draft.warnings.append(
+                f"Not applied: the catalogue's {goal.against} "
+                f"({crit.describe()}) on {goal.quantity} in "
+                f"{', '.join(goal.where) or 'anywhere'} - the description "
+                f"states {shown}, which this draft uses nowhere; it may be "
+                "your own limit. Neither is attached: set the limit yourself "
+                "on the goals step.")
+            goal.against = ""
+
     def _audit(self, draft, description):
         """Deterministic preflight after every model answer has been checked."""
+        self._block_defaults(draft, description)
         try:
             scratch = self._scratch()
             apply(draft, scratch, spec=self.spec, with_answers=True,

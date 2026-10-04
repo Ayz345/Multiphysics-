@@ -2144,6 +2144,45 @@ check("DDOT a thousand-fold slip with no d.ddd in the words is still corrected "
       [(l.load, l.value) for l in draft.loads])
 
 
+# -- 5. A STATED NUMBER IN A LIMIT'S UNIT BLOCKS THE CATALOGUE'S DEFAULT -------
+H20_TEXT = ("The wall may not go above 480 K. It carries 7 kW for 40 minutes - "
+            "does it hold?")
+H20_Q = {"title": "Wall thermal endurance", "study_type": "lifetime",
+         "rigor": "design",
+         "goals": [{"ask": "does it hold", "evidence": "does it hold",
+                    "quantity": "temperature", "where": ["Wall"],
+                    "against": "melt_generic"}]}
+H20_C = {"loads": [{"load": "heat_load", "value": 7,
+                    "note": "carries 7 kW for 40 minutes"},
+                   {"load": "ambient_pressure", "value": 480,
+                    "note": "The wall may not go above 480 K"}],
+         "t_end_seconds": 2400.0, "t_end_note": "does it hold"}
+draft = held(H20_TEXT, H20_Q, H20_C)
+limits = [(g.quantity, g.against) for g in draft.goals]
+check("LIMIT a number in the limit's unit the draft uses nowhere (480 K) keeps "
+      "the catalogue's default (melt_generic, 1700 K) off the goal (H20)",
+      limits == [("temperature", "")], limits)
+check("LIMIT ...both named under Needs your attention",
+      any("480 K" in w and "melt_generic" in w for w in draft.warnings),
+      draft.warnings)
+draft = held("A 5 kW heater warms the wall. Does the wall stay below its "
+             "melting point over 2 hours?",
+             {"title": "t", "study_type": "transient", "rigor": "design",
+              "goals": [{"ask": "Does the wall stay below its melting point",
+                         "evidence": "Does the wall stay below its melting "
+                                     "point", "quantity": "temperature",
+                         "where": ["Wall"], "against": "melt_generic"}]},
+             {"loads": [{"load": "heat_load", "value": 5000,
+                         "note": "A 5 kW heater warms the wall"}],
+              "t_end_seconds": 7200, "t_end_note": "over 2 hours"})
+goal = draft.goals[0] if draft.goals else None
+check("LIMIT with no number in the limit's unit stated, the catalogue's "
+      "default stays on the goal, marked as the catalogue's (control)",
+      goal is not None and goal.against == "melt_generic"
+      and goal.id in draft.unconfirmed_limits,
+      (goal and goal.against, draft.unconfirmed_limits))
+
+
 # ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================
