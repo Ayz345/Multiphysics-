@@ -32,6 +32,7 @@ Stage 0's four assertions, old -> new (track S; none dropped):
 """
 
 import os
+import re
 import sys
 import unittest
 
@@ -108,18 +109,30 @@ class RadiationToolsOpensOnTheBuilder(Window):
                          "no System page is built in this window")
 
     def test_a_header_button_opens_its_section_and_is_painted_active(self):
-        # A click is delivered only to a window on screen: show it for this test.
-        self.app.deiconify()
-        self.addCleanup(self.app.withdraw)
-        self.app.update()
+        # A generated click reaches only a window on screen, and no test maps
+        # a window on the desktop (track S, review 1, S2): the label's own
+        # <Button-1> binding is run instead, as Tk runs it for a click.
         for key in ("naa", "builder"):
             with self.subTest(section=key):
-                self.app.section_buttons[key].event_generate("<Button-1>", x=4, y=4)
+                click(self.app.section_buttons[key])
                 self.app.update()
                 self.assertEqual(self.app.section, key)
                 for other, button in self.app.section_buttons.items():
                     self.assertEqual(button.cget("fg"),
                                      theme.TEXT if other == key else theme.TEXT_MUTED)
+
+
+def click(widget):
+    """Run the widget's own <Button-1> binding as a click would, without
+    mapping its window. Tk's binding script calls a Python command with the
+    event's 19 fields (%# %b %f %h %k %s %t %w %x %y %A %E %K %N %W %T %X %Y
+    %D); they are given as Tk gives them for button 1 pressed at (4, 4)."""
+    script = widget.bind("<Button-1>")
+    command = re.search(r"\[(\S+) %#", script)
+    assert command, f"no <Button-1> binding on {widget}: {script!r}"
+    fields = ["0", "1", "0", "0", "0", "0", "0", "0", "4", "4", "", "0", "??", "0",
+              str(widget), "4", "0", "0", "0"]
+    widget.tk.call(command.group(1), *fields)
 
 
 if __name__ == "__main__":
