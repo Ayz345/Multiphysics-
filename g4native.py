@@ -577,7 +577,9 @@ class NativeAdapter(Adapter):
                     if done.returncode:
                         where = python if runtime == "native" else "the WSL distribution"
                         return False, (f"{module} unavailable in {where}: "
-                                       f"{(done.stderr or '')[-300:]}")
+                                       f"{(done.stderr or '')[-300:]}"
+                                       + (f" - {g4wire.INSTALL}" if module == "h5py"
+                                          else ""))
             if self.REFERENCE_CASE:
                 if not options.get("fixed_geometry"):
                     return False, "reference-case bridge requires fixed_geometry=true"

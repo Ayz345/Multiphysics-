@@ -172,10 +172,23 @@ def apply_assignment(study, target, value):
                 return True
         return False
     if parts[0] == "open" and len(parts) == 3:
+        # Only a question of a kind a value answers takes one (N2's rule,
+        # `Open.ANSWERED_BY_A_VALUE`): a field question is answered by a
+        # method that publishes the field, and a number written onto it
+        # would be a level every trial reads and nothing computes from
+        # (stage 7, milestone 3's review, K2).
+        field = None
         for hole in study.open:
             if hole.quantity == parts[1] and hole.where == parts[2]:
-                hole.answer = value
-                return True
+                if hole.kind in g4study.Open.ANSWERED_BY_A_VALUE:
+                    hole.answer = value
+                    return True
+                field = field or hole
+        if field is not None:
+            raise AssignmentError(
+                f"{target}: the only question on {parts[1]} in {parts[2]} is "
+                f"of kind {field.kind!r} ({field.question!r}), which no value "
+                f"answers - a method that publishes the field does")
         return False
     return False
 
@@ -210,7 +223,8 @@ def read_assignment(study, target):
         return None
     if parts[0] == "open" and len(parts) == 3:
         for hole in study.open:
-            if hole.quantity == parts[1] and hole.where == parts[2]:
+            if (hole.quantity == parts[1] and hole.where == parts[2]
+                    and hole.kind in g4study.Open.ANSWERED_BY_A_VALUE):
                 return hole.answer
         return None
     return None

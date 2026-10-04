@@ -3141,10 +3141,12 @@ written down.
   ParaView opens it; a mesh stored once however many fields name it.
   *Corrected by measurement*: the "about 500 times faster, a fifth of the
   size" it was accepted on is true of a five-step series of arrays, not of
-  the app's wire. There, with one snapshot, it is 2.4 times faster and about
-  the same size (the ceiling below). The choice stands on its other
-  reasons. The install, measured in a throwaway venv: h5py 3.16.0, 9 MB in
-  5 s; `vtk` 9.7.1, 368 MB in 135 s.
+  the app's wire. There, with one snapshot, on the app's own path, it is
+  1.24 times faster (Reviewer's take: 1.26) and about the same size (the
+  ceiling below; *corrected
+  by review 5*, which found the first figure, 2.4, timed off that path). The
+  choice stands on its other reasons. The install, measured in a venv of its
+  own: h5py 3.16.0, 9 MB in 5 s; `vtk` 9.7.1, 368 MB in 135 s.
 - **The wire** (`g4wire`). A request or a response that holds a mesh or a
   field on one has those arrays in one VTKHDF file beside its JSON - a
   `PartitionedDataSetCollection`, one block per mesh - and the JSON keeps the
@@ -3176,28 +3178,75 @@ written down.
   - `tests/check_wire_container.py` reads the files with VTK's own reader
     and with WSL's HDF5, every array compared. It runs as a tier row - the
     tier's rule is that every check runs - and each of its parts skips by
-    name where its reader is not on the machine.
+    name where its reader is not on the machine. Where neither ran, the row
+    is SKIP by name, never PASS, and where it passes its line names the
+    readers that read (review 5, K3). VTK's reader is a venv of its own,
+    `.venv-vtk` beside `.venv-engines`, git-ignored and never the engines'
+    Python, made by the one command ENGINE_INTEGRATIONS gives;
+    `G4_VTK_PYTHON` names another, and a clean export finds it by a
+    junction or by that variable.
   - Made for it, beside the app: h5py into `requirements.txt` and the app's
     Python. `python3-h5py` was installed in WSL's Ubuntu-24.04 by Gate, on
     Casper's word: 10 packages, 40.3 MB on disk, numpy 1.26.4 with it.
-    Removed with `apt-get remove python3-h5py && apt-get autoremove`. The
-    throwaway venv for the independent reader is
-    `C:\dev\stage7_measurements\m3\venv_vtk_throwaway`, removed with
-    `Remove-Item -Recurse -Force` on that path. Docker's two bridges
+    Removed with `apt-get remove python3-h5py && apt-get autoremove`. What
+    a worker on a mesh wire needs, and that line, are in ENGINE_INTEGRATIONS
+    ("Where the worker runs"), and every refusal for a missing h5py names
+    both routes (review 5, K4). Docker's two bridges
     (`openmc_docker`, `openfoam_docker`) were not checked - the daemon was
     down - and are in no tier row and no shipped study; a container without
     h5py is refused by name there, as any module is.
 - **The ceiling** (Gate's C8), on a quiet machine, each part in its own
   process with its peak memory beside it, on gmsh's boxes, at 1e4, 3e4, 1e5,
-  3e5 and 1e6 points until a part passed 60 s:
+  3e5 and 1e6 points until a part passed 60 s. The mapping and the backend
+  were timed on 3 October; the wire and the store again on 4 October, on the
+  app's own path (review 5, K1, below):
 
-  | points | wire, JSON | wire, with the file | mapping, first carry (of it, the service's open) / a later one | backend: assembly / spsolve | store |
-  |---|---|---|---|---|---|
-  | 9,619 | 0.65 s, 0.12 GB | 0.26 s, 0.11 GB | 8.8 s (3.9) / 0.03 s | 0.40 / 0.24 s, 0.28 GB | 0.01 s |
-  | 27,435 | 1.69 s, 0.26 GB | 0.75 s, 0.21 GB | 7.4 s (4.7) / 0.09 s | 1.31 / 3.87 s, 0.95 GB | 0.02 s |
-  | 98,328 | 6.14 s, 0.76 GB | 2.67 s, 0.59 GB | 15.1 s (7.1) / 0.37 s | 5.5 / **95.5 s**, 5.8 GB | 0.04 s |
-  | 306,959 | 20.6 s, 2.25 GB | 8.6 s, 1.72 GB | 38.0 s (18.8) / 1.37 s | not run | 0.08 s |
-  | 1,007,276 | **67.5 s**, 7.3 GB | 28.6 s, 5.6 GB | **132 s** (74.1) / 7.6 s | not run | 0.28 s |
+  | points | wire, JSON | wire, with the file | mapping, first carry (of it, the service's open) / a later one | backend: assembly / spsolve | store, today's classes (5 snapshots) | store, the format's floor (5 snapshots) |
+  |---|---|---|---|---|---|---|
+  | 9,619 | 0.62 s, 0.11 GB | 0.47 s, 0.11 GB | 8.8 s (3.9) / 0.03 s | 0.40 / 0.24 s, 0.28 GB | 0.70 s | 0.02 s |
+  | 27,435 | 1.5 s, 0.21 GB | 1.3 s, 0.19 GB | 7.4 s (4.7) / 0.09 s | 1.31 / 3.87 s, 0.95 GB | 1.8 s | 0.03 s |
+  | 98,328 | 5.4 s, 0.61 GB | 4.3 s, 0.52 GB | 15.1 s (7.1) / 0.37 s | 5.5 / **95.5 s**, 5.8 GB | 5.7 s | 0.04 s |
+  | 306,959 | 17.7 s, 1.80 GB | 14.3 s, 1.50 GB | 38.0 s (18.8) / 1.37 s | not run | 17.5 s | 0.09 s |
+  | 1,007,276 | **64.6 s**, 5.8 GB | 52.1 s, 4.8 GB | **132 s** (74.1) / 7.6 s | not run | **64.5 s**, 5.5 GB | 0.27 s |
+
+  What each clock held, column by column:
+  - *wire, JSON* - the wire as the app ran it before this milestone
+    (`g4native` at `abb8cd5`), both ways: the parent's `Request.to_dict`,
+    `json.dumps` and the text written; the worker's text read, `json.loads`
+    and the `Mesh` and `MeshField` its bridge builds; the worker's
+    `MeshField.to_dict`, `json.dumps` and the text; the parent's
+    `Response.from_dict` of `json.loads`, and `evaluate`'s `validate`.
+  - *wire, with the file* - the same, with `g4wire.dehydrate` after each
+    `to_dict` and `g4wire.hydrate` before each `from_dict`, as
+    `NativeAdapter.evaluate` and `g4native.main` run them now.
+  - *mapping* - `g4mapping.map_field` through preCICE (WSL), the first carry
+    (the service opened, every point and cell sent) and a later one on the
+    same meshes (the values only).
+  - *backend* - `g4fem`'s `Solid` and operator (the assembly), then the
+    steady solve with SciPy's `spsolve` timed apart.
+  - *store, today's classes* - five snapshots of a point field through this
+    stage's writer, as a store built from it would run: each
+    `MeshField.to_dict`, `g4wire.dehydrate` and `json.dumps` to its own file,
+    the mesh in each of the five (a store that keeps the mesh once is 7b's,
+    and the floor shows what that costs); then each read back through
+    `g4wire.hydrate` and `MeshField.from_dict`. The values come back bit for
+    bit.
+  - *store, the format's floor* - the same five snapshots as NumPy arrays,
+    made before the clock, written straight into one h5py file with the mesh
+    once and read back; no code of the app's inside the clock. It is what the
+    format costs, not the app's store, which does not exist yet (7b).
+
+  What a solve makes - the request, the worker's answer - is made before the
+  clocks. Both wire columns and the store's are the scratch tree's code at
+  `602d738`, which is this commit's `g4native`, `g4wire`, `g4meshfield` and
+  `g4engine`, taken on a quiet machine on 4 October, 05:44-05:50, with the
+  machine's processes listed at the take's start and end beside its output
+  (Ollama's CPU time the same at both, no other Python but an idle web
+  server); the harness is `m3/ceiling_app_path.py` in the stage's
+  measurement folder, kept beside the first one, `m3/ceiling.py`, as what it
+  timed. A first take of the same harness, 02:06-02:13, ran beside another
+  session's work that had not been told of it, and is kept there, named,
+  and not used (`m3/r5/ceiling_app_path.out`).
 
   - **The app's own backend is the first wall**: `g4fem`'s steady solve
     passes a minute between 3e4 and 1e5 points, and it is SciPy's direct
@@ -3208,17 +3257,48 @@ written down.
     meshes takes 7.6 s. The roadmap's "two processes for every carry" is
     corrected where it stands: one preCICE service per mapping, kept open for
     the run.
-  - With the file, the wire's ceiling was not reached: 28.6 s and 5.6 GB at
-    1e6, against 67.5 s with the JSON. It was measured up to 1e6, and nothing
-    is extrapolated beyond that. It is 2.4 times faster, not the store's
-    hundreds, because what is left is the app's own `Mesh` and `MeshField`,
-    lists of tuples, being built from Python lists and into them on both
-    sides. For one snapshot the file is about the JSON's size (272 MB against
-    282 at 1e6): integer cells and VTK's offsets take the room that short
-    numbers took as text. Those classes are the wire's next wall, handed to
-    stage 7b, which reads a saved run's fields and OpenFOAM's cell fields
-    through them.
-  - The store never comes near a minute.
+  - With the file, the wire's ceiling was not reached, though nearly: 52.1 s
+    and 4.8 GB at 1e6, against 64.6 s with the JSON, which passes a minute
+    there. It was measured up to 1e6, and nothing is extrapolated beyond
+    that. It is 1.24 times faster, not the floor's hundreds: what is left is
+    the app's own `Mesh` and `MeshField`, lists of tuples, built from Python
+    lists and into them on both sides, and the mesh's validation on the
+    parent's read. At 1e6, of the parent's 26.0 s read, `json.loads` and
+    `hydrate` are 2.4 s and `Response.from_dict` 23.6 s; taken apart on a
+    fresh copy, building the field is 3.7 s of it and the mesh's validation
+    (`MeshField.problems`) 16.6 s. `evaluate`'s second `validate` takes 0.04
+    s, because a `Mesh` keeps its problems once worked out: the mesh is
+    validated once on the parent's read, measured. For one snapshot the file
+    is about the JSON's size (272 MB against 282 at 1e6): integer cells and
+    VTK's offsets take the room that short numbers took as text. Those
+    classes and that validation are the wire's next wall, handed to stage 7b,
+    which reads a saved run's fields and OpenFOAM's cell fields through
+    them.
+  - Through today's classes the store passes a minute at 1e6: five
+    snapshots take 64.5 s, about 13 s each, and 17.5 s at 3e5. The format's
+    floor - the same arrays straight into h5py - is 0.27 s at 1e6, so the
+    classes, not the format, are the store's wall too.
+  - *Corrected by review 5* (Reviewer's K1, upheld; Gate had accepted the
+    first figures without reading what each clock held). This table first
+    said "wire, with the file" 28.6 s at 1e6 and 2.4 times the JSON's 67.5,
+    and "the store never comes near a minute" on 0.28 s. The first harness's
+    parent read the response with `MeshField.from_dict` alone, where the app
+    reads it with `Response.from_dict`, which validates the mesh; its JSON
+    was written by `json.dump` to the handle, where the app writes
+    `json.dumps` and then the text; and its store was the format's floor
+    alone. Reviewer's own harness, on a quiet machine on 4 October, at 1e6:
+    the JSON 62.4 s, the file 49.7 s (1.26 times), today's classes' store
+    73.6 s. Ours, above, on the same boxes and a quiet machine, still
+    differs from Reviewer's by more than the half-second a part that both
+    harnesses' common parts agreed to in Reviewer's runs. With the file the
+    worker reads 1.5 s and writes 0.7 s slower, and the parent's write and
+    read are within 0.3 s. On the JSON every part is 0.9 to 1.7 s apart,
+    three slower and the parent's read faster. The store writes 3.1 s slower
+    and reads 12.2 s faster. In all: the JSON 64.6 against 62.4 s, the file
+    52.1 against 49.7 s, the store 64.5 against 73.6 s; the file's ratio 1.24
+    against 1.26. Neither is picked: both are recorded, and the conclusions
+    hold on either - the file's wire under a minute at 1e6, the JSON's wire
+    and the store through today's classes over it.
   - Making the gmsh box itself took 0.6, 1.8, 8.3, 33 and 136 s. That is said
     beside the parts, not counted in them.
 - **What was deferred, by Gate's ruling.** A saved run's fields - a run
@@ -3313,9 +3393,84 @@ written down.
     workers wrote 264 arrays' files beside them;
   - the solver check: 24 of 24; the wire check: 6 of 6, nothing skipped;
   - the indicators are unmoved.
+- After the commit (Gate's condition): run_all serially and with
+  `--jobs=8` on `afcc3dc`, 67 of 67 each, 0 differing.
 - *Does not do*: no saved run (7b); no change to the mesh classes' lists of
-  tuples, which the wire's remaining time is (7b); no DOLFINx - its trigger is
-  written, not pulled; no faster first carry.
+  tuples, or to the mesh's validation on every read, which the wire's
+  remaining time is (7b); no DOLFINx - its trigger is written, not pulled; no
+  faster first carry. `CommandAdapter` goes through the wire too, but no
+  `command` connection declares a mesh input, so its request never holds a
+  mesh, and its `g4wire_*` folder is not removed: worth a line when a command
+  engine first takes a mesh (review 5's observation).
+
+**Milestone 3's review, round 1** (Reviewer, 3-4 October;
+`problems_stage7_review5.md`, its probes `tests/repro_stage7_review5.py`):
+does not hold, on one blocking finding, which is in the record, not the code.
+Gate ruled each finding, and all four are mended in one commit on `afcc3dc`.
+K2 to K4 have tests that fail on `afcc3dc`; K1 was measured again.
+
+- **K1 (blocking) - two of the ceiling's numbers were timed off the app's
+  path.** Upheld, and part of it was Gate's acceptance of them. The first
+  harness timed the store as NumPy arrays straight into h5py, read the
+  wire's response with `MeshField.from_dict` alone where the app reads it
+  with `Response.from_dict`, which validates the mesh, and wrote its JSON in
+  a way the app does not. Re-taken on a quiet machine on the app's own path,
+  each clock holding the lines the app runs and naming them: the ceiling's
+  table above, corrected where it stands, with what each column's clock held
+  and Reviewer's own numbers beside. The wire with the file is 1.24 times the
+  JSON (Reviewer's take: 1.26), not 2.4; the store through today's classes
+  passes a minute at 1e6;
+  the wire's and the store's next wall is the mesh classes and the mesh's
+  validation on the parent's read, measured, handed to 7b - where whether a
+  mesh is validated on every read is its plan's question. Stage 7 removes and
+  weakens no validation.
+- **K2 - two readers still matched an answer by its key without its kind.**
+  Vary's `open.<quantity>.<where>` (`g4studytypes.apply_assignment`,
+  `read_assignment`) wrote a number onto a field question and read it back
+  as the study's own level; the sweep's `owner_of` credited a number on a
+  field question as stated. Both now take only a question of a kind a value
+  answers (N2's `Open.ANSWERED_BY_A_VALUE`). A key held only by a field
+  question is refused by name, and a choice beside a field question on one
+  key takes the value whichever is listed first. `g4autofill`'s own match
+  by key is track L's, and goes to it at the stage's boundary (Gate's C-g).
+- **K3 - the wire's tier row passed with no reader that is not ours.** Where
+  neither ran it is SKIP by name, and its line names the readers that read.
+  Its VTK reader moved out of the stage's measurement folder, which the
+  record had given the command to delete, into `.venv-vtk` beside
+  `.venv-engines` (above).
+- **K4 - a worker on a mesh wire needs more than the documented Python.**
+  ENGINE_INTEGRATIONS says what it needs and gives Ubuntu's line, and the
+  refusal names both routes.
+- **Placed by Gate after the commit, built here.** A mesh or a field
+  described on the wire and built without `g4wire.hydrate` is refused in
+  words, not with a traceback (P1; `check_openmc_fields` once did exactly
+  that); `g4wire`'s docstring gives the wire's measured numbers, now K1's
+  (P2); the raw readers of request and response files were each read, and
+  none needed mending - `test_native_engines`' four carry no mesh, and stage
+  6b's review-5 probe reads only provenance and options (P3); the h5py
+  refusal's test skips by name where the worker's Python is absent, and runs
+  where it is (0 skipped on this machine).
+- Measured on the tree before the commit (4 October, 02:20-05:43):
+  - every test group OK, among them the wire's 21 and the field goals' 52;
+  - 27 of 28 studies identical to `afcc3dc`'s in every number; study 28
+    differs in its last bits, with the same signals;
+  - 21 of 21 domain cases; the 28 study files and the 54 + 8 made files are
+    byte-identical;
+  - the sweep: 0 of 942 checks are not the same, and no cell moved against
+    `afcc3dc`'s; its self-test catches 52, as at `afcc3dc`;
+  - run_all: 67 of 67; two groups differ from `afcc3dc`'s, each only by its
+    new tests - the wire's, 16 to 21, and the field goals', 47 to 52;
+  - scenarios: 22 of 22 (153 checks), no row moved;
+  - the solver tier: 33 of 33, each printing as at `afcc3dc` but two: the
+    wire's row, whose line now names the readers that read - VTK 9.7.1's
+    `vtkHDFReader` and WSL's h5py 3.10.0 on HDF5 1.10.10 - and
+    `openmc_fields`, which prints as at its mended re-run on `afcc3dc`;
+  - the wire's check with neither reader: UNAVAILABLE, which the tier
+    records SKIP;
+  - the indicators are unmoved.
+  - The ceiling's quiet take ran after the hard line, and the edit it made
+    to this record and to `g4wire`'s docstring is records only - its diff,
+    and `g4wire`'s syntax tree equal with its docstrings removed.
 
 
 ### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*
@@ -3338,14 +3493,23 @@ reading its field. The file's digest goes in the record, so a changed file is a
 changed record, and the sweep keeps it. The format, the writer and the reader
 come from stage 7.
 
-*(Also handed over by milestone 3.)* **The mesh classes' lists of tuples.** With
-its arrays in their own file, a mesh crossing to a worker and back at 1e6
-points still took 28.6 s: what is left is `Mesh` and `MeshField` being built
-from Python lists and into them on both sides. What this stage's plan must
-answer first: `g4meshfield` is the standard library only, and the core is
+*(Also handed over by milestone 3, corrected by its review 5.)* **The mesh
+classes' lists of tuples, and the mesh's validation on every read.** With its
+arrays in their own file, a mesh crossing to a worker and back at 1e6 points
+still took 52.1 s on the app's own path (Reviewer's harness: 49.7 s), and
+five snapshots stored through the same classes 64.5 s (73.6). Where it goes,
+measured at 1e6: the parent writes in 9.5 s, the worker reads in 10.5 s and
+writes in 6.0 s, and the parent reads in 26.0 s - of which the mesh's
+validation (`MeshField.problems`, through `Response.from_dict`) is 16.6 s,
+building the field 3.7 s, and `json.loads` with `hydrate` 2.4 s; `evaluate`'s
+second `validate` finds the problems kept, 0.04 s. What this stage's plan
+must answer first: `g4meshfield` is the standard library only, and the core is
 imported by a worker that has no NumPy, so arrays inside `Mesh` and
-`MeshField` meet that rule head-on. Measure where the 28.6 s goes on each side
-- `to_dict`, `from_dict`, the building of the tuples - before choosing how.
+`MeshField` meet that rule head-on; and whether a mesh the parent sent, or one
+a worker made and the parent already validated, is validated again on every
+read. Stage 7 removes and weakens no validation. Measure each side's share -
+`to_dict`, `from_dict`, the tuples, the validation - again before choosing
+how.
 
 **The field scale: conjugate heat transfer, coupled properly.** A solid and the
 flow over it, each on its own mesh, exchanging temperature and heat flux at the

@@ -912,6 +912,75 @@ class NoShippedFileHoldsAnAnswerOnAFieldQuestion(unittest.TestCase):
         self.assertEqual(self.answered_fields(planted), [("temperature", "Slab", "none")])
 
 
+class AValueByItsKeyReachesOnlyAQuestionAValueAnswers(unittest.TestCase):
+    """Milestone 3's review, K2: two readers N2 left matching an answer by
+    (quantity, where) without its kind. Vary's `open.<quantity>.<where>`
+    wrote a number onto a field question, said it had set something, and read
+    it back as the study's own level; the sweep's `owner_of` credited a number
+    on a field question as a stated quantity. Both now go through N2's one
+    rule, `Open.ANSWERED_BY_A_VALUE`."""
+
+    def slab(self):
+        return AnAnswerOnAFieldQuestionStaysOnIt.slab(self)
+
+    def test_vary_refuses_a_key_held_only_by_a_field_question_by_name(self):
+        import g4studytypes
+        study, _view = self.slab()
+        self.assertEqual([o.kind for o in study.open
+                          if (o.quantity, o.where) == ("temperature", "Slab")],
+                         ["field"])
+        with self.assertRaises(g4studytypes.AssignmentError) as said:
+            g4studytypes.apply_assignment(study, "open.temperature.Slab", 300.0)
+        self.assertIn("open.temperature.Slab", str(said.exception))
+        self.assertIn("'field'", str(said.exception))
+        self.assertEqual([o.answer for o in study.open if o.kind == "field"], [None])
+        self.assertIsNone(g4studytypes.read_assignment(study, "open.temperature.Slab"))
+
+    def test_read_assignment_does_not_read_a_number_on_a_field_question(self):
+        import g4studytypes
+        study, _view = self.slab()
+        next(o for o in study.open if o.kind == "field").answer = 300.0
+        self.assertIsNone(g4studytypes.read_assignment(study, "open.temperature.Slab"))
+
+    def test_a_choice_beside_a_field_question_on_one_key_takes_it_either_order(self):
+        import g4studytypes
+        for choice_first in (False, True):
+            study, _view = self.slab()
+            choice = g4study.Open(question="What sets the temperature in Slab?",
+                                  quantity="temperature", where="Slab",
+                                  blocking=False, kind="choice")
+            if choice_first:
+                study.open.insert(0, choice)
+            else:
+                study.open.append(choice)
+            self.assertTrue(g4studytypes.apply_assignment(
+                study, "open.temperature.Slab", "none"))
+            self.assertEqual(choice.answer, "none")
+            self.assertEqual([o.answer for o in study.open if o.kind == "field"], [None])
+            self.assertEqual(g4studytypes.read_assignment(
+                study, "open.temperature.Slab"), "none")
+
+    def test_a_state_question_still_takes_its_number(self):
+        import g4studytypes
+        study = g4study.Study("k2")
+        study.open = [g4study.Open(question="What is the temperature in Slab?",
+                                   quantity="temperature", where="Slab")]
+        self.assertTrue(g4studytypes.apply_assignment(study, "open.temperature.Slab", 300.0))
+        self.assertEqual(g4studytypes.read_assignment(study, "open.temperature.Slab"), 300.0)
+
+    def test_the_sweep_credits_no_number_on_a_field_question(self):
+        import reopen_sweep
+        study, view = self.slab()
+        next(o for o in study.open if o.kind == "field").answer = 300.0
+        study.domains = []
+        self.assertEqual(reopen_sweep.owner_of(study, "temperature", "Slab", view), "")
+        # and on a state question the same number is the quantity's owner
+        study.open = [g4study.Open(question="What is the temperature in Slab?",
+                                   quantity="temperature", where="Slab", answer=300.0)]
+        self.assertEqual(reopen_sweep.owner_of(study, "temperature", "Slab", view),
+                         "stated:temperature")
+
+
 class EveryKindOfQuestionIsClassed(unittest.TestCase):
     """Gate's C-a: the kinds a stated value answers are named in one place on
     `Open`, and a kind in the source that neither of its tuples names is

@@ -109,6 +109,22 @@ class MeshFieldError(ValueError):
     """A mesh or a field on one that cannot be used as stated."""
 
 
+def _not_on_the_wire(data, what):
+    """Refuse, in words, a description whose arrays are in a file beside it.
+
+    On the wire to an engine's worker a mesh's arrays travel in their own
+    file (`g4wire`), and the JSON names them - a block, an array - instead of
+    holding them. A reader that builds a mesh from that JSON without reading
+    the exchange through `g4wire.hydrate` would otherwise meet a traceback a
+    few calls down, float() of a name (stage 7, milestone 3: Gate's P1, after
+    a check did exactly that)."""
+    if "$block" in data or isinstance(data.get("values"), dict):
+        raise MeshFieldError(
+            f"{what} here names arrays in a file beside its JSON instead of "
+            f"holding them: read the exchange through g4wire.hydrate, which "
+            f"puts them back and checks the file's digest")
+
+
 # What a wire may name to carry a mesh field onto another mesh of the same
 # body: `constraint:method`. The constraint is what is promised - see
 # `g4mapping` - and the method is how the values are placed.
@@ -452,6 +468,7 @@ class Mesh:
             return data
         if not isinstance(data, dict):
             raise MeshFieldError("a mesh must be a JSON object")
+        _not_on_the_wire(data, "a mesh")
         return cls(data.get("geometry"), data.get("frame"),
                    data.get("points") or [], data.get("cell_type", "tetra"),
                    data.get("cells"), data.get("measures"),
@@ -642,6 +659,7 @@ class MeshField:
     def from_dict(cls, data):
         if not isinstance(data, dict):
             raise MeshFieldError("a mesh field must be a JSON object")
+        _not_on_the_wire(data, "a mesh field")
         return cls(Mesh.from_dict(data.get("mesh")), data.get("values") or [],
                    data.get("kind", ""), data.get("location", "cell"),
                    data.get("components", 1), data.get("body"))

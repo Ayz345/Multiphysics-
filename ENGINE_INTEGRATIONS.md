@@ -1950,6 +1950,36 @@ worker, as it is for OpenFOAM in Ubuntu, even though the app's integrators need
 both. Keep it that way when adding anything at the top of those files;
 `tests/test_sparse_jacobian.py` blocks both packages and imports the worker.
 
+That is enough for a worker whose wire holds no mesh. A worker whose wire can
+hold one - meshfem, CalculiX, OpenFOAM with a patch output, OpenMC with a mesh
+tally or cells to hold a temperature - reads and writes the mesh's arrays in a
+file of their own beside the JSON (`g4wire`, stage 7), and needs h5py, and with
+it NumPy, in the Python it runs. A connection asks for it where the worker runs
+before anything runs, and is refused by name without it. A Python of the app's
+own takes it from `requirements.txt`; a distribution's system Python takes it
+from the distribution's packages, on Ubuntu:
+
+```bash
+sudo apt-get install python3-h5py
+```
+
+which brings NumPy with it (on Ubuntu 24.04: h5py 3.10 on HDF5 1.10, which
+reads and writes the same files as the app's h5py on HDF5 2.0).
+
+The wire's file is also read in the solver tier by readers that are not ours
+(`tests/check_wire_container.py`): WSL's HDF5 1.10, above, and VTK's own
+`vtkHDFReader`, which brings its own HDF5. VTK's lives in a venv of its own,
+`.venv-vtk` beside `.venv-engines` (git-ignored), and never in `.venv-engines`,
+whose packages the snapshots stand on. Made, from the repository's root, by:
+
+```bash
+python -m venv .venv-vtk && .venv-vtk/Scripts/python -m pip install vtk==9.7.1 numpy
+```
+
+(`.venv-vtk/bin/python` off Windows; `G4_VTK_PYTHON` names another
+interpreter.) Without either reader the tier's row is SKIP, by name; with one,
+it passes and names the other.
+
 ### WSL
 
 For solvers with no Windows build at all - OpenMC is one - a WSL distribution

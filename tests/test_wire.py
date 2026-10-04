@@ -236,6 +236,30 @@ class OnTheWireBothWays(Folder):
                 self.folder, "the response"))
 
 
+class AReferenceNobodyReadBackIsRefused(Folder):
+    """Gate's P1: a reader that builds a mesh or a field from the wire's JSON
+    without reading it through `g4wire.hydrate` is refused in words, not met
+    with a traceback - check_openmc_fields did exactly that once, and a
+    float() of {"$array": ...} came out of g4meshfield."""
+
+    def test_a_field_named_on_the_wire_is_refused_by_name(self):
+        wire = json.loads(json.dumps(
+            g4wire.dehydrate(a_response(), self.path("response.vtkhdf"))))
+        # A response says what is wrong with it among its errors
+        said = g4engine.Response.from_dict(wire).errors
+        self.assertTrue(any("read the exchange through g4wire.hydrate" in e
+                            for e in said), said)
+        entry = wire["mesh_fields"]["temperature"]["Box"]
+        with self.assertRaisesRegex(g4meshfield.MeshFieldError,
+                                    "names arrays in a file beside its JSON"):
+            g4meshfield.MeshField.from_dict(entry)
+        with self.assertRaisesRegex(g4meshfield.MeshFieldError, "a mesh here names"):
+            g4meshfield.Mesh.from_dict(wire["meshes"]["deck"])
+        # read back, it builds as it always did
+        back = g4wire.hydrate(wire, self.folder, "the response")
+        self.assertIn(("temperature", "Box"), g4engine.Response.from_dict(back).mesh_fields)
+
+
 class ItAsksForH5pyWhereTheWorkerRuns(unittest.TestCase):
 
     def test_a_connection_whose_wire_holds_a_mesh_asks_for_h5py(self):
@@ -252,6 +276,11 @@ class ItAsksForH5pyWhereTheWorkerRuns(unittest.TestCase):
     def test_it_is_refused_by_name_where_h5py_is_missing(self):
         adapter = g4engine.make_adapter(
             "meshfem", "x", {"config": "examples/engines/meshfem_fem.json"})
+        usable, why = adapter.available()
+        if not usable:
+            # where the worker's own Python is not here, the check stops
+            # before it reaches the modules it would ask for
+            self.skipTest(f"meshfem's worker is not here: {why}")
         real = g4native.subprocess.run
 
         def no_h5py(argv, *args, **kwargs):
@@ -262,6 +291,72 @@ class ItAsksForH5pyWhereTheWorkerRuns(unittest.TestCase):
             usable, why = adapter.available()
         self.assertFalse(usable)
         self.assertIn("h5py unavailable in", why)
+        # and the words lead to where it comes from (milestone 3's review, K4)
+        self.assertIn("sudo apt-get install python3-h5py", why)
+        self.assertIn("requirements.txt", why)
+
+
+class TheTierRowWithNoReaderNotOursIsNoPass(unittest.TestCase):
+    """Milestone 3's review, K3: `check_wire_container` skipped each part
+    whose reader was absent and exited 0, so the tier recorded PASS having
+    read the file with nothing but the app's own code. With neither reader
+    the row is now SKIP, by name, through the tier's own `run_script`."""
+
+    def test_neither_reader_here_is_a_skip_by_name(self):
+        import run_engines
+        nowhere = os.path.join(tempfile.gettempdir(), "g4_no_such_venv", "python.exe")
+        with mock.patch.dict(os.environ, {"G4_VTK_PYTHON": nowhere,
+                                          "G4_WSL_DISTRIBUTION": "G4-No-Such-Distribution"}):
+            outcome = run_engines.run_script(
+                "wire_container", "the wire", sys.executable,
+                os.path.join(HERE, "check_wire_container.py"), [], [], 1)
+        self.assertEqual(outcome.status, "SKIP", outcome.why)
+        self.assertIn("UNAVAILABLE: no reader that is not ours", outcome.why)
+        self.assertIn("VTK's reader", outcome.why)
+        self.assertIn("WSL's reader", outcome.why)
+
+    def test_its_reader_lives_beside_the_engines_and_the_docs_make_it(self):
+        # Gate's ruling on K3: a standing row reads with a venv that is not in
+        # one stage's measurement folder, and the record prints no command
+        # that deletes what the tier reads with.
+        check = Path(HERE, "check_wire_container.py").read_text(encoding="utf-8")
+        self.assertNotIn("stage7_measurements", check)
+        self.assertNotIn("throwaway", check)
+        self.assertIn('ROOT / ".venv-vtk"', check)
+        self.assertIn(".venv-vtk/", Path(ROOT, ".gitignore").read_text(encoding="utf-8"))
+        docs = Path(ROOT, "ENGINE_INTEGRATIONS.md").read_text(encoding="utf-8")
+        self.assertIn("python -m venv .venv-vtk && .venv-vtk/Scripts/python -m pip "
+                      "install vtk==9.7.1 numpy", docs)
+
+
+class WhereAWorkerOnAMeshWireGetsH5py(unittest.TestCase):
+    """Milestone 3's review, K4: the worker's documented Python - "a
+    distribution's own python3 is enough" - is not enough for a wire with a
+    mesh on it, and the refusal named only requirements.txt, which a
+    distribution's system Python does not install from."""
+
+    def test_the_refusal_names_both_routes(self):
+        real = builtins.__import__
+
+        def without_h5py(name, *args, **kwargs):
+            if name == "h5py":
+                raise ImportError("no h5py here")
+            return real(name, *args, **kwargs)
+        with mock.patch("builtins.__import__", without_h5py):
+            with self.assertRaises(g4wire.WireError) as said:
+                g4wire._h5py("the worker, reading")
+        for words in ("requirements.txt", "sudo apt-get install python3-h5py",
+                      "ENGINE_INTEGRATIONS.md, 'Where the worker runs'"):
+            self.assertIn(words, str(said.exception))
+
+    def test_the_worker_section_says_what_a_mesh_wire_needs(self):
+        text = Path(ROOT, "ENGINE_INTEGRATIONS.md").read_text(encoding="utf-8")
+        start = text.index("## Where the worker runs")
+        section = text[start:text.index("\n## ", start + 1)]
+        self.assertIn("sudo apt-get install python3-h5py", section)
+        self.assertIn("needs h5py", section)
+        for engine in ("meshfem", "CalculiX", "OpenFOAM", "OpenMC"):
+            self.assertIn(engine, section)
 
 
 if __name__ == "__main__":

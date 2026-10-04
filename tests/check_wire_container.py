@@ -2,8 +2,9 @@
 The wire's arrays' file read by readers that are not ours (roadmap stage 7,
 milestone 3; Gate's C7 and its condition on the WSL install).
 
-  1. VTK's own vtkHDFReader, in the throwaway venv that holds `vtk` and
-     nothing of the app's, reads a request's and a response's file that
+  1. VTK's own vtkHDFReader, in a venv of its own that holds `vtk` (and
+     with it its own HDF5) and nothing of the app's, reads a request's and a
+     response's file that
      `g4wire` wrote, and every array - the points, the cells, a point field
      and a six-number cell field - is compared bit for bit with what was
      written.
@@ -12,12 +13,19 @@ milestone 3; Gate's C7 and its condition on the WSL install).
      `g4wire.hydrate` and compares the payload whole; and writes its own,
      which this side reads back.
 
-Each part SKIPS BY NAME where its reader is not on this machine: the venv is
-named by G4_VTK_PYTHON (default: the stage's measurement folder's
-venv_vtk_throwaway; remove it with
-`Remove-Item -Recurse -Force C:\\dev\\stage7_measurements\\m3\\venv_vtk_throwaway`),
-WSL's by its distribution, Ubuntu-24.04. A reader that hangs is stopped after
-120 s and that is a failure, not a skip.
+Each part SKIPS BY NAME where its reader is not on this machine. VTK's is the
+git-ignored `.venv-vtk` beside `.venv-engines` in the repository's root, made
+by the one command ENGINE_INTEGRATIONS gives ("Where the worker runs"), and
+never `.venv-engines` itself: the reader must bring its own HDF5, and the
+engines' Python must not change under the snapshots. G4_VTK_PYTHON names
+another interpreter, and a clean export finds the venv by a junction to it
+or by that variable. WSL's is named by its distribution, G4_WSL_DISTRIBUTION
+(default Ubuntu-24.04). A reader that hangs is stopped after 120 s and that is
+a failure, not a skip.
+
+Where neither part ran, nothing was read by a reader that is not ours, and the
+check says UNAVAILABLE and exits 1, so the tier records SKIP, by name - never
+PASS (milestone 3's review, K3). Where one ran, it passes and names the other.
 """
 
 import json
@@ -38,11 +46,13 @@ os.chdir(ROOT)
 import g4wire                                   # noqa: E402
 from test_wire import a_request, a_response     # noqa: E402
 
-VTK_PYTHON = Path(os.environ.get(
-    "G4_VTK_PYTHON",
-    r"C:\dev\stage7_measurements\m3\venv_vtk_throwaway\Scripts\python.exe"))
-DISTRIBUTION = "Ubuntu-24.04"
-failures, skips = [], []
+VTK_VENV = ROOT / ".venv-vtk"
+VTK_PYTHON = Path(os.environ.get("G4_VTK_PYTHON") or next(
+    (p for p in (VTK_VENV / "Scripts" / "python.exe", VTK_VENV / "bin" / "python")
+     if p.exists()), VTK_VENV / "Scripts" / "python.exe"))
+DISTRIBUTION = os.environ.get("G4_WSL_DISTRIBUTION", "Ubuntu-24.04")
+PARTS = 2
+failures, skips, ran = [], [], []    # ran: the readers not ours that read
 
 VTK_READER = r'''
 import json, sys
@@ -140,6 +150,9 @@ try:
             lines = [l for l in said.splitlines() if l.startswith(("BIT-EXACT", "DIFFERS"))]
             check(bool(lines) and all(l.startswith("BIT-EXACT") for l in lines),
                   f"VTK reads the {which}'s file bit for bit ({len(lines)} arrays)")
+            version = said.split(", VTK ")[-1].split()[0] if ", VTK " in said else "?"
+            if lines and f"VTK {version}" not in " ".join(ran):
+                ran.append(f"VTK {version}'s vtkHDFReader")
 
     print("2. The other HDF5 on the wire (WSL's system Python)")
     wsl = shutil.which("wsl.exe") or shutil.which("wsl")
@@ -152,6 +165,8 @@ try:
         skip(f"WSL's reader: no h5py in {DISTRIBUTION}'s /usr/bin/python3 here")
     else:
         print(f"  WSL: h5py {probe.stdout.strip()}")
+        h5, hdf5 = (probe.stdout.split() + ["?", "?"])[:2]
+        ran.append(f"WSL's h5py {h5} on HDF5 {hdf5}")
         script = folder / "wsl_side.py"
         script.write_text(
             "import json, sys\n"
@@ -185,8 +200,15 @@ finally:
 print()
 if failures:
     print(f"FAILED: {len(failures)} of the checks above")
-elif skips:
-    print(f"THE WIRE'S FILE IS READ BY READERS NOT OURS - {len(skips)} part(s) skipped by name")
-else:
-    print("THE WIRE'S FILE IS READ BY READERS NOT OURS")
-sys.exit(1 if failures else 0)
+    sys.exit(1)
+if len(skips) >= PARTS:
+    # a NOT_HERE marker of run_engines: the tier records SKIP with this line
+    print("UNAVAILABLE: no reader that is not ours is on this machine, so the "
+          "wire's file was read by nothing but the app's own code - "
+          + "; ".join(skips))
+    sys.exit(1)
+# The line the tier prints names the readers that read (Gate, on K3): a pass
+# on WSL's h5py alone is h5py against h5py, a weaker "not ours" than VTK.
+print("THE WIRE'S FILE IS READ BY READERS NOT OURS: " + " and ".join(ran)
+      + ("; skipped by name: " + "; ".join(skips) if skips else ""))
+sys.exit(0)

@@ -711,8 +711,12 @@ def owner_of(study, quantity, where, view):
         if applied.quantity() == quantity and (not applied.where
                                                or where in applied.where):
             return applied.id
+    # A number stated on a question owns the quantity only where the question
+    # is of a kind a value answers: on a field question it answers nothing
+    # (N2's rule; stage 7, milestone 3's review, K2).
     for hole in study.open:
         if ((hole.quantity, hole.where) == (quantity, where)
+                and hole.answered()
                 and isinstance(hole.answer, (int, float))
                 and not isinstance(hole.answer, bool)):
             return f"stated:{quantity}"

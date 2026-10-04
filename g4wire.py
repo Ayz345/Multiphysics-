@@ -9,8 +9,13 @@ UnstructuredGrid block per mesh, the mesh stored once however many fields
 name it). The JSON keeps the description: names, units, frame, kind, location,
 the face areas, and the file's name and its sha256. Measured before it was
 chosen (stage 7, Gate's C7): written and read back bit for bit, and by VTK's
-own vtkHDFReader, at 1e4 to 1e6 points; at 1e6, 0.16 s to write where the
-JSON took 80, and a fifth of its size.
+own vtkHDFReader, at 1e4 to 1e6 points. On the wire itself - one snapshot, to
+a worker and back, on the app's own path - it is 1.24 times faster than the
+JSON was (52.1 s against 64.6 at 1e6) and about the same size: what is left
+is the mesh classes' own lists and the mesh's validation on the parent's read
+(16.6 s of its 26.0 at 1e6), and integer cells take the room short numbers
+took as text. ROADMAP's milestone 3 record has the table, and says what each
+clock held.
 
 One format, and no size below which the arrays stay in the JSON: a wire with
 a mesh on it has its file, and a wire without one has none. What is wrong is
@@ -48,6 +53,15 @@ class WireError(ValueError):
     """An exchange whose arrays cannot be read as written, and why."""
 
 
+#: Where h5py comes from, for each kind of Python a side can run - the words
+#: every refusal for a missing h5py ends with (milestone 3's review, K4).
+INSTALL = ("install h5py in the Python that side runs: a Python of the app's "
+           "own takes it from requirements.txt (pip install h5py); a "
+           "distribution's system Python from its packages - on Ubuntu, "
+           "sudo apt-get install python3-h5py, which brings NumPy "
+           "(ENGINE_INTEGRATIONS.md, 'Where the worker runs')")
+
+
 def _h5py(side):
     try:
         import h5py
@@ -55,8 +69,7 @@ def _h5py(side):
         raise WireError(
             f"{side} needs h5py to {'read' if 'read' in side else 'write'} the "
             f"mesh's arrays, which travel in their own file beside the JSON - "
-            f"install h5py in the Python this side runs (it is in "
-            f"requirements.txt)") from None
+            f"{INSTALL}") from None
     return h5py
 
 
