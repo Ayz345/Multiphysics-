@@ -136,10 +136,12 @@ class AutofillDialog(tk.Toplevel):
         self.model_preview.pack(fill="both", expand=True, padx=(10, 0))
         self.model_preview.show(self.spec.config)
         for tag, colour, font in (
-                ("head", theme.BEAM, (self.fonts.ui, 11, "bold")),
+                ("head", theme.BEAM, self.fonts.heading),
+                ("draft", theme.POSITIVE, self.fonts.heading),
                 ("body", theme.TEXT, None),
                 ("dim", theme.TEXT_MUTED, None),
                 ("warn", theme.POSITIVE, None),
+                ("draft_line", theme.POSITIVE, None),
                 ("bad", theme.DANGER, None),
                 ("ok", theme.NEUTRAL, None)):
             if font:
@@ -446,6 +448,12 @@ class AutofillDialog(tk.Toplevel):
                 self._say("  " + line, "dim")
             return
         for heading, lines in draft.describe():
+            if heading == g4autofill.DRAFT_BANNER[0]:
+                # describe() opens with it on every draft; it keeps its look
+                self._say(heading, "draft")
+                for line in lines:
+                    self._say("   " + line, "draft_line")
+                continue
             self._say(heading, "head")
             tag = {"Corrected or dropped": "warn",
                    "Needs your attention": "bad",

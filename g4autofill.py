@@ -1354,6 +1354,15 @@ def measurement_phrases(text):
 # What comes out
 # ===========================================================================
 
+# Every draft opens with these words, whatever the model said (Casper, 4
+# October 2026: drafting ships switched on, with a banner). The words are his
+# to change: this is the only place they are written.
+DRAFT_BANNER = (
+    "A draft - check every line",
+    "This is a draft from a language model, not a checked study. Read each line against your own words before you press Apply proposal.",
+)
+
+
 class Draft:
     """
     Everything a description turned into, and everything that went wrong.
@@ -1410,8 +1419,10 @@ class Draft:
                     or (self.model and self.model.changed()))
 
     def describe(self):
-        """The review text, as (heading, [lines]) sections."""
-        out = []
+        """The review text, as (heading, [lines]) sections. The first is
+        always the banner: nothing in the model's answer adds to it, removes
+        it or comes before it."""
+        out = [(DRAFT_BANNER[0], [DRAFT_BANNER[1]])]
         if self.model and self.model.changed():
             out.append(("Proposed model changes - not applied",
                         self.model.describe()))

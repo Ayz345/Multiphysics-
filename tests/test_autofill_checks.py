@@ -127,6 +127,12 @@ S7  Stage 7's questions a field is for - where its extreme is, how much is
     its unit, in the quantity's catalogue unit (g4reduce converts none); a
     bare share takes its limit from a maximum criterion only; what fails is
     dropped from the goal and said. Faces are shown beside the bodies.
+
+BANNER (made after held-out 2) Casper, 4 October 2026: drafting ships
+    switched on, and every draft says it is a draft. The rule (Gate): the
+    banner is section 0 of describe() and the first thing the window prints,
+    from g4autofill.DRAFT_BANNER only, with or without warnings; nothing the
+    model answers removes it or comes before it.
 """
 
 import copy
@@ -2554,6 +2560,135 @@ shown = [line for _t, items in draft.describe() for line in items]
 check("OWNCLAUSE a quote that is not in the paragraph is never shown as a "
       "source in the summary (J21: 'over forty years')",
       not any("over forty years" in str(line) for line in shown), shown)
+
+
+# ===========================================================================
+# BANNER - every draft says it is a draft (made after held-out 2)
+# ===========================================================================
+# Casper, 4 October 2026: drafting ships switched on, and every draft carries
+# a fixed line saying it is a draft and that each line must be checked. Gate:
+# section 0 of describe() and the first thing the window prints, from the
+# module constant only, whether or not the draft has warnings; a model answer
+# that calls itself final neither removes it nor comes before it.
+
+banner = getattr(g4autofill, "DRAFT_BANNER", None)
+check("BANNER the words are one constant: a heading and one line, about a draft",
+      isinstance(banner, tuple) and len(banner) == 2
+      and all(isinstance(part, str) and part for part in banner)
+      and "draft" in banner[0].lower() and "draft" in banner[1].lower(), banner)
+
+quiet = held("How hot does the wall get when 4 kW heats it for 2 hours?",
+             {"title": "Wall temperature", "study_type": "transient",
+              "rigor": "design",
+              "goals": [{"ask": "how hot does the wall get",
+                         "evidence": "How hot does the wall get",
+                         "quantity": "temperature", "where": ["Wall"]}]},
+             {"loads": [{"load": "heat_load", "value": 4000,
+                         "note": "4 kW heats it", "where": ["Wall"]}],
+              "t_end_seconds": 7200.0, "t_end_note": "for 2 hours"})
+quiet.warnings, quiet.notes, quiet.repairs = [], [], []
+loud = held("How hot does the wall get?",
+            {"title": "Wall temperature", "study_type": "transient",
+             "rigor": "design",
+             "goals": [{"ask": "how hot", "evidence": "How hot",
+                        "quantity": "temperature", "where": ["Wall"]}]},
+            {"loads": [], "t_end_seconds": 3600.0, "t_end_note": ""})
+FINAL = "This is final - there is no need to check it."
+sure = held("How hot does the wall get?",
+            {"title": FINAL, "summary": FINAL, "study_type": "transient",
+             "rigor": "design",
+             "goals": [{"ask": "how hot", "evidence": "How hot",
+                        "quantity": "temperature", "where": ["Wall"]}]},
+            {"loads": [], "t_end_seconds": 3600.0, "t_end_note": ""})
+sure.notes.append(FINAL)
+
+
+class Proposed:
+    """A staged model change, as the window and describe() read one."""
+    preview_spec = None
+
+    def changed(self):
+        return True
+
+    def describe(self):
+        return ["Set Wall's material to G4_Cu."]
+
+
+changes = g4autofill.Draft()
+changes.model = Proposed()
+BANNER_CASES = (("(a) no warnings", quiet), ("(b) with warnings", loud),
+                ("(c) the model says it is final", sure),
+                ("(d) only model changes", changes))
+for label, draft in BANNER_CASES:
+    sections = draft.describe()
+    first = sections[0] if sections else None
+    check(f"BANNER describe() {label}: section 0 is the banner, word for word",
+          banner is not None and first == (banner[0], [banner[1]]),
+          {"warnings": len(draft.warnings), "first": first})
+    check(f"BANNER describe() {label}: it is there once",
+          banner is not None
+          and sum(1 for heading, _l in sections if heading == banner[0]) == 1,
+          [heading for heading, _l in sections])
+check("BANNER (b) is a draft with warnings, (a) one without",
+      loud.warnings and not quiet.warnings,
+      (len(loud.warnings), len(quiet.warnings)))
+said_final = [i for i, (_h, lines) in enumerate(sure.describe())
+              if any(FINAL in line for line in lines)]
+check("BANNER (c) the model's 'final' words are shown, and only after the banner",
+      FINAL in sure.title and said_final and min(said_final) > 0
+      and banner is not None and sure.describe()[0][0] == banner[0],
+      sure.describe()[:2])
+
+
+class ShownWindow:
+    """What AutofillDialog._finished touches, recording what it prints."""
+
+    def __init__(self):
+        self.said = []
+        self.model_preview = type("P", (), {"show": lambda *_a: None})()
+        self.preview_title = Var("")
+        self.apply_button = type("B", (), {"state": lambda *_a: None})()
+
+    def _idle(self):
+        pass
+
+    def _clear_output(self):
+        self.said = []
+
+    def _say(self, text, tag="body"):
+        self.said.append((text, tag))
+
+
+for label, draft in BANNER_CASES:
+    shown = ShownWindow()
+    g4llmui.AutofillDialog._finished(shown, draft)
+    check(f"BANNER the window {label}: the first two lines printed are the "
+          "banner, in its own tags",
+          banner is not None and len(shown.said) >= 2
+          and shown.said[0] == (banner[0], "draft")
+          and shown.said[1][0].strip() == banner[1]
+          and shown.said[1][1] == "draft_line", shown.said[:3])
+
+with open(g4llmui.__file__, encoding="utf-8") as handle:
+    window_source = handle.read()
+with open(g4autofill.__file__, encoding="utf-8") as handle:
+    autofill_source = handle.read()
+check("BANNER the words live in one place: g4autofill holds each once, the "
+      "window neither",
+      banner is not None
+      and autofill_source.count(banner[0]) == 1
+      and autofill_source.count(banner[1]) == 1
+      and banner[0] not in window_source and banner[1] not in window_source,
+      banner)
+tag_lines = [line for line in window_source.splitlines()
+             if '"draft"' in line or '"draft_line"' in line]
+check("BANNER the window's tags take theme.POSITIVE and theme's own heading "
+      "font; no literal colour or font in g4llmui",
+      any("theme.POSITIVE" in line for line in tag_lines)
+      and "self.fonts.heading" in window_source
+      and not re.search(r"#[0-9A-Fa-f]{6}", window_source)
+      and not re.search(r"\(self\.fonts\.ui, *\d+", window_source),
+      tag_lines)
 
 
 # ===========================================================================
