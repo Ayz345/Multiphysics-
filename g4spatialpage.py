@@ -33,6 +33,7 @@ will still open when those pages come back.
 import os
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
+from tkinter import font as tkfont
 
 import g4dialogs
 import g4mesh
@@ -46,6 +47,88 @@ import g4system
 import theme
 
 MODULE_VERSION = 6
+
+
+class WrapRow(ttk.Frame):
+    """
+    A row of controls that starts a new line where the next one does not fit.
+
+    The geometry panel's rows held more buttons than the table side has room
+    for at the window's default size, and a packed row asks for all of it:
+    the preview beside the table was left without room (track S, mend 4).
+    Controls keep their order and their own padding; a line after the first
+    starts at the left edge.
+
+    The row asks for the width of all its controls on one line, whatever lines
+    it shows: where its master's width follows what its children ask for (the
+    flow's card, at a large window), a row that asked for its widest line
+    would widen the card when on one line and narrow it when wrapped, and the
+    two would take turns for ever. Its height is set from the lines it makes.
+    The layout runs again only when the lines differ from the ones on screen,
+    so the <Configure> a new line raises (the row grows taller) ends there.
+    """
+
+    def __init__(self, master, **kw):
+        super().__init__(master, **kw)
+        self.pack_propagate(False)
+        self.configure(width=1, height=1)
+        self.items = []
+        self.line_frames = []
+        self.lines = None
+        self.layouts = 0
+        self._pending = None
+        self.bind("<Configure>", self._schedule)
+
+    def add(self, control, padx=0):
+        pad = (padx, padx) if isinstance(padx, int) else tuple(padx)
+        self.items.append((control, pad))
+        control.bind("<Configure>", self._schedule, add="+")
+        self._schedule()
+        return control
+
+    def _schedule(self, _event=None):
+        if self._pending is None:
+            self._pending = self.after_idle(self._layout)
+
+    def _layout(self):
+        self._pending = None
+        width = self.winfo_width()
+        if width <= 1:
+            width = float("inf")
+        lines, used, one_line = [[]], 0, 0
+        for i, (control, pad) in enumerate(self.items):
+            need = control.winfo_reqwidth() + pad[0] + pad[1]
+            one_line += need
+            if lines[-1] and used + need > width:
+                lines.append([])
+                used = -pad[0]
+            lines[-1].append(i)
+            used += need
+        height = sum(max(self.items[i][0].winfo_reqheight() for i in line)
+                     for line in lines) + 6 * (len(lines) - 1)
+        if (one_line, height) != (self.winfo_reqwidth(), self.winfo_reqheight()):
+            self.configure(width=one_line, height=height)
+        if lines == self.lines:
+            return
+        self.lines = lines
+        self.layouts += 1
+        for control, _pad in self.items:
+            control.pack_forget()
+        for frame in self.line_frames:
+            frame.pack_forget()
+        while len(self.line_frames) < len(lines):
+            self.line_frames.append(ttk.Frame(self, style=self.cget("style")))
+        for n, line in enumerate(lines):
+            frame = self.line_frames[n]
+            frame.pack(fill="x", pady=(0 if n == 0 else 6, 0))
+            for k, i in enumerate(line):
+                control, pad = self.items[i]
+                if n > 0 and k == 0:
+                    pad = (0, pad[1])
+                control.pack(in_=frame, side="left", padx=pad)
+                # The line frames are made after the controls, so they stack
+                # above them: lift each control back over its line.
+                control.lift()
 
 
 class SpatialWorkspace:
@@ -223,66 +306,84 @@ class SpatialWorkspace:
                 ("evolves", "EVOLVES", 200, "w")):
             self.geo_tree.heading(key, text=title)
             self.geo_tree.column(key, width=width, anchor=anchor)
+        # When the table is narrower than its columns, Tk shrinks every column
+        # by the same amount and then takes what is left from the right end.
+        # The short columns keep at least their heading's width, so a narrow
+        # table cuts its last column rather than its numbers (track S, mend 4).
+        style = ttk.Style(self.geo_tree)
+        heading = tkfont.Font(font=style.lookup("Treeview.Heading", "font"))
+        pad = [int(str(v)) for v in
+               style.tk.splitlist(style.lookup("Treeview.Heading", "padding"))]
+        pad = pad[0] + (pad[2] if len(pad) > 2 else pad[0])     # left + right
+        for key in ("shape", "volume", "mass", "T"):
+            self.geo_tree.column(key, minwidth=min(
+                self.geo_tree.column(key, "width"),
+                heading.measure(self.geo_tree.heading(key, "text")) + pad))
         self.geo_tree.tag_configure("sensitive", foreground=theme.VIOLET)
         self.geo_tree.tag_configure("empty", foreground=theme.TEXT_FAINT)
         self.geo_tree.pack(fill="both", expand=True)
         self.geo_tree.bind("<Double-Button-1>", lambda e: self._edit_contents())
         self.geo_tree.bind("<<TreeviewSelect>>", lambda e: self._draw_geometry())
 
-        shapes = ttk.Frame(left, style="Page.TFrame")
-        shapes.pack(fill="x", pady=(12, 0))
-        ttk.Button(shapes, text="Add volume", style="Accent.TButton",
-                   command=self._add_volume).pack(side="left")
-        ttk.Button(shapes, text="Add layered shape",
-                   command=self._add_layered).pack(side="left", padx=8)
-        ttk.Button(shapes, text="Import CAD",
-                   command=self._import_mesh).pack(side="left", padx=(0, 8))
+        # The two rows are packed from the bottom, ahead of the table, so they
+        # keep their height when the window is short and the table shows
+        # fewer lines; where there is room they sit where they always sat.
+        shapes = WrapRow(left, style="Page.TFrame")
+        shapes.pack(side="bottom", fill="x", pady=(12, 0), before=self.geo_tree)
+        shapes.add(ttk.Button(shapes, text="Add volume", style="Accent.TButton",
+                              command=self._add_volume))
+        shapes.add(ttk.Button(shapes, text="Add layered shape",
+                              command=self._add_layered), padx=8)
+        shapes.add(ttk.Button(shapes, text="Import CAD",
+                              command=self._import_mesh), padx=(0, 8))
         # A STEP or BREP file, read as the solid it is (roadmap stage 6): its
         # faces stay faces, which is what a boundary condition needs. The
         # button beside it reads a surface mesh, for transport.
-        ttk.Button(shapes, text="Import part",
-                   command=self._import_part).pack(side="left", padx=(0, 8))
-        ttk.Button(shapes, text="Name faces", style="Small.TButton",
-                   command=self._name_faces).pack(side="left", padx=(0, 8))
-        ttk.Button(shapes, text="Combine", style="Small.TButton",
-                   command=self._combine).pack(side="left", padx=(0, 8))
+        shapes.add(ttk.Button(shapes, text="Import part",
+                              command=self._import_part), padx=(0, 8))
+        shapes.add(ttk.Button(shapes, text="Name faces", style="Small.TButton",
+                              command=self._name_faces), padx=(0, 8))
+        shapes.add(ttk.Button(shapes, text="Combine", style="Small.TButton",
+                              command=self._combine), padx=(0, 8))
         # Parts of separate files placed so that they touch: the face they
         # share, found by OpenCASCADE where they stand (stage 6b).
-        ttk.Button(shapes, text="Where parts touch", style="Small.TButton",
-                   command=self._where_parts_touch).pack(side="left", padx=(0, 8))
-        ttk.Button(shapes, text="Edit shape", style="Small.TButton",
-                   command=self._edit_shape).pack(side="left")
+        shapes.add(ttk.Button(shapes, text="Where parts touch", style="Small.TButton",
+                              command=self._where_parts_touch), padx=(0, 8))
+        shapes.add(ttk.Button(shapes, text="Edit shape", style="Small.TButton",
+                              command=self._edit_shape))
         # The materials a shape's material is picked from, beyond NIST's:
         # where the Geant4 project's Materials page used to be the only door
         # (track S, S2b).
-        ttk.Button(shapes, text="Materials...", style="Small.TButton",
-                   command=self._custom_materials).pack(side="left", padx=(8, 0))
-        ttk.Button(shapes, text="Delete", style="Small.TButton",
-                   command=self._delete_volume).pack(side="left", padx=8)
+        shapes.add(ttk.Button(shapes, text="Materials...", style="Small.TButton",
+                              command=self._custom_materials), padx=(8, 0))
+        shapes.add(ttk.Button(shapes, text="Delete", style="Small.TButton",
+                              command=self._delete_volume), padx=8)
 
-        contents_row = ttk.Frame(left, style="Page.TFrame")
-        contents_row.pack(fill="x", pady=(8, 0))
-        ttk.Button(contents_row, text="Set contents", style="Go.TButton",
-                   command=self._edit_contents).pack(side="left")
-        ttk.Button(contents_row, text="Empty it", style="Small.TButton",
-                   command=self._clear_region).pack(side="left", padx=8)
-        ttk.Button(contents_row, text="Set movement", style="Small.TButton",
-                   command=self._edit_motion).pack(side="left", padx=(0, 8))
+        contents_row = WrapRow(left, style="Page.TFrame")
+        contents_row.pack(side="bottom", fill="x", pady=(8, 0), before=shapes)
+        contents_row.add(ttk.Button(contents_row, text="Set contents", style="Go.TButton",
+                                    command=self._edit_contents))
+        contents_row.add(ttk.Button(contents_row, text="Empty it", style="Small.TButton",
+                                    command=self._clear_region), padx=8)
+        contents_row.add(ttk.Button(contents_row, text="Set movement", style="Small.TButton",
+                                    command=self._edit_motion), padx=(0, 8))
         if with_files:
             # Saving lived on the Run page, which is out. Without it a model's
             # molecules and contents would not survive closing the app.
-            ttk.Button(contents_row, text="Open model", style="Small.TButton",
-                       command=self._open).pack(side="left", padx=(16, 0))
-            ttk.Button(contents_row, text="Save", style="Small.TButton",
-                       command=self._save).pack(side="left", padx=(6, 0))
-            ttk.Button(contents_row, text="Save as", style="Small.TButton",
-                       command=self._save_as).pack(side="left", padx=(6, 0))
-        self.region_summary = ttk.Label(contents_row, text="",
-                                        style="Muted.TLabel")
-        self.region_summary.pack(side="left", padx=(16, 0))
+            contents_row.add(ttk.Button(contents_row, text="Open model", style="Small.TButton",
+                                        command=self._open), padx=(16, 0))
+            contents_row.add(ttk.Button(contents_row, text="Save", style="Small.TButton",
+                                        command=self._save), padx=(6, 0))
+            contents_row.add(ttk.Button(contents_row, text="Save as", style="Small.TButton",
+                                        command=self._save_as), padx=(6, 0))
+        self.region_summary = contents_row.add(
+            ttk.Label(contents_row, text="", style="Muted.TLabel"), padx=(16, 0))
 
+        # Packed before the table side, so the preview keeps its width at
+        # every size the window can take: in Multiphysics it is the only 3-D
+        # view before a run (track S, mend 4).
         right = ttk.Frame(split, style="Page.TFrame")
-        right.pack(side="left", fill="both", padx=(20, 0))
+        right.pack(side="right", fill="both", padx=(20, 0), before=left)
 
         head = ttk.Frame(right, style="Page.TFrame")
         head.pack(fill="x")
