@@ -987,11 +987,13 @@ class CustomMaterialsDialog(tk.Toplevel):
 class Geant4SettingsDialog(tk.Toplevel):
     """What Geant4 is handed when a study uses it as an engine and the Geant4
     project pages are not there to set it: the physics list, the world, the
-    beam's start and direction, and the particles killed on creation.
+    particle the beam fires, the beam's start and direction, and the particles
+    killed on creation.
 
     It writes the keys the project pages write (`world`, `physics_list`,
-    `source.pos`, `source.pos_unit`, `source.dir`,
-    `run_control.kill_particles`), in the same shapes, and nothing else.
+    `source.particle`, `source.pos`, `source.pos_unit`, `source.dir`,
+    `run_control.kill_particles`), in the same shapes, and nothing else. The
+    particle is offered from the Source page's own list, and typed as there.
     Save refuses what g4gen._validate refuses that the configuration did not
     already have; Cancel changes nothing. `result` is True after a save."""
 
@@ -1043,12 +1045,20 @@ class Geant4SettingsDialog(tk.Toplevel):
                      values=g4gen.all_material_names(config), width=28).grid(
             row=3, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
 
-        # The beam
+        # The beam: what it fires (track S, review 1, S1 - the Source page set
+        # it before the split, and nothing in Multiphysics did), from where,
+        # and which way.
         s = config.get("source", {})
-        ttk.Label(page, text="BEAM STARTS AT", style="Field.TLabel").grid(
+        ttk.Label(page, text="PARTICLE", style="Field.TLabel").grid(
             row=4, column=0, sticky="w", pady=(14, 2))
+        self.particle_var = tk.StringVar(value=s.get("particle", ""))
+        ttk.Combobox(page, textvariable=self.particle_var,
+                     values=g4gen.COMMON_PARTICLES, width=16).grid(
+            row=4, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        ttk.Label(page, text="BEAM STARTS AT", style="Field.TLabel").grid(
+            row=5, column=0, sticky="w", pady=(14, 2))
         pf = ttk.Frame(page, style="Page.TFrame")
-        pf.grid(row=4, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        pf.grid(row=5, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
         pos = s.get("pos", {})
         self.pos = [tk.DoubleVar(value=pos.get(k, 0.0)) for k in ("x", "y", "z")]
         self._triple(pf, self.pos)
@@ -1056,9 +1066,9 @@ class Geant4SettingsDialog(tk.Toplevel):
         ttk.Combobox(pf, textvariable=self.pos_unit_var, values=UNITS_LENGTH,
                      state="readonly", width=4).pack(side="left")
         ttk.Label(page, text="BEAM DIRECTION", style="Field.TLabel").grid(
-            row=5, column=0, sticky="w", pady=(14, 2))
+            row=6, column=0, sticky="w", pady=(14, 2))
         df = ttk.Frame(page, style="Page.TFrame")
-        df.grid(row=5, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        df.grid(row=6, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
         direction = s.get("dir", {})
         self.dir = [tk.DoubleVar(value=direction.get(k, 0.0)) for k in ("x", "y", "z")]
         self._triple(df, self.dir)
@@ -1067,9 +1077,9 @@ class Geant4SettingsDialog(tk.Toplevel):
 
         # Killed particles
         ttk.Label(page, text="KILL THESE", style="Field.TLabel").grid(
-            row=6, column=0, sticky="nw", pady=(14, 2))
+            row=7, column=0, sticky="nw", pady=(14, 2))
         kf = ttk.Frame(page, style="Page.TFrame")
-        kf.grid(row=6, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        kf.grid(row=7, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
         self.kill_list = tk.Listbox(kf, selectmode="multiple", height=7, width=18,
                                     exportselection=False)
         if fonts is not None:
@@ -1085,7 +1095,7 @@ class Geant4SettingsDialog(tk.Toplevel):
                   style="Muted.TLabel").pack(side="left", anchor="n", padx=(12, 0))
 
         btns = ttk.Frame(page, style="Page.TFrame")
-        btns.grid(row=7, column=0, columnspan=3, sticky="e", pady=(18, 0))
+        btns.grid(row=8, column=0, columnspan=3, sticky="e", pady=(18, 0))
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="left", padx=6)
         ttk.Button(btns, text="Save", style="Accent.TButton",
                    command=self._on_save).pack(side="left")
@@ -1110,6 +1120,7 @@ class Geant4SettingsDialog(tk.Toplevel):
                       "material": self.world_material_var.get()}
         c["physics_list"] = self.physics_var.get()
         source = c.setdefault("source", {})
+        source["particle"] = self.particle_var.get().strip()
         source["pos"] = dict(zip(("x", "y", "z"), (v.get() for v in self.pos)))
         source["pos_unit"] = self.pos_unit_var.get()
         source["dir"] = dict(zip(("x", "y", "z"), (v.get() for v in self.dir)))
