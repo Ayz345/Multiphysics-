@@ -964,17 +964,33 @@ class CustomMaterialsDialog(tk.Toplevel):
         if self.on_change:
             self.on_change()
 
+    def _grab_back(self):
+        # The form a button opens takes the grab, and Tk drops it entirely when
+        # that form closes; without taking it back, the main window takes
+        # clicks while this list is still open (track S, review 1, S4).
+        if self.winfo_exists():
+            self.grab_set()
+
     def _add(self):
-        if add_material(self, self.config_data):
-            self._changed()
+        try:
+            if add_material(self, self.config_data):
+                self._changed()
+        finally:
+            self._grab_back()
 
     def _edit(self):
-        if edit_material(self, self.config_data, self._selected(), self.world):
-            self._changed()
+        try:
+            if edit_material(self, self.config_data, self._selected(), self.world):
+                self._changed()
+        finally:
+            self._grab_back()
 
     def _delete(self):
-        if delete_material(self.config_data, self._selected(), self.world):
-            self._changed()
+        try:
+            if delete_material(self.config_data, self._selected(), self.world):
+                self._changed()
+        finally:
+            self._grab_back()
 
     def _refresh(self):
         self.mat_tree.delete(*self.mat_tree.get_children())
