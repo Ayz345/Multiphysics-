@@ -408,17 +408,25 @@ def check_module_versions(catalogue=True):
     return problems
 
 
+def program_file(app_class):
+    """The file a program was started from - multiphysics.py or app.py - so
+    what start-up says names the program it is in (track S, review 1, S5)."""
+    module = sys.modules.get(app_class.__module__)
+    return os.path.basename(getattr(module, "__file__", "") or "") or "app.py"
+
+
 def run(app_class):
+    program = program_file(app_class)
     stale = check_module_versions(catalogue=app_class.CHECKS_CATALOGUE)
     if stale:
         root = tk.Tk()
         root.withdraw()
         messagebox.showerror(
             "Files are out of step",
-            "These files are older than app.py expects:\n\n  "
+            f"These files are older than {program} expects:\n\n  "
             + "\n  ".join(stale)
             + "\n\nDownload the matching versions and put them in the same "
-              "folder as app.py, then start again.")
+              f"folder as {program}, then start again.")
         root.destroy()
         return
 
@@ -441,7 +449,7 @@ def run(app_class):
             pass
         messagebox.showerror("Something went wrong",
                              f"{type(val).__name__}: {val}\n\n"
-                             "Details were written to error_log.txt next to app.py.")
+                             f"Details were written to error_log.txt next to {program}.")
 
     app.report_callback_exception = report
     app.deiconify()

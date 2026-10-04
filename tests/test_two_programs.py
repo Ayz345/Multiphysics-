@@ -126,6 +126,66 @@ class TheReaderSeesWhatIsPlanted(unittest.TestCase):
         self.assertIn("g4interview", got - RADIATION - SHARED)
 
 
+class StartUpNamesItsOwnProgram(unittest.TestCase):
+    """Track S, review 1, S5. g4shell.run's stale-module and crash dialogs
+    said "app.py" in Multiphysics too, and the launcher's import error named
+    g4build.py, which Multiphysics does not load at start."""
+
+    def setUp(self):
+        from unittest.mock import patch
+        self.patch = patch
+        self.said = []
+        p = patch("tkinter.messagebox.showerror",
+                  side_effect=lambda *a, **k: self.said.append(a))
+        p.start()
+        self.addCleanup(p.stop)
+        if ROOT not in sys.path:
+            sys.path.insert(0, ROOT)
+
+    def test_the_stale_module_dialog_names_the_program_it_is_in(self):
+        import app
+        import g4shell
+        import multiphysics
+        for program, own, other in ((multiphysics.MultiphysicsApp, "multiphysics.py", "app.py"),
+                                    (app.App, "app.py", "multiphysics.py")):
+            with self.subTest(program=own):
+                self.said.clear()
+                with self.patch.object(g4shell, "check_module_versions",
+                                       return_value=["g4x.py is out of date"]):
+                    g4shell.run(program)
+                text = self.said[0][1]
+                self.assertIn(f"older than {own} expects", text)
+                self.assertIn(f"same folder as {own},", text)
+                self.assertNotIn(other, text)
+
+    def test_the_crash_dialog_names_the_program_it_is_in(self):
+        import tkinter as tk
+        import g4shell
+        import multiphysics
+        from unittest.mock import mock_open
+
+        def crash_then_close(window, n=0):
+            window.report_callback_exception(ValueError, ValueError("planted"), None)
+            window.destroy()
+
+        with self.patch.object(g4shell, "check_module_versions", return_value=[]), \
+                self.patch.object(tk.Wm, "deiconify", lambda self: None), \
+                self.patch.object(tk.Misc, "mainloop", crash_then_close), \
+                self.patch.object(g4shell, "open", mock_open(), create=True):
+            g4shell.run(multiphysics.MultiphysicsApp)
+        title, text = self.said[-1][:2]
+        self.assertEqual(title, "Something went wrong")
+        self.assertIn("error_log.txt next to multiphysics.py.", text)
+
+    def test_the_launchers_import_error_names_no_file_the_program_does_not_load(self):
+        import launcher
+        with self.patch.object(launcher, "_report") as report:
+            self.assertEqual(launcher.launch("no_such_program_planted", "Multiphysics"), 1)
+        text = report.call_args[0][0]
+        self.assertIn("no_such_program_planted.py and the g4*.py files that come with it", text)
+        self.assertNotIn("g4build.py", text)
+
+
 class TheEngineStillImportsWithoutNumPy(unittest.TestCase):
 
     def test_g4engine_g4blocks_and_g4system(self):

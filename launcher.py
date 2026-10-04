@@ -49,8 +49,8 @@ def launch(module_name, title):
     except ImportError:
         _report(
             f"Could not import {module_name}.py.\n\n"
-            f"Make sure {module_name}.py, g4gen.py and g4build.py are all in the same "
-            "folder as this launcher.\n\n" + traceback.format_exc(), title)
+            f"Make sure {module_name}.py and the g4*.py files that come with it are "
+            "all in the same folder as this launcher.\n\n" + traceback.format_exc(), title)
         return 1
     except Exception:
         _report(traceback.format_exc(), title)
