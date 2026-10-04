@@ -2201,6 +2201,47 @@ check("ASSUMED ...and a goal whose words name its body is not (H01: the wall)",
       not any("name no body" in w for w in draft.warnings), draft.warnings)
 
 
+# -- 7. THE "EXPLICITLY ASK FOR" SWAP KEEPS A COMPOUND TERM THE WORDS NAME -----
+H22_TEXT = ("The wall's creep strain has to remain below 0.02 after 15 years at "
+            "temperature. Does it?")
+H22_Q = {"title": "Wall creep strain over time", "study_type": "lifetime",
+         "rigor": "design",
+         "goals": [{"ask": "The wall's creep strain has to remain below 0.02 "
+                           "after 15 years at temperature.",
+                    "evidence": "The wall's creep strain has to remain below "
+                                "0.02 after 15 years at temperature.",
+                    "quantity": "creep_strain", "where": ["Wall"],
+                    "against": "creep_strain_limit",
+                    "at_seconds": 15552000}]}
+H22_C = {"loads": [{"load": "strain_rate", "value": 0.02,
+                    "note": "after 15 years at temperature", "where": ["Wall"]}],
+         "t_end_seconds": 438000000, "t_end_note": "after 15 years at temperature",
+         "samples": 100}
+draft = held(H22_TEXT, H22_Q, H22_C)
+check("SWAP a compound quantity the words name (creep strain) is not swapped "
+      "for a shorter term they also hold ('at temperature') (H22)",
+      [g.quantity for g in draft.goals] == ["creep_strain"],
+      ([g.quantity for g in draft.goals], draft.repairs))
+cases = (("the peak temperature of the wall", "temperature", "temperature_max"),
+         ("the reactor pressure vessel temperature", "pressure", "temperature"),
+         ("how far the transition temperature shifts", "temperature",
+          "dbtt_shift"))
+for words, model, expected in cases:
+    draft = read_goals([{"ask": words, "evidence": words, "quantity": model,
+                         "where": ["Wall"]}], words)
+    check(f"SWAP ...and the swap still corrects {model} -> {expected} for "
+          f"'{words}'", [g.quantity for g in draft.goals] == [expected],
+          ([g.quantity for g in draft.goals], draft.repairs))
+words = "If nothing changes, where does the coolant temperature settle?"
+draft = read_goals([{"ask": words, "evidence": words,
+                     "quantity": "coolant_temperature", "where": ["Coolant"]}],
+                   words)
+check("SWAP ...and a compound whose extra word is a body's name ('coolant "
+      "temperature', a body Coolant) is still that body's temperature (the "
+      "frozen E07's form)", [g.quantity for g in draft.goals] == ["temperature"],
+      ([g.quantity for g in draft.goals], draft.repairs))
+
+
 # ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================

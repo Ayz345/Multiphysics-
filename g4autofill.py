@@ -1740,6 +1740,24 @@ Rules for this pass:
                     and quantity == "temperature"
                     and _text(entry.get("reduce"), 80)):
                 stated_quantity = ""
+            # A compound term the words name is the more specific reading:
+            # "creep strain ... at temperature" is creep strain (after the
+            # held-out, G). The swap does not fire when the model's own
+            # quantity has more words than the stated one, the quote names it
+            # as its id spells it, and its extra words are not just a body's
+            # name - "coolant temperature" where a body is called Coolant is
+            # that body's temperature, and is still corrected; so is a single
+            # word ("pressure" in "reactor pressure vessel temperature").
+            body_words = {word for region in self.spec.region_list()
+                          for word in re.findall(r"[a-z0-9]+",
+                                                 region.name.lower())}
+            extra = set(quantity.split("_")) - set(stated_quantity.split("_"))
+            if (stated_quantity and stated_quantity != quantity
+                    and quantity.count("_") > stated_quantity.count("_")
+                    and not extra <= body_words
+                    and re.search(r"\b" + quantity.replace("_", r"[\s_-]+")
+                                  + r"\b", evidence, re.IGNORECASE)):
+                stated_quantity = ""
             if stated_quantity and stated_quantity in legal \
                     and stated_quantity != quantity:
                 draft.repairs.append(
