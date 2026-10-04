@@ -1163,6 +1163,70 @@ def body_relevance(text, region):
     return len(words & useful)
 
 
+_SHORT_TIMES = ("milliseconds?|ms|microseconds?|µs|us")
+
+
+def _tr_lower(text):
+    """Lower-cased letter for letter - Turkish İ and I kept one character each,
+    so a span found in it is the same span in the text."""
+    return "".join("i" if ch == "İ" else "ı" if ch == "I" else ch.lower()
+                   for ch in str(text))
+
+
+def stated_numbers(text):
+    """
+    Every number the paragraph states that a draft must account for - each as
+    written, with its kind (Gate's net, after the held-out): ("time", phrase)
+    for a time or a duration - digits or number words, English or Turkish,
+    a Turkish suffix ("15 dakikada") or the ordinal form ("90. saniyede"),
+    "half an hour", "iki buçuk saat"; ("measure", phrase) for a number with a
+    unit this app reads, and a number with none ("0.02") written whole, never
+    a unit made of the next word ("0.02 after" was). A decimal comma is one
+    number ("1,2 MW"), not "2 MW".
+    """
+    text = str(text or "")
+    turkish = reads_as_turkish(text)
+    low = _tr_lower(text) if turkish else text.lower()
+    taken, found = [], []
+
+    def take(span, kind):
+        if any(span[0] < end and start < span[1] for start, end in taken):
+            return
+        taken.append(span)
+        found.append((span[0], text[span[0]:span[1]].strip(" ,;:"), kind))
+
+    digits = r"\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?"
+    words_en = "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
+    units_en = "|".join(sorted(list(DURATIONS) + _SHORT_TIMES.split("|"),
+                               key=len, reverse=True))
+    word_units = r"seconds?|minutes?|hours?|days?|weeks?|months?|years?"
+    for match in re.finditer(
+            r"(?<![\w.])(?:(?:half\s+an?|an?)\s+(?:" + word_units + r")\b"
+            r"|(?:" + digits + r"|(?:" + words_en + r")(?:[\s-](?:" + words_en
+            + r"))?)(?:\s+and\s+a\s+half)?\s*(?:" + units_en + r")(?![\w/]))",
+            low):
+        take(match.span(), "time")
+    if turkish:
+        words_tr = "|".join(sorted(NUMBER_WORDS_TR, key=len, reverse=True))
+        units_tr = "|".join(unit for unit, _s in DURATIONS_TR)
+        for match in re.finditer(
+                r"(?<![\w.])(?:\d+(?:[.,]\d+)?\.?|(?:" + words_tr + r")(?:\s+(?:"
+                + words_tr + r"))*(?:\s+buçuk)?)\s*(?:" + units_tr + r")(?!\w)",
+                low):
+            take(match.span(), "time")
+    measures = sorted((w for w in _unit_words()
+                       if w not in DURATIONS and w not in ("us", "µs", "ms")),
+                      key=len, reverse=True)
+    names = "|".join(re.escape(w) for w in measures + ["°C", "C"])
+    for match in re.finditer(
+            r"(?<![\w.#,])[-+]?(?:\d+(?:[.,]\d+)*|\.\d+)(?:[eE][-+]?\d+)?"
+            r"(?:\s*(?:°\s*)?(?:" + names + r")(?:/[A-Za-z][A-Za-z0-9^]*)*"
+            r"(?![A-Za-z0-9]))?", text):
+        if re.search(r"\d", match.group(0)):
+            take(match.span(), "measure")
+    return [(phrase, kind) for _at, phrase, kind in sorted(found)]
+
+
 def measurement_phrases(text):
     """Short numeric phrases worth accounting for in the final proposal."""
     pattern = re.compile(
@@ -2863,27 +2927,45 @@ type, material, power class, or geometry.
                     "dependent. Replace it with a profile or decay method.")
 
         # Represented means applied, or named as not applied - not merely
-        # inside a goal's quote (N3: the user's 500 K hid there).
-        evidence = ([draft.clock_note]
-                    + [goal.reduce for goal in draft.goals if goal.reduce]
-                    + list(draft.named_quotes)
-                    + [load.note for load in draft.loads]
-                    + [part for item in draft.timed_loads
-                       if item.get("placed")
-                       for part in (item["note"], item["quote"])])
+        # inside a goal's quote (N3: the user's 500 K hid there), and never a
+        # value in a "Dropped" line. A time is used only where something runs
+        # by it - the clock read from its words, a schedule, a setting, a
+        # goal's time - not because a constant load's quote holds it (the
+        # net, after the held-out: H03 and H15 said nothing of theirs).
+        named = list(draft.named_quotes)
+        timed = [part for item in draft.timed_loads if item.get("placed")
+                 for part in (item["note"], item["quote"])]
+        settings = [quote for notes in draft.parameter_notes.values()
+                    for quote in notes.values()]
+        operations = []
         if draft.model:
             for operation in draft.model.operations:
-                evidence.extend(operation.get(
+                operations.extend(operation.get(
                     "evidence_parts", [operation.get("evidence", "")]))
-        for notes in draft.parameter_notes.values():
-            evidence.extend(notes.values())
-        uncovered = [phrase for phrase in measurement_phrases(description)
-                     if not any(quoted_in(phrase, source)
-                                for source in evidence if source)]
+        evidence = ([draft.clock_note]
+                    + [goal.reduce for goal in draft.goals if goal.reduce]
+                    + named + [load.note for load in draft.loads] + timed
+                    + operations + settings)
+        times_used = (([draft.clock_note] if draft.clock_stated else [])
+                      + [draft.goal_notes.get(goal.id, "")
+                         for goal in draft.goals if goal.at]
+                      + named + timed + operations + settings)
+        unread, uncovered = [], []
+        for phrase, kind in stated_numbers(description):
+            pool = times_used if kind == "time" else evidence
+            if not any(quoted_in(phrase, source) for source in pool if source):
+                (unread if kind == "time" else uncovered).append(phrase)
+        if unread:
+            draft.warnings.append(
+                "These stated times are not used anywhere in the proposal: "
+                + ", ".join(dict.fromkeys(unread)) + ". Whatever they time - "
+                "the run's length, a switch on or off - is not applied: a load "
+                "stays as it is for the whole run. Set them yourself before "
+                "running.")
         if uncovered:
             draft.warnings.append(
-                "These stated measurements or timings are not represented in "
-                "the proposal: " + ", ".join(dict.fromkeys(uncovered))
+                "These stated measurements are not represented in the "
+                "proposal: " + ", ".join(dict.fromkeys(uncovered))
                 + ". Put them into the relevant method settings or event "
                   "profiles before running.")
 

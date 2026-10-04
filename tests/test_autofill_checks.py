@@ -1894,6 +1894,110 @@ gen.shutdown()
 
 
 # ===========================================================================
+# AFTER THE HELD-OUT (Gate's mends, 2026-10-04). Each failing first on the
+# held-out recording that showed it (heldout_5f94278, run 1); the answers
+# below are the real model's, by pass. Made after the held-out: the held-out
+# table (on 5f94278) is not re-taken.
+# ===========================================================================
+
+import eval_autofill as _ev
+
+
+class Recorded:
+    """The real model's recorded answers for one run, by pass."""
+
+    def __init__(self, question, conditions, settings=None):
+        self.question, self.conditions = question, conditions
+        self.settings = settings or {"methods": []}
+
+    def chat_json(self, messages, schema=None, cancel=None, log=None, **_kw):
+        prompt = messages[-1]["content"]
+        if "THE CURRENT MODEL" in prompt and "operations" in prompt:
+            return {"operations": []}
+        if prompt.startswith("Work out what this request is actually asking"):
+            return copy.deepcopy(self.question)
+        if prompt.startswith("Work out what is being done"):
+            return copy.deepcopy(self.conditions)
+        if "raised these questions" in prompt:
+            return {"answers": []}
+        if prompt.startswith("Extract only method settings"):
+            return copy.deepcopy(self.settings)
+        return {}
+
+
+def held(text, question, conditions, settings=None):
+    spec, target = _ev.build({"id": "held", "system": "vessel2",
+                              "target": "empty"})
+    return g4autofill.Planner(Recorded(question, conditions, settings),
+                              spec, study=target).run(text)
+
+
+def attention(draft):
+    return " | ".join(draft.warnings)
+
+
+H03_TEXT = ("Duvar 4 kW ile ısıtılıyor; ısıtıcı 90. saniyede kapanıyor. Duvar 3 "
+            "dakika sonunda kaç dereceye ulaşır?")
+H03_Q = {"title": "Wall temperature rise", "study_type": "transient",
+         "rigor": "design",
+         "goals": [{"ask": "how hot does the wall get",
+                    "evidence": "kaç dereceye ulaşır", "quantity": "temperature",
+                    "where": ["Wall"]}]}
+H03_C = {"loads": [{"load": "heat_load", "value": 4000,
+                    "note": "4 kW ile ısıtılıyor"},
+                   {"load": "strain_rate", "value": 0,
+                    "note": "90. saniyede kapanıyor"}],
+         "t_end_seconds": 180.0, "t_end_note": "3 dakika sonunda"}
+H15_TEXT = ("Duvara 3 kW veriliyor, 40 saniye geçince güç kesiliyor. İki dakika "
+            "sonunda duvar sıcaklığı nedir?")
+H15_Q = {"title": "Wall temperature after power interruption",
+         "study_type": "transient", "rigor": "sizing",
+         "goals": [{"ask": "What is the wall temperature after 2 minutes?",
+                    "evidence": "iki dakika sonunda duvar sıcaklığı nedir",
+                    "quantity": "temperature", "where": ["Wall"]}]}
+H15_C = {"loads": [{"load": "heat_load", "value": 3000,
+                    "note": "Duvara 3 kW veriliyor"},
+                   {"load": "ambient_pressure", "value": 101325,
+                    "note": "Duvar sıcaklığı nedir? (ambient pressure is not "
+                            "explicitly stated but assumed for completeness)"}],
+         "t_end_seconds": 40.0, "t_end_note": "40 saniye geçince güç kesiliyor"}
+H12_TEXT = ("Soğutucu iki buçuk saat boyunca 1,2 MW ile ısıtılıyor. Soğutucunun "
+            "sıcaklığı ne olur?")
+H12_Q = {"title": "t", "study_type": "steady_state", "rigor": "sizing",
+         "goals": [{"ask": "Soğutucunun sıcaklığı ne olur",
+                    "evidence": "Soğutucunun sıcaklığı ne olur",
+                    "quantity": "coolant_temperature", "where": ["Coolant"]}]}
+H12_C = {"loads": [{"load": "heat_load", "value": 1200000,
+                    "note": "1,2 MW ile ısıtılıyor"}],
+         "t_end_seconds": 9000.0, "t_end_note": "iki buçuk saat boyunca"}
+
+# -- 1. THE NET --------------------------------------------------------------
+draft = held(H03_TEXT, H03_Q, H03_C)
+check("NET a switching time the draft does not use is named (H03: '90. "
+      "saniyede')", "90. saniyede" in attention(draft), draft.warnings)
+draft = held(H15_TEXT, H15_Q, H15_C)
+check("NET a stated duration the draft does not use is named, so the draft is "
+      "not shown as complete (H15: 'İki dakika')",
+      draft.warnings and "İki dakika" in attention(draft), draft.warnings)
+draft = held(H12_TEXT, H12_Q, H12_C)
+check("NET a decimal comma is one number: '1,2 MW', used, is not listed as an "
+      "unused '2 MW'", not re.search(r"(?<![\d,])2 MW", attention(draft)),
+      draft.warnings)
+check("NET 'iki buçuk saat', not read as a run length, is named",
+      "iki buçuk saat" in attention(draft), draft.warnings)
+for phrase, kind in (("90. saniyede", "time"), ("İki dakika", "time"),
+                     ("half an hour", "time"), ("iki buçuk saat", "time"),
+                     ("1,2 saniyede", "time"), ("40 microseconds", "time"),
+                     ("1,2 MW", "measure"), ("480 K", "measure"),
+                     ("1e14 n/cm2/s", "measure"), ("0.02", "measure")):
+    found = getattr(g4autofill, "stated_numbers", lambda _t: [])(
+        f"Bunu {phrase} ile yap." if kind == "time" and re.search(
+            r"saniye|dakika|saat", phrase) else f"Do it at {phrase} now.")
+    check(f"NET stated_numbers reads {phrase!r} whole, as a {kind}",
+          (phrase, kind) in found, found)
+
+
+# ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================
 # Gate, on 3303370: the harness selftest failed unseen across four commits
