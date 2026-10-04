@@ -1000,6 +1000,11 @@ class SystemFlow:
         if self._uses_geant4():
             ttk.Button(bar, text="Geant4 settings...", style="Small.TButton",
                        command=self._geant4_settings).pack(side="left", padx=(8, 0))
+            # What the beam fires decides the transport's whole answer, so it
+            # is said where the plan is read (track S, review 1, S1).
+            self.geant4_line = ttk.Label(bar, text=self._geant4_line(),
+                                         style="Muted.TLabel")
+            self.geant4_line.pack(side="left", padx=(12, 0))
 
         self.domain_tree = ttk.Treeview(parent, columns=("where", "cost", "state"),
                                         show="tree headings", selectmode="browse",
@@ -1037,16 +1042,36 @@ class SystemFlow:
                 return True
         return any(use.engine == "geant4" for use in self.study.engine_uses)
 
+    def _geant4_line(self):
+        """What the Geant4 engine fires and with which physics list. The
+        particle is the method's own where the study states one (its beam, or
+        an engine use's parameters), otherwise the configuration's source -
+        what the Geant4 settings set."""
+        config = self.app.config_data
+        stated = sorted({p for p in [self.spec().beam.get("particle", "")]
+                         + [u.params.get("particle", "") for u in self.study.engine_uses
+                            if u.engine == "geant4"]
+                         if str(p).strip()})
+        particle = ", ".join(stated) or config.get("source", {}).get("particle", "") or "?"
+        return (f"Geant4 fires {particle}, physics list "
+                f"{config.get('physics_list') or '?'}")
+
     def _geant4_settings(self):
         dialog = g4dialogs.Geant4SettingsDialog(self.app, self.app.config_data)
         self.app.wait_window(dialog)
         if dialog.result:
             self._plan = None
+            line = getattr(self, "geant4_line", None)
+            if line is not None and line.winfo_exists():
+                line.configure(text=self._geant4_line())
             # The window's status counts what this changed; a test's bare window has none.
             if hasattr(self.app, "_refresh_status"):
                 self.app._refresh_status()
+            filled = dialog.filled_labels()
             self.app._log_write("Geant4 settings changed: physics list "
-                                f"{self.app.config_data.get('physics_list')}.", "ok")
+                                f"{self.app.config_data.get('physics_list')}."
+                                + (" Not in the study, so taken from the defaults: "
+                                   + ", ".join(filled) + "." if filled else ""), "ok")
 
     def _refresh_review(self):
         tree = getattr(self, "domain_tree", None)
@@ -1607,7 +1632,8 @@ class SystemFlow:
                     + "\n  ".join(plan.problems + plan.unavailable),
                     parent=self.app)
             return
-        dialog = RunDialog(self.app, plan)
+        dialog = RunDialog(self.app, plan,
+                           said=[self._geant4_line() + "."] if self._uses_geant4() else [])
         self.app.wait_window(dialog)
         if dialog.result is not None:
             self.result = dialog.result
@@ -3540,7 +3566,7 @@ class RunDialog(tk.Toplevel):
     subprocess gives.
     """
 
-    def __init__(self, parent, plan):
+    def __init__(self, parent, plan, said=()):
         super().__init__(parent)
         self.title("Running")
         self.geometry("780x520")
@@ -3579,6 +3605,8 @@ class RunDialog(tk.Toplevel):
         self.close_button = ttk.Button(bar, text="Close", command=self.destroy)
 
         self._say("Starting.", "dim")
+        for line in said:              # what the plan runs with, e.g. Geant4's particle
+            self._say(line, "dim")
         self.progress.start(12)
         self._thread = threading.Thread(target=self._work, daemon=True)
         self._thread.start()

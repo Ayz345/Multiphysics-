@@ -11,6 +11,9 @@ its own configuration, so it hosts the setting of them: a "Geant4 settings"
 dialog on the review step and a "Materials..." list in the geometry panel
 (S2b). These hold that:
 
+  - the particle the beam fires is set there too, reaches all three
+    hand-overs, and is named on the review step and in the run's log (track
+    S, review 1, S1);
   - each of the five set there reaches what the Geant4 engine is handed - read
     from the hand-over itself (the flow's own plan(), compile_study's
     runtime_config, the adapter's block, g4field._transport_config(), and
@@ -45,6 +48,9 @@ import multiphysics
 PHYSICS = "QGSP_BIC_HP"
 KILLED = [p for p in g4gen.TRACKABLE_PARTICLES if p != "pi0"][:2]
 assert PHYSICS in g4gen.PHYSICS_LISTS and PHYSICS != g4gen.default_config()["physics_list"]
+PARTICLE = "neutron"
+assert PARTICLE in g4gen.COMMON_PARTICLES
+assert PARTICLE != g4gen.default_config()["source"]["particle"]
 
 MATERIAL = {"name": "B4C_enriched", "density": 2.52,
             "elements": [{"symbol": "B", "natoms": 4,
@@ -141,12 +147,128 @@ class TheFiveReachTheEngine(Window):
         self.assertFalse(flow._uses_geant4())
 
     def test_the_source_keeps_what_the_dialog_does_not_set(self):
+        # Review 1, S1: the dialog now sets the particle, so it left this list
+        # (old: particle, energy, energy_unit -> new: energy, energy_unit).
         before = copy.deepcopy(self.app.config_data["source"])
         self.set_all_five()
         after = self.app.config_data["source"]
-        for key in ("particle", "energy", "energy_unit"):
+        for key in ("energy", "energy_unit"):
             self.assertEqual(after[key], before[key])
         self.assertEqual(sorted(after), sorted(before), "no new key")
+
+
+class TheParticleReachesTheEngine(Window):
+    """Track S, review 1, S1. The single window's Source page wrote
+    source.particle into the one configuration; Multiphysics had no door to
+    it, showed it nowhere, and a new study always fired e-."""
+
+    def set_particle(self, particle=PARTICLE):
+        dialog = self.settings_dialog()
+        dialog.particle_var.set(particle)
+        dialog._on_save()
+        return dialog
+
+    def handed(self):
+        """The particle in each of the three hand-overs, as the engine takes them."""
+        flow = self.app.interview
+        flow.study.engine_uses = [g4study.EngineUse("geant4", "per_step")]
+        plan = flow.plan(rebuild=True)
+        adapter, problem = g4compile._adapter_for(
+            flow.study.engine_uses[0], flow.spec(), plan.runtime_config)
+        self.assertIsNone(problem)
+        adapter.prepare()
+        live = g4live.Geant4Live("geant4_live", {})
+        live.runtime_config = plan.runtime_config
+        live.configure()
+        return {"compile_study's runtime_config": plan.runtime_config["source"]["particle"],
+                "g4field._transport_config()":
+                    adapter._block._transport_config()["source"]["particle"],
+                "g4live._load_config()": live._config["source"]["particle"]}
+
+    def test_the_particle_set_in_the_dialog_reaches_all_three_hand_overs(self):
+        self.assertTrue(self.set_particle().result)
+        self.assertEqual(self.said, [])
+        for where, particle in self.handed().items():
+            with self.subTest(where=where):
+                self.assertEqual(particle, PARTICLE)
+
+    def test_the_choices_are_the_source_pages_own_list(self):
+        dialog = self.settings_dialog()
+        combo = next(w for w in dialog.winfo_children()[0].grid_slaves(row=4, column=1))
+        self.assertEqual(list(combo.cget("values")), g4gen.COMMON_PARTICLES)
+        self.assertEqual(dialog.particle_var.get(),
+                         self.app.config_data["source"]["particle"])
+
+    def test_cancel_leaves_the_particle(self):
+        before = copy.deepcopy(self.app.config_data)
+        dialog = self.settings_dialog()
+        dialog.particle_var.set(PARTICLE)
+        dialog.destroy()                       # Cancel's command
+        self.assertEqual(self.app.config_data, before)
+
+    def test_an_empty_particle_is_refused_by_name(self):
+        before = copy.deepcopy(self.app.config_data)
+        dialog = self.set_particle("  ")
+        self.assertIsNone(dialog.result)
+        self.assertEqual(self.app.config_data, before)
+        self.assertEqual(self.said[0][:2], ("showerror", "Geant4 settings"))
+        self.assertIn("A source particle is required.", self.said[0][2])
+
+    def test_a_study_saved_and_reopened_keeps_it(self):
+        import g4interview
+        self.set_particle()
+        folder = tempfile.mkdtemp(prefix="track_s_particle_")
+        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
+        path = os.path.join(folder, "particle.json")
+        flow = self.app.interview
+        with patch.object(g4interview.filedialog, "asksaveasfilename", return_value=path):
+            flow._save_study()
+        self.app.config_data["source"]["particle"] = "e-"          # changed after the save
+        with patch.object(g4interview.filedialog, "askopenfilename", return_value=path):
+            flow._open_study()
+        self.assertEqual(self.app.config_data["source"]["particle"], PARTICLE)
+        self.assertEqual(set(self.handed().values()), {PARTICLE})
+
+    def test_the_review_step_and_the_run_name_it(self):
+        # A study that uses Geant4, opened by the flow's own Open: the review
+        # step resolves the study again, and an engine use set by hand here
+        # would not survive that.
+        import g4interview
+        with open(os.path.join(ROOT, "studies", "13_bioreactor.json"), encoding="utf-8") as fh:
+            data = json.load(fh)
+        data.setdefault("engines", []).append(
+            {"engine": "geant4", "usage": "per_step", "produces": [], "params": {}})
+        folder = tempfile.mkdtemp(prefix="track_s_review_")
+        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
+        path = os.path.join(folder, "uses_geant4.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+        flow = self.app.interview
+        with patch.object(g4interview.filedialog, "askopenfilename", return_value=path):
+            flow._open_study()
+        self.set_particle()
+        self.assertTrue(flow._uses_geant4())
+        self.assertEqual(flow._geant4_line(),
+                         f"Geant4 fires {PARTICLE}, physics list "
+                         f"{self.app.config_data['physics_list']}")
+        flow.current = "review"
+        flow._render()
+        self.assertEqual(flow.geant4_line.cget("text"), flow._geant4_line())
+        # The run's log: the dialog is made with its worker and poll stopped,
+        # and withdrawn before anything could map it.
+        with patch.object(g4interview.RunDialog, "_work", lambda self: None), \
+                patch.object(g4interview.RunDialog, "after", lambda self, *a: None):
+            run = g4interview.RunDialog(self.app, flow.plan(rebuild=True),
+                                        said=[flow._geant4_line() + "."])
+        run.withdraw()
+        self.addCleanup(run.destroy)
+        self.assertIn(f"Geant4 fires {PARTICLE}, physics list", run.log.get("1.0", "end"))
+
+    def test_a_particle_the_study_states_is_the_one_named(self):
+        flow = self.app.interview
+        flow.study.engine_uses = [g4study.EngineUse("geant4", "per_step",
+                                                    params={"particle": "proton"})]
+        self.assertTrue(flow._geant4_line().startswith("Geant4 fires proton,"))
 
 
 class AFilesValuesArrive(Window):
@@ -221,6 +343,97 @@ class CancelAndRefusal(Window):
                 self.assertIn(reason, self.said[0][2])
                 self.assertIn(reason, g4gen._validate(dialog.settings(), writes=False))
                 dialog.destroy()
+
+
+class SaveWhereAKeyIsAbsent(Window):
+    """Track S, review 1, S3. On a configuration lacking a key, a Save with
+    nothing touched wrote a default without a word: '' for the physics list,
+    a zero direction, G4_AIR, and a killed particle the list does not offer
+    dropped. An absent key is now taken from g4gen.default_config() and named;
+    an empty list or a zero direction is refused by name; an unoffered killed
+    particle is kept."""
+
+    def save_untouched(self, config):
+        before = copy.deepcopy(config)
+        dialog = g4dialogs.Geant4SettingsDialog(self.app, config)
+        self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+        intro = dialog.winfo_children()[0].grid_slaves(row=0, column=0)[0].cget("text")
+        dialog._on_save()
+        return before, dialog, intro
+
+    def test_an_absent_key_is_taken_from_the_defaults_and_named(self):
+        defaults = g4gen.default_config()
+        for label, drop, path, value in (
+                ("physics list", lambda c: c.pop("physics_list"),
+                 ("physics_list",), defaults["physics_list"]),
+                ("beam direction", lambda c: c["source"].pop("dir"),
+                 ("source", "dir"), defaults["source"]["dir"]),
+                ("world", lambda c: c["world"].pop("material"),
+                 ("world", "material"), "G4_AIR")):
+            with self.subTest(absent=label):
+                config = g4gen.default_config()
+                drop(config)
+                before, dialog, intro = self.save_untouched(config)
+                self.assertTrue(dialog.result)
+                self.assertEqual(dialog.filled_labels(), [label])
+                self.assertIn(f"taken from the defaults: {label}.", intro)
+                here = config
+                for part in path:
+                    here = here[part]
+                self.assertEqual(here, value)
+
+    def test_a_killed_particle_the_list_does_not_offer_is_kept_in_order(self):
+        config = g4gen.default_config()
+        config["run_control"]["kill_particles"] = ["geantino", "neutron"]
+        self.assertNotIn("geantino", g4gen.TRACKABLE_PARTICLES)
+        before, dialog, _ = self.save_untouched(config)
+        self.assertTrue(dialog.result)
+        self.assertEqual(config, before)
+
+    def test_an_empty_list_and_a_zero_direction_are_refused_by_name(self):
+        for reason, spoil in (
+                ("Choose a physics list.", lambda c: c.__setitem__("physics_list", "")),
+                ("The beam direction is 0 0 0: give it a direction.",
+                 lambda c: c["source"].__setitem__("dir", {"x": 0.0, "y": 0.0, "z": 0.0}))):
+            with self.subTest(reason=reason):
+                self.said.clear()
+                config = g4gen.default_config()
+                spoil(config)
+                before, dialog, _ = self.save_untouched(config)
+                self.assertIsNone(dialog.result)
+                self.assertEqual(config, before)
+                self.assertEqual(self.said[0][:2], ("showerror", "Geant4 settings"))
+                self.assertIn(reason, self.said[0][2])
+
+    def test_the_flow_says_what_was_taken_from_the_defaults(self):
+        del self.app.config_data["physics_list"]
+        with patch.object(self.app, "wait_window", side_effect=lambda d: d._on_save()):
+            self.app.interview._geant4_settings()
+        notes = self.app.notes_log.get("1.0", "end")
+        self.assertIn("Not in the study, so taken from the defaults: physics list.", notes)
+
+    def test_every_shipped_geometry_saved_untouched_changes_only_what_it_names(self):
+        paths = (sorted(glob.glob(os.path.join(ROOT, "studies", "*.json")))
+                 + sorted(glob.glob(os.path.join(ROOT, "examples", "**", "*.json"),
+                                    recursive=True)))
+        checked = 0
+        for path in paths:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+            model = data.get("model") if isinstance(data, dict) else None
+            geometry = model.get("geometry") if isinstance(model, dict) else None
+            if not isinstance(geometry, dict):
+                continue
+            checked += 1
+            with self.subTest(file=os.path.relpath(path, ROOT)):
+                self.said.clear()
+                before, dialog, _ = self.save_untouched(geometry)
+                self.assertTrue(dialog.result, self.said)
+                for key in ("physics_list", "world", "source", "run_control"):
+                    if geometry.get(key) != before.get(key):
+                        self.assertTrue(any(p == key or p.startswith(key + ".")
+                                            for p in dialog.filled), key)
+        self.assertGreater(checked, 40)
 
 
 class AStudyFileKeepsThem(Window):

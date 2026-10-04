@@ -247,6 +247,44 @@ class CustomMaterialCases:
                          [("showinfo", "Nothing selected"), ("showinfo", "Nothing selected")])
 
 
+class TheListKeepsItsGrab(unittest.TestCase):
+    """Track S, review 1, S4. The list is modal (grab_set). The material form
+    its Add and Edit open takes the grab, and Tk drops it entirely when the
+    form closes, so after one Add the main window took clicks while the list
+    was open. The list takes it back after each, whatever the form answered."""
+
+    def setUp(self):
+        self.surface = MultiphysicsMaterialsList()
+        self.addCleanup(self.surface.close)
+        for kind in ("showerror", "showinfo", "showwarning"):
+            p = patch(f"tkinter.messagebox.{kind}")
+            p.start()
+            self.addCleanup(p.stop)
+        p = patch("tkinter.messagebox.askyesno", return_value=True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def answered(self, result):
+        def close(dialog):
+            dialog.result = result
+            dialog.destroy()
+        return patch.object(self.surface.window, "wait_window", side_effect=close)
+
+    def test_the_grab_is_the_lists_after_each_button(self):
+        window = self.surface.window
+        self.assertEqual(window.grab_status(), "local")
+        for label, press, answer in (
+                ("an add", self.surface.add, material("B4C_enriched")),
+                ("a cancelled add", self.surface.add, None),
+                ("an edit", lambda: (self.surface.select(0), self.surface.edit()),
+                 material("B4C_renamed")),
+                ("a delete", lambda: (self.surface.select(0), self.surface.delete()), None)):
+            with self.subTest(after=label), self.answered(answer):
+                press()
+                self.assertEqual(window.grab_status(), "local", label)
+        self.assertEqual(self.surface.listed(), [])
+
+
 class OnTheGeant4MaterialsPage(CustomMaterialCases, unittest.TestCase):
     def make_surface(self):
         return MaterialsPage()

@@ -4077,6 +4077,23 @@ narrower than its widest step. Eight run_all groups are new (`two_programs`,
 `response_curves`, `multiphysics_status`, `geometry_preview_room`,
 `multiphysics_min_size`).
 
+**Review 1 of the merge** (Reviewer, `problems_trackS.md`) did not hold: the
+single window's Source page had set the particle the System's Geant4 engine
+fires, and Multiphysics could neither set nor see it (S1, blocking); two test
+groups put a window on the desktop at every run (S2); and four smaller
+findings. Mended on the track's branch `split-r1`, each failing first, and
+merged as the round's resolution: the particle in the Geant4 settings dialog,
+from the Source page's own list, said on the review step and in the run
+dialog; a window built withdrawn and shown only by `run()` - a defect of main
+the desktop watch found, since every test that built a window flashed it
+(S2b, with `built_withdrawn`), and two older tests that showed one on purpose
+(S2c); the settings' Save filling a missing key from the defaults and saying
+so (S3); the materials list keeping its grab (S4); start-up naming the program
+it is in (S5); Multiphysics checked against what Radiation Tools is measured
+to load (S6). Every key the System's Geant4 engines read was tabled against
+its door (`C:/dev/split_measurements/r1_s1_keys_table.md`): the particle was
+the only lost door.
+
 A fact for the record, measured by the track: before the split, the Geant4
 project, source, physics and run-control pages reached the shared
 configuration only when Generate was pressed; volumes and custom materials

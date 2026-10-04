@@ -38,6 +38,8 @@ PROJECT = {os.path.splitext(os.path.basename(p))[0]
 SHARED = {"theme", "g4dialogs", "g4shell", "g4gen", "g4placement", "g4preview"}
 
 # Radiation Tools' own: the window, the Geant4 builder's runner, and NAA.
+# Radiation Tools' side is checked against this written list; Multiphysics'
+# side against it AND what Radiation Tools is measured to load (below).
 RADIATION = {"app", "g4build", "g4activation", "g4spectrum", "g4sweep",
              "g4hpge", "g4nuclide"}
 
@@ -70,10 +72,25 @@ def loaded(modules, extra_path=None, started=None):
     return set(json.loads(done.stdout.strip().splitlines()[-1])) & (PROJECT | {"planted"})
 
 
+_own = {}
+
+
+def radiation_tools_own(started=False, extra=(), extra_path=None):
+    """What Radiation Tools loads that is not shared - measured, not written:
+    a module only Radiation Tools imports, added after RADIATION was written,
+    is in this set and in no list (track S, review 1, S6)."""
+    key = (started, tuple(extra), extra_path)
+    if key not in _own:
+        _own[key] = loaded(["app", *extra], extra_path=extra_path,
+                           started=("app", "App") if started else None) - SHARED
+    return _own[key]
+
+
 class MultiphysicsLeavesRadiationToolsOut(unittest.TestCase):
 
     def test_none_of_radiation_tools_is_imported(self):
-        self.assertEqual(sorted(loaded(["multiphysics"]) & RADIATION), [])
+        own = radiation_tools_own() | RADIATION
+        self.assertEqual(sorted(loaded(["multiphysics"]) & own), [])
 
     def test_the_shared_list_is_what_it_shares(self):
         got = loaded(["multiphysics"])
@@ -96,8 +113,11 @@ class NeitherStartsTheOther(unittest.TestCase):
     Multiphysics when a study uses the engine - on use, not on start."""
 
     def test_multiphysics_started_holds_none_of_radiation_tools(self):
+        # Review 1, S6: against what Radiation Tools is measured to load, as
+        # well as the written list (old: got & RADIATION).
+        own = radiation_tools_own(started=True) | RADIATION
         got = loaded(["multiphysics"], started=("multiphysics", "MultiphysicsApp"))
-        self.assertEqual(sorted(got & RADIATION), [])
+        self.assertEqual(sorted(got & own), [])
 
     def test_radiation_tools_started_holds_only_its_own_and_the_shared_list(self):
         got = loaded(["app"], started=("app", "App"))
@@ -120,10 +140,82 @@ class TheReaderSeesWhatIsPlanted(unittest.TestCase):
         got = loaded(["multiphysics", "planted"], extra_path=folder)
         self.assertEqual(sorted(got & RADIATION), ["g4spectrum"])
 
+    def test_a_module_only_radiation_tools_loads_is_reported_for_multiphysics(self):
+        """Review 1, S6: a module the written list does not name, loaded by
+        Radiation Tools (planted beside app) and by Multiphysics too."""
+        folder = self.plant("import json\n")
+        self.assertNotIn("planted", RADIATION, "the written list alone misses it")
+        own = radiation_tools_own(started=True, extra=("planted",),
+                                  extra_path=folder) | RADIATION
+        self.assertIn("planted", own)
+        got = loaded(["multiphysics", "planted"], extra_path=folder,
+                     started=("multiphysics", "MultiphysicsApp"))
+        self.assertEqual(sorted(got & own), ["planted"])
+
     def test_a_planted_system_import_is_reported_for_radiation_tools(self):
         folder = self.plant("import g4interview\n")
         got = loaded(["app", "planted"], extra_path=folder)
         self.assertIn("g4interview", got - RADIATION - SHARED)
+
+
+class StartUpNamesItsOwnProgram(unittest.TestCase):
+    """Track S, review 1, S5. g4shell.run's stale-module and crash dialogs
+    said "app.py" in Multiphysics too, and the launcher's import error named
+    g4build.py, which Multiphysics does not load at start."""
+
+    def setUp(self):
+        from unittest.mock import patch
+        self.patch = patch
+        self.said = []
+        p = patch("tkinter.messagebox.showerror",
+                  side_effect=lambda *a, **k: self.said.append(a))
+        p.start()
+        self.addCleanup(p.stop)
+        if ROOT not in sys.path:
+            sys.path.insert(0, ROOT)
+
+    def test_the_stale_module_dialog_names_the_program_it_is_in(self):
+        import app
+        import g4shell
+        import multiphysics
+        for program, own, other in ((multiphysics.MultiphysicsApp, "multiphysics.py", "app.py"),
+                                    (app.App, "app.py", "multiphysics.py")):
+            with self.subTest(program=own):
+                self.said.clear()
+                with self.patch.object(g4shell, "check_module_versions",
+                                       return_value=["g4x.py is out of date"]):
+                    g4shell.run(program)
+                text = self.said[0][1]
+                self.assertIn(f"older than {own} expects", text)
+                self.assertIn(f"same folder as {own},", text)
+                self.assertNotIn(other, text)
+
+    def test_the_crash_dialog_names_the_program_it_is_in(self):
+        import tkinter as tk
+        import g4shell
+        import multiphysics
+        from unittest.mock import mock_open
+
+        def crash_then_close(window, n=0):
+            window.report_callback_exception(ValueError, ValueError("planted"), None)
+            window.destroy()
+
+        with self.patch.object(g4shell, "check_module_versions", return_value=[]), \
+                self.patch.object(tk.Wm, "deiconify", lambda self: None), \
+                self.patch.object(tk.Misc, "mainloop", crash_then_close), \
+                self.patch.object(g4shell, "open", mock_open(), create=True):
+            g4shell.run(multiphysics.MultiphysicsApp)
+        title, text = self.said[-1][:2]
+        self.assertEqual(title, "Something went wrong")
+        self.assertIn("error_log.txt next to multiphysics.py.", text)
+
+    def test_the_launchers_import_error_names_no_file_the_program_does_not_load(self):
+        import launcher
+        with self.patch.object(launcher, "_report") as report:
+            self.assertEqual(launcher.launch("no_such_program_planted", "Multiphysics"), 1)
+        text = report.call_args[0][0]
+        self.assertIn("no_such_program_planted.py and the g4*.py files that come with it", text)
+        self.assertNotIn("g4build.py", text)
 
 
 class TheEngineStillImportsWithoutNumPy(unittest.TestCase):

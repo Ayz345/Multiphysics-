@@ -153,6 +153,8 @@ CHECKS = [
      "THE PREVIEW HAS ROOM AT EVERY SIZE"),
     ("multiphysics_min_size", "Multiphysics cannot be made narrower than its widest step",
      "THE WINDOW HOLDS ITS WIDEST STEP"),
+    ("built_withdrawn", "a window is built withdrawn and only run() shows it",
+     "A WINDOW IS SHOWN ONLY WHEN IT IS WHOLE"),
     ("joule_spatial",
      "current on a body's own cells, and the heat it leaves where it went", None),
     ("burn_power",

@@ -457,23 +457,43 @@ check("an engine that is handed a case offers no faces to hold",
 for dialog in (mesh_dialog, again, reopened, blanked, refused, plain):
     dialog.destroy()
 
-# The Run action must remain reachable at ordinary desktop window sizes.
+# The Run action must remain reachable at ordinary desktop window sizes. The
+# window is laid out withdrawn at that size, never shown: no test maps a window
+# on Casper's desktop (track S, review 1). Where the button sits is read from
+# the sizes Tk gave, parent by parent, not from the screen.
+import tk_events  # noqa: E402
+
 layout_window = tk.Toplevel(root)
-layout_window.geometry("1000x620")
+layout_window.withdraw()
 layout_host = tk.Frame(layout_window)
 layout_host.pack(fill="both", expand=True)
 flow._build_contract(layout_host)
+tk_events.sized(layout_window, "1000x620")
+flow.clock_canvas.event_generate("<Configure>")
 layout_window.update()
+
+
+def _placed_y(widget):
+    y, w = 0, widget
+    while w is not layout_window:
+        if not w.winfo_manager():
+            return None
+        y += w.winfo_y()
+        w = w.nametowidget(w.winfo_parent())
+    return y
+
+
 run = flow.run_button
+run_y = _placed_y(run)
 check("Run remains visible when the clock settings exceed the viewport",
-      run.winfo_ismapped() and run.winfo_height() > 10 and
-      run.winfo_rooty() >= layout_window.winfo_rooty() and
-      run.winfo_rooty() + run.winfo_height() <=
-      layout_window.winfo_rooty() + layout_window.winfo_height())
+      run_y is not None and run.winfo_width() > 1 and run.winfo_height() > 10 and
+      run_y >= 0 and run_y + run.winfo_height() <= layout_window.winfo_height(),
+      f"y {run_y}, height {run.winfo_height()}, window {layout_window.winfo_height()}")
 flow.clock_canvas.yview_moveto(1)
 layout_window.update()
 check("all clock and coupling settings are reachable by scrolling",
-      flow.clock_canvas.yview()[0] > 0 and flow.clock_canvas.yview()[1] == 1.0)
+      flow.clock_canvas.yview()[0] > 0 and flow.clock_canvas.yview()[1] == 1.0,
+      repr(flow.clock_canvas.yview()))
 layout_window.destroy()
 
 root.destroy()

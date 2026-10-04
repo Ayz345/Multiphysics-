@@ -643,7 +643,7 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
 ### How to verify
 
 ```
-python tests/run_all.py                  75 regression groups, one at a time (67 took
+python tests/run_all.py                  76 regression groups, one at a time (67 took
                                          2 h 4 min on 3 October, beside other work)
 python tests/run_all.py --jobs=8         the same, side by side (31 min on 4 October;
                                          stage 7; tests/compare_run_all.py compares two logs)
@@ -658,9 +658,11 @@ python tests/run_all.py --engines        the first tier, then the second
 ```
 
 There are two programs to verify, not one (track S). Their groups in
-`run_all.py` - `front_door`, `two_programs` and the seven after it - build a
-program's window withdrawn and ask what it holds; none shows a window to a
-person. A change to either window is looked at by driving it: `python
+`run_all.py` - `front_door`, `two_programs` and the eight after it - build a
+program's window and ask what it holds. A window is built withdrawn and only
+`run()` shows it (track S's review 1, S2b), so no group of `run_all.py` puts a
+window on the screen; `built_withdrawn` fails if one comes to. Until review 1,
+two of them did. A change to either window is looked at by driving it: `python
 multiphysics.py` opens Multiphysics, `python app.py` opens Radiation Tools.
 `test_two_programs.py` is the one that fails if either program comes to import
 the other's modules at start.

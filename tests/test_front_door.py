@@ -43,6 +43,7 @@ if ROOT not in sys.path:
 import app as radiation_tools
 import multiphysics
 import theme
+import tk_events
 
 
 class Window(unittest.TestCase):
@@ -108,13 +109,12 @@ class RadiationToolsOpensOnTheBuilder(Window):
                          "no System page is built in this window")
 
     def test_a_header_button_opens_its_section_and_is_painted_active(self):
-        # A click is delivered only to a window on screen: show it for this test.
-        self.app.deiconify()
-        self.addCleanup(self.app.withdraw)
-        self.app.update()
+        # A generated click reaches only a window on screen, and no test maps
+        # a window on the desktop (track S, review 1, S2): the label's own
+        # <Button-1> binding is run instead, as Tk runs it for a click.
         for key in ("naa", "builder"):
             with self.subTest(section=key):
-                self.app.section_buttons[key].event_generate("<Button-1>", x=4, y=4)
+                tk_events.fire(self.app.section_buttons[key], "<Button-1>")
                 self.app.update()
                 self.assertEqual(self.app.section, key)
                 for other, button in self.app.section_buttons.items():

@@ -964,17 +964,33 @@ class CustomMaterialsDialog(tk.Toplevel):
         if self.on_change:
             self.on_change()
 
+    def _grab_back(self):
+        # The form a button opens takes the grab, and Tk drops it entirely when
+        # that form closes; without taking it back, the main window takes
+        # clicks while this list is still open (track S, review 1, S4).
+        if self.winfo_exists():
+            self.grab_set()
+
     def _add(self):
-        if add_material(self, self.config_data):
-            self._changed()
+        try:
+            if add_material(self, self.config_data):
+                self._changed()
+        finally:
+            self._grab_back()
 
     def _edit(self):
-        if edit_material(self, self.config_data, self._selected(), self.world):
-            self._changed()
+        try:
+            if edit_material(self, self.config_data, self._selected(), self.world):
+                self._changed()
+        finally:
+            self._grab_back()
 
     def _delete(self):
-        if delete_material(self.config_data, self._selected(), self.world):
-            self._changed()
+        try:
+            if delete_material(self.config_data, self._selected(), self.world):
+                self._changed()
+        finally:
+            self._grab_back()
 
     def _refresh(self):
         self.mat_tree.delete(*self.mat_tree.get_children())
@@ -987,11 +1003,13 @@ class CustomMaterialsDialog(tk.Toplevel):
 class Geant4SettingsDialog(tk.Toplevel):
     """What Geant4 is handed when a study uses it as an engine and the Geant4
     project pages are not there to set it: the physics list, the world, the
-    beam's start and direction, and the particles killed on creation.
+    particle the beam fires, the beam's start and direction, and the particles
+    killed on creation.
 
     It writes the keys the project pages write (`world`, `physics_list`,
-    `source.pos`, `source.pos_unit`, `source.dir`,
-    `run_control.kill_particles`), in the same shapes, and nothing else.
+    `source.particle`, `source.pos`, `source.pos_unit`, `source.dir`,
+    `run_control.kill_particles`), in the same shapes, and nothing else. The
+    particle is offered from the Source page's own list, and typed as there.
     Save refuses what g4gen._validate refuses that the configuration did not
     already have; Cancel changes nothing. `result` is True after a save."""
 
@@ -1002,20 +1020,36 @@ class Geant4SettingsDialog(tk.Toplevel):
         theme.style_dialog(self)
         self.config_data = config
         self.result = None
+        # A key this configuration lacks is shown, and saved, as the default
+        # configuration has it, and is named so: a Save must not write an
+        # empty list or a zero direction without a word (track S, review 1, S3).
+        self.filled = []
+        defaults = g4gen.default_config()
+
+        def given(path):
+            here, there = config, defaults
+            for part in path.split("."):
+                there = there[part]
+                here = here.get(part) if isinstance(here, dict) else None
+            if here is None:
+                self.filled.append(path)
+                return copy.deepcopy(there)
+            return here
+
         self.grab_set()
         fonts = getattr(parent.winfo_toplevel(), "fonts", None)
 
         page = ttk.Frame(self, style="Page.TFrame")
         page.pack(fill="both", expand=True, padx=18, pady=14)
-        ttk.Label(page, text="What Geant4 is handed when this study uses it. "
-                             "Kept with the study.",
-                  style="Muted.TLabel").grid(row=0, column=0, columnspan=3,
-                                             sticky="w", pady=(0, 6))
+        intro = ttk.Label(page, text="What Geant4 is handed when this study uses it. "
+                                     "Kept with the study.",
+                          style="Muted.TLabel", justify="left")
+        intro.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
 
         # Physics list
         ttk.Label(page, text="PHYSICS LIST", style="Field.TLabel").grid(
             row=1, column=0, sticky="w", pady=(10, 2))
-        self.physics_var = tk.StringVar(value=config.get("physics_list", ""))
+        self.physics_var = tk.StringVar(value=given("physics_list"))
         physics = ttk.Combobox(page, textvariable=self.physics_var, state="readonly",
                                values=g4gen.PHYSICS_LISTS, width=18)
         physics.grid(row=1, column=1, sticky="w", padx=(16, 0), pady=(10, 2))
@@ -1025,67 +1059,79 @@ class Geant4SettingsDialog(tk.Toplevel):
         self._note_physics()
 
         # The world
-        w = config.get("world", {})
         ttk.Label(page, text="WORLD HALF-SIZE", style="Field.TLabel").grid(
             row=2, column=0, sticky="w", pady=(14, 2))
         wf = ttk.Frame(page, style="Page.TFrame")
         wf.grid(row=2, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
-        self.world = [tk.DoubleVar(value=w.get(k, 1.0))
+        self.world = [tk.DoubleVar(value=given(f"world.{k}"))
                       for k in ("half_x", "half_y", "half_z")]
         self._triple(wf, self.world)
-        self.world_unit_var = tk.StringVar(value=w.get("unit", "m"))
+        self.world_unit_var = tk.StringVar(value=given("world.unit"))
         ttk.Combobox(wf, textvariable=self.world_unit_var, values=UNITS_LENGTH,
                      state="readonly", width=4).pack(side="left")
         ttk.Label(page, text="WORLD MATERIAL", style="Field.TLabel").grid(
             row=3, column=0, sticky="w", pady=(14, 2))
-        self.world_material_var = tk.StringVar(value=w.get("material", "G4_AIR"))
+        self.world_material_var = tk.StringVar(value=given("world.material"))
         ttk.Combobox(page, textvariable=self.world_material_var,
                      values=g4gen.all_material_names(config), width=28).grid(
             row=3, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
 
-        # The beam
-        s = config.get("source", {})
-        ttk.Label(page, text="BEAM STARTS AT", style="Field.TLabel").grid(
+        # The beam: what it fires (track S, review 1, S1 - the Source page set
+        # it before the split, and nothing in Multiphysics did), from where,
+        # and which way.
+        ttk.Label(page, text="PARTICLE", style="Field.TLabel").grid(
             row=4, column=0, sticky="w", pady=(14, 2))
+        self.particle_var = tk.StringVar(value=given("source.particle"))
+        ttk.Combobox(page, textvariable=self.particle_var,
+                     values=g4gen.COMMON_PARTICLES, width=16).grid(
+            row=4, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        ttk.Label(page, text="BEAM STARTS AT", style="Field.TLabel").grid(
+            row=5, column=0, sticky="w", pady=(14, 2))
         pf = ttk.Frame(page, style="Page.TFrame")
-        pf.grid(row=4, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
-        pos = s.get("pos", {})
-        self.pos = [tk.DoubleVar(value=pos.get(k, 0.0)) for k in ("x", "y", "z")]
+        pf.grid(row=5, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        self.pos = [tk.DoubleVar(value=given(f"source.pos.{k}")) for k in ("x", "y", "z")]
         self._triple(pf, self.pos)
-        self.pos_unit_var = tk.StringVar(value=s.get("pos_unit", "cm"))
+        self.pos_unit_var = tk.StringVar(value=given("source.pos_unit"))
         ttk.Combobox(pf, textvariable=self.pos_unit_var, values=UNITS_LENGTH,
                      state="readonly", width=4).pack(side="left")
         ttk.Label(page, text="BEAM DIRECTION", style="Field.TLabel").grid(
-            row=5, column=0, sticky="w", pady=(14, 2))
+            row=6, column=0, sticky="w", pady=(14, 2))
         df = ttk.Frame(page, style="Page.TFrame")
-        df.grid(row=5, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
-        direction = s.get("dir", {})
-        self.dir = [tk.DoubleVar(value=direction.get(k, 0.0)) for k in ("x", "y", "z")]
+        df.grid(row=6, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        self.dir = [tk.DoubleVar(value=given(f"source.dir.{k}")) for k in ("x", "y", "z")]
         self._triple(df, self.dir)
         ttk.Label(df, text="A vector, normalised for you",
                   style="Muted.TLabel").pack(side="left", padx=(4, 0))
 
         # Killed particles
         ttk.Label(page, text="KILL THESE", style="Field.TLabel").grid(
-            row=6, column=0, sticky="nw", pady=(14, 2))
+            row=7, column=0, sticky="nw", pady=(14, 2))
         kf = ttk.Frame(page, style="Page.TFrame")
-        kf.grid(row=6, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
+        kf.grid(row=7, column=1, columnspan=2, sticky="w", padx=(16, 0), pady=(14, 2))
         self.kill_list = tk.Listbox(kf, selectmode="multiple", height=7, width=18,
                                     exportselection=False)
         if fonts is not None:
             self.kill_list.configure(font=fonts.data)
         theme.style_listbox(self.kill_list)
         self.kill_list.pack(side="left")
-        killed = config.get("run_control", {}).get("kill_particles", [])
-        for i, p in enumerate(g4gen.TRACKABLE_PARTICLES):
+        # A killed particle the list does not offer is shown after it and
+        # kept unless it is unticked; the order the study gave is kept.
+        self._killed = list(given("run_control.kill_particles"))
+        offered = list(g4gen.TRACKABLE_PARTICLES) + [
+            p for p in self._killed if p not in g4gen.TRACKABLE_PARTICLES]
+        for i, p in enumerate(offered):
             self.kill_list.insert("end", p)
-            if p in killed:
+            if p in self._killed:
                 self.kill_list.selection_set(i)
         ttk.Label(kf, text="Discarded on creation. Changes your results",
                   style="Muted.TLabel").pack(side="left", anchor="n", padx=(12, 0))
 
+        if self.filled:
+            intro.configure(text=intro.cget("text") + "\nNot in this study, so taken "
+                            "from the defaults: " + ", ".join(self.filled_labels()) + ".")
+
         btns = ttk.Frame(page, style="Page.TFrame")
-        btns.grid(row=7, column=0, columnspan=3, sticky="e", pady=(18, 0))
+        btns.grid(row=8, column=0, columnspan=3, sticky="e", pady=(18, 0))
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="left", padx=6)
         ttk.Button(btns, text="Save", style="Accent.TButton",
                    command=self._on_save).pack(side="left")
@@ -1100,6 +1146,20 @@ class Geant4SettingsDialog(tk.Toplevel):
     def _note_physics(self):
         self.physics_note.configure(text=PHYSICS_NOTES.get(self.physics_var.get(), ""))
 
+    FILLED_LABELS = (("physics_list", "physics list"), ("world.", "world"),
+                     ("source.particle", "particle"), ("source.pos", "beam start"),
+                     ("source.dir", "beam direction"),
+                     ("run_control.kill_particles", "kill list"))
+
+    def filled_labels(self):
+        """What was taken from the defaults, in words, each once."""
+        out = []
+        for path in self.filled:
+            label = next(w for prefix, w in self.FILLED_LABELS if path.startswith(prefix))
+            if label not in out:
+                out.append(label)
+        return out
+
     def settings(self):
         """The configuration with this dialog's values written in, as a copy;
         raises tk.TclError where a number does not read as one."""
@@ -1110,11 +1170,14 @@ class Geant4SettingsDialog(tk.Toplevel):
                       "material": self.world_material_var.get()}
         c["physics_list"] = self.physics_var.get()
         source = c.setdefault("source", {})
+        source["particle"] = self.particle_var.get().strip()
         source["pos"] = dict(zip(("x", "y", "z"), (v.get() for v in self.pos)))
         source["pos_unit"] = self.pos_unit_var.get()
         source["dir"] = dict(zip(("x", "y", "z"), (v.get() for v in self.dir)))
-        c.setdefault("run_control", {})["kill_particles"] = [
-            self.kill_list.get(i) for i in self.kill_list.curselection()]
+        ticked = {self.kill_list.get(i) for i in self.kill_list.curselection()}
+        c.setdefault("run_control", {})["kill_particles"] = (
+            [p for p in self._killed if p in ticked]
+            + [p for p in self.kill_list.get(0, "end") if p in ticked and p not in self._killed])
         return c
 
     def _on_save(self):
@@ -1123,8 +1186,17 @@ class Geant4SettingsDialog(tk.Toplevel):
         except tk.TclError as e:
             refuse_numbers(e)
             return
+        # What g4gen._validate lets through and the run would not take: an
+        # empty physics list (main.cc's G4PhysListFactory returns nothing) and
+        # a beam with no direction (track S, review 1, S3).
+        named = []
+        if not candidate["physics_list"]:
+            named.append("Choose a physics list.")
+        if not any(candidate["source"]["dir"].values()):
+            named.append("The beam direction is 0 0 0: give it a direction.")
         already = set(g4gen._validate(self.config_data, writes=False))
-        new = [e for e in g4gen._validate(candidate, writes=False) if e not in already]
+        new = named + [e for e in g4gen._validate(candidate, writes=False)
+                       if e not in already]
         if new:
             messagebox.showerror("Geant4 settings",
                                  "Nothing changed. Fix these first:\n\n  "

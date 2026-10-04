@@ -15,6 +15,7 @@ since it was last opened.
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -48,10 +49,18 @@ class NotesAreKept(unittest.TestCase):
         self.app._log_write("Saved C:/somewhere/model.json", "ok")
         self.app._log_write("Combine: Cell#2 is placed by a rule", None)
         self.assertEqual(self.app.notes_button.cget("text"), "Notes (2)")
-        self.app.show_notes()
+        # The window's own calls are patched: no test maps a window on the
+        # desktop (track S, review 1, S2). What show_notes asks of the window
+        # is checked instead.
+        window = self.app.notes_window
+        with patch.object(window, "deiconify") as deiconify, \
+                patch.object(window, "lift") as lift:
+            self.app.show_notes()
+        deiconify.assert_called_once_with()
+        lift.assert_called_once_with()
+        self.assertEqual(window.state(), "withdrawn")
         self.assertEqual(self.app.notes_button.cget("text"), "Notes")
         self.assertIn("Combine: Cell#2", self.text())
-        self.app.notes_window.withdraw()
 
     def test_the_geometry_panel_writes_into_the_notes(self):
         # The panel's own Save, not a call of _log_write from here.
