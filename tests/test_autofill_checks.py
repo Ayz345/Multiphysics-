@@ -2518,6 +2518,44 @@ for text, is_clear in (("Remove the heat load on the slab.", True),
           bool(probe.clears) == is_clear, probe.clears)
 
 
+# -- 2.7 A LOAD GOES TO ITS OWN CLAUSE'S BODY; NO SOURCE THAT IS NOT QUOTED ---
+J20_TEXT = ("Does the wall's stress stay below 150 MPa while the coolant is held at "
+            "15 MPa and 560 K for an hour?")
+draft = held(J20_TEXT,
+             {"title": "Wall stress during coolant exposure",
+              "study_type": "transient", "rigor": "design",
+              "goals": [{"ask": "Does the wall's stress stay below 150 MPa",
+                         "evidence": "Does the wall's stress stay below 150 MPa",
+                         "quantity": "stress_vm", "where": ["Wall"],
+                         "against": "yield_ss316", "at_seconds": 3600}]},
+             {"loads": [{"load": "applied_stress", "value": 15000000,
+                         "note": "while the wall's stress stays below 150 MPa"},
+                        {"load": "ambient_pressure", "value": 15000000,
+                         "note": "the coolant is held at 15 MPa"}],
+              "t_end_seconds": 3600.0, "t_end_note": "for an hour"})
+pressure = [sorted(l.where) for l in draft.loads if l.load == "ambient_pressure"]
+check("OWNCLAUSE a load whose sentence names two bodies goes to the one its own "
+      "clause names (J20: 15 MPa on Coolant, the clause after 'while')",
+      pressure == [["Coolant"]], pressure)
+J21_TEXT = ("Leave everything as it is and just tell me how long the open face x+ "
+            "stays above 400 K.")
+study, spec = shipped("slab_too_hot_study.json")
+draft = g4autofill.Planner(Recorded(
+    {"title": "Open face x+ above 400 K duration", "study_type": "event",
+     "rigor": "sizing",
+     "goals": [{"ask": "how long the open face x+ stays above 400 K",
+                "evidence": "how long the open face x+ stays above 400 K",
+                "quantity": "temperature", "where": ["Slab"], "reduce": "max"}]},
+    {"loads": [{"load": "heat_load", "value": 400, "note": "above 400 K",
+                "where": []}],
+     "t_end_seconds": 1262304000, "t_end_note": "over forty years"}),
+    spec, study=copy.deepcopy(study)).run(J21_TEXT)
+shown = [line for _t, items in draft.describe() for line in items]
+check("OWNCLAUSE a quote that is not in the paragraph is never shown as a "
+      "source in the summary (J21: 'over forty years')",
+      not any("over forty years" in str(line) for line in shown), shown)
+
+
 # ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================

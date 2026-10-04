@@ -1395,6 +1395,15 @@ class Draft:
         self.named_quotes = []          # words named "Not applied" - said, so represented
         self.review = []                # kept / replaced / added / not applied
         self.model = None               # staged geometry/material operations
+        self.description = ""           # the paragraph, so a source is shown only if in it
+
+    def _source(self, quote):
+        """A quote as a source line's tail - only where it is the paragraph's
+        own words (after held-out 2: J21 showed the model's "over forty
+        years", in no sentence of the request, beside the clock)."""
+        if not quote or (self.description and not quoted_in(quote, self.description)):
+            return ""
+        return f'   <- "{quote}"'
 
     def is_empty(self):
         return not (self.goals or self.study_type or self.loads
@@ -1426,8 +1435,7 @@ class Draft:
         for goal in self.goals:
             source = self.goal_notes.get(goal.id, "")
             question.append(f"Goal: {goal.ask or goal.quantity} "
-                            f"({goal.describe()})"
-                            + (f'   <- "{source}"' if source else ""))
+                            f"({goal.describe()})" + self._source(source))
         if question:
             out.append(("The question", question))
 
@@ -1435,8 +1443,7 @@ class Draft:
         # beside the number rather than tucked away: a model that turns
         # "1e14 n/cm2/s" into 1e8 produces a perfectly legal load, and the only
         # way anyone catches that is by seeing the two side by side.
-        conditions = [applied.describe()
-                      + (f'   <- "{applied.note}"' if applied.note else "")
+        conditions = [applied.describe() + self._source(applied.note)
                       for applied in self.loads]
         if self.clock:
             conditions.append(
@@ -1444,7 +1451,7 @@ class Draft:
                 % (_time_text(self.clock.get("t_start", 0.0)),
                    _time_text(self.clock.get("t_end", 0.0)),
                    _time_text(self.clock.get("output_every", 0.0)),
-                   (f'   <- "{self.clock_note}"' if self.clock_note else "")))
+                   self._source(self.clock_note)))
         if self.samples:
             conditions.append(f"Samples: {self.samples}")
         if conditions:
@@ -1468,9 +1475,8 @@ class Draft:
                 notes = self.parameter_notes.get(choice, {})
                 for name, value in values.items():
                     source = notes.get(name, "")
-                    settings.append(
-                        f"{choice}.{name} = {value}"
-                        + (f'   <- "{source}"' if source else ""))
+                    settings.append(f"{choice}.{name} = {value}"
+                                    + self._source(source))
             out.append(("Stated method settings", settings))
         if self.review:
             out.append(("Against your study", list(self.review)))
@@ -1565,6 +1571,7 @@ class Planner:
             raise AutofillError("Describe what you want to find out first.")
 
         draft = Draft()
+        draft.description = description
         draft.model = g4modeldraft.plan(
             self.client, description, self.spec, self.log, self.cancel)
         draft.repairs.extend("Model: " + line for line in draft.model.repairs)
@@ -2595,8 +2602,13 @@ Rules for this pass:
                 continue
             sentence = next((s for s in sentences
                              if load.note and quoted_in(load.note, s)), "")
-            clauses = [c for c in re.split(r"[;,]\s*|\s+(?:and|ve)\s+", sentence)
-                       if load.note and quoted_in(load.note, c)]
+            # Its own clause: split at ; , (before a space), "and" / "ve",
+            # and while / whilst / when / whereas / iken (after held-out 2:
+            # J20's "...below 150 MPa while the coolant is held at 15 MPa"
+            # put the pressure on both bodies its sentence names).
+            clauses = [c for c in re.split(
+                r";\s*|,(?=\s)\s*|\s+(?:and|ve|while|whilst|when|whereas|iken)\s+",
+                sentence) if load.note and quoted_in(load.note, c)]
             regions = [r for r in self.spec.region_list() if r.name in applicable]
             named = []
             for text in clauses[:1] + [sentence]:
