@@ -3641,8 +3641,14 @@ def _live_question(study, hole):
     The question of `study` an answer given to `hole` belongs to, or None and
     why: matched by its kind as well as its quantity and body (a field
     question and a choice question can share both - N2), then by its words
-    where that still leaves more than one.
+    where that still leaves more than one. Only a kind a value answers takes
+    one (stage 7's K2: N2's one rule, Open.ANSWERED_BY_A_VALUE) - a field
+    question is answered by a method that publishes the field, and a kind
+    nobody has classed by nothing.
     """
+    if hole.kind not in g4study.Open.ANSWERED_BY_A_VALUE:
+        return None, (f"'{hole.question[:100]}' is a {hole.kind or 'unnamed'} "
+                      "question, which a stated value does not answer")
     same = [o for o in study.open if o.kind == hole.kind
             and o.quantity == hole.quantity and o.where == hole.where]
     if len(same) > 1:

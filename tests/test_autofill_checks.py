@@ -133,6 +133,13 @@ BANNER (made after held-out 2) Casper, 4 October 2026: drafting ships
     banner is section 0 of describe() and the first thing the window prints,
     from g4autofill.DRAFT_BANNER only, with or without warnings; nothing the
     model answers removes it or comes before it.
+
+K2  (at the merge, stage 7's review rule) Apply matched a draft's answer to
+    the live question of the same kind, quantity and body, so a number on a
+    field question - or on a kind nobody has classed - was written onto it.
+    The rule (Reviewer's K2, Gate's word): only a kind in
+    g4study.Open.ANSWERED_BY_A_VALUE takes an answer; the rest are said as
+    not answered.
 """
 
 import copy
@@ -2689,6 +2696,91 @@ check("BANNER the window's tags take theme.POSITIVE and theme's own heading "
       and not re.search(r"#[0-9A-Fa-f]{6}", window_source)
       and not re.search(r"\(self\.fonts\.ui, *\d+", window_source),
       tag_lines)
+
+
+# ===========================================================================
+# K2 - an answer reaches only a question a value answers (at the merge)
+# ===========================================================================
+# Stage 7, milestone 3's review, K2 (Reviewer; Gate's word at the merge):
+# readers that matched an answer by its key are held to N2's one rule,
+# g4study.Open.ANSWERED_BY_A_VALUE. Apply's match took a draft's answer to
+# the live question of the same kind, quantity and body - so a number on a
+# field question, or on a kind nobody has classed, was written onto it.
+
+_k2_view = g4catalog.SystemView(shipped("slab_too_hot_study.json")[1])
+
+
+def k2_slab(choice_first=None):
+    """Stage 7's field question on Slab's temperature, and - when asked - a
+    choice on the same key, listed before or after it."""
+    study = g4study.Study("k2")
+    study.goals = [g4study.Goal("hottest on x+", "temperature", ["Slab"],
+                                reduce="max(x+)", id="g1")]
+    study.resolve(_k2_view)
+    choice = None
+    if choice_first is not None:
+        choice = g4study.Open(question="What sets the temperature in Slab?",
+                              quantity="temperature", where="Slab",
+                              blocking=False, kind="choice")
+        if choice_first:
+            study.open.insert(0, choice)
+        else:
+            study.open.append(choice)
+    return study, choice
+
+
+study, _c = k2_slab()
+field_q = [o for o in study.open if o.kind == "field"
+           and (o.quantity, o.where) == ("temperature", "Slab")]
+check("K2 the slab study holds one field question on (temperature, Slab)",
+      len(field_q) == 1, [(o.kind, o.quantity, o.where) for o in study.open])
+if field_q:
+    asked = g4study.Open(question=field_q[0].question, quantity="temperature",
+                         where="Slab", kind="field")
+    live, why_not = g4autofill._live_question(study, asked)
+    check("K2 an answer given to a field question finds no question to go to, "
+          "and says why",
+          live is None and "field" in why_not, (live and live.kind, why_not))
+    draft = g4autofill.Draft()
+    draft.answers = [(asked, 300.0, "")]
+    done = g4autofill._apply_in_place(draft, study, spec=_k2_view.spec)
+    check("K2 apply writes no number onto a field question, and says it did "
+          "not answer",
+          [o.answer for o in study.open if o.kind == "field"] == [None]
+          and any("Did not answer" in d for d in done)
+          and not any(d.startswith("Answered") for d in done),
+          ([o.answer for o in study.open if o.kind == "field"], done))
+for choice_first in (False, True):
+    study, choice = k2_slab(choice_first)
+    for kind, answer in (("choice", "none"), ("field", 300.0)):
+        asked = g4study.Open(question="What sets the temperature in Slab?"
+                             if kind == "choice" else "",
+                             quantity="temperature", where="Slab", kind=kind)
+        live, _why = g4autofill._live_question(study, asked)
+        if live is not None:
+            live.answer = answer
+    check("K2 a choice beside a field question on one key takes the answer, "
+          f"{'listed first' if choice_first else 'listed after'}; the field "
+          "question takes none",
+          choice.answer == "none"
+          and [o.answer for o in study.open if o.kind == "field"] == [None],
+          [(o.kind, o.answer) for o in study.open
+           if (o.quantity, o.where) == ("temperature", "Slab")])
+study = g4study.Study("k2")
+study.open = [g4study.Open(question="Who decides?", quantity="temperature",
+                           where="Slab", kind="decision")]
+live, why_not = g4autofill._live_question(
+    study, g4study.Open(question="Who decides?", quantity="temperature",
+                        where="Slab", kind="decision"))
+check("K2 a kind nobody has classed takes no answer from a draft",
+      live is None, why_not)
+study.open = [g4study.Open(question="What is the temperature in Slab?",
+                           quantity="temperature", where="Slab")]
+live, why_not = g4autofill._live_question(
+    study, g4study.Open(question="What is the temperature in Slab?",
+                        quantity="temperature", where="Slab"))
+check("K2 a state question still takes its number",
+      live is study.open[0], why_not)
 
 
 # ===========================================================================
