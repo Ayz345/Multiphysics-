@@ -2571,7 +2571,7 @@ solver, re-derived by `tests/indicators.py` at the end. The stage's new
 example, the tube bank, is an example - beside the headline, never in it:
 described, one tube's 6,257 nodes; placed, x9.
 
-### Stage 7 — Field-aware results, goals and criteria
+### Stage 7 — Field-aware results, goals and criteria *(begun 24 September 2026 on Casper's go; done 4 October 2026)*
 
 `Result` records named scalar time series; external fields live on engine
 blocks. So computing a field still does not let anyone ask the questions a
@@ -3480,8 +3480,8 @@ Reviewer corrected one figure of its own: its store's read clock compared
 digests, so `64.5 s` is the fairer number, and the conclusion is the same.
 The seven tier rows that carry a mesh, on a clean export, quiet: 7 of 7.
 
-**Built and reviewed (4 October 2026); the last code commit is `37fa4ba`,
-and the done-when goes to Gate's audit.** Three milestones, each reviewed in
+**Done (4 October 2026), closed by Casper on Gate's audit; the last code
+commit is `37fa4ba`.** Three milestones, each reviewed in
 two rounds and closed at review, each measured on the tree before its commit
 against the code before it. The done-when, clause by clause, each held by
 something that is run:
@@ -3586,7 +3586,8 @@ What stage 7 does not do:
   results page, the report and the field questions, is stage 7b's.
 - **No comparison of two runs at a place**, on one mesh or two - the
   opening's "location-aware comparison between two runs". On two meshes it is
-  a mapping, stage 9's (preCICE).
+  a mapping, stage 9's (preCICE); on one mesh it rides with stage 7b's saved
+  runs (Casper, at the close).
 - **No change to the mesh classes' lists of tuples, or to validating a mesh
   on every read**, which are the wire's and a store's remaining time (7b);
   stage 7 removes and weakens no validation.
@@ -3606,6 +3607,18 @@ What stage 7 does not do:
 solver, re-derived by `tests/indicators.py` at the last hard line. Study 28
 answers a new question of its own field - where its hottest place is - and
 that is a new answer, not a new unknown.
+
+**Closed (4 October 2026).** Gate's audit of the done-when holds, on a clean
+export of `82476e5`: each clause run there, every suite passing, nothing of a
+shipped study moved since the stage's start but study 28's four new place
+signals and its last digits, and every number of this record equal to its log
+(`C:\dev\stage7_measurements\GATE_AUDIT_7.md`; the ceiling was read against
+its takes, not re-timed). Casper closed the stage on it ("the stages are
+mainly focused on backend"); the window he looked at first was the split's
+Multiphysics preview, not this commit's, and no session drove the real window
+on the three questions - the split's merge does. The stage's commits: `9f14f3b`, `8a02a40`, `e2936ed`, `abb8cd5`,
+`afcc3dc`, `37fa4ba`, `82476e5`, and this records commit, which releases the
+tree. What Casper placed at the close is written where stage 7b takes it over.
 
 
 ### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*
@@ -3645,6 +3658,27 @@ a worker made and the parent already validated, is validated again on every
 read. Stage 7 removes and weakens no validation. Measure each side's share -
 `to_dict`, `from_dict`, the tuples, the validation - again before choosing
 how.
+
+*(Placed by Casper at stage 7's close, 4 October 2026, on Gate's audit.)*
+
+- **A run saved to disk is this stage's** - the hand-over above, confirmed.
+- **Comparing two runs at a place** rides with the saved runs on one mesh,
+  where two runs first exist side by side; on two meshes it is a mapping,
+  stage 9's.
+- **A limit the user states**: this stage's plan includes a place on a goal
+  for a limit the user states. A draft from a paragraph names such a limit
+  and cannot apply it: "keep the wall under 500 K" is held and said back as
+  *not applied*, never a pass or fail (track L's evidence,
+  `C:/dev/llm_measurements/own_limit_probe*.log`; before its mends, held-out
+  H20's "may not go above 480 K" was lost and the catalogue's 1700 K put on
+  the goal).
+
+*(From Gate's audit of stage 7.)* `g4volmesh.extremes`, older than stage 7
+and unchanged by it, still answers "where is the maximum" on a CalculiX body's
+nodes inside one bridge's worker (`g4native.py:2771`), outside a goal's path -
+worth a line when this stage touches that bridge. And take this stage's start
+tier log on a clean export: `openmc_profile` prints its preserved total's
+residual as 1.78e-15 W there and 0 W in the tree, passing in both.
 
 **The field scale: conjugate heat transfer, coupled properly.** A solid and the
 flow over it, each on its own mesh, exchanging temperature and heat flux at the

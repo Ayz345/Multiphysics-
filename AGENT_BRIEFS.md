@@ -1,11 +1,12 @@
 # Agent briefs
 
-Three standing roles work on this repository, and Casper starts every stage.
+Three standing roles work on this repository's main tree, and side sessions
+work beside them in clones of their own; Casper starts every stage.
 Paste the matching brief as the first message of a session, and give the
 session the exact title in its heading - the agents find each other by title
 (`list_sessions`) and talk with `send_message`.
 
-Set 19 September 2026; Gate's help role added later the same day. `ROADMAP.md` is still the only plan; this file says who
+Set 19 September 2026; Gate's help role added later the same day; the side sessions on 4 October 2026, on Casper's word. `ROADMAP.md` is still the only plan; this file says who
 does what, not what is built.
 
 ---
@@ -18,6 +19,15 @@ does what, not what is built.
    folder) or a git worktree of their own, and add files to the main tree only
    as named below. This holds when *Gate* helps with code too: what it writes
    reaches the tree as a patch that *Coder* applies and commits, never directly.
+
+1b. **A side session never writes in the tree.** A session that is not Coder - today *LLM* and
+    *Frontend* - works in its own clone outside `C:\dev\Geant4app`, commits only there, and reads
+    the main repository by git, not from the working tree. Its plan goes to *Gate* before its code.
+    Its work reaches `main` only through *Coder*, at a stage boundary: rebased on that day's head,
+    under the project's hard line, after *Gate* has read the branch; *Reviewer* reviews the merge
+    commit. One merge at a time. Text for `ROADMAP.md`, `HANDOFF.md`, `README.md` and the runners'
+    lists is handed to *Coder*, never edited in the branch.
+
 2. **Claim the tree.** Before its first edit *Coder* writes one line at the top
    of `HANDOFF.md` - `Tree held by: Coder - <what> - since <date time>` - and
    removes it with the last commit of the work. Anyone who finds a claim that is
@@ -281,3 +291,22 @@ never by reading a tree that is mid-edit.
 **Outside a stage** Casper may ask you for roadmap changes, literature checks
 and direction. Roadmap edits go through the tree claim like any other edit:
 ask *Coder* to make them, or make them only when nobody holds the tree.
+
+---
+
+## Side session: LLM  *(session title: `LLM`)*
+
+Improves how the app turns a paragraph into a study with a local model: `g4llm.py`,
+`g4autofill.py`, `g4modeldraft.py`, `g4llmui.py` and their tests. Its standing brief is
+`C:/dev/llm_track/LLM_BRIEF.md`; its clone `C:/dev/llm_work`; its measurements
+`C:/dev/llm_measurements`. Real-model runs take the graphics card and are announced to Coder and
+Gate. Its evaluation set is frozen by sha256 before the fixes it measures.
+
+## Side session: Frontend  *(session title: `Frontend`)*
+
+Owns what a person sees and opens: the programs' windows and launchers, their chrome, the pages'
+look and words, `theme.py`, the GUI tests, and the design work on Casper's canvas. Its standing
+brief is `C:/dev/frontend_track/FRONTEND_BRIEF.md`; its clone `C:/dev/split_work`. A move, a new
+look and a behaviour change are separate commits; a test that pins what a person sees changes in
+the open, each assertion old -> new; the real window is driven before a piece is done; no shipped
+number or saved file moves.

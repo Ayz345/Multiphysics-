@@ -67,8 +67,9 @@ rule and solved as its instances. Nine reviews, `problems_stage6b.md` to
 `_review9.md`, every finding resolved; the last code commit is `0470da0`.
 The indicators did not move. Next is stage 7, on Casper's go.*
 
-*4 October 2026: **stage 7 is built and reviewed, and its done-when goes to
-Gate's audit** - begun 24 September on Casper's go. A study can ask where a
+*4 October 2026: **stage 7 is done** - begun 24 September on Casper's go,
+closed by him on Gate's audit, which holds on a clean export of `82476e5`
+(`C:\dev\stage7_measurements\GATE_AUDIT_7.md`). A study can ask where a
 field's largest value is, how much of a body is over a limit and how long a
 face stood beyond its criterion, each answered by one copy of the arithmetic
 on the mesh's own places; a goal on a field that nothing answers as a field
@@ -76,8 +77,12 @@ becomes the user's question; `converge` refines a mesh by the mesh made; a
 mesh crosses to a worker and back in a file of its own; and the size at which
 each of wire, mapping, backend and store stops being practical is measured.
 Six reviews, `problems_stage7.md` to `_review6.md`, every finding resolved;
-the last code commit is `37fa4ba`. The indicators did not move. Next is stage
-7b, on Casper's go.*
+the last code commit is `37fa4ba`. The indicators did not move. At the close
+Casper placed a run saved to disk in stage 7b, comparing two runs at a place
+with 7b's saved runs on one mesh and in stage 9 on two, and a place on a goal
+for a limit the user states in 7b's plan. Next: the side sessions' branches
+merged one at a time, and stage 7b's plan, which Casper set going at the
+close.*
 
 *Order of work, reset 19 September 2026: 5c, then 5d, 6, 7, 7b (fluids), 8,
 9, 10 and the breadth track; the SMR specialization waits for those.
@@ -214,11 +219,12 @@ that runs off a figure.
 
 ### What is next
 
-**Stage 7 is built and reviewed** (4 October 2026, `37fa4ba`; `ROADMAP.md`
-"Stage 7" has its measured table, and its done-when goes to Gate's audit).
-The next is **stage 7b - fluids that are a field, and fluids that are a
-network**, on Casper's go, with its own plan to Gate first. What stage 7
-hands it, by name in the roadmap:
+**Stage 7 is done** (4 October 2026, `37fa4ba`; `ROADMAP.md` "Stage 7" has
+its measured table; Gate's audit holds, `GATE_AUDIT_7.md` in
+`C:\dev\stage7_measurements`, and Casper closed it). The next is **stage 7b -
+fluids that are a field, and fluids that are a network**, its plan set going
+by Casper at the close and sent to Gate first. What stage 7 hands it, by name
+in the roadmap:
 
 - **A saved run's fields.** A run written to disk with its field snapshots,
   read back by the results page, the report and the field questions, in
@@ -235,6 +241,15 @@ hands it, by name in the roadmap:
   in one body - 7b's interface temperature.
 - **DOLFINx's trigger is written, not pulled**: `g4fem`'s direct solve passes
   a minute between 3e4 and 1e5 points.
+- **Comparing two runs at a place, on one mesh** (Casper, at the close):
+  with the saved runs, where two runs first exist side by side.
+- **A limit the user states** (Casper, at the close): 7b's plan includes a
+  place on a goal for one. A draft from a paragraph names such a limit and
+  cannot apply it (track L, `C:/dev/llm_measurements/own_limit_probe*.log`).
+- From Gate's audit: `g4volmesh.extremes` still answers "where is the
+  maximum" inside one bridge's worker (`g4native.py:2771`), outside a goal's
+  path; and 7b's start tier log is taken on a clean export, where
+  `openmc_profile` prints 1.78e-15 W (0 W in the tree).
 
 And beyond 7b: comparing two runs at a place is stage 9's on two meshes (a
 mapping); a NeedsInput refusal and a field question are two doors, side by
@@ -1930,8 +1945,8 @@ studies        27 files, each carrying its own model: 4 to 41 states, median 8;
                resolved for a shortened run, reproducible, and with stated
                assumptions - 26 of them resolved in time alone
 settings       367 method parameters, all reachable from the interview
-roadmap        ROADMAP.md: stages 0-6b done (6 as its part A, 6b its parked rest);
-               stage 7 built and reviewed, at Gate's audit (4 October); 7b next
+roadmap        ROADMAP.md: stages 0-7 done (6 as its part A, 6b its parked rest;
+               7 on 4 October); 7b next
 ```
 
 Buildable means a domain or a stated source exists. The fourteen that are not
