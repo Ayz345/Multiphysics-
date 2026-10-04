@@ -1644,11 +1644,13 @@ class Planner:
         the draft to copies - so the review and the result cannot differ."""
         if is_blank(self.study):
             return
-        draft.kept = kept_by_study(draft, self.study)
+        applied = self._scratch()
         try:
-            draft.review = apply(draft, self._scratch(),
+            draft.review = apply(draft, applied,
                                  spec=copy.deepcopy(self.spec),
                                  with_model=False)
+            # apply() leaves its result in `applied`: the marks are read from it
+            draft.kept = kept_after_apply(draft, applied)
         except Exception as e:
             draft.warnings.append(
                 f"What applying this would change could not be worked out "
@@ -3557,36 +3559,31 @@ def is_blank(study):
                 or study.engine_uses or study.have or study.vary)
 
 
-def kept_by_study(draft, study):
+def kept_after_apply(draft, applied):
     """
-    The draft's top values Apply will not use on `study`, each with the
-    study's own that it keeps: {field: text}. By _apply_in_place's own rules
-    (stated is kept, F4): on a study with work the kind is never changed, the
-    rigor and the clock only where the description states them, the samples
-    never, the title only where the study has none. A value equal to the
-    study's own is not listed - keeping it changes nothing. Empty on a blank
-    study, where a draft fills every field.
+    The draft's top values that `applied` - the study as Apply leaves it -
+    does not hold, each with the value it holds instead: {field: text}.
+    Read from Apply's own result rather than restated from its rules, so the
+    review's marks cannot drift from what Apply does (Gate, on b008872). A
+    draft value Apply took, or one equal to what the study had, is not
+    listed; on a blank study Apply takes every field, so nothing is.
     """
-    if is_blank(study):
-        return {}
     kept = {}
-    if (draft.title and study.title not in ("", "Untitled study")
-            and draft.title != study.title):
-        kept["title"] = repr(study.title)
-    if draft.study_type and draft.study_type != study.study_type:
-        spec = g4catalog.study_type(study.study_type)
-        kept["study_type"] = spec.label if spec else (study.study_type or "none")
-    if (draft.rigor and not draft.rigor_stated
-            and draft.rigor != study.rigor):
-        label = dict(g4catalog.RIGOR_LEVELS).get(study.rigor, study.rigor)
+    if draft.title and applied.title != draft.title:
+        kept["title"] = repr(applied.title)
+    if draft.study_type and applied.study_type != draft.study_type:
+        spec = g4catalog.study_type(applied.study_type)
+        kept["study_type"] = spec.label if spec else (applied.study_type or "none")
+    if draft.rigor and applied.rigor != draft.rigor:
+        label = dict(g4catalog.RIGOR_LEVELS).get(applied.rigor, applied.rigor)
         kept["rigor"] = label.split(" - ")[0] if label else "none"
-    if draft.samples and draft.samples != study.samples:
-        kept["samples"] = str(study.samples)
-    if draft.clock and not draft.clock_stated and any(
+    if draft.samples and applied.samples != draft.samples:
+        kept["samples"] = str(applied.samples)
+    if draft.clock and any(
             not _close(float(draft.clock.get(key) or 0.0),
-                       float(study.schedule.get(key) or 0.0))
+                       float(applied.schedule.get(key) or 0.0))
             for key in ("t_start", "t_end", "output_every") if key in draft.clock):
-        kept["clock"] = _time_text(study.schedule.get("t_end", 0))
+        kept["clock"] = _time_text(applied.schedule.get("t_end", 0))
     return kept
 
 

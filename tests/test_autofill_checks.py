@@ -145,8 +145,10 @@ KEPT (made after held-out 2) The real window's dry drive showed two clocks:
     "Clock: 0 s to 1 h" at the top of the review and "Kept the clock: 2.5
     min" further down, and the same for the rigor. The rule (Gate): on a
     study that has work, every top line whose value Apply will not use says
-    so on that line, with what is kept (Draft.kept, from kept_by_study, by
-    Apply's own rules); on a blank study nothing is marked.
+    so on that line, with what is kept (Draft.kept, read by kept_after_apply
+    from the study Apply leaves - not restated from its rules, so the marks
+    follow Apply; checked by simulating two drifts); on a blank study nothing
+    is marked.
 """
 
 import copy
@@ -2906,6 +2908,45 @@ check("KEPT a clock the description states is used, and its line is not marked",
           for line in lines if line.startswith("Clock:")),
       [line for _h, lines in stated.describe() for line in lines
        if line.startswith(("Clock:", "Rigor:"))])
+
+# Gate, on b008872: the marks restated Apply's rules in a second place, and a
+# display that can drift from what Apply does is the two-clocks fault waiting
+# to come back. The marks are tied to Apply: change what Apply keeps, and the
+# marks follow. Two drifts are simulated around the real _apply_in_place, on
+# the slab study made steady_state (so the kind differs too) - one where Apply
+# starts to take the draft's rigor and title, one where it starts to take the
+# draft's kind of study.
+real_in_place = g4autofill._apply_in_place
+
+
+def takes_rigor_and_title(draft, study, *a, **k):
+    done = real_in_place(draft, study, *a, **k)
+    study.rigor, study.title = draft.rigor, draft.title
+    return done
+
+
+def takes_kind(draft, study, *a, **k):
+    done = real_in_place(draft, study, *a, **k)
+    study.study_type = draft.study_type
+    return done
+
+
+for label, drift, expect in (
+        ("Apply takes the draft's rigor and title", takes_rigor_and_title,
+         {"clock", "study_type"}),
+        ("Apply takes the draft's kind", takes_kind,
+         {"clock", "rigor", "title"})):
+    target = copy.deepcopy(slab)
+    target.study_type = "steady_state"
+    g4autofill._apply_in_place = drift
+    try:
+        drifted = g4autofill.Planner(Recorded(P06_Q, P06_C, P06_S), slab_spec,
+                                     study=target).run(P06_TEXT)
+    finally:
+        g4autofill._apply_in_place = real_in_place
+    check(f"KEPT the marks follow what Apply does ({label}): marked are "
+          f"{sorted(expect)}",
+          set(drifted.kept) == expect, sorted(drifted.kept))
 
 
 # ===========================================================================
