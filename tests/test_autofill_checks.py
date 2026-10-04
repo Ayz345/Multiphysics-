@@ -2494,6 +2494,30 @@ check("UNQUOTED a goal whose words are not in the paragraph, put on a body, "
       draft.warnings)
 
 
+# -- 2.6 A CLEAR NEEDS AN OBJECT; TURKISH "ÇIKAR" (RISES) IS NOT ONE -----------
+draft = held(J18_TEXT,
+             {"title": "Turbine blade temperature rise", "study_type": "transient",
+              "rigor": "sizing",
+              "goals": [{"ask": "how much does the blade temperature rise in 5 "
+                                "minutes",
+                         "evidence": "5 dakikada kaç dereceye çıkar",
+                         "quantity": "temperature_max", "where": ["Wall"]}]},
+             J18_C)
+check("CLEAR 'kaç dereceye çıkar' (how high does it rise) is no ask to remove "
+      "anything (J18)", not any("removed" in w for w in draft.warnings),
+      draft.warnings)
+for text, is_clear in (("Remove the heat load on the slab.", True),
+                       ("Isı yükünü kaldır.", True),
+                       ("Duvardaki ısı yükünü sil.", True),
+                       ("Remove.", False),
+                       ("Sıcaklık kaç dereceye çıkar?", False)):
+    probe = g4autofill.Draft()
+    g4autofill.Planner(Scripted(moves_q, moves_c, None), vessel())._read_clears(
+        text, probe)
+    check(f"CLEAR {text!r} is {'a clear' if is_clear else 'no clear'}",
+          bool(probe.clears) == is_clear, probe.clears)
+
+
 # ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================

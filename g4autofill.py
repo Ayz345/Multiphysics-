@@ -2426,10 +2426,16 @@ Rules for this pass:
     # -- a quoted clear: named, never applied (F4) -----------------------------
     # English, to the end of its clause; Turkish, the object and the verb in
     # its imperative forms only - a bare "sil" begins "silindir" (cylinder).
+    # A clear needs an object it removes (after held-out 2): a word after the
+    # English verb, a word before the Turkish one. "çıkar" is out: "kaç
+    # dereceye çıkar" (how high does it rise) and "yükünü çıkar" (take the
+    # load out) differ only by case endings a nominative noun can share -
+    # no clean rule, so it is not read (DOES_NOT_DO).
     CLEAR = (
         r"\b(?:remove|delete|drop|clear|get\s+rid\s+of|take\s+(?:out|away|off)"
-        r"|no\s+longer\s+(?:apply|use|include))\b(?:(?!\s+and\b)[^.;!?,])*",
-        r"(?:[^\s.;!?,]+\s+){0,3}?(?:kaldır|sil|çıkar)(?:ın|ınız|in|iniz|ılsın"
+        r"|no\s+longer\s+(?:apply|use|include))\b(?=\s+(?!and\b)\w)"
+        r"(?:(?!\s+and\b)[^.;!?,])*",
+        r"(?:[^\s.;!?,]+\s+){1,3}?(?:kaldır|sil)(?:ın|ınız|in|iniz|ılsın"
         r"|insin)?(?![\w])",
     )
 
