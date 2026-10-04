@@ -2107,6 +2107,43 @@ check("BODYLESS no load of the draft lies on every body unsaid",
       all(l.where for l in draft.loads), [(l.load, l.where) for l in draft.loads])
 
 
+# -- 4. A d.ddd NUMBER THE MODEL READ A THOUSAND TIMES OTHERWISE --------------
+H19_TEXT = "Sogutucu 3.200 W guc aliyor. Sicakligi kac kelvine cikar?"
+H19_Q = {"title": "Cooling capacity", "study_type": "steady_state",
+         "rigor": "sizing",
+         "goals": [{"ask": "Sicakligi kac kelvine cikar",
+                    "evidence": "Sicakligi kac kelvine cikar",
+                    "quantity": "coolant_temperature", "where": ["Coolant"]}]}
+H19_C = {"loads": [{"load": "heat_load", "value": 3200,
+                    "note": "Sogutucu 3.200 W guc aliyor"},
+                   {"load": "ambient_pressure", "value": 101325,
+                    "note": "Sicakligi kac kelvine cikar?"}],
+         "t_end_seconds": 3600.0, "t_end_note": "Sicakligi kac kelvine cikar?"}
+draft = held(H19_TEXT, H19_Q, H19_C)
+check("DDOT '3.200 W' that the model read as 3200 and the words as 3.2 is "
+      "applied neither way, whatever language the paragraph was read as (H19)",
+      not any(l.load == "heat_load" for l in draft.loads),
+      [(l.load, l.value) for l in draft.loads])
+check("DDOT ...named with both readings under Needs your attention",
+      any("Not applied" in w and "3.200" in w and "3200" in w and "3,2" in w
+          for w in draft.warnings), draft.warnings)
+check("DDOT ...and never overridden to the smaller without a word",
+      not any("Using 3.2" in r for r in draft.repairs), draft.repairs)
+draft = held("A 5 kW heater warms the wall. How hot does the wall get over 2 "
+             "hours?",
+             {"title": "t", "study_type": "transient", "rigor": "design",
+              "goals": [{"ask": "How hot does the wall get",
+                         "evidence": "How hot does the wall get",
+                         "quantity": "temperature", "where": ["Wall"]}]},
+             {"loads": [{"load": "heat_load", "value": 5,
+                         "note": "A 5 kW heater"}],
+              "t_end_seconds": 7200, "t_end_note": "over 2 hours"})
+check("DDOT a thousand-fold slip with no d.ddd in the words is still corrected "
+      "to the words (5 kW is 5000 W)",
+      [(l.load, l.value) for l in draft.loads] == [("heat_load", 5000.0)],
+      [(l.load, l.value) for l in draft.loads])
+
+
 # ===========================================================================
 # The evaluation's own selftest, run here so nobody has to remember it
 # ===========================================================================

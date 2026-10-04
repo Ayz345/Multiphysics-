@@ -231,6 +231,21 @@ def ambiguous_number(quote, description):
     return found.group(0) if found else ""
 
 
+def thousand_apart(quote, model_value, words_value):
+    """The d.ddd number of `quote` ("3.200") when the model's value and the
+    words' reading are a thousand apart, or "" (after the held-out, D): the
+    dot then groups for one reader and divides for the other, whatever
+    language the paragraph was taken for - "Sogutucu 3.200 W", typed without
+    its letters, read as English, was overridden to 3.2 W."""
+    if model_value is None or words_value is None:
+        return ""
+    found = re.search(r"(?<![\d.,])\d{1,3}\.\d{3}(?![\d.,]?\d)", str(quote))
+    if not found:
+        return ""
+    small, large = sorted((abs(float(model_value)), abs(float(words_value))))
+    return found.group(0) if small > 0 and _close(large / small, 1000.0) else ""
+
+
 def _two_ways(token, rest=""):
     """How to write an ambiguous number so it is not: whole, and - where it is
     one group - as a decimal with a comma."""
@@ -2129,6 +2144,16 @@ Rules for this pass:
                     "reactor power, not an external heat load. It is offered "
                     "to the selected reactor method instead.")
                 continue
+            dotted = thousand_apart(note, value, stated)
+            if dotted:
+                draft.warnings.append(
+                    f'Not applied: {spec.label if spec else load_id} "{note}" '
+                    f"- {dotted} reads as {stated:g} {spec.unit} as written, "
+                    f"and the model read {value:g} {spec.unit}: a thousand "
+                    "apart, so neither is used. Write it as "
+                    f"{_two_ways(dotted)}.")
+                draft.named_quotes.append(note)
+                continue
             if stated is not None and not _close(stated, value):
                 draft.repairs.append(
                     f"{load_id}: it wrote {value:g} but the words it quoted say "
@@ -2789,6 +2814,16 @@ Rules for this pass:
                 draft.named_quotes.append(quote)
                 continue
             stated = stated_param_value(param, quote, description)
+            dotted = (thousand_apart(quote, _number(raw_value), stated)
+                      if numeric else "")
+            if dotted:
+                draft.warnings.append(
+                    f'Not applied: {choice}.{name} "{quote}" - {dotted} reads '
+                    f"as {stated:g} as written, and the model read "
+                    f"{raw_value}: a thousand apart, so neither is used. Write "
+                    f"it as {_two_ways(dotted)}.")
+                draft.named_quotes.append(quote)
+                continue
             if numeric and stated is not None:
                 if not _close(float(_number(raw_value, stated)), stated):
                     draft.repairs.append(
