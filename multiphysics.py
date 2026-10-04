@@ -44,7 +44,10 @@ class MultiphysicsApp(Shell):
         super().__init__()
         self.title("Multiphysics")
         self.geometry("1200x900")
-        self.minsize(1020, 820)
+        # No narrower than the flow's widest step: g4interview._layout gives a
+        # wide step's card 1120 px, and below that its right side ran past the
+        # window (track S, mend 5).
+        self.minsize(1120, 820)
         self._set_app_icon()
 
         self.fonts = theme.apply(self)
