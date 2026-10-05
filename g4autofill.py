@@ -496,6 +496,15 @@ def quoted_in(quote, source):
         after = hay[at + len(needle)] if at + len(needle) < len(hay) else ""
         head_ok = not (needle[0] in _NUMERIC and before in _NUMERIC and before)
         tail_ok = not (needle[-1] in _NUMERIC and after in _NUMERIC and after)
+        # A full stop that ends a sentence closes the number before it (M1,
+        # from main: "The multiplication factor is 1.02." never held "factor
+        # is 1.02"). Spaces are gone here, so: a full stop after a digit and
+        # before a letter or the end closes it; before a digit, a sign, a
+        # grouping mark, another stop or an exponent, the number goes on.
+        if not tail_ok and after == "." and needle[-1].isdigit():
+            rest = hay[at + len(needle) + 1:]
+            tail_ok = (not rest or (rest[0] not in _NUMERIC
+                                    and not re.match(r"e[-+]?\d", rest)))
         if head_ok and tail_ok:
             return True
         start = at + 1

@@ -210,6 +210,15 @@ SAMPLES (L1's class, site 13; Gate's ruling of 19:18) The model's sample
     "200 örnek"); otherwise the study's own count stands, and where the
     model's differs from it the draft says so in one line. A number written
     for anything else ("a 100 kW heater") is no sample count.
+
+STOP (review of the merge, round 2, M1; from main) quoted_in("factor is
+    1.02", "The multiplication factor is 1.02.") was False: the full stop
+    closing the sentence was read as the number going on, so a number at a
+    sentence's end was never "in the paragraph" (T13's k_eff 1.02 lost). The
+    rule (Gate): a full stop after a number, followed by a space or the end
+    of the text, closes it. The quote is compared with its spaces taken
+    out, so a full stop followed by a letter or the end closes the number,
+    and one followed by a digit still goes on ("1.02.5" - the safe side).
 """
 
 import copy
@@ -3310,6 +3319,31 @@ for words, given, kept in (("vacuum", 0.0, 0.0), ("vacuum", 101325.0, None),
                              for r in draft.repairs + draft.warnings))
           if kept is None else (len(got) == 1 and _close(got[0], kept)),
           (got, draft.repairs))
+
+
+# -- STOP: a number that ends a sentence ------------------------------------------
+for quote, paragraph, inside in (
+        ("factor is 1.02", "The multiplication factor is 1.02.", True),
+        ("factor is 1.02", "The multiplication factor is 1.02. It holds.", True),
+        ("factor is 1.02", "The multiplication factor is 1.02", True),
+        ("held at 500", "The wall is held at 500.", True),
+        # a number that goes on is still not this one
+        ("factor is 1", "The multiplication factor is 1.02.", False),
+        ("is 1.02", "It is 1.025 at the start.", False),
+        ("is 1.02", "It is 1.02.5 at the start.", False),
+        ("15 bar", "It runs at 1.5 bar.", False),
+        ("5 bar", "It runs at -5 bar.", False)):
+    check(f"STOP {quote!r} is {'' if inside else 'not '}in {paragraph!r}",
+          g4autofill.quoted_in(quote, paragraph) == inside,
+          g4autofill.quoted_in(quote, paragraph))
+k_eff = g4study.Open(question="What sets the k_eff? Nothing here works it out",
+                     quantity="k_eff", where="Wall", blocking=True,
+                     kind="state", options=[])
+probe = value_answer(k_eff, "The multiplication factor is 1.02.", 1.02,
+                     "factor is 1.02")
+check("STOP ...so k_eff 1.02 quoted at the sentence's end is kept (T13)",
+      [a for _h, a, _w in probe.answers] == [1.02],
+      ([a for _h, a, _w in probe.answers], probe.warnings))
 
 
 # -- SAMPLES: the model's sample count -------------------------------------------
