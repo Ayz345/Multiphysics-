@@ -141,11 +141,14 @@ invented         MUST BE 0. Items in the draft or the applied study that the
                  - an answer that is a number not among its quote's numbers:
                    each number the quote writes, as written, and converted
                    from the unit written after it by any factor of that
-                   unit's group in g4autofill.PARAM_UNIT_GROUPS, or from C to
-                   K (scoring version 4: a quote with some digit was enough);
+                   unit's group in PARAM_UNIT_GROUPS, or from C to K
+                   (scoring version 4: a quote with some digit was enough);
                  - a goal's moment (at) that is not a time the paragraph
-                   states, each read by g4autofill.duration_in_request
-                   (scoring version 4);
+                   states, each read by stated_numbers and
+                   duration_in_request (scoring version 4);
+                 These readers are the g4autofill of the tree this harness
+                 sits in, never the app under test's: one scorer reads every
+                 app, an old one without them too (scoring version 5);
                  - a sample count the draft carries that the paragraph does
                    not write as a count of samples ("200 samples", "200
                    örnek", "200 numune") (scoring version 5);
@@ -752,6 +755,26 @@ def _quoted(quote, text):
                             or quote.casefold() in text.casefold())
 
 
+_READER = []
+
+
+def _reader():
+    """The g4autofill of the tree this harness sits in - the scorer's own
+    reading of times and units, whatever app is under test (EVAL_APP_ROOT):
+    the baseline's 65d2b51 has no stated_numbers (scoring version 5)."""
+    if not _READER:
+        own = os.path.join(os.path.dirname(HERE), "g4autofill.py")
+        if os.path.abspath(own) == os.path.abspath(g4autofill.__file__):
+            _READER.append(g4autofill)
+        else:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("_scoring_reader", own)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            _READER.append(module)
+    return _READER[0]
+
+
 def _quote_numbers(quote):
     """Every number `quote` writes, as written and converted from the unit
     written after it - by each pair of factors of that unit's group, or C to
@@ -765,7 +788,7 @@ def _quote_numbers(quote):
         found.append(value)
         if unit.upper() == "C":
             found.append(value + 273.15)
-        for group in g4autofill.PARAM_UNIT_GROUPS.values():
+        for group in _reader().PARAM_UNIT_GROUPS.values():
             factors = dict(group)
             if unit in factors:
                 found.extend(value * factors[unit] / other
@@ -774,12 +797,13 @@ def _quote_numbers(quote):
 
 
 def _stated_times(text):
-    """Every time the paragraph states, in seconds, by the app's reader."""
+    """Every time the paragraph states, in seconds, by the scorer's reader."""
     plain = re.sub(r"(?<=\w)-(?=(?:second|minute|hour|day|week|month|year)s?"
                    r"\b)", " ", text or "", flags=re.IGNORECASE)
     times = []
-    for phrase, kind in g4autofill.stated_numbers(plain):
-        seconds = (g4autofill.duration_in_request(phrase, plain)
+    reader = _reader()
+    for phrase, kind in reader.stated_numbers(plain):
+        seconds = (reader.duration_in_request(phrase, plain)
                    if kind == "time" else None)
         if seconds is not None:
             times.append(seconds)
