@@ -176,6 +176,12 @@ VALUE (review of the merge, L1, 5 October 2026) A method question's `value`
     param_values_in_quote); otherwise the question stays asked, with why. A
     bare number with no unit does not say what it measures: it answers only
     a quantity that has no unit, and then as the quote's only bare number.
+
+UNITS (L1's class) A method setting in a unit no table here converts (116 of
+    them: W/m2/K, m/s, Gy/s, ...) was kept with a "Check" line, whatever
+    number its quote held. The rule: read as written in that very unit, as a
+    load's is (stated_in_request); the quote's number replaces a different
+    one of the model's, as every setting's does; none there - dropped.
 """
 
 import copy
@@ -3208,6 +3214,28 @@ for value in (42.0, 10.0):
                   for o in target.open)
               and not any("nswered" in d for d in done),
               ([(o.question[:40], o.answer) for o in target.open], done))
+
+# -- UNITS: a method setting in a unit the validator could not read ----------
+# Kept with only "Check ...": the number was never tied to its quote. Now it is
+# read as written in the setting's own unit (as stated_in_request reads a
+# load's), or dropped.
+for request, quote, given, kept in (
+        ("The wall is cooled with a film coefficient of 25 W/m2/K.",
+         "film coefficient of 25 W/m2/K", 50.0, 25.0),
+        ("The wall is cooled with a film coefficient of 25 W/m2/K.",
+         "film coefficient of 25 W/m2/K", 25.0, 25.0),
+        ("The wall is cooled with a film coefficient of 25 on its outer face.",
+         "film coefficient of 25", 50.0, None)):
+    probe = g4autofill.Draft()
+    planner._read_method_params({"params": {"h": given},
+                                 "param_evidence": {"h": quote}},
+                                "convection/wall_film", request, probe)
+    got = probe.method_params.get("convection/wall_film", {}).get("h")
+    check(f"UNITS the model's {given:g} W/m2/K quoted {quote!r} is "
+          + (f"{kept:g}" if kept is not None else "not kept"),
+          (got is None) if kept is None else (got is not None
+                                              and _close(got, kept)),
+          (got, probe.repairs, probe.warnings))
 
 
 

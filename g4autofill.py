@@ -647,6 +647,12 @@ def stated_param_value(param, quote, description):
             return value / target_scale
     if not param.unit:
         return _number(quote)
+    if param.unit != "K" and not target:
+        # A unit no table here converts (L1's class): read only as written in
+        # that very unit, as a load's is (stated_in_request). It was kept with
+        # a "Check" line whatever number its quote held.
+        written = values_in_own_unit(param.unit, quote, description)
+        return written[0] if written else None
     return None
 
 
@@ -3157,10 +3163,12 @@ Rules for this pass:
                         "quoted value.")
                 raw_value = stated
             elif numeric and param.unit:
-                draft.warnings.append(
-                    f"Check {choice}.{name}={raw_value!r} {param.unit}: its "
-                    "source quote is real, but that unit conversion is not one "
-                    "the validator knows how to verify.")
+                # No number in its unit in the quote (L1's class): it was
+                # kept with a "Check" line, whatever number the quote held.
+                draft.repairs.append(
+                    f"Dropped {choice}.{name}={raw_value!r}: its quote "
+                    f'"{quote}" states no number in {param.unit}.')
+                continue
             elif not numeric and not quoted_in(raw_value, quote):
                 draft.repairs.append(
                     f"Dropped {choice}.{name}={raw_value!r}: the claimed value "
