@@ -660,7 +660,10 @@ def stated_param_value(param, quote, description):
         if value is not None:
             return value / target_scale
     if not param.unit:
-        return _number(quote)
+        # A bare number only, the quote's one (L1's class): "the 5 kW wall
+        # heater trips" set a trip's limit, which has no unit, to 5 (J06).
+        bare = bare_numbers_in_quote(quote)
+        return bare[0] if len(bare) == 1 else None
     if param.unit != "K" and not target:
         # A unit no table here converts (L1's class): read only as written in
         # that very unit, as a load's is (stated_in_request). It was kept with
@@ -3241,12 +3244,15 @@ Rules for this pass:
                         f"its quote says {stated:g} {param.unit}. Using the "
                         "quoted value.")
                 raw_value = stated
-            elif numeric and param.unit:
+            elif numeric:
                 # No number in its unit in the quote (L1's class): it was
-                # kept with a "Check" line, whatever number the quote held.
+                # kept with a "Check" line, whatever number the quote held -
+                # and with no unit, its first number, in any unit.
                 draft.repairs.append(
                     f"Dropped {choice}.{name}={raw_value!r}: its quote "
-                    f'"{quote}" states no number in {param.unit}.')
+                    f'"{quote}" states '
+                    + (f"no number in {param.unit}." if param.unit else
+                       "no one bare number, and the setting has no unit."))
                 continue
             elif not numeric and not quoted_in(raw_value, quote):
                 draft.repairs.append(

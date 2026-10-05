@@ -183,6 +183,12 @@ UNITS (L1's class) A method setting in a unit no table here converts (116 of
     load's is (stated_in_request); the quote's number replaces a different
     one of the model's, as every setting's does; none there - dropped.
 
+BARE (L1's class) A method setting with no unit took its quote's first
+    number, whatever unit it was written in: J06's trip limit was 5, from
+    "the 5 kW wall heater trips" (held-out 2, runs 2 and 3). The rule, the
+    VALUE one: a setting with no unit is read only from a bare number, the
+    quote's only one; none, or several - dropped, said.
+
 WORD (L1's class) An ambient pressure backed by a word ("vacuum",
     "atmospheric") kept the model's number, whatever it was. The rule: the
     word backs its own number only - 0 Pa for vacuum, 101325 Pa for an
@@ -3249,6 +3255,25 @@ for request, quote, given, kept in (
           + (f"{kept:g}" if kept is not None else "not kept"),
           (got is None) if kept is None else (got is not None
                                               and _close(got, kept)),
+          (got, probe.repairs, probe.warnings))
+
+# -- BARE: a method setting with no unit ----------------------------------------
+# J06 (held-out 2, runs 2 and 3): a trip's limit, which has no unit, was set to
+# 5 from "the 5 kW wall heater trips" - the quote's first number, in kW.
+TRIP = "Ninety seconds in, the 5 kW wall heater trips. It trips at 0.5 of full power."
+for quote, given, kept in (("the 5 kW wall heater trips", 5000.0, None),
+                           ("the 5 kW wall heater trips", 5.0, None),
+                           ("It trips at 0.5 of full power", 0.5, 0.5),
+                           ("It trips at 0.5 of full power", 0.6, 0.5)):
+    probe = g4autofill.Draft()
+    planner._read_method_params({"params": {"limit": given},
+                                 "param_evidence": {"limit": quote}},
+                                "trips/threshold", TRIP, probe)
+    got = probe.method_params.get("trips/threshold", {}).get("limit")
+    check(f"BARE a trip's limit (no unit) {given:g} quoted {quote!r} is "
+          + (f"{kept:g}" if kept is not None else "not kept, and said"),
+          (got is None and any("bare number" in r for r in probe.repairs))
+          if kept is None else (got is not None and _close(got, kept)),
           (got, probe.repairs, probe.warnings))
 
 # -- WORD: a pressure backed by a word, not a number --------------------------
