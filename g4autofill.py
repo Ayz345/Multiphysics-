@@ -732,6 +732,22 @@ class _AsSetting:
         self.unit = unit
 
 
+def not_converted(unit, quote):
+    """What `quote` does state, for a unit no table here converts (M2):
+    "5 kW/m3, which is not converted to W/m3 ..." - or "" where `unit` is
+    one the tables convert, or the quote writes no number with a unit."""
+    if not unit or unit == "K" or unit in PARAM_TARGETS:
+        return ""
+    written = [phrase for phrase, _kind in stated_numbers(quote)
+               if not re.fullmatch(r"[-+]?[\d.,]+(?:[eE][-+]?\d+)?",
+                                   phrase.strip())]
+    if not written:
+        return ""
+    return (f"{', '.join(written)}, which {'is' if len(written) == 1 else 'are'}"
+            f" not converted to {unit} (only a number written in {unit} "
+            "itself is read)")
+
+
 def stated_answer_value(hole, value, quote, description):
     """
     (the value, "") where `quote` states `value` for the question `hole`, or
@@ -763,7 +779,9 @@ def stated_answer_value(hole, value, quote, description):
                           f"in {unit} and does not say which answers it")
         stated = stated_param_value(param, quote, description)
         if stated is None:
-            return None, (f'"{quote}" states no number in {unit}, the unit of '
+            shown = not_converted(unit, quote)
+            return None, (f'"{quote}" states {shown}' if shown else
+                          f'"{quote}" states no number in {unit}, the unit of '
                           f"{hole.quantity}")
     else:
         bare = bare_numbers_in_quote(quote)
@@ -3276,10 +3294,12 @@ Rules for this pass:
                 # No number in its unit in the quote (L1's class): it was
                 # kept with a "Check" line, whatever number the quote held -
                 # and with no unit, its first number, in any unit.
+                shown = not_converted(param.unit, quote)
                 draft.repairs.append(
                     f"Dropped {choice}.{name}={raw_value!r}: its quote "
                     f'"{quote}" states '
-                    + (f"no number in {param.unit}." if param.unit else
+                    + (f"{shown}." if shown else
+                       f"no number in {param.unit}." if param.unit else
                        "no one bare number, and the setting has no unit."))
                 continue
             elif not numeric and not quoted_in(raw_value, quote):

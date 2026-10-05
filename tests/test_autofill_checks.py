@@ -219,6 +219,14 @@ STOP (review of the merge, round 2, M1; from main) quoted_in("factor is
     of the text, closes it. The quote is compared with its spaces taken
     out, so a full stop followed by a letter or the end closes the number,
     and one followed by a digit still goes on ("1.02.5" - the safe side).
+
+SAID (review of the merge, round 2, M2) "Power density is 5 kW/m3": a W/m3
+    answer of 5000 was refused with "states no number in W/m3" - not quite
+    true. The refusal stands (Gate offered converting by the unit's family;
+    not chosen: the tables convert one unit's prefixes, not a prefix inside
+    a compound unit, and a new reader would widen a guard to mend a
+    sentence). The sentence now says what the quote states and that it is
+    not converted: for an answer, and for a setting in such a unit.
 """
 
 import copy
@@ -3344,6 +3352,33 @@ probe = value_answer(k_eff, "The multiplication factor is 1.02.", 1.02,
 check("STOP ...so k_eff 1.02 quoted at the sentence's end is kept (T13)",
       [a for _h, a, _w in probe.answers] == [1.02],
       ([a for _h, a, _w in probe.answers], probe.warnings))
+
+
+# -- SAID: what a refused quote does state ------------------------------------------
+dense = g4study.Open(question="What sets the power density in Wall? Nothing here "
+                              "works it out", quantity="power_density",
+                     where="Wall", blocking=True, kind="state", options=[])
+for value in (5000.0, 5.0):
+    probe = value_answer(dense, "Power density is 5 kW/m3 in the wall.", value,
+                         "is 5 kW/m3")
+    said = " | ".join(probe.warnings)
+    check(f"SAID {value:g} W/m3 from 'is 5 kW/m3' is refused, saying the quote "
+          "states 5 kW/m3 and it is not converted",
+          not probe.answers and "states 5 kW/m3" in said
+          and "not converted" in said, (probe.answers, said))
+probe = g4autofill.Draft()
+planner._read_method_params(
+    {"params": {"h": 2500.0},
+     "param_evidence": {"h": "film coefficient of 2.5 kW/m2/K"}},
+    "convection/wall_film",
+    "The wall is cooled with a film coefficient of 2.5 kW/m2/K on its face.",
+    probe)
+said = " | ".join(probe.repairs)
+check("SAID ...and a setting in W/m2/K from '2.5 kW/m2/K' is dropped, saying "
+      "the same",
+      "convection/wall_film" not in probe.method_params
+      and "2.5 kW/m2/K" in said and "not converted" in said,
+      (probe.method_params, said))
 
 
 # -- SAMPLES: the model's sample count -------------------------------------------
