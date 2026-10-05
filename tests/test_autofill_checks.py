@@ -182,6 +182,11 @@ UNITS (L1's class) A method setting in a unit no table here converts (116 of
     number its quote held. The rule: read as written in that very unit, as a
     load's is (stated_in_request); the quote's number replaces a different
     one of the model's, as every setting's does; none there - dropped.
+
+WORD (L1's class) An ambient pressure backed by a word ("vacuum",
+    "atmospheric") kept the model's number, whatever it was. The rule: the
+    word backs its own number only - 0 Pa for vacuum, 101325 Pa for an
+    atmosphere; "ambient" names no number; any other number is dropped.
 """
 
 import copy
@@ -3236,6 +3241,33 @@ for request, quote, given, kept in (
           (got is None) if kept is None else (got is not None
                                               and _close(got, kept)),
           (got, probe.repairs, probe.warnings))
+
+# -- WORD: a pressure backed by a word, not a number --------------------------
+# "vacuum", "atmospheric": the word is evidence of the condition, and of its
+# own number only - not of whatever number the model wrote beside it.
+WORD_C = "The wall sits in {} and is heated with 4 kW. How hot does it get?"
+for words, given, kept in (("vacuum", 0.0, 0.0), ("vacuum", 101325.0, None),
+                           ("atmospheric air", 101325.0, 101325.0),
+                           ("atmospheric air", 2e5, None)):
+    text = WORD_C.format(words)
+    draft = held(text, {"title": "t", "study_type": "transient",
+                        "rigor": "design",
+                        "goals": [{"ask": "How hot does it get",
+                                   "evidence": "How hot does it get",
+                                   "quantity": "temperature",
+                                   "where": ["Wall"]}]},
+                 {"loads": [{"load": "ambient_pressure", "value": given,
+                             "note": words, "where": ["Wall"]},
+                            {"load": "heat_load", "value": 4000,
+                             "note": "heated with 4 kW", "where": ["Wall"]}],
+                  "t_end_seconds": 3600, "t_end_note": ""})
+    got = [load.value for load in draft.loads if load.load == "ambient_pressure"]
+    check(f"WORD ambient pressure {given:g} Pa on the word {words!r} is "
+          + (f"kept as {kept:g}" if kept is not None else "not kept, and said"),
+          (got == [] and any("ambient pressure" in r.lower()
+                             for r in draft.repairs + draft.warnings))
+          if kept is None else (len(got) == 1 and _close(got[0], kept)),
+          (got, draft.repairs))
 
 
 

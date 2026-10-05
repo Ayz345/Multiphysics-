@@ -627,6 +627,20 @@ def load_has_evidence(load_id, note, description):
     return False
 
 
+# The number a word itself means (L1's class): "vacuum" is no pressure, "an
+# atmosphere" one atmosphere. "ambient" names the condition and no number.
+WORD_LOADS = {"ambient_pressure": (("vacuum", 0.0), ("atmospher", 101325.0))}
+
+
+def word_load_value(load_id, note):
+    """The number `note`'s word means for this load, or None: one meaning
+    only - a note naming two ("vacuum ... atmospheric") means neither."""
+    lowered = (note or "").lower()
+    meant = {value for word, value in WORD_LOADS.get(load_id, ())
+             if word in lowered}
+    return meant.pop() if len(meant) == 1 else None
+
+
 def stated_param_value(param, quote, description):
     """A numeric method setting converted from its exact source quote."""
     if (not quote or not quoted_in(quote, description)
@@ -2391,6 +2405,19 @@ Rules for this pass:
                         " which is no body here." if unknown else ""))
                     .replace("  ", " "))
                 continue
+            if stated is None:
+                # A word, not a number (L1's class): "vacuum" or "atmospheric"
+                # backs its own number only, not the one the model wrote.
+                meant = word_load_value(load_id, note)
+                if meant is None or not _close(meant, value):
+                    draft.repairs.append(
+                        f"Dropped {spec.label if spec else load_id}: "
+                        f"{value:g} {spec.unit if spec else ''} - \"{note}\" "
+                        "names the condition but not that number"
+                        + (f" (it means {meant:g} {spec.unit if spec else ''})"
+                           if meant is not None else "")
+                        + ". Add the number explicitly if it is real.")
+                    continue
             if (load_id == "heat_load"
                     and re.search(r"\brated\b.*\bpower\b|\bthermal power\b",
                                   note, re.IGNORECASE)):
