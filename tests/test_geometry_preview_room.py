@@ -60,7 +60,7 @@ def buttons(widget):
     for child in widget.winfo_children():
         if not child.winfo_manager():
             continue
-        if isinstance(child, (ttk.Button, ttk.Radiobutton)):
+        if isinstance(child, (ttk.Button, ttk.Radiobutton, ttk.Menubutton)):
             found.append(child)
         found.extend(buttons(child))
     return found
@@ -130,11 +130,42 @@ class ThePreviewHasRoom(unittest.TestCase):
         for label, size in SIZES.items():
             with self.subTest(size=label):
                 app = self.open_at(size)
-                panel = app.system_workspace.geo_preview.master.master
-                controls = buttons(panel)
-                self.assertGreaterEqual(len(controls), 16)
+                ws = app.system_workspace
+                ws._select_body(ws.geo_tree.item(ws.geo_tree.get_children()[0], "text"))
+                app.update()
+                panel = ws.geo_preview.master.master
+                # Piece 2, M1: the body's own controls moved into the body
+                # panel, which scrolls (test_the_body_panel_scrolls_to_every_control
+                # holds them); the rest are held here. Old: 16 or more controls
+                # of the table side -> new: 10 or more outside the panel's scroll.
+                inner = str(ws.body_panel.inner)
+                controls = [c for c in buttons(panel) if not str(c).startswith(inner)]
+                self.assertGreaterEqual(len(controls), 10)
                 for control in controls:
                     self.assertInside(app, control, repr(control.cget("text")))
+
+    def test_the_body_panel_scrolls_to_every_control(self):
+        # Piece 2, M1: the selected body is edited in a panel beside the view;
+        # it is placed inside the window, and its scroll reaches all it holds.
+        for label, size in SIZES.items():
+            with self.subTest(size=label):
+                app = self.open_at(size)
+                ws = app.system_workspace
+                for item in ws.geo_tree.get_children():
+                    ws.geo_tree.selection_set(item)
+                    app.update()
+                    body = ws.body_panel
+                    self.assertInside(app, body, "the body panel")
+                    self.assertGreater(body.canvas.winfo_height(), 200)
+                    self.assertEqual(body.current, ws.geo_tree.item(item, "text"))
+                    region = [float(v) for v in body.canvas.cget("scrollregion").split()]
+                    self.assertGreaterEqual(region[3] - region[1],
+                                            body.inner.winfo_reqheight())
+                    for control in buttons(body.inner):
+                        x, _y, w, _h = self.place(app, control)
+                        canvas_x = self.place(app, body.canvas)[0]
+                        self.assertLessEqual(x + w, canvas_x + body.canvas.winfo_width(),
+                                             repr(control.cget("text")))
 
     def test_a_row_wraps_only_where_it_does_not_fit(self):
         for label, size in SIZES.items():

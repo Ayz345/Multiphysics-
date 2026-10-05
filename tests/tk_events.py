@@ -11,6 +11,14 @@ called with the event's 19 fields, and a "break" stops the rest.
 
 And a Toplevel that is never mapped is never laid out, nor told its size: give
 it one with sized(window, "980x640") before reading where things are drawn.
+
+What the no-window guard cannot see (Reviewer, track S round 2): a Toplevel
+dialog whose master is withdrawn is MAPPED as soon as idle tasks run - the
+Geant4 settings, the custom materials list and the material form, after
+update_idletasks or update - without any deiconify for guard_wrap to catch. So
+a test with a dialog up does not process events, or withdraws the dialog
+first; and a GUI change is judged by the desktop watch (run_gui_guarded.py,
+which asks Windows what became visible), not by the guard alone.
 """
 
 import re
