@@ -34,9 +34,13 @@ JSON means anything; that is g4autofill's job, and it is the more important
 half. This module's contract stops at "well-formed JSON came back".
 """
 
+import http.client
 import json
 import os
 import ipaddress
+import socket
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -62,7 +66,20 @@ PROVIDERS = ["ollama", "openai"]
 
 
 class LLMError(Exception):
-    """Anything that stops an answer coming back, phrased for a dialog."""
+    """Anything that stops an answer coming back, phrased for a dialog.
+
+    `status` is the HTTP status where the server answered with one, so a
+    caller reads what it was rather than searching the words for it (F9)."""
+
+    def __init__(self, message="", status=None):
+        super().__init__(message)
+        self.status = status
+
+
+# The statuses that mean "this request's shape was not accepted": the only
+# ones a simpler `format` can help with. A refused key (401, 403), a missing
+# model or path (404), a busy server (429) are the same answer three times.
+FORMAT_REFUSED = (400, 422)
 
 
 class Cancelled(LLMError):
@@ -144,8 +161,40 @@ def _url(base, suffix):
     return base.rstrip("/") + suffix
 
 
-def _request(url, payload=None, timeout=30.0, api_key="", method=None):
-    """One HTTP call, with the server's own error text preserved."""
+def _request(url, payload=None, timeout=30.0, api_key="", method=None,
+             cancel=None):
+    """
+    One HTTP call, with the server's own error text preserved.
+
+    With `cancel`, the call is made on a worker thread and Stop is looked at
+    every tenth of a second, so it is answered while the answer is still on
+    its way (F8) - not when it arrives. The server is not told: a local model
+    may finish generating, and that answer is dropped when it comes. An
+    answer from the model is therefore asked with `_stream`, not here.
+    """
+    if cancel is None:
+        return _request_now(url, payload, timeout, api_key, method)
+    box = {}
+
+    def work():
+        try:
+            box["value"] = _request_now(url, payload, timeout, api_key, method)
+        except BaseException as e:            # carried to the caller as is
+            box["error"] = e
+
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    while worker.is_alive():
+        worker.join(0.1)
+        if worker.is_alive() and cancel():
+            raise Cancelled("stopped while the model was answering; the server "
+                            "may finish its answer, which is dropped.")
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
+
+
+def _request_now(url, payload=None, timeout=30.0, api_key="", method=None):
     data = None
     headers = {"Accept": "application/json"}
     if payload is not None:
@@ -165,7 +214,8 @@ def _request(url, payload=None, timeout=30.0, api_key="", method=None):
         except Exception:
             pass
         raise LLMError(f"the server answered {e.code} {e.reason}"
-                       + (f": {detail}" if detail.strip() else "")) from None
+                       + (f": {detail}" if detail.strip() else ""),
+                       status=e.code) from None
     except urllib.error.URLError as e:
         raise LLMError(f"could not reach {url}: {e.reason}") from None
     except OSError as e:
@@ -174,6 +224,217 @@ def _request(url, payload=None, timeout=30.0, api_key="", method=None):
         return json.loads(body)
     except ValueError:
         raise LLMError(f"{url} did not answer with JSON: {body[:200]}") from None
+
+
+def _stream(url, payload, timeout=30.0, api_key="", cancel=None,
+            provider="ollama"):
+    """
+    One exchange with the model, asked as a stream and returned in the shape
+    a plain request returns - so what is stored, replayed and read of it is
+    unchanged.
+
+    Why a stream: Stop, or the per-call timeout, closes the connection, and a
+    closed stream is how a local server learns to stop generating. Measured
+    on Ollama (stop_probe.log): a plain request dropped at 1 s kept it busy
+    about 90 s, so the next ask waited behind an answer nobody would read; a
+    closed stream, 0.2 s. The timeout is on the whole answer, as it was when
+    the answer came in one piece.
+
+    A stream that does not end the way its provider ends one - no last chunk,
+    a chunk that is not JSON, the server's own error, the connection lost -
+    is an LLMError naming which: never a shorter answer taken for a whole
+    one. A server that ignores `stream` and answers whole is read whole.
+    """
+    parts = urllib.parse.urlsplit(url)
+    kind = (http.client.HTTPSConnection if parts.scheme == "https"
+            else http.client.HTTPConnection)
+    conn = kind(parts.hostname, parts.port, timeout=timeout)
+    path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+    body = json.dumps(dict(payload, stream=True)).encode("utf-8")
+    headers = {"Content-Type": "application/json",
+               "Accept": "application/x-ndjson, text/event-stream, "
+                         "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    box = {}
+
+    def work():
+        try:
+            box["value"] = _read_stream(conn, path, body, headers, url,
+                                        provider, box)
+        except BaseException as e:            # carried to the caller as is
+            box["error"] = e
+        finally:
+            conn.close()
+
+    worker = threading.Thread(target=work, daemon=True)
+    asked = time.monotonic()
+    worker.start()
+    while worker.is_alive():
+        worker.join(0.1)
+        if not worker.is_alive():
+            break
+        if cancel is not None and cancel():
+            _hang_up(conn, box)
+            raise Cancelled("stopped while the model was answering; the "
+                            "connection to the server was closed.")
+        if time.monotonic() - asked > timeout:
+            _hang_up(conn, box)
+            raise LLMError(f"no whole answer came from {url} within "
+                           f"{timeout:g} s (the per-call timeout); the "
+                           f"connection was closed.")
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
+
+
+def _hang_up(conn, box):
+    """Close a stream from outside the thread reading it: the read in
+    progress ends at once, and the server sees the connection go."""
+    box["hung_up"] = True
+    sock = conn.sock
+    if sock is not None:
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+    try:
+        conn.close()
+    except Exception:
+        pass
+
+
+def _read_stream(conn, path, body, headers, url, provider, box):
+    try:
+        conn.request("POST", path, body, headers)
+        response = conn.getresponse()
+    except (OSError, http.client.HTTPException) as e:
+        raise LLMError(f"could not reach {url}: {e}") from None
+    if response.status >= 400:
+        detail = ""
+        try:
+            detail = response.read().decode("utf-8", "replace")[:400]
+        except Exception:
+            pass
+        raise LLMError(f"the server answered {response.status} "
+                       f"{response.reason}"
+                       + (f": {detail}" if detail.strip() else ""),
+                       status=response.status)
+    kind = (response.getheader("Content-Type") or "").lower()
+    try:
+        if "ndjson" not in kind and "event-stream" not in kind:
+            text = response.read().decode("utf-8", "replace")
+            try:
+                return json.loads(text)
+            except ValueError:
+                raise LLMError(f"{url} did not answer with JSON: "
+                               f"{text[:200]}") from None
+        lines = _lines(response, box)
+        return (_openai_stream(lines) if provider == "openai"
+                else _ollama_stream(lines))
+    except (OSError, http.client.HTTPException) as e:
+        raise LLMError(f"the connection to {url} was lost mid-answer "
+                       f"({type(e).__name__}: {e}); what had arrived is not "
+                       f"taken as an answer.") from None
+
+
+def _lines(response, box):
+    while not box.get("hung_up"):
+        raw = response.readline()
+        if not raw:
+            # A connection reset raises; one closed quietly mid-body reads
+            # as an end. http.client clears `chunk_left` only on a chunked
+            # body's own last chunk, so a number left there is a body cut
+            # short. That only names it: without it the provider's missing
+            # last chunk refuses the answer all the same.
+            if response.chunked and getattr(response, "chunk_left",
+                                            None) is not None:
+                raise http.client.IncompleteRead(b"")
+            return
+        yield raw.decode("utf-8", "replace")
+
+
+_NO_END = ("the answer ended without its last chunk, so it may be cut short; "
+           "it is not taken as a whole answer.")
+
+
+def _malformed(number, line):
+    return LLMError(f"chunk {number} of the answer was not JSON of the "
+                    f"expected shape ({line.strip()[:120]!r}); the answer is "
+                    f"not taken.")
+
+
+def _ollama_stream(lines):
+    """Ollama's NDJSON: one object a line, the last with "done": true."""
+    text = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            chunk = json.loads(line)
+        except ValueError:
+            raise _malformed(number, line) from None
+        if not isinstance(chunk, dict):
+            raise _malformed(number, line)
+        if chunk.get("error"):
+            raise LLMError(f"the server stopped the answer with an error: "
+                           f"{chunk['error']}")
+        message = chunk.get("message") or {}
+        piece = message.get("content") if isinstance(message, dict) else 0
+        if piece is not None and not isinstance(piece, str):
+            raise _malformed(number, line)
+        text.append(piece or "")
+        if chunk.get("done") is True:
+            return {"message": {"role": "assistant", "content": "".join(text)},
+                    "done": True, "done_reason": chunk.get("done_reason")}
+    raise LLMError(_NO_END)
+
+
+def _openai_stream(lines):
+    """Server events: "data: {...}" lines, ended by "data: [DONE]". A server
+    that ends after its finish_reason without the [DONE] line has still sent
+    its last chunk."""
+    text, finished, number = [], None, 0
+    for line in lines:
+        line = line.rstrip("\r\n")
+        if not line.startswith("data:"):
+            continue                    # blank separators, comments, event:
+        data = line[5:].strip()
+        number += 1
+        if data == "[DONE]":
+            if finished is None and not text:
+                raise LLMError(_NO_END)
+            return _openai_whole(text, finished)
+        try:
+            chunk = json.loads(data)
+        except ValueError:
+            raise _malformed(number, data) from None
+        if not isinstance(chunk, dict):
+            raise _malformed(number, data)
+        if chunk.get("error"):
+            raise LLMError(f"the server stopped the answer with an error: "
+                           f"{chunk['error']}")
+        choices = chunk.get("choices") or []
+        if not choices:
+            continue
+        first = choices[0]
+        if not isinstance(first, dict):
+            raise _malformed(number, data)
+        delta = first.get("delta") or {}
+        piece = delta.get("content") if isinstance(delta, dict) else 0
+        if piece is not None and not isinstance(piece, str):
+            raise _malformed(number, data)
+        text.append(piece or "")
+        finished = first.get("finish_reason") or finished
+    if finished:
+        return _openai_whole(text, finished)
+    raise LLMError(_NO_END)
+
+
+def _openai_whole(text, finished):
+    return {"choices": [{"message": {"role": "assistant",
+                                     "content": "".join(text)},
+                         "finish_reason": finished}]}
 
 
 class Client:
@@ -240,23 +501,23 @@ class Client:
             base = {
                 "model": s.model,
                 "messages": messages,
-                "stream": False,
+                "stream": True,
                 "options": {"temperature": temperature, "num_ctx": s.num_ctx},
             }
             data = self._with_fallback(
                 _url(s.base_url, "/api/chat"), base, "format",
-                self._format_ladder(schema))
+                self._format_ladder(schema), cancel)
             text = (data.get("message") or {}).get("content", "")
         else:
             base = {
                 "model": s.model,
                 "messages": messages,
-                "stream": False,
+                "stream": True,
                 "temperature": temperature,
             }
             data = self._with_fallback(
                 _url(s.base_url, "/chat/completions"), base, "response_format",
-                self._response_format_ladder(schema))
+                self._response_format_ladder(schema), cancel)
             choices = data.get("choices") or []
             if not choices:
                 raise LLMError("the server returned no completion.")
@@ -294,7 +555,7 @@ class Client:
                 {"type": "json_object"},
                 None]
 
-    def _with_fallback(self, url, base, key, ladder):
+    def _with_fallback(self, url, base, key, ladder, cancel=None):
         # Where the ladder got to last time. A study is four calls, and a
         # server that refused a schema on the first one will refuse it on the
         # other three: remembering that is three wasted round trips saved, and
@@ -302,21 +563,25 @@ class Client:
         start = self._rung if len(ladder) > 1 else 0
         last = None
         for index in range(start, len(ladder)):
+            if index > start and cancel is not None and cancel():
+                raise Cancelled("stopped between attempts.")
             payload = dict(base)
             if ladder[index] is not None:
                 payload[key] = ladder[index]
             try:
-                answer = _request(url, payload, timeout=self.settings.timeout,
-                                  api_key=self.settings.api_key)
+                answer = _stream(url, payload, timeout=self.settings.timeout,
+                                 api_key=self.settings.api_key, cancel=cancel,
+                                 provider=self.settings.provider)
                 if len(ladder) > 1:
                     self._rung = index
                 return answer
             except LLMError as e:
                 last = e
-                # Only a rejection of the request itself is worth stepping
-                # down for. A timeout or a dead socket means trying a simpler
-                # `format` three times over, which helps nobody.
-                if index + 1 >= len(ladder) or "the server answered 4" not in str(e):
+                # Only a rejection of the request's shape is worth stepping
+                # down for. A timeout, a dead socket, a refused key, a missing
+                # model or a busy server means trying a simpler `format` three
+                # times over, which helps nobody (F9).
+                if index + 1 >= len(ladder) or e.status not in FORMAT_REFUSED:
                     raise
         raise last
 
@@ -337,7 +602,27 @@ class Client:
                              cancel=cancel)
             last = text
             try:
-                return extract_json(text)
+                data = extract_json(text)
+                # A server given the schema may still not keep to it, and one
+                # that refused it never saw it as a schema: the shape is
+                # checked here, and a wrong one asked again with what was
+                # wrong named - once, on the same budget as a parse (F5).
+                problems = (check_schema(data, schema)[1]
+                            if schema is not None else [])
+                if not problems or attempt >= retries:
+                    return data
+                if log:
+                    log(f"The answer did not have the shape asked for "
+                        f"({problems[0]}). Asking again.")
+                history = history + [
+                    {"role": "assistant", "content": text[:4000]},
+                    {"role": "user",
+                     "content": "That JSON does not have the shape asked "
+                                "for: " + "; ".join(problems[:6])
+                                + ". Reply again with the JSON object only, "
+                                  "in the shape asked for."},
+                ]
+                continue
             except ValueError as e:
                 if attempt >= retries:
                     break
@@ -352,6 +637,88 @@ class Client:
                 ]
         raise LLMError("the model would not produce valid JSON. It last said:\n"
                        + last[:600])
+
+
+# ===========================================================================
+# Holding an answer to its shape
+# ===========================================================================
+
+DROP = object()       # what check_schema returns for a value that cannot stay
+
+
+def _kind(value):
+    if isinstance(value, bool):
+        return "true/false"
+    if isinstance(value, dict):
+        return "an object"
+    if isinstance(value, list):
+        return "a list"
+    if isinstance(value, str):
+        return "text"
+    if isinstance(value, (int, float)):
+        return "a number"
+    return type(value).__name__
+
+
+def check_schema(value, schema, path=""):
+    """
+    (what of `value` fits `schema`, [each problem, named by its field]).
+
+    The subset of JSON schema the planner writes - object, array, string,
+    number, integer - and only where a value cannot be used as it stands
+    (F5): a container of the wrong kind, an item that is not what the list
+    holds, a list or an object where text or a number was asked. A number or
+    a duration written as text passes, since its reader parses it ("40
+    years"), and a null is an omitted field. Text where a list of text was
+    asked is read as a list of one, and said. Keys the schema does not name
+    pass through untouched: nothing reads them. Enums are left to the
+    caller, which snaps a near miss and says so.
+    """
+    if not isinstance(schema, dict):
+        return value, []
+    label = path or "the answer"
+    kind = schema.get("type")
+    if value is None:
+        return DROP, []
+    if kind == "object":
+        if not isinstance(value, dict):
+            return DROP, [f"{label}: expected an object, got {_kind(value)}"]
+        out, problems = {}, []
+        props = schema.get("properties") or {}
+        for key, item in value.items():
+            if key not in props:
+                out[key] = item
+                continue
+            clean, found = check_schema(item, props[key],
+                                        f"{path}.{key}" if path else key)
+            problems += found
+            if clean is not DROP:
+                out[key] = clean
+        return out, problems
+    if kind == "array":
+        items = schema.get("items")
+        if isinstance(value, str) and isinstance(items, dict) \
+                and items.get("type") == "string":
+            return [value], [f"{label}: expected a list, got text - read as "
+                             f"[{value!r}]"]
+        if not isinstance(value, list):
+            return DROP, [f"{label}: expected a list, got {_kind(value)}"]
+        out, problems = [], []
+        for index, item in enumerate(value):
+            clean, found = check_schema(item, items, f"{label}[{index}]")
+            problems += found
+            if clean is not DROP:
+                out.append(clean)
+        return out, problems
+    if kind == "string":
+        if isinstance(value, (bool, list, dict)):
+            return DROP, [f"{label}: expected text, got {_kind(value)}"]
+        return value, []
+    if kind in ("number", "integer"):
+        if isinstance(value, (bool, list, dict)):
+            return DROP, [f"{label}: expected a number, got {_kind(value)}"]
+        return value, []
+    return value, []
 
 
 # ===========================================================================
@@ -384,16 +751,27 @@ def discover(timeout=1.5, extra=()):
     Deliberately quick and quiet: a machine running nothing should spend about a
     second finding that out, and say so plainly rather than raising.
     """
-    found = []
-    for provider, base_url, label in list(KNOWN_SERVERS) + list(extra):
-        probe = Settings(provider=provider, base_url=base_url,
-                         timeout=timeout)
+    # Every address at once: a port nobody listens on can take the whole
+    # timeout to say so, and six of those one after another were 7.5 s (F8).
+    servers = list(KNOWN_SERVERS) + list(extra)
+    answers = [None] * len(servers)
+
+    def probe(index, provider, base_url, label):
         try:
-            models = Client(probe).models()
+            models = Client(Settings(provider=provider, base_url=base_url,
+                                     timeout=timeout)).models()
         except LLMError:
-            continue
-        found.append(Found(provider, base_url, label, models))
-    return found
+            return
+        answers[index] = Found(provider, base_url, label, models)
+
+    workers = [threading.Thread(target=probe, args=(index,) + tuple(server),
+                                daemon=True)
+               for index, server in enumerate(servers)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout + 1.0)
+    return [found for found in answers if found is not None]
 
 
 # ===========================================================================

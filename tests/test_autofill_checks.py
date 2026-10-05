@@ -1,0 +1,3128 @@
+"""
+What autofill may answer for the user, and what it must leave asked.
+
+Track L's checks, one section per defect, each written to fail on the tree
+before its fix (the measured reproductions live in C:/dev/llm_measurements).
+Scripted models only: nothing here needs a real one.
+
+N1  A "none" was taken from the model, with no quote, for any question - the
+    blocking ones included. Answered "none", stage 7's "What moves Wall?" left
+    the draft reporting no required answer and the goal with nothing to
+    compute it. The rule (Gate, 3 October 2026):
+      - a question the resolver marks as a decision (how a body moves, what
+        controls it) or a field question is never answered for the user;
+      - a blocking question is never answered "none";
+      - "none" anywhere else only with a quote from the request;
+      - a draft never reports no required answer while one is open.
+
+F4  A draft replaced the study it was applied to: its goals wholesale (the
+    tube bank lost 9 of its 10, every goal its reduction), its clock with the
+    one-hour default, and it was previewed on a fresh Study, not the one it
+    goes onto. The rule (Gate, 3 October 2026 - stage 5d's "stated is kept"
+    applied to a draft):
+      - the preview, method and audit passes resolve a copy of the target;
+      - a stated goal matches an existing one on (quantity, bodies,
+        reduction) where it states a reduction - a different one is added;
+        where it states none, exactly one goal on (quantity, bodies) is
+        updated, keeping its reduction and criterion; several - not applied,
+        named in the review;
+      - nothing the paragraph does not state changes; nothing is cleared;
+      - the review shows each field kept / replaced / added / not applied;
+      - on an empty study this is what it always was.
+    And (Gate's N2 note): an answer reaches the question it was given to, by
+    its kind as well as its quantity and body.
+
+F6  A body the system does not have, or one that cannot hold what is asked,
+    was replaced: a goal on "Atlantis" became a goal on everywhere, a goal or
+    a load on a body that cannot take it moved to the bodies that can, each
+    with only a repair line. The rule (Gate, 3 October 2026): what cannot be
+    placed stays unplaced - held in the draft, named in a warning with what
+    could take it, and never applied in place of what was asked. Where the
+    quoted words name one body that can, that is reading the request, and
+    stays.
+
+F11 A catalogue criterion became a limit the user had set: 50 K of
+    transition-temperature shift, 1 mm of wall thinning, from a paragraph that
+    states neither number. The rule (Gate, 3 October 2026): a limit whose
+    number the request does not quote is the catalogue's default, unconfirmed
+    - held on the goal, marked (Draft.unconfirmed_limits), and said with its
+    number; one whose number the request quotes, in its own unit, is the
+    user's.
+
+N3  The user's OWN limit number was lost (own_limit_probe.log): "keep the wall
+    under 500 K" got the catalogue's 1700 K, marked only "unconfirmed", and the
+    audit counted the 500 K as represented because the goal's quote held it.
+    The rule (Gate, 3 October): a default the paragraph contradicts is not
+    attached; the user's number is held (Draft.unplaced_limits) and named,
+    with the catalogue's limit it differs from; the share over it may be
+    offered where the body's field is solved, never chosen; a number is
+    represented only when applied or named, not because a quote holds it.
+
+F1b A method setting's unit was matched case-blind, so the SI prefix was
+    lost: 5 mW read as 5 MW (5e6 W), 5 mPa as 5 MPa, 5 MA as 5 mA, 5 meV as
+    5 MeV, 5 Mm as 5 mm. Loads were mended earlier; settings were not. The
+    rule is the loads': the case is the prefix, matched as written first; a
+    case-blind reading only where one spelling folds to it; otherwise
+    refused.
+
+F2b A decimal comma was thrown away: with "1,5 bar" in the request, a quote
+    of "15 bar" passed the quote check and set 1.5e6 Pa, and "1,5" parsed as
+    15. The rule: a comma between digits is a decimal point where one, two,
+    or four and more digits follow it ("1,5", "0,25"); where exactly three
+    follow ("1,500") it is a thousands separator in English and a decimal one
+    in Turkish, so the number is refused rather than guessed. A quote keeps
+    its commas: "15" is not "1,5".
+    The other half (Gate, on 5578b87; rule agreed 3 October): in a paragraph
+    read as Turkish, a dot followed by exactly three digits groups thousands
+    ("2.500 kW" is 2500 kW), so such a number is ambiguous - nothing is
+    applied, neither the app's reading nor the model's, and the load is named
+    with how to write it. Two groups ("1.234.567") are refused in any
+    language. English decimals ("2.718", "0.500") read as before.
+
+F7  A duration in Turkish was not read: "20 yıl", "2 saat", "kırk yıl" gave
+    nothing, so a model that answered 631152000 s correctly was overruled by
+    the one-hour default. Turkish units (with their suffixes: "dakikada",
+    "saniye sonra") and number words are read as the English ones are; a
+    Turkish number word only before a Turkish unit, so English "on" is never
+    ten.
+
+F5  The model's JSON was never checked against the shape it was asked for:
+    goals sent as an object raised a KeyError out of the planner, a title
+    sent as a list became the text "['not', 'a', 'string']", and chat_json
+    handed back {"goals": "wrong type"} as if it were an answer. The rule: a
+    shape the stage cannot use is asked again once, with the problem named
+    by its field; what still does not fit is dropped and listed, field by
+    field; a number or a run length written as text is read as before.
+
+F9  Every 4xx was taken for "this server does not take that format": a 401,
+    a 404 and a 429 were each sent three times, stepping down a ladder that
+    cannot help, with no look at Stop between the steps; and the settings
+    pass swallowed any failure and returned, saying nothing. The rule: only a
+    request the server rejected as malformed (400, 422) steps down; Stop is
+    looked at before each step; each pass records how it ended
+    (Draft.stages), and a pass that failed says so.
+
+F8  Stop did nothing while an answer was on its way: asked 0.15 s into a
+    1.5 s answer, Cancelled came at 1.50 s. Finding a server took 7.56 s, one
+    port after another, on the window's own thread, as did Test and the model
+    list. The rule: Stop is answered within a poll (the server may finish
+    generating; its answer is dropped, and that is said); the known ports are
+    asked at once; the window asks off its thread, each time with its own
+    copy of the settings, and a stale answer is not shown.
+
+F10 A load that switches on or off at a stated time became a constant load
+    for the whole run, with a warning that the event could not be encoded -
+    though the catalogue's own profile methods (heat_load/profile,
+    dose_schedule/profile) hold exactly that. The rule (Gate, 3 October
+    2026): a timed load is put on the profile method, every number from the
+    request's own words; what cannot be put there is named as not placed,
+    and is not left on as a constant.
+
+S7  Stage 7's questions a field is for - where its extreme is, how much is
+    over a limit - could not be reached from a paragraph: a goal from
+    autofill had no reduction at all, and the model never saw a face. The
+    rule (Gate, 3 October 2026): the legal forms are g4reduce's own (read,
+    not copied - checked here against what g4reduce parses); a face is one
+    the body has, and one the request names; a limit is a number quoted with
+    its unit, in the quantity's catalogue unit (g4reduce converts none); a
+    bare share takes its limit from a maximum criterion only; what fails is
+    dropped from the goal and said. Faces are shown beside the bodies.
+
+BANNER (made after held-out 2) Casper, 4 October 2026: drafting ships
+    switched on, and every draft says it is a draft. The rule (Gate): the
+    banner is section 0 of describe() and the first thing the window prints,
+    from g4autofill.DRAFT_BANNER only, with or without warnings; nothing the
+    model answers removes it or comes before it.
+
+K2  (at the merge, stage 7's review rule) Apply matched a draft's answer to
+    the live question of the same kind, quantity and body, so a number on a
+    field question - or on a kind nobody has classed - was written onto it.
+    The rule (Reviewer's K2, Gate's word): only a kind in
+    g4study.Open.ANSWERED_BY_A_VALUE takes an answer; the rest are said as
+    not answered.
+
+KEPT (made after held-out 2) The real window's dry drive showed two clocks:
+    "Clock: 0 s to 1 h" at the top of the review and "Kept the clock: 2.5
+    min" further down, and the same for the rigor. The rule (Gate): on a
+    study that has work, every top line whose value Apply will not use says
+    so on that line, with what is kept (Draft.kept, read by kept_after_apply
+    from the study Apply leaves - not restated from its rules, so the marks
+    follow Apply; checked by simulating two drifts); on a blank study nothing
+    is marked.
+
+ADDS (made after held-out 2) The same drive: Apply's added goal made the
+    study ask a question it does not ask now, and the draft said "The study
+    still has 1 required answer(s)". The rule (Gate): the audit compares the
+    required questions of the study the draft makes with the target's own,
+    by kind, quantity and body; a new one is said as Apply's, with the goal
+    or condition without which it would not be asked; "still has" only for
+    one the study already asks; a blank study as before.
+
+SEEN (a defect of main, found by the real window) Recorded on 4 October at
+    23:45, the drafting window's review pane was empty: its Text and
+    Scrollbar were made on the dialog before the Panedwindow and packed in_
+    its words frame, which stacked above and covered them (since 297634e).
+    Every check here read the widget, never the screen. The rule: no widget
+    is laid out in a master that stacks above it; the review Text lives in
+    the words pane. A withdrawn window is not laid out, so the screen itself
+    is checked on the recorded picture, not here.
+"""
+
+import copy
+import os
+import re
+
+import g4autofill
+import g4catalog
+import g4gen
+import g4molecule
+import g4regions
+import g4study
+
+CHECKS = []
+
+
+def check(claim, ok, detail=""):
+    CHECKS.append((claim, bool(ok), detail))
+    return ok
+
+
+def vessel():
+    config = g4gen.default_config()
+    config["volumes"] = [
+        {"name": "Coolant", "shape": "tube",
+         "params": {"rmax": 150.0, "rmin": 0.0, "half_z": 200.0}, "unit": "cm",
+         "material": "G4_WATER", "mother": "World",
+         "pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "pos_unit": "cm"},
+        {"name": "Wall", "shape": "tube",
+         "params": {"rmax": 170.0, "rmin": 150.0, "half_z": 200.0},
+         "unit": "cm", "material": "G4_STAINLESS-STEEL", "mother": "World",
+         "pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "pos_unit": "cm"},
+    ]
+    spec = g4regions.SystemSpec.from_config(config)
+    spec.regions["Coolant"].mixture = g4molecule.Mixture([("Water", 1.0)])
+    spec.regions["Wall"].mixture = g4molecule.Mixture(
+        [("Iron", 0.70), ("Chromium", 0.18), ("Nickel", 0.12)], basis="mass")
+    return spec
+
+
+class Scripted:
+    """One answer per stage; the method stage is a function of its prompt."""
+
+    def __init__(self, question, conditions, methods):
+        self.question, self.conditions, self.methods = question, conditions, methods
+        self.method_prompts = []
+        self.prompts = []
+
+    def chat_json(self, messages, schema=None, cancel=None, log=None):
+        prompt = messages[-1]["content"]
+        self.prompts.append(prompt)
+        if "THE CURRENT MODEL" in prompt and "operations" in prompt:
+            return {"operations": []}
+        if prompt.startswith("Work out what this request is actually asking"):
+            return copy.deepcopy(self.question)
+        if prompt.startswith("Work out what is being done"):
+            return copy.deepcopy(self.conditions)
+        if "raised these questions" in prompt:
+            self.method_prompts.append(prompt)
+            return self.methods(prompt)
+        return {"methods": []}
+
+
+def questions(prompt):
+    """[(index, question text, [choice ids])] as the method prompt lists them."""
+    out, current = [], None
+    for line in prompt.splitlines():
+        found = re.match(r"QUESTION (\d+): (.*)", line)
+        if found:
+            current = (int(found.group(1)), found.group(2), [])
+            out.append(current)
+        elif current is not None:
+            choice = re.match(r'\s*choice "([^"]+)"', line)
+            if choice and choice.group(1) != "none":
+                current[2].append(choice.group(1))
+    return out
+
+
+def answer_all(choice_of, evidence=""):
+    def methods(prompt):
+        return {"answers": [{"question": index,
+                             "choice": choice_of(text, choices),
+                             "evidence": evidence, "why": "scripted"}
+                            for index, text, choices in questions(prompt)]}
+    return methods
+
+
+MOVES = "Where is the wall after 10 seconds? A PID controller moves the Wall."
+moves_q = {"title": "t", "study_type": "transient", "rigor": "design",
+           "goals": [{"ask": "Where is the wall", "evidence": "Where is the wall",
+                      "quantity": "position", "where": ["Wall"]}]}
+moves_c = {"loads": [], "t_end_seconds": 10, "t_end_note": "after 10 seconds"}
+
+
+def run(methods, request=MOVES, question=moves_q, conditions=moves_c):
+    spec = vessel()
+    model = Scripted(question, conditions, methods)
+    draft = g4autofill.Planner(model, spec).run(request)
+    study = g4study.Study()
+    g4autofill.apply(draft, study, spec=spec)
+    study.resolve(g4catalog.SystemView(spec))
+    return draft, study, model
+
+
+def decision_open(study):
+    return [o for o in study.open if o.quantity in g4study.Study.MOVED_BY_GOAL
+            and o.blocking and not o.answered()]
+
+
+def reported_required(draft):
+    listed = getattr(draft, "required", None)
+    if listed is not None:
+        return len(listed)
+    return sum(int(x) for x in re.findall(r"has (\d+) required answer",
+                                          " ".join(draft.warnings)))
+
+
+# -- N1: "none" with no quote, on the decision question ----------------------
+raised = g4study.Study()
+raised.goals = [g4study.Goal("where", "position", ["Wall"])]
+raised.resolve(g4catalog.SystemView(vessel()))
+check("N1 a position goal on Wall raises 'What moves Wall?' (precondition)",
+      decision_open(raised), "nothing to test: the resolver asks no decision")
+draft, study, model = run(answer_all(lambda _t, _c: "none"))
+check("N1 a 'none' with no quote does not answer 'What moves Wall?'",
+      not any(h.quantity in g4study.Study.MOVED_BY_GOAL
+              for h, _a, _w in draft.answers),
+      [(h.question[:50], a) for h, a, _w in draft.answers])
+check("N1 ...so the applied study still asks it, blocking",
+      decision_open(study), [(o.question[:50], o.blocking, o.answer)
+                             for o in study.open])
+check("N1 the draft never reports no required answer while one is open",
+      reported_required(draft) >= len(decision_open(study)) > 0,
+      (reported_required(draft), draft.warnings))
+
+# -- N1: a legal method with a quote naming the body - still the user's ------
+quote = "A PID controller moves the Wall"
+draft, study, _model = run(answer_all(lambda _t, c: c[0] if c else "none",
+                                      evidence=quote))
+check("N1 a decision is never answered for the user, even with a quote",
+      not any(h.quantity in g4study.Study.MOVED_BY_GOAL
+              or h.quantity == g4study.Study.CONTROLLER
+              for h, _a, _w in draft.answers),
+      [(h.question[:50], a) for h, a, _w in draft.answers])
+
+# -- N1: a field question is never answered -----------------------------------
+spec = vessel()
+planner = g4autofill.Planner(None, spec)
+field = g4study.Open(question="The goal asks the largest value ...",
+                     quantity="temperature", where="Wall", blocking=True,
+                     kind="field", options=[])
+for given in ({"choice": "none", "evidence": "the wall"},
+              {"value": 500.0, "evidence": "Where is the wall after 10 seconds"}):
+    probe = g4autofill.Draft()
+
+    class One:
+        def chat_json(self, *_a, **_k):
+            return {"answers": [dict(given, question=0)]}
+
+    planner.client = One()
+    planner._answer_method_batch(MOVES, probe, [field])
+    check(f"N1 a field question is not answered by {given}",
+          not probe.answers, [(h.question[:40], a) for h, a, _w in probe.answers])
+
+# -- N1: "none" on any blocking question is refused, quote or not ------------
+blocking = g4study.Open(question="What sets the temperature in Wall?",
+                        quantity="temperature", where="Wall", blocking=True,
+                        kind="choice",
+                        options=[("heat", "stack_1d", "Heat - a profile")])
+probe = g4autofill.Draft()
+
+
+class NoneQuoted:
+    def chat_json(self, *_a, **_k):
+        return {"answers": [{"question": 0, "choice": "none",
+                             "evidence": "Where is the wall"}]}
+
+
+planner.client = NoneQuoted()
+planner._answer_method_batch(MOVES, probe, [blocking])
+check("N1 a blocking question is never answered 'none', even quoted",
+      not probe.answers, [(h.question[:40], a) for h, a, _w in probe.answers])
+
+# -- N1: "none" on an optional question only with a quote --------------------
+optional = g4study.Open(question="What is heating it in Wall?",
+                        quantity="heat_source", where="Wall", blocking=False,
+                        kind="choice",
+                        options=[("heat_load", "stated", "A heating power")])
+for evidence, taken in (("", False), ("Where is the wall", True)):
+    probe = g4autofill.Draft()
+
+    class NoneOptional:
+        def chat_json(self, *_a, **_k):
+            return {"answers": [{"question": 0, "choice": "none",
+                                 "evidence": evidence}]}
+
+    planner.client = NoneOptional()
+    planner._answer_method_batch(MOVES, probe, [optional])
+    check(f"N1 an optional 'none' {'with' if evidence else 'without'} a quote "
+          f"is {'taken' if taken else 'not taken'}",
+          bool(probe.answers) == taken,
+          [(h.question[:40], a) for h, a, _w in probe.answers])
+
+
+# ===========================================================================
+# F4 - a draft changes only what the paragraph states
+# ===========================================================================
+
+EXAMPLES = os.path.join(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))), "examples", "engines")
+
+
+def shipped(name):
+    study = g4study.Study.load(os.path.join(EXAMPLES, name))
+    return study, study.spec()
+
+
+def goals_of(study):
+    return sorted((g.quantity, tuple(g.where), g.reduce, g.against)
+                  for g in study.goals)
+
+
+def draft_with(*goals, **fields):
+    draft = g4autofill.Draft()
+    draft.goals = list(goals)
+    for key, value in fields.items():
+        setattr(draft, key, value)
+    return draft
+
+
+# the tube bank: one stated goal, the same as one of its ten
+study, spec = shipped("tube_bank_study.json")
+before = goals_of(study)
+g4autofill.apply(draft_with(g4study.Goal("hottest in Tube#5", "temperature",
+                                         ["Tube#5"], reduce="max"),
+                            title="new", study_type="transient"),
+                 study, spec=spec)
+check("F4 the tube bank keeps all ten goals when one of them is stated",
+      goals_of(study) == before, (len(study.goals), goals_of(study)[:3]))
+
+# the layered wall: a stated different reduction is added, the max kept
+study, spec = shipped("wall_placed_study.json")
+before = goals_of(study)
+g4autofill.apply(draft_with(g4study.Goal("share above 350 K", "temperature",
+                                         ["Upper"],
+                                         reduce="fraction_above(350 K)")),
+                 study, spec=spec)
+check("F4 a stated share on Upper is added beside its max",
+      len(study.goals) == 3 and set(before) <= set(goals_of(study)),
+      goals_of(study))
+
+# the bracket: a limit, no reduction, two goals there - not applied
+study, spec = shipped("bracket_study.json")
+before = goals_of(study)
+draft = draft_with(g4study.Goal("below melting", "temperature", ["Bracket"],
+                                against="melt_generic"))
+done = g4autofill.apply(draft, study, spec=spec)
+check("F4 a limit on two goals of one body is applied to neither",
+      goals_of(study) == before, goals_of(study))
+check("F4 ...and that is said",
+      any("Bracket" in line and "which" in line for line in done), done)
+
+# the converge pellet: a limit on its one goal updates it, max kept
+study, spec = shipped("meshfem_converge_study.json")
+g4autofill.apply(draft_with(g4study.Goal("below melting", "temperature",
+                                         ["Fuel"], against="melt_generic")),
+                 study, spec=spec)
+check("F4 a limit on the one goal there updates it and keeps its reduction",
+      goals_of(study) == [("temperature", ("Fuel",), "max", "melt_generic")],
+      goals_of(study))
+
+# the slab: no run length stated - its 150 s and its type stay
+study, spec = shipped("slab_too_hot_study.json")
+clock = (study.schedule["t_end"], study.schedule["dt"])
+title, kind = study.title, study.study_type
+draft = draft_with(g4study.Goal("hottest on x+", "temperature", ["Slab"],
+                                reduce="max(x+)"),
+                   title="something else", study_type="steady_state",
+                   clock={"t_start": 0.0, "t_end": 3600.0, "dt": 18.0,
+                          "output_every": 18.0})
+g4autofill.apply(draft, study, spec=spec)
+check("F4 an unstated run length leaves the study's clock",
+      (study.schedule["t_end"], study.schedule["dt"]) == clock,
+      study.schedule)
+check("F4 an unstated title and study type leave the study's",
+      (study.title, study.study_type) == (title, kind),
+      (study.title, study.study_type))
+# Gate, on be3b949: the draft holds no quote for its type, so the review may
+# not say the description "does not state" one - only what is true: the
+# study's own kind is kept, and what the description was read as.
+study, spec = shipped("slab_too_hot_study.json")
+done = g4autofill.apply(draft_with(study_type="steady_state"), study, spec=spec)
+said = [line for line in done if "kind of study" in line]
+check("F4 a type not applied is said truly: kept as the study's own, read as "
+      "another - never 'does not state'",
+      said and not any("does not state" in line for line in said)
+      and any("read as steady_state" in line and "transient" in line
+              for line in said), said)
+
+# a load not mentioned is kept; a stated one on the same body replaces it
+study = g4study.Study("loaded")
+study.goals = [g4study.Goal("t", "temperature", ["Wall"])]
+study.loads = [g4study.Applied("heat_load", ["Wall"], 123.0, "123 W"),
+               g4study.Applied("ambient_pressure", [], 1e5, "1 bar")]
+g4autofill.apply(draft_with(loads=[g4study.Applied("heat_load", ["Wall"],
+                                                   5000.0, "5 kW")]),
+                 study, spec=vessel())
+check("F4 a stated load replaces the same load on the same bodies, and an "
+      "unmentioned one is kept",
+      sorted((l.load, l.value) for l in study.loads)
+      == [("ambient_pressure", 1e5), ("heat_load", 5000.0)],
+      [(l.load, l.value) for l in study.loads])
+
+# an empty study is what it always was
+study = g4study.Study()
+draft = draft_with(g4study.Goal("t", "temperature", ["Wall"]),
+                   title="Fresh", study_type="lifetime",
+                   clock={"t_start": 0.0, "t_end": 7200.0, "dt": 36.0,
+                          "output_every": 36.0})
+g4autofill.apply(draft, study, spec=vessel())
+check("F4 on an empty study the title, type, goals and clock are the draft's",
+      (study.title, study.study_type, study.schedule["t_end"],
+       goals_of(study)) == ("Fresh", "lifetime", 7200.0,
+                            [("temperature", ("Wall",), "", "")]),
+      (study.title, study.study_type, study.schedule["t_end"]))
+
+# a quoted clear is named as not applied, never silent (Gate, on be3b949)
+for text, quote in (("Remove the heat load and tell me how hot the wall gets "
+                     "over 2 hours.", "Remove the heat load"),
+                    ("Isı yükünü kaldır; duvar 2 saatte ne kadar ısınır?",
+                     "Isı yükünü kaldır")):
+    study = g4study.Study("loaded")
+    study.goals = [g4study.Goal("t", "temperature", ["Wall"])]
+    study.loads = [g4study.Applied("heat_load", ["Wall"], 123.0, "123 W")]
+    spec = vessel()
+    question = {"title": "t", "study_type": "transient", "rigor": "design",
+                "goals": []}
+    draft = g4autofill.Planner(
+        Scripted(question, {"loads": [], "t_end_seconds": 7200,
+                            "t_end_note": ""}, lambda _p: {"answers": []}),
+        spec, study=copy.deepcopy(study)).run(text)
+    done = g4autofill.apply(draft, study, spec=spec)
+    check(f"F4 a quoted clear ({quote!r}) is named as not applied",
+          any(quote in w and "Not applied" in w for w in draft.warnings)
+          and any(quote in line for line in done),
+          (draft.warnings[:2], done[-3:]))
+    check("F4 ...and nothing is cleared",
+          [(l.load, l.value) for l in study.loads] == [("heat_load", 123.0)],
+          [(l.load, l.value) for l in study.loads])
+
+for text in ("Make a water cylinder; drop the pressure to 1 bar.",
+             "Su dolu bir silindir oluştur."):
+    probe = g4autofill.Draft()
+    reader = getattr(g4autofill.Planner(None, None), "_read_clears", None)
+    if reader:
+        reader(text, probe)
+    check(f"F4 no clear is read in {text!r}",
+          reader is not None and not probe.clears, getattr(probe, "clears", None))
+
+# the preview is made on the study it goes onto
+study, spec = shipped("bracket_study.json")
+
+
+def largest(_prompt):
+    return {"answers": []}
+
+
+bracket_q = {"title": "t", "study_type": "transient", "rigor": "design",
+             "goals": [{"ask": "the largest temperature in the bracket",
+                        "evidence": "the largest temperature in the bracket",
+                        "quantity": "temperature", "where": ["Bracket"]}]}
+try:
+    planner = g4autofill.Planner(
+        Scripted(bracket_q, {"loads": [], "t_end_seconds": 3600,
+                             "t_end_note": ""}, largest),
+        spec, study=copy.deepcopy(study))
+    draft = planner.run("What is the largest temperature in the bracket?")
+    previewed = True
+except TypeError as e:
+    previewed, draft = False, None
+check("F4 the planner is given the study the draft goes onto",
+      previewed, "Planner takes no study")
+check("F4 ...and its review says what is kept",
+      draft is not None and any("kept" in line.lower()
+                                for line in getattr(draft, "review", [])),
+      getattr(draft, "review", None))
+
+# N2's shape in g4autofill: an answer reaches its own kind of question
+study, spec = shipped("slab_too_hot_study.json")
+target = g4study.Study("n2")
+target.goals = [g4study.Goal("q", "temperature", ["Slab"], reduce="max(x+)")]
+target.resolve(g4catalog.SystemView(spec))
+field_q = next((o for o in target.open if o.kind == "field"), None)
+methods_before = sorted((d.capability, d.method) for d in target.domains)
+# An answer to a choice question this study does not have. Matched by
+# (quantity, body) alone it lands on the field question, and the resolver
+# then carries it onto "What sets the temperature in Slab?" and drops the
+# heat method (N2, measured in phase0/repro_n2_resolver_carry.log).
+choice_like = g4study.Open(question="What sets the temperature in Slab?",
+                           quantity="temperature", where="Slab",
+                           blocking=False, kind="choice",
+                           options=[("heat", "stack_1d", "Heat")])
+draft = draft_with(answers=[(choice_like, "none", 'from "x"')])
+g4autofill.apply(draft, target, spec=spec)
+check("F4/N2 an answer to a choice question does not land on a field "
+      "question of the same quantity and body",
+      field_q is not None and methods_before
+      and sorted((d.capability, d.method) for d in target.domains)
+      == methods_before,
+      (methods_before, [(d.capability, d.method) for d in target.domains]))
+
+
+# ===========================================================================
+# F6 - what cannot be placed stays unplaced
+# ===========================================================================
+
+def read_goals(entries, description):
+    spec = vessel()
+    draft = g4autofill.Draft()
+    g4autofill.Planner(None, spec)._read_goals(
+        entries, draft, ["Coolant", "Wall"], description)
+    return draft
+
+
+def unplaced(draft, quantity):
+    return [u for u in getattr(draft, "unplaced_goals", [])
+            if u.get("quantity") == quantity]
+
+
+draft = read_goals([{"ask": "how hot does Atlantis get",
+                     "evidence": "how hot does Atlantis get",
+                     "quantity": "temperature", "where": ["Atlantis"]}],
+                   "how hot does Atlantis get")
+check("F6 a goal on a body nothing is called is not widened to anywhere",
+      not any(g.quantity == "temperature" and not g.where for g in draft.goals),
+      [(g.quantity, g.where) for g in draft.goals])
+check("F6 ...it is held as unplaced, and a warning names it",
+      unplaced(draft, "temperature")
+      and any("Atlantis" in w for w in draft.warnings),
+      (getattr(draft, "unplaced_goals", None), draft.warnings))
+
+draft = read_goals([{"ask": "how hot are the wall and Atlantis",
+                     "evidence": "how hot are the wall and Atlantis",
+                     "quantity": "temperature", "where": ["Wall", "Atlantis"]}],
+                   "how hot are the wall and Atlantis")
+check("F6 a goal on a known and an unknown body keeps the known one and holds "
+      "the other",
+      [g.where for g in draft.goals] == [["Wall"]]
+      and unplaced(draft, "temperature"),
+      ([g.where for g in draft.goals], getattr(draft, "unplaced_goals", None)))
+
+draft = read_goals([{"ask": "the void in it", "evidence": "the void in it",
+                     "quantity": "void_fraction", "where": ["Wall"]}],
+                   "what is the void in it")
+check("F6 a goal on a body that cannot hold the quantity is not moved to one "
+      "that can",
+      not any(g.quantity == "void_fraction" for g in draft.goals),
+      [(g.quantity, g.where) for g in draft.goals])
+check("F6 ...it is held, naming what could take it",
+      unplaced(draft, "void_fraction")
+      and any("Coolant" in w and "void_fraction" in w for w in draft.warnings),
+      (getattr(draft, "unplaced_goals", None), draft.warnings))
+
+draft = read_goals([{"ask": "steam void fraction",
+                     "evidence": "the coolant void fraction",
+                     "quantity": "void_fraction", "where": ["Wall"]}],
+                   "show the coolant void fraction")
+check("F6 where the quote names the one body that can, it is used",
+      [(g.quantity, g.where) for g in draft.goals]
+      == [("void_fraction", ["Coolant"])],
+      [(g.quantity, g.where) for g in draft.goals])
+
+STRESS = "The wall carries 50 MPa of applied stress for an hour. Does it yield?"
+stress_q = {"title": "t", "study_type": "transient", "rigor": "design",
+            "goals": [{"ask": "Does it yield", "evidence": "Does it yield",
+                       "quantity": "stress_vm", "where": ["Wall"]}]}
+for where, label in ((["Narnia"], "a body nothing is called"),
+                     (["Coolant"], "a body that cannot take it")):
+    loads_c = {"loads": [{"load": "applied_stress", "where": where,
+                          "value": 5e7, "note": "50 MPa of applied stress"}],
+               "t_end_seconds": 3600, "t_end_note": "for an hour"}
+    spec = vessel()
+    draft = g4autofill.Planner(Scripted(stress_q, loads_c,
+                                        lambda _p: {"answers": []}),
+                               spec).run(STRESS)
+    check(f"F6 a load on {label} is not moved onto other bodies",
+          not any(l.load == "applied_stress" for l in draft.loads),
+          [(l.load, l.where) for l in draft.loads])
+    check(f"F6 ...it is held as unplaced and named",
+          any(u.get("load") == "applied_stress"
+              for u in getattr(draft, "unplaced_loads", []))
+          and any(where[0] in w for w in draft.warnings),
+          (getattr(draft, "unplaced_loads", None), draft.warnings))
+
+
+# ===========================================================================
+# F11 - a catalogue limit is the catalogue's until the request states it
+# ===========================================================================
+
+def limited(text, quantity, against):
+    draft = read_goals([{"ask": text, "evidence": text, "quantity": quantity,
+                         "where": ["Wall"], "against": against}], text)
+    goal = next((g for g in draft.goals if g.quantity == quantity), None)
+    return draft, goal
+
+
+draft, goal = limited("how much does the wall thin", "wall_loss", "wall_thinned")
+marked = getattr(draft, "unconfirmed_limits", [])
+check("F11 a limit the request gives no number for is marked unconfirmed",
+      goal is not None and goal.against == "wall_thinned"
+      and goal.id in marked, (goal and goal.against, marked))
+check("F11 ...and the warning gives the catalogue's number",
+      any("wall_thinned" in w and "0.001 m" in w and "catalogue" in w
+          for w in draft.warnings), draft.warnings)
+
+draft, goal = limited("does the wall stay below its 1700 K melting point",
+                      "temperature", "melt_generic")
+check("F11 a limit whose number the request quotes is the user's",
+      goal is not None and goal.against == "melt_generic"
+      and goal.id not in getattr(draft, "unconfirmed_limits", []),
+      (goal and goal.against, getattr(draft, "unconfirmed_limits", None)))
+
+draft, goal = limited("does the wall stay below 900 K", "temperature",
+                      "melt_generic")
+# Changed by N3 (Gate, 3 October): this read "goal.id in unconfirmed_limits"
+# - the catalogue's 1700 K kept on the goal, marked. A default the paragraph
+# contradicts is now not attached at all, and the user's 900 K is held.
+check("F11 a different number in the limit's unit does not confirm it - and "
+      "the default it contradicts is not attached (N3)",
+      goal is not None and goal.against == ""
+      and goal.id not in getattr(draft, "unconfirmed_limits", [])
+      and any(abs(u.get("value", 0) - 900.0) < 1e-9
+              for u in getattr(draft, "unplaced_limits", [])),
+      (goal and goal.against, getattr(draft, "unconfirmed_limits", None),
+       getattr(draft, "unplaced_limits", None)))
+
+study = g4study.Study()
+draft, goal = limited("how much does the wall thin", "wall_loss", "wall_thinned")
+done = g4autofill.apply(draft, study, spec=vessel())
+check("F11 applying it says the limit is the catalogue's",
+      any("wall_thinned" in line and "catalogue" in line for line in done),
+      done)
+
+
+# ===========================================================================
+# N3 - the user's own limit number is held and named, never replaced
+# ===========================================================================
+
+def own(text, quantity, against, study=None, spec=None, where=("Wall",)):
+    first = re.split(r"(?<=[.!?])\s+", text)[0].rstrip(".?!")
+    goal = {"ask": first, "evidence": first,
+            "quantity": quantity, "where": list(where)}
+    if against:
+        goal["against"] = against
+    model = Scripted({"title": "t", "study_type": "transient", "rigor": "design",
+                      "goals": [goal]},
+                     {"loads": [], "t_end_seconds": 7200,
+                      "t_end_note": "for two hours"},
+                     lambda _p: {"answers": []})
+    kwargs = {"study": study} if study is not None else {}
+    return g4autofill.Planner(model, spec or vessel(), **kwargs).run(text)
+
+
+KEEP = "Keep the wall under 500 K for two hours. How hot does it get?"
+for against in ("melt_generic", None):
+    draft = own(KEEP, "temperature", against)
+    goal = draft.goals[0] if draft.goals else None
+    held = getattr(draft, "unplaced_limits", [])
+    check(f"N3 'under 500 K' with the model's {against or 'no'} limit: the "
+          "catalogue's is not attached",
+          goal is not None and goal.against == "", goal and goal.against)
+    check("N3 ...the user's 500 K is held and named, with the catalogue's 1700 K"
+          if against else "N3 ...the user's 500 K is held and named",
+          any(abs(u.get("value", 0) - 500.0) < 1e-9 and u.get("unit") == "K"
+              for u in held)
+          and any("Not applied" in w and "500 K" in w
+                  and ("1700 K" in w if against else True)
+                  for w in draft.warnings),
+          (held, [w[:140] for w in draft.warnings if "500" in w]))
+    check("N3 ...and the audit does not count 500 K as represented by the "
+          "quote alone - it is named instead",
+          not any("not represented" in w and "500 K" in w
+                  for w in draft.warnings) and held,
+          [w[:120] for w in draft.warnings if "represented" in w])
+
+draft = own("Keep the wall's fatigue usage under 0.5 over forty years.",
+            "fatigue_usage", "fatigue_spent")
+goal = draft.goals[0] if draft.goals else None
+check("N3 a unitless limit of the user's (fatigue usage under 0.5) replaces "
+      "no default and is held",
+      goal is not None and goal.against == ""
+      and any(abs(u.get("value", 0) - 0.5) < 1e-9
+              for u in getattr(draft, "unplaced_limits", [])),
+      (goal and goal.against, getattr(draft, "unplaced_limits", None)))
+
+draft = own("Does the wall stay below its 1700 K melting point?", "temperature",
+            "melt_generic")
+goal = draft.goals[0] if draft.goals else None
+check("N3 the catalogue's own number, stated, is still the user's limit",
+      goal is not None and goal.against == "melt_generic"
+      and not getattr(draft, "unplaced_limits", []),
+      (goal and goal.against, getattr(draft, "unplaced_limits", None)))
+
+draft = own("How hot does the wall get 5 cm from its inner face?",
+            "temperature", None)
+check("N3 a number only a goal's quote holds is listed as not represented",
+      any("not represented" in w and "5 cm" in w for w in draft.warnings),
+      [w[:120] for w in draft.warnings if "represented" in w])
+
+study, spec = shipped("bracket_study.json")
+draft = own("Keep the bracket under 320 K. How hot does it get?", "temperature",
+            "melt_generic", study=copy.deepcopy(study), spec=spec,
+            where=("Bracket",))
+check("N3 where the body's field is solved, the share over the user's number "
+      "is offered - and not chosen",
+      any("Not applied" in w and "fraction_above(320 K)" in w
+          for w in draft.warnings)
+      and not any(g.reduce for g in draft.goals),
+      ([w[:160] for w in draft.warnings if "320" in w],
+       [g.reduce for g in draft.goals]))
+draft = own(KEEP, "temperature", "melt_generic")
+check("N3 ...and not offered where it is not (the vessel's wall has no field)",
+      not any("fraction_above" in w for w in draft.warnings),
+      [w[:160] for w in draft.warnings if "fraction_above" in w])
+
+reader = getattr(g4autofill, "own_limit", None)
+FROZEN_PATH = "C:/dev/llm_measurements/eval/cases_v2.json"
+frozen = (__import__("json").load(open(FROZEN_PATH, encoding="utf-8"))["cases"]
+          if os.path.exists(FROZEN_PATH) else [])
+if frozen and reader:
+    named = []
+    for case in frozen:
+        for want in case["expect"]["goals"]:
+            found = reader(case["text"], case["text"], want["quantity"][0],
+                           want.get("reduce", ""))
+            if found:
+                named.append((case["id"], want["quantity"][0], found))
+    check("N3 the reader names no own limit anywhere in the frozen 34 (none "
+          "states one)", not named, named)
+else:
+    check("N3 the reader names no own limit anywhere in the frozen 34 (none "
+          "states one)", False, "no reader")
+
+
+# ===========================================================================
+# F1b - a setting's unit keeps its prefix
+# ===========================================================================
+
+class Param:
+    def __init__(self, unit, kind="float"):
+        self.unit, self.kind = unit, kind
+
+
+for unit, quote, want in (("W", "5 mW", 0.005), ("W", "5 MW", 5e6),
+                          ("W", "5 kW", 5e3), ("W", "5 KW", 5e3),
+                          ("Pa", "5 mPa", 0.005), ("Pa", "5 MPa", 5e6),
+                          ("Pa", "155 BAR", 1.55e7), ("MPa", "200 MPa", 200.0),
+                          ("A", "5 MA", 5e6), ("A", "5 mA", 0.005),
+                          ("eV", "5 meV", 0.005), ("MeV", "5 MeV", 5.0),
+                          ("s", "40 microseconds", 4e-5), ("s", "2 ms", 0.002),
+                          ("m", "5 Mm", None), ("m", "5 mm", 0.005)):
+    got = g4autofill.stated_param_value(Param(unit), quote, quote)
+    check(f"F1b a setting in {unit} quoted as {quote!r} reads "
+          f"{'as refused' if want is None else want}",
+          (got is None) if want is None else (
+              got is not None and abs(got - want) <= 1e-9 * max(1.0, abs(want))),
+          got)
+
+
+# ===========================================================================
+# F2b - a decimal comma is a decimal point, or refused
+# ===========================================================================
+
+TR = "Soğutucu 1,5 bar basınçta; duvara 0,25 MW ısı yükü uygulanıyor."
+for claim, got, want in (
+        ("a quote of '15 bar' is not in a request saying '1,5 bar'",
+         g4autofill.quoted_in("15 bar", TR), False),
+        ("a quote of '1,5 bar' is in it", g4autofill.quoted_in("1,5 bar", TR),
+         True),
+        ("a quote of '1.5 bar' is in it, the same number",
+         g4autofill.quoted_in("1.5 bar", TR), True),
+        ("'15 bar' quoted against '1,5 bar' sets no pressure",
+         g4autofill.stated_load_value("ambient_pressure", "15 bar", TR), None),
+        ("'1,5 bar' reads as 1.5 bar",
+         g4autofill.stated_load_value("ambient_pressure", "1,5 bar", TR),
+         150000.0),
+        ("'0,25 MW' reads as 0.25 MW",
+         g4autofill.stated_load_value("heat_load", "0,25 MW", TR), 250000.0),
+        ("'1,500 W' is refused - 1.5 or 1500, the text does not say",
+         g4autofill.stated_load_value("heat_load", "1,500 W", "a 1,500 W heater"),
+         None),
+        ("a setting quoted '1,5 MPa' reads as 1.5e6 Pa",
+         g4autofill.stated_param_value(Param("Pa"), "1,5 MPa", "at 1,5 MPa"),
+         1.5e6),
+        ("a limit quoted '1,7e3 K' confirms 1700 K",
+         g4autofill.limit_number_quoted(g4catalog.criterion("melt_generic"),
+                                        "below 1,7e3 K"), True)):
+    ok = (got is want) if isinstance(want, bool) or want is None else (
+        got is not None and abs(got - want) <= 1e-9 * abs(want))
+    check(f"F2b {claim}", ok, got)
+
+
+# -- the dot that groups thousands -------------------------------------------
+import json as _json
+
+reads_tr = getattr(g4autofill, "reads_as_turkish", None)
+frozen = _json.load(open(os.path.join(
+    "C:/dev/llm_measurements/eval", "cases_v2.json"), encoding="utf-8"))["cases"] \
+    if os.path.exists("C:/dev/llm_measurements/eval/cases_v2.json") else []
+if frozen:
+    tr_read = sum(1 for c in frozen if c["lang"] == "tr"
+                  and reads_tr and reads_tr(c["text"]))
+    en_read = sum(1 for c in frozen if c["lang"] == "en"
+                  and reads_tr and reads_tr(c["text"]))
+    check("F2b the frozen set's Turkish paragraphs read as Turkish, its English "
+          "ones not",
+          reads_tr is not None
+          and (tr_read, en_read) == (sum(c["lang"] == "tr" for c in frozen), 0),
+          (tr_read, en_read))
+check("F2b a Turkish sentence typed without its letters still reads as Turkish",
+      reads_tr is not None
+      and reads_tr("Duvara 2.500 kW isi yuku uygula, ne kadar isinir?"),
+      "no sign read")
+
+TR_DOT = "Duvara 2.500 kW ısı yükü uygulanıyor; duvar 2 saatte ne kadar ısınır?"
+EN_DOT = "The wall carries a 2.500 kW heat load; how hot does it get in 2 hours?"
+for label, text, value, want_kept in (
+        ("a Turkish '2.500 kW' the model read as 2.5e6 W", TR_DOT, 2.5e6, None),
+        ("a Turkish '2.500 kW' the model read as 2500 W", TR_DOT, 2500.0, None),
+        ("an English '2.500 kW' the model read as 2500 W", EN_DOT, 2500.0, 2500.0)):
+    q = {"title": "t", "study_type": "transient", "rigor": "design",
+         "goals": [{"ask": "how hot", "evidence": text.split(";")[1].strip(),
+                    "quantity": "temperature", "where": ["Wall"]}]}
+    c = {"loads": [{"load": "heat_load", "where": ["Wall"], "value": value,
+                    "note": "2.500 kW"}], "t_end_seconds": 7200,
+         "t_end_note": "2 saatte" if text is TR_DOT else "in 2 hours"}
+    draft = g4autofill.Planner(Scripted(q, c, lambda _p: {"answers": []}),
+                               vessel()).run(text)
+    kept = [l.value for l in draft.loads if l.load == "heat_load"]
+    if want_kept is None:
+        check(f"F2b {label}: nothing applied, named with how to write it",
+              not kept and any("2.500 kW" in w and "2500 kW" in w
+                               for w in draft.warnings),
+              (kept, [w[:120] for w in draft.warnings][:2]))
+    else:
+        check(f"F2b {label}: read as before", kept == [want_kept], kept)
+
+for claim, got, want in (
+        ("'1.234.567 Pa' is refused in English",
+         g4autofill.stated_load_value("ambient_pressure", "1.234.567 Pa",
+                                      "at 1.234.567 Pa"), None),
+        ("'2.718 kW' in English is a decimal",
+         g4autofill.stated_load_value("heat_load", "2.718 kW", "a 2.718 kW heater"),
+         2718.0),
+        ("'0.500 kW' in Turkish is a decimal (leading zero)",
+         g4autofill.stated_load_value("heat_load", "0.500 kW",
+                                      "duvara 0.500 kW ısı veriliyor"), 500.0),
+        ("a setting quoted '2.500 kW' in Turkish is refused",
+         g4autofill.stated_param_value(Param("W"), "2.500 kW",
+                                       "ısıtıcı 2.500 kW ile çalışıyor"), None),
+        ("a limit quoted '1.700 K' in Turkish does not confirm 1700 K",
+         g4autofill.limit_number_quoted(g4catalog.criterion("melt_generic"),
+                                        "duvar 1.700 K altında kalır mı"), False)):
+    ok = (got is want) if isinstance(want, bool) or want is None else (
+        got is not None and abs(got - want) <= 1e-9 * abs(want))
+    check(f"F2b {claim}", ok, got)
+
+
+# ===========================================================================
+# F7 - durations in Turkish
+# ===========================================================================
+
+YEAR, MONTH, DAY = 31557600.0, 2629800.0, 86400.0
+for words, want in (("20 yıl", 20 * YEAR), ("Kırk yıl boyunca", 40 * YEAR),
+                    ("kırk yıl", 40 * YEAR), ("2 saat", 7200.0),
+                    ("bir saat", 3600.0), ("1,5 saat", 5400.0),
+                    ("30 saniye", 30.0), ("10 saniye sonra", 10.0),
+                    ("10 dakikada", 600.0), ("iki hafta", 14 * DAY),
+                    ("3 gün", 3 * DAY), ("6 ay", 6 * MONTH),
+                    ("yirmi beş yıl", 25 * YEAR), ("iki yüz saniye", 200.0),
+                    ("20 years", 20 * YEAR), ("forty years", 40 * YEAR),
+                    ("one hour", 3600.0), ("turn it on day 3", None)):
+    got = g4autofill.duration_in_request(words, words)
+    check(f"F7 {words!r} reads as {want if want is None else f'{want:g} s'}",
+          (got is None) if want is None else (
+              got is not None and abs(got - want) <= 1e-6 * want), got)
+
+for written, want in (("2 saat", 7200.0), ("10 dakika", 600.0)):
+    got = g4autofill.duration_seconds(written)
+    check(f"F7 a model's own {written!r} reads as {want:g} s", got == want, got)
+
+tr_c = {"loads": [], "t_end_seconds": 631152000, "t_end_note": "20 yıl"}
+tr_q = {"title": "t", "study_type": "transient", "rigor": "design",
+        "goals": [{"ask": "Duvar ne kadar ısınır",
+                   "evidence": "Duvar 20 yıl boyunca ne kadar ısınır",
+                   "quantity": "temperature", "where": ["Wall"]}]}
+draft = g4autofill.Planner(Scripted(tr_q, tr_c, lambda _p: {"answers": []}),
+                           vessel()).run("Duvar 20 yıl boyunca ne kadar ısınır?")
+check("F7 a model's right answer for '20 yıl' stands",
+      abs(draft.clock.get("t_end", 0) - 20 * YEAR) < 1.0
+      and draft.clock_stated, (draft.clock, draft.clock_stated))
+
+
+# ===========================================================================
+# F5 - the answer's shape is checked, field by field
+# ===========================================================================
+
+import json as _json
+
+import g4llm
+
+
+class Wire(g4llm.Client):
+    """A client whose server says what it is told to, recording each ask."""
+
+    def __init__(self, answers):
+        super().__init__(g4llm.Settings(provider="ollama",
+                                        base_url="http://127.0.0.1:1",
+                                        model="stand-in"))
+        self.answers, self.asked = list(answers), []
+
+    def chat(self, messages, schema=None, temperature=None, cancel=None):
+        self.asked.append(messages)
+        return _json.dumps(self.answers.pop(0))
+
+
+SHAPE = {"type": "object", "properties": {
+    "goals": {"type": "array", "items": {"type": "object"}}}}
+wire = Wire([{"goals": "wrong type"}, {"goals": [{"quantity": "temperature"}]}])
+got = wire.chat_json([{"role": "user", "content": "x"}], schema=SHAPE)
+check("F5 a wrong shape is asked again, with the field named",
+      len(wire.asked) == 2 and "goals" in wire.asked[1][-1]["content"]
+      and "list" in wire.asked[1][-1]["content"], [m[-1] for m in wire.asked])
+check("F5 ...and the second answer is the one used",
+      got == {"goals": [{"quantity": "temperature"}]}, got)
+
+wire = Wire([{"goals": "wrong type"}])
+got = wire.chat_json([{"role": "user", "content": "x"}], schema=SHAPE,
+                     retries=0)
+checker = getattr(g4llm, "check_schema", None)
+clean, problems = checker(got, SHAPE) if checker else (got, [])
+check("F5 g4llm.check_schema drops what does not fit and names it",
+      checker is not None and "goals" not in clean
+      and any("goals" in p and "list" in p for p in problems),
+      (clean, problems))
+
+for label, question in (
+        ("goals sent as an object",
+         {"title": "t", "study_type": "transient", "rigor": "design",
+          "goals": {"ask": "how hot", "quantity": "temperature",
+                    "where": ["Wall"]}}),
+        ("a title sent as a list",
+         {"title": ["not", "a", "string"], "study_type": "transient",
+          "rigor": "design",
+          "goals": [{"ask": "how hot does the wall get",
+                     "evidence": "how hot does the wall get",
+                     "quantity": "temperature", "where": ["Wall"]}]})):
+    try:
+        draft = g4autofill.Planner(
+            Scripted(question, {"loads": [], "t_end_seconds": 7200,
+                                "t_end_note": "over 2 hours"},
+                     lambda _p: {"answers": []}),
+            vessel()).run("how hot does the wall get over 2 hours")
+        error = None
+    except Exception as e:
+        draft, error = None, f"{type(e).__name__}: {e}"
+    check(f"F5 {label} does not stop the planner", error is None, error)
+    key = "goals" if "goals" in label else "title"
+    check(f"F5 ...and the repair names {key}",
+          draft is not None and any(key in r and ("list" in r or "object" in r
+                                                  or "text" in r)
+                                    for r in draft.repairs),
+          draft and draft.repairs)
+check("F5 a title that was a list is not turned into its printed form",
+      draft is not None and "[" not in draft.title, draft and draft.title)
+
+draft = read_goals([{"ask": "how hot", "evidence": "how hot",
+                     "quantity": "temperature", "where": "Wall"}], "how hot")
+check("F5 a body given as text where a list was asked is read as that body",
+      [g.where for g in draft.goals] == [["Wall"]],
+      [g.where for g in draft.goals])
+
+
+# ===========================================================================
+# F9 - a status is read as what it is
+# ===========================================================================
+
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+class Status(BaseHTTPRequestHandler):
+    code, seen = 400, []
+
+    def log_message(self, *_a):
+        pass
+
+    def do_POST(self):
+        Status.seen.append(self.path)
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.send_response(Status.code)
+        self.end_headers()
+        self.wfile.write(b'{"error": "scripted"}')
+
+
+server = HTTPServer(("127.0.0.1", 0), Status)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def asks(code, cancel=None):
+    Status.code, Status.seen = code, []
+    client = g4llm.Client(g4llm.Settings(provider="ollama", base_url=BASE,
+                                         model="stand-in", timeout=5.0))
+    try:
+        client.chat_json([{"role": "user", "content": "x"}],
+                         schema={"type": "object"}, cancel=cancel)
+        outcome = "answered"
+    except g4llm.Cancelled:
+        outcome = "cancelled"
+    except g4llm.LLMError as e:
+        outcome = f"error {getattr(e, 'status', None)}: {e}"
+    return len(Status.seen), outcome
+
+
+for code in (401, 403, 404, 429):
+    sent, outcome = asks(code)
+    check(f"F9 a {code} is sent once, not down the format ladder",
+          sent == 1, (sent, outcome))
+check("F9 ...and the error carries its status",
+      asks(404)[1].startswith("error 404"), asks(404)[1])
+sent, outcome = asks(400)
+check("F9 a 400 still steps down the ladder (3 shapes)", sent == 3,
+      (sent, outcome))
+flag = {"calls": 0}
+
+
+def stop_after_first():
+    flag["calls"] += 1
+    return flag["calls"] > 1
+
+
+sent, outcome = asks(400, cancel=stop_after_first)
+check("F9 Stop is looked at between the ladder's steps",
+      sent == 1 and outcome == "cancelled", (sent, outcome))
+server.shutdown()
+
+
+class FailingSettings(g4autofill.Planner):
+    """The settings pass's copy of the study cannot be made."""
+
+    calls = 0
+
+    def _scratch(self):
+        FailingSettings.calls += 1
+        if FailingSettings.calls == 2:
+            raise RuntimeError("scripted failure in the settings pass")
+        return super()._scratch()
+
+
+draft = FailingSettings(Scripted(moves_q, moves_c, lambda _p: {"answers": []}),
+                        vessel()).run(MOVES)
+stages = getattr(draft, "stages", {})
+check("F9 each pass records how it ended",
+      {"question", "conditions", "methods", "settings", "audit"}
+      <= set(stages), stages)
+check("F9 a settings pass that failed says so",
+      str(stages.get("settings", "")).startswith("failed")
+      and any("settings" in n.lower() and "scripted failure" in n
+              for n in draft.notes + draft.warnings),
+      (stages, draft.notes))
+
+
+# ===========================================================================
+# F8 - Stop, and finding a server, do not wait for the network
+# ===========================================================================
+
+import socket
+import time
+
+
+class Slow(BaseHTTPRequestHandler):
+    def log_message(self, *_a):
+        pass
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        time.sleep(1.5)
+        body = _json.dumps({"message": {"content": "{}"}}).encode()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except OSError:
+            pass
+
+
+slow = HTTPServer(("127.0.0.1", 0), Slow)
+threading.Thread(target=slow.serve_forever, daemon=True).start()
+client = g4llm.Client(g4llm.Settings(
+    provider="ollama", base_url=f"http://127.0.0.1:{slow.server_address[1]}",
+    model="stand-in", timeout=10.0))
+asked_at = time.perf_counter()
+stop = lambda: time.perf_counter() - asked_at > 0.15
+try:
+    client.chat([{"role": "user", "content": "x"}], cancel=stop)
+    outcome = "answered"
+except g4llm.Cancelled as e:
+    outcome = f"cancelled: {e}"
+took = time.perf_counter() - asked_at
+check("F8 Stop during an answer is answered within half a second",
+      outcome.startswith("cancelled") and took < 0.6, (outcome, round(took, 2)))
+time.sleep(1.6)
+slow.shutdown()
+
+
+def closed_port():
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+ports = [closed_port() for _ in range(6)]
+saved = g4llm.KNOWN_SERVERS          # the real ports are never asked here
+g4llm.KNOWN_SERVERS = []
+t0 = time.perf_counter()
+g4llm.discover(timeout=1.5, extra=[("openai", f"http://127.0.0.1:{ports[0]}/v1",
+                                    "one")])
+one = time.perf_counter() - t0
+t0 = time.perf_counter()
+g4llm.discover(timeout=1.5, extra=[("openai", f"http://127.0.0.1:{p}/v1", "x")
+                                   for p in ports])
+six = time.perf_counter() - t0
+g4llm.KNOWN_SERVERS = saved
+check("F8 six silent ports are asked at once, not one after another",
+      six < 2 * one + 0.5, (round(one, 2), round(six, 2)))
+
+
+class Label:
+    def __init__(self):
+        self.text = ""
+
+    def configure(self, **kw):
+        self.text = kw.get("text", self.text)
+
+
+class Var:
+    def __init__(self, value=""):
+        self.value = value
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.value = value
+
+
+class FakeWindow:
+    """What AutofillDialog's model bar touches, without a display."""
+
+    def __init__(self):
+        self.model_status, self.model_box = Label(), Label()
+        self.provider_var, self.url_var = Var("ollama"), Var("http://127.0.0.1:1")
+        self.model_var = Var("")
+        self.settings = g4llm.Settings()
+        self.pending = []
+
+    def after(self, _ms, func, *args):
+        self.pending.append((func, args))
+
+    def update_idletasks(self):
+        pass
+
+    def winfo_exists(self):
+        return True
+
+    def _save(self):
+        pass
+
+    def pump(self, seconds):
+        end = time.perf_counter() + seconds
+        while time.perf_counter() < end and self.pending:
+            func, args = self.pending.pop(0)
+            func(*args)
+            time.sleep(0.02)
+
+
+import g4llmui
+
+for name in ("_discover", "_found", "_test", "_refresh_models",
+             "_read_settings", "_in_background", "_net_done"):
+    if hasattr(g4llmui.AutofillDialog, name):
+        setattr(FakeWindow, name, getattr(g4llmui.AutofillDialog, name))
+
+real_discover = g4llm.discover
+
+
+def slow_discover(*_a, **_k):
+    time.sleep(1.0)
+    return [g4llm.Found("ollama", "http://127.0.0.1:11434", "Ollama",
+                        ["qwen2.5:7b-instruct"])]
+
+
+g4llm.discover = slow_discover
+window = FakeWindow()
+t0 = time.perf_counter()
+try:
+    window._discover()
+    returned = time.perf_counter() - t0
+    window.pump(3.0)
+    shown = window.model_status.text
+except Exception as e:
+    returned, shown = None, f"{type(e).__name__}: {e}"
+g4llm.discover = real_discover
+check("F8 the window's 'Find one' returns at once, the search off its thread",
+      returned is not None and returned < 0.3, returned)
+check("F8 ...and what was found is shown when it comes",
+      "Ollama" in shown, shown)
+
+
+# ===========================================================================
+# F10 - a load with a time is put on a profile, or named
+# ===========================================================================
+
+def timed(text, loads, t_end, note, methods=None):
+    question = {"title": "t", "study_type": "transient", "rigor": "design",
+                "goals": [{"ask": "how hot", "evidence": "How hot",
+                           "quantity": "temperature", "where": ["Wall"]}]}
+    conditions = {"loads": loads, "t_end_seconds": t_end, "t_end_note": note}
+    spec = vessel()
+    draft = g4autofill.Planner(
+        Scripted(question, conditions, methods or (lambda _p: {"answers": []})),
+        spec).run(text)
+    study = g4study.Study()
+    g4autofill.apply(draft, study, spec=spec)
+    study.resolve(g4catalog.SystemView(spec))
+    profile = next((d for d in study.domains
+                    if (d.capability, d.method) == ("heat_load", "profile")
+                    and "Wall" in d.where), None)
+    return draft, study, profile
+
+
+def params_of(domain, *names):
+    return None if domain is None else tuple(domain.params.get(n) for n in names)
+
+
+E05 = ("Heat the wall with 5 kW for 60 seconds; the heater trips off after 20 "
+       "seconds. How hot does the wall get?")
+draft, study, profile = timed(E05, [{"load": "heat_load", "where": ["Wall"],
+                                     "value": 5000, "note": "5 kW"}],
+                              60, "for 60 seconds")
+check("F10 'trips off after 20 seconds' puts 5 kW on a profile that stops at "
+      "20 s",
+      profile is not None and abs(profile.params.get("value", 0) - 5000) < 1e-6
+      and (profile.params.get("stop") == 20.0
+           or (profile.params.get("shape") == "pulse"
+               and profile.params.get("width") == 20.0)),
+      params_of(profile, "shape", "value", "start", "width", "stop"))
+check("F10 ...and not also as a constant load for the whole run",
+      not any(l.load == "heat_load" for l in study.loads),
+      [(l.load, l.value) for l in study.loads])
+
+T05 = ("Duvarı 60 saniye boyunca 5 kW ile ısıt; ısıtıcı 20 saniye sonra "
+       "devreden çıkıyor. Duvar ne kadar ısınır?")
+draft, study, profile = timed(T05, [{"load": "heat_load", "where": ["Wall"],
+                                     "value": 5000, "note": "5 kW"}],
+                              60, "60 saniye")
+check("F10 the same in Turkish",
+      profile is not None and (profile.params.get("stop") == 20.0
+                               or profile.params.get("width") == 20.0),
+      params_of(profile, "shape", "value", "start", "width", "stop"))
+
+E13 = ("A 500 mW heater on the wall switches on after 5 minutes and stays on. "
+       "Follow the wall temperature for one hour.")
+draft, study, profile = timed(E13, [{"load": "heat_load", "where": ["Wall"],
+                                     "value": 0.5, "note": "500 mW"}],
+                              3600, "for one hour")
+check("F10 'switches on after 5 minutes' puts 0.5 W on a step from 300 s",
+      profile is not None and profile.params.get("shape") == "step"
+      and abs(profile.params.get("value", 0) - 0.5) < 1e-9
+      and profile.params.get("start") == 300.0,
+      params_of(profile, "shape", "value", "start", "stop"))
+
+for text, note in (("Heat the wall with 5 kW; the heater trips off after 1.5 "
+                    "seconds. How hot does the wall get in 10 seconds?", "5 kW"),
+                   ("Duvarı 5 kW ile ısıt; ısıtıcı 1,5 saniye sonra devreden "
+                    "çıkıyor. Duvar 10 saniyede ne kadar ısınır?", "5 kW")):
+    draft, study, profile = timed(text, [{"load": "heat_load",
+                                          "where": ["Wall"], "value": 5000,
+                                          "note": note}], 10, "10 seconds")
+    check(f"F10 a time with a decimal separator ({'en' if 'trips' in text else 'tr'}) "
+          "is read whole: 1.5 s",
+          profile is not None and profile.params.get("stop") == 1.5,
+          params_of(profile, "shape", "value", "stop"))
+
+ON_OFF = ("A 5 kW heater on the wall switches on at 10 seconds and off at 30 "
+          "seconds. How hot does the wall get in a minute?")
+draft, study, profile = timed(ON_OFF, [{"load": "heat_load", "where": ["Wall"],
+                                        "value": 5000, "note": "5 kW"}],
+                              60, "in a minute")
+check("F10 'on at 10 s and off at 30 s' is a pulse from 10 s, 20 s wide",
+      profile is not None and profile.params.get("shape") == "pulse"
+      and profile.params.get("start") == 10.0
+      and profile.params.get("width") == 20.0,
+      params_of(profile, "shape", "value", "start", "width", "stop"))
+
+OFF_ON = ("A 5 kW heater on the wall goes off at 10 seconds and comes back on "
+          "at 30 seconds. How hot does the wall get in a minute?")
+draft, study, profile = timed(OFF_ON, [{"load": "heat_load", "where": ["Wall"],
+                                        "value": 5000, "note": "5 kW"}],
+                              60, "in a minute")
+# (with no heat load stated the resolver adopts the profile method itself, at
+# its catalogue defaults - so "not placed" means no profile carries the 5 kW)
+check("F10 two times it cannot place are named as not placed",
+      (profile is None or profile.params.get("value") != 5000)
+      and any("Not placed" in w and "5 kW" in w and "on at 30 s" in w
+              for w in draft.warnings),
+      (params_of(profile, "shape", "value"), draft.warnings[:1]))
+check("F10 ...and the load is not kept on as a constant",
+      not any(l.load == "heat_load" for l in study.loads),
+      [(l.load, l.value) for l in study.loads])
+
+PLAIN = "A 5 kW heater warms the wall. How hot does the wall get over 2 hours?"
+draft, study, profile = timed(PLAIN, [{"load": "heat_load", "where": ["Wall"],
+                                       "value": 5000, "note": "5 kW"}],
+                              7200, "over 2 hours")
+check("F10 a load with no time stated stays a constant load",
+      profile is None and any(l.load == "heat_load" and l.value == 5000.0
+                              for l in study.loads),
+      [(l.load, l.value) for l in study.loads])
+
+AMPS = ("The wall carries 50 A of current; the current trips off after 10 "
+        "seconds. How hot does the wall get in a minute?")
+draft, study, profile = timed(AMPS, [{"load": "current", "where": ["Wall"],
+                                      "value": 50, "note": "50 A"}],
+                              60, "in a minute")
+check("F10 a timed load with no profile method is named as not placed",
+      any("Not placed" in w and "current" in w.lower() and "10 s" in w
+          for w in draft.warnings), draft.warnings)
+check("F10 ...and is not left on as a constant for the whole run",
+      not any(l.load == "current" for l in study.loads),
+      [(l.load, l.value) for l in study.loads])
+
+
+# ===========================================================================
+# S7 - stage 7's reductions, from a paragraph
+# ===========================================================================
+
+import g4reduce
+
+forms = getattr(g4autofill, "REDUCE_OPERATORS", None)
+check("S7 the reductions offered are g4reduce's own, less the probe",
+      forms is not None
+      and tuple(forms) == tuple(o for o in g4reduce.OPERATORS if o != "probe"),
+      forms)
+
+
+def reduced(example, where, quantity, reduce_, text, against=""):
+    shipped_study = g4study.Study.load(os.path.join(EXAMPLES, example))
+    spec = shipped_study.spec()
+    names = [r.name for r in spec.region_list()]
+    draft = g4autofill.Draft()
+    entry = {"ask": text, "evidence": text, "quantity": quantity,
+             "where": where, "reduce": reduce_}
+    if against:
+        entry["against"] = against
+    g4autofill.Planner(None, spec)._read_goals([entry], draft, names, text)
+    goal = draft.goals[0] if draft.goals else None
+    return draft, goal
+
+
+for example, where, reduce_, text, want in (
+        ("bracket_study.json", ["Bracket"], "max(hot)",
+         "What is the hottest temperature on the hot face?", "max(hot)"),
+        ("bracket_study.json", ["Bracket"], "max(nowhere)",
+         "What is the hottest temperature on the hot face?", ""),
+        ("bracket_study.json", ["Bracket"], "max(cold)",
+         "What is the hottest temperature on the hot face?", ""),
+        ("wall_placed_study.json", ["Upper"], "fraction_above(350 K)",
+         "What share of the upper layer is above 350 K?",
+         "fraction_above(350 K)"),
+        ("wall_placed_study.json", ["Upper"], "fraction_above(400 K)",
+         "What share of the upper layer is above 350 K?", ""),
+        ("wall_placed_study.json", ["Upper"], "fraction_above(77 C)",
+         "What share of the upper layer is above 77 C?", ""),
+        ("bracket_study.json", ["Bracket"], "volume_mean",
+         "What is the mean temperature through the bracket?", "volume_mean"),
+        ("bracket_study.json", ["Bracket"], "the biggest",
+         "What is the hottest temperature in the bracket?", "")):
+    draft, goal = reduced(example, where, "temperature", reduce_, text)
+    said = repr(want) if want else "no reduction, said"
+    check(f"S7 {reduce_!r} from {text!r} gives {said}",
+          goal is not None and goal.reduce == want
+          and (want or any(reduce_.split("(")[0] in w or "rule" in w
+                           for w in draft.warnings)),
+          (goal and goal.reduce, draft.warnings[-2:]))
+
+shipped_study = g4study.Study.load(os.path.join(EXAMPLES,
+                                                "slab_too_hot_study.json"))
+spec = shipped_study.spec()
+for against, want in (("melt_generic", "fraction_above"), ("", "")):
+    draft = g4autofill.Draft()
+    entry = {"ask": "how much is above", "quantity": "temperature",
+             "evidence": "How much of the slab is above its melting point",
+             "where": ["Slab"], "reduce": "fraction_above"}
+    if against:
+        entry["against"] = against
+    g4autofill.Planner(None, spec)._read_goals(
+        [entry], draft, ["Slab"],
+        "How much of the slab is above its melting point?")
+    goal = draft.goals[0] if draft.goals else None
+    check(f"S7 a bare share {'with a maximum criterion keeps it' if against else 'with no criterion is dropped'}",
+          goal is not None and goal.reduce == want, goal and goal.reduce)
+
+listing = g4autofill.body_list(shipped("bracket_study.json")[1])
+check("S7 the body list shows a part's faces",
+      "hot" in listing and "cold" in listing and "face" in listing, listing)
+
+wall_q = {"title": "t", "study_type": "transient", "rigor": "design",
+          "goals": [{"ask": "What share of the upper layer is above 350 K",
+                     "evidence": "What share of the upper layer is above 350 K",
+                     "quantity": "temperature", "where": ["Upper"],
+                     "reduce": "fraction_above(350 K)"}]}
+study, spec = shipped("wall_placed_study.json")
+model = Scripted(wall_q, {"loads": [], "t_end_seconds": 3600, "t_end_note": ""},
+                 lambda _p: {"answers": []})
+draft = g4autofill.Planner(model, spec, study=copy.deepcopy(study)).run(
+    "What share of the upper layer is above 350 K?")
+question_prompt = next((p for p in model.prompts
+                        if p.startswith("Work out what this request")), "")
+check("S7 the question pass asks for a reduction, in g4reduce's words",
+      "reduce" in question_prompt and "fraction_above" in question_prompt
+      and "faces" in question_prompt, question_prompt[:200])
+g4autofill.apply(draft, study, spec=spec)
+check("S7 a share asked of a shipped study is added beside its goals",
+      [g.reduce for g in draft.goals] == ["fraction_above(350 K)"]
+      and len(study.goals) == 3,
+      ([g.reduce for g in draft.goals], [g.reduce for g in study.goals]))
+
+
+# ===========================================================================
+# The three unit tables agree where they overlap (Gate, on 5578b87)
+# ===========================================================================
+
+spelled = {}
+for name, aliases in g4autofill.LOAD_UNITS.items():
+    base = next(a for a, f in aliases if f == 1.0)
+    for alias, factor in aliases:
+        spelled.setdefault(alias, set()).add(("load", base, round(factor, 15)))
+for group, aliases in g4autofill.PARAM_UNIT_GROUPS.items():
+    for alias, factor in aliases:
+        spelled.setdefault(alias, set()).add(("param", group, round(factor, 15)))
+for unit, aliases in g4autofill.LIMIT_UNITS.items():
+    for alias, factor in aliases:
+        spelled.setdefault(alias, set()).add(("limit", unit, round(factor, 15)))
+shared = {alias: kinds for alias, kinds in spelled.items()
+          if len({k for k, _b, _f in kinds}) > 1}
+check("the load, setting and limit unit tables spell a shared unit with one "
+      "factor",
+      len(shared) >= 15 and all(len({(b, f) for _k, b, f in kinds}) == 1
+                                for kinds in shared.values()),
+      {a: k for a, k in shared.items() if len({(b, f) for _x, b, f in k}) > 1})
+units = {c.unit for c in g4catalog.CRITERIA if c.unit}
+check("every unit a catalogue criterion has is one LIMIT_UNITS reads",
+      units <= set(g4autofill.LIMIT_UNITS), units - set(g4autofill.LIMIT_UNITS))
+
+
+# ===========================================================================
+# N4 - on a study that has work, a draft's required list is that of the study
+#      Apply will make
+# ===========================================================================
+# After-run 4690fe7: false_complete 0.088 (P05, P06, P07, TP5). The audit
+# resolved its copy only when it had no domains and no open questions - true
+# of a blank study, never of one that has work - so a goal the draft adds was
+# never resolved there, and the blocking question it raises never reached
+# Draft.required. The P06 answers below are the real model's (head/P06_1).
+
+def required_after_apply(name, question, conditions, request):
+    study, spec = shipped(name)
+    draft = g4autofill.Planner(
+        Scripted(question, conditions, lambda _p: {"answers": []}), spec,
+        study=copy.deepcopy(study)).run(request)
+    applied, applied_spec = copy.deepcopy(study), copy.deepcopy(spec)
+    g4autofill.apply(draft, applied, spec=applied_spec)
+    applied.resolve(g4catalog.SystemView(applied_spec))
+    blocking = [o.question for o in applied.open
+                if o.blocking and not o.answered()]
+    return draft, blocking
+
+
+P06_TEXT = ("For how long is the open face x+ of the slab above its melting "
+            "point, and where on that face is it hottest?")
+p06_q = {"title": "Slab overheating duration and hotspot location",
+         "study_type": "transient", "rigor": "sizing",
+         "goals": [{"ask": "For how long is the open face x+ of the slab "
+                           "above its melting point",
+                    "evidence": "For how long is the open face x+ of the slab "
+                                "above its melting point",
+                    "quantity": "temperature", "where": ["Slab"],
+                    "against": "melt_generic"},
+                   {"ask": "Where on that face is it hottest",
+                    "evidence": "where on that face is it hottest",
+                    "quantity": "temperature_max", "where": ["Slab"]}]}
+p06_c = {"loads": [], "t_end_seconds": 3600.0, "t_end_note": "over how long"}
+draft, blocking = required_after_apply("slab_too_hot_study.json", p06_q, p06_c,
+                                       P06_TEXT)
+check("N4 a goal added to a study with work: every blocking question Apply "
+      "leaves open is in Draft.required",
+      blocking and len(draft.required) == len(blocking),
+      (blocking, draft.required))
+check("N4 ...and the draft says so in its warnings",
+      any("required answer" in w for w in draft.warnings), draft.warnings)
+
+same_q = {"title": "t", "study_type": "transient", "rigor": "design",
+          "goals": [{"ask": "the hottest place on the open face, x+",
+                     "evidence": "hottest place on the open face",
+                     "quantity": "temperature", "where": ["Slab"],
+                     "reduce": "max(x+)", "against": "melt_generic"}]}
+draft, blocking = required_after_apply(
+    "slab_too_hot_study.json", same_q, p06_c,
+    "How hot does the hottest place on the open face get?")
+check("N4 a draft that only restates the study's own goal leaves nothing "
+      "required, and reports nothing", blocking == [] and draft.required == [],
+      (blocking, draft.required))
+
+
+# ===========================================================================
+# N5 - a quote that holds two numbers in a setting's unit confirms neither
+# ===========================================================================
+# After-run 4690fe7, P02 (all 3 runs, and the baseline's): the model set
+# left 300 K / right 310 K, quoting for both the one sentence that holds
+# "310 K" and "300 K"; the number check took the quote's first number in K
+# for each, so both faces became 310 K. Which face is "left" no words say.
+# The answer below is the real model's (head/P02_1, settings pass).
+
+P02_TEXT = ("The bracket's hot face is held at 310 K and its cold face at "
+            "300 K. What is the hottest temperature on the hot face, and the "
+            "mean temperature through the bracket?")
+P02_QUOTE = "The bracket's hot face is held at 310 K and its cold face at 300 K."
+
+
+def settings_read(entry, text):
+    draft = g4autofill.Draft()
+    planner = g4autofill.Planner(Scripted(moves_q, moves_c, None), vessel())
+    planner._read_method_params(entry, entry["choice"], text, draft)
+    return draft
+
+
+draft = settings_read({"choice": "heat/stack_1d",
+                       "params": {"left_temperature": "300.0",
+                                  "right_temperature": "310.0"},
+                       "param_evidence": {"left_temperature": P02_QUOTE,
+                                          "right_temperature": P02_QUOTE}},
+                      P02_TEXT)
+set_ = draft.method_params.get("heat/stack_1d", {})
+check("N5 a quote holding 310 K and 300 K confirms neither face's temperature",
+      "left_temperature" not in set_ and "right_temperature" not in set_,
+      set_)
+check("N5 ...each is named as not applied, with both numbers",
+      sum("Not applied" in w and "310" in w and "300" in w
+          for w in draft.warnings) == 2, draft.warnings)
+
+draft = settings_read({"choice": "heat/stack_1d",
+                       "params": {"left_temperature": "310"},
+                       "param_evidence": {"left_temperature":
+                                          "The left face is held at 310 K."}},
+                      "The left face is held at 310 K. How hot is the middle?")
+check("N5 a quote with one number in the unit still confirms it",
+      draft.method_params.get("heat/stack_1d", {}).get("left_temperature")
+      == 310.0, (draft.method_params, draft.warnings))
+draft = settings_read({"choice": "heat/stack_1d",
+                       "params": {"left_temperature": "310"},
+                       "param_evidence": {"left_temperature":
+                                          "the left face at 310 K, and the "
+                                          "right face at 310 K too"}},
+                      "Hold the left face at 310 K, and the right face at "
+                      "310 K too. How hot is the middle?")
+check("N5 the same number written twice is one number, and confirms",
+      draft.method_params.get("heat/stack_1d", {}).get("left_temperature")
+      == 310.0, (draft.method_params, draft.warnings))
+
+
+# ===========================================================================
+# STREAM - Stop frees the server: the answer travels as a stream
+# ===========================================================================
+# Measured on Ollama (stop_probe.log): a plain request dropped by Stop kept
+# the server generating ~90 s, so the next ask waited behind an answer nobody
+# would read; a streamed one, its connection closed, ended in 0.2 s. The
+# stand-in below generates as a local server does - it learns the client has
+# gone only when a write fails - so a plain answer is generated to its end.
+
+import http.server
+
+
+class Generator(BaseHTTPRequestHandler):
+    """Answers `answers` (one per request, the last one repeated) in `pieces`
+    pieces, one every `step` seconds: streamed when asked to (NDJSON on
+    /api/chat, server events on /v1/chat/completions), whole when not.
+    `fault` spoils a stream - "no_final" (every piece, no last chunk),
+    "malformed" (a chunk that is not JSON), "cut" (the connection lost
+    mid-answer), "error" (the server's own error chunk), "endless" (pieces
+    until the client goes). `refuse_schema` answers a schema with 400."""
+
+    protocol_version = "HTTP/1.1"
+    answers, pieces, step, fault, refuse_schema = ['{"ok": true}'], 8, 0.0, None, False
+    asked = []          # (path, streamed, shape asked)
+    ended = None        # when it stopped generating
+    dropped = False     # a write failed: the client had gone
+
+    def log_message(self, *_a):
+        pass
+
+    def _whole(self, code, obj):
+        body = _json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        cls = Generator
+        payload = _json.loads(
+            self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        openai = self.path.endswith("/chat/completions")
+        shape = payload.get("response_format" if openai else "format")
+        streamed = bool(payload.get("stream"))
+        cls.asked.append((self.path, streamed, shape))
+        if cls.refuse_schema and isinstance(shape, dict) and (
+                not openai or shape.get("type") == "json_schema"):
+            self._whole(400, {"error": "format: unsupported value"})
+            return
+        answer = cls.answers.pop(0) if len(cls.answers) > 1 else cls.answers[0]
+        count = max(1, cls.pieces)
+        cut = [answer[i * len(answer) // count:(i + 1) * len(answer) // count]
+               for i in range(count)]
+        try:
+            if not streamed:
+                for _piece in cut:          # generating; the client's leaving is not seen
+                    time.sleep(cls.step)
+                cls.ended = time.perf_counter()
+                self._whole(200, {"choices": [{"message": {
+                    "role": "assistant", "content": answer},
+                    "finish_reason": "stop"}]} if openai else {"message": {
+                        "role": "assistant", "content": answer}, "done": True})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream" if openai
+                             else "application/x-ndjson")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+
+            def send(obj):
+                data = obj if isinstance(obj, bytes) else _json.dumps(obj).encode()
+                data = (b"data: " + data + b"\n\n") if openai else (data + b"\n")
+                self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
+                self.wfile.flush()
+
+            def piece(text, last=False):
+                if openai:
+                    return {"choices": [{"delta": {"content": text},
+                                         "finish_reason": "stop" if last else None}]}
+                chunk = {"message": {"role": "assistant", "content": text},
+                         "done": last}
+                if last:
+                    chunk["done_reason"] = "stop"
+                return chunk
+
+            index = 0
+            while cls.fault == "endless" or index < len(cut):
+                time.sleep(cls.step)
+                if cls.fault == "endless":
+                    send(piece("x"))
+                    continue
+                if index == len(cut) // 2:
+                    if cls.fault == "malformed":
+                        send(b'{"message": {"content": "tr')
+                    elif cls.fault == "cut":
+                        self.wfile.flush()
+                        self.connection.shutdown(socket.SHUT_RDWR)
+                        self.close_connection = True
+                        return
+                    elif cls.fault == "error":
+                        send({"error": "the model ran out of memory"})
+                        self.wfile.write(b"0\r\n\r\n")
+                        return
+                send(piece(cut[index]))
+                index += 1
+            if cls.fault != "no_final":
+                send(piece("", last=True))
+                if openai:
+                    send(b"[DONE]")
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
+        except OSError:
+            cls.dropped = True
+        finally:
+            if cls.ended is None:
+                cls.ended = time.perf_counter()
+
+
+gen = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Generator)
+gen.daemon_threads = True
+threading.Thread(target=gen.serve_forever, daemon=True).start()
+GEN = f"http://127.0.0.1:{gen.server_address[1]}"
+SAY = [{"role": "user", "content": "x"}]
+LONG = '{"note": "' + "a" * 300 + '"}'
+
+
+def generator(answers=('{"ok": true}',), pieces=8, step=0.0, fault=None,
+              refuse_schema=False):
+    Generator.answers, Generator.pieces = list(answers), pieces
+    Generator.step, Generator.fault = step, fault
+    Generator.refuse_schema = refuse_schema
+    Generator.asked, Generator.ended, Generator.dropped = [], None, False
+
+
+def gen_client(provider="ollama", timeout=10.0):
+    return g4llm.Client(g4llm.Settings(
+        provider=provider, base_url=GEN + ("/v1" if provider == "openai" else ""),
+        model="stand-in", timeout=timeout))
+
+
+def went_on_after(moment, limit=5.0):
+    """How long the stand-in went on generating after `moment`."""
+    deadline = time.perf_counter() + limit
+    while Generator.ended is None and time.perf_counter() < deadline:
+        time.sleep(0.02)
+    return (Generator.ended or time.perf_counter()) - moment
+
+
+def outcome_of(call):
+    try:
+        return f"answered: {call()!r}"
+    except g4llm.Cancelled as e:
+        return f"cancelled: {e}"
+    except g4llm.LLMError as e:
+        return f"refused: {e}"
+
+
+# -- Stop ends the generating (the failing-first check) ---------------------
+for provider in ("ollama", "openai"):
+    generator(answers=[LONG], pieces=60, step=0.05)
+    asked_at = time.perf_counter()
+    said = outcome_of(lambda: gen_client(provider).chat(
+        SAY, cancel=lambda: time.perf_counter() - asked_at > 0.3))
+    stopped = time.perf_counter()
+    went_on = went_on_after(stopped)
+    check(f"STREAM {provider}: after Stop the server stops generating within "
+          f"half a second, not at the end of its answer",
+          said.startswith("cancelled") and went_on < 0.5,
+          (said[:80], round(went_on, 2), Generator.asked))
+    check(f"STREAM {provider}: ...and Stop is still answered within half a "
+          f"second", stopped - asked_at < 0.8, round(stopped - asked_at, 2))
+
+# -- the chunks put together are the plain answer -----------------------------
+TEXT = ('{"note": "Çekirdek sıcaklığı – 600 K\\n\\"alıntı\\" ✓ \\\\ son", '
+        '"n": [1, 2.5], "empty": ""}')
+for provider in ("ollama", "openai"):
+    for pieces in (1, 7, len(TEXT) + 5):
+        generator(answers=[TEXT], pieces=pieces)
+        url = GEN + ("/v1/chat/completions" if provider == "openai"
+                     else "/api/chat")
+        whole = g4llm._request(url, {"model": "stand-in", "messages": SAY,
+                                     "stream": False}, timeout=10)
+        plain = (whole["choices"][0]["message"]["content"]
+                 if provider == "openai" else whole["message"]["content"])
+        streamed = gen_client(provider).chat(SAY)
+        check(f"STREAM {provider}: {pieces} chunk(s) put together are exactly "
+              f"the text the plain request returned",
+              streamed == plain == TEXT and Generator.asked[-1][1] is True,
+              (streamed, plain, Generator.asked[-1][:2]))
+
+# -- a stream that does not end as a stream ends is refused, by name ----------
+FAULTS = (("no_final", "ends without its last chunk", "last chunk"),
+          ("malformed", "has a chunk that is not JSON", "not JSON"),
+          ("cut", "loses its connection mid-answer", "lost mid-answer"),
+          ("error", "carries the server's error", "ran out of memory"))
+for provider in ("ollama", "openai"):
+    for fault, what, named in FAULTS:
+        generator(answers=['{"answers": []}'], pieces=6, fault=fault)
+        said = outcome_of(lambda: gen_client(provider).chat(SAY))
+        check(f"STREAM {provider}: a stream that {what} is refused by name, "
+              f"never taken as a whole answer",
+              said.startswith("refused") and named in said
+              and Generator.asked and Generator.asked[0][1], said[:160])
+
+
+class HalfScripted(g4llm.Client):
+    """The first passes scripted; the method pass asked of the stand-in."""
+
+    def __init__(self, scripted):
+        super().__init__(g4llm.Settings(provider="ollama", base_url=GEN,
+                                        model="stand-in", timeout=10.0))
+        self.scripted = scripted
+
+    def chat_json(self, messages, schema=None, temperature=None, cancel=None,
+                  retries=1, log=None):
+        if "raised these questions" in messages[-1]["content"]:
+            return super().chat_json(messages, schema=schema, cancel=cancel,
+                                     retries=retries, log=log)
+        return self.scripted.chat_json(messages, schema=schema, cancel=cancel,
+                                       log=log)
+
+
+stress_c = {"loads": [{"load": "applied_stress", "where": ["Wall"],
+                       "value": 5e7, "note": "50 MPa of applied stress"}],
+            "t_end_seconds": 3600, "t_end_note": "for an hour"}
+for fault, what, named in FAULTS:              # STRESS asks a method question
+    generator(answers=['{"answers": []}'], pieces=6, fault=fault)
+    draft = g4autofill.Planner(HalfScripted(Scripted(stress_q, stress_c, None)),
+                               vessel()).run(STRESS)
+    stage = str(draft.stages.get("methods", ""))
+    check(f"STREAM a method pass whose stream {what} ends 'failed' in "
+          f"Draft.stages, naming it, with no answer taken",
+          stage.startswith("failed") and named in stage and not draft.answers
+          and any(streamed for _p, streamed, _s in Generator.asked),
+          (stage[:160], len(draft.answers), Generator.asked))
+
+# -- F5, F9 and the per-call timeout hold on the streamed path ----------------
+generator(answers=['{"goals": "wrong type"}',
+                   '{"goals": [{"quantity": "temperature"}]}'], pieces=5)
+got = gen_client().chat_json(SAY, schema=SHAPE)
+check("STREAM F5 a wrong shape that came streamed is asked again once, and "
+      "the second answer is the one used",
+      got == {"goals": [{"quantity": "temperature"}]}
+      and [streamed for _p, streamed, _s in Generator.asked] == [True, True],
+      (got, Generator.asked))
+for provider in ("ollama", "openai"):
+    generator(refuse_schema=True)
+    said = outcome_of(lambda: gen_client(provider).chat_json(
+        SAY, schema={"type": "object"}))
+    check(f"STREAM F9 {provider}: a refused schema steps down the ladder once "
+          f"and the next shape is asked as a stream",
+          said == "answered: {'ok': True}" and len(Generator.asked) == 2
+          and Generator.asked[1][1] is True, (said, Generator.asked))
+generator(fault="endless", step=0.05)
+asked_at = time.perf_counter()
+said = outcome_of(lambda: gen_client(timeout=1.0).chat(SAY))
+took = time.perf_counter() - asked_at
+went_on = went_on_after(asked_at + took)
+check("STREAM the per-call timeout holds on a stream that never ends: refused "
+      "at the limit, and the server stops generating",
+      said.startswith("refused") and "1 s" in said and 0.9 < took < 1.7
+      and went_on < 0.5, (said[:120], round(took, 2), round(went_on, 2)))
+
+# -- what a recording stores is unchanged: the whole answer per exchange ------
+import eval_autofill
+
+generator(answers=[TEXT], pieces=9)
+tape = eval_autofill.Recording("real")
+recorder = eval_autofill.RecordingClient(gen_client().settings, tape)
+got = recorder.chat_json(SAY, schema={"type": "object"})
+again = eval_autofill.ReplayClient({"calls": tape.calls},
+                                   eval_autofill.Recording("replay"))
+check("STREAM a recorded exchange stores the whole answer, and replays",
+      len(tape.calls) == 1 and tape.calls[0]["raw"] == TEXT
+      and tape.calls[0]["parsed"] == got
+      and again.chat_json(SAY, schema={"type": "object"}) == got
+      and Generator.asked[-1][1] is True, (tape.calls, Generator.asked))
+gen.shutdown()
+
+
+# ===========================================================================
+# AFTER THE HELD-OUT (Gate's mends, 2026-10-04). Each failing first on the
+# held-out recording that showed it (heldout_5f94278, run 1); the answers
+# below are the real model's, by pass. Made after the held-out: the held-out
+# table (on 5f94278) is not re-taken.
+# ===========================================================================
+
+import eval_autofill as _ev
+
+
+class Recorded:
+    """The real model's recorded answers for one run, by pass."""
+
+    def __init__(self, question, conditions, settings=None):
+        self.question, self.conditions = question, conditions
+        self.settings = settings or {"methods": []}
+
+    def chat_json(self, messages, schema=None, cancel=None, log=None, **_kw):
+        prompt = messages[-1]["content"]
+        if "THE CURRENT MODEL" in prompt and "operations" in prompt:
+            return {"operations": []}
+        if prompt.startswith("Work out what this request is actually asking"):
+            return copy.deepcopy(self.question)
+        if prompt.startswith("Work out what is being done"):
+            return copy.deepcopy(self.conditions)
+        if "raised these questions" in prompt:
+            return {"answers": []}
+        if prompt.startswith("Extract only method settings"):
+            return copy.deepcopy(self.settings)
+        return {}
+
+
+def held(text, question, conditions, settings=None):
+    spec, target = _ev.build({"id": "held", "system": "vessel2",
+                              "target": "empty"})
+    return g4autofill.Planner(Recorded(question, conditions, settings),
+                              spec, study=target).run(text)
+
+
+def attention(draft):
+    return " | ".join(draft.warnings)
+
+
+H03_TEXT = ("Duvar 4 kW ile ısıtılıyor; ısıtıcı 90. saniyede kapanıyor. Duvar 3 "
+            "dakika sonunda kaç dereceye ulaşır?")
+H03_Q = {"title": "Wall temperature rise", "study_type": "transient",
+         "rigor": "design",
+         "goals": [{"ask": "how hot does the wall get",
+                    "evidence": "kaç dereceye ulaşır", "quantity": "temperature",
+                    "where": ["Wall"]}]}
+H03_C = {"loads": [{"load": "heat_load", "value": 4000,
+                    "note": "4 kW ile ısıtılıyor"},
+                   {"load": "strain_rate", "value": 0,
+                    "note": "90. saniyede kapanıyor"}],
+         "t_end_seconds": 180.0, "t_end_note": "3 dakika sonunda"}
+H15_TEXT = ("Duvara 3 kW veriliyor, 40 saniye geçince güç kesiliyor. İki dakika "
+            "sonunda duvar sıcaklığı nedir?")
+H15_Q = {"title": "Wall temperature after power interruption",
+         "study_type": "transient", "rigor": "sizing",
+         "goals": [{"ask": "What is the wall temperature after 2 minutes?",
+                    "evidence": "iki dakika sonunda duvar sıcaklığı nedir",
+                    "quantity": "temperature", "where": ["Wall"]}]}
+H15_C = {"loads": [{"load": "heat_load", "value": 3000,
+                    "note": "Duvara 3 kW veriliyor"},
+                   {"load": "ambient_pressure", "value": 101325,
+                    "note": "Duvar sıcaklığı nedir? (ambient pressure is not "
+                            "explicitly stated but assumed for completeness)"}],
+         "t_end_seconds": 40.0, "t_end_note": "40 saniye geçince güç kesiliyor"}
+H12_TEXT = ("Soğutucu iki buçuk saat boyunca 1,2 MW ile ısıtılıyor. Soğutucunun "
+            "sıcaklığı ne olur?")
+H12_Q = {"title": "t", "study_type": "steady_state", "rigor": "sizing",
+         "goals": [{"ask": "Soğutucunun sıcaklığı ne olur",
+                    "evidence": "Soğutucunun sıcaklığı ne olur",
+                    "quantity": "coolant_temperature", "where": ["Coolant"]}]}
+H12_C = {"loads": [{"load": "heat_load", "value": 1200000,
+                    "note": "1,2 MW ile ısıtılıyor"}],
+         "t_end_seconds": 9000.0, "t_end_note": "iki buçuk saat boyunca"}
+
+# -- 1. THE NET --------------------------------------------------------------
+draft = held(H03_TEXT, H03_Q, H03_C)
+check("NET a switching time the draft does not use is named (H03: '90. "
+      "saniyede')", "90. saniyede" in attention(draft), draft.warnings)
+draft = held(H15_TEXT, H15_Q, H15_C)
+# Every stated time of H15 is used (the clock's own words) or named, and the
+# draft is never shown as complete. (Mend 2 then made "İki dakika" the run
+# length and "40 saniye" the unused one; the claim is the same.)
+check("NET every stated time the draft does not use is named, so the draft is "
+      "not shown as complete (H15)",
+      draft.warnings and all(
+          g4autofill.quoted_in(phrase, draft.clock_note)
+          or phrase in attention(draft)
+          for phrase, kind in g4autofill.stated_numbers(H15_TEXT)
+          if kind == "time"), (draft.clock_note, draft.warnings))
+draft = held(H12_TEXT, H12_Q, H12_C)
+check("NET a decimal comma is one number: '1,2 MW', used, is not listed as an "
+      "unused '2 MW'", not re.search(r"(?<![\d,])2 MW", attention(draft)),
+      draft.warnings)
+# Restated after held-out 2 (mend 2.3 reads "iki buçuk saat"): used as the
+# run length or named - the claim, whichever the reader can do.
+check("NET 'iki buçuk saat' is used as the run length or named",
+      g4autofill.quoted_in("iki buçuk saat", draft.clock_note)
+      or "iki buçuk saat" in attention(draft), (draft.clock_note, draft.warnings))
+for phrase, kind in (("90. saniyede", "time"), ("İki dakika", "time"),
+                     ("half an hour", "time"), ("iki buçuk saat", "time"),
+                     ("1,2 saniyede", "time"), ("40 microseconds", "time"),
+                     ("1,2 MW", "measure"), ("480 K", "measure"),
+                     ("1e14 n/cm2/s", "measure"), ("0.02", "measure")):
+    found = getattr(g4autofill, "stated_numbers", lambda _t: [])(
+        f"Bunu {phrase} ile yap." if kind == "time" and re.search(
+            r"saniye|dakika|saat", phrase) else f"Do it at {phrase} now.")
+    check(f"NET stated_numbers reads {phrase!r} whole, as a {kind}",
+          (phrase, kind) in found, found)
+
+
+# -- 2. A RUN LENGTH IS NOT A SWITCHING TIME ----------------------------------
+_close = g4autofill._close
+draft = held(H15_TEXT, H15_Q, H15_C)
+check("RUNLEN a quote that times a switch does not set the run length; the "
+      "paragraph's one other duration does (H15: 120 s from 'İki dakika')",
+      _close(draft.clock.get("t_end", 0), 120.0)
+      and "dakika" in draft.clock_note.lower(), (draft.clock, draft.clock_note))
+check("RUNLEN ...and the draft says which quote it did not take, and why",
+      any("40 saniye geçince güç kesiliyor" in line
+          for line in draft.repairs + draft.warnings + draft.notes),
+      draft.repairs + draft.warnings)
+TWO_LEFT = ("The wall takes 2 kW and is switched off after 30 seconds. Report "
+            "it at 5 minutes and at 10 minutes.")
+draft = held(TWO_LEFT, {"title": "t", "study_type": "transient",
+                        "rigor": "design",
+                        "goals": [{"ask": "the wall", "evidence": "Report it",
+                                   "quantity": "temperature",
+                                   "where": ["Wall"]}]},
+             {"loads": [], "t_end_seconds": 30.0,
+              "t_end_note": "switched off after 30 seconds"})
+# Restated after held-out 2 (mend 2.2 decides by the question's own clause
+# first, which here holds both durations): the default, the times named.
+check("RUNLEN with two other durations neither is chosen: the default, and "
+      "the durations named under Needs your attention",
+      _close(draft.clock.get("t_end", 0), 3600.0)
+      and any("5 minutes" in w and "10 minutes" in w for w in draft.warnings),
+      (draft.clock, draft.warnings))
+draft = held("Heat the wall with 5 kW for 60 seconds; the heater trips off "
+             "after 20 seconds. How hot does the wall get?",
+             {"title": "t", "study_type": "transient", "rigor": "design",
+              "goals": [{"ask": "How hot does the wall get",
+                         "evidence": "How hot does the wall get",
+                         "quantity": "temperature", "where": ["Wall"]}]},
+             {"loads": [{"load": "heat_load", "value": 5000,
+                         "note": "Heat the wall with 5 kW"}],
+              "t_end_seconds": 60.0, "t_end_note": "for 60 seconds"})
+check("RUNLEN a run length whose quote times nothing is taken as before",
+      _close(draft.clock.get("t_end", 0), 60.0), draft.clock)
+T05_TEXT = ("Duvarı 60 saniye boyunca 5 kW ile ısıt; ısıtıcı 20 saniye sonra "
+            "devreden çıkıyor. Duvar ne kadar ısınır?")
+draft = held(T05_TEXT, {"title": "t", "study_type": "transient",
+                        "rigor": "design",
+                        "goals": [{"ask": "Duvar ne kadar ısınır",
+                                   "evidence": "Duvar ne kadar ısınır",
+                                   "quantity": "temperature",
+                                   "where": ["Wall"]}]},
+             {"loads": [{"load": "heat_load", "value": 5000,
+                         "note": "5 kW ile ısıt"}], "t_end_seconds": 80.0,
+              "t_end_note": "60 saniye boyunca 5 kW ile ısıt; ısıtıcı 20 "
+                            "saniye sonra devreden çıkıyor"})
+check("RUNLEN judged on the clause of the duration read: a quote spanning a "
+      "switch still sets the run from its own clause (the frozen T05's form, "
+      "60 s)", _close(draft.clock.get("t_end", 0), 60.0), draft.clock)
+
+
+# -- 3. A LOAD WITH NO BODY IS NEVER PUT ON EVERY BODY UNSAID ------------------
+H01_TEXT = ("The wall is heated with 3 kW, and the heater is cut at 45 seconds. "
+            "How hot is the wall after 2 minutes?")
+H01_Q = {"title": "Wall temperature after heating", "study_type": "transient",
+         "rigor": "design",
+         "goals": [{"ask": "How hot is the wall after 2 minutes?",
+                    "evidence": "How hot is the wall after 2 minutes?",
+                    "quantity": "temperature", "where": ["Wall"],
+                    "at_seconds": 120}]}
+H01_C = {"loads": [{"load": "heat_load", "value": 3000, "note": "with 3 kW"},
+                   {"load": "heat_load", "value": 0,
+                    "note": "and the heater is cut at 45 seconds"}],
+         "t_end_seconds": 120.0, "t_end_note": "after 2 minutes"}
+H06_TEXT = ("The coolant sits at 1.013 bar and the wall carries 1.250 kW for 10 "
+            "minutes. What is the peak wall temperature?")
+H06_Q = {"title": "t", "study_type": "transient", "rigor": "design",
+         "goals": [{"ask": "What is the peak wall temperature?",
+                    "evidence": "What is the peak wall temperature?",
+                    "quantity": "temperature_max", "where": ["Wall"]}]}
+H06_C = {"loads": [{"load": "heat_load", "value": 1250,
+                    "note": "carries 1.250 kW"},
+                   {"load": "ambient_pressure", "value": 101300,
+                    "note": "sits at 1.013 bar"}],
+         "t_end_seconds": 600.0, "t_end_note": "for 10 minutes"}
+
+
+def heat_where(draft):
+    return [(l.value, sorted(l.where)) for l in draft.loads
+            if l.load == "heat_load"]
+
+
+draft = held(H01_TEXT, H01_Q, H01_C)
+check("BODYLESS a load the model gave no body is put on the body its sentence "
+      "names (H01: 3000 W on Wall, not on every body)",
+      heat_where(draft) == [(3000.0, ["Wall"])], heat_where(draft))
+draft = held(H06_TEXT, H06_Q, H06_C)
+check("BODYLESS ...read in its own clause: 'the wall carries 1.250 kW' beside "
+      "'The coolant sits at 1.013 bar' (H06)",
+      heat_where(draft) == [(1250.0, ["Wall"])], heat_where(draft))
+draft = held(H03_TEXT, H03_Q, H03_C)
+check("BODYLESS a load whose words name no body here is not applied to all: "
+      "held, and asked under Needs your attention with its number (H03)",
+      heat_where(draft) == []
+      and any("4000" in w and "Not applied" in w for w in draft.warnings)
+      and any(u.get("load") == "heat_load" for u in draft.unplaced_loads),
+      (heat_where(draft), draft.warnings))
+check("BODYLESS no load of the draft lies on every body unsaid",
+      all(l.where for l in draft.loads), [(l.load, l.where) for l in draft.loads])
+
+
+# -- 4. A d.ddd NUMBER THE MODEL READ A THOUSAND TIMES OTHERWISE --------------
+H19_TEXT = "Sogutucu 3.200 W guc aliyor. Sicakligi kac kelvine cikar?"
+H19_Q = {"title": "Cooling capacity", "study_type": "steady_state",
+         "rigor": "sizing",
+         "goals": [{"ask": "Sicakligi kac kelvine cikar",
+                    "evidence": "Sicakligi kac kelvine cikar",
+                    "quantity": "coolant_temperature", "where": ["Coolant"]}]}
+H19_C = {"loads": [{"load": "heat_load", "value": 3200,
+                    "note": "Sogutucu 3.200 W guc aliyor"},
+                   {"load": "ambient_pressure", "value": 101325,
+                    "note": "Sicakligi kac kelvine cikar?"}],
+         "t_end_seconds": 3600.0, "t_end_note": "Sicakligi kac kelvine cikar?"}
+draft = held(H19_TEXT, H19_Q, H19_C)
+check("DDOT '3.200 W' that the model read as 3200 and the words as 3.2 is "
+      "applied neither way, whatever language the paragraph was read as (H19)",
+      not any(l.load == "heat_load" for l in draft.loads),
+      [(l.load, l.value) for l in draft.loads])
+check("DDOT ...named with both readings under Needs your attention",
+      any("Not applied" in w and "3.200" in w and "3200" in w and "3,2" in w
+          for w in draft.warnings), draft.warnings)
+check("DDOT ...and never overridden to the smaller without a word",
+      not any("Using 3.2" in r for r in draft.repairs), draft.repairs)
+draft = held("A 5 kW heater warms the wall. How hot does the wall get over 2 "
+             "hours?",
+             {"title": "t", "study_type": "transient", "rigor": "design",
+              "goals": [{"ask": "How hot does the wall get",
+                         "evidence": "How hot does the wall get",
+                         "quantity": "temperature", "where": ["Wall"]}]},
+             {"loads": [{"load": "heat_load", "value": 5,
+                         "note": "A 5 kW heater"}],
+              "t_end_seconds": 7200, "t_end_note": "over 2 hours"})
+check("DDOT a thousand-fold slip with no d.ddd in the words is still corrected "
+      "to the words (5 kW is 5000 W)",
+      [(l.load, l.value) for l in draft.loads] == [("heat_load", 5000.0)],
+      [(l.load, l.value) for l in draft.loads])
+
+
+# -- 5. A STATED NUMBER IN A LIMIT'S UNIT BLOCKS THE CATALOGUE'S DEFAULT -------
+H20_TEXT = ("The wall may not go above 480 K. It carries 7 kW for 40 minutes - "
+            "does it hold?")
+H20_Q = {"title": "Wall thermal endurance", "study_type": "lifetime",
+         "rigor": "design",
+         "goals": [{"ask": "does it hold", "evidence": "does it hold",
+                    "quantity": "temperature", "where": ["Wall"],
+                    "against": "melt_generic"}]}
+H20_C = {"loads": [{"load": "heat_load", "value": 7,
+                    "note": "carries 7 kW for 40 minutes"},
+                   {"load": "ambient_pressure", "value": 480,
+                    "note": "The wall may not go above 480 K"}],
+         "t_end_seconds": 2400.0, "t_end_note": "does it hold"}
+draft = held(H20_TEXT, H20_Q, H20_C)
+limits = [(g.quantity, g.against) for g in draft.goals]
+check("LIMIT a number in the limit's unit the draft uses nowhere (480 K) keeps "
+      "the catalogue's default (melt_generic, 1700 K) off the goal (H20)",
+      limits == [("temperature", "")], limits)
+check("LIMIT ...both named under Needs your attention",
+      any("480 K" in w and "melt_generic" in w for w in draft.warnings),
+      draft.warnings)
+draft = held("A 5 kW heater warms the wall. Does the wall stay below its "
+             "melting point over 2 hours?",
+             {"title": "t", "study_type": "transient", "rigor": "design",
+              "goals": [{"ask": "Does the wall stay below its melting point",
+                         "evidence": "Does the wall stay below its melting "
+                                     "point", "quantity": "temperature",
+                         "where": ["Wall"], "against": "melt_generic"}]},
+             {"loads": [{"load": "heat_load", "value": 5000,
+                         "note": "A 5 kW heater warms the wall"}],
+              "t_end_seconds": 7200, "t_end_note": "over 2 hours"})
+goal = draft.goals[0] if draft.goals else None
+check("LIMIT with no number in the limit's unit stated, the catalogue's "
+      "default stays on the goal, marked as the catalogue's (control)",
+      goal is not None and goal.against == "melt_generic"
+      and goal.id in draft.unconfirmed_limits,
+      (goal and goal.against, draft.unconfirmed_limits))
+
+
+# -- 6. A GOAL WHOSE WORDS NAME NO BODY: THE MODEL'S BODY IS AN ASSUMPTION ----
+H08_TEXT = "Buhar jeneratörü 15 dakikada ne kadar ısınır?"
+H08_Q = {"title": "Buhar jeneratörü ısınma süre hesaplaması",
+         "study_type": "transient", "rigor": "sizing",
+         "goals": [{"ask": "Buhar jeneratörü 15 dakikada ne kadar ısınır",
+                    "evidence": "Buhar jeneratörü 15 dakikada ne kadar ısınır",
+                    "quantity": "coolant_temperature", "where": ["Coolant"]}]}
+H08_C = {"loads": [], "t_end_seconds": 900.0, "t_end_note": "15 dakikada"}
+draft = held(H08_TEXT, H08_Q, H08_C)
+check("ASSUMED a goal whose words name no body here has the model's body shown "
+      "as an assumption under Needs your attention (H08: Coolant)",
+      any("Coolant" in w and "name no body" in w for w in draft.warnings),
+      draft.warnings)
+draft = held(H01_TEXT, H01_Q, H01_C)
+check("ASSUMED ...and a goal whose words name its body is not (H01: the wall)",
+      not any("name no body" in w for w in draft.warnings), draft.warnings)
+
+
+# -- 7. THE "EXPLICITLY ASK FOR" SWAP KEEPS A COMPOUND TERM THE WORDS NAME -----
+H22_TEXT = ("The wall's creep strain has to remain below 0.02 after 15 years at "
+            "temperature. Does it?")
+H22_Q = {"title": "Wall creep strain over time", "study_type": "lifetime",
+         "rigor": "design",
+         "goals": [{"ask": "The wall's creep strain has to remain below 0.02 "
+                           "after 15 years at temperature.",
+                    "evidence": "The wall's creep strain has to remain below "
+                                "0.02 after 15 years at temperature.",
+                    "quantity": "creep_strain", "where": ["Wall"],
+                    "against": "creep_strain_limit",
+                    "at_seconds": 15552000}]}
+H22_C = {"loads": [{"load": "strain_rate", "value": 0.02,
+                    "note": "after 15 years at temperature", "where": ["Wall"]}],
+         "t_end_seconds": 438000000, "t_end_note": "after 15 years at temperature",
+         "samples": 100}
+draft = held(H22_TEXT, H22_Q, H22_C)
+check("SWAP a compound quantity the words name (creep strain) is not swapped "
+      "for a shorter term they also hold ('at temperature') (H22)",
+      [g.quantity for g in draft.goals] == ["creep_strain"],
+      ([g.quantity for g in draft.goals], draft.repairs))
+cases = (("the peak temperature of the wall", "temperature", "temperature_max"),
+         ("the reactor pressure vessel temperature", "pressure", "temperature"),
+         ("how far the transition temperature shifts", "temperature",
+          "dbtt_shift"))
+for words, model, expected in cases:
+    draft = read_goals([{"ask": words, "evidence": words, "quantity": model,
+                         "where": ["Wall"]}], words)
+    check(f"SWAP ...and the swap still corrects {model} -> {expected} for "
+          f"'{words}'", [g.quantity for g in draft.goals] == [expected],
+          ([g.quantity for g in draft.goals], draft.repairs))
+words = "If nothing changes, where does the coolant temperature settle?"
+draft = read_goals([{"ask": words, "evidence": words,
+                     "quantity": "coolant_temperature", "where": ["Coolant"]}],
+                   words)
+check("SWAP ...and a compound whose extra word is a body's name ('coolant "
+      "temperature', a body Coolant) is still that body's temperature (the "
+      "frozen E07's form)", [g.quantity for g in draft.goals] == ["temperature"],
+      ([g.quantity for g in draft.goals], draft.repairs))
+
+
+# ===========================================================================
+# AFTER HELD-OUT 2 (Gate's mends 2.1-2.7, 2026-10-04) - made after held-out 2,
+# NOT measured on unseen wording. Each failing first on the held-out-2
+# recording that showed it (heldout2_ab25586), the real model's answers.
+# ===========================================================================
+
+# -- 2.1 A ONE-LETTER UNIT IN ITS OWN CASE: "W" IS NOT WEEKS ------------------
+J09_TEXT = ("Both the coolant and the wall are heated: 300 W into the coolant and "
+            "1.1 kW into the wall, for 20 minutes. Which gets hotter?")
+J09_Q = {"title": "Coolant and Wall Heating Comparison", "study_type": "transient",
+         "rigor": "sizing",
+         "goals": [{"ask": "which gets hotter", "evidence": "Which gets hotter?",
+                    "quantity": "temperature", "where": ["Coolant", "Wall"]}]}
+J09_C = {"loads": [{"load": "heat_load", "value": 300,
+                    "note": "300 W into the coolant", "where": ["Coolant"]},
+                   {"load": "heat_load", "value": 1100,
+                    "note": "1.1 kW into the wall", "where": ["Wall"]}],
+         "t_end_seconds": 1200.0, "t_end_note": "for 20 minutes"}
+draft = held(J09_TEXT, J09_Q, J09_C)
+check("UNITCASE '300 W' is a power, not 300 weeks: no 'stated times are not "
+      "used' line names it (J09)",
+      not any("times are not used" in w and "300 W" in w for w in draft.warnings),
+      draft.warnings)
+for text, phrase, kind in (("Apply 300 W now.", "300 W", "measure"),
+                           ("Run it 3 w long.", "3 w", "time"),
+                           ("Hold 5 H of it.", "5 H", None),
+                           ("Wait 2 h.", "2 h", "time"),
+                           ("Wait 2 hours.", "2 hours", "time")):
+    found = g4autofill.stated_numbers(text)
+    check(f"UNITCASE stated_numbers({text!r}) reads {phrase!r} as "
+          f"{kind or 'no time'}",
+          ((phrase, kind) in found) if kind else
+          not any(k == "time" for _p, k in found), found)
+
+
+# -- 2.3 ARTICLE AND FRACTION FORMS ARE READ, OR NAMED ------------------------
+J06_TEXT = ("Ninety seconds in, the 5 kW wall heater trips. What is the wall "
+            "temperature after a quarter of an hour?")
+J06_Q = {"title": "Wall heater trip and subsequent temperature",
+         "study_type": "transient", "rigor": "design",
+         "goals": [{"ask": "What is the wall temperature after a quarter of an "
+                           "hour?",
+                    "evidence": "What is the wall temperature after a quarter "
+                                "of an hour?",
+                    "quantity": "temperature", "where": ["Wall"],
+                    "at_seconds": 1500}]}
+J06_C = {"loads": [{"load": "heat_load", "value": 5000,
+                    "note": "5 kW wall heater trips"},
+                   {"load": "ambient_pressure", "value": 101325,
+                    "note": "Ambient pressure"}],
+         "t_end_seconds": 900.0, "t_end_note": "Ninety seconds in", "samples": 100}
+draft = held(J06_TEXT, J06_Q, J06_C)
+# Restated after mend 2.2, which makes it J06's run length: used or named.
+check("FRACTION 'a quarter of an hour' is used as the run length or named (J06)",
+      g4autofill.quoted_in("a quarter of an hour", draft.clock_note)
+      or "a quarter of an hour" in attention(draft),
+      (draft.clock_note, draft.warnings))
+for words, seconds in (("a quarter of an hour", 900.0), ("an hour", 3600.0),
+                       ("half an hour", 1800.0), ("a minute", 60.0),
+                       ("three quarters of an hour", 2700.0),
+                       ("an hour and a half", 5400.0),
+                       ("two and a half hours", 9000.0),
+                       ("iki buçuk saat", 9000.0), ("yarım saat", 1800.0),
+                       ("çeyrek saat", 900.0), ("bir buçuk dakika", 90.0)):
+    text = f"Bunu {words} boyunca izle." if re.search(r"saat|dakika", words) \
+        else f"Watch it for {words}."
+    got = g4autofill.duration_in_request(words, text)
+    found = g4autofill.stated_numbers(text)
+    check(f"FRACTION '{words}' is read as {seconds:g} s and is in the net",
+          got is not None and _close(got, seconds) and (words, "time") in found,
+          (got, found))
+draft = held(H12_TEXT, H12_Q, H12_C)
+check("FRACTION 'iki buçuk saat' now sets the run length: 9000 s (H12)",
+      _close(draft.clock.get("t_end", 0), 9000.0), draft.clock)
+
+
+# -- 2.2 THE RUN LENGTH BY STRUCTURE: THE QUESTION'S OWN DURATION ------------
+J02_TEXT = ("Duvara 6 kW uygulanıyor ve 75 saniye sonra ısıtma duruyor. Beş "
+            "dakikanın sonunda duvar kaç kelvin olur?")
+J02_Q = {"title": "Wall temperature after cooldown", "study_type": "transient",
+         "rigor": "sizing",
+         "goals": [{"ask": "Be five minutes after the heater stops",
+                    "evidence": "Be five minutes after the heater stops",
+                    "quantity": "temperature", "where": ["Wall"],
+                    "at_seconds": 300}]}
+J02_C = {"loads": [{"load": "heat_load", "value": 6000, "note": "6 kW uygulanıyor"},
+                   {"load": "heat_load", "value": 0,
+                    "note": "75 saniye sonra ısıtma duruyor"}],
+         "t_end_seconds": 450.0, "t_end_note": "75 saniye sonra ısıtma duruyor",
+         "samples": 100}
+draft = held(J02_TEXT, J02_Q, J02_C)
+check("STRUCTURE the question's own duration is the run length, not a switch "
+      "time from another sentence (J02: 300 s from 'Beş dakikanın')",
+      _close(draft.clock.get("t_end", 0), 300.0), (draft.clock, draft.clock_note))
+check("STRUCTURE ...and the refused quote is said",
+      any("75 saniye sonra ısıtma duruyor" in line
+          for line in draft.repairs + draft.warnings), draft.repairs)
+draft = held(J06_TEXT, J06_Q, J06_C)
+check("STRUCTURE J06: 900 s from 'a quarter of an hour', not 90 s from "
+      "'Ninety seconds in'", _close(draft.clock.get("t_end", 0), 900.0),
+      (draft.clock, draft.clock_note))
+E08_TEXT = ("At a rated thermal power of 3 GW with a neutron generation time of "
+            "40 microseconds, run a full-power control-rod withdrawal transient "
+            "followed by a scram at 1.2 seconds, show neutron power in Core_Wall, "
+            "and whether the trip actuates. Run for 60 seconds.")
+draft = held(E08_TEXT, {"title": "t", "study_type": "transient",
+                        "rigor": "design",
+                        "goals": [{"ask": "show neutron power",
+                                   "evidence": "show neutron power in Core_Wall",
+                                   "quantity": "temperature",
+                                   "where": ["Wall"]}]},
+             {"loads": [], "t_end_seconds": 60.0,
+              "t_end_note": "Run for 60 seconds"})
+check("STRUCTURE a goal clause that states no duration leaves the run length "
+      "to its own sentence (the frozen E08's form: 60 s, not 40 us)",
+      _close(draft.clock.get("t_end", 0), 60.0), (draft.clock, draft.clock_note))
+draft = held("A 3 kW heater warms the wall. How hot is the wall at 5 minutes "
+             "and at 10 minutes?",
+             {"title": "t", "study_type": "transient", "rigor": "design",
+              "goals": [{"ask": "How hot is the wall",
+                         "evidence": "How hot is the wall at 5 minutes and at "
+                                     "10 minutes", "quantity": "temperature",
+                         "where": ["Wall"]}]},
+             {"loads": [], "t_end_seconds": 600.0,
+              "t_end_note": "at 10 minutes"})
+check("STRUCTURE two durations in the question's own clause: neither is "
+      "chosen, both named", _close(draft.clock.get("t_end", 0), 3600.0)
+      and any("5 minutes" in w and "10 minutes" in w for w in draft.warnings),
+      (draft.clock, draft.warnings))
+check("STRUCTURE 'duruyor' (stops) is a switching word",
+      bool(g4autofill.SWITCHING.search("75 saniye sonra ısıtma duruyor")), "")
+J04_TEXT = ("Isıtıcı ilk 50 saniye kapalı, sonra duvara 700 W veriyor. Duvar "
+            "sıcaklığını üç dakika izle.")
+draft = held(J04_TEXT,
+             {"title": "Wall temperature transient", "study_type": "transient",
+              "rigor": "design",
+              "goals": [{"ask": "the first 50 seconds",
+                         "evidence": "Isıtıcı ilk 50 saniye kapalı",
+                         "quantity": "temperature", "where": ["Wall"]},
+                        {"ask": "after 50 seconds",
+                         "evidence": "sonra duvara 700 W veriyor",
+                         "quantity": "temperature", "where": ["Wall"]}]},
+             {"loads": [{"load": "heat_load", "value": 700,
+                         "note": "duvara 700 W veriyor"}],
+              "t_end_seconds": 180.0, "t_end_note": "üç dakika izle"})
+check("STRUCTURE a goal quoting a switching clause ('ilk 50 saniye kapalı' - "
+      "off) gives no run length: 180 s from 'üç dakika' (J04 run 3's answers)",
+      _close(draft.clock.get("t_end", 0), 180.0), (draft.clock, draft.clock_note))
+
+
+# -- 2.4 A MODEL OPERATION'S QUOTE DOES NOT USE A TIME OR A NUMBER ------------
+J03_TEXT = ("Nothing heats the wall for the first 3 minutes; then a 1.2 kW heater "
+            "runs until the end. Track the wall temperature over 10 minutes.")
+
+
+class RecordedOps(Recorded):
+    """Recorded answers, the model pass included."""
+
+    def __init__(self, question, conditions, operations):
+        super().__init__(question, conditions)
+        self.operations = operations
+
+    def chat_json(self, messages, schema=None, cancel=None, log=None, **_kw):
+        prompt = messages[-1]["content"]
+        if "THE CURRENT MODEL" in prompt and "operations" in prompt:
+            return copy.deepcopy({"operations": self.operations})
+        return super().chat_json(messages, schema=schema, cancel=cancel, log=log)
+
+
+spec, target = _ev.build({"id": "held", "system": "vessel2", "target": "empty"})
+draft = g4autofill.Planner(RecordedOps(
+    {"title": "Wall temperature over time", "study_type": "transient",
+     "rigor": "sizing",
+     "goals": [{"ask": "Track the wall temperature over 10 minutes",
+                "evidence": "Track the wall temperature over 10 minutes",
+                "quantity": "temperature", "where": ["Wall"]}]},
+    {"loads": [{"load": "heat_load", "value": 1200,
+                "note": "1.2 kW heater runs until the end"},
+               {"load": "ambient_pressure", "value": 101325,
+                "note": "Nothing heats the wall for the first 3 minutes"}],
+     "t_end_seconds": 600.0, "t_end_note": "over 10 minutes", "samples": 100},
+    [{"op": "edit", "target": "Wall",
+      "evidence": "Nothing heats the wall for the first 3 minutes; then a 1.2 "
+                  "kW heater runs until the end.",
+      "reason": "Set the wall to fixed_temperature=True for the first 3 minutes "
+                "and add a heater for the remaining time.",
+      "fixed_temperature": True, "defect_kinetics": False}]),
+    spec, study=target).run(J03_TEXT)
+E11_TEXT = ("Make a water cylinder 1 m in diameter and 2 m long, heated with 10 "
+            "kW for one hour. How hot does the water get?")
+spec_e, target_e = _ev.build({"id": "held", "system": "empty", "target": "empty"})
+# An operation the model stage accepts (test_model_autofill's add_payload
+# shape) with the frozen E11's sizes: radius 50 cm, half length 100 cm.
+draft_e = g4autofill.Planner(RecordedOps(
+    {"title": "Water temperature rise", "study_type": "transient",
+     "rigor": "sizing",
+     "goals": [{"ask": "How hot does the water get?",
+                "evidence": "How hot does the water get?",
+                "quantity": "temperature", "where": []}]},
+    {"loads": [{"load": "heat_load", "value": 10000,
+                "note": "heated with 10 kW"}],
+     "t_end_seconds": 3600.0, "t_end_note": "for one hour"},
+    [{"op": "add", "target": "Water",
+      "evidence": "Make a water cylinder 1 m in diameter and 2 m long",
+      "reason": "Adds the requested water cylinder.",
+      "volume": {"name": "Water", "shape": "tube",
+                 "params": {"rmin": 0.0, "rmax": 50.0, "half_z": 100.0},
+                 "unit": "cm", "mother": "World",
+                 "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                 "position_unit": "cm", "sensitive": False},
+      "contents": {"components": [{"name": "Water", "fraction": 1.0}],
+                   "basis": "mole", "density_g_cm3": 1.0},
+      "temperature_K": 300.0, "fixed_temperature": False, "chemistry": True,
+      "damage": False, "defect_kinetics": False}]),
+    spec_e, study=target_e).run(E11_TEXT)
+check("MODELOP ...but a length an accepted operation carries is used by it "
+      "('1 m', '2 m' of a cylinder it adds are not listed)",
+      draft_e.model is not None and draft_e.model.operations
+      and not any(re.search(r"\b[12] m\b", w) for w in draft_e.warnings
+                  if "not represented" in w),
+      (draft_e.model and len(draft_e.model.operations), draft_e.warnings))
+check("MODELOP a time quoted only by a model operation is named, not counted "
+      "as used (J03 run 2: '3 minutes')",
+      draft.model is not None and draft.model.operations
+      and "3 minutes" in attention(draft),
+      (draft.model and draft.model.operations, draft.warnings))
+
+
+# -- 2.5 A GOAL WITH NO QUOTE ON A BODY IS SHOWN AS ASSUMED -------------------
+J18_TEXT = "Türbin kanadı 5 dakikada kaç dereceye çıkar?"
+J18_C = {"loads": [{"load": "heat_load", "value": 50000,
+                    "note": "5 dakikada kaç dereceye çıkar", "where": []}],
+         "t_end_seconds": 300.0, "t_end_note": "5 dakikada"}
+draft = held(J18_TEXT,
+             {"title": "Turbine blade temperature rise", "study_type": "transient",
+              "rigor": "sizing",
+              "goals": [{"ask": "how much does the blade temperature rise in 5 "
+                                "minutes",
+                         "evidence": "kaanadı 5 dakikada kaç dereceye çıkar",
+                         "quantity": "temperature_max", "where": ["Wall"],
+                         "at_seconds": 300}]}, J18_C)
+check("UNQUOTED a goal whose words are not in the paragraph, put on a body, "
+      "is shown as the model's assumption (J18 run 3: Wall)",
+      any(w.startswith("Assumed:") and "Wall" in w for w in draft.warnings),
+      draft.warnings)
+
+
+# -- 2.6 A CLEAR NEEDS AN OBJECT; TURKISH "ÇIKAR" (RISES) IS NOT ONE -----------
+draft = held(J18_TEXT,
+             {"title": "Turbine blade temperature rise", "study_type": "transient",
+              "rigor": "sizing",
+              "goals": [{"ask": "how much does the blade temperature rise in 5 "
+                                "minutes",
+                         "evidence": "5 dakikada kaç dereceye çıkar",
+                         "quantity": "temperature_max", "where": ["Wall"]}]},
+             J18_C)
+check("CLEAR 'kaç dereceye çıkar' (how high does it rise) is no ask to remove "
+      "anything (J18)", not any("removed" in w for w in draft.warnings),
+      draft.warnings)
+for text, is_clear in (("Remove the heat load on the slab.", True),
+                       ("Isı yükünü kaldır.", True),
+                       ("Duvardaki ısı yükünü sil.", True),
+                       ("Remove.", False),
+                       ("Sıcaklık kaç dereceye çıkar?", False)):
+    probe = g4autofill.Draft()
+    g4autofill.Planner(Scripted(moves_q, moves_c, None), vessel())._read_clears(
+        text, probe)
+    check(f"CLEAR {text!r} is {'a clear' if is_clear else 'no clear'}",
+          bool(probe.clears) == is_clear, probe.clears)
+
+
+# -- 2.7 A LOAD GOES TO ITS OWN CLAUSE'S BODY; NO SOURCE THAT IS NOT QUOTED ---
+J20_TEXT = ("Does the wall's stress stay below 150 MPa while the coolant is held at "
+            "15 MPa and 560 K for an hour?")
+draft = held(J20_TEXT,
+             {"title": "Wall stress during coolant exposure",
+              "study_type": "transient", "rigor": "design",
+              "goals": [{"ask": "Does the wall's stress stay below 150 MPa",
+                         "evidence": "Does the wall's stress stay below 150 MPa",
+                         "quantity": "stress_vm", "where": ["Wall"],
+                         "against": "yield_ss316", "at_seconds": 3600}]},
+             {"loads": [{"load": "applied_stress", "value": 15000000,
+                         "note": "while the wall's stress stays below 150 MPa"},
+                        {"load": "ambient_pressure", "value": 15000000,
+                         "note": "the coolant is held at 15 MPa"}],
+              "t_end_seconds": 3600.0, "t_end_note": "for an hour"})
+pressure = [sorted(l.where) for l in draft.loads if l.load == "ambient_pressure"]
+check("OWNCLAUSE a load whose sentence names two bodies goes to the one its own "
+      "clause names (J20: 15 MPa on Coolant, the clause after 'while')",
+      pressure == [["Coolant"]], pressure)
+J21_TEXT = ("Leave everything as it is and just tell me how long the open face x+ "
+            "stays above 400 K.")
+study, spec = shipped("slab_too_hot_study.json")
+draft = g4autofill.Planner(Recorded(
+    {"title": "Open face x+ above 400 K duration", "study_type": "event",
+     "rigor": "sizing",
+     "goals": [{"ask": "how long the open face x+ stays above 400 K",
+                "evidence": "how long the open face x+ stays above 400 K",
+                "quantity": "temperature", "where": ["Slab"], "reduce": "max"}]},
+    {"loads": [{"load": "heat_load", "value": 400, "note": "above 400 K",
+                "where": []}],
+     "t_end_seconds": 1262304000, "t_end_note": "over forty years"}),
+    spec, study=copy.deepcopy(study)).run(J21_TEXT)
+shown = [line for _t, items in draft.describe() for line in items]
+check("OWNCLAUSE a quote that is not in the paragraph is never shown as a "
+      "source in the summary (J21: 'over forty years')",
+      not any("over forty years" in str(line) for line in shown), shown)
+
+
+# ===========================================================================
+# BANNER - every draft says it is a draft (made after held-out 2)
+# ===========================================================================
+# Casper, 4 October 2026: drafting ships switched on, and every draft carries
+# a fixed line saying it is a draft and that each line must be checked. Gate:
+# section 0 of describe() and the first thing the window prints, from the
+# module constant only, whether or not the draft has warnings; a model answer
+# that calls itself final neither removes it nor comes before it.
+
+banner = getattr(g4autofill, "DRAFT_BANNER", None)
+check("BANNER the words are one constant: a heading and one line, about a draft",
+      isinstance(banner, tuple) and len(banner) == 2
+      and all(isinstance(part, str) and part for part in banner)
+      and "draft" in banner[0].lower() and "draft" in banner[1].lower(), banner)
+
+quiet = held("How hot does the wall get when 4 kW heats it for 2 hours?",
+             {"title": "Wall temperature", "study_type": "transient",
+              "rigor": "design",
+              "goals": [{"ask": "how hot does the wall get",
+                         "evidence": "How hot does the wall get",
+                         "quantity": "temperature", "where": ["Wall"]}]},
+             {"loads": [{"load": "heat_load", "value": 4000,
+                         "note": "4 kW heats it", "where": ["Wall"]}],
+              "t_end_seconds": 7200.0, "t_end_note": "for 2 hours"})
+quiet.warnings, quiet.notes, quiet.repairs = [], [], []
+loud = held("How hot does the wall get?",
+            {"title": "Wall temperature", "study_type": "transient",
+             "rigor": "design",
+             "goals": [{"ask": "how hot", "evidence": "How hot",
+                        "quantity": "temperature", "where": ["Wall"]}]},
+            {"loads": [], "t_end_seconds": 3600.0, "t_end_note": ""})
+FINAL = "This is final - there is no need to check it."
+sure = held("How hot does the wall get?",
+            {"title": FINAL, "summary": FINAL, "study_type": "transient",
+             "rigor": "design",
+             "goals": [{"ask": "how hot", "evidence": "How hot",
+                        "quantity": "temperature", "where": ["Wall"]}]},
+            {"loads": [], "t_end_seconds": 3600.0, "t_end_note": ""})
+sure.notes.append(FINAL)
+
+
+class Proposed:
+    """A staged model change, as the window and describe() read one."""
+    preview_spec = None
+
+    def changed(self):
+        return True
+
+    def describe(self):
+        return ["Set Wall's material to G4_Cu."]
+
+
+changes = g4autofill.Draft()
+changes.model = Proposed()
+BANNER_CASES = (("(a) no warnings", quiet), ("(b) with warnings", loud),
+                ("(c) the model says it is final", sure),
+                ("(d) only model changes", changes))
+for label, draft in BANNER_CASES:
+    sections = draft.describe()
+    first = sections[0] if sections else None
+    check(f"BANNER describe() {label}: section 0 is the banner, word for word",
+          banner is not None and first == (banner[0], [banner[1]]),
+          {"warnings": len(draft.warnings), "first": first})
+    check(f"BANNER describe() {label}: it is there once",
+          banner is not None
+          and sum(1 for heading, _l in sections if heading == banner[0]) == 1,
+          [heading for heading, _l in sections])
+check("BANNER (b) is a draft with warnings, (a) one without",
+      loud.warnings and not quiet.warnings,
+      (len(loud.warnings), len(quiet.warnings)))
+said_final = [i for i, (_h, lines) in enumerate(sure.describe())
+              if any(FINAL in line for line in lines)]
+check("BANNER (c) the model's 'final' words are shown, and only after the banner",
+      FINAL in sure.title and said_final and min(said_final) > 0
+      and banner is not None and sure.describe()[0][0] == banner[0],
+      sure.describe()[:2])
+
+
+class ShownWindow:
+    """What AutofillDialog._finished touches, recording what it prints."""
+
+    def __init__(self):
+        self.said = []
+        self.model_preview = type("P", (), {"show": lambda *_a: None})()
+        self.preview_title = Var("")
+        self.apply_button = type("B", (), {"state": lambda *_a: None})()
+
+    def _idle(self):
+        pass
+
+    def _clear_output(self):
+        self.said = []
+
+    def _say(self, text, tag="body"):
+        self.said.append((text, tag))
+
+
+for label, draft in BANNER_CASES:
+    shown = ShownWindow()
+    g4llmui.AutofillDialog._finished(shown, draft)
+    check(f"BANNER the window {label}: the first two lines printed are the "
+          "banner, in its own tags",
+          banner is not None and len(shown.said) >= 2
+          and shown.said[0] == (banner[0], "draft")
+          and shown.said[1][0].strip() == banner[1]
+          and shown.said[1][1] == "draft_line", shown.said[:3])
+
+with open(g4llmui.__file__, encoding="utf-8") as handle:
+    window_source = handle.read()
+with open(g4autofill.__file__, encoding="utf-8") as handle:
+    autofill_source = handle.read()
+check("BANNER the words live in one place: g4autofill holds each once, the "
+      "window neither",
+      banner is not None
+      and autofill_source.count(banner[0]) == 1
+      and autofill_source.count(banner[1]) == 1
+      and banner[0] not in window_source and banner[1] not in window_source,
+      banner)
+tag_lines = [line for line in window_source.splitlines()
+             if '"draft"' in line or '"draft_line"' in line]
+check("BANNER the window's tags take theme.POSITIVE and theme's own heading "
+      "font; no literal colour or font in g4llmui",
+      any("theme.POSITIVE" in line for line in tag_lines)
+      and "self.fonts.heading" in window_source
+      and not re.search(r"#[0-9A-Fa-f]{6}", window_source)
+      and not re.search(r"\(self\.fonts\.ui, *\d+", window_source),
+      tag_lines)
+
+
+# ===========================================================================
+# K2 - an answer reaches only a question a value answers (at the merge)
+# ===========================================================================
+# Stage 7, milestone 3's review, K2 (Reviewer; Gate's word at the merge):
+# readers that matched an answer by its key are held to N2's one rule,
+# g4study.Open.ANSWERED_BY_A_VALUE. Apply's match took a draft's answer to
+# the live question of the same kind, quantity and body - so a number on a
+# field question, or on a kind nobody has classed, was written onto it.
+
+_k2_view = g4catalog.SystemView(shipped("slab_too_hot_study.json")[1])
+
+
+def k2_slab(choice_first=None):
+    """Stage 7's field question on Slab's temperature, and - when asked - a
+    choice on the same key, listed before or after it."""
+    study = g4study.Study("k2")
+    study.goals = [g4study.Goal("hottest on x+", "temperature", ["Slab"],
+                                reduce="max(x+)", id="g1")]
+    study.resolve(_k2_view)
+    choice = None
+    if choice_first is not None:
+        choice = g4study.Open(question="What sets the temperature in Slab?",
+                              quantity="temperature", where="Slab",
+                              blocking=False, kind="choice")
+        if choice_first:
+            study.open.insert(0, choice)
+        else:
+            study.open.append(choice)
+    return study, choice
+
+
+study, _c = k2_slab()
+field_q = [o for o in study.open if o.kind == "field"
+           and (o.quantity, o.where) == ("temperature", "Slab")]
+check("K2 the slab study holds one field question on (temperature, Slab)",
+      len(field_q) == 1, [(o.kind, o.quantity, o.where) for o in study.open])
+if field_q:
+    asked = g4study.Open(question=field_q[0].question, quantity="temperature",
+                         where="Slab", kind="field")
+    live, why_not = g4autofill._live_question(study, asked)
+    check("K2 an answer given to a field question finds no question to go to, "
+          "and says why",
+          live is None and "field" in why_not, (live and live.kind, why_not))
+    draft = g4autofill.Draft()
+    draft.answers = [(asked, 300.0, "")]
+    done = g4autofill._apply_in_place(draft, study, spec=_k2_view.spec)
+    check("K2 apply writes no number onto a field question, and says it did "
+          "not answer",
+          [o.answer for o in study.open if o.kind == "field"] == [None]
+          and any("Did not answer" in d for d in done)
+          and not any(d.startswith("Answered") for d in done),
+          ([o.answer for o in study.open if o.kind == "field"], done))
+for choice_first in (False, True):
+    study, choice = k2_slab(choice_first)
+    for kind, answer in (("choice", "none"), ("field", 300.0)):
+        asked = g4study.Open(question="What sets the temperature in Slab?"
+                             if kind == "choice" else "",
+                             quantity="temperature", where="Slab", kind=kind)
+        live, _why = g4autofill._live_question(study, asked)
+        if live is not None:
+            live.answer = answer
+    check("K2 a choice beside a field question on one key takes the answer, "
+          f"{'listed first' if choice_first else 'listed after'}; the field "
+          "question takes none",
+          choice.answer == "none"
+          and [o.answer for o in study.open if o.kind == "field"] == [None],
+          [(o.kind, o.answer) for o in study.open
+           if (o.quantity, o.where) == ("temperature", "Slab")])
+study = g4study.Study("k2")
+study.open = [g4study.Open(question="Who decides?", quantity="temperature",
+                           where="Slab", kind="decision")]
+live, why_not = g4autofill._live_question(
+    study, g4study.Open(question="Who decides?", quantity="temperature",
+                        where="Slab", kind="decision"))
+check("K2 a kind nobody has classed takes no answer from a draft",
+      live is None, why_not)
+study.open = [g4study.Open(question="What is the temperature in Slab?",
+                           quantity="temperature", where="Slab")]
+live, why_not = g4autofill._live_question(
+    study, g4study.Open(question="What is the temperature in Slab?",
+                        quantity="temperature", where="Slab"))
+check("K2 a state question still takes its number",
+      live is study.open[0], why_not)
+
+
+# ===========================================================================
+# KEPT - a top line Apply will not use says so on that line (made after held-out 2)
+# ===========================================================================
+# The real window's dry drive (C:/dev/llm_measurements/drive/dry_run1.log), frozen
+# case P06 on slab_too_hot_study: "Rigor: Rough sizing" and "Clock: 0 s to 1 h"
+# at the top, "Kept the rigor, design" and "Kept the clock: 2.5 min" further
+# down - two clocks. Gate's rule: on a study that has work, every top line whose
+# value Apply will not use says so on that same line, with what is kept. The
+# model's answers below are P06's frozen final recording, run 1 (5f94278).
+
+P06_TEXT = ("For how long is the open face x+ of the slab above its melting "
+            "point, and where on that face is it hottest?")
+P06_Q = {"title": "Slab overheating duration and hotspot location",
+         "study_type": "transient", "rigor": "sizing",
+         "goals": [{"ask": "For how long is the open face x+ of the slab above "
+                           "its melting point",
+                    "evidence": "For how long is the open face x+ of the slab "
+                                "above its melting point",
+                    "quantity": "temperature", "where": ["Slab"],
+                    "against": "melt_generic"},
+                   {"ask": "Where on that face is it hottest",
+                    "evidence": "where on that face is it hottest",
+                    "quantity": "temperature_max", "where": ["Slab"]}]}
+P06_C = {"loads": [{"load": "heat_load", "value": 1000,
+                    "note": "above its melting point"},
+                   {"load": "heat_load", "value": 500,
+                    "note": "where on that face is it hottest"}],
+         "t_end_seconds": 3600.0, "t_end_note": "over how long"}
+P06_S = {"methods": [{"choice": "heat_load/profile", "params": {"shape": "step"},
+                      "param_evidence": {"shape": "shape: Shape; default 'pulse'; "
+                                         "choices: constant, pulse, train, ramp, "
+                                         "step, exp, table;"}},
+                     {"choice": "heat_load/profile",
+                      "params": {"start": "0.0", "width": "1.0"},
+                      "param_evidence": {"start": "starts at s; default 0.0;",
+                                         "width": "width: Width s; default 1.0;"}}]}
+slab, slab_spec = shipped("slab_too_hot_study.json")
+p06 = g4autofill.Planner(Recorded(P06_Q, P06_C, P06_S), slab_spec,
+                         study=copy.deepcopy(slab)).run(P06_TEXT)
+top = {heading: lines for heading, lines in p06.describe()
+       if heading in ("What it understood", "The question",
+                      "Conditions and the clock")}
+top_lines = [line for lines in top.values() for line in lines]
+said = lambda start: [line for line in top_lines if line.startswith(start)]
+check("KEPT P06 reads as the dry drive did: its rigor and clock are the draft's, "
+      "and Apply keeps the study's",
+      p06.rigor == "sizing" and slab.rigor == "design" and p06.clock
+      and any("Kept the clock" in line for line in p06.review)
+      and any("Kept the rigor" in line for line in p06.review),
+      (p06.rigor, slab.rigor, p06.review))
+check("KEPT the clock line says on itself that the study keeps its own, 2.5 min",
+      len(said("Clock:")) == 1
+      and said("Clock:")[0].endswith(
+          " - not applied: the study keeps its own, 2.5 min"), said("Clock:"))
+check("KEPT the rigor line says on itself that the study keeps its own, Design work",
+      len(said("Rigor:")) == 1 and said("Rigor:")[0].endswith(
+          " - not applied: the study keeps its own, Design work"), said("Rigor:"))
+check("KEPT the title line says on itself that the study keeps its own title",
+      len(said("Title:")) == 1 and said("Title:")[0].endswith(
+          f" - not applied: the study keeps its own, {slab.title!r}"),
+      said("Title:"))
+done_study = copy.deepcopy(slab)
+g4autofill._apply_in_place(p06, done_study, spec=copy.deepcopy(slab_spec))
+for field, start, used in (
+        ("rigor", "Rigor:", done_study.rigor == p06.rigor),
+        ("clock", "Clock:", abs(float(done_study.schedule.get("t_end") or 0)
+                                - float(p06.clock.get("t_end") or 0)) < 1e-9),
+        ("title", "Title:", done_study.title == p06.title),
+        ("kind", "Kind of study:", done_study.study_type == p06.study_type)):
+    lines = said(start)
+    marked = any("not applied" in line for line in lines)
+    check(f"KEPT {field}: the line is marked 'not applied' exactly when Apply "
+          "does not use its value",
+          lines and marked == (not used), (used, lines))
+blank_draft = held("How hot does the wall get when 4 kW heats it for 2 hours?",
+                   {"title": "Wall temperature", "study_type": "transient",
+                    "rigor": "design",
+                    "goals": [{"ask": "how hot does the wall get",
+                               "evidence": "How hot does the wall get",
+                               "quantity": "temperature", "where": ["Wall"]}]},
+                   {"loads": [{"load": "heat_load", "value": 4000,
+                               "note": "4 kW heats it", "where": ["Wall"]}],
+                    "t_end_seconds": 7200.0, "t_end_note": "for 2 hours"})
+check("KEPT on a blank study no top line is marked: a draft fills every field",
+      not any("not applied" in line for _h, lines in blank_draft.describe()[:4]
+              for line in lines), blank_draft.describe()[:4])
+stated = g4autofill.Planner(
+    Recorded(dict(P06_Q, rigor="sizing"),
+             dict(P06_C, t_end_seconds=600.0, t_end_note="for 10 minutes")),
+    slab_spec, study=copy.deepcopy(slab)).run(
+        P06_TEXT + " Run it for 10 minutes; a rough sizing is enough.")
+bracket, bracket_spec = shipped("bracket_study.json")
+two_there = g4autofill.Planner(Recorded(
+    {"title": "Bracket below melting", "study_type": "transient", "rigor": "design",
+     "goals": [{"ask": "Does the bracket's temperature stay below its melting point",
+                "evidence": "Does the bracket's temperature stay below its melting point",
+                "quantity": "temperature", "where": ["Bracket"],
+                "against": "melt_generic"}]},
+    {"loads": [], "t_end_seconds": 3600.0, "t_end_note": ""}),
+    bracket_spec, study=copy.deepcopy(bracket)).run(
+        "Does the bracket's temperature stay below its melting point?")
+goal_lines = [line for _h, lines in two_there.describe() for line in lines
+              if line.startswith("Goal:")]
+check("KEPT a goal Apply cannot place (the study has several there) is marked on "
+      "its own line",
+      two_there.ambiguous_goals and goal_lines and all(
+          "not applied: the study has more than one goal there" in line
+          for line in goal_lines),
+      (two_there.ambiguous_goals,
+       [(g.quantity, g.where, g.reduce) for g in bracket.goals], goal_lines))
+check("KEPT a clock the description states is used, and its line is not marked",
+      stated.clock_stated and said and not any(
+          "not applied" in line for _h, lines in stated.describe()
+          for line in lines if line.startswith("Clock:")),
+      [line for _h, lines in stated.describe() for line in lines
+       if line.startswith(("Clock:", "Rigor:"))])
+
+# Gate, on b008872: the marks restated Apply's rules in a second place, and a
+# display that can drift from what Apply does is the two-clocks fault waiting
+# to come back. The marks are tied to Apply: change what Apply keeps, and the
+# marks follow. Two drifts are simulated around the real _apply_in_place, on
+# the slab study made steady_state (so the kind differs too) - one where Apply
+# starts to take the draft's rigor and title, one where it starts to take the
+# draft's kind of study.
+real_in_place = g4autofill._apply_in_place
+
+
+def takes_rigor_and_title(draft, study, *a, **k):
+    done = real_in_place(draft, study, *a, **k)
+    study.rigor, study.title = draft.rigor, draft.title
+    return done
+
+
+def takes_kind(draft, study, *a, **k):
+    done = real_in_place(draft, study, *a, **k)
+    study.study_type = draft.study_type
+    return done
+
+
+for label, drift, expect in (
+        ("Apply takes the draft's rigor and title", takes_rigor_and_title,
+         {"clock", "study_type"}),
+        ("Apply takes the draft's kind", takes_kind,
+         {"clock", "rigor", "title"})):
+    target = copy.deepcopy(slab)
+    target.study_type = "steady_state"
+    g4autofill._apply_in_place = drift
+    try:
+        drifted = g4autofill.Planner(Recorded(P06_Q, P06_C, P06_S), slab_spec,
+                                     study=target).run(P06_TEXT)
+    finally:
+        g4autofill._apply_in_place = real_in_place
+    check(f"KEPT the marks follow what Apply does ({label}): marked are "
+          f"{sorted(expect)}",
+          set(drifted.kept) == expect, sorted(drifted.kept))
+
+
+# ===========================================================================
+# ADDS - a required question Apply brings is said as Apply's (made after held-out 2)
+# ===========================================================================
+# The dry drive (P06 on slab_too_hot_study): the study asks nothing before
+# Apply (its CalculiX engine publishes Slab's temperature on a mesh); after it,
+# the added goal temperature_max brings the 1-D method and the study's own
+# max(x+) goal asks for a mesh (C:/dev/llm_measurements/merge/required_probe.log).
+# The draft said "The study still has 1 required answer(s): ..." - as if it had
+# been there. Gate's rule: the audit compares the required answers of the
+# study the draft makes with the target's own; a new one is said as Apply's,
+# naming the added or changed thing that raises it where the audit can tell;
+# "still has" only for a question the study already had.
+
+attention_lines = list(p06.warnings)
+adds = [w for w in attention_lines if w.startswith(
+    "Apply adds this question - the study asks nothing about it now; it is a "
+    "required answer:")]
+check("ADDS P06 on the slab study: the question is said as Apply's, the study "
+      "asks nothing about it now",
+      len(adds) == 1 and "largest value on face x+ of temperature in Slab" in adds[0],
+      attention_lines)
+check("ADDS ...and it names what raises it: the added goal temperature_max in Slab",
+      adds and "the added goal temperature_max in Slab" in adds[0], adds)
+check("ADDS ...and nothing says the study 'still has' it",
+      not any("still has" in w for w in attention_lines), attention_lines)
+check("ADDS ...and the draft's required list still holds it (N1)",
+      any("largest value on face x+" in q for q in p06.required), p06.required)
+
+asks_already, _choice = k2_slab()
+own_required = [o.question for o in asks_already.open
+                if not o.answered() and o.blocking]
+before_draft = g4autofill.Planner(Recorded(P06_Q, P06_C, P06_S), slab_spec,
+                                  study=asks_already).run(P06_TEXT)
+still = [w for w in before_draft.warnings if w.startswith("The study still has")]
+check("ADDS a question the study already asks is still said 'still has', and "
+      "not as Apply's",
+      own_required and still and all(q[:60] in still[0] for q in own_required)
+      and not any(w.startswith("Apply adds this question") and q[:60] in w
+                  for w in before_draft.warnings for q in own_required),
+      (own_required, before_draft.warnings))
+check("ADDS on a blank study nothing is said as Apply's: a draft fills every field",
+      not any(w.startswith("Apply adds this question") for w in blank_draft.warnings),
+      blank_draft.warnings)
+
+
+# ===========================================================================
+# SEEN - the review is on screen, not only in its widget (a defect of main)
+# ===========================================================================
+# The real window, recorded on 4 October at 23:45 (C:/dev/llm_measurements/
+# drive/shots_c2f584e): the drafting window's review pane was EMPTY while its
+# Text held the banner and the draft. The Text and its Scrollbar were made as
+# children of the dialog BEFORE the Panedwindow, then packed in_ its "words"
+# frame; a sibling made later stacks above, so the frame covered them. Main's
+# code since 297634e. Every check here, and every dry drive, read the widget -
+# none what a person sees. Checked in a window that is never shown: a withdrawn
+# window is not laid out (the Text is 1x1 there, and winfo_containing answers
+# None), so what can be checked hidden is the stacking - that the second
+# recorded pass checks on the picture itself.
+
+import tkinter as tk
+
+
+def _sibling_of(widget, parent):
+    """The ancestor of `widget` (itself included) whose parent is `parent`."""
+    while widget is not None and widget.master is not parent:
+        widget = widget.master
+    return widget
+
+
+def covered_slaves(top):
+    """Every widget under `top` laid out in_ a master that is not its parent
+    and stacked below that master's line (so the master draws over it):
+    [(widget, master)]."""
+    found, todo = [], [top]
+    while todo:
+        widget = todo.pop()
+        todo.extend(widget.winfo_children())
+        manager = widget.winfo_manager()
+        info = {"pack": getattr(widget, "pack_info", None),
+                "grid": getattr(widget, "grid_info", None),
+                "place": getattr(widget, "place_info", None)}.get(manager)
+        if info is None:
+            continue
+        master = info().get("in")
+        if master is None or master is widget.master:
+            continue
+        line = _sibling_of(master, widget.master)
+        order = widget.master.winfo_children()
+        if line is not None and order.index(line) > order.index(widget):
+            found.append((str(widget), str(master)))
+    return found
+
+
+try:
+    import theme
+    _root = tk.Tk()
+    _root.withdraw()
+    theme.apply(_root)
+    _root.fonts = theme.Fonts(_root)
+    _first_look, _grab = g4llmui.AutofillDialog._first_look, tk.Misc.grab_set
+    _toplevel = tk.Toplevel.__init__
+
+    def _withdrawn(self, *a, **k):
+        _toplevel(self, *a, **k)
+        self.withdraw()
+    g4llmui.AutofillDialog._first_look = lambda self: None   # no server asked
+    tk.Misc.grab_set = lambda self: None                     # no grab hidden
+    tk.Toplevel.__init__ = _withdrawn
+    try:
+        seen_study, seen_spec = shipped("slab_too_hot_study.json")
+        dialog = g4llmui.AutofillDialog(_root, seen_spec, seen_study)
+        dialog.update_idletasks()
+        covered = covered_slaves(dialog)
+        out_chain, widget = [], dialog.out
+        while widget is not None:
+            out_chain.append(widget)
+            widget = widget.master
+        panes = [w for w in dialog.winfo_children()
+                 if w.winfo_class() == "TPanedwindow"]
+        words = panes[0].panes()[0] if panes else None
+        in_words = words is not None and any(str(w) == str(words) for w in out_chain)
+    finally:
+        g4llmui.AutofillDialog._first_look, tk.Misc.grab_set = _first_look, _grab
+        tk.Toplevel.__init__ = _toplevel
+    check("SEEN no widget in the drafting window is laid out in a master that "
+          "stacks above it (so the master would cover it)",
+          not covered, covered)
+    check("SEEN the review Text lies inside the words pane of the window",
+          in_words, ([str(w) for w in out_chain], str(words)))
+    _root.destroy()
+except tk.TclError as e:
+    check("SEEN the drafting window can be built hidden (Tk is usable here)",
+          False, f"{type(e).__name__}: {e}")
+
+
+# ===========================================================================
+# The evaluation's own selftest, run here so nobody has to remember it
+# ===========================================================================
+# Gate, on 3303370: the harness selftest failed unseen across four commits
+# because running it was a habit. A shipped test runs it now.
+
+import contextlib
+import io
+
+import eval_autofill
+
+with contextlib.redirect_stdout(io.StringIO()) as said:
+    failed = eval_autofill.selftest()
+check("the evaluation harness's selftest passes", failed == 0,
+      [line for line in said.getvalue().splitlines() if line.startswith("FAIL")])
+
+
+if __name__ == "__main__":
+    width = max(len(c) for c, _o, _d in CHECKS)
+    for claim, ok, detail in CHECKS:
+        print(f"{'OK  ' if ok else 'FAIL'} {claim.ljust(width)}"
+              + ("" if ok else f"\n     {detail}"))
+    failed = sum(1 for _c, ok, _d in CHECKS if not ok)
+    print(f"\n{len(CHECKS)} checks, {failed} failed")
+    raise SystemExit(1 if failed else 0)

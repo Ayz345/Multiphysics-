@@ -55,6 +55,7 @@ import re
 import g4catalog
 import g4llm
 import g4modeldraft
+import g4reduce
 import g4study
 
 MODULE_VERSION = 4
@@ -111,20 +112,23 @@ LOAD_UNITS = {
     "current": (("A", 1.0), ("mA", 1e-3), ("kA", 1e3), ("MA", 1e6)),
 }
 
+# Written as the symbols are, for the same reason as LOAD_UNITS: the case is
+# the prefix (F1b - folded, 5 mW read as five megawatts here too).
 PARAM_UNIT_GROUPS = {
-    "W": (("w", 1.0), ("kw", 1e3), ("mw", 1e6), ("gw", 1e9)),
+    "W": (("W", 1.0), ("kW", 1e3), ("MW", 1e6), ("GW", 1e9), ("mW", 1e-3)),
     "s": (("s", 1.0), ("sec", 1.0), ("second", 1.0),
           ("seconds", 1.0), ("ms", 1e-3), ("millisecond", 1e-3),
           ("milliseconds", 1e-3), ("us", 1e-6), ("µs", 1e-6),
           ("microsecond", 1e-6), ("microseconds", 1e-6),
           ("min", 60.0), ("minute", 60.0), ("minutes", 60.0),
           ("h", 3600.0), ("hour", 3600.0), ("hours", 3600.0)),
-    "Pa": (("pa", 1.0), ("kpa", 1e3), ("mpa", 1e6),
-           ("gpa", 1e9), ("bar", 1e5)),
+    "Pa": (("Pa", 1.0), ("kPa", 1e3), ("MPa", 1e6), ("GPa", 1e9),
+           ("mPa", 1e-3), ("bar", 1e5), ("mbar", 1e2)),
     "m": (("m", 1.0), ("cm", 1e-2), ("mm", 1e-3), ("um", 1e-6),
           ("µm", 1e-6)),
-    "A": (("a", 1.0), ("ma", 1e-3), ("ka", 1e3)),
-    "eV": (("ev", 1.0), ("kev", 1e3), ("mev", 1e6), ("gev", 1e9)),
+    "A": (("A", 1.0), ("mA", 1e-3), ("kA", 1e3), ("MA", 1e6)),
+    "eV": (("eV", 1.0), ("keV", 1e3), ("MeV", 1e6), ("GeV", 1e9),
+           ("meV", 1e-3)),
 }
 
 PARAM_TARGETS = {
@@ -154,6 +158,105 @@ def _text(value, limit=400):
     return str(value).strip()[:limit]
 
 
+# A comma between digits that is not a decimal point for certain: exactly three
+# digits follow it, so "1,500" is fifteen hundred in English and one and a half
+# in Turkish. Marked, never guessed (F2b).
+GROUPING = "\x00"
+
+
+# What makes a paragraph read as Turkish, for the one rule that differs by
+# language - the dot that groups thousands. Any one sign: a Turkish letter; a
+# Turkish duration word; a decimal comma that cannot be a grouping one; or two
+# of these common Turkish words, which a paragraph typed without its letters
+# still carries. Held over the frozen set (12 of 12 Turkish, 0 of 22 English).
+TURKISH_WORDS = frozenset((
+    "ve", "ile", "için", "icin", "kadar", "nedir", "boyunca", "olan", "gibi",
+    "nasıl", "nasil", "nerede", "hangi", "sonra", "önce", "once", "bir", "iki",
+    "ne", "veya", "ama", "uygula", "hesapla", "bul", "göster", "goster"))
+
+
+def reads_as_turkish(text):
+    """Whether a paragraph is read as Turkish, by the signs above."""
+    text = str(text or "")
+    if re.search(r"[çğıöşüÇĞİÖŞÜ]", text):
+        return True
+    if re.search(r"\b(?:saniye|dakika|saat|hafta|gün|gun|yıl|yil)\w*", text,
+                 re.IGNORECASE):
+        return True
+    if re.search(r"\d,(?:\d{1,2}|\d{4,})(?!\d)", text):
+        return True
+    words = set(re.findall(r"[^\W\d_]+", text.lower()))
+    return len(words & TURKISH_WORDS) >= 2
+
+
+def _decimal_commas(text, turkish=False):
+    """
+    `text` with each separator between digits read as what it must be (F2b).
+
+    A comma: a decimal point where one, two, or four and more digits follow
+    it ("1,5", "0,25"); GROUPING where exactly three follow ("1,500"), which a
+    number read from the request then refuses. Thrown away, "1,5 bar" was 15
+    bar.
+
+    A dot: a decimal point - except that two or more groups of exactly three
+    ("1.234.567") are grouping in any language, and, in a paragraph read as
+    Turkish, one group of three after a digit that is not a leading zero
+    ("2.500 kW") is too: in Turkish that is two thousand five hundred. Both
+    become GROUPING and are refused; "0.500" and "2.718" stay decimals.
+    """
+    text = str(text)
+    groups = r"(?<![\d.,])([1-9]\d{0,2})((?:\.\d{3}){%s})(?![\d.,]\d|\d)"
+    text = re.sub(groups % "2,",
+                  lambda m: m.group(1) + m.group(2).replace(".", GROUPING), text)
+    if turkish:
+        text = re.sub(groups % "1",
+                      lambda m: m.group(1) + m.group(2).replace(".", GROUPING),
+                      text)
+    return re.sub(r"(?<=\d),(\d+)",
+                  lambda m: (GROUPING if len(m.group(1)) == 3 else ".")
+                  + m.group(1), text)
+
+
+def ambiguous_number(quote, description):
+    """
+    The number of `quote` that cannot be read one way here, or "": a comma
+    or a dot that groups or divides depending on the language ("1,500";
+    "2.500" in Turkish; "1.234.567" anywhere). Neither reading is applied -
+    not the app's, not the model's (Gate, on the grouping dot).
+    """
+    marked = _decimal_commas(quote, reads_as_turkish(description))
+    if GROUPING not in marked:
+        return ""
+    found = re.search(r"\d+(?:[.,]\d{3})+", str(quote))
+    return found.group(0) if found else ""
+
+
+def thousand_apart(quote, model_value, words_value):
+    """The d.ddd number of `quote` ("3.200") when the model's value and the
+    words' reading are a thousand apart, or "" (after the held-out, D): the
+    dot then groups for one reader and divides for the other, whatever
+    language the paragraph was taken for - "Sogutucu 3.200 W", typed without
+    its letters, read as English, was overridden to 3.2 W."""
+    if model_value is None or words_value is None:
+        return ""
+    found = re.search(r"(?<![\d.,])\d{1,3}\.\d{3}(?![\d.,]?\d)", str(quote))
+    if not found:
+        return ""
+    small, large = sorted((abs(float(model_value)), abs(float(words_value))))
+    return found.group(0) if small > 0 and _close(large / small, 1000.0) else ""
+
+
+def _two_ways(token, rest=""):
+    """How to write an ambiguous number so it is not: whole, and - where it is
+    one group - as a decimal with a comma."""
+    whole = re.sub(r"[.,]", "", token)
+    parts = re.split(r"[.,]", token)
+    ways = [f'"{whole}{rest}"']
+    if len(parts) == 2:
+        ways.append(f'"{parts[0]},{parts[1].rstrip("0") or "0"}{rest}"')
+    return " or ".join(ways)
+
+
 def _number(value, default=None):
     """A number, out of a number, a numeric string, or '3.2 cm'."""
     if isinstance(value, bool):
@@ -162,7 +265,10 @@ def _number(value, default=None):
         return float(value) if math.isfinite(value) else default
     if not isinstance(value, str):
         return default
-    match = re.search(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", value.replace(",", ""))
+    # A model's own string: a decimal comma is a point, and a three-digit
+    # group after a comma is read as thousands, as it always was here.
+    match = re.search(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?",
+                      _decimal_commas(value).replace(GROUPING, ""))
     if not match:
         return default
     try:
@@ -191,41 +297,148 @@ def duration_seconds(value, default=None):
     amount = _number(value)
     if amount is None:
         return default
-    for token in re.findall(r"[a-z]+", value.lower()):
+    for token in re.findall(r"[^\W\d_]+", value.lower()):
         if token in DURATIONS:
             return amount * DURATIONS[token]
+        for unit, seconds in DURATIONS_TR:       # "40 yıl", "2 saat" (F7)
+            if re.fullmatch(unit, token):
+                return amount * seconds
     return amount
 
 
+# Turkish (F7). A number word is read only before a Turkish unit, so English
+# "on" is never ten. A unit takes the suffixes Turkish puts on it - "10
+# dakikada", "30 saniye sonra", "kırk yıl boyunca"; "ay" (month) only bare or
+# with its own few, since it begins other words.
+NUMBER_WORDS_TR = {
+    "bir": 1, "iki": 2, "üç": 3, "dört": 4, "beş": 5, "altı": 6, "yedi": 7,
+    "sekiz": 8, "dokuz": 9, "on": 10, "yirmi": 20, "otuz": 30, "kırk": 40,
+    "elli": 50, "altmış": 60, "yetmiş": 70, "seksen": 80, "doksan": 90,
+    "yüz": 100,
+}
+DURATIONS_TR = (
+    (r"saniye\w*|sn", 1.0), (r"dakika\w*|dk", 60.0), (r"saat\w*", 3600.0),
+    (r"gün\w*|gun\w*", 86400.0), (r"hafta\w*", 604800.0),
+    (r"ay(?:da|dır|lık|lar\w*)?", 2629800.0), (r"yıl\w*|yil\w*", 31557600.0),
+)
+
+
+def _words_amount(words, table, hundred):
+    """A number said in words - "forty", "yirmi beş", "iki yüz" - or None."""
+    values = [table.get(word) for word in words]
+    if any(value is None for value in values):
+        return None
+    if hundred in words:
+        before = words.index(hundred)
+        amount = sum(values[:before]) * 100 if before else 100
+        return float(amount + sum(values[before + 1:]))
+    return float(sum(values))
+
+
 def duration_in_request(note, description):
-    """A duration quoted from the request, including simple number words."""
+    """A duration quoted from the request, including simple number words, in
+    English or Turkish."""
     if not note or not quoted_in(note, description):
         return None
-    lowered = note.lower().replace("-", " ")
+    lowered = _decimal_commas(note.replace("İ", "i").replace("I", "ı")
+                              if re.search(r"[çğıöşüİ]", note, re.IGNORECASE)
+                              else note,
+                              reads_as_turkish(description)
+                              ).lower().replace("-", " ")
+    number = r"(?<![\d." + GROUPING + r"])[-+]?\d*\.?\d+(?:e[-+]?\d+)?"
+
     number_words = "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
     match = re.search(
-        r"([-+]?\d*\.?\d+(?:e[-+]?\d+)?|(?:" + number_words
+        r"(" + number + r"|\b(?:" + number_words
         + r")(?:\s+(?:" + number_words + r"))?)\s*"
         r"(seconds?|secs?|s|minutes?|mins?|hours?|hrs?|h|days?|d|weeks?|w|"
         r"months?|mo|years?|yrs?|y)\b", lowered)
-    if not match:
-        return None
-    raw = match.group(1).strip()
-    amount = _number(raw)
-    if amount is None:
-        words = raw.split()
-        values = [NUMBER_WORDS.get(word) for word in words]
-        if any(value is None for value in values):
+    if match:
+        raw = match.group(1).strip()
+        amount = _number(raw)
+        if amount is None:
+            amount = _words_amount(raw.split(), NUMBER_WORDS, "hundred")
+        if amount is None:
             return None
-        if "hundred" in words:
-            before = words.index("hundred")
-            amount = float((values[before - 1] if before else 1) * 100)
-            amount += sum(value for index, value in enumerate(values)
-                          if index > before)
-        else:
-            amount = float(sum(values))
-    unit = match.group(2)
-    return amount * DURATIONS.get(unit, DURATIONS.get(unit.rstrip("s"), 1.0))
+        unit = match.group(2)
+        return amount * DURATIONS.get(unit, DURATIONS.get(unit.rstrip("s"), 1.0))
+
+    words_tr = "|".join(sorted(NUMBER_WORDS_TR, key=len, reverse=True))
+    for unit, seconds in DURATIONS_TR:
+        match = re.search(
+            r"(" + number + r"|(?<!\w)(?:" + words_tr + r")(?:\s+(?:"
+            + words_tr + r"))*)\s*(?:" + unit + r")(?!\w)", lowered)
+        if not match:
+            continue
+        raw = match.group(1).strip()
+        amount = _number(raw)
+        if amount is None:
+            amount = _words_amount(raw.split(), NUMBER_WORDS_TR, "yüz")
+        if amount is not None:
+            return amount * seconds
+    return _fraction_duration(lowered, number, number_words, words_tr)
+
+
+_EN_UNIT = r"(seconds?|minutes?|hours?|days?|weeks?|months?|years?)"
+
+
+def _en_seconds(unit):
+    return DURATIONS.get(unit, DURATIONS.get(unit.rstrip("s"), 1.0))
+
+
+def _tr_seconds(unit):
+    for pattern, seconds in DURATIONS_TR:
+        if re.fullmatch(pattern, unit):
+            return seconds
+    return None
+
+
+def _fraction_duration(lowered, number, number_words, words_tr):
+    """The article and fraction forms (after held-out 2): "an hour", "a
+    minute", "half an hour", "a quarter of an hour", "three quarters of an
+    hour", "an hour and a half", "two and a half hours"; Turkish "yarım
+    saat", "çeyrek saat", "iki buçuk saat". Longer forms first, so "an hour"
+    inside "a quarter of an hour" is not read alone."""
+    match = re.search(r"\b(a|one|three)\s+quarters?\s+of\s+an?\s+" + _EN_UNIT
+                      + r"\b", lowered)
+    if match:
+        return (0.75 if match.group(1) == "three" else 0.25) \
+            * _en_seconds(match.group(2))
+    match = re.search(r"\bhalf\s+an?\s+" + _EN_UNIT + r"\b", lowered)
+    if match:
+        return 0.5 * _en_seconds(match.group(1))
+    match = re.search(r"\b(?:an?|one)\s+" + _EN_UNIT + r"\s+and\s+a\s+half\b",
+                      lowered)
+    if match:
+        return 1.5 * _en_seconds(match.group(1))
+    match = re.search(r"(" + number + r"|\b(?:" + number_words + r"))\s+and\s+a"
+                      r"\s+half\s+" + _EN_UNIT + r"\b", lowered)
+    if match:
+        amount = _number(match.group(1))
+        if amount is None:
+            amount = _words_amount(match.group(1).split(), NUMBER_WORDS, "hundred")
+        if amount is not None:
+            return (amount + 0.5) * _en_seconds(match.group(2))
+    units_tr = "|".join(unit for unit, _s in DURATIONS_TR)
+    match = re.search(r"(?<!\w)(yarım|çeyrek)\s+(" + units_tr + r")(?!\w)", lowered)
+    if match and _tr_seconds(match.group(2)):
+        return (0.5 if match.group(1) == "yarım" else 0.25) \
+            * _tr_seconds(match.group(2))
+    match = re.search(r"(" + number + r"|(?<!\w)(?:" + words_tr + r")(?:\s+(?:"
+                      + words_tr + r"))*)\s+buçuk\s+(" + units_tr + r")(?!\w)",
+                      lowered)
+    if match and _tr_seconds(match.group(2)):
+        amount = _number(match.group(1))
+        if amount is None:
+            amount = _words_amount(match.group(1).split(), NUMBER_WORDS_TR, "yüz")
+        if amount is not None:
+            return (amount + 0.5) * _tr_seconds(match.group(2))
+    # Not "a second": that is "another" as often as a duration.
+    match = re.search(r"\ban?\s+(minutes?|hours?|days?|weeks?|months?|years?)\b",
+                      lowered)
+    if match:
+        return _en_seconds(match.group(1))
+    return None
 
 
 def _squash(text):
@@ -243,11 +456,14 @@ def _squash(text):
 # Kept when checking a quote against the source: the characters that change
 # what a number *is*. Whitespace and the punctuation around a phrase still go,
 # so a quote survives being re-spaced or re-punctuated by the model.
-_NUMERIC = set("0123456789.+-")
+_NUMERIC = set("0123456789.+-" + GROUPING)
 
 
-def _normalise_quote(text):
-    return re.sub(r"[^a-z0-9.+\-]", "", str(text or "").lower())
+def _normalise_quote(text, turkish=False):
+    # A decimal comma is kept as the point it is - "1,5" and "1.5" are one
+    # number, and neither is "15" (F2b) - and a grouping comma as itself.
+    return re.sub(r"[^a-z0-9.+\-" + GROUPING + "]", "",
+                  _decimal_commas(text or "", turkish).lower())
 
 
 def quoted_in(quote, source):
@@ -266,8 +482,9 @@ def quoted_in(quote, source):
     """
     if not quote:
         return False
-    needle = _normalise_quote(quote)
-    hay = _normalise_quote(source)
+    turkish = reads_as_turkish(source)
+    needle = _normalise_quote(quote, turkish)
+    hay = _normalise_quote(source, turkish)
     if not needle or needle not in hay:
         return False
     start = 0
@@ -328,7 +545,9 @@ def _unit_pattern(unit):
     # to stay escaped: a bare `^` is a start-of-string anchor and would make
     # every alias containing one impossible to match.
     escaped = re.escape(unit).replace(r"\^", r"\^?")
-    return (r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*" + escaped
+    # Never the tail of a longer number: not "500 W" out of "1,500 W" (F2b).
+    return (r"(?<![\d." + GROUPING + r"])"
+            r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*" + escaped
             + r"(?![A-Za-z0-9/^])")
 
 
@@ -347,7 +566,16 @@ def stated_load_value(load_id, note, description):
     """
     if not note or not quoted_in(note, description):
         return None
-    aliases = LOAD_UNITS.get(load_id, ())
+    return _value_in_units(LOAD_UNITS.get(load_id, ()), note,
+                           reads_as_turkish(description))
+
+
+def _value_in_units(aliases, note, turkish=False):
+    """The number in `note` converted by the first of `aliases` written there
+    - as written first, then case-blind only where one alias folds to it -
+    or None. Shared by loads and method settings (F1b); a number of the note
+    that groups (F2b, either separator) is never read."""
+    note = _decimal_commas(note, turkish)
     # Longer aliases first prevents `A` from matching the tail of `mA` and Pa.
     ordered = sorted(aliases, key=lambda pair: -len(pair[0]))
 
@@ -371,6 +599,13 @@ def stated_load_value(load_id, note, description):
         folds = {round(other_factor, 12) for other, other_factor in aliases
                  if re.search(_unit_pattern(other), written, re.IGNORECASE)}
         if len(folds) > 1:
+            return None
+        # A leading letter whose other case is also an SI prefix is a
+        # different unit, listed here or not: `Mm` is not `mm`, `MBAR` not
+        # `mbar`. Folding it would be the very error case-blind matching made.
+        symbol = written[match.end(1) - match.start(0):].strip()
+        if (symbol and symbol[0] != unit[0]
+                and {symbol[0], unit[0]} in ({"m", "M"}, {"p", "P"})):
             return None
         try:
             return float(match.group(1)) * factor
@@ -397,27 +632,71 @@ def stated_param_value(param, quote, description):
     if (not quote or not quoted_in(quote, description)
             or param.kind not in ("float", "int")):
         return None
+    turkish = reads_as_turkish(description)
     if param.unit == "K":
-        match = re.search(
-            r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(?:°\s*)?([CK])\b",
-            quote, re.IGNORECASE)
+        match = re.search(_TEMPERATURE, _decimal_commas(quote, turkish),
+                          re.IGNORECASE)
         if match:
             value = float(match.group(1))
             return value + 273.15 if match.group(2).lower() == "c" else value
     target = PARAM_TARGETS.get(param.unit)
     if target:
         group, target_scale = target
-        for unit, source_scale in sorted(PARAM_UNIT_GROUPS[group],
-                                         key=lambda pair: -len(pair[0])):
-            match = re.search(
-                r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*"
-                + re.escape(unit) + r"(?![A-Za-z0-9/^])",
-                quote, re.IGNORECASE)
-            if match:
-                return float(match.group(1)) * source_scale / target_scale
+        value = _value_in_units(PARAM_UNIT_GROUPS[group], quote, turkish)
+        if value is not None:
+            return value / target_scale
     if not param.unit:
         return _number(quote)
     return None
+
+
+_TEMPERATURE = (r"(?<![\d." + GROUPING + r"])"
+                r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(?:°\s*)?([CK])\b")
+
+
+def param_values_in_quote(param, quote, description):
+    """
+    Every different number `quote` writes in `param`'s unit, converted to it
+    (N5). A quote that holds two of them cannot say which is this setting:
+    "the hot face is held at 310 K and the cold face at 300 K", quoted for
+    both faces, made both 310 K. A setting with no unit is not looked at:
+    any number then is in its unit, and its own quote is read as before.
+    """
+    if not param.unit or not quote:
+        return []
+    text = _decimal_commas(quote, reads_as_turkish(description))
+    found = []
+    if param.unit == "K":
+        for match in re.finditer(_TEMPERATURE, text, re.IGNORECASE):
+            value = float(match.group(1))
+            found.append(value + 273.15 if match.group(2).lower() == "c"
+                         else value)
+    elif param.unit in PARAM_TARGETS:
+        group, target_scale = PARAM_TARGETS[param.unit]
+        taken = []
+        for unit, factor in sorted(PARAM_UNIT_GROUPS[group],
+                                   key=lambda pair: -len(pair[0])):
+            for match in re.finditer(_unit_pattern(unit), text):
+                if any(match.start() < end and start < match.end()
+                       for start, end in taken):
+                    continue
+                taken.append(match.span())
+                found.append(float(match.group(1)) * factor / target_scale)
+    distinct = []
+    for value in found:
+        if not any(value == seen or _close(value, seen) for seen in distinct):
+            distinct.append(value)
+    return distinct
+
+
+def _bodies_given(where):
+    """The body names a goal or a load was given: a list as it is, and one
+    name written as text read as that one name, not as its letters (F5)."""
+    if isinstance(where, str):
+        return [where] if where.strip() else []
+    if isinstance(where, list):
+        return where
+    return []
 
 
 def _snap(value, allowed, cutoff=0.72):
@@ -568,8 +847,68 @@ def body_list(spec):
         notes = _text(getattr(region, "notes", ""), 100)
         if notes:
             facts.append("role: " + notes)
+        faces = body_faces(spec, region.name)
+        if faces:
+            facts.append("faces: " + ", ".join(faces))
         lines.append(f'  "{region.name}" - ' + "; ".join(facts))
     return "\n".join(lines) or "  (none - the model has no bodies yet)"
+
+
+# The reductions a goal may name: g4reduce's own operators, read from it so
+# the two cannot drift (stage 7). The probe is left out: it is a place in
+# metres in the field's own frame, which a paragraph rarely states as one.
+REDUCE_OPERATORS = tuple(op for op in g4reduce.OPERATORS if op != "probe")
+
+REDUCE_HELP = {
+    "max": "the largest value, and where it is",
+    "min": "the smallest value, and where it is",
+    "volume_mean": "the mean through the body's volume",
+    "surface_mean": "the mean by area over its surface",
+    "mean": "the mean by measure over whatever the field covers",
+    "sum": "the total of an amount",
+    "fraction_above": "the share of the body over a limit",
+    "volume_above": "the volume of the body over a limit",
+}
+
+
+def reduce_list():
+    """The `reduce` forms, as the model is shown them."""
+    lines = []
+    for op in REDUCE_OPERATORS:
+        forms = [op]
+        if op in ("max", "min", "surface_mean"):
+            forms.append(f"{op}(FACE)")
+        if op in g4reduce.OVER:
+            forms = [f"{op}(NUMBER UNIT)", op]
+        lines.append(f"  {' or '.join(forms)} - {REDUCE_HELP.get(op, op)}")
+    return "\n".join(lines)
+
+
+def body_faces(spec, name):
+    """
+    The faces a body has here, named as a goal names them: its shape's own
+    (g4volmesh.face_names - x+ of a box, inner of a tube), a part's named
+    faces, and each interface it is between (Lower|Upper). An instance has its
+    description's faces.
+
+    The volumes as written (g4placement.described): a face belongs to the
+    shape a body is described by, and a repeated body's instances share it.
+    An instance's description is looked up (g4placement.instance_table), never
+    read off its name - stage 6b's rule, found at track L's merge.
+    """
+    import g4placement
+    import g4volmesh
+    config = getattr(spec, "config", None) or {}
+    found = g4placement.instance_table(config).get(name)
+    base = found[0].get("name") if found else name
+    faces = []
+    for volume in g4placement.described(config):
+        if volume.get("name") in (name, base):
+            faces.extend(g4volmesh.face_names(volume))
+    for entry in config.get("interfaces", []) or []:
+        if name in (entry.get("between") or ()) or base in (entry.get("between") or ()):
+            faces.append(str(entry.get("name")))
+    return list(dict.fromkeys(faces))
 
 
 def body_names(spec):
@@ -644,6 +983,166 @@ def obtainable_instead(quantity, names, spec):
         offered = here if offered is None else (offered & here)
     candidates = sorted(offered or ())
     return candidates[0] if len(candidates) == 1 else ""
+
+
+# The units a criterion's number may be quoted in, written as the symbol is
+# (case is the prefix), with their factor to the criterion's own unit.
+#
+# Kept apart from LOAD_UNITS and PARAM_UNIT_GROUPS because they are keyed by a
+# criterion's unit; where they spell the same symbol the factors agree, and a
+# check in tests/test_autofill_checks.py holds them to it. Every unit a
+# catalogue criterion has is here; the criteria with no unit (10 of 16 when
+# this was written: fatigue usage, CHF ratio, swelling, ...) are never
+# confirmed by a quote - see limit_number_quoted.
+LIMIT_UNITS = {
+    "K": (("K", 1.0),),
+    "Pa": (("Pa", 1.0), ("kPa", 1e3), ("MPa", 1e6), ("GPa", 1e9),
+           ("bar", 1e5), ("mbar", 1e2)),
+    "m": (("m", 1.0), ("cm", 1e-2), ("mm", 1e-3), ("um", 1e-6), ("µm", 1e-6)),
+    "Sv/h": (("Sv/h", 1.0), ("mSv/h", 1e-3), ("uSv/h", 1e-6), ("µSv/h", 1e-6)),
+}
+
+
+def limit_number_quoted(criterion, description):
+    """
+    Whether the request itself states this criterion's number, in a unit of
+    the criterion's own quantity (F11). Case-sensitive, because in SI the case
+    is the prefix; a unitless criterion is never confirmed this way - a bare
+    number cannot be told from any other in the paragraph.
+    """
+    if criterion is None or not criterion.unit:
+        return False
+    # Not through _value_in_units, which reads the first number a note
+    # states: a limit is looked for among every number in the paragraph, so
+    # each match is read here - case-sensitive only, never folded, since a
+    # limit confirmed by a folded prefix is the error F1 was.
+    description = _decimal_commas(description, reads_as_turkish(description))
+    for unit, factor in sorted(LIMIT_UNITS.get(criterion.unit, ()),
+                               key=lambda pair: -len(pair[0])):
+        for match in re.finditer(_unit_pattern(unit), description):
+            try:
+                value = float(match.group(1)) * factor
+            except ValueError:
+                continue
+            if _close(value, criterion.value):
+                return True
+    return False
+
+
+# A limit the user states for a goal's quantity: a comparison and a number
+# (N3). English puts the comparison first ("under 500 K", "less than 0.5");
+# Turkish after ("500 K'nin altında"). A number with no unit counts only
+# straight after the comparison, and only where no unit or duration follows
+# it - "under 0.5 over forty years" is 0.5; "over 2 hours" is a duration.
+_COMPARE_EN = (r"(?:under|below|above|over|beneath|exceed(?:s|ing)?|"
+               r"less\s+than|more\s+than|greater\s+than|lower\s+than|"
+               r"higher\s+than|at\s+most|at\s+least|beyond|no\s+more\s+than|"
+               r"no\s+higher\s+than|not\s+exceed|limit(?:ed)?\s+(?:of|to))")
+_COMPARE_TR = (r"(?:altında|altına|altinda|altina|üstünde|üzerinde|üzerine|"
+               r"ustunde|uzerinde|aşmamalı|aşmasın|asmamali|asmasin|"
+               r"geçmemeli|geçmesin|gecmemeli|gecmesin)\w*")
+_NUMBER = (r"(?<![\d." + GROUPING + r"])"
+           r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)(?![\d" + GROUPING + r"])")
+
+
+def _unit_words():
+    words = set(DURATIONS) | {"%", "°"}
+    for table in (LOAD_UNITS.values(), PARAM_UNIT_GROUPS.values(),
+                  LIMIT_UNITS.values()):
+        for aliases in table:
+            words.update(alias for alias, _f in aliases)
+    return sorted(words, key=len, reverse=True)
+
+
+def own_limit(description, evidence, quantity, reduce_=""):
+    """
+    The limit the request states for `quantity` - {"value", "unit", "phrase"}
+    in the quantity's own unit - or None (N3). Looked for in the goal's own
+    words and the sentence they are in; a number that is the goal's own
+    reduction limit (a share over it) is that, not a limit.
+    """
+    if not evidence:
+        return None
+    entry = g4catalog.quantity(quantity)
+    unit = entry.unit if entry else ""
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+", description)
+                 if quoted_in(evidence, s)] or [evidence]
+    turkish = reads_as_turkish(description)
+    taken = None
+    if reduce_:
+        try:
+            taken = g4reduce.parse(reduce_).limit
+        except g4reduce.ReductionError:
+            taken = None
+    for sentence in sentences:
+        text = _decimal_commas(sentence, turkish)
+        found = []
+        if unit and unit in LIMIT_UNITS:
+            aliases = sorted(LIMIT_UNITS[unit], key=lambda pair: -len(pair[0]))
+            names = "|".join(re.escape(a) for a, _f in aliases)
+            factors = dict(aliases)
+            for match in re.finditer(
+                    r"\b" + _COMPARE_EN + r"\s+(?:(?![-+]?\d)\S+\s+){0,3}?"
+                    + _NUMBER + r"\s*(" + names + r")(?![A-Za-z0-9/^])",
+                    text, re.IGNORECASE):
+                found.append((match.group(1), match.group(2), factors,
+                              match.group(0)))
+            for match in re.finditer(
+                    _NUMBER + r"\s*(" + names + r")(?:'?\w+)?\s+"
+                    + _COMPARE_TR, text, re.IGNORECASE):
+                found.append((match.group(1), match.group(2), factors,
+                              match.group(0)))
+        elif not unit:
+            stop = "|".join(re.escape(w) for w in _unit_words())
+            for match in re.finditer(
+                    r"\b" + _COMPARE_EN + r"\s+" + _NUMBER
+                    + r"(?!\s*(?:" + stop + r")(?![A-Za-z]))", text,
+                    re.IGNORECASE):
+                found.append((match.group(1), "", {"": 1.0}, match.group(0)))
+        for number, written, factors, phrase in found:
+            factor = factors.get(written)
+            if factor is None:          # matched case-blind: refuse a fold
+                continue
+            value = float(number) * factor
+            if taken is not None and _close(value, taken):
+                continue
+            return {"value": value, "unit": unit, "phrase": phrase.strip(),
+                    "written": f"{number} {written}".strip()}
+    return None
+
+
+def answered_as_field(study, quantity, where, spec):
+    """Whether an engine this study states answers `quantity` as a field in
+    every body of `where` (its bridge's own FIELD_WHEN) - where the share
+    over a limit can be asked."""
+    if study is None or not where:
+        return False
+    import g4engine
+    import g4placement
+    try:
+        names = list(g4placement.names(spec.config))
+    except Exception:
+        names = [r.name for r in spec.region_list()]
+    for use in getattr(study, "engine_uses", []):
+        bridge = g4engine.adapter_class(use.engine, use.params)
+        when = getattr(bridge, "FIELD_WHEN", None) or {}
+        if quantity in when and all(b in use.regions(names) for b in where):
+            return True
+    return False
+
+
+def users_own(hole):
+    """
+    Whether the resolver leaves this question to the user: a field question
+    (stage 7), or a decision - how a body moves, what controls it - which the
+    resolver asks blocking and adopts nothing for until it is answered
+    (`Study.MOVED_BY_GOAL`, `Study.CONTROLLER`). Read off the resolver's own
+    marks; autofill never answers either, whatever the model says (N1).
+    """
+    if getattr(hole, "kind", "") == "field":
+        return True
+    decisions = tuple(g4study.Study.MOVED_BY_GOAL) + (g4study.Study.CONTROLLER,)
+    return bool(hole.blocking and hole.quantity in decisions)
 
 
 def provider_capabilities(quantity):
@@ -748,6 +1247,107 @@ def body_relevance(text, region):
     return len(words & useful)
 
 
+_SHORT_TIMES = ("milliseconds?|ms|microseconds?|µs|us")
+
+
+def _tr_lower(text):
+    """Lower-cased letter for letter - Turkish İ and I kept one character each,
+    so a span found in it is the same span in the text."""
+    return "".join("i" if ch == "İ" else "ı" if ch == "I" else ch.lower()
+                   for ch in str(text))
+
+
+def stated_numbers(text):
+    """
+    Every number the paragraph states that a draft must account for - each as
+    written, with its kind (Gate's net, after the held-out): ("time", phrase)
+    for a time or a duration - digits or number words, English or Turkish,
+    a Turkish suffix ("15 dakikada") or the ordinal form ("90. saniyede"),
+    "half an hour", "iki buçuk saat"; ("measure", phrase) for a number with a
+    unit this app reads, and a number with none ("0.02") written whole, never
+    a unit made of the next word ("0.02 after" was). A decimal comma is one
+    number ("1,2 MW"), not "2 MW".
+    """
+    text = str(text or "")
+    turkish = reads_as_turkish(text)
+    low = _tr_lower(text) if turkish else text.lower()
+    taken, found = [], []
+
+    def take(span, kind):
+        if any(span[0] < end and start < span[1] for start, end in taken):
+            return
+        taken.append(span)
+        found.append((span[0], text[span[0]:span[1]].strip(" ,;:"), kind))
+
+    digits = r"\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?"
+    words_en = "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
+    units_en = "|".join(sorted(list(DURATIONS) + _SHORT_TIMES.split("|"),
+                               key=len, reverse=True))
+    word_units = r"seconds?|minutes?|hours?|days?|weeks?|months?|years?"
+    article_units = r"minutes?|hours?|days?|weeks?|months?|years?"
+    for match in re.finditer(
+            r"(?<![\w.])(?:(?:a|one|three)\s+quarters?\s+of\s+an?\s+(?:"
+            + word_units + r")\b"
+            r"|(?:an?|one)\s+(?:" + word_units + r")\s+and\s+a\s+half\b"
+            r"|half\s+an?\s+(?:" + word_units + r")\b"
+            r"|an?\s+(?:" + article_units + r")\b"
+            r"|(?:" + digits + r"|(?:" + words_en + r")(?:[\s-](?:" + words_en
+            + r"))?)(?:\s+and\s+a\s+half)?\s*(?P<unit>" + units_en
+            + r")(?![\w/]))",
+            low):
+        # A one-letter unit is a time only as written in its own case: "300
+        # W" is a power, not weeks; "5 H" is no hour (after held-out 2).
+        unit = match.group("unit") or ""
+        if len(unit) == 1 and text[match.start("unit")] != unit:
+            continue
+        take(match.span(), "time")
+    if turkish:
+        words_tr = "|".join(sorted(NUMBER_WORDS_TR, key=len, reverse=True))
+        units_tr = "|".join(unit for unit, _s in DURATIONS_TR)
+        for match in re.finditer(
+                r"(?<![\w.])(?:yarım|çeyrek|(?:\d+(?:[.,]\d+)?\.?|(?:" + words_tr
+                + r")(?:\s+(?:" + words_tr + r"))*)(?:\s+buçuk)?)\s*(?:"
+                + units_tr + r")(?!\w)",
+                low):
+            take(match.span(), "time")
+    measures = sorted((w for w in _unit_words()
+                       if w not in DURATIONS and w not in ("us", "µs", "ms")),
+                      key=len, reverse=True)
+    names = "|".join(re.escape(w) for w in measures + ["°C", "C"])
+    for match in re.finditer(
+            r"(?<![\w.#,])[-+]?(?:\d+(?:[.,]\d+)*|\.\d+)(?:[eE][-+]?\d+)?"
+            r"(?:\s*(?:°\s*)?(?:" + names + r")(?:/[A-Za-z][A-Za-z0-9^]*)*"
+            r"(?![A-Za-z0-9]))?", text):
+        if re.search(r"\d", match.group(0)):
+            take(match.span(), "measure")
+    return [(phrase, kind) for _at, phrase, kind in sorted(found)]
+
+
+# Words that say something is switched at a time, not how long anything runs
+# (after the held-out, C): a quote holding one times an event. English and
+# Turkish stems; bare "on" is not one ("on the wall"), nor "start" / "end" /
+# "başla" ("90 seconds from the start", "at the end of 3 minutes" are run
+# lengths; "başlangıç" is a beginning).
+SWITCHING = re.compile(
+    r"\b(?:off|cut\w*|shut\w*|switch\w*|trip\w*|turn(?:s|ed)?\s+(?:on|off)"
+    r"|comes?\s+on|goes\s+on|stops?|stopped|scram\w*|removed)\b"
+    r"|(?<!\w)(?:kapan\w*|kapal\w*|kesil\w*|durdurul\w*|devre\w*|açıl\w*"
+    r"|dur(?:uyor|du|ur|acak)\w*)",
+    re.IGNORECASE)
+
+
+def _clause_of(phrase, text):
+    """The clause of `text` that holds `phrase`: split at . ; , and at "and"
+    / "ve" - the words a switching time and a run length are said apart by."""
+    # A dot or a comma splits only before a space: "1.2 seconds", "1,2
+    # saniyede" are one number (after held-out 2).
+    for clause in re.split(r"[;!?]\s*|[.,](?=\s|$)\s*|\s+(?:and|ve)\s+",
+                           str(text)):
+        if phrase and phrase in clause:
+            return clause
+    return ""
+
+
 def measurement_phrases(text):
     """Short numeric phrases worth accounting for in the final proposal."""
     pattern = re.compile(
@@ -760,6 +1360,15 @@ def measurement_phrases(text):
 # ===========================================================================
 # What comes out
 # ===========================================================================
+
+# Every draft opens with these words, whatever the model said (Casper, 4
+# October 2026: drafting ships switched on, with a banner). The words are his
+# to change: this is the only place they are written.
+DRAFT_BANNER = (
+    "A draft - check every line",
+    "This is a draft from a language model, not a checked study. Read each line against your own words before you press Apply proposal.",
+)
+
 
 class Draft:
     """
@@ -788,21 +1397,54 @@ class Draft:
         self.warnings = []              # must be read before applying
         self.notes = []                 # things the user should know
         self.repairs = []               # what was corrected or dropped
+        self.required = []              # questions still blocking, by wording
+        self.clock_stated = False       # the run length was read from a quote
+        self.rigor_stated = False       # the rigor was read from the words
+        self.ambiguous_goals = []       # stated goals with no single match
+        self.unplaced_goals = []        # goals on no body that can hold them
+        self.unplaced_loads = []        # loads on no body that can take them
+        self.unconfirmed_limits = []    # goal ids whose limit is the catalogue's
+        self.stages = {}                # each pass: "done", or "failed: why"
+        self.timed_loads = []           # loads with a time, put on a schedule
+        self.clears = []                # quoted asks to remove, never applied
+        self.unplaced_limits = []       # the user's own limit numbers (N3)
+        self.named_quotes = []          # words named "Not applied" - said, so represented
+        self.review = []                # kept / replaced / added / not applied
         self.model = None               # staged geometry/material operations
+        self.description = ""           # the paragraph, so a source is shown only if in it
+        self.kept = {}                  # top field -> the study's own, kept by Apply
+
+    def _kept(self, field):
+        """A top line's tail where Apply keeps the study's own value: said on
+        the line itself, so what will happen is never a second, contradicting
+        line further down (made after held-out 2: the real window showed
+        "Clock: 0 s to 1 h" above "Kept the clock: 2.5 min")."""
+        own = self.kept.get(field)
+        return f" - not applied: the study keeps its own, {own}" if own else ""
+
+    def _source(self, quote):
+        """A quote as a source line's tail - only where it is the paragraph's
+        own words (after held-out 2: J21 showed the model's "over forty
+        years", in no sentence of the request, beside the clock)."""
+        if not quote or (self.description and not quoted_in(quote, self.description)):
+            return ""
+        return f'   <- "{quote}"'
 
     def is_empty(self):
         return not (self.goals or self.study_type or self.loads
                     or (self.model and self.model.changed()))
 
     def describe(self):
-        """The review text, as (heading, [lines]) sections."""
-        out = []
+        """The review text, as (heading, [lines]) sections. The first is
+        always the banner: nothing in the model's answer adds to it, removes
+        it or comes before it."""
+        out = [(DRAFT_BANNER[0], [DRAFT_BANNER[1]])]
         if self.model and self.model.changed():
             out.append(("Proposed model changes - not applied",
                         self.model.describe()))
         head = []
         if self.title:
-            head.append(f"Title: {self.title}")
+            head.append(f"Title: {self.title}" + self._kept("title"))
         if self.summary:
             head.append(self.summary)
         if head:
@@ -813,15 +1455,20 @@ class Draft:
             spec = g4catalog.study_type(self.study_type)
             question.append(
                 f"Kind of study: {spec.label if spec else self.study_type}"
-                f" - {spec.says if spec else ''}")
+                f" - {spec.says if spec else ''}" + self._kept("study_type"))
         if self.rigor:
             question.append("Rigor: " + dict(g4catalog.RIGOR_LEVELS).get(
-                self.rigor, self.rigor))
+                self.rigor, self.rigor) + self._kept("rigor"))
+        ambiguous = {(item["quantity"], tuple(sorted(item["where"])))
+                     for item in self.ambiguous_goals}
         for goal in self.goals:
             source = self.goal_notes.get(goal.id, "")
+            unused = ""
+            if (goal.quantity, tuple(sorted(goal.where))) in ambiguous:
+                unused = (" - not applied: the study has more than one goal "
+                          "there, and the description does not say which")
             question.append(f"Goal: {goal.ask or goal.quantity} "
-                            f"({goal.describe()})"
-                            + (f'   <- "{source}"' if source else ""))
+                            f"({goal.describe()})" + unused + self._source(source))
         if question:
             out.append(("The question", question))
 
@@ -829,8 +1476,7 @@ class Draft:
         # beside the number rather than tucked away: a model that turns
         # "1e14 n/cm2/s" into 1e8 produces a perfectly legal load, and the only
         # way anyone catches that is by seeing the two side by side.
-        conditions = [applied.describe()
-                      + (f'   <- "{applied.note}"' if applied.note else "")
+        conditions = [applied.describe() + self._source(applied.note)
                       for applied in self.loads]
         if self.clock:
             conditions.append(
@@ -838,9 +1484,9 @@ class Draft:
                 % (_time_text(self.clock.get("t_start", 0.0)),
                    _time_text(self.clock.get("t_end", 0.0)),
                    _time_text(self.clock.get("output_every", 0.0)),
-                   (f'   <- "{self.clock_note}"' if self.clock_note else "")))
+                   self._kept("clock") + self._source(self.clock_note)))
         if self.samples:
-            conditions.append(f"Samples: {self.samples}")
+            conditions.append(f"Samples: {self.samples}" + self._kept("samples"))
         if conditions:
             out.append(("Conditions and the clock", conditions))
 
@@ -862,10 +1508,11 @@ class Draft:
                 notes = self.parameter_notes.get(choice, {})
                 for name, value in values.items():
                     source = notes.get(name, "")
-                    settings.append(
-                        f"{choice}.{name} = {value}"
-                        + (f'   <- "{source}"' if source else ""))
+                    settings.append(f"{choice}.{name} = {value}"
+                                    + self._source(source))
             out.append(("Stated method settings", settings))
+        if self.review:
+            out.append(("Against your study", list(self.review)))
         if self.warnings:
             out.append(("Needs your attention", list(self.warnings)))
         if self.notes:
@@ -937,11 +1584,18 @@ class Planner:
     within a few seconds rather than at the end.
     """
 
-    def __init__(self, client, spec, log=None, cancel=None):
+    def __init__(self, client, spec, log=None, cancel=None, study=None):
         self.client = client
         self.spec = spec
         self.log = log or (lambda line: None)
         self.cancel = cancel or (lambda: False)
+        # The study the draft will be applied to. Never written: every pass
+        # that resolves works on a copy, so what it previews is what Apply
+        # will make (F4). None is a new, blank study.
+        self.study = study if study is not None else g4study.Study()
+
+    def _scratch(self):
+        return copy.deepcopy(self.study)
 
     # -- the whole thing -----------------------------------------------------
     def run(self, description):
@@ -950,6 +1604,7 @@ class Planner:
             raise AutofillError("Describe what you want to find out first.")
 
         draft = Draft()
+        draft.description = description
         draft.model = g4modeldraft.plan(
             self.client, description, self.spec, self.log, self.cancel)
         draft.repairs.extend("Model: " + line for line in draft.model.repairs)
@@ -962,23 +1617,58 @@ class Planner:
                 "There are no bodies in the current or proposed model, "
                 "so goals cannot point at a particular body.")
 
+        draft.stages["model"] = "done"
+        # Each pass records how it ended - done, or failed and why - so a
+        # pass that could not run is never silent (F9). The first two raise:
+        # without the question there is no draft.
         self.log("Reading the question: what you want to know.")
         self._stage_question(description, draft, names)
+        draft.stages["question"] = "done"
 
         self.log("Reading the conditions: what acts on it, and over how long.")
         self._stage_conditions(description, draft, names)
+        draft.stages["conditions"] = "done"
+        self._read_clears(description, draft)
 
         self.log("Resolving the study to see what it still has to ask.")
         self._stage_methods(description, draft)
+        draft.stages.setdefault("methods", "done")
 
         self.log("Reading any method settings stated in the description.")
         self._stage_parameters(description, draft)
+        draft.stages.setdefault("settings", "done")
 
         self.log("Checking the completed proposal.")
         self._audit(draft, description)
+        draft.stages.setdefault("audit", "done")
+        self._review(draft)
 
         self.log("Done.")
         return draft
+
+    def _review(self, draft):
+        """What Apply would do to the study, field by field, made by applying
+        the draft to copies - so the review and the result cannot differ."""
+        if is_blank(self.study):
+            return
+        applied = self._scratch()
+        try:
+            draft.review = apply(draft, applied,
+                                 spec=copy.deepcopy(self.spec),
+                                 with_model=False)
+            # apply() leaves its result in `applied`: the marks are read from it
+            draft.kept = kept_after_apply(draft, applied)
+        except Exception as e:
+            draft.warnings.append(
+                f"What applying this would change could not be worked out "
+                f"({e}). Applying it will say so again and change nothing.")
+            return
+        for item in draft.ambiguous_goals:
+            draft.warnings.append(
+                f"The description asks about {item['quantity']} in "
+                f"{', '.join(item['where']) or 'anywhere'}, and the study has "
+                "more than one goal there; it does not say which, so neither "
+                "is changed.")
 
     # -- pass 1: the question ------------------------------------------------
     def _stage_question(self, description, draft, names):
@@ -1001,6 +1691,7 @@ class Planner:
                         "where": {"type": "array", "items": {"type": "string"}},
                         "against": {"type": "string"},
                         "at_seconds": {"type": "number"},
+                        "reduce": {"type": "string"},
                     },
                     "required": ["ask", "evidence", "quantity", "where"]},
                     "maxItems": 8},
@@ -1030,6 +1721,9 @@ QUANTITIES - `quantity` must be one of these exact names
 
 LIMITS TO COMPARE AGAINST - `against` is one of these ids, or omitted
 {criterion_list()}
+
+WHICH NUMBER OF A FIELD - `reduce`, one of these, or omitted
+{reduce_list()}
 
 THE SHAPE TO ANSWER IN
 This example is about a completely different system - a lamp filament, which
@@ -1074,6 +1768,12 @@ Rules for this pass:
     `fatigue_spent` is on `fatigue_usage`. Do not choose a related quantity
     such as remaining thickness or cycles-to-failure and attach the limit to it.
   - `at_seconds` only if the question is about one specific moment.
+  - `reduce` only when the request asks for one particular number of a body's
+    field: its largest or smallest value and where, its mean, the share of it
+    over a limit. FACE is one of the faces listed beside that body, and only
+    one the request names. NUMBER UNIT is a limit copied from the request
+    exactly as written, in the quantity's own unit. Leave `reduce` out
+    otherwise - the goal then asks for the body's own number.
   - Read the "computed by" clause before choosing a quantity, and reject any
     whose owner makes no sense for this system. A name that sounds right is not
     enough: choosing a quantity chooses the physics that produces it, and a
@@ -1084,7 +1784,7 @@ Rules for this pass:
     "how long until it fails" is lifetime, "what happens over the next week" is
     transient, "which of these matters" is sensitivity.
 """
-        data = self._ask(prompt, schema, "the question")
+        data = self._ask(prompt, schema, "the question", draft)
 
         draft.title = _text(data.get("title"), 80) or "Untitled study"
         draft.summary = _text(data.get("summary"), 300)
@@ -1103,6 +1803,9 @@ Rules for this pass:
                 f"The model chose rigor {draft.rigor!r}, but the request says "
                 f"{explicit_rigor!r}; using the explicit level.")
             draft.rigor = explicit_rigor
+        # Stated only where the words say it; otherwise a study that already
+        # has a rigor keeps it (F4).
+        draft.rigor_stated = bool(explicit_rigor)
 
         spec = g4catalog.study_type(draft.study_type)
         if spec and not spec.implemented:
@@ -1115,7 +1818,7 @@ Rules for this pass:
                 f"asked for on the review step, once the model is resolved.")
 
         self._read_goals(data.get("goals"), draft, names, description)
-        if not draft.goals:
+        if not draft.goals and not draft.unplaced_goals:
             draft.repairs.append(
                 "No usable goal came back. Add one yourself on the goals step.")
 
@@ -1138,21 +1841,44 @@ Rules for this pass:
                     f"Read the quantity {entry.get('quantity')!r} as "
                     f"{quantity!r}.")
 
-            where = []
-            for raw in entry.get("where") or []:
+            where, unknown = [], []
+            for raw in _bodies_given(entry.get("where")):
                 snapped = _snap(_text(raw, 40), names)
                 if snapped:
                     where.append(snapped)
                 else:
-                    draft.repairs.append(
-                        f"Goal {quantity}: there is no body called {raw!r}, so "
-                        f"it asks about everywhere instead.")
+                    unknown.append(_text(raw, 40))
 
             evidence = recover_goal_evidence(
                 entry.get("evidence"), entry.get("ask"), description)
             quoted = bool(evidence)
 
             stated_quantity = stated_goal_quantity(evidence) if quoted else ""
+            # "the hottest/maximum temperature on the face" with a reduction
+            # is the field's largest value, not the layered stack's own
+            # temperature_max: the reduction already says "largest" (S7).
+            if (stated_quantity == "temperature_max"
+                    and quantity == "temperature"
+                    and _text(entry.get("reduce"), 80)):
+                stated_quantity = ""
+            # A compound term the words name is the more specific reading:
+            # "creep strain ... at temperature" is creep strain (after the
+            # held-out, G). The swap does not fire when the model's own
+            # quantity has more words than the stated one, the quote names it
+            # as its id spells it, and its extra words are not just a body's
+            # name - "coolant temperature" where a body is called Coolant is
+            # that body's temperature, and is still corrected; so is a single
+            # word ("pressure" in "reactor pressure vessel temperature").
+            body_words = {word for region in self.spec.region_list()
+                          for word in re.findall(r"[a-z0-9]+",
+                                                 region.name.lower())}
+            extra = set(quantity.split("_")) - set(stated_quantity.split("_"))
+            if (stated_quantity and stated_quantity != quantity
+                    and quantity.count("_") > stated_quantity.count("_")
+                    and not extra <= body_words
+                    and re.search(r"\b" + quantity.replace("_", r"[\s_-]+")
+                                  + r"\b", evidence, re.IGNORECASE)):
+                stated_quantity = ""
             if stated_quantity and stated_quantity in legal \
                     and stated_quantity != quantity:
                 draft.repairs.append(
@@ -1202,21 +1928,12 @@ Rules for this pass:
                         f"body the shape that method needs, or ask for "
                         f"something else.")
 
-            invalid = [name for name in where
-                       if applicable is not None and name not in applicable]
-            if invalid:
-                candidates = sorted(applicable or ())
-                replacement = candidates if len(candidates) == 1 else []
-                draft.repairs.append(
-                    f"Goal {quantity}: {', '.join(invalid)} cannot provide that "
-                    + (f"quantity; using {replacement[0]}." if replacement else
-                       "quantity, so the goal is left as anywhere for review."))
-                where = replacement
-
             # If the quote clearly names the role of exactly one applicable
             # body, prefer it over a different body the model selected. This
             # is what distinguishes Steam_Dome from Suppression_Pool for the
-            # phrase "steam void fraction" in a many-body reactor.
+            # phrase "steam void fraction" in a many-body reactor. It is the
+            # request's own words, so it also settles a name the model gave
+            # that is no body at all.
             if quoted and applicable:
                 regions = [region for region in self.spec.region_list()
                            if region.name in applicable]
@@ -1229,11 +1946,64 @@ Rules for this pass:
                                     for region in regions
                                     if region.name in where), default=0)
                 if len(winners) == 1 and best > chosen_score:
-                    old = ", ".join(where) if where else "anywhere"
-                    where = winners
+                    old = ", ".join(where + unknown) or "anywhere"
+                    where, unknown = winners, []
                     draft.repairs.append(
                         f"Goal {quantity}: the source words point to "
                         f"{winners[0]}, not {old}; using {winners[0]}.")
+
+            # What cannot be placed is held, never moved (F6): a name that is
+            # no body, or a body that cannot hold this quantity, is not
+            # replaced by everywhere or by the bodies that can. The goal keeps
+            # the bodies that are right; the rest is said, with what could.
+            unfit = [name for name in where
+                     if applicable is not None and name not in applicable]
+            where = [name for name in where if name not in unfit]
+            if unknown or unfit:
+                could = sorted(applicable or ())
+                reasons = []
+                if unknown:
+                    reasons.append(
+                        f"there is no body called {', '.join(map(repr, unknown))}")
+                if unfit:
+                    reasons.append(f"{', '.join(unfit)} cannot hold {quantity}")
+                draft.unplaced_goals.append({
+                    "quantity": quantity, "names": unknown + unfit,
+                    "ask": _text(entry.get("ask"), 160),
+                    "evidence": evidence,
+                    "why": "; ".join(reasons),
+                    "could": could})
+                draft.warnings.append(
+                    f"Not placed: the goal {quantity} "
+                    f"('{_text(entry.get('ask'), 100)}') - "
+                    + "; ".join(reasons) + ". "
+                    + (f"{quantity} can be asked of {', '.join(could)}. "
+                       if could else "")
+                    + "Name the body, or add it to the model; nothing was "
+                      "put in its place.")
+                if not where:
+                    continue
+
+            # Words that name no body here leave the model's choice an
+            # assumption, shown as one (after the held-out, F: "Buhar
+            # jeneratörü ... ısınır" went onto Coolant as an ordinary goal).
+            if (where and len(names) > 1 and quoted
+                    and not any(body_relevance(evidence, region) > 0
+                                for region in self.spec.region_list())):
+                draft.warnings.append(
+                    f"Assumed: the goal {quantity} is put on "
+                    f"{', '.join(where)} - its words (\"{evidence}\") name no "
+                    "body here; the model chose it. Check that it is the one "
+                    "you mean, or name the body.")
+            elif where and len(names) > 1 and not quoted:
+                # No words of the paragraph behind it at all (after held-out
+                # 2, J18 run 3): the body is the model's, and said to be.
+                draft.warnings.append(
+                    f"Assumed: the goal {quantity} "
+                    f"('{_text(entry.get('ask'), 100)}') is put on "
+                    f"{', '.join(where)} - no words of your description back "
+                    "it; the model chose the body. Check that it is the one "
+                    "you mean, or name the body.")
 
             against = ""
             wanted = _text(entry.get("against"), 60)
@@ -1257,13 +2027,45 @@ Rules for this pass:
                         f"Goal {quantity}: dropped the limit {wanted!r} - it is "
                         f"not a limit on {quantity}.")
 
+            reduce_ = self._read_reduce(entry, quantity, where, against,
+                                        description, draft)
+            # The user's own limit (N3): a criterion the paragraph contradicts
+            # is not attached, and the user's number is held and named.
+            stated = own_limit(description, evidence, quantity, reduce_) \
+                if quoted else None
+            crit = g4catalog.criterion(against) if against else None
+            if stated is not None and not (
+                    crit is not None and crit.unit == stated["unit"]
+                    and _close(crit.value, stated["value"])):
+                unit_text = f" {stated['unit']}" if stated["unit"] else ""
+                offer = (f"fraction_above({stated['value']:g}{unit_text})"
+                         if stated["unit"] and answered_as_field(
+                             self.study, quantity, where, self.spec) else "")
+                draft.unplaced_limits.append({
+                    "quantity": quantity, "where": list(where),
+                    "value": stated["value"], "unit": stated["unit"],
+                    "phrase": stated["phrase"], "differs_from": against,
+                    "offer": offer})
+                draft.named_quotes.append(stated["phrase"])
+                draft.warnings.append(
+                    f'Not applied: your limit "{stated["phrase"]}" - '
+                    f"{stated['value']:g}{unit_text} on {quantity} in "
+                    f"{', '.join(where) or 'anywhere'}. "
+                    + (f"The catalogue's {crit.id} is {crit.describe()}, a "
+                       "different number, so it is not attached either. "
+                       if crit is not None else
+                       "No limit in the catalogue holds your number. ")
+                    + "Set the limit yourself on the goals step"
+                    + (f", or ask for the share over it, {offer}." if offer
+                       else "."))
+                against = ""
             goal = g4study.Goal(
                 ask=_text(entry.get("ask"), 160) or quantity,
                 quantity=quantity, where=where,
                 at=duration_seconds(entry.get("at_seconds"), None),
-                against=against)
+                against=against, reduce=reduce_)
             key = (goal.quantity, tuple(sorted(set(goal.where))), goal.at,
-                   goal.against)
+                   goal.against, goal.reduce)
             if key in seen:
                 draft.repairs.append(
                     f"Dropped the duplicate goal {goal.ask!r} ({goal.quantity}).")
@@ -1277,6 +2079,81 @@ Rules for this pass:
                 draft.warnings.append(
                     f"Goal '{goal.ask}' has no exact source quote. Check that "
                     "it was requested and points at the right body.")
+            # A limit is the user's only where the request states its number;
+            # otherwise it is the catalogue's default, held and said (F11).
+            crit = g4catalog.criterion(goal.against) if goal.against else None
+            if crit is not None and not limit_number_quoted(crit, description):
+                draft.unconfirmed_limits.append(goal.id)
+                draft.warnings.append(
+                    f"Limit {crit.id} on goal {goal.quantity}: "
+                    f"{crit.describe()} is the catalogue's default, not a "
+                    "number your description states. Confirm it for this "
+                    "system, or remove the limit, before relying on pass or "
+                    "fail.")
+
+    def _read_reduce(self, entry, quantity, where, against, description,
+                     draft):
+        """
+        The goal's reduction as g4reduce writes it, or "" and why (S7). Held
+        to what the request and the system say: a form g4reduce parses and
+        autofill offers; bodies to reduce over; a face each body has and the
+        request names; a limit quoted with its unit, in the quantity's own
+        unit (g4reduce converts none); a bare share only from a maximum
+        criterion on the goal.
+        """
+        raw = _text(entry.get("reduce"), 80)
+        if not raw:
+            return ""
+
+        def refuse(why):
+            draft.warnings.append(
+                f"Goal {quantity}: the rule {raw!r} was not kept - {why} The "
+                "goal asks for the body's own number; set the rule yourself "
+                "if it is the one you mean.")
+            return ""
+
+        try:
+            how = g4reduce.parse(raw)
+        except g4reduce.ReductionError as e:
+            return refuse(f"{e}.")
+        if how.operator not in REDUCE_OPERATORS:
+            return refuse(f"{how.operator} is not offered here; it needs a "
+                          "place in metres in the field's own frame.")
+        if not where:
+            return refuse("a rule is asked of a body's field, and the goal "
+                          "names no body.")
+        if how.face is not None:
+            for body in where:
+                faces = body_faces(self.spec, body)
+                if how.face not in faces:
+                    return refuse(f"{body} has no face {how.face!r} (its faces: "
+                                  f"{', '.join(faces) or 'none named'}).")
+            if how.face.casefold() not in description.casefold():
+                return refuse(f"the description does not name the face "
+                              f"{how.face!r}.")
+        if how.operator in g4reduce.OVER:
+            entry_q = g4catalog.quantity(quantity)
+            unit = entry_q.unit if entry_q else ""
+            if how.limit is None:
+                crit = g4catalog.criterion(against) if against else None
+                if crit is None or crit.quantity != quantity \
+                        or crit.compare != "max":
+                    return refuse(f"a bare {how.operator} takes its limit from "
+                                  "a maximum criterion on the goal, and the "
+                                  "goal has none.")
+            else:
+                if how.unit != unit:
+                    return refuse(f"its limit is in {how.unit or 'no unit'}, "
+                                  f"and {quantity} is in {unit}; nothing here "
+                                  "converts it.")
+                stated = [float(m.group(1)) for m in re.finditer(
+                    _unit_pattern(unit),
+                    _decimal_commas(description,
+                                    reads_as_turkish(description)))]
+                if not any(_close(value, how.limit) for value in stated):
+                    return refuse(f"the description does not state "
+                                  f"{how.limit:g} {unit}.")
+        return how.text()
 
     # -- pass 2: conditions and the clock ------------------------------------
     def _stage_conditions(self, description, draft, names):
@@ -1358,7 +2235,7 @@ Rules for this pass:
     default for `t_end_seconds`; do not invent a reactor lifetime.
   - `samples` only matters for studies that sample; 100 is a normal number.
 """
-        data = self._ask(prompt, schema, "the conditions")
+        data = self._ask(prompt, schema, "the conditions", draft)
 
         load_ids = [e.id for e in g4catalog.LOADS]
         seen_loads = set()
@@ -1376,28 +2253,20 @@ Rules for this pass:
                 draft.repairs.append(
                     f"Dropped {load_id}: {entry.get('value')!r} is not a number.")
                 continue
-            where = []
-            for raw in entry.get("where") or []:
+            where, unknown = [], []
+            for raw in _bodies_given(entry.get("where")):
                 snapped = _snap(_text(raw, 40), names)
                 if snapped:
                     where.append(snapped)
                 else:
-                    draft.repairs.append(
-                        f"{load_id}: there is no body called {raw!r}, so it "
-                        f"applies to every body instead.")
+                    unknown.append(_text(raw, 40))
 
+            # Held, never moved (F6): a name that is no body, or a body that
+            # cannot receive this condition, is not replaced by every body or
+            # by the bodies that can. Decided once the number is checked.
             applicable = applicable_load_bodies(load_id, self.spec)
-            invalid = [name for name in where if name not in applicable]
-            if invalid:
-                candidates = sorted(applicable)
-                replacement = candidates
-                draft.repairs.append(
-                    f"{load_id}: {', '.join(invalid)} cannot receive this "
-                    + ("condition; using " + ", ".join(replacement) + "."
-                       if replacement else "condition, so it was dropped."))
-                if not replacement:
-                    continue
-                where = replacement
+            unfit = [name for name in where if name not in applicable]
+            where = [name for name in where if name not in unfit]
 
             # Where the request states the number in this load's own unit, it
             # is the request that is right. Getting an exponent wrong while
@@ -1406,12 +2275,25 @@ Rules for this pass:
             note = _text(entry.get("note"), 160)
             spec = g4catalog.load(load_id)
 
+            token = ambiguous_number(note, description) \
+                if quoted_in(note, description) else ""
+            if token:
+                rest = note[note.find(token) + len(token):]
+                rest = rest.split(",")[0].split(";")[0].rstrip()
+                draft.warnings.append(
+                    f'Not applied: {spec.label if spec else load_id} "{note}" - '
+                    f"{token} can be read two ways here, so neither is used "
+                    f"(nor the {value:g} the model read). Write it as "
+                    f"{_two_ways(token, rest)}.")
+                continue
             stated = stated_load_value(load_id, note, description)
             if stated is None and not load_has_evidence(load_id, note, description):
                 draft.repairs.append(
-                    f"Dropped {spec.label if spec else load_id}: {value:g} "
-                    f"{spec.unit if spec else ''} was not stated in your "
-                    f"description. Add it explicitly if it is real."
+                    (f"Dropped {spec.label if spec else load_id}: {value:g} "
+                     f"{spec.unit if spec else ''} was not stated in your "
+                     f"description. Add it explicitly if it is real."
+                     + (f" It was also put on {', '.join(map(repr, unknown))},"
+                        " which is no body here." if unknown else ""))
                     .replace("  ", " "))
                 continue
             if (load_id == "heat_load"
@@ -1422,11 +2304,42 @@ Rules for this pass:
                     "reactor power, not an external heat load. It is offered "
                     "to the selected reactor method instead.")
                 continue
+            dotted = thousand_apart(note, value, stated)
+            if dotted:
+                draft.warnings.append(
+                    f'Not applied: {spec.label if spec else load_id} "{note}" '
+                    f"- {dotted} reads as {stated:g} {spec.unit} as written, "
+                    f"and the model read {value:g} {spec.unit}: a thousand "
+                    "apart, so neither is used. Write it as "
+                    f"{_two_ways(dotted)}.")
+                draft.named_quotes.append(note)
+                continue
             if stated is not None and not _close(stated, value):
                 draft.repairs.append(
                     f"{load_id}: it wrote {value:g} but the words it quoted say "
                     f"{stated:g} {spec.unit}. Using {stated:g}.")
                 value = stated
+
+            if unknown or unfit:
+                label = spec.label if spec else load_id
+                reasons = []
+                if unknown:
+                    reasons.append(
+                        f"there is no body called {', '.join(map(repr, unknown))}")
+                if unfit:
+                    reasons.append(f"{', '.join(unfit)} cannot receive it")
+                draft.unplaced_loads.append({
+                    "load": load_id, "value": value, "note": note,
+                    "names": unknown + unfit, "why": "; ".join(reasons),
+                    "could": sorted(applicable)})
+                draft.warnings.append(
+                    f"Not placed: {label} {value:g} {spec.unit if spec else ''}"
+                    f" (\"{note}\") - " + "; ".join(reasons) + ". "
+                    + (f"It can be applied to {', '.join(sorted(applicable))}. "
+                       if applicable else "")
+                    + "Name the bodies; it was not spread over others.")
+                if not where:
+                    continue
 
             key = (load_id, tuple(sorted(set(where))))
             if key in seen_loads:
@@ -1437,21 +2350,102 @@ Rules for this pass:
             draft.loads.append(g4study.Applied(
                 load=load_id, where=where, value=value, note=note))
 
+        self._timed_loads(description, draft)
+        self._place_bodyless(description, draft)
+
         draft.clock_note = _text(data.get("t_end_note"), 160)
         stated_end = duration_in_request(draft.clock_note, description)
         t_end = duration_seconds(data.get("t_end_seconds"), 3600.0)
+        # A duration that times a switch, or a timed load's own time, is not
+        # how long the run is (after the held-out, C: H15 ran 40 s from "40
+        # saniye geçince güç kesiliyor" while "İki dakika" stood beside it).
+        # Judged on the clause of the duration the quote is read for, not the
+        # whole quote: "60 saniye boyunca 5 kW ile ısıt; ısıtıcı 20 saniye
+        # sonra devreden çıkıyor" is read as 60 s, whose clause switches
+        # nothing (T05). The paragraph's one other duration, outside any
+        # switching clause, is the candidate - said; with none or several,
+        # the default - named.
+        read = next((phrase for phrase, kind in stated_numbers(draft.clock_note)
+                     if kind == "time" and stated_end is not None
+                     and _close(duration_in_request(phrase, description) or -1,
+                                stated_end)), "")
+        switch_quotes = [item["quote"] for item in draft.timed_loads]
+        # By structure first (after held-out 2): when the question's own
+        # clause states a duration, read or not, it is the run length's only
+        # candidate - a duration elsewhere never replaces it (J02 ran 75 s
+        # from "75 saniye sonra ısıtma duruyor" while the question said "Beş
+        # dakikanın sonunda"). Read: used, and a different quote of the
+        # model's said. Not read, or several: the default, named.
+        asked = self._asked_durations(description, draft)
+        if len(asked) == 1:
+            seconds = duration_in_request(asked[0], description)
+            if seconds is not None:
+                if draft.clock_note and not quoted_in(asked[0], draft.clock_note):
+                    draft.repairs.append(
+                        f'The run length is the question\'s own, "{asked[0]}" '
+                        f'({_time_text(seconds)}) - not "{draft.clock_note}".')
+                draft.clock_note, stated_end, t_end = asked[0], seconds, seconds
+            else:
+                draft.warnings.append(
+                    f'The question states its run length as "{asked[0]}", '
+                    "which could not be read; the one-hour default is used. "
+                    "Set the clock yourself.")
+                draft.clock_note, stated_end = "", None
+        elif len(asked) > 1:
+            draft.warnings.append(
+                "The question states more than one time ("
+                + ", ".join(f'"{a}"' for a in asked) + "); none is taken as "
+                "the run length. Set the clock yourself.")
+            draft.clock_note, stated_end = "", None
+        elif stated_end is not None and (
+                SWITCHING.search(_clause_of(read, draft.clock_note)
+                                 if read else draft.clock_note)
+                or any(quote and (read or draft.clock_note) in quote
+                       for quote in switch_quotes)):
+            refused = draft.clock_note
+            others = [phrase for phrase, kind in stated_numbers(description)
+                      if kind == "time" and phrase not in refused
+                      and not SWITCHING.search(_clause_of(phrase, description))
+                      and duration_in_request(phrase, description)]
+            others = list(dict.fromkeys(others))
+            if len(others) == 1:
+                stated_end = duration_in_request(others[0], description)
+                draft.repairs.append(
+                    f'The run length is not taken from "{refused}" - that '
+                    "times a switch, not the run. Using "
+                    f'"{others[0]}" ({_time_text(stated_end)}), the '
+                    "description's other duration.")
+                draft.clock_note = others[0]
+                t_end = stated_end
+            else:
+                draft.warnings.append(
+                    f'The run length is not taken from "{refused}" - that '
+                    "times a switch, not the run - and "
+                    + ("no other duration is stated"
+                       if not others else
+                       "the description states more than one other ("
+                       + ", ".join(f'"{o}"' for o in others) + ")")
+                    + ", so none is chosen. Set the clock yourself.")
+                draft.clock_note = ""
+                stated_end = None
         if stated_end is not None and not _close(stated_end, t_end):
             draft.repairs.append(
                 "The model wrote a run length of %s, but its quote says %s. "
                 "Using the quoted duration."
                 % (_time_text(t_end), _time_text(stated_end)))
             t_end = stated_end
+        elif stated_end is None and not is_blank(self.study):
+            draft.notes.append(
+                "No run length could be verified in your description, so the "
+                "study keeps its own clock.")
+            t_end = 3600.0
         elif stated_end is None:
             draft.warnings.append(
                 "No run length could be verified in your description; the "
                 "one-hour default is used. Set the clock deliberately before "
                 "running this.")
             t_end = 3600.0
+        draft.clock_stated = stated_end is not None
         if not t_end or t_end <= 0:
             t_end = 3600.0
             draft.repairs.append("The run length made no sense, so it is 1 hour.")
@@ -1472,6 +2466,257 @@ Rules for this pass:
         if samples and 1 <= samples <= 100000:
             draft.samples = int(samples)
 
+    # -- a quoted clear: named, never applied (F4) -----------------------------
+    # English, to the end of its clause; Turkish, the object and the verb in
+    # its imperative forms only - a bare "sil" begins "silindir" (cylinder).
+    # A clear needs an object it removes (after held-out 2): a word after the
+    # English verb, a word before the Turkish one. "çıkar" is out: "kaç
+    # dereceye çıkar" (how high does it rise) and "yükünü çıkar" (take the
+    # load out) differ only by case endings a nominative noun can share -
+    # no clean rule, so it is not read (DOES_NOT_DO).
+    CLEAR = (
+        r"\b(?:remove|delete|drop|clear|get\s+rid\s+of|take\s+(?:out|away|off)"
+        r"|no\s+longer\s+(?:apply|use|include))\b(?=\s+(?!and\b)\w)"
+        r"(?:(?!\s+and\b)[^.;!?,])*",
+        r"(?:[^\s.;!?,]+\s+){1,3}?(?:kaldır|sil)(?:ın|ınız|in|iniz|ılsın"
+        r"|insin)?(?![\w])",
+    )
+
+    def _read_clears(self, description, draft):
+        """
+        A description that asks for something to be taken away - "remove the
+        heat load", "ısı yükünü kaldır" - is not applied: a draft adds and
+        updates, and nothing is cleared (Gate's F4 ruling). It is named, with
+        its words, so the ask is never silently dropped; removing it is the
+        user's, on the page where it is.
+        """
+        for pattern in self.CLEAR:
+            for match in re.finditer(pattern, description, re.IGNORECASE):
+                quote = match.group(0).strip(" ,")
+                if not quote or quote in draft.clears:
+                    continue
+                if re.search(r"\bto\s+[-+]?\d", quote):
+                    continue        # "drop the pressure to 1 bar" is a change
+                draft.clears.append(quote)
+                draft.warnings.append(
+                    f'Not applied: "{quote}" asks for something to be removed. '
+                    "A description does not clear anything from the study; "
+                    "remove it yourself where it is.")
+
+    # -- a load with a time: on a schedule, or named (F10) ---------------------
+    # "trips off after 20 seconds", "switches on after 5 minutes", and the
+    # Turkish "20 saniye sonra devreden çıkıyor" / "devreye giriyor": the
+    # edge, and the words that say when.
+    # English: the edge word itself - "(trips|switches|goes|comes back) off/on
+    # after/at T" - so "on at 10 s and off at 30 s" is read as two edges.
+    # Turkish: at most three words before "sonra", so a second time in the
+    # sentence is not swallowed into the first.
+    _TR_WHEN = (r"(?P<when>(?:(?:\d[.,]\d|[^\s,.;])+\s+){0,2}"
+                r"(?:\d[.,]\d|[^\s,.;])+)")
+    SWITCH = (
+        (None, r"\b(?P<edge>on|off)\s+(?:after|at)\s+"
+               r"(?P<when>(?:\d[.,]\d|[^,.;])+?)(?=[,.;]|$|\s+and\b)"),
+        ("off", _TR_WHEN + r"\s+sonra\s+(?:devreden\s+\w+|kapan\w*"
+                r"|durdurul\w*|kesil\w*)"),
+        ("on", _TR_WHEN + r"\s+sonra\s+(?:devreye\s+\w+|açıl\w*"
+               r"|çalışmaya\s+başla\w*)"),
+    )
+    SCHEDULES = {"heat_load": "heat_load/profile",
+                 "dose_rate": "dose_schedule/profile"}
+
+    def _timed_loads(self, description, draft):
+        """
+        A stated load whose own sentence says it switches on or off at a
+        stated time is taken out of the constant loads and held for a
+        schedule (F10): left constant, it would be on for the whole run, the
+        one thing the request says it is not. Every number is the request's:
+        the load's from its quote, the time from the words that state it.
+        """
+        sentences = re.split(r"(?<=[.!?])\s+", description)
+        kept = []
+        for load in draft.loads:
+            sentence = next((s for s in sentences
+                             if load.note and quoted_in(load.note, s)), "")
+            found, seen = [], set()
+            for fixed, pattern in self.SWITCH:
+                for match in re.finditer(pattern, sentence, re.IGNORECASE):
+                    edge = fixed or match.group("edge").lower()
+                    when = duration_in_request(match.group("when"), description)
+                    if when is not None and (edge, when) not in seen:
+                        seen.add((edge, when))
+                        found.append((edge, when, match.group(0).strip()))
+            if not found:
+                kept.append(load)
+                continue
+            spec = g4catalog.load(load.load)
+            quote = "; ".join(q for _e, _w, q in found)
+            found.sort(key=lambda item: item[1])
+            edges = [edge for edge, _w, _q in found]
+            if edges == ["off"]:
+                params = {"shape": "constant", "value": load.value,
+                          "stop": found[0][1]}
+            elif edges == ["on"]:
+                params = {"shape": "step", "value": load.value,
+                          "start": found[0][1], "baseline": 0.0}
+            elif edges == ["on", "off"]:
+                # On, then off: a pulse that holds both times.
+                params = {"shape": "pulse", "value": load.value,
+                          "start": found[0][1],
+                          "width": found[1][1] - found[0][1], "baseline": 0.0}
+            else:
+                # Any other run of times is not one the schedule holds: named,
+                # and not left on as a constant either (Gate, on cd45fe7).
+                params = None
+            edge = "/".join(edges)
+            when = found[0][1]
+            draft.timed_loads.append({
+                "load": load.load, "where": list(load.where),
+                "value": load.value, "note": load.note, "quote": quote,
+                "edge": edge, "at": when, "params": params,
+                "choice": (self.SCHEDULES.get(load.load, "")
+                           if params is not None else ""),
+                "label": (f"{spec.label if spec else load.load} "
+                          f"{load.value:g} {spec.unit if spec else ''}, "
+                          + ", ".join(f"{e} at {_time_text(w)}"
+                                      for e, w, _q in found)),
+                "placed": False})
+        draft.loads = kept
+
+    def _asked_durations(self, description, draft):
+        """The time phrases of the question's own clause (after held-out 2),
+        outside any switching clause: for each goal whose words are quoted,
+        the clauses of its sentence its words touch - split at ; , and at
+        while / when / whereas / iken, not at "and" ("at 5 minutes and at 10
+        minutes" is one ask); with no goal quoted, the sentences that ask
+        (end in "?"). A goal's clause, not its whole sentence: "...with a
+        neutron generation time of 40 microseconds, ... show neutron power
+        ..." holds a property's time, not the run's (the frozen E08)."""
+        sentences = re.split(r"(?<=[.!?])\s+", description)
+        notes = [note for note in (draft.goal_notes.get(goal.id, "")
+                                   for goal in draft.goals)
+                 if note and quoted_in(note, description)]
+        texts = []
+        for note in notes:
+            for sentence in sentences:
+                if not quoted_in(note, sentence):
+                    continue
+                for clause in re.split(r";\s*|,(?=\s)\s*|\s+(?:while|whilst|when"
+                                       r"|whereas|iken)\s+", sentence):
+                    bare = clause.strip(" .?!")
+                    if bare and (quoted_in(bare, note) or quoted_in(note, clause)):
+                        texts.append(clause)
+        if not notes:
+            texts = [s for s in sentences if s.rstrip().endswith("?")]
+        found = []
+        for text in texts:
+            for phrase, kind in stated_numbers(text):
+                if (kind == "time" and phrase not in found
+                        and not SWITCHING.search(_clause_of(phrase, text))):
+                    found.append(phrase)
+        return found
+
+    def _place_bodyless(self, description, draft):
+        """
+        A constant load the model gave no body is never left on every body
+        unsaid (after the held-out, A: "Heating power: 3000 W in every body"
+        for "The wall is heated with 3 kW"). Where only one body can take it,
+        that one. Otherwise its words decide, read as F6 reads a goal's
+        (body_relevance): its own clause first, then its sentence - one body
+        named, there, said; several, those, with a warning; none, not applied:
+        held, and asked under "Needs your attention" with its number.
+        """
+        sentences = re.split(r"(?<=[.!?])\s+", description)
+        kept = []
+        for load in draft.loads:
+            applicable = sorted(applicable_load_bodies(load.load, self.spec))
+            if load.where or not applicable:
+                kept.append(load)
+                continue
+            if len(applicable) == 1:
+                load.where = applicable
+                kept.append(load)
+                continue
+            sentence = next((s for s in sentences
+                             if load.note and quoted_in(load.note, s)), "")
+            # Its own clause: split at ; , (before a space), "and" / "ve",
+            # and while / whilst / when / whereas / iken (after held-out 2:
+            # J20's "...below 150 MPa while the coolant is held at 15 MPa"
+            # put the pressure on both bodies its sentence names).
+            clauses = [c for c in re.split(
+                r";\s*|,(?=\s)\s*|\s+(?:and|ve|while|whilst|when|whereas|iken)\s+",
+                sentence) if load.note and quoted_in(load.note, c)]
+            regions = [r for r in self.spec.region_list() if r.name in applicable]
+            named = []
+            for text in clauses[:1] + [sentence]:
+                scores = [(body_relevance(text, r), r.name) for r in regions]
+                best = max((score for score, _n in scores), default=0)
+                named = [n for score, n in scores if score == best and score > 0]
+                if named:
+                    break
+            spec = load.spec()
+            label = spec.label if spec else load.load
+            unit = spec.unit if spec else ""
+            if len(named) == 1:
+                load.where = named
+                draft.notes.append(
+                    f'{label} {load.value:g} {unit} ("{load.note}") is put on '
+                    f"{named[0]}, the body its words name - the model named "
+                    "none.")
+                kept.append(load)
+            elif named:
+                load.where = named
+                draft.warnings.append(
+                    f'{label} {load.value:g} {unit} ("{load.note}") is put on '
+                    f"{', '.join(named)} - the bodies its sentence names; the "
+                    "model named none. Check that each one takes it.")
+                kept.append(load)
+            else:
+                draft.unplaced_loads.append({
+                    "load": load.load, "value": load.value, "note": load.note,
+                    "names": [], "why": "no body is named for it",
+                    "could": applicable})
+                draft.named_quotes.append(load.note)
+                draft.warnings.append(
+                    f'Not applied: {label} {load.value:g} {unit} '
+                    f'("{load.note}") - no body is named for it, and '
+                    f"{len(applicable)} here can take it "
+                    f"({', '.join(applicable)}). It was not put on all of "
+                    "them; name the body.")
+        draft.loads = kept
+
+    def _place_timed(self, draft, holes):
+        """Answer, for each timed load, the question that offers its schedule
+        method, with the request's numbers; name what cannot be put there.
+        Returns the questions still to ask."""
+        left = list(holes)
+        for item in draft.timed_loads:
+            choice = item["choice"]
+            cap_id, _, method_id = choice.partition("/")
+            taken = [hole for hole in left
+                     if (cap_id, method_id) in {(c, m) for c, m, _l in hole.options}
+                     and (not item["where"] or hole.where in item["where"])]
+            if not choice or not taken:
+                draft.warnings.append(
+                    f"Not placed: {item['label']} (\"{item['note']}\"; "
+                    f"\"{item['quote']}\") - "
+                    + ("these times are not one schedule the method holds "
+                       "(on then off is; this is not)" if item.get("params")
+                       is None else "nothing here follows a schedule for it")
+                    + ". It was not kept on for the whole run; set it "
+                    "yourself.")
+                continue
+            for hole in taken:
+                left.remove(hole)
+                draft.answers.append((
+                    hole, choice,
+                    f'the request times it; from "{item["quote"]}"'))
+            draft.method_params.setdefault(choice, {}).update(item["params"])
+            draft.parameter_notes.setdefault(choice, {}).update(
+                {name: (item["note"] if name == "value" else item["quote"])
+                 for name in item["params"]})
+            item["placed"] = True
+        return left
+
     # -- pass 3: the method choices the resolver raises ----------------------
     def _stage_methods(self, description, draft):
         """
@@ -1484,16 +2729,21 @@ Rules for this pass:
         study it is called on, which is why the real spec can be used directly.
         """
         try:
-            scratch = g4study.Study()
+            scratch = self._scratch()
             apply(draft, scratch, with_answers=False, with_model=False)
             scratch.resolve(g4catalog.SystemView(self.spec))
         except Exception as e:
+            draft.stages["methods"] = f"failed: {e}"
             draft.notes.append(
                 f"Could not work out the method choices in advance ({e}). The "
                 f"interview will ask them one at a time.")
             return
 
         holes = [hole for hole in scratch.open if not hole.answered()]
+        # What the resolver leaves to the user is not put to the model at all:
+        # it stays asked, and the audit reports it as required.
+        holes = [hole for hole in holes if not users_own(hole)]
+        holes = self._place_timed(draft, holes)
         unresolved = []
         for hole in holes:
             grounded = self._goal_provider_choice(hole, draft)
@@ -1650,13 +2900,15 @@ Rules for this pass:
   - Answer every question, in order.
 """
         try:
-            data = self._ask(prompt, schema, "the method choices")
+            data = self._ask(prompt, schema, "the method choices", draft)
         except AutofillError as e:
+            draft.stages["methods"] = f"failed: {e}"
             draft.notes.append(f"The method questions went unanswered ({e}). "
                                f"The interview will ask them.")
             return
 
         seen = set()
+        unquoted_none = 0
         for entry in data.get("answers") or []:
             if not isinstance(entry, dict):
                 continue
@@ -1667,6 +2919,11 @@ Rules for this pass:
             if index in seen:
                 continue
             hole = holes[index]
+            if users_own(hole):
+                draft.repairs.append(
+                    f"Did not answer '{hole.question[:120]}': it is yours to "
+                    "decide, and stays asked.")
+                continue
             choice = _text(entry.get("choice"), 80)
             evidence = _text(entry.get("evidence"), 160)
             quoted = bool(evidence and
@@ -1676,7 +2933,18 @@ Rules for this pass:
                 legal = ["none"] + [f"{c}/{m}" for c, m, _ in hole.options]
                 snapped = _snap(choice, legal)
                 if snapped:
-                    if snapped == "none":
+                    if snapped == "none" and hole.blocking:
+                        # "Nothing" to a required question is not an answer:
+                        # it is the question going away, and the study then
+                        # looks complete while nothing computes what the goal
+                        # asks (N1).
+                        draft.warnings.append(
+                            f"Left '{hole.question[:120]}' asked: it is "
+                            "required, and 'nothing' would leave out what a "
+                            "goal needs.")
+                    elif snapped == "none" and not quoted:
+                        unquoted_none += 1
+                    elif snapped == "none":
                         answer = snapped
                     elif (quoted and self._method_evidence(
                             snapped, evidence, hole)):
@@ -1707,6 +2975,13 @@ Rules for this pass:
             draft.answers.append((hole, answer, why))
             if isinstance(answer, str) and answer != "none":
                 self._read_method_params(entry, answer, description, draft)
+        if unquoted_none:
+            # The ordinary case, summarised once rather than line by line: an
+            # optional question left unanswered stays at its default anyway.
+            draft.notes.append(
+                f"{unquoted_none} optional question(s) the model answered "
+                "'nothing' without a quote from your description are left "
+                "unanswered, at their default.")
 
     def _read_method_params(self, entry, choice, description, draft):
         cap_id, _, method_id = choice.partition("/")
@@ -1750,7 +3025,36 @@ Rules for this pass:
                     f"Dropped {choice}.{name}={raw_value!r}: its quote does "
                     "not identify that setting.")
                 continue
+            token = ambiguous_number(quote, description) if numeric else ""
+            if token:
+                draft.warnings.append(
+                    f'Not applied: {choice}.{name} "{quote}" - {token} can be '
+                    "read two ways here, so neither is used. Write it as "
+                    f"{_two_ways(token)}.")
+                continue
+            values = (param_values_in_quote(param, quote, description)
+                      if numeric else [])
+            if len(values) > 1:
+                # Which of them is this setting the quote does not say (N5).
+                shown = ", ".join(f"{v:g} {param.unit}" for v in values)
+                draft.warnings.append(
+                    f'Not applied: {choice}.{name} "{quote}" - it holds '
+                    f"{len(values)} different numbers in {param.unit} "
+                    f"({shown}) and does not say which is this setting, so "
+                    "none is used. Set it yourself on the method step.")
+                draft.named_quotes.append(quote)
+                continue
             stated = stated_param_value(param, quote, description)
+            dotted = (thousand_apart(quote, _number(raw_value), stated)
+                      if numeric else "")
+            if dotted:
+                draft.warnings.append(
+                    f'Not applied: {choice}.{name} "{quote}" - {dotted} reads '
+                    f"as {stated:g} as written, and the model read "
+                    f"{raw_value}: a thousand apart, so neither is used. Write "
+                    f"it as {_two_ways(dotted)}.")
+                draft.named_quotes.append(quote)
+                continue
             if numeric and stated is not None:
                 if not _close(float(_number(raw_value, stated)), stated):
                     draft.repairs.append(
@@ -1783,12 +3087,18 @@ Rules for this pass:
     def _stage_parameters(self, description, draft):
         """Extract explicit constants for selected and automatically adopted methods."""
         try:
-            scratch = g4study.Study()
+            scratch = self._scratch()
             apply(draft, scratch, spec=self.spec, with_answers=True,
                   with_model=False)
             if not scratch.domains and not scratch.open:
                 scratch.resolve(g4catalog.SystemView(self.spec))
-        except Exception:
+        except Exception as e:
+            # Said, not swallowed (F9): this used to return with no word.
+            draft.stages["settings"] = f"failed: {e}"
+            draft.notes.append(
+                f"Method settings were not read: the study could not be "
+                f"resolved for the settings pass ({e}). Catalog defaults stand "
+                "until you set them.")
             return
 
         domains = []
@@ -1841,8 +3151,9 @@ to the unit printed beside the setting. Never infer a reactor constant from its
 type, material, power class, or geometry.
 """
             try:
-                data = self._ask(prompt, schema, "the method settings")
+                data = self._ask(prompt, schema, "the method settings", draft)
             except AutofillError as e:
+                draft.stages["settings"] = f"failed: {e}"
                 draft.notes.append(
                     f"Method settings could not be read ({e}); catalog defaults "
                     "remain visible in the preflight.")
@@ -1894,15 +3205,119 @@ type, material, power class, or geometry.
                 return False
         return True
 
+    def _block_defaults(self, draft, description):
+        """
+        A catalogue limit the request gives no number for is not attached
+        while the request states a number in that limit's unit that the draft
+        uses nowhere - it may be the user's own (after the held-out, E: "The
+        wall may not go above 480 K" was put into a pressure and dropped, and
+        melt_generic's 1700 K sat on the goal). N3 reads a limit in the goal's
+        own sentence; this is the paragraph. Both are named; the number is
+        then said, so represented.
+        """
+        used = ([draft.clock_note] if draft.clock_stated else []) \
+            + [load.note for load in draft.loads] \
+            + [goal.reduce for goal in draft.goals if goal.reduce] \
+            + list(draft.named_quotes) \
+            + [quote for notes in draft.parameter_notes.values()
+               for quote in notes.values()] \
+            + [part for item in draft.timed_loads if item.get("placed")
+               for part in (item["note"], item["quote"])]
+        turkish = reads_as_turkish(description)
+        text = _decimal_commas(description, turkish)
+        for goal in draft.goals:
+            if not goal.against or goal.id not in draft.unconfirmed_limits:
+                continue
+            crit = g4catalog.criterion(goal.against)
+            if crit is None or crit.unit not in LIMIT_UNITS:
+                continue
+            aliases = sorted(LIMIT_UNITS[crit.unit], key=lambda p: -len(p[0]))
+            names = "|".join(re.escape(a) for a, _f in aliases)
+            factors = dict(aliases)
+            unused = []
+            for match in re.finditer(_NUMBER + r"\s*(" + names
+                                     + r")(?![A-Za-z0-9/^])", text):
+                phrase = description[match.start():match.end()] \
+                    if len(text) == len(description) else match.group(0)
+                factor = factors.get(match.group(2))
+                if factor is None or any(quoted_in(match.group(0), source)
+                                         or quoted_in(phrase, source)
+                                         for source in used if source):
+                    continue
+                if _close(float(match.group(1)) * factor, crit.value):
+                    continue
+                unused.append(match.group(0).strip())
+            if not unused:
+                continue
+            shown = ", ".join(dict.fromkeys(unused))
+            draft.unconfirmed_limits = [g for g in draft.unconfirmed_limits
+                                        if g != goal.id]
+            draft.unplaced_limits.append({
+                "quantity": goal.quantity, "where": list(goal.where),
+                "value": None, "unit": crit.unit, "phrase": shown,
+                "differs_from": goal.against, "offer": ""})
+            draft.named_quotes.extend(unused)
+            draft.warnings.append(
+                f"Not applied: the catalogue's {goal.against} "
+                f"({crit.describe()}) on {goal.quantity} in "
+                f"{', '.join(goal.where) or 'anywhere'} - the description "
+                f"states {shown}, which this draft uses nowhere; it may be "
+                "your own limit. Neither is attached: set the limit yourself "
+                "on the goals step.")
+            goal.against = ""
+
+    def _required_keys(self, study):
+        """The required questions `study` asks once resolved, by key."""
+        study.resolve(g4catalog.SystemView(self.spec))
+        return {_hole_key(hole) for hole in study.open
+                if not hole.answered() and hole.blocking}
+
+    def _raised_by(self, draft, key):
+        """The draft's goals and conditions without which the study Apply
+        makes would not ask `key` - each tried by applying the draft without
+        it to a copy of the study. Empty where no single one does."""
+        causes = []
+        model, draft.model = draft.model, None
+        try:
+            for field, item in ([("goals", g) for g in draft.goals]
+                                + [("loads", a) for a in draft.loads]):
+                without = copy.deepcopy(draft)
+                index = getattr(draft, field).index(item)
+                del getattr(without, field)[index]
+                trial = self._scratch()
+                try:
+                    apply(without, trial, spec=self.spec, with_answers=True,
+                          with_model=False)
+                    if key in self._required_keys(trial):
+                        continue
+                except Exception:
+                    continue
+                if field == "goals":
+                    known = any(g.quantity == item.quantity
+                                and sorted(g.where) == sorted(item.where)
+                                for g in self.study.goals)
+                    causes.append(("the goal " if known else "the added goal ")
+                                  + f"{item.quantity} in "
+                                  + (", ".join(item.where) or "anywhere"))
+                else:
+                    causes.append(f"the condition {item.describe()}")
+        finally:
+            draft.model = model
+        return causes
+
     def _audit(self, draft, description):
         """Deterministic preflight after every model answer has been checked."""
+        self._block_defaults(draft, description)
         try:
-            scratch = g4study.Study()
+            scratch = self._scratch()
             apply(draft, scratch, spec=self.spec, with_answers=True,
                   with_model=False)
-            if not scratch.domains and not scratch.open:
-                scratch.resolve(g4catalog.SystemView(self.spec))
+            # Resolved always, as the study Apply makes is: a study that has
+            # work keeps its old open list until it is, and a goal the draft
+            # adds would raise its blocking question unseen (N4).
+            scratch.resolve(g4catalog.SystemView(self.spec))
         except Exception as e:
+            draft.stages["audit"] = f"failed: {e}"
             draft.warnings.append(
                 f"The completed proposal could not be resolved ({e}). Fill "
                 "only the parts you have checked, then finish the interview.")
@@ -1914,13 +3329,35 @@ type, material, power class, or geometry.
                     if not hole.answered() and hole.blocking]
         optional = [hole for hole in scratch.open
                     if not hole.answered() and not hole.blocking]
-        if blocking:
-            names = "; ".join(hole.question for hole in blocking[:4])
-            more = (f"; and {len(blocking) - 4} more" if len(blocking) > 4
+        # Held as a list, not only as a sentence: a draft never reports no
+        # required answer while one is open (N1).
+        draft.required = [hole.question for hole in blocking]
+        # A required question the study does not ask now is Apply's, and said
+        # so, with what raises it where that can be told (made after held-out
+        # 2: P06 on slab_too_hot_study read "still has" for a question Apply
+        # brings). On a blank study every question is the draft's, as before.
+        own = self._required_keys(self._scratch()) if not is_blank(self.study) else None
+        still = [hole for hole in blocking if own is None or _hole_key(hole) in own]
+        added = [hole for hole in blocking if own is not None
+                 and _hole_key(hole) not in own]
+        if still:
+            names = "; ".join(hole.question for hole in still[:4])
+            more = (f"; and {len(still) - 4} more" if len(still) > 4
                     else "")
             draft.warnings.append(
-                f"The study still has {len(blocking)} required answer(s): "
+                f"The study still has {len(still)} required answer(s): "
                 f"{names}{more}. The interview will ask for them.")
+        for hole in added[:4]:
+            causes = self._raised_by(draft, _hole_key(hole))
+            draft.warnings.append(
+                "Apply adds this question - the study asks nothing about it "
+                f"now; it is a required answer: {hole.question}"
+                + (f" It comes from {' and '.join(causes)}." if causes else "")
+                + " The interview will ask for it.")
+        if len(added) > 4:
+            draft.warnings.append(
+                f"Apply adds {len(added) - 4} more required question(s) the "
+                "study does not ask now; the interview will ask for them.")
         if optional:
             draft.notes.append(
                 f"{len(optional)} optional source(s) remain at zero because "
@@ -1981,12 +3418,22 @@ type, material, power class, or geometry.
             description, re.IGNORECASE))
         if timed:
             cues = ", ".join(dict.fromkeys(match.group(0) for match in timed))
+            placed = [item for item in draft.timed_loads if item.get("placed")]
+            if placed:
+                draft.notes.append(
+                    "Put on a schedule: " + "; ".join(
+                        f'{item["label"]} - "{item["quote"]}"'
+                        for item in placed) + ".")
             draft.warnings.append(
                 "The description contains a timed action or changing load "
-                f"({cues}). Autofill sets initial conditions and "
-                "method choices, but it cannot encode that event schedule yet. "
-                "Add the rod, flow, trip, or load profile explicitly before "
-                "running; otherwise the event you asked about is absent.")
+                f"({cues}). "
+                + ("A load switched on or off at a stated time is put on a "
+                   "schedule (see the notes); any other " if placed else
+                   "Autofill sets initial conditions and method choices, but "
+                   "a ")
+                + "timed event - a rod, a flow, a trip - is not encoded. Add "
+                "it explicitly before running; otherwise the event you asked "
+                "about is absent.")
 
         for load in draft.loads:
             if re.search(r"\b(at the start|initially|then|after|ramp|coast)",
@@ -1996,22 +3443,63 @@ type, material, power class, or geometry.
                     "stored as a constant, but its quoted wording is time "
                     "dependent. Replace it with a profile or decay method.")
 
-        evidence = ([draft.clock_note]
-                    + list(draft.goal_notes.values())
-                    + [load.note for load in draft.loads])
+        # Represented means applied, or named as not applied - not merely
+        # inside a goal's quote (N3: the user's 500 K hid there), and never a
+        # value in a "Dropped" line. A time is used only where something runs
+        # by it - the clock read from its words, a schedule, a setting, a
+        # goal's time - not because a constant load's quote holds it (the
+        # net, after the held-out: H03 and H15 said nothing of theirs).
+        named = list(draft.named_quotes)
+        timed = [part for item in draft.timed_loads if item.get("placed")
+                 for part in (item["note"], item["quote"])]
+        settings = [quote for notes in draft.parameter_notes.values()
+                    for quote in notes.values()]
+        operations = []
         if draft.model:
             for operation in draft.model.operations:
-                evidence.extend(operation.get(
+                operations.extend(operation.get(
                     "evidence_parts", [operation.get("evidence", "")]))
-        for notes in draft.parameter_notes.values():
-            evidence.extend(notes.values())
-        uncovered = [phrase for phrase in measurement_phrases(description)
-                     if not any(quoted_in(phrase, source)
-                                for source in evidence if source)]
+        # A model operation's quote uses no time and no number but a length -
+        # the only numbers an operation carries (a body's sizes); it quoted
+        # J03's "for the first 3 minutes" and hid them (after held-out 2).
+        evidence = ([draft.clock_note]
+                    + [goal.reduce for goal in draft.goals if goal.reduce]
+                    + named + [load.note for load in draft.loads] + timed
+                    + settings)
+        times_used = (([draft.clock_note] if draft.clock_stated else [])
+                      + named + timed + settings)
+        lengths = {alias for alias, _f in PARAM_UNIT_GROUPS.get("m", ())} \
+            | {"m", "cm", "mm", "km", "µm", "um", "nm"}
+        unread, uncovered = [], []
+        for phrase, kind in stated_numbers(description):
+            pool = times_used if kind == "time" else evidence
+            unit = re.sub(r"^[-+\d.,eE\s°]*", "", phrase)
+            if kind == "measure" and unit in lengths:
+                pool = pool + operations
+            if any(quoted_in(phrase, source) for source in pool if source):
+                continue
+            # A goal's time uses a phrase only when it is that phrase's
+            # reading: a goal "after a quarter of an hour" held at 1500 s by
+            # the model does not (after held-out 2, J06).
+            seconds = duration_in_request(phrase, description) \
+                if kind == "time" else None
+            if seconds is not None and any(
+                    goal.at and _close(float(goal.at), seconds)
+                    and quoted_in(phrase, draft.goal_notes.get(goal.id, ""))
+                    for goal in draft.goals):
+                continue
+            (unread if kind == "time" else uncovered).append(phrase)
+        if unread:
+            draft.warnings.append(
+                "These stated times are not used anywhere in the proposal: "
+                + ", ".join(dict.fromkeys(unread)) + ". Whatever they time - "
+                "the run's length, a switch on or off - is not applied: a load "
+                "stays as it is for the whole run. Set them yourself before "
+                "running.")
         if uncovered:
             draft.warnings.append(
-                "These stated measurements or timings are not represented in "
-                "the proposal: " + ", ".join(dict.fromkeys(uncovered))
+                "These stated measurements are not represented in the "
+                "proposal: " + ", ".join(dict.fromkeys(uncovered))
                 + ". Put them into the relevant method settings or event "
                   "profiles before running.")
 
@@ -2096,7 +3584,7 @@ type, material, power class, or geometry.
                 % (_time_text(t_end), _time_text(fastest), steps))
 
     # -- shared --------------------------------------------------------------
-    def _ask(self, prompt, schema, what):
+    def _ask(self, prompt, schema, what, draft=None):
         if self.cancel():
             raise g4llm.Cancelled("stopped.")
         messages = [{"role": "system", "content": SYSTEM_PROMPT},
@@ -2112,6 +3600,15 @@ type, material, power class, or geometry.
             raise AutofillError(
                 f"Reading {what} failed: the model answered with a "
                 f"{type(data).__name__}, not an object.")
+        # Held to the shape it was asked for, field by field: what cannot be
+        # used as it stands is dropped and said, never read as something
+        # else - a list printed into a title, an object walked as a list (F5).
+        data, problems = g4llm.check_schema(data, schema)
+        if draft is not None:
+            for problem in problems:
+                draft.repairs.append(
+                    f"Reading {what}: {problem}"
+                    + ("." if "read as" in problem else "; dropped."))
         return data
 
 
@@ -2119,50 +3616,249 @@ type, material, power class, or geometry.
 # Putting it into the study
 # ===========================================================================
 
+def is_blank(study):
+    """Whether a study states nothing yet - a new one, whatever its clock
+    and title say by default. On a blank study a draft fills every field, as
+    it always did; on any other it changes only what the paragraph states."""
+    return not (study.goals or study.loads or study.domains
+                or study.engine_uses or study.have or study.vary)
+
+
+def kept_after_apply(draft, applied):
+    """
+    The draft's top values that `applied` - the study as Apply leaves it -
+    does not hold, each with the value it holds instead: {field: text}.
+    Read from Apply's own result rather than restated from its rules, so the
+    review's marks cannot drift from what Apply does (Gate, on b008872). A
+    draft value Apply took, or one equal to what the study had, is not
+    listed; on a blank study Apply takes every field, so nothing is.
+    """
+    kept = {}
+    if draft.title and applied.title != draft.title:
+        kept["title"] = repr(applied.title)
+    if draft.study_type and applied.study_type != draft.study_type:
+        spec = g4catalog.study_type(applied.study_type)
+        kept["study_type"] = spec.label if spec else (applied.study_type or "none")
+    if draft.rigor and applied.rigor != draft.rigor:
+        label = dict(g4catalog.RIGOR_LEVELS).get(applied.rigor, applied.rigor)
+        kept["rigor"] = label.split(" - ")[0] if label else "none"
+    if draft.samples and applied.samples != draft.samples:
+        kept["samples"] = str(applied.samples)
+    if draft.clock and any(
+            not _close(float(draft.clock.get(key) or 0.0),
+                       float(applied.schedule.get(key) or 0.0))
+            for key in ("t_start", "t_end", "output_every") if key in draft.clock):
+        kept["clock"] = _time_text(applied.schedule.get("t_end", 0))
+    return kept
+
+
+def _hole_key(hole):
+    """What a question is about, apart from its wording - which can change
+    with the method a resolve picks."""
+    where = hole.where
+    return (hole.kind, hole.quantity,
+            tuple(where) if isinstance(where, list) else where)
+
+
+def _goal_text(goal):
+    where = ", ".join(goal.where) or "anywhere"
+    how = f", {goal.reduce}" if goal.reduce else ""
+    limit = f", against {goal.against}" if goal.against else ""
+    return f"{goal.quantity} in {where}{how}{limit}"
+
+
+def _merge_goals(draft, study, ledger):
+    """
+    The draft's goals onto the study's, by Gate's F4 rule: a stated goal
+    matches an existing one on (quantity, bodies, reduction) where it states
+    a reduction, and a different one is added; where it states none, the one
+    goal of that quantity on those bodies is updated - its reduction and
+    criterion kept unless stated - and where there are several, nothing is
+    applied and the review says it cannot tell which. Unmentioned goals are
+    never touched.
+    """
+    taken = {goal.id for goal in study.goals if goal.id}
+    mentioned = set()
+    ambiguous = []
+    for stated in draft.goals:
+        bodies = sorted(stated.where)
+        same_place = [g for g in study.goals if g.quantity == stated.quantity
+                      and sorted(g.where) == bodies]
+        if stated.reduce:
+            match = [g for g in same_place if g.reduce == stated.reduce]
+        else:
+            match = same_place
+        if len(match) > 1:
+            ambiguous.append({"quantity": stated.quantity,
+                              "where": list(stated.where),
+                              "ask": stated.ask})
+            ledger.append(
+                f"Not applied: {_goal_text(stated)} - there are "
+                f"{len(match)} goals on {stated.quantity} in "
+                f"{', '.join(stated.where) or 'anywhere'} "
+                f"({'; '.join(g.reduce or 'its own number' for g in match)}), "
+                "and the description does not say which.")
+            mentioned.update(id(g) for g in match)
+            continue
+        if match:
+            goal = match[0]
+            mentioned.add(id(goal))
+            old = _goal_text(goal)
+            if stated.against and stated.against != goal.against:
+                goal.against = stated.against
+            if stated.at is not None and stated.at != goal.at:
+                goal.at = stated.at
+            if not goal.ask:
+                goal.ask = stated.ask
+            new = _goal_text(goal)
+            ledger.append(f"Replaced goal: {old} -> {new}." if new != old
+                          else f"Kept goal: {new} (as stated).")
+            continue
+        goal = copy.deepcopy(stated)
+        index = 1
+        while f"g{index}" in taken:
+            index += 1
+        goal.id = f"g{index}"
+        taken.add(goal.id)
+        study.goals.append(goal)
+        mentioned.add(id(goal))
+        ledger.append(f"Added goal: {_goal_text(goal)}.")
+    for goal in study.goals:
+        if id(goal) not in mentioned:
+            ledger.append(f"Kept goal: {_goal_text(goal)}.")
+    return ambiguous
+
+
+def _merge_loads(draft, study, ledger):
+    """A stated load replaces the same load on the same bodies, or is added;
+    every other load is kept. Nothing is cleared."""
+    mentioned = set()
+    for stated in draft.loads:
+        same = [l for l in study.loads if l.load == stated.load
+                and sorted(l.where) == sorted(stated.where)]
+        if same:
+            old = same[0]
+            mentioned.add(id(old))
+            if old.value != stated.value or old.note != stated.note:
+                ledger.append(f"Replaced condition: {old.describe()} -> "
+                              f"{stated.describe()}.")
+                old.value, old.note = stated.value, stated.note
+            else:
+                ledger.append(f"Kept condition: {old.describe()} (as stated).")
+            continue
+        added = copy.deepcopy(stated)
+        study.loads.append(added)
+        mentioned.add(id(added))
+        ledger.append(f"Added condition: {added.describe()}.")
+    for load in study.loads:
+        if id(load) not in mentioned:
+            ledger.append(f"Kept condition: {load.describe()}.")
+
+
+def _live_question(study, hole):
+    """
+    The question of `study` an answer given to `hole` belongs to, or None and
+    why: matched by its kind as well as its quantity and body (a field
+    question and a choice question can share both - N2), then by its words
+    where that still leaves more than one. Only a kind a value answers takes
+    one (stage 7's K2: N2's one rule, Open.ANSWERED_BY_A_VALUE) - a field
+    question is answered by a method that publishes the field, and a kind
+    nobody has classed by nothing.
+    """
+    if hole.kind not in g4study.Open.ANSWERED_BY_A_VALUE:
+        return None, (f"'{hole.question[:100]}' is a {hole.kind or 'unnamed'} "
+                      "question, which a stated value does not answer")
+    same = [o for o in study.open if o.kind == hole.kind
+            and o.quantity == hole.quantity and o.where == hole.where]
+    if len(same) > 1:
+        same = [o for o in same if o.question == hole.question]
+    if len(same) == 1:
+        return same[0], ""
+    if not same:
+        return None, (f"'{hole.question[:100]}' is not a question this study "
+                      "asks")
+    return None, (f"'{hole.question[:100]}' could not be told apart from "
+                  f"{len(same) - 1} other question(s) on {hole.quantity} in "
+                  f"{hole.where}")
+
+
 def _apply_in_place(draft, study, spec=None, with_answers=True):
     """
     Write the checked interview fields into a candidate Study.
 
     This helper is deliberately private. ``apply`` owns the transaction and
-    calls it only on clones.
+    calls it only on clones. What the description did not state is kept
+    (Gate's F4 ruling: stage 5d's "stated is kept", applied to a draft), and
+    every field is said - kept, replaced, added or not applied.
     """
     done = []
+    blank = is_blank(study)
     if draft.title:
-        study.title = draft.title
-        done.append(f"Named it {draft.title!r}.")
+        if blank or study.title in ("", "Untitled study"):
+            study.title = draft.title
+            done.append(f"Named it {draft.title!r}.")
+        elif draft.title != study.title:
+            done.append(f"Kept the title {study.title!r}.")
     if draft.study_type:
-        study.study_type = draft.study_type
+        if blank:
+            study.study_type = draft.study_type
+            done.append(f"Set the kind of study: {draft.study_type}.")
+        elif draft.study_type != study.study_type:
+            # The draft holds no quote for its type (the clock and the rigor
+            # do), so this says only what is true: the study's own kind is
+            # kept, and what the description was read as (Gate, on be3b949).
+            done.append(
+                f"Kept the kind of study, {study.study_type} - the study's "
+                f"own; the description was read as {draft.study_type}. Change "
+                "it on the first page if that is what you mean.")
     if draft.rigor:
-        study.rigor = draft.rigor
-    if draft.study_type or draft.rigor:
-        done.append("Set the kind of study and the rigor.")
-    if draft.samples:
+        if blank or getattr(draft, "rigor_stated", False):
+            if draft.rigor != study.rigor or blank:
+                done.append(f"Set the rigor: {draft.rigor}.")
+            study.rigor = draft.rigor
+        elif draft.rigor != study.rigor:
+            done.append(f"Kept the rigor, {study.rigor}.")
+    if draft.samples and blank:
         study.samples = draft.samples
-    if draft.goals:
-        study.goals = [copy.deepcopy(goal) for goal in draft.goals]
-        for index, goal in enumerate(study.goals, start=1):
-            goal.id = f"g{index}"
-        done.append(f"Set {len(study.goals)} goal(s).")
-    if draft.loads:
-        study.loads = [copy.deepcopy(applied) for applied in draft.loads]
-        done.append(f"Set {len(study.loads)} external condition(s).")
+    ambiguous = _merge_goals(draft, study, done)
+    draft.ambiguous_goals = ambiguous
+    for goal in draft.goals:
+        if goal.id in getattr(draft, "unconfirmed_limits", ()):
+            crit = g4catalog.criterion(goal.against)
+            done.append(
+                f"Limit {goal.against} on {goal.quantity}: the catalogue's "
+                f"default ({crit.describe() if crit else goal.against}), not "
+                "stated in the description - confirm it.")
+    _merge_loads(draft, study, done)
+    for quote in getattr(draft, "clears", ()):
+        done.append(f'Not applied: "{quote}" - nothing is cleared by a '
+                    "description; remove it yourself.")
     if draft.clock:
-        study.schedule.update(draft.clock)
-        done.append("Set the clock.")
+        if blank or getattr(draft, "clock_stated", False):
+            study.schedule.update(draft.clock)
+            done.append("Set the clock"
+                        + (f' from "{draft.clock_note}".' if draft.clock_note
+                           else "."))
+        else:
+            done.append(
+                f"Kept the clock: {_time_text(study.schedule.get('t_end', 0))} "
+                "- the description states no run length.")
 
     if (with_answers and spec is not None
             and (draft.answers or draft.method_params)):
         # The holes on the draft belong to a throwaway study, so they are
-        # matched onto this one by what they ask rather than by identity.
+        # matched onto this one by what they ask - their kind, quantity and
+        # body - rather than by identity.
         view = g4catalog.SystemView(spec)
         study.resolve(view)
-        by_key = {(hole.quantity, hole.where): hole for hole in study.open}
         matched = 0
         for hole, answer, _why in draft.answers:
-            live = by_key.get((hole.quantity, hole.where))
-            if live is not None:
-                live.answer = answer
-                matched += 1
+            live, why_not = _live_question(study, hole)
+            if live is None:
+                done.append(f"Did not answer: {why_not}.")
+                continue
+            live.answer = answer
+            matched += 1
         if matched:
             study.resolve(view)
             done.append(f"Answered {matched} of the model's own questions.")

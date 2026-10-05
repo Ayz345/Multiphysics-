@@ -166,8 +166,11 @@ class ScriptedModel:
                 current = int(line.split()[1].rstrip(":"))
             elif current not in (None, 0) and 'choice "' in line \
                     and 'choice "none"' not in line:
+                # Quoted: a "nothing" with no quote is not taken (track L,
+                # N1), and these answers are here to be counted against the
+                # questions really raised, not to test that rule.
                 answers.append({"question": current, "choice": "none",
-                                "evidence": "",
+                                "evidence": "Forty years of fast flux",
                                 "why": "the request does not say"})
                 current = None
         answers.append({"question": 99, "choice": "none"})
@@ -569,11 +572,17 @@ check("a limit belonging to another quantity is dropped, and the goal kept",
 check("a quantity that does not exist at all takes its goal with it",
       "gobbledegook" in repairs
       and all(g.quantity != "gobbledegook" for g in draft.goals))
-check("a body name nothing is called becomes 'anywhere', and the goal lives",
-      "Atlantis" in repairs
-      and any(g.ask == "how hot somewhere else" and not g.where
-              for g in draft.goals),
-      [(g.ask, g.where) for g in draft.goals])
+# Track L, F6 (Gate, 3 October 2026): this check used to read "a body name
+# nothing is called becomes 'anywhere', and the goal lives" - it pinned the
+# widening F6 removes. The goal still lives, held unplaced and named; it is
+# never put on everywhere in place of the body asked for.
+check("a body name nothing is called is held unplaced and named, never "
+      "widened to anywhere",
+      "Atlantis" in " | ".join(draft.warnings)
+      and not any(g.ask == "how hot somewhere else" for g in draft.goals)
+      and any(u["ask"] == "how hot somewhere else"
+              for u in draft.unplaced_goals),
+      ([(g.ask, g.where) for g in draft.goals], draft.unplaced_goals))
 check("a load pointed at a nonexistent body is not allowed through",
       "Narnia" in repairs and all(a.load != "dose_rate" for a in draft.loads))
 check("an invented external condition is dropped",
@@ -682,11 +691,27 @@ bare = g4autofill.Planner(ScriptedModel(), empty_spec).run("same again")
 check("with no bodies it says so instead of making some",
       any("no bodies" in note for note in bare.notes)
       and empty_config["volumes"] == [], bare.notes)
-check("with no bodies every goal is about 'anywhere'",
-      all(not g.where for g in bare.goals),
-      [(g.quantity, g.where) for g in bare.goals])
-check("with no bodies the question is still answered",
-      bare.study_type == "lifetime" and bool(bare.goals))
+# Track L, F6 (and Gate's reading of f92f67f): with no bodies, each goal the
+# scripted model put on a body is held unplaced, naming that body, and none is
+# put on everywhere - so these two checks say exactly what the draft holds.
+# They read "with no bodies every goal is about 'anywhere'" - all() over the
+# goals, which after F6 is an empty list and passed on nothing - and
+# `bool(bare.goals)`, which only widening could satisfy.
+check("with no bodies no goal is placed: each that named a body is held "
+      "unplaced, naming it",
+      bare.goals == []
+      and [(u["quantity"], u["names"][0].split(" ")[0].strip('"'))
+           for u in bare.unplaced_goals]
+      == [("dbtt_shift", "Wall"), ("temperature", "Coolant"),
+          ("temperature", "Atlantis")],
+      ([(g.quantity, g.where) for g in bare.goals],
+       [(u["quantity"], u["names"]) for u in bare.unplaced_goals]))
+check("with no bodies the question is still answered - three goals carried, "
+      "each named as not placed",
+      bare.study_type == "lifetime" and len(bare.unplaced_goals) == 3
+      and sum("Not placed" in w for w in bare.warnings) == 3,
+      (bare.study_type, len(bare.unplaced_goals),
+       sum("Not placed" in w for w in bare.warnings)))
 
 
 # ===========================================================================

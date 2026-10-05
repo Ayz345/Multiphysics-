@@ -107,19 +107,21 @@ class AutofillDialog(tk.Toplevel):
 
         # -- what came back --------------------------------------------------
         theme.hairline(self).pack(fill="x", pady=(12, 0))
-        self.out = tk.Text(self, height=16, wrap="word")
-        theme.style_text(self.out, self.fonts)
-        scroll = ttk.Scrollbar(self, orient="vertical", command=self.out.yview)
-        self.out.configure(yscrollcommand=scroll.set, state="disabled")
-
         holder = ttk.Panedwindow(self, orient="horizontal")
         holder.pack(fill="both", expand=True, padx=14, pady=(10, 0))
         words = ttk.Frame(holder)
         picture = ttk.Frame(holder)
         holder.add(words, weight=3)
         holder.add(picture, weight=2)
-        scroll.pack(in_=words, side="right", fill="y")
-        self.out.pack(in_=words, fill="both", expand=True)
+        # Made inside the pane they show in: made on the dialog before it and
+        # packed in_ it, they stacked below the pane, which covered them - the
+        # review was never on screen (found by the real window, 4 October).
+        self.out = tk.Text(words, height=16, wrap="word")
+        theme.style_text(self.out, self.fonts)
+        scroll = ttk.Scrollbar(words, orient="vertical", command=self.out.yview)
+        self.out.configure(yscrollcommand=scroll.set, state="disabled")
+        scroll.pack(side="right", fill="y")
+        self.out.pack(fill="both", expand=True)
         self.preview_title = tk.StringVar(value="Current model")
         view_bar = ttk.Frame(picture)
         view_bar.pack(fill="x", padx=(10, 0), pady=(0, 4))
@@ -136,10 +138,12 @@ class AutofillDialog(tk.Toplevel):
         self.model_preview.pack(fill="both", expand=True, padx=(10, 0))
         self.model_preview.show(self.spec.config)
         for tag, colour, font in (
-                ("head", theme.BEAM, (self.fonts.ui, 11, "bold")),
+                ("head", theme.BEAM, self.fonts.heading),
+                ("draft", theme.POSITIVE, self.fonts.heading),
                 ("body", theme.TEXT, None),
                 ("dim", theme.TEXT_MUTED, None),
                 ("warn", theme.POSITIVE, None),
+                ("draft_line", theme.POSITIVE, None),
                 ("bad", theme.DANGER, None),
                 ("ok", theme.NEUTRAL, None)):
             if font:
@@ -257,10 +261,43 @@ class AutofillDialog(tk.Toplevel):
             return
         self._discover(quiet=True)
 
+    # Off the window's thread, every time (F8): finding a server took 7.5 s
+    # and a Test or a model list could wait out a timeout, with the window
+    # frozen. Each ask gets its own copy of the settings and a number; an
+    # answer to an ask that a newer one has replaced is not shown.
+    def _in_background(self, work, done):
+        self._net_token = getattr(self, "_net_token", 0) + 1
+        token, box = self._net_token, {}
+
+        def run():
+            try:
+                box["value"] = work()
+            except Exception as e:
+                box["error"] = e
+
+        worker = threading.Thread(target=run, daemon=True)
+        worker.start()
+        self.after(100, self._net_done, worker, box, token, done)
+
+    def _net_done(self, worker, box, token, done):
+        try:
+            if not self.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        if worker.is_alive():
+            self.after(100, self._net_done, worker, box, token, done)
+            return
+        if token != self._net_token:
+            return                          # replaced by a newer ask
+        done(box.get("value"), box.get("error"))
+
     def _discover(self, quiet=False):
         self.model_status.configure(text="Looking for a local model server...")
-        self.update_idletasks()
-        found = g4llm.discover()
+        self._in_background(g4llm.discover,
+                            lambda found, error: self._found(found or [], quiet))
+
+    def _found(self, found, quiet):
         if not found:
             self.model_status.configure(
                 text="No local model server answered. Install Ollama "
@@ -282,26 +319,35 @@ class AutofillDialog(tk.Toplevel):
             self._save()
 
     def _refresh_models(self, quiet=False):
-        try:
-            names = g4llm.Client(self._read_settings()).models()
-        except g4llm.LLMError as e:
-            if not quiet:
-                self.model_status.configure(text=str(e))
-            else:
-                self._discover(quiet=True)
-            return
-        self.model_box.configure(values=names)
-        if names and not self.model_var.get():
-            self.model_var.set(_prefer(names))
-        self.model_status.configure(
-            text=f"{len(names)} model(s) on {self.settings.base_url}.")
+        settings = self._read_settings().copy()
+
+        def done(names, error):
+            if error is not None:
+                if not quiet:
+                    self.model_status.configure(text=str(error))
+                else:
+                    self._discover(quiet=True)
+                return
+            self.model_box.configure(values=names)
+            if names and not self.model_var.get():
+                self.model_var.set(_prefer(names))
+            self.model_status.configure(
+                text=f"{len(names)} model(s) on {settings.base_url}.")
+
+        self._in_background(lambda: g4llm.Client(settings).models(), done)
 
     def _test(self):
-        ok, message = g4llm.Client(self._read_settings()).check()
-        self.model_status.configure(text=message)
-        if ok:
-            self._refresh_models(quiet=True)
-            self._save()
+        settings = self._read_settings().copy()
+        self.model_status.configure(text=f"Asking {settings.base_url}...")
+
+        def done(result, error):
+            ok, message = result if error is None else (False, str(error))
+            self.model_status.configure(text=message)
+            if ok:
+                self._refresh_models(quiet=True)
+                self._save()
+
+        self._in_background(lambda: g4llm.Client(settings).check(), done)
 
     def _save(self):
         try:
@@ -346,7 +392,9 @@ class AutofillDialog(tk.Toplevel):
         planner = g4autofill.Planner(
             g4llm.Client(settings), self.spec,
             log=lambda line: self._queue.put(("log", line)),
-            cancel=lambda: self._cancelled)
+            cancel=lambda: self._cancelled,
+            # what the draft is previewed on is what Apply changes (F4)
+            study=self.study)
         self._thread = threading.Thread(
             target=self._work, args=(planner, description), daemon=True)
         self._thread.start()
@@ -402,6 +450,12 @@ class AutofillDialog(tk.Toplevel):
                 self._say("  " + line, "dim")
             return
         for heading, lines in draft.describe():
+            if heading == g4autofill.DRAFT_BANNER[0]:
+                # describe() opens with it on every draft; it keeps its look
+                self._say(heading, "draft")
+                for line in lines:
+                    self._say("   " + line, "draft_line")
+                continue
             self._say(heading, "head")
             tag = {"Corrected or dropped": "warn",
                    "Needs your attention": "bad",

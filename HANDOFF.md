@@ -91,6 +91,13 @@ NAA workspace. They share the window shell and the dialogs and no file; "What
 it is" below and `ROADMAP.md` "Side track S" say what it did and what it does
 not do. Track L merges next.*
 
+*5 October 2026: **side track L is merged - the paragraph that drafts a
+study.** Every draft opens with a banner, because on wording it has not seen
+a draft still does something it must never do in about one sentence in five;
+a line Apply will not use says "not applied"; Stop stops. What autofill does
+not do is listed under the autofill gaps below, and `ROADMAP.md` "Side track
+L" has the measured tables.*
+
 *Order of work, reset 19 September 2026: 5c, then 5d, 6, 7, 7b (fluids), 8,
 9, 10 and the breadth track; the SMR specialization waits for those.
 `ROADMAP.md` has each.*
@@ -643,7 +650,7 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
 ### How to verify
 
 ```
-python tests/run_all.py                  76 regression groups, one at a time (67 took
+python tests/run_all.py                  77 regression groups, one at a time (67 took
                                          2 h 4 min on 3 October, beside other work)
 python tests/run_all.py --jobs=8         the same, side by side (31 min on 4 October;
                                          stage 7; tests/compare_run_all.py compares two logs)
@@ -2063,6 +2070,31 @@ main problem.
    `vary` targets only exist after the resolve, so the draft notes it and the
    review step still asks. `Have` entries point at a file on disk, which is not
    something to guess at.
+
+   **What autofill does not do** (track L, merged at stage 7's boundary; each line's evidence is in
+   `C:/dev/llm_measurements/DOES_NOT_DO.txt`, under the same number):
+
+   1. A quote is checked for being in the paragraph, not for supporting what it is attached to.
+   2. Timed loads are placed only in the forms it reads ("trips off after 20 s", "on at 10 s and off at 30 s", their Turkish forms); any other stated time is named under "Needs your attention", and the load stays constant.
+   3. `probe(x, y, z)` is never offered as a reduction.
+   4. Stop closes the model's stream, and Ollama stops generating; whether an OpenAI-shaped server stops is not measured, and Stop does not reach a server's queue.
+   5. Nothing is ever removed from a study: "remove the heat load" is named "Not applied" with its words.
+   6. A study that has a kind keeps it; the draft says what the description was read as.
+   7. A limit with no unit (10 of the catalogue's 16 criteria) is never confirmed by a quote; it stays the catalogue's default.
+   8. A Turkish paragraph with no Turkish sign is read as English, so its "2.500 kW" is read as 2.5 kW.
+   9. It never creates or chooses engines, couplings or wiring, never answers a field or a decision question, never fills `vary`, and never changes g4study, g4catalog or the resolver.
+   10. "A second" is not read as a duration; Turkish rigor phrases are not read as an explicit rigor.
+   11. What a person sees was checked for the first time on 4 October 2026 at 23:45, when the real window was driven and pictured: until then every check and every dry drive read the widget, not the screen - and the review pane had been covered since 12 September (mended at the merge). Only the drafting window's review pane is checked on a picture; the rest of the window's look is not.
+   12. The user's own limit number is held and named, never set on the study: the study has no field for it yet (stage 7b).
+   13. The model stage may propose a model operation nobody asked for; it is staged, shown "not applied", and never applied without the person.
+   14. A load whose quote holds two numbers in its unit takes the first; a method setting with two is not applied.
+   15. After held-out 1, not mended: the timed forms it cannot read are named, not placed; "at its hottest point" does not choose between two goals on one quantity; model operations nobody asked for are still proposed.
+   16. What the mends cost: body names are not translated (a Turkish "duvar" names no body "Wall", so its load is held and asked), and any unused number in a limit's unit blocks the catalogue's default.
+   17. The mends after held-out 2 are not measured on unseen wording; the run length comes from the question's own clause, and switching words are a list, not an understanding.
+   18. Where an engine already publishes a field on a mesh, a drafted goal on a scalar like temperature_max brings a 1-D method beside it instead of asking the field's maximum; the draft says so as "Apply adds this question" (observation for stage 7b).
+
+   On wording it has not seen, a draft still does something it must never do in about one sentence in five, so
+   every draft opens with a banner: it is a draft, and each line is for the person to check.
 13. **Small things.** Interfaces recompute on a fixed cadence when geometry
    moves, where event-driven would be better. `annealing` and `bond_damage`
    still have no `BlockDomain` entry - translation, not physics.
@@ -2159,6 +2191,17 @@ rule, no disabled network. Its image pulls still die with `EOF` at
 download at full speed, so that is the registry CDN rather than the network.
 
 ### "Describe it in words" is verified against one model, on one machine
+
+*(Track L, merged at stage 7's boundary.)* The drafting window as it is now:
+every draft opens with a banner saying it is a draft and each line is the
+person's to check; a line Apply will not use says "not applied", with its
+words; a goal Apply would add says "Apply adds this question"; and Stop
+stops - it closes the model's stream, and Ollama stops generating. Its review
+is made inside the pane it shows in, so it is on screen: until the merge it
+had been covered since 12 September, a defect of main the real window found.
+`tests/test_autofill_checks.py` holds what autofill may answer for the user
+and what it must leave asked; `ROADMAP.md` "Side track L" has the measured
+tables.
 
 `qwen2.5:7b-instruct` under Ollama, three cases (vessel embrittlement,
 radiolysis in a gamma cell, loss-of-flow heating), 7–10 s each, all

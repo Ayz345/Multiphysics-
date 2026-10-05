@@ -4036,6 +4036,30 @@ and the solver runs have priority.
 > says by name what it could not place; and the branch merges through the hard
 > line with no shipped number moved.
 
+> **Closed 5 October 2026**, merged through Coder at stage 7's boundary after track S (merge commit:
+> the one that brings this paragraph; branch head ec4f465 on 6a911ac). On the fixed set of 34 paragraphs, 3 runs each, with the real
+> model: runs with anything invented 29 -> 9 of 102; stated numbers carried 0.61 -> 0.88; a draft shown complete
+> while a required question is open: 0. On wording it had not seen, each set run once: held-out 1, 9 of 22 sentences
+> got a draft that did something it must never do; held-out 2, after general mends, 4 of 22. The mends after
+> held-out 2 are not measured on unseen wording. On wording it has not seen, a draft still does something it must
+> never do in about one sentence in five. So drafting ships switched on (Casper's choice), and every draft opens with
+> a banner saying it is a draft and that each line must be checked. At the merge, the real window was driven with the
+> model in Multiphysics and pictured. It showed that the drafting window's review pane had been hidden behind its own
+> pane frame since 297634e (12 September): no person had read a draft, a warning or the banner there. That was mended
+> on the branch (127848e, the rebase of 1b32cb1). Until then every check and dry drive had read the widget, not the
+> screen. What autofill does not do is listed in HANDOFF under the autofill gaps, with its evidence in
+> `C:/dev/llm_measurements/DOES_NOT_DO.txt`. Report: `C:/dev/llm_measurements/FINAL_REPORT.txt`.
+> The first hard line on the merged tree (5 October) found a reader around `g4placement` in the track's code -
+> `g4autofill.body_faces` read a geometry's volume list itself, which stage 6b's accessor rule forbids, and the track's
+> own checks never ran that group; mended on the branch before the merge (ec4f465: through `g4placement.described`,
+> an instance's description looked up in `g4placement.instance_table()`), failing first with `tests/test_placement.py`.
+> The mended window was SEEN on screen on 5 October (17:31-17:32), in a second recorded pass on ec4f465 on Casper's
+> word: the real Multiphysics window and model, one paragraph (frozen P06) on one study (the slab heated by a ramp), 17
+> asserts, 0 failed, no retry. The draft stood in its pane with the banner as its first two lines, and Title, Rigor and
+> Clock each said "not applied"; the picture assert read the pane's ink at 2,687 px empty and 39,296 px with the draft,
+> 14.6 times (the bar: at least 2,000 px and more than 10 times). One paragraph, one study, one screen - no more than
+> that. Evidence: `C:/dev/llm_measurements/drive/recorded_ec4f465.log` and `drive/shots_ec4f465/` (outside the repository).
+
 ---
 
 ## Side track S — two programs from one window
