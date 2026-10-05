@@ -650,6 +650,95 @@ def stated_param_value(param, quote, description):
     return None
 
 
+def values_in_own_unit(unit, quote, description):
+    """Every different number `quote` writes followed by exactly `unit`,
+    matched whole and converted by nothing (as stated_in_request reads a
+    load's) - for a unit no table here converts (L1's class)."""
+    want = _squash(unit)
+    if not want or not quote:
+        return []
+    text = _decimal_commas(quote, reads_as_turkish(description))
+    found = []
+    for match in re.finditer(r"(?<![\d." + GROUPING + r"])"
+                             r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*"
+                             r"([A-Za-z0-9/^.\-]*)", text):
+        if _squash(match.group(2)) != want:
+            continue
+        value = float(match.group(1))
+        if not any(_close(value, seen) for seen in found):
+            found.append(value)
+    return found
+
+
+def bare_numbers_in_quote(quote):
+    """The different numbers `quote` writes with no unit and that are no time:
+    what a question about a quantity with no unit can be answered by (L1)."""
+    found = []
+    for phrase, kind in stated_numbers(quote):
+        value = _number(phrase)
+        if (kind == "measure" and value is not None
+                and re.fullmatch(r"[-+]?[\d.,]+(?:[eE][-+]?\d+)?", phrase.strip())
+                and not any(_close(value, seen) for seen in found)):
+            found.append(value)
+    return found
+
+
+class _AsSetting:
+    """A question's quantity read as a numeric setting in its unit."""
+    kind = "float"
+
+    def __init__(self, unit):
+        self.unit = unit
+
+
+def stated_answer_value(hole, value, quote, description):
+    """
+    (the value, "") where `quote` states `value` for the question `hole`, or
+    (None, why) - L1: "after 10 seconds" answered "What sets the temperature
+    in Wall?" with 42, and with 10, because the quote held some digit.
+
+    By a method setting's rule (stated_param_value, param_values_in_quote): a
+    number written in a unit that fits the question's quantity, converted to
+    it, and the only such number of the quote. A bare number with no unit
+    does not say what it measures, so it answers only a quantity that has no
+    unit - and then it must be the quote's only bare number. Equal to the
+    model's value, or nothing: the quote's own number is not put in its place
+    (an answer is not a correction; the question stays asked).
+    """
+    if not quote or not quoted_in(quote, description):
+        return None, "it is not backed by a quote from your description"
+    token = ambiguous_number(quote, description)
+    if token:
+        return None, f'{token} in "{quote}" can be read two ways'
+    entry = g4catalog.quantity(hole.quantity)
+    unit = entry.unit if entry else ""
+    if unit:
+        param = _AsSetting(unit)
+        several = param_values_in_quote(param, quote, description)
+        if not several and unit != "K" and unit not in PARAM_TARGETS:
+            several = values_in_own_unit(unit, quote, description)
+        if len(several) > 1:
+            return None, (f'"{quote}" holds {len(several)} different numbers '
+                          f"in {unit} and does not say which answers it")
+        stated = stated_param_value(param, quote, description)
+        if stated is None:
+            return None, (f'"{quote}" states no number in {unit}, the unit of '
+                          f"{hole.quantity}")
+    else:
+        bare = bare_numbers_in_quote(quote)
+        if len(bare) > 1:
+            return None, (f'"{quote}" holds {len(bare)} different numbers and '
+                          "does not say which answers it")
+        if not bare:
+            return None, (f'"{quote}" states no bare number, and '
+                          f"{hole.quantity} has no unit")
+        stated = bare[0]
+    if not _close(stated, value):
+        return None, (f'"{quote}" states {stated:g}'
+                      + (f" {unit}" if unit else "") + f", not {value:g}")
+    return stated, ""
+
+
 _TEMPERATURE = (r"(?<![\d." + GROUPING + r"])"
                 r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(?:°\s*)?([CK])\b")
 
@@ -2960,12 +3049,17 @@ Rules for this pass:
                         f"which is not one of the options.")
             if answer is None:
                 value = _number(entry.get("value"))
-                if value is not None and quoted and re.search(r"\d", evidence):
-                    answer = value
+                # Its own number, not a quote's digit (L1): "after 10
+                # seconds" answered a temperature with 42.
+                stated, why_not = ((None, "") if value is None else
+                                   stated_answer_value(hole, value, evidence,
+                                                       description))
+                if stated is not None:
+                    answer = stated
                 elif value is not None:
                     draft.warnings.append(
-                        f"Left '{hole.question}' unanswered: {value:g} was not "
-                        "backed by a numeric quote from your description.")
+                        f"Left '{hole.question}' unanswered: {value:g} - "
+                        f"{why_not}.")
             if answer is None:
                 continue
             seen.add(index)

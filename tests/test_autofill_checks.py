@@ -166,6 +166,16 @@ SEEN (a defect of main, found by the real window) Recorded on 4 October at
     is laid out in a master that stacks above it; the review Text lives in
     the words pane. A withdrawn window is not laid out, so the screen itself
     is checked on the recorded picture, not here.
+
+VALUE (review of the merge, L1, 5 October 2026) A method question's `value`
+    was kept when its quote was in the request and held some digit: "after
+    10 seconds" answered "What sets the temperature in Wall?" with 42, and
+    with 10 - a time read as a temperature. The rule (Gate): a value is kept
+    only when it equals a number its quote states, in a unit that fits the
+    question's quantity, by a method setting's rule (stated_param_value,
+    param_values_in_quote); otherwise the question stays asked, with why. A
+    bare number with no unit does not say what it measures: it answers only
+    a quantity that has no unit, and then as the quote's only bare number.
 """
 
 import copy
@@ -3099,6 +3109,106 @@ try:
 except tk.TclError as e:
     check("SEEN the drafting window can be built hidden (Tk is usable here)",
           False, f"{type(e).__name__}: {e}")
+
+
+# ===========================================================================
+# VALUE, UNITS, WORD, MOMENT (review of the merge, L1, 5 October 2026): a
+# number from the model is kept only when it is a number its quote states.
+# ===========================================================================
+
+# -- VALUE: a method question's `value` ---------------------------------------
+spec = vessel()
+planner = g4autofill.Planner(None, spec)
+hot = g4study.Open(question="What sets the temperature in Wall?",
+                   quantity="temperature", where="Wall", blocking=True,
+                   kind="choice",
+                   options=[("heat", "stack_1d", "Heat - a profile")])
+unitless = g4study.Open(question="What sets the fatigue usage in Wall?",
+                        quantity="fatigue_usage", where="Wall", blocking=True,
+                        kind="choice", options=[])
+
+
+def value_answer(hole, request, value, evidence):
+    probe = g4autofill.Draft()
+
+    class One:
+        def chat_json(self, *_a, **_k):
+            return {"answers": [{"question": 0, "value": value,
+                                 "evidence": evidence, "why": "scripted"}]}
+
+    planner.client = One()
+    planner._answer_method_batch(request, probe, [hole])
+    return probe
+
+
+HELD = "Hold the wall at 500 K."
+for hole, request, value, evidence, kept, why in (
+        # Reviewer's case: the quote is real and holds a digit, not this one
+        (hot, MOVES, 42.0, "after 10 seconds", None, "states no number in K"),
+        # its own number, but a time: not a temperature
+        (hot, MOVES, 10.0, "after 10 seconds", None, "states no number in K"),
+        (hot, HELD, 500.0, "at 500 K", 500.0, ""),
+        # converted to the question's unit, as a method setting's is
+        (hot, "Hold the wall at 226.85 C.", 500.0, "at 226.85 C", 500.0, ""),
+        # a different number than the quote's: not kept, and not replaced
+        (hot, HELD, 600.0, "at 500 K", None, "states 500 K, not 600"),
+        # a bare number with no unit does not say it is a temperature
+        (hot, "Hold the wall at 500 all day.", 500.0, "at 500", None,
+         "states no number in K"),
+        (hot, "The hot face is held at 310 K and the cold face at 300 K.",
+         310.0, "held at 310 K and the cold face at 300 K", None,
+         "2 different numbers in K"),
+        # a quantity with no unit: only a bare number of the quote answers it
+        (unitless, "Keep the usage factor at 0.4 or less.", 0.4,
+         "usage factor at 0.4", 0.4, ""),
+        (unitless, MOVES, 10.0, "after 10 seconds", None,
+         "states no bare number"),
+        (unitless, "Keep the usage factor between 0.4 and 0.5 in use.", 0.4,
+         "between 0.4 and 0.5", None, "2 different numbers")):
+    probe = value_answer(hole, request, value, evidence)
+    got = [a for _h, a, _w in probe.answers]
+    said = " | ".join(probe.warnings)
+    if kept is None:
+        check(f"VALUE {value:g} quoted {evidence!r} for {hole.quantity} is not "
+              f"kept, the question stays asked, and the draft says why "
+              f"({why!r})",
+              not got and hole.question in said and why in said, (got, said))
+    else:
+        check(f"VALUE {value:g} quoted {evidence!r} for {hole.quantity} is kept "
+              f"as {kept:g}", len(got) == 1 and _close(got[0], kept),
+              (got, said))
+
+# Reviewer's end to end (tests/repro_trackL.py, its one-box system): neither
+# the 42 nor the 10 reaches the study.
+box = g4gen.default_config()
+box["volumes"] = [{"name": "Wall", "shape": "box",
+                   "params": {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0},
+                   "unit": "cm", "material": "G4_Fe", "mother": "World",
+                   "pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "pos_unit": "cm"}]
+spec = g4regions.SystemSpec.from_config(box)
+planner = g4autofill.Planner(None, spec)
+asked = g4study.Study("probe")
+asked.goals = [g4study.Goal("temperature", "temperature", ["Wall"], id="g1")]
+asked.resolve(g4catalog.SystemView(spec))
+required = [o for o in asked.open if o.kind in g4study.Open.ANSWERED_BY_A_VALUE
+            and not o.answered()]
+check("VALUE a temperature goal on Wall raises a required question a value "
+      "answers (precondition)", required,
+      [(o.kind, o.question) for o in asked.open])
+for value in (42.0, 10.0):
+    for hole in required:
+        probe = value_answer(hole, MOVES, value, "after 10 seconds")
+        planner._audit(probe, MOVES)
+        target = g4study.Study.from_dict(asked.to_dict())
+        done = g4autofill._apply_in_place(probe, target, spec=spec)
+        target.resolve(g4catalog.SystemView(spec))
+        check(f"VALUE ...end to end, {value:g} from 'after 10 seconds' leaves "
+              f"'{hole.question[:40]}' asked in the applied study",
+              any(o.question == hole.question and o.answer is None
+                  for o in target.open)
+              and not any("nswered" in d for d in done),
+              ([(o.question[:40], o.answer) for o in target.open], done))
+
 
 
 # ===========================================================================
