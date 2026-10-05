@@ -890,12 +890,19 @@ def body_faces(spec, name):
     (g4volmesh.face_names - x+ of a box, inner of a tube), a part's named
     faces, and each interface it is between (Lower|Upper). An instance has its
     description's faces.
+
+    The volumes as written (g4placement.described): a face belongs to the
+    shape a body is described by, and a repeated body's instances share it.
+    An instance's description is looked up (g4placement.instance_table), never
+    read off its name - stage 6b's rule, found at track L's merge.
     """
+    import g4placement
     import g4volmesh
     config = getattr(spec, "config", None) or {}
-    base = re.sub(r"#\d+$", "", name)
+    found = g4placement.instance_table(config).get(name)
+    base = found[0].get("name") if found else name
     faces = []
-    for volume in config.get("volumes", []) or []:
+    for volume in g4placement.described(config):
         if volume.get("name") in (name, base):
             faces.extend(g4volmesh.face_names(volume))
     for entry in config.get("interfaces", []) or []:
