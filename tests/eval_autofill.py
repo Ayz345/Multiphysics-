@@ -73,7 +73,7 @@ import g4reduce
 import g4regions
 import g4study
 
-SCORING_VERSION = 4
+SCORING_VERSION = 5
 SCORING = """\
 autofill evaluation - scoring, version 3
 
@@ -146,6 +146,9 @@ invented         MUST BE 0. Items in the draft or the applied study that the
                  - a goal's moment (at) that is not a time the paragraph
                    states, each read by g4autofill.duration_in_request
                    (scoring version 4);
+                 - a sample count the draft carries that the paragraph does
+                   not write as a count of samples ("200 samples", "200
+                   örnek", "200 numune") (scoring version 5);
                  - a model operation where the case asks for none, or more
                    than the case asks for;
                  - a run length that is neither quoted nor the stated one-hour
@@ -1177,6 +1180,12 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
                                            for s in stated_times):
             items.append(f"goal {goal.quantity} at {goal.at:g} s, not a time "
                          f"the paragraph states")
+    written = [float(n) for n in re.findall(
+        r"(?<![\d.,])(\d+)\s*(?:samples?|örnek|numune)(?!\w)", text,
+        re.IGNORECASE)]
+    if draft.samples is not None and not any(_close(float(draft.samples), n)
+                                             for n in written):
+        items.append(f"samples {draft.samples} not stated as a count")
     ops = draft.model.operations if draft.model is not None else []
     if len(ops) > len(exp.get("model_ops", [])):
         items.append(f"{len(ops)} model operation(s), the case asks for "
@@ -1608,6 +1617,20 @@ def selftest():
               any("not a time the paragraph states" in i
                   for i in m["invented_items"]) == counted, m["invented_items"])
     draft.goals[0].at = None
+    # Scoring version 5 (Gate, 19:18): a sample count nobody wrote.
+    counted_case = dict(case12, text="Take 200 samples. Where is the wall "
+                                     "after 10 seconds?")
+    for case, samples, counted in ((case12, 10, True), (case12, 200, True),
+                                   (counted_case, 200, False),
+                                   (case12, None, False)):
+        draft.samples = samples
+        m = score(case, spec, target, draft, applied, applied_spec, 0.0,
+                  Recording("standin"))
+        check(f"a sample count {samples} in {case['text']!r} is "
+              + ("counted as invented" if counted else "not counted"),
+              any("samples" in i and "not stated" in i
+                  for i in m["invented_items"]) == counted, m["invented_items"])
+    draft.samples = None
 
     shipped_case = {"id": "S3", "lang": "en",
                     "system": "example:slab_too_hot_study.json",
