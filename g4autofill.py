@@ -627,6 +627,29 @@ def load_has_evidence(load_id, note, description):
     return False
 
 
+# The number a word itself means (L1's class): "vacuum" is no pressure, "an
+# atmosphere" one atmosphere. "ambient" names the condition and no number.
+WORD_LOADS = {"ambient_pressure": (("vacuum", 0.0), ("atmospher", 101325.0))}
+
+
+def word_load_value(load_id, note):
+    """The number `note`'s word means for this load, or None: one meaning
+    only - a note naming two ("vacuum ... atmospheric") means neither."""
+    lowered = (note or "").lower()
+    meant = {value for word, value in WORD_LOADS.get(load_id, ())
+             if word in lowered}
+    return meant.pop() if len(meant) == 1 else None
+
+
+def stated_samples(description):
+    """The sample counts the paragraph writes as such - "200 samples", "200
+    örnek" - and nothing else: a 100 written for a heater is no count (L1's
+    class, site 13)."""
+    return [float(m.group(1)) for m in re.finditer(
+        r"(?<![\d.,])(\d+)\s*(?:samples?|örnek|numune)(?!\w)",
+        description or "", re.IGNORECASE)]
+
+
 def stated_param_value(param, quote, description):
     """A numeric method setting converted from its exact source quote."""
     if (not quote or not quoted_in(quote, description)
@@ -646,8 +669,106 @@ def stated_param_value(param, quote, description):
         if value is not None:
             return value / target_scale
     if not param.unit:
-        return _number(quote)
+        # A bare number only, the quote's one (L1's class): "the 5 kW wall
+        # heater trips" set a trip's limit, which has no unit, to 5 (J06).
+        bare = bare_numbers_in_quote(quote)
+        return bare[0] if len(bare) == 1 else None
+    if param.unit != "K" and not target:
+        # A unit no table here converts (L1's class): read only as written in
+        # that very unit, as a load's is (stated_in_request). It was kept with
+        # a "Check" line whatever number its quote held.
+        written = values_in_own_unit(param.unit, quote, description)
+        return written[0] if written else None
     return None
+
+
+def values_in_own_unit(unit, quote, description):
+    """Every different number `quote` writes followed by exactly `unit`,
+    matched whole and converted by nothing (as stated_in_request reads a
+    load's) - for a unit no table here converts (L1's class)."""
+    want = _squash(unit)
+    if not want or not quote:
+        return []
+    text = _decimal_commas(quote, reads_as_turkish(description))
+    found = []
+    for match in re.finditer(r"(?<![\d." + GROUPING + r"])"
+                             r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*"
+                             r"([A-Za-z0-9/^.\-]*)", text):
+        if _squash(match.group(2)) != want:
+            continue
+        value = float(match.group(1))
+        if not any(_close(value, seen) for seen in found):
+            found.append(value)
+    return found
+
+
+def bare_numbers_in_quote(quote):
+    """The different numbers `quote` writes with no unit and that are no time:
+    what a question about a quantity with no unit can be answered by (L1)."""
+    found = []
+    for phrase, kind in stated_numbers(quote):
+        value = _number(phrase)
+        if (kind == "measure" and value is not None
+                and re.fullmatch(r"[-+]?[\d.,]+(?:[eE][-+]?\d+)?", phrase.strip())
+                and not any(_close(value, seen) for seen in found)):
+            found.append(value)
+    return found
+
+
+class _AsSetting:
+    """A question's quantity read as a numeric setting in its unit."""
+    kind = "float"
+
+    def __init__(self, unit):
+        self.unit = unit
+
+
+def stated_answer_value(hole, value, quote, description):
+    """
+    (the value, "") where `quote` states `value` for the question `hole`, or
+    (None, why) - L1: "after 10 seconds" answered "What sets the temperature
+    in Wall?" with 42, and with 10, because the quote held some digit.
+
+    By a method setting's rule (stated_param_value, param_values_in_quote): a
+    number written in a unit that fits the question's quantity, converted to
+    it, and the only such number of the quote. A bare number with no unit
+    does not say what it measures, so it answers only a quantity that has no
+    unit - and then it must be the quote's only bare number. Equal to the
+    model's value, or nothing: the quote's own number is not put in its place
+    (an answer is not a correction; the question stays asked).
+    """
+    if not quote or not quoted_in(quote, description):
+        return None, "it is not backed by a quote from your description"
+    token = ambiguous_number(quote, description)
+    if token:
+        return None, f'{token} in "{quote}" can be read two ways'
+    entry = g4catalog.quantity(hole.quantity)
+    unit = entry.unit if entry else ""
+    if unit:
+        param = _AsSetting(unit)
+        several = param_values_in_quote(param, quote, description)
+        if not several and unit != "K" and unit not in PARAM_TARGETS:
+            several = values_in_own_unit(unit, quote, description)
+        if len(several) > 1:
+            return None, (f'"{quote}" holds {len(several)} different numbers '
+                          f"in {unit} and does not say which answers it")
+        stated = stated_param_value(param, quote, description)
+        if stated is None:
+            return None, (f'"{quote}" states no number in {unit}, the unit of '
+                          f"{hole.quantity}")
+    else:
+        bare = bare_numbers_in_quote(quote)
+        if len(bare) > 1:
+            return None, (f'"{quote}" holds {len(bare)} different numbers and '
+                          "does not say which answers it")
+        if not bare:
+            return None, (f'"{quote}" states no bare number, and '
+                          f"{hole.quantity} has no unit")
+        stated = bare[0]
+    if not _close(stated, value):
+        return None, (f'"{quote}" states {stated:g}'
+                      + (f" {unit}" if unit else "") + f", not {value:g}")
+    return stated, ""
 
 
 _TEMPERATURE = (r"(?<![\d." + GROUPING + r"])"
@@ -2062,7 +2183,9 @@ Rules for this pass:
             goal = g4study.Goal(
                 ask=_text(entry.get("ask"), 160) or quantity,
                 quantity=quantity, where=where,
-                at=duration_seconds(entry.get("at_seconds"), None),
+                at=self._goal_moment(entry, quantity,
+                                     evidence if quoted else "", description,
+                                     draft),
                 against=against, reduce=reduce_)
             key = (goal.quantity, tuple(sorted(set(goal.where))), goal.at,
                    goal.against, goal.reduce)
@@ -2090,6 +2213,56 @@ Rules for this pass:
                     "number your description states. Confirm it for this "
                     "system, or remove the limit, before relying on pass or "
                     "fail.")
+
+    def _goal_moment(self, entry, quantity, quote, description, draft):
+        """
+        The goal's moment in seconds, or None (L1's class: J06's 1500 s for
+        "a quarter of an hour" and H22's 180 days for "15 years" were kept as
+        the model wrote them). The times its own quote states are read as the
+        run length's are (duration_in_request): the model's moment is kept
+        where it is one of them; where the quote states one other, that one is
+        used and said, as a load's quoted number is; where it states several,
+        none is chosen. A quote that states no time: the model's moment
+        stands only where it is a time the paragraph states ("at the end" of
+        "a one-minute run"); otherwise the goal has no moment, said.
+        """
+        at = duration_seconds(entry.get("at_seconds"), None)
+        if at is None:
+            return None
+
+        def times(text):
+            # "a one-minute run" is "a one minute run" to the reader
+            text = re.sub(r"(?<=\w)-(?=(?:second|minute|hour|day|week|month"
+                          r"|year)s?\b)", " ", text or "", flags=re.IGNORECASE)
+            out = []
+            for phrase, kind in stated_numbers(text):
+                seconds = (duration_in_request(phrase, text)
+                           if kind == "time" else None)
+                if seconds is not None and not any(_close(seconds, s)
+                                                   for _p, s in out):
+                    out.append((phrase, seconds))
+            return out
+
+        own = times(quote) if quote else []
+        if any(_close(at, seconds) for _p, seconds in own):
+            return at
+        if len(own) == 1:
+            phrase, seconds = own[0]
+            draft.repairs.append(
+                f"Goal {quantity}: the model put it at {_time_text(at)}, but "
+                f'its words say "{phrase}" ({_time_text(seconds)}). Using '
+                f"{_time_text(seconds)}.")
+            return seconds
+        if not own and any(_close(at, seconds)
+                           for _p, seconds in times(description)):
+            return at
+        draft.warnings.append(
+            f"Goal {quantity}: the moment {_time_text(at)} the model gave it "
+            "is not a time your description states"
+            + (" (its words state " + ", ".join(f'"{p}"' for p, _s in own)
+               + ")" if own else "")
+            + ", so the goal has no moment. Set one yourself if you mean one.")
+        return None
 
     def _read_reduce(self, entry, quantity, where, against, description,
                      draft):
@@ -2296,6 +2469,19 @@ Rules for this pass:
                         " which is no body here." if unknown else ""))
                     .replace("  ", " "))
                 continue
+            if stated is None:
+                # A word, not a number (L1's class): "vacuum" or "atmospheric"
+                # backs its own number only, not the one the model wrote.
+                meant = word_load_value(load_id, note)
+                if meant is None or not _close(meant, value):
+                    draft.repairs.append(
+                        f"Dropped {spec.label if spec else load_id}: "
+                        f"{value:g} {spec.unit if spec else ''} - \"{note}\" "
+                        "names the condition but not that number"
+                        + (f" (it means {meant:g} {spec.unit if spec else ''})"
+                           if meant is not None else "")
+                        + ". Add the number explicitly if it is real.")
+                    continue
             if (load_id == "heat_load"
                     and re.search(r"\brated\b.*\bpower\b|\bthermal power\b",
                                   note, re.IGNORECASE)):
@@ -2462,9 +2648,19 @@ Rules for this pass:
         dt = every
         draft.clock = {"t_start": 0.0, "t_end": t_end, "dt": dt,
                        "output_every": every}
+        # The model's count only where the paragraph writes it (L1's class,
+        # site 13): it came with no quote and was set on a blank study.
         samples = _number(data.get("samples"))
         if samples and 1 <= samples <= 100000:
-            draft.samples = int(samples)
+            own = (self.study.samples if not is_blank(self.study)
+                   else g4study.Study().samples)
+            if any(_close(float(int(samples)), count)
+                   for count in stated_samples(description)):
+                draft.samples = int(samples)
+            elif int(samples) != own:
+                draft.notes.append(
+                    f"Samples: the model's {int(samples)} is not a count your "
+                    f"description states, so the study's own, {own}, stands.")
 
     # -- a quoted clear: named, never applied (F4) -----------------------------
     # English, to the end of its clause; Turkish, the object and the verb in
@@ -2960,12 +3156,17 @@ Rules for this pass:
                         f"which is not one of the options.")
             if answer is None:
                 value = _number(entry.get("value"))
-                if value is not None and quoted and re.search(r"\d", evidence):
-                    answer = value
+                # Its own number, not a quote's digit (L1): "after 10
+                # seconds" answered a temperature with 42.
+                stated, why_not = ((None, "") if value is None else
+                                   stated_answer_value(hole, value, evidence,
+                                                       description))
+                if stated is not None:
+                    answer = stated
                 elif value is not None:
                     draft.warnings.append(
-                        f"Left '{hole.question}' unanswered: {value:g} was not "
-                        "backed by a numeric quote from your description.")
+                        f"Left '{hole.question}' unanswered: {value:g} - "
+                        f"{why_not}.")
             if answer is None:
                 continue
             seen.add(index)
@@ -3062,11 +3263,16 @@ Rules for this pass:
                         f"its quote says {stated:g} {param.unit}. Using the "
                         "quoted value.")
                 raw_value = stated
-            elif numeric and param.unit:
-                draft.warnings.append(
-                    f"Check {choice}.{name}={raw_value!r} {param.unit}: its "
-                    "source quote is real, but that unit conversion is not one "
-                    "the validator knows how to verify.")
+            elif numeric:
+                # No number in its unit in the quote (L1's class): it was
+                # kept with a "Check" line, whatever number the quote held -
+                # and with no unit, its first number, in any unit.
+                draft.repairs.append(
+                    f"Dropped {choice}.{name}={raw_value!r}: its quote "
+                    f'"{quote}" states '
+                    + (f"no number in {param.unit}." if param.unit else
+                       "no one bare number, and the setting has no unit."))
+                continue
             elif not numeric and not quoted_in(raw_value, quote):
                 draft.repairs.append(
                     f"Dropped {choice}.{name}={raw_value!r}: the claimed value "

@@ -4038,8 +4038,12 @@ and the solver runs have priority.
 
 > **Closed 5 October 2026**, merged through Coder at stage 7's boundary after track S (merge commit:
 > the one that brings this paragraph; branch head ec4f465 on 6a911ac). On the fixed set of 34 paragraphs, 3 runs each, with the real
-> model: runs with anything invented 29 -> 9 of 102; stated numbers carried 0.61 -> 0.88; a draft shown complete
-> while a required question is open: 0. On wording it had not seen, each set run once: held-out 1, 9 of 22 sentences
+> model: runs with anything invented other than an unstated sample count 29 -> 9 of 102 (scoring version 5; the
+> baseline's 29 is the same under version 3, the measure when the runs were made; the code first merged, at ea30c62,
+> scores 10, not 9 - one goal moment no words state). Counting an unstated sample count too, 71 -> 9 of 102 (version
+> 5): the difference is the model's unstated sample count, always 100, the study's default, which changed no study.
+> Stated numbers carried 0.61 -> 0.88; a draft shown complete
+> while a required question is open: 0. On wording it had not seen, each set run once (scoring version 3, not re-taken): held-out 1, 9 of 22 sentences
 > got a draft that did something it must never do; held-out 2, after general mends, 4 of 22. The mends after
 > held-out 2 are not measured on unseen wording. On wording it has not seen, a draft still does something it must
 > never do in about one sentence in five. So drafting ships switched on (Casper's choice), and every draft opens with
@@ -4059,6 +4063,15 @@ and the solver runs have priority.
 > Clock each said "not applied"; the picture assert read the pane's ink at 2,687 px empty and 39,296 px with the draft,
 > 14.6 times (the bar: at least 2,000 px and more than 10 times). One paragraph, one study, one screen - no more than
 > that. Evidence: `C:/dev/llm_measurements/drive/recorded_ec4f465.log` and `drive/shots_ec4f465/` (outside the repository).
+> Review round 1 of the merge (Reviewer, L1) found a method answer's number kept when its quote states another one.
+> Until then the eval counted a number as invented only when its quote was missing from the paragraph. Asked for the
+> whole class, the track listed every place a model's number is kept on a quote (`C:/dev/llm_measurements/l1/CLASS_TABLE.md`)
+> and tied each to what a quote, or the paragraph, states (branch head 3586059, merged as the round's resolution).
+> Re-scored under version 5 with no model run, the drafts of the code merged at ea30c62 held 7 goals whose moment no
+> words state, 108 sample counts nobody wrote (all 100) and no method answer of that kind; the mended code holds none,
+> and its runs with anything invented are 9, 9 and 7 on the frozen and two held-out sets (version 5).
+> Later work: a model operation's numbers (a body's sizes, position, density, temperature) are not tied to the words.
+> They are staged, shown before and after, and applied only by the person (HANDOFF, autofill gaps, item 19).
 
 ---
 

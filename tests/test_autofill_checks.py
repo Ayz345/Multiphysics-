@@ -166,6 +166,50 @@ SEEN (a defect of main, found by the real window) Recorded on 4 October at
     is laid out in a master that stacks above it; the review Text lives in
     the words pane. A withdrawn window is not laid out, so the screen itself
     is checked on the recorded picture, not here.
+
+VALUE (review of the merge, L1, 5 October 2026) A method question's `value`
+    was kept when its quote was in the request and held some digit: "after
+    10 seconds" answered "What sets the temperature in Wall?" with 42, and
+    with 10 - a time read as a temperature. The rule (Gate): a value is kept
+    only when it equals a number its quote states, in a unit that fits the
+    question's quantity, by a method setting's rule (stated_param_value,
+    param_values_in_quote); otherwise the question stays asked, with why. A
+    bare number with no unit does not say what it measures: it answers only
+    a quantity that has no unit, and then as the quote's only bare number.
+
+UNITS (L1's class) A method setting in a unit no table here converts (116 of
+    them: W/m2/K, m/s, Gy/s, ...) was kept with a "Check" line, whatever
+    number its quote held. The rule: read as written in that very unit, as a
+    load's is (stated_in_request); the quote's number replaces a different
+    one of the model's, as every setting's does; none there - dropped.
+
+BARE (L1's class) A method setting with no unit took its quote's first
+    number, whatever unit it was written in: J06's trip limit was 5, from
+    "the 5 kW wall heater trips" (held-out 2, runs 2 and 3). The rule, the
+    VALUE one: a setting with no unit is read only from a bare number, the
+    quote's only one; none, or several - dropped, said.
+
+WORD (L1's class) An ambient pressure backed by a word ("vacuum",
+    "atmospheric") kept the model's number, whatever it was. The rule: the
+    word backs its own number only - 0 Pa for vacuum, 101325 Pa for an
+    atmosphere; "ambient" names no number; any other number is dropped.
+
+MOMENT (L1's class) A goal's time was the model's at_seconds, read against
+    nothing: 1500 s for "a quarter of an hour" (J06), 180 days for "15
+    years" (H22), 42 days where only "forty years" is said (T03), all in
+    the recorded runs. The rule: the times the goal's own quote states are
+    read as the run length's are; the model's moment is kept where it is one
+    of them, the quote's one other time is used and said, several - none;
+    with no time in the quote, the moment stands only where the paragraph
+    states it, else the goal has none, said.
+
+SAMPLES (L1's class, site 13; Gate's ruling of 19:18) The model's sample
+    count was kept with no quote at all (1 to 100000) and set on a blank
+    study. The rule, with no prompt change: it is kept only where the
+    paragraph writes that number as a count of samples ("200 samples",
+    "200 örnek"); otherwise the study's own count stands, and where the
+    model's differs from it the draft says so in one line. A number written
+    for anything else ("a 100 kW heater") is no sample count.
 """
 
 import copy
@@ -3099,6 +3143,253 @@ try:
 except tk.TclError as e:
     check("SEEN the drafting window can be built hidden (Tk is usable here)",
           False, f"{type(e).__name__}: {e}")
+
+
+# ===========================================================================
+# VALUE, UNITS, WORD, MOMENT (review of the merge, L1, 5 October 2026): a
+# number from the model is kept only when it is a number its quote states.
+# ===========================================================================
+
+# -- VALUE: a method question's `value` ---------------------------------------
+spec = vessel()
+planner = g4autofill.Planner(None, spec)
+hot = g4study.Open(question="What sets the temperature in Wall?",
+                   quantity="temperature", where="Wall", blocking=True,
+                   kind="choice",
+                   options=[("heat", "stack_1d", "Heat - a profile")])
+unitless = g4study.Open(question="What sets the fatigue usage in Wall?",
+                        quantity="fatigue_usage", where="Wall", blocking=True,
+                        kind="choice", options=[])
+
+
+def value_answer(hole, request, value, evidence):
+    probe = g4autofill.Draft()
+
+    class One:
+        def chat_json(self, *_a, **_k):
+            return {"answers": [{"question": 0, "value": value,
+                                 "evidence": evidence, "why": "scripted"}]}
+
+    planner.client = One()
+    planner._answer_method_batch(request, probe, [hole])
+    return probe
+
+
+HELD = "Hold the wall at 500 K."
+for hole, request, value, evidence, kept, why in (
+        # Reviewer's case: the quote is real and holds a digit, not this one
+        (hot, MOVES, 42.0, "after 10 seconds", None, "states no number in K"),
+        # its own number, but a time: not a temperature
+        (hot, MOVES, 10.0, "after 10 seconds", None, "states no number in K"),
+        (hot, HELD, 500.0, "at 500 K", 500.0, ""),
+        # converted to the question's unit, as a method setting's is
+        (hot, "Hold the wall at 226.85 C.", 500.0, "at 226.85 C", 500.0, ""),
+        # a different number than the quote's: not kept, and not replaced
+        (hot, HELD, 600.0, "at 500 K", None, "states 500 K, not 600"),
+        # a bare number with no unit does not say it is a temperature
+        (hot, "Hold the wall at 500 all day.", 500.0, "at 500", None,
+         "states no number in K"),
+        (hot, "The hot face is held at 310 K and the cold face at 300 K.",
+         310.0, "held at 310 K and the cold face at 300 K", None,
+         "2 different numbers in K"),
+        # a quantity with no unit: only a bare number of the quote answers it
+        (unitless, "Keep the usage factor at 0.4 or less.", 0.4,
+         "usage factor at 0.4", 0.4, ""),
+        (unitless, MOVES, 10.0, "after 10 seconds", None,
+         "states no bare number"),
+        (unitless, "Keep the usage factor between 0.4 and 0.5 in use.", 0.4,
+         "between 0.4 and 0.5", None, "2 different numbers")):
+    probe = value_answer(hole, request, value, evidence)
+    got = [a for _h, a, _w in probe.answers]
+    said = " | ".join(probe.warnings)
+    if kept is None:
+        check(f"VALUE {value:g} quoted {evidence!r} for {hole.quantity} is not "
+              f"kept, the question stays asked, and the draft says why "
+              f"({why!r})",
+              not got and hole.question in said and why in said, (got, said))
+    else:
+        check(f"VALUE {value:g} quoted {evidence!r} for {hole.quantity} is kept "
+              f"as {kept:g}", len(got) == 1 and _close(got[0], kept),
+              (got, said))
+
+# Reviewer's end to end (tests/repro_trackL.py, its one-box system): neither
+# the 42 nor the 10 reaches the study.
+box = g4gen.default_config()
+box["volumes"] = [{"name": "Wall", "shape": "box",
+                   "params": {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0},
+                   "unit": "cm", "material": "G4_Fe", "mother": "World",
+                   "pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "pos_unit": "cm"}]
+spec = g4regions.SystemSpec.from_config(box)
+planner = g4autofill.Planner(None, spec)
+asked = g4study.Study("probe")
+asked.goals = [g4study.Goal("temperature", "temperature", ["Wall"], id="g1")]
+asked.resolve(g4catalog.SystemView(spec))
+required = [o for o in asked.open if o.kind in g4study.Open.ANSWERED_BY_A_VALUE
+            and not o.answered()]
+check("VALUE a temperature goal on Wall raises a required question a value "
+      "answers (precondition)", required,
+      [(o.kind, o.question) for o in asked.open])
+for value in (42.0, 10.0):
+    for hole in required:
+        probe = value_answer(hole, MOVES, value, "after 10 seconds")
+        planner._audit(probe, MOVES)
+        target = g4study.Study.from_dict(asked.to_dict())
+        done = g4autofill._apply_in_place(probe, target, spec=spec)
+        target.resolve(g4catalog.SystemView(spec))
+        check(f"VALUE ...end to end, {value:g} from 'after 10 seconds' leaves "
+              f"'{hole.question[:40]}' asked in the applied study",
+              any(o.question == hole.question and o.answer is None
+                  for o in target.open)
+              and not any("nswered" in d for d in done),
+              ([(o.question[:40], o.answer) for o in target.open], done))
+
+# -- UNITS: a method setting in a unit the validator could not read ----------
+# Kept with only "Check ...": the number was never tied to its quote. Now it is
+# read as written in the setting's own unit (as stated_in_request reads a
+# load's), or dropped.
+for request, quote, given, kept in (
+        ("The wall is cooled with a film coefficient of 25 W/m2/K.",
+         "film coefficient of 25 W/m2/K", 50.0, 25.0),
+        ("The wall is cooled with a film coefficient of 25 W/m2/K.",
+         "film coefficient of 25 W/m2/K", 25.0, 25.0),
+        ("The wall is cooled with a film coefficient of 25 on its outer face.",
+         "film coefficient of 25", 50.0, None)):
+    probe = g4autofill.Draft()
+    planner._read_method_params({"params": {"h": given},
+                                 "param_evidence": {"h": quote}},
+                                "convection/wall_film", request, probe)
+    got = probe.method_params.get("convection/wall_film", {}).get("h")
+    check(f"UNITS the model's {given:g} W/m2/K quoted {quote!r} is "
+          + (f"{kept:g}" if kept is not None else "not kept"),
+          (got is None) if kept is None else (got is not None
+                                              and _close(got, kept)),
+          (got, probe.repairs, probe.warnings))
+
+# -- BARE: a method setting with no unit ----------------------------------------
+# J06 (held-out 2, runs 2 and 3): a trip's limit, which has no unit, was set to
+# 5 from "the 5 kW wall heater trips" - the quote's first number, in kW.
+TRIP = "Ninety seconds in, the 5 kW wall heater trips. It trips at 0.5 of full power."
+for quote, given, kept in (("the 5 kW wall heater trips", 5000.0, None),
+                           ("the 5 kW wall heater trips", 5.0, None),
+                           ("It trips at 0.5 of full power", 0.5, 0.5),
+                           ("It trips at 0.5 of full power", 0.6, 0.5)):
+    probe = g4autofill.Draft()
+    planner._read_method_params({"params": {"limit": given},
+                                 "param_evidence": {"limit": quote}},
+                                "trips/threshold", TRIP, probe)
+    got = probe.method_params.get("trips/threshold", {}).get("limit")
+    check(f"BARE a trip's limit (no unit) {given:g} quoted {quote!r} is "
+          + (f"{kept:g}" if kept is not None else "not kept, and said"),
+          (got is None and any("bare number" in r for r in probe.repairs))
+          if kept is None else (got is not None and _close(got, kept)),
+          (got, probe.repairs, probe.warnings))
+
+# -- WORD: a pressure backed by a word, not a number --------------------------
+# "vacuum", "atmospheric": the word is evidence of the condition, and of its
+# own number only - not of whatever number the model wrote beside it.
+WORD_C = "The wall sits in {} and is heated with 4 kW. How hot does it get?"
+for words, given, kept in (("vacuum", 0.0, 0.0), ("vacuum", 101325.0, None),
+                           ("atmospheric air", 101325.0, 101325.0),
+                           ("atmospheric air", 2e5, None)):
+    text = WORD_C.format(words)
+    draft = held(text, {"title": "t", "study_type": "transient",
+                        "rigor": "design",
+                        "goals": [{"ask": "How hot does it get",
+                                   "evidence": "How hot does it get",
+                                   "quantity": "temperature",
+                                   "where": ["Wall"]}]},
+                 {"loads": [{"load": "ambient_pressure", "value": given,
+                             "note": words, "where": ["Wall"]},
+                            {"load": "heat_load", "value": 4000,
+                             "note": "heated with 4 kW", "where": ["Wall"]}],
+                  "t_end_seconds": 3600, "t_end_note": ""})
+    got = [load.value for load in draft.loads if load.load == "ambient_pressure"]
+    check(f"WORD ambient pressure {given:g} Pa on the word {words!r} is "
+          + (f"kept as {kept:g}" if kept is not None else "not kept, and said"),
+          (got == [] and any("ambient pressure" in r.lower()
+                             for r in draft.repairs + draft.warnings))
+          if kept is None else (len(got) == 1 and _close(got[0], kept)),
+          (got, draft.repairs))
+
+
+# -- SAMPLES: the model's sample count -------------------------------------------
+def sampled(text, samples):
+    return held(text, {"title": "t", "study_type": "transient",
+                       "rigor": "design",
+                       "goals": [{"ask": "How hot does the wall get",
+                                  "evidence": "How hot does the wall get",
+                                  "quantity": "temperature",
+                                  "where": ["Wall"]}]},
+                {"loads": [], "t_end_seconds": 3600, "t_end_note": "",
+                 "samples": samples})
+
+
+STATED = "Take 200 samples. How hot does the wall get?"
+for text, given, kept, said in (
+        (STATED, 200, 200, False),
+        # Turkish
+        ("200 örnek al. How hot does the wall get?", 200, 200, False),
+        # stated, but not this number
+        (STATED, 300, None, True),
+        # the paragraph states no count at all
+        ("How hot does the wall get?", 500, None, True),
+        # a 100 written for a heater is no sample count; the model's 100 is
+        # the study's own, so nothing is said
+        ("A 100 kW heater. How hot does the wall get?", 100, None, False)):
+    draft = sampled(text, given)
+    line = any("sample" in n.lower() for n in draft.notes + draft.warnings)
+    check(f"SAMPLES the model's {given} in {text!r} is "
+          + (f"kept as {kept}" if kept is not None else "not kept")
+          + (", and said" if said else ", nothing said"),
+          draft.samples == kept and line == said,
+          (draft.samples, draft.notes, draft.warnings))
+
+
+# -- MOMENT: a goal's time --------------------------------------------------------
+# J06, H22: the model's at_seconds was kept whatever the goal's words said
+# (1500 s for "a quarter of an hour", 180 days for "15 years").
+def moment(text, evidence, at, quantity="temperature"):
+    draft = held(text, {"title": "t", "study_type": "transient",
+                        "rigor": "design",
+                        "goals": [{"ask": evidence, "evidence": evidence,
+                                   "quantity": quantity, "where": ["Wall"],
+                                   "at_seconds": at}]},
+                 {"loads": [], "t_end_seconds": 3600, "t_end_note": ""})
+    return draft, [g.at for g in draft.goals]
+
+
+QUARTER = "What is the wall temperature after a quarter of an hour?"
+draft, ats = moment(QUARTER, QUARTER, 1500)
+check("MOMENT a goal's 1500 s whose words say 'a quarter of an hour' is 900 s, "
+      "and the correction is said (J06)",
+      len(ats) == 1 and ats[0] is not None and _close(ats[0], 900.0)
+      and any("quarter of an hour" in r for r in draft.repairs),
+      (ats, draft.repairs))
+draft, ats = moment(QUARTER, QUARTER, 900)
+check("MOMENT ...and a goal's 900 s there is kept as it is, nothing said",
+      len(ats) == 1 and ats[0] is not None and _close(ats[0], 900.0)
+      and not any("quarter of an hour" in r for r in draft.repairs),
+      (ats, draft.repairs))
+draft, ats = moment(H22_TEXT, H22_TEXT.split(" Does")[0], 15552000,
+                    "creep_strain")
+check("MOMENT a goal's 180 days whose words say '15 years' is 15 years (H22)",
+      len(ats) == 1 and ats[0] is not None
+      and _close(ats[0], g4autofill.duration_in_request("15 years", H22_TEXT)),
+      (ats, draft.repairs))
+LOSS = "Over forty years, how much of the wall does corrosion take away?"
+draft, ats = moment(LOSS, "how much of the wall does corrosion take away",
+                    3650000, "wall_loss")
+check("MOMENT a goal whose words state no time, at a time the paragraph does "
+      "not state either, keeps no time, and the draft says so (T03)",
+      ats == [None] and any("moment" in w for w in draft.warnings),
+      (ats, draft.warnings))
+END = ("A 4 kW heater on the wall is switched off 15 seconds before the end of "
+       "a one-minute run. How hot is the wall at the end?")
+draft, ats = moment(END, "How hot is the wall at the end?", 60)
+check("MOMENT ...and one at a time the paragraph states elsewhere keeps it "
+      "(J05: 'a one-minute run', 60 s)",
+      len(ats) == 1 and ats[0] is not None and _close(ats[0], 60.0),
+      (ats, draft.warnings))
 
 
 # ===========================================================================

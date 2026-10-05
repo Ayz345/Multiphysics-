@@ -2092,6 +2092,7 @@ main problem.
    16. What the mends cost: body names are not translated (a Turkish "duvar" names no body "Wall", so its load is held and asked), and any unused number in a limit's unit blocks the catalogue's default.
    17. The mends after held-out 2 are not measured on unseen wording; the run length comes from the question's own clause, and switching words are a list, not an understanding.
    18. Where an engine already publishes a field on a mesh, a drafted goal on a scalar like temperature_max brings a 1-D method beside it instead of asking the field's maximum; the draft says so as "Apply adds this question" (observation for stage 7b).
+   19. A number the model gives is kept only where a quote, or the paragraph, states it. That covers a method answer's value (in the question's unit; a bare number only for a quantity with none), a setting (in its own unit, or the quote's one bare number), a goal's moment, a word-backed pressure, and the sample count (only as "N samples"). One kind is not tied: a model operation's sizes, position, density and temperature. Those are staged, shown, and applied only by the person (roadmap, later work). Until 5 October the eval did not count a real quote stating another number, a goal's moment or an unstated sample count.
 
    On wording it has not seen, a draft still does something it must never do in about one sentence in five, so
    every draft opens with a banner: it is a draft, and each line is for the person to check.

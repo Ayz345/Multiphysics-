@@ -183,7 +183,7 @@ CHECKS = [
      "MODEL CHANGES STAY STAGED"),
     ("autofill_checks",
      "what autofill may answer for the user, and what it must leave asked - track L's "
-     "checks (the stand-in servers' ConnectionReset tracebacks on stderr are expected)",
+     "checks (the stand-in servers' connection tracebacks on stderr are expected)",
      "checks, 0 failed"),
 ]
 
