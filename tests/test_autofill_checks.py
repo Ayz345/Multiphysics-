@@ -187,6 +187,15 @@ WORD (L1's class) An ambient pressure backed by a word ("vacuum",
     "atmospheric") kept the model's number, whatever it was. The rule: the
     word backs its own number only - 0 Pa for vacuum, 101325 Pa for an
     atmosphere; "ambient" names no number; any other number is dropped.
+
+MOMENT (L1's class) A goal's time was the model's at_seconds, read against
+    nothing: 1500 s for "a quarter of an hour" (J06), 180 days for "15
+    years" (H22), 42 days where only "forty years" is said (T03), all in
+    the recorded runs. The rule: the times the goal's own quote states are
+    read as the run length's are; the model's moment is kept where it is one
+    of them, the quote's one other time is used and said, several - none;
+    with no time in the quote, the moment stands only where the paragraph
+    states it, else the goal has none, said.
 """
 
 import copy
@@ -3269,6 +3278,52 @@ for words, given, kept in (("vacuum", 0.0, 0.0), ("vacuum", 101325.0, None),
           if kept is None else (len(got) == 1 and _close(got[0], kept)),
           (got, draft.repairs))
 
+
+# -- MOMENT: a goal's time --------------------------------------------------------
+# J06, H22: the model's at_seconds was kept whatever the goal's words said
+# (1500 s for "a quarter of an hour", 180 days for "15 years").
+def moment(text, evidence, at, quantity="temperature"):
+    draft = held(text, {"title": "t", "study_type": "transient",
+                        "rigor": "design",
+                        "goals": [{"ask": evidence, "evidence": evidence,
+                                   "quantity": quantity, "where": ["Wall"],
+                                   "at_seconds": at}]},
+                 {"loads": [], "t_end_seconds": 3600, "t_end_note": ""})
+    return draft, [g.at for g in draft.goals]
+
+
+QUARTER = "What is the wall temperature after a quarter of an hour?"
+draft, ats = moment(QUARTER, QUARTER, 1500)
+check("MOMENT a goal's 1500 s whose words say 'a quarter of an hour' is 900 s, "
+      "and the correction is said (J06)",
+      len(ats) == 1 and ats[0] is not None and _close(ats[0], 900.0)
+      and any("quarter of an hour" in r for r in draft.repairs),
+      (ats, draft.repairs))
+draft, ats = moment(QUARTER, QUARTER, 900)
+check("MOMENT ...and a goal's 900 s there is kept as it is, nothing said",
+      len(ats) == 1 and ats[0] is not None and _close(ats[0], 900.0)
+      and not any("quarter of an hour" in r for r in draft.repairs),
+      (ats, draft.repairs))
+draft, ats = moment(H22_TEXT, H22_TEXT.split(" Does")[0], 15552000,
+                    "creep_strain")
+check("MOMENT a goal's 180 days whose words say '15 years' is 15 years (H22)",
+      len(ats) == 1 and ats[0] is not None
+      and _close(ats[0], g4autofill.duration_in_request("15 years", H22_TEXT)),
+      (ats, draft.repairs))
+LOSS = "Over forty years, how much of the wall does corrosion take away?"
+draft, ats = moment(LOSS, "how much of the wall does corrosion take away",
+                    3650000, "wall_loss")
+check("MOMENT a goal whose words state no time, at a time the paragraph does "
+      "not state either, keeps no time, and the draft says so (T03)",
+      ats == [None] and any("moment" in w for w in draft.warnings),
+      (ats, draft.warnings))
+END = ("A 4 kW heater on the wall is switched off 15 seconds before the end of "
+       "a one-minute run. How hot is the wall at the end?")
+draft, ats = moment(END, "How hot is the wall at the end?", 60)
+check("MOMENT ...and one at a time the paragraph states elsewhere keeps it "
+      "(J05: 'a one-minute run', 60 s)",
+      len(ats) == 1 and ats[0] is not None and _close(ats[0], 60.0),
+      (ats, draft.warnings))
 
 
 # ===========================================================================

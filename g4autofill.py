@@ -2171,7 +2171,9 @@ Rules for this pass:
             goal = g4study.Goal(
                 ask=_text(entry.get("ask"), 160) or quantity,
                 quantity=quantity, where=where,
-                at=duration_seconds(entry.get("at_seconds"), None),
+                at=self._goal_moment(entry, quantity,
+                                     evidence if quoted else "", description,
+                                     draft),
                 against=against, reduce=reduce_)
             key = (goal.quantity, tuple(sorted(set(goal.where))), goal.at,
                    goal.against, goal.reduce)
@@ -2199,6 +2201,56 @@ Rules for this pass:
                     "number your description states. Confirm it for this "
                     "system, or remove the limit, before relying on pass or "
                     "fail.")
+
+    def _goal_moment(self, entry, quantity, quote, description, draft):
+        """
+        The goal's moment in seconds, or None (L1's class: J06's 1500 s for
+        "a quarter of an hour" and H22's 180 days for "15 years" were kept as
+        the model wrote them). The times its own quote states are read as the
+        run length's are (duration_in_request): the model's moment is kept
+        where it is one of them; where the quote states one other, that one is
+        used and said, as a load's quoted number is; where it states several,
+        none is chosen. A quote that states no time: the model's moment
+        stands only where it is a time the paragraph states ("at the end" of
+        "a one-minute run"); otherwise the goal has no moment, said.
+        """
+        at = duration_seconds(entry.get("at_seconds"), None)
+        if at is None:
+            return None
+
+        def times(text):
+            # "a one-minute run" is "a one minute run" to the reader
+            text = re.sub(r"(?<=\w)-(?=(?:second|minute|hour|day|week|month"
+                          r"|year)s?\b)", " ", text or "", flags=re.IGNORECASE)
+            out = []
+            for phrase, kind in stated_numbers(text):
+                seconds = (duration_in_request(phrase, text)
+                           if kind == "time" else None)
+                if seconds is not None and not any(_close(seconds, s)
+                                                   for _p, s in out):
+                    out.append((phrase, seconds))
+            return out
+
+        own = times(quote) if quote else []
+        if any(_close(at, seconds) for _p, seconds in own):
+            return at
+        if len(own) == 1:
+            phrase, seconds = own[0]
+            draft.repairs.append(
+                f"Goal {quantity}: the model put it at {_time_text(at)}, but "
+                f'its words say "{phrase}" ({_time_text(seconds)}). Using '
+                f"{_time_text(seconds)}.")
+            return seconds
+        if not own and any(_close(at, seconds)
+                           for _p, seconds in times(description)):
+            return at
+        draft.warnings.append(
+            f"Goal {quantity}: the moment {_time_text(at)} the model gave it "
+            "is not a time your description states"
+            + (" (its words state " + ", ".join(f'"{p}"' for p, _s in own)
+               + ")" if own else "")
+            + ", so the goal has no moment. Set one yourself if you mean one.")
+        return None
 
     def _read_reduce(self, entry, quantity, where, against, description,
                      draft):
