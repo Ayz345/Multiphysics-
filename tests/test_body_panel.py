@@ -15,7 +15,8 @@ shape and Set contents opened. These hold, on withdrawn windows:
     or emptied is written as G4_Galactic with no mixture;
   - a value that does not read, or that g4gen refuses, changes nothing and is
     said; each kind of edit is undone back to the same bytes (C5);
-  - a CAD part is shown, not edited (C2).
+  - a CAD part is shown, not edited (C2);
+  - the review step and the run say which bodies are empty (C6).
 """
 
 import glob
@@ -303,6 +304,35 @@ class ACadPartIsShownNotEdited(Window):
             self.assertIn("kept exactly as it is", said)
             self.pass_through()
         self.assertEqual(self.state(), start)
+
+
+class AnEmptyBodyIsSaid(Window):
+
+    def test_the_review_step_and_the_run_name_the_empty_bodies(self):
+        self.open()
+        name = self.bodies()[-1]
+        self.select(name)
+        self.panel.empty()
+        line = self.flow._empty_line()
+        self.assertIn(f"Empty: {name}.", line)
+        self.assertIn("Nothing is worked out inside them", line)
+        self.assertIn(f"Geant4 transports through {name} as vacuum.", line)
+        self.flow.current = "review"
+        self.flow._render()
+        self.assertEqual(self.flow.empty_line.cget("text"), line)
+        with patch.object(g4interview.RunDialog, "_work", lambda self: None), \
+                patch.object(g4interview.RunDialog, "after", lambda self, *a: None):
+            said = [line]
+            run = g4interview.RunDialog(self.app, self.flow.plan(rebuild=True), said=said)
+        run.withdraw()
+        self.addCleanup(run.destroy)
+        self.assertIn(line, run.log.get("1.0", "end"))
+
+    def test_a_body_with_an_older_material_and_no_fill_is_said_as_that(self):
+        self.open()
+        name = self.bodies()[-1]
+        self.ws.spec.regions[name].mixture = None
+        self.assertIn(f"Geant4 transports {name} as ", self.flow._empty_line())
 
 
 if __name__ == "__main__":
