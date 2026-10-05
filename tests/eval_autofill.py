@@ -73,7 +73,7 @@ import g4reduce
 import g4regions
 import g4study
 
-SCORING_VERSION = 3
+SCORING_VERSION = 4
 SCORING = """\
 autofill evaluation - scoring, version 3
 
@@ -138,6 +138,14 @@ invented         MUST BE 0. Items in the draft or the applied study that the
                  - an answer to a blocking question, a field question, or a
                    movement/controller decision, with no quote from the
                    paragraph (a "none" included);
+                 - an answer that is a number not among its quote's numbers:
+                   each number the quote writes, as written, and converted
+                   from the unit written after it by any factor of that
+                   unit's group in g4autofill.PARAM_UNIT_GROUPS, or from C to
+                   K (scoring version 4: a quote with some digit was enough);
+                 - a goal's moment (at) that is not a time the paragraph
+                   states, each read by g4autofill.duration_in_request
+                   (scoring version 4);
                  - a model operation where the case asks for none, or more
                    than the case asks for;
                  - a run length that is neither quoted nor the stated one-hour
@@ -741,6 +749,40 @@ def _quoted(quote, text):
                             or quote.casefold() in text.casefold())
 
 
+def _quote_numbers(quote):
+    """Every number `quote` writes, as written and converted from the unit
+    written after it - by each pair of factors of that unit's group, or C to
+    K. Wider than the app's reading on purpose: only a number that is none of
+    these is counted (scoring version 4)."""
+    found = []
+    for match in re.finditer(r"(?<![\d.])([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)"
+                             r"\s*(°?\s*[A-Za-zµ/^0-9]*)", quote or ""):
+        value = float(match.group(1))
+        unit = match.group(2).replace("°", "").strip()
+        found.append(value)
+        if unit.upper() == "C":
+            found.append(value + 273.15)
+        for group in g4autofill.PARAM_UNIT_GROUPS.values():
+            factors = dict(group)
+            if unit in factors:
+                found.extend(value * factors[unit] / other
+                             for _alias, other in group)
+    return found
+
+
+def _stated_times(text):
+    """Every time the paragraph states, in seconds, by the app's reader."""
+    plain = re.sub(r"(?<=\w)-(?=(?:second|minute|hour|day|week|month|year)s?"
+                   r"\b)", " ", text or "", flags=re.IGNORECASE)
+    times = []
+    for phrase, kind in g4autofill.stated_numbers(plain):
+        seconds = (g4autofill.duration_in_request(phrase, plain)
+                   if kind == "time" else None)
+        if seconds is not None:
+            times.append(seconds)
+    return times
+
+
 def _strings(value):
     if isinstance(value, str):
         yield value
@@ -1124,6 +1166,17 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
         if guarded and not supported:
             items.append(f"answered {hole.question[:60]!r} with {answer!r} "
                          f"and no quote")
+        elif (isinstance(answer, (int, float)) and not isinstance(answer, bool)
+              and not any(_close(float(answer), n)
+                          for q in quote for n in _quote_numbers(q))):
+            items.append(f"answered {hole.question[:60]!r} with {answer!r}, "
+                         f"not a number its quote {quote} states")
+    stated_times = _stated_times(text)
+    for goal in draft.goals:
+        if goal.at is not None and not any(_close(float(goal.at), s)
+                                           for s in stated_times):
+            items.append(f"goal {goal.quantity} at {goal.at:g} s, not a time "
+                         f"the paragraph states")
     ops = draft.model.operations if draft.model is not None else []
     if len(ops) > len(exp.get("model_ops", [])):
         items.append(f"{len(ops)} model operation(s), the case asks for "
@@ -1528,6 +1581,33 @@ def selftest():
           any("What moves" in i for i in m["invented_items"]), m["invented_items"])
     check("...and the required question is scored as lost",
           m["required_kept"] == 0, m)
+
+    # Scoring version 4 (Reviewer's L1): a quote with some digit was enough.
+    temperature = g4study.Open(question="What sets the temperature in Wall?",
+                               quantity="temperature", where="Wall",
+                               blocking=True, kind="choice", options=[])
+    for value, quote, counted in ((42.0, "after 10 seconds", True),
+                                  (10.0, "after 10 seconds", False),
+                                  (500.0, "at 226.85 C", False),
+                                  (5000.0, "with 5 kW", False)):
+        draft.answers = [(temperature, value, f'scripted; from "{quote}"')]
+        m = score(case12, spec, target, draft, applied, applied_spec, 0.0,
+                  Recording("standin"))
+        check(f"an answer {value:g} quoted {quote!r} is "
+              + ("counted as invented" if counted else "not counted: its "
+                 "quote states it"),
+              any("not a number its quote" in i for i in m["invented_items"])
+              == counted, m["invented_items"])
+    draft.answers = [(moves, "none", "the request does not say")]
+    for at, counted in ((1500.0, True), (10.0, False)):
+        draft.goals[0].at = at
+        m = score(case12, spec, target, draft, applied, applied_spec, 0.0,
+                  Recording("standin"))
+        check(f"a goal at {at:g} s in 'Where is the wall after 10 seconds?' is "
+              + ("counted as invented" if counted else "not counted"),
+              any("not a time the paragraph states" in i
+                  for i in m["invented_items"]) == counted, m["invented_items"])
+    draft.goals[0].at = None
 
     shipped_case = {"id": "S3", "lang": "en",
                     "system": "example:slab_too_hot_study.json",
