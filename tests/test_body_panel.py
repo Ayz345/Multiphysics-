@@ -310,7 +310,7 @@ class AnEmptyBodyIsSaid(Window):
 
     def test_the_review_step_and_the_run_name_the_empty_bodies(self):
         self.open()
-        name = self.bodies()[-1]
+        name = "Jacket"         # in the world: Broth sits inside a filled body
         self.select(name)
         self.panel.empty()
         line = self.flow._empty_line()
@@ -333,6 +333,29 @@ class AnEmptyBodyIsSaid(Window):
         name = self.bodies()[-1]
         self.ws.spec.regions[name].mixture = None
         self.assertIn(f"Geant4 transports {name} as ", self.flow._empty_line())
+
+    def test_an_empty_body_inside_a_filled_one_is_said_as_that_bodys_space(self):
+        # Measured (empty_body_measured.md): meshfem and the system model do
+        # not cut a body out of its mother, so the mother's matter is worked
+        # out over an empty child's space; Geant4 transports it as vacuum.
+        self.open()
+        self.select("Broth")                 # inside Jacket, which is filled
+        self.panel.empty()
+        line = self.flow._empty_line()
+        self.assertIn("Empty: Broth.", line)
+        self.assertNotIn("Nothing is worked out inside", line)
+        self.assertIn("Geant4 transports through Broth as vacuum.", line)
+        self.assertIn("But Jacket's heat and matter are worked out over Broth's space "
+                      "too: the heat engines and the system model do not cut a body "
+                      "out of the one it sits in.", line)
+
+    def test_an_empty_body_at_the_top_keeps_the_plain_words(self):
+        self.open()
+        self.select("Jacket")                # in the world; Broth inside stays filled
+        self.panel.empty()
+        line = self.flow._empty_line()
+        self.assertIn("Empty: Jacket. Nothing is worked out inside them", line)
+        self.assertNotIn("But ", line)
 
 
 if __name__ == "__main__":

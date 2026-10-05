@@ -1054,20 +1054,49 @@ class SystemFlow:
         """Which bodies nothing fills, and what that means for a run; "" if
         every body is filled. The system model works only on bodies with
         matter (SystemSpec.active_regions); Geant4 transports through the
-        rest as their volume's material - vacuum for an empty body."""
+        rest as their volume's material - vacuum for an empty body.
+
+        An empty body inside a filled one is not cut out of it by the heat
+        engines or the system model (measured, empty_body_measured.md), so
+        that body's matter is worked out over its space, and that is said."""
+        regions = self.spec().regions
         empty = [r for r in self.spec().region_list() if not r.mixture]
         if not empty:
             return ""
+
+        def filled_mother(region):
+            seen, mother = set(), regions.get(region.volume.get("mother"))
+            while mother is not None and mother.name not in seen and not mother.mixture:
+                seen.add(mother.name)
+                mother = regions.get(mother.volume.get("mother"))
+            return mother.name if mother is not None and mother.mixture else None
+
+        inside = {}
+        for r in empty:
+            mother = filled_mother(r)
+            if mother:
+                inside.setdefault(mother, []).append(r.name)
+        alone = [r.name for r in empty if not any(r.name in v for v in inside.values())]
         vacuum = [r.name for r in empty if r.volume.get("material") in (None, "", "G4_Galactic")]
         other = [f"{r.name} as {r.volume['material']}" for r in empty
                  if r.volume.get("material") not in (None, "", "G4_Galactic")]
-        words = (f"Empty: {', '.join(r.name for r in empty)}. Nothing is worked out "
-                 "inside them: no heat, chemistry or dose is kept there.")
+        words = f"Empty: {', '.join(r.name for r in empty)}."
+        if alone:
+            words += (f" Nothing is worked out inside {'them' if not inside else ', '.join(alone)}:"
+                      " no heat, chemistry or dose is kept there.")
         if vacuum:
             words += f" Geant4 transports through {', '.join(vacuum)} as vacuum."
         if other:
             words += (f" Geant4 transports {', '.join(other)}, a material set before "
                       "fillings were chosen.")
+        if inside:
+            words += " But " + "; ".join(
+                f"{mother}'s heat and matter are worked out over "
+                + (f"{children[0]}'s space" if len(children) == 1
+                   else f"the space of {', '.join(children)}")
+                for mother, children in inside.items())
+            words += (" too: the heat engines and the system model do not cut a body "
+                      "out of the one it sits in.")
         return words
 
     def _geant4_line(self):
