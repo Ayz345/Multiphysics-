@@ -641,6 +641,15 @@ def word_load_value(load_id, note):
     return meant.pop() if len(meant) == 1 else None
 
 
+def stated_samples(description):
+    """The sample counts the paragraph writes as such - "200 samples", "200
+    örnek" - and nothing else: a 100 written for a heater is no count (L1's
+    class, site 13)."""
+    return [float(m.group(1)) for m in re.finditer(
+        r"(?<![\d.,])(\d+)\s*(?:samples?|örnek|numune)(?!\w)",
+        description or "", re.IGNORECASE)]
+
+
 def stated_param_value(param, quote, description):
     """A numeric method setting converted from its exact source quote."""
     if (not quote or not quoted_in(quote, description)
@@ -2639,9 +2648,19 @@ Rules for this pass:
         dt = every
         draft.clock = {"t_start": 0.0, "t_end": t_end, "dt": dt,
                        "output_every": every}
+        # The model's count only where the paragraph writes it (L1's class,
+        # site 13): it came with no quote and was set on a blank study.
         samples = _number(data.get("samples"))
         if samples and 1 <= samples <= 100000:
-            draft.samples = int(samples)
+            own = (self.study.samples if not is_blank(self.study)
+                   else g4study.Study().samples)
+            if any(_close(float(int(samples)), count)
+                   for count in stated_samples(description)):
+                draft.samples = int(samples)
+            elif int(samples) != own:
+                draft.notes.append(
+                    f"Samples: the model's {int(samples)} is not a count your "
+                    f"description states, so the study's own, {own}, stands.")
 
     # -- a quoted clear: named, never applied (F4) -----------------------------
     # English, to the end of its clause; Turkish, the object and the verb in

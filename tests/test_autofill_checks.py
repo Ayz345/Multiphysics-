@@ -202,6 +202,14 @@ MOMENT (L1's class) A goal's time was the model's at_seconds, read against
     of them, the quote's one other time is used and said, several - none;
     with no time in the quote, the moment stands only where the paragraph
     states it, else the goal has none, said.
+
+SAMPLES (L1's class, site 13; Gate's ruling of 19:18) The model's sample
+    count was kept with no quote at all (1 to 100000) and set on a blank
+    study. The rule, with no prompt change: it is kept only where the
+    paragraph writes that number as a count of samples ("200 samples",
+    "200 örnek"); otherwise the study's own count stands, and where the
+    model's differs from it the draft says so in one line. A number written
+    for anything else ("a 100 kW heater") is no sample count.
 """
 
 import copy
@@ -3302,6 +3310,39 @@ for words, given, kept in (("vacuum", 0.0, 0.0), ("vacuum", 101325.0, None),
                              for r in draft.repairs + draft.warnings))
           if kept is None else (len(got) == 1 and _close(got[0], kept)),
           (got, draft.repairs))
+
+
+# -- SAMPLES: the model's sample count -------------------------------------------
+def sampled(text, samples):
+    return held(text, {"title": "t", "study_type": "transient",
+                       "rigor": "design",
+                       "goals": [{"ask": "How hot does the wall get",
+                                  "evidence": "How hot does the wall get",
+                                  "quantity": "temperature",
+                                  "where": ["Wall"]}]},
+                {"loads": [], "t_end_seconds": 3600, "t_end_note": "",
+                 "samples": samples})
+
+
+STATED = "Take 200 samples. How hot does the wall get?"
+for text, given, kept, said in (
+        (STATED, 200, 200, False),
+        # Turkish
+        ("200 örnek al. How hot does the wall get?", 200, 200, False),
+        # stated, but not this number
+        (STATED, 300, None, True),
+        # the paragraph states no count at all
+        ("How hot does the wall get?", 500, None, True),
+        # a 100 written for a heater is no sample count; the model's 100 is
+        # the study's own, so nothing is said
+        ("A 100 kW heater. How hot does the wall get?", 100, None, False)):
+    draft = sampled(text, given)
+    line = any("sample" in n.lower() for n in draft.notes + draft.warnings)
+    check(f"SAMPLES the model's {given} in {text!r} is "
+          + (f"kept as {kept}" if kept is not None else "not kept")
+          + (", and said" if said else ", nothing said"),
+          draft.samples == kept and line == said,
+          (draft.samples, draft.notes, draft.warnings))
 
 
 # -- MOMENT: a goal's time --------------------------------------------------------
