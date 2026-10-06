@@ -24,6 +24,7 @@ from tkinter import ttk, messagebox
 
 import g4gen
 import g4interview
+import g4molecule
 import g4spatialpage
 import theme
 from g4shell import Shell, run
@@ -78,6 +79,14 @@ class MultiphysicsApp(Shell):
         # The system workspace builds its own pages; it reads self.config_data
         # for the geometry it fills with matter.
         self.system_workspace = g4spatialpage.SpatialWorkspace(self)
+        # A fresh start's one body states what fills it: the library's water,
+        # not a Geant4 material set before fillings were chosen (piece 2,
+        # Gate's routing of 6 Oct). A study opened later brings its own.
+        target = self.system_workspace.spec.regions.get("Target")
+        if target is not None and target.mixture is None:
+            water = g4molecule.material("Light water")
+            target.mixture, _note = g4molecule.picked_mixture(
+                water.name, water.components, water.density, water.basis)
 
         # The flow reads the same SystemSpec the spatial panels edit, so it is
         # built after them and handed the workspace rather than the config.

@@ -16,7 +16,13 @@ shape and Set contents opened. These hold, on withdrawn windows:
   - a value that does not read, or that g4gen refuses, changes nothing and is
     said; each kind of edit is undone back to the same bytes (C5);
   - a CAD part is shown, not edited (C2);
-  - the review step and the run say which bodies are empty (C6).
+  - the review step and the run say which bodies are empty (C6);
+  - M2: a material picked from the library in the panel keeps its name and
+    measured values through a save and hands them to every engine; an edit
+    to its mix or density turns them into estimates and says so; an old file
+    equal to a library material is offered its measured values, never
+    swapped; every property shown is what the engines are handed, with the
+    backend's tier word (C8, C10); a fresh start's Target is water.
 """
 
 import glob
@@ -34,7 +40,9 @@ ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+import g4domain
 import g4interview
+import g4molecule
 import g4placement
 import g4spatialpage
 import multiphysics
@@ -116,7 +124,22 @@ class Window(unittest.TestCase):
                     exists = False
                 if exists:
                     self.panel.commit(key, var.get())
-        self.panel.commit_fill()
+        # what fills it: the mix opened and used as shown, the library opened
+        # and left - neither is an edit (piece 2, M2)
+        self.panel.start_mix()
+        self.panel.apply_mix()
+        self.panel._paint_fill("library")
+        self.panel._paint_fill("summary")
+
+    def pick(self, name):
+        """Fill the shown body from the library entry `name`, as a click does."""
+        self.panel._paint_fill("library")
+        self.panel.lib_query.set(name)
+        entries = [getattr(e, "name", None) for e in self.panel._lib_entries]
+        self.assertIn(name, entries)
+        self.panel.lib_list.selection_clear(0, "end")
+        self.panel.lib_list.selection_set(entries.index(name))
+        return self.panel.fill_with_selected()
 
 
 class OpenSelectSaveChangesNothing(Window):
@@ -238,11 +261,20 @@ class AValueThatDoesNotReadChangesNothing(Window):
         rmax = float(volume["params"]["rmax"])
         self.assertFalse(self.panel.commit("rmin", repr(rmax)))
         self.assertIn("smaller than the outer", self.panel.messages["size"].cget("text"))
-        self.panel.fill_text.delete("1.0", "end")
-        self.panel.fill_text.insert("1.0", "Water = lots")
-        self.panel._fill_dirty = True
-        self.assertFalse(self.panel.commit_fill())
-        self.assertIn("is not an amount", self.panel.messages["fill"].cget("text"))
+        self.panel.start_mix()
+        amount = self.panel._mix_rows[0][1]
+        shown = amount.get()
+        for typed, words in (("lots", "is not an amount"), ("-3", "above 0"),
+                             (repr(float(shown) + 7), "not 100%")):
+            with self.subTest(mix=typed):
+                amount.set(typed)
+                self.assertFalse(self.panel.apply_mix())
+                self.assertIn(words, self.panel.messages["mix"].cget("text"))
+                self.assertEqual(self.state(), start)
+        amount.set(shown)
+        self.panel.mix_density.set("dense")
+        self.assertFalse(self.panel.apply_mix())
+        self.assertIn("not a number", self.panel.messages["mix"].cget("text"))
         self.assertEqual(self.state(), start)
 
     def test_each_kind_of_edit_is_undone_to_the_same_bytes(self):
@@ -251,10 +283,12 @@ class AValueThatDoesNotReadChangesNothing(Window):
         start = self.state()
 
         def fill():
-            self.panel.fill_text.delete("1.0", "end")
-            self.panel.fill_text.insert("1.0", "Water = 1")
-            self.panel._fill_dirty = True
-            return self.panel.commit_fill()
+            return self.pick("Borated polyethylene (5% B)")
+
+        def mix():
+            self.panel.start_mix()
+            self.panel._mix_rows[0][0].set("Ethanol")
+            return self.panel.apply_mix()
 
         for label, edit in (
                 ("a size", lambda: self.panel.commit("half_z", "33")),
@@ -269,6 +303,7 @@ class AValueThatDoesNotReadChangesNothing(Window):
                 ("a behaviour", lambda: self.panel.commit(
                     "damage", not self.ws.spec.regions[self.panel.current].damage)),
                 ("what fills it", fill),
+                ("a mix of your own", mix),
                 ("empty it", self.panel.empty),
                 ("a body added", lambda: bool(self.ws._add_body("box")))):
             with self.subTest(edit=label):
@@ -357,6 +392,157 @@ class AnEmptyBodyIsSaid(Window):
         self.assertIn("Empty: Jacket. Nothing is worked out inside them", line)
         self.assertNotIn("But ", line)
 
+
+class APickedMaterialKeepsWhatWasMeasured(Window):
+    """Piece 2, M2: the library in the panel, through g4molecule.picked_mixture."""
+
+    PICK = "Borated polyethylene (5% B)"
+
+    def engine_text(self, region, name):
+        """What an engine is handed (g4domain.material_known), as the panel
+        writes a value - or "-" where it is handed nothing."""
+        value = g4domain.material_known(region, name)
+        if value is None:
+            return "-"
+        found = region.material_property(name)
+        return f"{float(found.value):.4g} {found.unit}".strip()
+
+    def test_a_pick_hands_every_engine_its_measured_values_and_a_save_keeps_them(self):
+        self.open()
+        self.select("Jacket")
+        self.assertTrue(self.pick(self.PICK))
+        region = self.ws.spec.regions["Jacket"]
+        recipe = g4molecule.material(self.PICK)
+        self.assertEqual(region.mixture.label, self.PICK)
+        self.assertEqual(set(self.panel.shown_properties), set(recipe.properties))
+        for name, value in recipe.properties.items():
+            with self.subTest(property=name):
+                self.assertEqual(g4domain.material_known(region, name), value)
+                self.assertEqual(self.panel.shown_properties[name],
+                                 (self.engine_text(region, name), "MEASURED"))
+        saved = os.path.join(self.folder, "picked.json")
+        self.save("picked.json")
+        self.open(saved)
+        again = self.ws.spec.regions["Jacket"]
+        self.assertEqual(again.mixture.label, self.PICK)
+        for name, value in recipe.properties.items():
+            self.assertEqual(g4domain.material_known(again, name), value)
+
+    def test_an_edit_to_the_mix_turns_them_into_estimates_and_says_so(self):
+        self.open()
+        self.select("Jacket")
+        self.pick(self.PICK)
+        self.panel.start_mix()
+        rows = {n.get(): a for n, a in self.panel._mix_rows}
+        self.assertEqual(self.panel.mix_basis.get(), "mass")
+        first, second = list(rows)
+        rows[first].set("90")
+        rows[second].set("10")
+        self.assertTrue(self.panel.apply_mix())
+        region = self.ws.spec.regions["Jacket"]
+        self.assertIsNone(region.mixture.label)
+        said = " ".join(w.cget("text") for w in self.panel.fill_box.winfo_children()
+                        if w.winfo_class() == "TLabel")
+        self.assertIn(f"Edited from {self.PICK}", said)
+        self.assertIn("estimates", said)
+        for name in g4molecule.material(self.PICK).properties:
+            with self.subTest(property=name):
+                text, word = self.panel.shown_properties[name]
+                self.assertEqual(text, self.engine_text(region, name))
+                self.assertIn(word, ("ESTIMATE", "NOT KNOWN"))
+
+    def test_an_edit_to_the_density_alone_is_an_edit_too(self):
+        self.open()
+        self.select("Jacket")
+        self.pick(self.PICK)
+        self.panel.start_mix()
+        self.panel.mix_density.set("1.2")
+        self.assertTrue(self.panel.apply_mix())
+        self.assertIsNone(self.ws.spec.regions["Jacket"].mixture.label)
+        self.assertIn("Edited from", " ".join(
+            w.cget("text") for w in self.panel.fill_box.winfo_children()
+            if w.winfo_class() == "TLabel"))
+
+    def test_the_library_has_every_category_and_the_studys_own_substances(self):
+        self.open()
+        self.select("Jacket")
+        self.panel._paint_fill("library")
+        combo = [w for w in self.panel.fill_box.winfo_children()
+                 if isinstance(w, ttk.Combobox)][0]
+        self.assertEqual(list(combo.cget("values")),
+                         ["All"] + list(g4molecule.material_categories())
+                         + ["My substances"])
+        self.panel.lib_query.set("bor")
+        names = [e.name for e in self.panel._lib_entries]
+        self.assertIn("Boron carbide, natural", names)
+        self.assertIn(self.PICK, names)
+        self.panel.lib_query.set("")
+        self.panel.lib_category.set("My substances")
+        self.panel._refresh_library()
+        self.assertEqual([e.name for e in self.panel._lib_entries],
+                         sorted(self.ws.spec.molecules))
+
+
+class AnOldFileIsOfferedNotSwapped(Window):
+    """Gate's C10: a body that IS a library material its file kept no name for."""
+
+    def test_the_offer_changes_nothing_until_it_is_taken_and_is_undone(self):
+        self.open(os.path.join(ROOT, "studies", "02_fusion.json"))
+        start = self.state()
+        self.select("Breeder")
+        recipe = g4molecule.material("FLiBe (Li-7)")
+        self.assertIsNone(self.ws.spec.regions["Breeder"].mixture.label)
+        self.assertEqual(set(self.panel.shown_properties), set(recipe.properties))
+        said = " ".join(w.cget("text") for w in self.panel.fill_box.winfo_children()
+                        if w.winfo_class() == "TLabel")
+        self.assertIn("exactly the library's FLiBe (Li-7)", said)
+        self.assertEqual(self.state(), start)
+        self.panel.keep_as_file()
+        self.assertEqual(self.state(), start)
+        self.assertEqual(self.panel.shown_properties, {})
+        self.assertEqual(self.panel.undo_stack, [])
+        self.panel._kept_as_file.clear()
+        self.panel._paint_fill("summary")
+        self.assertTrue(self.panel.use_measured(recipe))
+        region = self.ws.spec.regions["Breeder"]
+        self.assertEqual(region.mixture.label, "FLiBe (Li-7)")
+        for name, value in recipe.properties.items():
+            self.assertEqual(g4domain.material_known(region, name), value)
+        self.panel.undo()
+        self.assertEqual(self.state(), start)
+
+
+class WhatIsShownIsWhatTheEngineGets(Window):
+    """Gate's C8, over every shipped study: each property the panel shows, with
+    its value as the engines are handed it and the backend's tier word."""
+
+    def test_every_body_of_every_shipped_study(self):
+        checked = 0
+        for path in sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))):
+            self.open(path)
+            for name in self.bodies():
+                self.select(name)
+                region = self.ws.spec.regions.get(name)
+                for prop, (text, word) in self.panel.shown_properties.items():
+                    with self.subTest(study=os.path.basename(path), body=name, prop=prop):
+                        self.assertEqual(text, APickedMaterialKeepsWhatWasMeasured.engine_text(
+                            self, region, prop))
+                        self.assertEqual(word, self.panel.source_word(
+                            region.material_property(prop)))
+                    checked += 1
+        self.assertGreater(checked, 0)
+
+
+class AFreshStartIsFilled(unittest.TestCase):
+    """Gate's routing of 6 Oct: a fresh start's Target states its filling."""
+
+    def test_the_target_is_the_librarys_water_and_nothing_is_said_empty(self):
+        app = multiphysics.MultiphysicsApp()
+        app.withdraw()
+        self.addCleanup(app.destroy)
+        target = app.system_workspace.spec.regions["Target"]
+        self.assertEqual(target.mixture.label, "Light water")
+        self.assertEqual(app.interview._empty_line(), "")
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
