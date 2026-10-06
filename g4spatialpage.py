@@ -1356,9 +1356,6 @@ class SpatialWorkspace:
                   else "Drag to pan, wheel to zoom, double-click to reset."))
 
     # -- shape editing, using the same dialogs as the Geant4 project pages --
-    def _dialogs(self):
-        return g4dialogs
-
     def _custom_materials(self):
         """Add, edit or delete the window's custom materials; a rename reaches
         every volume and the world, as on the Geant4 project's Materials page."""
@@ -1440,8 +1437,10 @@ class SpatialWorkspace:
         return ["World"] + [v["name"] for v in volumes if v["name"] not in inside]
 
     def _add_layered(self):
-        app = self._dialogs()
-        dialog = app.LayeredShapeDialog(self.app, self.app._materials())
+        """Concentric layers, each made empty and then filled in the panel:
+        Multiphysics' own window, which asks no Geant4 material (piece 2,
+        M2b). The shared LayeredShapeDialog stays Radiation Tools'."""
+        dialog = LayersDialog(self.app)
         self.app.wait_window(dialog)
         if not dialog.result:
             return
@@ -1453,9 +1452,17 @@ class SpatialWorkspace:
                 f"These already exist: {', '.join(clashes)}.\n"
                 "Pick a different name prefix.")
             return
+        panel = getattr(self, "body_panel", None)
+        if panel is not None:
+            panel.undo_stack.append(panel._snapshot())
+            panel._paint_undo()
         for volume in dialog.result:
             g4placement.add_described(self.spec.config, volume)
         self._geometry_changed()
+        self._select_body(dialog.result[0]["name"])
+        if panel is not None:
+            panel.show(dialog.result[0]["name"], force=True)
+        return [volume["name"] for volume in dialog.result]
 
     def _import_mesh(self):
         dialog = MeshImportDialog(self.app, self._volume_names())
@@ -2395,6 +2402,156 @@ class MoleculeDialog(tk.Toplevel):
         except g4molecule.FormulaError as e:
             messagebox.showerror("Molecule", str(e), parent=self)
             return
+        self.destroy()
+
+
+class LayersDialog(tk.Toplevel):
+    """
+    Add a layered shape: concentric shells, innermost first (piece 2, M2b).
+
+    Multiphysics' own: no Geant4 material is asked per layer (Casper's Option
+    A). Every layer is made empty, and each is filled in the body panel like
+    any other body. The bodies written are g4gen's make_layered_sphere /
+    make_layered_tube, as the shared LayeredShapeDialog makes them - only the
+    material differs (G4_Galactic, empty) - so a layered body from an older
+    file opens, shows and saves as it always did. Lengths are shown full; the
+    file keeps half-lengths, as in the panel.
+    """
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.title("Add a layered shape")
+        self.resizable(False, False)
+        theme.style_dialog(self)
+        self.result = None
+        self.grab_set()
+
+        form = ttk.Frame(self)
+        form.pack(fill="x", padx=12, pady=(12, 4))
+        ttk.Label(form, text="Name").grid(row=0, column=0, sticky="w", pady=3)
+        self.prefix_var = tk.StringVar(value="Core")
+        ttk.Entry(form, textvariable=self.prefix_var, width=18).grid(
+            row=0, column=1, columnspan=3, sticky="w", padx=(8, 0))
+        ttk.Label(form, text="layers are named <name>_L1, _L2, ...",
+                  style="Muted.TLabel").grid(row=1, column=1, columnspan=4, sticky="w",
+                                             padx=(8, 0))
+        ttk.Label(form, text="Shape").grid(row=2, column=0, sticky="w", pady=3)
+        self.shape_var = tk.StringVar(value="sphere")
+        shapes = ttk.Frame(form)
+        shapes.grid(row=2, column=1, columnspan=4, sticky="w", padx=(8, 0))
+        for value, label in (("sphere", "Sphere"), ("tube", "Tube")):
+            ttk.Radiobutton(shapes, text=label, value=value, variable=self.shape_var,
+                            command=self._paint).pack(side="left", padx=(0, 10))
+        self.length_label = ttk.Label(form, text="Length")
+        self.length_var = tk.StringVar(value="20")
+        self.length_entry = ttk.Entry(form, textvariable=self.length_var, width=8)
+        ttk.Label(form, text="Unit").grid(row=4, column=0, sticky="w", pady=3)
+        self.unit_var = tk.StringVar(value="cm")
+        ttk.Combobox(form, textvariable=self.unit_var, values=g4dialogs.UNITS_LENGTH,
+                     state="readonly", width=6).grid(row=4, column=1, sticky="w",
+                                                     padx=(8, 0))
+        ttk.Label(form, text="Centre at").grid(row=5, column=0, sticky="w", pady=3)
+        self.centre_vars = [tk.StringVar(value="0") for _axis in "xyz"]
+        for i, var in enumerate(self.centre_vars):
+            ttk.Entry(form, textvariable=var, width=6).grid(
+                row=5, column=1 + i, sticky="w", padx=(8 if i == 0 else 4, 0))
+        self.pos_unit_var = tk.StringVar(value="cm")
+        ttk.Combobox(form, textvariable=self.pos_unit_var, values=g4dialogs.UNITS_LENGTH,
+                     state="readonly", width=5).grid(row=5, column=4, sticky="w",
+                                                     padx=(4, 0))
+
+        ttk.Label(self, text="LAYERS, INNERMOST FIRST", style="Field.TLabel").pack(
+            anchor="w", padx=12, pady=(10, 2))
+        self.rows_frame = ttk.Frame(self)
+        self.rows_frame.pack(anchor="w", padx=12)
+        self.thickness_vars = [tk.StringVar(value="1")]
+        ttk.Button(self, text="+ Add a layer", style="Small.TButton",
+                   command=self._add_layer).pack(anchor="w", padx=12, pady=(4, 0))
+        ttk.Label(self, text="Each layer starts empty. Fill each one in the panel "
+                             "beside the 3-D view once it is made.",
+                  style="Muted.TLabel", wraplength=420, justify="left").pack(
+            anchor="w", padx=12, pady=(8, 0))
+        self.message = ttk.Label(self, text="", style="Muted.TLabel",
+                                 foreground=theme.DANGER, wraplength=420, justify="left")
+        self.message.pack(anchor="w", padx=12)
+        buttons = ttk.Frame(self)
+        buttons.pack(fill="x", padx=12, pady=12)
+        ttk.Button(buttons, text="Make the layers", style="Accent.TButton",
+                   command=self._on_save).pack(side="right")
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="right",
+                                                                       padx=(0, 8))
+        self._paint()
+
+    def _add_layer(self):
+        self.thickness_vars.append(tk.StringVar(value="1"))
+        self._paint()
+
+    def _drop_layer(self, index):
+        if len(self.thickness_vars) > 1:
+            del self.thickness_vars[index]
+        self._paint()
+
+    def _paint(self):
+        if self.shape_var.get() == "tube":
+            self.length_label.grid(row=3, column=0, sticky="w", pady=3)
+            self.length_entry.grid(row=3, column=1, sticky="w", padx=(8, 0))
+        else:
+            self.length_label.grid_remove()
+            self.length_entry.grid_remove()
+        for child in self.rows_frame.winfo_children():
+            child.destroy()
+        ttk.Label(self.rows_frame, text="Layer", style="Muted.TLabel").grid(
+            row=0, column=0, sticky="w")
+        ttk.Label(self.rows_frame, text="Thickness", style="Muted.TLabel").grid(
+            row=0, column=1, sticky="w", padx=(8, 0))
+        for i, var in enumerate(self.thickness_vars, start=1):
+            ttk.Label(self.rows_frame, text=f"L{i}").grid(row=i, column=0, sticky="w")
+            ttk.Entry(self.rows_frame, textvariable=var, width=8).grid(
+                row=i, column=1, sticky="w", padx=(8, 0), pady=1)
+            ttk.Button(self.rows_frame, text="x", style="Small.TButton", width=2,
+                       command=lambda r=i - 1: self._drop_layer(r)).grid(
+                row=i, column=2, padx=(4, 0))
+
+    def _number(self, label, text, positive=True):
+        try:
+            value = float(text)
+        except ValueError:
+            raise ValueError(f"{label}: {text!r} is not a number.")
+        if value != value or abs(value) == float("inf"):
+            raise ValueError(f"{label}: {text!r} is not a number.")
+        if positive and not value > 0:
+            raise ValueError(f"{label} must be above 0.")
+        return value
+
+    def _on_save(self):
+        prefix = self.prefix_var.get().strip()
+        if not prefix:
+            self.message.configure(text="The layers need a name.")
+            return
+        try:
+            layers = [{"thickness": self._number(f"Layer L{i}", var.get()),
+                       "material": BodyPanel.EMPTY, "sensitive": False}
+                      for i, var in enumerate(self.thickness_vars, start=1)]
+            centre = {axis: self._number(f"Centre {axis}", var.get(), positive=False)
+                      for axis, var in zip("xyz", self.centre_vars)}
+            if self.shape_var.get() == "tube":
+                length = self._number("Length", self.length_var.get())
+                made = g4gen.make_layered_tube(prefix, layers, length / 2.0, center=centre,
+                                               pos_unit=self.pos_unit_var.get(),
+                                               unit=self.unit_var.get())
+            else:
+                made = g4gen.make_layered_sphere(prefix, layers, center=centre,
+                                                 pos_unit=self.pos_unit_var.get(),
+                                                 unit=self.unit_var.get())
+        except ValueError as e:
+            self.message.configure(text=str(e))
+            return
+        said = next((said for said in (g4placement.refuse_a_written_name(v["name"])
+                                       for v in made) if said), "")
+        if said:
+            self.message.configure(text=said)
+            return
+        self.result = made
         self.destroy()
 
 

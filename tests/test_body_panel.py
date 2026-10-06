@@ -22,7 +22,11 @@ shape and Set contents opened. These hold, on withdrawn windows:
     to its mix or density turns them into estimates and says so; an old file
     equal to a library material is offered its measured values, never
     swapped; every property shown is what the engines are handed, with the
-    backend's tier word (C8, C10); a fresh start's Target is water.
+    backend's tier word (C8, C10); a fresh start's Target is water;
+  - M2b: a layered shape is made by Multiphysics' own window, which asks no
+    Geant4 material: the layers are g4gen's bodies, made empty, added
+    selected and undone in one step; an older file's layered body opens,
+    shows and saves unchanged.
 """
 
 import glob
@@ -41,6 +45,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import g4domain
+import g4gen
 import g4interview
 import g4molecule
 import g4placement
@@ -543,6 +548,100 @@ class AFreshStartIsFilled(unittest.TestCase):
         target = app.system_workspace.spec.regions["Target"]
         self.assertEqual(target.mixture.label, "Light water")
         self.assertEqual(app.interview._empty_line(), "")
+
+class ALayeredShapeAsksNoMaterial(Window):
+    """Piece 2, M2b: Multiphysics' own window for concentric layers."""
+
+    def dialog(self):
+        made = g4spatialpage.LayersDialog(self.app)
+        made.withdraw()
+        self.addCleanup(lambda: made.winfo_exists() and made.destroy())
+        return made
+
+    def test_the_window_asks_no_material_and_makes_the_makers_bodies_empty(self):
+        made = self.dialog()
+
+        def walk(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from walk(child)
+        for widget in walk(made):
+            if isinstance(widget, ttk.Combobox):
+                self.assertFalse([v for v in widget.cget("values") if str(v).startswith("G4_")])
+            if isinstance(widget, (ttk.Label, ttk.Button)):
+                self.assertNotIn("aterial", widget.cget("text"))
+        made.prefix_var.set("Shield")
+        made.shape_var.set("tube")
+        made.length_var.set("30")
+        made._add_layer()
+        made.thickness_vars[0].set("1")
+        made.thickness_vars[1].set("2.5")
+        made._on_save()
+        empty = {"material": "G4_Galactic", "sensitive": False}
+        self.assertEqual(made.result, g4gen.make_layered_tube(
+            "Shield", [dict(empty, thickness=1.0), dict(empty, thickness=2.5)], 15.0,
+            center={"x": 0.0, "y": 0.0, "z": 0.0}, pos_unit="cm", unit="cm"))
+
+    def test_a_value_that_does_not_read_makes_nothing_and_is_said(self):
+        for field, value, words in (("prefix", "", "need a name"),
+                                    ("thickness", "abc", "not a number"),
+                                    ("thickness", "0", "above 0"),
+                                    ("length", "-4", "above 0"),
+                                    ("prefix", "Shell#", "may not hold '#'")):
+            with self.subTest(field=field, value=value):
+                made = self.dialog()
+                made.shape_var.set("tube")
+                {"prefix": made.prefix_var, "thickness": made.thickness_vars[0],
+                 "length": made.length_var}[field].set(value)
+                made._on_save()
+                self.assertIsNone(made.result)
+                self.assertIn(words, made.message.cget("text"))
+
+    def test_the_layers_are_added_empty_selected_said_and_undone(self):
+        self.open()
+        start = self.state()
+        result = g4gen.make_layered_sphere(
+            "Core", [{"thickness": 1.0, "material": "G4_Galactic"},
+                     {"thickness": 2.0, "material": "G4_Galactic"}])
+
+        class Made:
+            def __init__(self, _parent):
+                self.result = result
+        with patch.object(g4spatialpage, "LayersDialog", Made), \
+                patch.object(self.app, "wait_window", lambda *a: None):
+            names = self.ws._add_layered()
+        self.assertEqual(names, ["Core_L1", "Core_L2"])
+        for name in names:
+            self.assertIsNone(self.ws.spec.regions[name].mixture)
+        self.assertEqual(self.panel.current, "Core_L1")
+        self.assertIn("Empty: Core_L1, Core_L2.", self.flow._empty_line())
+        self.panel.undo()
+        self.assertEqual(self.state(), start)
+
+    def test_an_older_files_layered_body_opens_shows_and_saves_unchanged(self):
+        # No shipped model file holds one (0 of 51; seven hold hand-written
+        # shells, which C1 covers): an older file is made here as the shared
+        # LayeredShapeDialog wrote it, a Geant4 material per layer.
+        with open(STUDY, encoding="utf-8") as fh:
+            data = json.load(fh)
+        data["model"]["geometry"]["volumes"] += (
+            g4gen.make_layered_sphere("Old", [{"thickness": 1.0, "material": "G4_Fe"},
+                                              {"thickness": 0.5, "material": "G4_Pb"}],
+                                      center={"x": 30.0, "y": 0.0, "z": 0.0})
+            + g4gen.make_layered_tube("Pipe", [{"thickness": 0.3, "material": "G4_Cu"}],
+                                      4.0, center={"x": -30.0, "y": 0.0, "z": 0.0}))
+        older = os.path.join(self.folder, "older_layers.json")
+        with open(older, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+        self.open(older)
+        plain = self.save("plain.json")
+        for name in ("Old_L1", "Old_L2", "Pipe_L1"):
+            self.select(name)
+            self.assertIn("a material set before fillings were chosen",
+                          self.panel.fill_summary.cget("text"))
+            self.pass_through()
+        self.assertEqual(self.save("selected.json"), plain)
+        self.assertEqual(self.panel.undo_stack, [])
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
