@@ -591,8 +591,13 @@ class BodyPanel(ttk.Frame):
             side="left", padx=(8, 0))
         ttk.Button(row, text="Back", style="Small.TButton",
                    command=lambda: self._paint_fill("summary")).pack(side="left", padx=(8, 0))
-        ttk.Label(box, text="Not here? Mix your own from its parts.", style="Muted.TLabel",
-                  wraplength=290).pack(anchor="w", pady=(6, 0))
+        more = ttk.Frame(box, style="Page.TFrame")
+        more.pack(anchor="w", pady=(6, 0))
+        ttk.Label(more, text="Not here?", style="Muted.TLabel").pack(side="left")
+        ttk.Button(more, text="New substance...", style="Small.TButton",
+                   command=self.new_substance).pack(side="left", padx=(6, 0))
+        ttk.Button(more, text="Mix your own", style="Small.TButton",
+                   command=self.start_mix).pack(side="left", padx=(6, 0))
         self.lib_query.trace_add("write", lambda *a: self._refresh_library())
         cat.bind("<<ComboboxSelected>>", lambda e: self._refresh_library())
         self.lib_list.bind("<<ListboxSelect>>", lambda e: self._show_library_entry())
@@ -641,6 +646,22 @@ class BodyPanel(ttk.Frame):
         lines.append("Anything not listed is worked out from what it is made of, and "
                      "says so where it is used.")
         self.lib_detail.configure(text="\n".join(lines))
+
+    def new_substance(self):
+        """A substance from its formula (the substance editor), then shown
+        among the study's own in the library, selected."""
+        before = set(self.ws.spec.molecules)
+        self.ws._new_molecule()
+        added = [name for name in self.ws.spec.molecules if name not in before]
+        self._paint_fill("library")
+        if added:
+            self.lib_category.set(self.MY_SUBSTANCES)
+            self._refresh_library()
+            names = [e.name for e in self._lib_entries]
+            self.lib_list.selection_clear(0, "end")
+            self.lib_list.selection_set(names.index(added[0]))
+            self._show_library_entry()
+        return added[0] if added else None
 
     def fill_with_selected(self):
         entry = self._library_selected()
@@ -1118,7 +1139,9 @@ class SpatialWorkspace:
         self.app.wait_window(dialog)
 
     def _refresh_molecules(self):
-        tree = self.mol_tree
+        tree = getattr(self, "mol_tree", None)
+        if tree is None or not tree.winfo_exists():
+            return                   # the molecules step is not built yet
         tree.delete(*tree.get_children())
         tree.configure(show="tree headings")
         tree.column("#0", width=190)
@@ -2282,15 +2305,27 @@ class ReactionDialog(tk.Toplevel):
 
 
 class MoleculeDialog(tk.Toplevel):
-    """Define a molecule by formula; everything else follows from it."""
+    """
+    Define a substance by its formula; everything else follows from it.
+
+    What is shown is what was READ, not what was typed (piece 2, M3; stage
+    7b's formula rule): the atoms of each element as g4molecule.parse_formula
+    counted them, the molar mass and each element's share of the mass as the
+    Molecule and Mixture work them out - before Save. A formula the reader
+    refuses shows the reader's own sentence, and nothing can be saved. The
+    isotopes are set in the same window, per element; they are the molecule's
+    enrichment, the one isotope system a Multiphysics body reaches (a custom
+    Geant4 material's isotopes have no control here: Gate's C12).
+    """
 
     def __init__(self, parent, molecule=None):
         super().__init__(parent)
-        self.title("Edit molecule" if molecule else "New molecule")
+        self.title("Edit substance" if molecule else "New substance")
         self.resizable(False, False)
         theme.style_dialog(self)
         self.result = None
         self.grab_set()
+        fonts = getattr(parent, "fonts", None)
 
         self.name_var = tk.StringVar(value=molecule.name if molecule else "")
         self.formula_var = tk.StringVar(value=molecule.formula if molecule else "")
@@ -2300,109 +2335,157 @@ class MoleculeDialog(tk.Toplevel):
             value=molecule.phase if molecule else "solid")
         self.note_var = tk.StringVar(
             value=molecule.description if molecule else "")
-
-        rows = [("Name", self.name_var), ("Formula", self.formula_var),
-                ("Density (g/cm3)", self.density_var), ("Notes", self.note_var)]
-        for index, (label, var) in enumerate(rows):
-            ttk.Label(self, text=label).grid(row=index, column=0, sticky="e",
-                                             padx=8, pady=5)
-            entry = ttk.Entry(self, textvariable=var, width=34)
-            entry.grid(row=index, column=1, sticky="w", padx=8)
-            if label == "Formula":
-                entry.bind("<KeyRelease>", lambda e: self._show_mass())
-
-        ttk.Label(self, text="Phase").grid(row=4, column=0, sticky="e", padx=8,
-                                           pady=5)
-        ttk.Combobox(self, textvariable=self.phase_var,
-                     values=["solid", "liquid", "gas"], state="readonly",
-                     width=31).grid(row=4, column=1, sticky="w", padx=8)
-
-        # Enrichment lives on the molecule rather than on the region, so that
-        # "UO2 at 4.95%" is one substance you can name and reuse rather than a
-        # setting to get right again in every body it appears in.
         self.enrichment = dict(molecule.enrichment) if molecule else {}
-        ttk.Label(self, text="Isotopes").grid(row=5, column=0, sticky="e",
-                                              padx=8, pady=5)
-        iso = ttk.Frame(self)
-        iso.grid(row=5, column=1, sticky="w", padx=8)
-        ttk.Button(iso, text="Set isotopes...", style="Small.TButton",
-                   command=self._edit_isotopes).pack(side="left")
-        self.iso_label = ttk.Label(iso, text="", style="Muted.TLabel")
-        self.iso_label.pack(side="left", padx=(10, 0))
 
-        self.mass_label = ttk.Label(self, text="", style="Muted.TLabel",
-                                    wraplength=330, justify="left")
-        self.mass_label.grid(row=6, column=0, columnspan=2, sticky="w", padx=10,
-                             pady=(8, 0))
+        form = ttk.Frame(self)
+        form.pack(fill="x", padx=12, pady=(12, 0))
+        for index, (label, var) in enumerate((("Name", self.name_var),
+                                              ("Formula", self.formula_var),
+                                              ("Density (g/cm3)", self.density_var),
+                                              ("Notes", self.note_var))):
+            ttk.Label(form, text=label).grid(row=index, column=0, sticky="w", pady=3)
+            ttk.Entry(form, textvariable=var, width=34).grid(row=index, column=1,
+                                                             sticky="w", padx=(8, 0))
+        ttk.Label(form, text="Phase").grid(row=4, column=0, sticky="w", pady=3)
+        ttk.Combobox(form, textvariable=self.phase_var, values=["solid", "liquid", "gas"],
+                     state="readonly", width=31).grid(row=4, column=1, sticky="w",
+                                                      padx=(8, 0))
         ttk.Label(self, text="Formulas may nest and may be hydrates: Ca(OH)2, "
-                             "CuSO4*5H2O. Element symbols are case sensitive.",
-                  style="Muted.TLabel", wraplength=330,
-                  justify="left").grid(row=7, column=0, columnspan=2, sticky="w",
-                                       padx=10, pady=(4, 0))
+                             "CuSO4*5H2O, CuSO4.5H2O. A full stop is a decimal point "
+                             "unless waters end the formula. Element symbols are "
+                             "case sensitive.",
+                  style="Muted.TLabel", wraplength=420, justify="left").pack(
+            anchor="w", padx=12, pady=(6, 0))
 
+        ttk.Label(self, text="WHAT IT READS AS", style="Field.TLabel").pack(
+            anchor="w", padx=12, pady=(10, 2))
+        self.read_label = ttk.Label(self, text="", wraplength=420, justify="left")
+        self.read_label.pack(anchor="w", padx=12)
+        self.read_table = ttk.Frame(self)
+        self.read_table.pack(anchor="w", padx=12, pady=(4, 0))
+
+        ttk.Label(self, text="ISOTOPES", style="Field.TLabel").pack(
+            anchor="w", padx=12, pady=(10, 2))
+        ttk.Label(self, text="One 'El-A = percent' per line; blank is the natural "
+                             "composition. What you leave out is the balance, so "
+                             "'U-235 = 4.95' is the whole of an enriched fuel.",
+                  style="Muted.TLabel", wraplength=420, justify="left").pack(
+            anchor="w", padx=12)
+        iso = ttk.Frame(self)
+        iso.pack(anchor="w", padx=12, pady=(4, 0))
+        self.iso_text = tk.Text(iso, height=3, width=34, wrap="none", undo=True)
+        if fonts is not None:
+            theme.style_text(self.iso_text, fonts)
+        self.iso_text.insert("1.0", g4molecule.enrichment_to_text(self.enrichment))
+        self.iso_text.pack(side="left")
+        ttk.Button(iso, text="Natural", style="Small.TButton",
+                   command=self._natural).pack(side="left", anchor="n", padx=(8, 0))
+        self.iso_label = ttk.Label(self, text="", style="Muted.TLabel", wraplength=420,
+                                   justify="left")
+        self.iso_label.pack(anchor="w", padx=12, pady=(4, 0))
+
+        self.message = ttk.Label(self, text="", style="Muted.TLabel",
+                                 foreground=theme.DANGER, wraplength=420, justify="left")
+        self.message.pack(anchor="w", padx=12, pady=(6, 0))
         buttons = ttk.Frame(self)
-        buttons.grid(row=8, column=0, columnspan=2, pady=12)
-        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
-                                                                     padx=6)
-        ttk.Button(buttons, text="Save", style="Accent.TButton",
-                   command=self._save).pack(side="left", padx=6)
-        self._show_mass()
+        buttons.pack(fill="x", padx=12, pady=12)
+        self.save_button = ttk.Button(buttons, text="Save", style="Accent.TButton",
+                                      command=self._save)
+        self.save_button.pack(side="right")
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="right",
+                                                                       padx=(0, 8))
+        self.formula_var.trace_add("write", lambda *a: self._show_read())
+        self.iso_text.bind("<KeyRelease>", lambda e: self._show_read())
+        self._show_read()
 
-    def _edit_isotopes(self):
-        dialog = EnrichmentDialog(self, self.formula_var.get().strip(),
-                                  self.enrichment)
-        self.wait_window(dialog)
-        if dialog.saved:
-            self.enrichment = dialog.result or {}
-            self._show_mass()
+    def _natural(self):
+        self.iso_text.delete("1.0", "end")
+        self._show_read()
 
-    def _show_mass(self):
+    def _read_enrichment(self):
+        return g4molecule.normalise_enrichment(
+            g4molecule.parse_enrichment(self.iso_text.get("1.0", "end-1c")))
+
+    def _show_read(self):
+        """The formula as read, and the isotopes as read; Save only when both read."""
+        for child in self.read_table.winfo_children():
+            child.destroy()
+        self.shown_counts = None
+        self.shown_fractions = None
         formula = self.formula_var.get()
         try:
             counts = g4molecule.parse_formula(formula)
-            molecule = g4molecule.Molecule("preview", formula,
-                                           enrichment=self.enrichment)
         except g4molecule.FormulaError as e:
-            self.mass_label.configure(text=str(e), foreground=theme.DANGER)
+            self.read_label.configure(text=str(e), foreground=theme.DANGER)
             self.iso_label.configure(text="")
+            self.save_button.state(["disabled"])
             return
-        breakdown = "  ".join(f"{s}{n:g}" for s, n in sorted(counts.items()))
-        # An enrichment naming an element the formula does not contain is a
-        # typo that would otherwise sit there doing nothing.
-        stray = [s for s in self.enrichment if s not in counts]
-        if molecule.is_enriched():
-            self.iso_label.configure(text=molecule.enrichment_text(),
-                                     foreground=theme.VIOLET)
-        else:
-            self.iso_label.configure(text="natural composition",
-                                     foreground=theme.TEXT_MUTED)
-        text = f"{molecule.molar_mass:.4f} g/mol     {breakdown}"
+        iso_error = None
+        try:
+            enrichment = self._read_enrichment()
+            molecule = g4molecule.Molecule("preview", formula, enrichment=enrichment)
+        except g4molecule.FormulaError as e:
+            iso_error, enrichment = str(e), None
+            molecule = g4molecule.Molecule("preview", formula)
+        fractions = g4molecule.Mixture([(molecule, 1.0)]).element_mass_fractions()
+        self.shown_counts = dict(counts)
+        self.shown_fractions = dict(fractions)
+        self.read_label.configure(
+            foreground=theme.TEXT,
+            text=f"{formula.strip()} reads as "
+                 + ", ".join(f"{s} {n:g}" for s, n in counts.items())
+                 + f"  -  {molecule.molar_mass:.4f} g/mol")
+        for column, title in enumerate(("Element", "Atoms", "Share of the mass")):
+            ttk.Label(self.read_table, text=title, style="Muted.TLabel").grid(
+                row=0, column=column, sticky="w", padx=(0, 14))
+        for row, (symbol, n) in enumerate(counts.items(), start=1):
+            ttk.Label(self.read_table, text=symbol).grid(row=row, column=0, sticky="w")
+            ttk.Label(self.read_table, text=f"{n:g}").grid(row=row, column=1, sticky="w")
+            ttk.Label(self.read_table, text=f"{fractions[symbol] * 100:.2f}%").grid(
+                row=row, column=2, sticky="w")
+        if iso_error is not None:
+            self.iso_label.configure(text=iso_error, foreground=theme.DANGER)
+            self.save_button.state(["disabled"])
+            return
+        self.enrichment = enrichment
+        stray = [s for s in enrichment if s not in counts]
         if stray:
-            text += f"     isotopes given for {', '.join(stray)}, "                     f"which {formula} does not contain"
-        self.mass_label.configure(
-            text=text,
-            foreground=theme.POSITIVE if stray else theme.NEUTRAL)
+            self.iso_label.configure(
+                text=f"Isotopes given for {', '.join(stray)}, which {formula.strip()} "
+                     "does not contain.", foreground=theme.POSITIVE)
+        elif molecule.is_enriched():
+            natural = g4molecule.Molecule("natural", formula)
+            self.iso_label.configure(
+                text=f"{molecule.enrichment_text()}; {molecule.molar_mass:.4f} g/mol, "
+                     f"against {natural.molar_mass:.4f} natural.", foreground=theme.VIOLET)
+        else:
+            self.iso_label.configure(text="Natural composition.",
+                                     foreground=theme.TEXT_MUTED)
+        self.save_button.state(["!disabled"])
 
     def _save(self):
         name = self.name_var.get().strip()
         if not name:
-            messagebox.showerror("Molecule", "Give it a name.", parent=self)
-            return
+            self.message.configure(text="Give it a name.")
+            return False
         try:
             density = float(self.density_var.get())
         except ValueError:
-            messagebox.showerror("Molecule", "The density is not a number.",
-                                 parent=self)
-            return
+            self.message.configure(text="The density is not a number.")
+            return False
+        if not density > 0:
+            self.message.configure(text="The density must be above 0.")
+            return False
         try:
+            enrichment = self._read_enrichment()
             self.result = g4molecule.Molecule(
-                name, self.formula_var.get().strip(), density,
-                self.phase_var.get(), description=self.note_var.get().strip(),
-                enrichment=self.enrichment)
+                name, self.formula_var.get().strip(), density, self.phase_var.get(),
+                description=self.note_var.get().strip(), enrichment=enrichment)
         except g4molecule.FormulaError as e:
-            messagebox.showerror("Molecule", str(e), parent=self)
-            return
+            self.message.configure(text=str(e))
+            return False
         self.destroy()
+        return True
 
 
 class LayersDialog(tk.Toplevel):
@@ -2824,112 +2907,6 @@ def _safe_name(text):
     if cleaned and cleaned[0].isdigit():
         cleaned = "m" + cleaned
     return cleaned
-
-
-class EnrichmentDialog(tk.Toplevel):
-    """
-    Which isotopes this molecule is made of.
-
-    Blank means the natural composition, which is what Geant4 would have used
-    anyway. Anything you leave out becomes the balance, so a fuel is one line.
-    """
-
-    def __init__(self, parent, formula, enrichment):
-        super().__init__(parent)
-        self.title("Isotopes")
-        self.resizable(False, False)
-        theme.style_dialog(self)
-        self.formula = formula
-        self.result = None
-        self.saved = False
-        self.grab_set()
-
-        try:
-            self.symbols = list(g4molecule.parse_formula(formula))
-        except g4molecule.FormulaError:
-            self.symbols = []
-
-        ttk.Label(self, text=f"Isotopes in {formula}",
-                  style="Heading.TLabel").pack(anchor="w", padx=12, pady=(12, 2))
-        ttk.Label(self, text="One 'El-A = percent' per line. Leave this blank "
-                             "for the natural composition. Anything you leave "
-                             "out becomes the balance, so 'U-235 = 4.95' is the "
-                             "whole of an enriched fuel.",
-                  style="Muted.TLabel", wraplength=460,
-                  justify="left").pack(anchor="w", padx=12, pady=(0, 8))
-
-        self.text = tk.Text(self, height=6, width=44, wrap="none", undo=True)
-        theme.style_text(self.text, parent.fonts)
-        self.text.insert("1.0", g4molecule.enrichment_to_text(enrichment))
-        self.text.pack(padx=12)
-        self.text.bind("<KeyRelease>", lambda e: self._preview())
-
-        available = []
-        for symbol in self.symbols:
-            known = g4molecule.isotopes_of(symbol)
-            if known:
-                available.append(f"{symbol}: " + ", ".join(
-                    f"{symbol}-{a}" for a, _mass, _pct in known))
-        ttk.Label(self, text=("Tabulated here - " + "   ".join(available))
-                  if available else
-                  "None of these elements has an isotope table here, so they "
-                  "will use their natural composition.",
-                  style="Muted.TLabel", wraplength=460,
-                  justify="left").pack(anchor="w", padx=12, pady=(8, 0))
-
-        self.preview = ttk.Label(self, text="", style="Muted.TLabel",
-                                 wraplength=460, justify="left")
-        self.preview.pack(anchor="w", padx=12, pady=(8, 0))
-
-        buttons = ttk.Frame(self)
-        buttons.pack(pady=12)
-        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
-                                                                     padx=6)
-        ttk.Button(buttons, text="Natural", style="Small.TButton",
-                   command=self._natural).pack(side="left", padx=6)
-        ttk.Button(buttons, text="Save", style="Accent.TButton",
-                   command=self._save).pack(side="left", padx=6)
-        self._preview()
-
-    def _read(self):
-        return g4molecule.normalise_enrichment(
-            g4molecule.parse_enrichment(self.text.get("1.0", "end-1c")))
-
-    def _preview(self):
-        try:
-            enrichment = self._read()
-        except g4molecule.FormulaError as e:
-            self.preview.configure(text=str(e), foreground=theme.DANGER)
-            return
-        if not enrichment:
-            self.preview.configure(text="Natural composition.",
-                                   foreground=theme.TEXT_MUTED)
-            return
-        try:
-            molecule = g4molecule.Molecule("preview", self.formula,
-                                           enrichment=enrichment)
-        except g4molecule.FormulaError as e:
-            self.preview.configure(text=str(e), foreground=theme.DANGER)
-            return
-        natural = g4molecule.Molecule("natural", self.formula)
-        self.preview.configure(
-            text=f"{molecule.enrichment_text()}\n"
-                 f"{molecule.molar_mass:.4f} g/mol, against "
-                 f"{natural.molar_mass:.4f} natural.",
-            foreground=theme.NEUTRAL)
-
-    def _natural(self):
-        self.text.delete("1.0", "end")
-        self._preview()
-
-    def _save(self):
-        try:
-            self.result = self._read()
-        except g4molecule.FormulaError as e:
-            messagebox.showerror("Isotopes", str(e), parent=self)
-            return
-        self.saved = True
-        self.destroy()
 
 
 class MotionDialog(tk.Toplevel):
