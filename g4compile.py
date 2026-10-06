@@ -213,6 +213,14 @@ def _build(plan, runtime_config):
     # A body inside another is said, until its space is cut out (stage 7b).
     if hasattr(spec, "nested_notes"):
         plan.notes.extend(spec.nested_notes())
+        plan.problems.extend(spec.nesting_refusals())
+        # A protruding daughter is ill-formed for Geant4, whose overlap check
+        # only warns and transports on (stage 7b, Gate's ruling (c)).
+        if any(use.engine == "geant4" for use in study.engine_uses):
+            plan.problems.extend(
+                f"{child} sticks out of {mother}, which Geant4 cannot transport "
+                "as written; place it beside, or inside wholly, to use Geant4."
+                for child, mother, _share in spec.crossing_children())
     # A region that is a measured material by its parts, running on estimates.
     if hasattr(spec, "material_notes"):
         plan.notes.extend(spec.material_notes())

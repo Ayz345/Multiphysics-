@@ -1175,6 +1175,17 @@ def meshed_alone(volume, volumes, interfaces):
     volumes = list(volumes)
     by_name = {v.get("name"): v for v in volumes}
     name = volume.get("name")
+    # A body is meshed as its whole solid: one with a body placed inside it
+    # (not in its bore) would mesh the child's space as its own, where the
+    # system model now cuts it out - refused until the mesh is cut too
+    # (stage 7b, Gate's ruling of 6 October).
+    inside = [v.get("name") for v in volumes if v.get("mother") == name
+              and g4regions._child_space(v, volume)[0] != "bore"]
+    if inside:
+        raise MeshError(
+            f"{name} has {', '.join(inside)} placed inside it; meshfem meshes "
+            f"{name} as its whole solid and does not cut {'them' if len(inside) > 1 else 'it'} "
+            "out yet, so it is not cut - refused until the mesh is cut too.")
     stated = _refuse_touching_unstated(volume, volumes, interfaces, by_name)
     body = Body.from_volume(with_interfaces(volume, interfaces))
     try:

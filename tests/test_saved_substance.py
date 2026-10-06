@@ -27,33 +27,131 @@ def plan_of(name):
     return plan
 
 
-class ANestedMotherIsSaid(unittest.TestCase):
-    """The floor (Gate, 6 October): until a child's space is cut out of its
-    mother, the run's account says, per mother, that its mass and heat
-    capacity count the child's space too."""
+def spec_of(name):
+    return g4study.Study.load(os.path.join(ROOT, "studies", name)).spec()
 
-    def test_the_coating_says_it_counts_the_blades_space(self):
+
+class AChildDisplacesItsMother(unittest.TestCase):
+    """The cut (Gate, 6 October): a placed child displaces its mother's
+    material, as Geant4 has it. A region's volume, mass, heat capacity and
+    moles are its shape less its children's space; a child in a hollow
+    mother's bore takes none; a child crossing its mother, two overlapping
+    children, a turned child and a part of a shape not cut yet are refused by
+    name; the run's account says, per mother, what was cut and from whom."""
+
+    def test_the_coatings_volume_is_its_shape_less_the_blade(self):
+        import g4regions
+        spec = spec_of("10_gas_turbine.json")
+        shape = g4regions.shape_volume(spec.regions["Coating"].volume)
+        blade = g4regions.shape_volume(spec.regions["Blade"].volume)
+        coating = spec.regions["Coating"]
+        self.assertAlmostEqual(coating.volume_m3(), shape - blade, delta=1e-18)
+        self.assertAlmostEqual(coating.mass_kg(), coating.density() * 1000 * (shape - blade), delta=1e-15)
+        self.assertEqual(spec.regions["Blade"].volume_m3(), blade)
+
+    def test_the_account_says_what_was_cut_and_from_whom(self):
         notes = plan_of("10_gas_turbine.json").notes
         said = [n for n in notes if n.startswith("Coating's mass and heat capacity")]
         self.assertEqual(len(said), 1, notes)
-        self.assertIn("Blade's space too", said[0])
-        self.assertIn("86.2 %", said[0])
-
-    def test_a_mother_with_several_children_names_each_once(self):
+        for words in ("Blade's space", "86.2 %", "cut out"):
+            self.assertIn(words, said[0])
         said = [n for n in plan_of("19_satellite.json").notes if n.startswith("Bus's mass")]
         self.assertEqual(len(said), 1)
         for child in ("Avionics", "Array", "Battery"):
             self.assertIn(child, said[0])
 
-    def test_a_child_in_a_hollow_mothers_bore_is_not_said(self):
+    def test_a_child_in_a_hollow_mothers_bore_takes_none_of_it(self):
+        import g4regions
         for name, mother in (("13_bioreactor.json", "Jacket"), ("17_pressure_vessel.json", "Vessel")):
             with self.subTest(study=name):
-                notes = plan_of(name).notes
-                self.assertEqual([n for n in notes if n.startswith(f"{mother}'s mass")], [])
+                spec = spec_of(name)
+                self.assertEqual(spec.regions[mother].volume_m3(),
+                                 g4regions.shape_volume(spec.regions[mother].volume))
+                self.assertEqual([n for n in plan_of(name).notes
+                                  if n.startswith(f"{mother}'s mass")], [])
+
+    def test_an_empty_child_is_a_cavity(self):
+        import g4regions
+        spec = spec_of("10_gas_turbine.json")
+        spec.regions["Blade"].mixture = None
+        spec.sync_regions()
+        self.assertLess(spec.regions["Coating"].volume_m3(),
+                        g4regions.shape_volume(spec.regions["Coating"].volume))
+
+    def refused(self, spec):
+        return spec.nesting_refusals()
+
+    def test_a_box_crossing_a_box_is_cut_by_its_part_inside_and_said(self):
+        # Gate's ruling (c): study 19's Array sticks out of its Bus
+        spec = spec_of("19_satellite.json")
+        self.assertEqual(self.refused(spec), [])
+        cut = dict(spec.regions["Bus"].cut)
+        self.assertAlmostEqual(cut["Array"], 0.6 * 0.004 * 0.4, delta=1e-12)
+        said = [n for n in plan_of("19_satellite.json").notes if n.startswith("Array sticks out")]
+        self.assertEqual(len(said), 1)
+        for words in ("75 %", "ill-formed for Geant4", "protrudes"):
+            self.assertIn(words, said[0])
+
+    def test_a_geant4_engine_refuses_a_daughter_that_sticks_out(self):
+        study = g4study.Study.load(os.path.join(ROOT, "studies", "19_satellite.json"))
+        study.engine_uses.append(g4study.EngineUse("geant4", "per_step", params={}))
+        plan = g4compile.compile_study(study, study.spec())
+        said = [p for p in plan.problems if "sticks out" in p]
+        self.assertEqual(len(said), 1)
+        self.assertIn("Array", said[0])
+        self.assertIn("Geant4", said[0])
+
+    def test_a_child_crossing_its_mother_otherwise_is_refused_by_name(self):
+        spec = spec_of("17_pressure_vessel.json")
+        coolant = spec.regions["Coolant"].volume
+        coolant["shape"], coolant["params"] = "box", {"half_x": 500.0, "half_y": 1.0, "half_z": 1.0}
+        spec.sync_regions()
+        said = self.refused(spec)
+        self.assertEqual(len(said), 1)
+        for words in ("Coolant", "Vessel", "crosses"):
+            self.assertIn(words, said[0])
+
+    def test_two_children_that_overlap_are_refused_by_name(self):
+        spec = spec_of("19_satellite.json")
+        spec.regions["Battery"].volume["pos"] = dict(spec.regions["Avionics"].volume["pos"])
+        spec.regions["Battery"].volume["pos_unit"] = spec.regions["Avionics"].volume.get("pos_unit", "cm")
+        spec.sync_regions()
+        said = [s for s in self.refused(spec) if "overlap" in s]
+        self.assertEqual(len(said), 1)
+        self.assertIn("Battery", said[0])
+        self.assertIn("Avionics", said[0])
+
+    def test_a_turned_child_is_refused_by_name(self):
+        spec = spec_of("10_gas_turbine.json")
+        spec.regions["Blade"].volume["rotation"] = {"z": 30.0}
+        spec.sync_regions()
+        said = self.refused(spec)
+        self.assertEqual(len(said), 1)
+        self.assertIn("turned", said[0])
+
+    def test_the_compile_refuses_what_it_cannot_cut(self):
+        study = g4study.Study.load(os.path.join(ROOT, "studies", "17_pressure_vessel.json"))
+        spec = study.spec()
+        coolant = spec.regions["Coolant"].volume
+        coolant["shape"], coolant["params"] = "box", {"half_x": 500.0, "half_y": 1.0, "half_z": 1.0}
+        spec.sync_regions()
+        plan = g4compile.compile_study(study, spec)
+        self.assertTrue([p for p in plan.problems if "crosses" in p], plan.problems)
+
+    def test_meshfem_refuses_a_mother_whose_child_it_would_not_cut(self):
+        import g4placement
+        import g4volmesh
+        spec = spec_of("10_gas_turbine.json")
+        volumes = g4placement.volumes(spec.config)
+        coating = next(v for v in volumes if v["name"] == "Coating")
+        with self.assertRaises(g4volmesh.MeshError) as caught:
+            g4volmesh.meshed_alone(coating, volumes, [])
+        self.assertIn("Blade", str(caught.exception))
+        self.assertIn("not cut", str(caught.exception))
 
     def test_a_study_with_no_nesting_says_nothing_of_it(self):
         notes = plan_of("01_msr.json").notes
-        self.assertEqual([n for n in notes if "space too" in n], [])
+        self.assertEqual([n for n in notes if "cut out" in n], [])
 
 
 class AnOldFileSaysWhatItRunsOn(unittest.TestCase):
@@ -68,6 +166,15 @@ class AnOldFileSaysWhatItRunsOn(unittest.TestCase):
         self.assertEqual(len(said), 1, notes)
         for words in ("conductivity", "11.4", "estimated", "yield_strength", "1.03e+09"):
             self.assertIn(words, said[0])
+
+    def test_two_numbers_said_to_differ_are_printed_differently(self):
+        # review 2 (M0a r1), C3: "0.026 where 0.026 was measured" read as no gap
+        import re
+        for name in ("20_ev_crash.json", "18_hypersonic.json"):
+            for note in plan_of(name).notes:
+                for a, b in re.findall(r" ([-0-9.e+]+) [^;]*? where ([-0-9.e+]+) was measured", note):
+                    with self.subTest(study=name, pair=(a, b)):
+                        self.assertNotEqual(a, b, note)
 
     def test_a_region_whose_density_differs_from_the_recipes_is_not_that_recipe(self):
         # the fuel of study 28 has UO2's composition at 10.4 g/cm3, not 10.97
@@ -113,6 +220,15 @@ class AStoredLabelIsCheckedNotTrusted(unittest.TestCase):
         self.assertEqual(len(mixture.load_notes), 1)
         for words in ("Inconel 718", "density", "8", "8.19", "estimates"):
             self.assertIn(words, mixture.load_notes[0])
+
+    def test_the_density_refusal_reads_once(self):
+        # stage 7b review 2 (M0a r1), C2: "is not" said once
+        import g4molecule
+        note = g4molecule.Mixture.from_dict(self.stored(density=8.0)).load_notes[0]
+        self.assertEqual(note.count(" not "), 2, note)      # "not Inconel 718's", "not on"
+        self.assertNotIn("is not Inconel 718's density", note.replace("its density", ""))
+        self.assertIn("density 8 g/cm3", note)
+        self.assertIn("8.19", note)
 
     def test_a_label_over_other_parts_loads_as_estimates_and_says_why(self):
         import g4molecule

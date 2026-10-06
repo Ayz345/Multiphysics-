@@ -3786,7 +3786,9 @@ here.)*
   keeps a region's material name and measured values and a custom molecule's
   counts; a stored name is checked against the parts and density at load; the
   library speaks for it and a differing stored value is said with both numbers;
-  `g4molecule.picked_mixture` is the window's hand-over; every region that is a
+  `g4molecule.picked_mixture` is the window's hand-over, which the window does
+  not call yet - until Frontend's piece 2, milestone M2, a material picked there runs and saves
+  as estimates, and the run's account says so; every region that is a
   measured material by its parts but runs on estimates says so in the run's
   account, as does a body whose mass counts the bodies inside it (86 % for study
   10's coating), a mixing-rule estimate that has missed by several times (its
@@ -3796,6 +3798,12 @@ here.)*
   (`C:/dev/stage7b_measurements/M0B_TABLE.md`) - and, if his word is in, cuts a
   child's space out of its mother in the same commit (study 10's creep verdict
   rests on it: 1.957 FAIL with the double count, 0.897 pass without).
+  **The cut (6 October, its own commit as Casper's word was not in):** a placed
+  child displaces its mother's material, as Geant4 has it - shipped numbers move
+  in 08, 10, 12, 16 and 19, each named in the commit, and study 10's blade creep
+  verdict goes from FAIL to pass (1.957 -> 0.897); the snapshot is re-taken.
+  Study 19's Array sticks out of its Bus (the only such child in 51 files): cut by
+  its exact part inside, said, refused by a Geant4 engine; M0b re-makes it.
 
 ### Stage 8 — The flagship scenario
 

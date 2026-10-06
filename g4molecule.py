@@ -1128,13 +1128,13 @@ class Mixture:
             return
         if recipe_matching(self) is not recipe:
             made = recipe.mixture()
-            why = ("parts" if _composition(made.components) != _composition(self.components)
-                   else f"density {self.density:g} g/cm3, not {label}'s "
+            why = ("its parts are not " + f"{label}'s"
+                   if _composition(made.components) != _composition(self.components)
+                   else f"its density {self.density:g} g/cm3 is not {label}'s "
                         f"{recipe.density:g}")
             self.load_notes.append(
-                f"names {label}, but its {why} {'are' if why == 'parts' else 'is'} "
-                f"not {label}'s, so it runs on estimates, not on {label}'s "
-                "measured values.")
+                f"names {label}, but {why}, so it runs on estimates, not on "
+                f"{label}'s measured values.")
             return
         self.label = label
         self.properties = dict(recipe.properties)

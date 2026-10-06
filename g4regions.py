@@ -111,6 +111,103 @@ def _in_the_bore(child, mother):
     return off + reach <= rmin
 
 
+def _turned(volume):
+    """Whether a volume states a rotation that is not none."""
+    rotation = volume.get("rotation")
+    if not rotation:
+        return False
+    values = rotation.values() if isinstance(rotation, dict) else rotation
+    try:
+        return any(abs(float(v)) > 0.0 for v in values)
+    except (TypeError, ValueError):
+        return True
+
+
+def _box_of(volume):
+    """(centre, half extents) in metres of a primitive's bounding box, its
+    centre where the volume's pos puts it in its mother's frame; None for a
+    shape that has no such box here (a part, a mesh)."""
+    p, s = volume["params"], _scale(volume)
+    shape = volume.get("shape")
+    if shape == "box":
+        half = (float(p["half_x"]) * s, float(p["half_y"]) * s, float(p["half_z"]) * s)
+    elif shape == "tube":
+        half = (float(p["rmax"]) * s, float(p["rmax"]) * s, float(p["half_z"]) * s)
+    elif shape == "sphere":
+        half = (float(p["rmax"]) * s,) * 3
+    else:
+        return None
+    pos = volume.get("pos") or {}
+    unit = UNIT_M.get(volume.get("pos_unit", "cm"), 1e-2)
+    centre = tuple(float(pos.get(k, 0.0)) * unit for k in "xyz")
+    return centre, half
+
+
+def _child_space(child, mother):
+    """
+    What a placed child takes of its mother's material (stage 7b; Gate's
+    ruling of 6 October - a placed child displaces its mother's material, as
+    Geant4 has it): ("bore", 0.0) for a child in a hollow mother's bore,
+    ("inside", its volume) for a child wholly inside the mother's material,
+    ("refused", why) for what this cannot cut - a turned body, a part or a
+    mesh, or a child that crosses its mother's boundary.
+    """
+    if _in_the_bore(child, mother):
+        return "bore", 0.0
+    if _turned(child) or _turned(mother):
+        return "refused", "a turned body inside another is not cut yet"
+    box = _box_of(child)
+    if box is None or mother.get("shape") not in ("box", "tube", "sphere"):
+        return "refused", "a part or a mesh inside another, or one around another, is not cut yet"
+    (cx, cy, cz), (hx, hy, hz) = box
+    p, s, eps = mother["params"], _scale(mother), 1e-12
+    shape = mother["shape"]
+    if shape == "box":
+        inside = (abs(cx) + hx <= float(p["half_x"]) * s + eps
+                  and abs(cy) + hy <= float(p["half_y"]) * s + eps
+                  and abs(cz) + hz <= float(p["half_z"]) * s + eps)
+    else:
+        rmax, rmin = float(p["rmax"]) * s, float(p.get("rmin", 0.0)) * s
+        if shape == "tube":
+            far = math.hypot(abs(cx) + hx, abs(cy) + hy)
+            near = math.hypot(max(abs(cx) - hx, 0.0), max(abs(cy) - hy, 0.0))
+            inside = abs(cz) + hz <= float(p["half_z"]) * s + eps
+        else:
+            far = math.sqrt((abs(cx) + hx) ** 2 + (abs(cy) + hy) ** 2 + (abs(cz) + hz) ** 2)
+            near = math.sqrt(max(abs(cx) - hx, 0.0) ** 2 + max(abs(cy) - hy, 0.0) ** 2
+                             + max(abs(cz) - hz, 0.0) ** 2)
+            inside = True
+        inside = inside and far <= rmax + eps and near + eps >= rmin
+    if not inside:
+        if shape == "box" and child.get("shape") == "box":
+            # two unturned boxes: the part inside is exact arithmetic, the
+            # overlap of each axis (Gate's ruling (c), 6 October)
+            share = 1.0
+            for c, h, big in ((cx, hx, float(p["half_x"]) * s),
+                              (cy, hy, float(p["half_y"]) * s),
+                              (cz, hz, float(p["half_z"]) * s)):
+                share *= max(min(c + h, big) - max(c - h, -big), 0.0)
+            return "crosses", share
+        return "refused", "it crosses its mother's boundary"
+    return "inside", shape_volume(child)
+
+
+def _overlap(a, b):
+    """Whether two children's bounding boxes share space."""
+    (ca, ha), (cb, hb) = _box_of(a), _box_of(b)
+    return all(abs(ca[i] - cb[i]) < ha[i] + hb[i] - 1e-12 for i in range(3))
+
+
+def _apart(a, b):
+    """Two numbers printed with the fewest digits (3 to 8) that tell them
+    apart, so a gap said is a gap seen (stage 7b, review 2, C3)."""
+    for digits in range(3, 9):
+        x, y = f"{a:.{digits}g}", f"{b:.{digits}g}"
+        if x != y:
+            return x, y
+    return f"{a!r}", f"{b!r}"
+
+
 def shape_volume(volume):
     """Volume in cubic metres, hollow shells included."""
     shape, p, s = volume["shape"], volume["params"], _scale(volume)
@@ -367,11 +464,15 @@ class Region:
         # a save writes back what was stated, and what changed since (stage
         # 6b, review 9, D1).
         self.inherits_from = None
+        self.cut = []                   # [(child, m3)] its children take of it
         self.stated_keys = None
 
     # -- derived from the geometry and the mixture --------------------------
     def volume_m3(self):
-        return shape_volume(self.volume)
+        """Its shape's volume less the space the bodies placed inside it take
+        (`SystemSpec.sync_regions` sets `cut`; stage 7b): a child displaces
+        its mother's material, as Geant4 has it."""
+        return shape_volume(self.volume) - sum(space for _name, space in getattr(self, "cut", ()))
 
     def volume_litres(self):
         return self.volume_m3() * 1000.0
@@ -870,7 +971,53 @@ class SystemSpec:
         for name in list(self.regions):
             if name not in names:
                 del self.regions[name]
+        self._cut_children()
         return self.regions
+
+    def _cut_children(self):
+        """Each region's `cut`: the space the bodies placed inside it take of
+        its material (stage 7b, Gate's ruling of 6 October), and
+        `_nesting_refused`, what cannot be cut, by name - a child crossing its
+        mother, two children that overlap, a turned body, a part or a mesh."""
+        vols = {v["name"]: v for v in self.volumes()}
+        refused, inside, crossing = [], {}, []
+        for region in self.regions.values():
+            region.cut = []
+        for name, volume in vols.items():
+            mother = volume.get("mother")
+            if mother not in self.regions or mother not in vols:
+                continue
+            kind, what = _child_space(volume, vols[mother])
+            if kind == "refused":
+                refused.append(f"{name} inside {mother}: {what}, so {mother}'s "
+                               "mass and heat capacity cannot take its space out.")
+            elif kind in ("inside", "crosses"):
+                inside.setdefault(mother, []).append(name)
+                self.regions[mother].cut.append((name, what))
+                if kind == "crosses":
+                    crossing.append((name, mother, what / shape_volume(volume)))
+        for mother, children in inside.items():
+            for i, a in enumerate(children):
+                for b in children[i + 1:]:
+                    if _overlap(vols[a], vols[b]):
+                        refused.append(f"{a} and {b} inside {mother} overlap, so "
+                                       f"the space they take of {mother} cannot "
+                                       "be told.")
+        self._nesting_refused = refused
+        self._crossing = crossing
+
+    def crossing_children(self):
+        """[(child, mother, share inside)] for each child that sticks out of
+        its mother - ill-formed for Geant4, cut by its exact part inside."""
+        if not hasattr(self, "_crossing"):
+            self._cut_children()
+        return list(self._crossing)
+
+    def nesting_refusals(self):
+        """What `_cut_children` could not cut, each by name - a compile problem."""
+        if not hasattr(self, "_nesting_refused"):
+            self._cut_children()
+        return list(self._nesting_refused)
 
     def region_list(self):
         order = [v["name"] for v in self.volumes()]
@@ -885,28 +1032,25 @@ class SystemSpec:
 
     def nested_notes(self):
         """
-        One sentence per body whose mass and heat capacity count the space of
-        the bodies placed inside it - the floor until a child's space is cut
-        out of its mother (Gate, 6 October 2026). A child sitting in a hollow
-        mother's bore takes none of its material, and is not said.
+        One sentence per body whose children's space is cut out of it: what
+        was cut and from whom (stage 7b, the cut; Gate's ruling of 6 October).
+        A child in a hollow mother's bore takes none, and is not said.
         """
-        vols = {v["name"]: v for v in g4placement.volumes(self.config)}
-        inside = {}
-        for name, volume in vols.items():
-            mother = volume.get("mother")
-            region = self.regions.get(mother)
-            if region is None or region.mixture is None or name not in self.regions:
-                continue
-            if _in_the_bore(volume, vols[mother]):
-                continue
-            inside.setdefault(mother, []).append((name, shape_volume(volume)))
         out = []
-        for mother, children in inside.items():
-            share = 100.0 * sum(v for _n, v in children) / shape_volume(vols[mother])
-            names = ", ".join(f"{n}'s" for n, _v in children)
-            out.append(f"{mother}'s mass and heat capacity count {names} space "
-                       f"too: {share:.3g} % of its shape. A body placed inside "
-                       "another does not yet take its space out of it.")
+        for name, region in self.regions.items():
+            cut = getattr(region, "cut", None)
+            if not cut:
+                continue
+            share = 100.0 * sum(v for _n, v in cut) / shape_volume(region.volume)
+            names = ", ".join(f"{n}'s" for n, _v in cut)
+            out.append(f"{name}'s mass and heat capacity are its own material: "
+                       f"{names} space, {share:.3g} % of its shape, is cut out "
+                       "of it, as Geant4 has it.")
+        for child, mother, share in self.crossing_children():
+            out.append(f"{child} sticks out of {mother}: {100 * share:.3g} % of it "
+                       f"lies inside {mother} and only that part is cut out. The "
+                       "geometry is ill-formed for Geant4 - a daughter that "
+                       "protrudes from its mother - and a Geant4 engine refuses it.")
         return out
 
     def material_notes(self):
@@ -936,9 +1080,10 @@ class SystemSpec:
                 known = g4props.mixture_property(quantity, measured)
                 if (estimate.tier != known.tier or estimate.value != known.value) \
                         and estimate.value != known.value:
-                    gaps.append(f"{quantity} {estimate.value:.3g} {estimate.unit} "
+                    a, b = _apart(estimate.value, known.value)
+                    gaps.append(f"{quantity} {a} {estimate.unit} "
                                 f"({'estimated' if estimate.tier == 'mixed' else estimate.tier})"
-                                f" where {known.value:.3g} was measured")
+                                f" where {b} was measured")
             if gaps:
                 out.append(f"{name} has {recipe.name}'s composition and density, "
                            "but its file keeps no material's name, so it runs on "
