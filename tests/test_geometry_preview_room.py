@@ -35,6 +35,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import g4interview
+import g4spatialpage
 import multiphysics
 
 
@@ -172,7 +173,7 @@ class ThePreviewHasRoom(unittest.TestCase):
             with self.subTest(size=label):
                 app = self.open_at(size)
                 tree = app.system_workspace.geo_tree
-                rows = [r for r in tree.master.pack_slaves() if r is not tree]
+                rows = [r for r in tree.master.pack_slaves() if isinstance(r, g4spatialpage.WrapRow)]
                 self.assertEqual(len(rows), 2)
                 for row in rows:
                     kids = [c for c in buttons(row)]
@@ -192,7 +193,7 @@ class ThePreviewHasRoom(unittest.TestCase):
             with self.subTest(size=label):
                 app = self.open_at(size)
                 tree = app.system_workspace.geo_tree
-                rows = [r for r in tree.master.pack_slaves() if r is not tree]
+                rows = [r for r in tree.master.pack_slaves() if isinstance(r, g4spatialpage.WrapRow)]
                 settled = [getattr(r, "layouts", None) for r in rows]
                 self.assertNotIn(None, settled, "the rows do not wrap")
                 for count in settled:

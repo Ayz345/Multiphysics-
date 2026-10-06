@@ -142,6 +142,153 @@ def shown_length(value, factor):
     return text[:-2] if text.endswith(".0") else text
 
 
+# -- the outside: what Geant4 transports through around the bodies (piece 2, M4)
+#
+# The World's material is read by Geant4 alone (C7, measured: c7_measured.md);
+# the heat methods read their own ambient settings. So the outside row sets a
+# gas at a temperature and pressure for transport and says it sets nothing
+# for heat. The file keeps what the engines consume - a custom material's
+# density and temperature - and no pressure key: the pressure shown is read
+# back from them as an ideal gas (Gate's Q2, P1).
+
+GAS_CONSTANT = 8.314462618          # J/mol/K (CODATA 2018, exact)
+
+# gas: (how it is made, critical temperature K, critical pressure Pa, acentric
+# factor). The critical constants are from Poling, Prausnitz and O'Connell,
+# The Properties of Gases and Liquids, 5th ed., Appendix A (air: its
+# pseudo-critical values); they serve only the warning below.
+OUTSIDE_GASES = {
+    "Air": ("Air", 132.5, 3.77e6, 0.035),
+    "Nitrogen": ("Nitrogen", 126.2, 3.39e6, 0.037),
+    "Argon": ("Argon", 150.7, 4.86e6, 0.0),
+    "Helium": ("Helium", 5.19, 0.227e6, -0.39),
+    "Carbon dioxide": ("Carbon dioxide", 304.1, 7.38e6, 0.225),
+}
+VACUUM = "Nothing (vacuum)"
+OUTSIDE_PREFIX = "Outside_"
+STATED_SUFFIX = "_stated"
+# Geant4's NIST air is built at 20 degrees C and one atmosphere; its density
+# (G4NistMaterialBuilder) is what a file naming G4_AIR transports through.
+G4_AIR_DENSITY = 0.00120479         # g/cm3
+G4_AIR_TEMPERATURE = 293.15         # K
+IDEAL_GAS_WITHIN = 0.01             # |Z - 1| the ideal gas is trusted to
+
+
+def outside_mixture(gas):
+    """The library mixture a gas of the outside is made of."""
+    made = OUTSIDE_GASES[gas][0]
+    recipe = g4molecule.material(made)
+    if recipe is not None:
+        return recipe.mixture()
+    return g4molecule.Mixture([(g4molecule.lookup(made), 1.0)])
+
+
+def ideal_gas_density(gas, temperature, pressure):
+    """g/cm3 of `gas` at `temperature` K and `pressure` Pa, as an ideal gas."""
+    molar_mass = outside_mixture(gas).mean_molar_mass()          # g/mol
+    return pressure * molar_mass / (GAS_CONSTANT * temperature) / 1e6
+
+
+def ideal_gas_pressure(gas, temperature, density):
+    """Pa that an ideal gas of `gas` at `temperature` K has at `density` g/cm3."""
+    molar_mass = outside_mixture(gas).mean_molar_mass()
+    return density * 1e6 * GAS_CONSTANT * temperature / molar_mass
+
+
+def ideal_gas_departure(gas, temperature, pressure):
+    """Z - 1 by the second virial coefficient (Pitzer, with Abbott's B0 and
+    B1): how far the gas is from ideal at this state. Near condensation or at
+    high pressure it is large, and the density the ideal gas gives is wrong."""
+    _made, tc, pc, omega = OUTSIDE_GASES[gas]
+    tr, pr = temperature / tc, pressure / pc
+    b0 = 0.083 - 0.422 / tr ** 1.6
+    b1 = 0.139 - 0.172 / tr ** 4.2
+    return (b0 + omega * b1) * pr / tr
+
+
+def pressure_text(pressure):
+    """A pressure in kPa as shown: ten significant figures, so a typed value
+    worked to a density and back reads as it was typed."""
+    return f"{pressure / 1000.0:.10g}"
+
+
+def read_outside(config):
+    """What the World is filled with, as the outside row shows it:
+    {"gas", "temperature", "pressure", "density", "stated", "known"} - known
+    False for a material this row did not write (shown, not edited, until
+    replaced)."""
+    world = config.get("world") or {}
+    name = world.get("material", "G4_AIR")
+    if name == "G4_Galactic":
+        return {"gas": VACUUM, "known": True, "material": name}
+    if name == "G4_AIR":
+        pressure = ideal_gas_pressure("Air", G4_AIR_TEMPERATURE, G4_AIR_DENSITY)
+        return {"gas": "Air", "temperature": G4_AIR_TEMPERATURE, "pressure": pressure,
+                "density": G4_AIR_DENSITY, "stated": False, "known": True,
+                "material": name, "nist": True}
+    entry = next((m for m in config.get("custom_materials", [])
+                  if m.get("name") == name), None)
+    gas = name[len(OUTSIDE_PREFIX):] if name.startswith(OUTSIDE_PREFIX) else ""
+    stated = gas.endswith(STATED_SUFFIX)
+    gas = gas[:-len(STATED_SUFFIX)].replace("_", " ") if stated else gas.replace("_", " ")
+    if entry is None or gas not in OUTSIDE_GASES or "temperature" not in entry:
+        return {"known": False, "material": name}
+    temperature, density = float(entry["temperature"]), float(entry["density"])
+    return {"gas": gas, "temperature": temperature, "density": density,
+            "pressure": None if stated else ideal_gas_pressure(gas, temperature, density),
+            "stated": stated, "known": True, "material": name}
+
+
+def write_outside(config, gas, temperature=None, pressure=None, density=None):
+    """Fill the World with `gas`: G4_Galactic for vacuum; otherwise a custom
+    material of the gas's elements with its density (worked out from the
+    pressure as an ideal gas, or `density` as stated) and temperature. The
+    row's earlier material goes, unless a body names it."""
+    world = config.setdefault("world", {})
+    customs = config.setdefault("custom_materials", [])
+    used = {v.get("material") for v in g4placement.described(config)}
+    customs[:] = [m for m in customs if not (str(m.get("name", "")).startswith(OUTSIDE_PREFIX)
+                                             and m.get("name") not in used)]
+    if gas == VACUUM:
+        world["material"] = "G4_Galactic"
+        return
+    stated = density is not None
+    name = OUTSIDE_PREFIX + gas.replace(" ", "_") + (STATED_SUFFIX if stated else "")
+    entry = outside_mixture(gas).material_config(name)
+    entry["density"] = density if stated else ideal_gas_density(gas, temperature, pressure)
+    entry["phase"] = "gas"
+    entry["temperature"] = float(temperature)
+    customs.append(entry)
+    world["material"] = name
+
+
+# The heat methods' own settings for the surroundings: (capability, method)
+# -> the setting. Read from the study for the outside row's list; never
+# written by it (Gate's ruling on C7).
+AMBIENT_SETTINGS = {
+    ("radiative_exchange", "gray_ambient"): "ambient_temperature",
+    ("flow_network", "natural_circulation"): "cold_temperature",
+}
+
+
+def ambient_settings(study):
+    """[(method label, where, setting label, value, unit)] for every heat
+    method of `study` with a setting for its surroundings, as the study holds
+    it (the catalog's default where the study states none)."""
+    import g4catalog
+    out = []
+    for domain in getattr(study, "domains", []):
+        name = AMBIENT_SETTINGS.get((domain.capability, domain.method))
+        if name is None:
+            continue
+        spec = next(p for p in g4catalog.METHOD_PARAMS[f"{domain.capability}.{domain.method}"]
+                    if p.name == name)
+        value = domain.params.get(name, spec.default)
+        out.append((f"{domain.capability}.{domain.method}",
+                    ", ".join(domain.where) or "every body", spec.label, value, spec.unit))
+    return out
+
+
 class BodyPanel(ttk.Frame):
     """
     The selected body, edited where it is seen (piece 2, M1; Casper's Option
@@ -228,6 +375,10 @@ class BodyPanel(ttk.Frame):
             child.destroy()
         self.messages = {}
         self._pending = {}
+        if name == self.OUTSIDE:
+            self._show_outside()
+            self.canvas.yview_moveto(0)
+            return
         index, volume, placed = self._target()
         if volume is None:
             ttk.Label(self.inner, text="Select a body to edit it here, or add one.",
@@ -873,7 +1024,8 @@ class BodyPanel(ttk.Frame):
         live.update(config)
         self.ws.spec.regions = regions
         self.ws._geometry_changed()
-        self.ws._select_body(name)
+        if name != self.OUTSIDE:
+            self.ws._select_body(name)
         self.show(name, force=True)
         self._paint_undo()
 
@@ -1053,6 +1205,203 @@ class BodyPanel(ttk.Frame):
         if getattr(self, "fill_box", None) is not None and self.fill_box.winfo_exists():
             self._paint_fill("library")
             self.lib_search.focus_set()
+
+    # -- the outside (M4) -----------------------------------------------------
+    OUTSIDE = "\x00outside"          # the panel's name for the World
+
+    def _show_outside(self):
+        """The outside: what Geant4 transports through around the bodies, and
+        what it does NOT set (Gate's ruling on C7)."""
+        config = self.ws.spec.config
+        state = read_outside(config)
+        self._outside_shown = {}
+        ttk.Label(self.inner, text="OUTSIDE", style="Field.TLabel").pack(
+            anchor="w", padx=4, pady=(4, 2))
+        ttk.Label(self.inner, text="Everything around the bodies, out to the edge of "
+                                   "the world.", style="Muted.TLabel", wraplength=290,
+                  justify="left").pack(anchor="w", padx=4)
+        self._heading("FILLED WITH")
+        if not state["known"]:
+            ttk.Label(self.inner, wraplength=290, justify="left", foreground=theme.POSITIVE,
+                      text=f"Geant4 transports through {state['material']}, a material "
+                           "set before the outside was chosen here. Choose a gas to "
+                           "replace it.").pack(anchor="w", padx=4)
+        self.outside_gas = tk.StringVar(value=state.get("gas", ""))
+        gas = ttk.Combobox(self.inner, textvariable=self.outside_gas, state="readonly",
+                           width=24, values=list(OUTSIDE_GASES) + [VACUUM])
+        gas.pack(anchor="w", padx=4, pady=(4, 0))
+        gas.bind("<<ComboboxSelected>>", lambda e: self.commit_outside())
+        if state.get("nist"):
+            ttk.Label(self.inner, style="Muted.TLabel", wraplength=290, justify="left",
+                      text="Geant4's own air (G4_AIR), as NIST gives it at 20 C and one "
+                           "atmosphere. Change a value to make it your own.").pack(
+                anchor="w", padx=4, pady=(4, 0))
+        if state.get("gas") not in (None, VACUUM):
+            self._heading("ITS STATE")
+            grid = ttk.Frame(self.inner, style="Page.TFrame")
+            grid.pack(anchor="w", padx=4)
+            shown_t = repr(float(state["temperature"])).removesuffix(".0")
+            shown_p = pressure_text(state["pressure"]) if state["pressure"] is not None else ""
+            shown_d = f"{state['density']:.10g}" if state["stated"] else ""
+            self._outside_shown = {"temperature": shown_t, "pressure": shown_p,
+                                   "density": shown_d}
+            for row, (key, label, value, unit) in enumerate((
+                    ("temperature", "Temperature", shown_t, "K"),
+                    ("pressure", "Pressure", shown_p, "kPa"),
+                    ("density", "Density", shown_d, "g/cm3"))):
+                ttk.Label(grid, text=label).grid(row=row, column=0, sticky="w", pady=2)
+                self._entry(grid, f"outside_{key}", value,
+                            commit=self.commit_outside).grid(row=row, column=1,
+                                                             sticky="w", padx=(8, 0))
+                ttk.Label(grid, text=unit, style="Muted.TLabel").grid(
+                    row=row, column=2, sticky="w", padx=(6, 0))
+            self.outside_density = ttk.Label(self.inner, text="", wraplength=290,
+                                             justify="left")
+            self.outside_density.pack(anchor="w", padx=4, pady=(4, 0))
+            self._paint_outside_density(state)
+        self._message("outside")
+        self._heading("WHAT IT DOES NOT SET")
+        ttk.Label(self.inner, wraplength=290, justify="left",
+                  text="This is what radiation travels through (Geant4). It does not set "
+                       "the surroundings' temperature for heat: each heat method has its "
+                       "own, under Conditions.").pack(anchor="w", padx=4)
+        study = getattr(getattr(self.ws.app, "interview", None), "study", None)
+        self.outside_ambients = ambient_settings(study) if study is not None else []
+        for method, where, label, value, unit in self.outside_ambients:
+            ttk.Label(self.inner, style="Muted.TLabel", wraplength=290, justify="left",
+                      text=f"{method} in {where}: {label} {value:g} {unit}").pack(
+                anchor="w", padx=(14, 4))
+        self._heading("SIZE OF THE WORLD")
+        world = config.get("world") or {}
+        grid = ttk.Frame(self.inner, style="Page.TFrame")
+        grid.pack(anchor="w", padx=4)
+        for column, axis in enumerate("xyz"):
+            self._entry(grid, f"world_{axis}", shown_length(world.get(f"half_{axis}", 0.0), 2.0),
+                        width=6, commit=lambda a=axis: self.commit_world(a)).grid(
+                row=0, column=column, sticky="w", padx=(0, 4))
+        ttk.Label(grid, text=world.get("unit", "m"), style="Muted.TLabel").grid(
+            row=0, column=3, sticky="w")
+        ttk.Label(self.inner, text="Full lengths; the file keeps half of each.",
+                  style="Muted.TLabel").pack(anchor="w", padx=4)
+        self._message("world")
+
+    def _paint_outside_density(self, state):
+        """How the density was found, and when the ideal gas is not to be trusted."""
+        if state.get("stated"):
+            self.outside_density.configure(foreground=theme.TEXT, text=(
+                "Density: YOURS, stated by hand. The pressure is not worked out from "
+                "it; clear the density to work it out from the pressure again."))
+            return
+        rho = state["density"]
+        text = (f"Density, worked out as an ideal gas: {rho * 1000:.4g} kg/m3 "
+                f"(trusted while the gas is within {IDEAL_GAS_WITHIN:.0%} of ideal "
+                "by its second virial coefficient).")
+        colour = theme.TEXT_MUTED
+        if not state.get("nist"):
+            departure = ideal_gas_departure(state["gas"], state["temperature"],
+                                            state["pressure"])
+            if abs(departure) > IDEAL_GAS_WITHIN:
+                text += (f" At this state it is {abs(departure):.0%} from ideal: too near "
+                         "condensation or too dense for this density. State the "
+                         "density yourself.")
+                colour = theme.POSITIVE
+        self.outside_density.configure(foreground=colour, text=text)
+
+    def commit_outside(self):
+        """The outside's gas, temperature, pressure or a stated density, when
+        they read and g4gen takes them; shown values passed over change nothing."""
+        for key in ("outside_temperature", "outside_pressure", "outside_density"):
+            self._pending.pop(key, None)
+        config = self.ws.spec.config
+        state = read_outside(config)
+        gas = self.outside_gas.get()
+        if not gas:
+            return False
+        fresh_start = state.get("gas") == VACUUM or not state["known"]
+        if gas == state.get("gas") and state["known"] and gas != VACUUM:
+            typed = {k: getattr(self, f"var_outside_{k}").get().strip()
+                     for k in ("temperature", "pressure", "density")}
+            if typed == self._outside_shown:
+                self._say("outside", "")
+                return False
+        elif gas == state.get("gas") and gas == VACUUM:
+            return False
+        import copy
+        candidate = copy.deepcopy(config)
+        try:
+            if gas == VACUUM:
+                write_outside(candidate, gas)
+            else:
+                fields = {k: getattr(self, f"var_outside_{k}", None)
+                          for k in ("temperature", "pressure", "density")}
+                typed = ({"temperature": "293.15", "pressure": "101.325", "density": ""}
+                         if fresh_start else
+                         {k: (v.get().strip() if v is not None else "")
+                          for k, v in fields.items()})
+                temperature = float(typed["temperature"] or G4_AIR_TEMPERATURE)
+                if not temperature > 0 or temperature == float("inf"):
+                    raise ValueError("The temperature must be above 0 K.")
+                density = None
+                if typed["density"]:
+                    density = float(typed["density"])
+                    if not density > 0 or density == float("inf"):
+                        raise ValueError("The density must be above 0.")
+                pressure = None
+                if density is None:
+                    pressure = float(typed["pressure"] or 101.325) * 1000.0
+                    if not pressure > 0 or pressure == float("inf"):
+                        raise ValueError("The pressure must be above 0.")
+                write_outside(candidate, gas, temperature, pressure, density)
+        except ValueError as e:
+            words = str(e)
+            self._say("outside", words if words[:1].isupper() else
+                      "A value does not read as a number.")
+            return False
+        before = set(g4gen._validate(config, writes=False))
+        fresh = [e for e in g4gen._validate(candidate, writes=False) if e not in before]
+        if fresh:
+            self._say("outside", fresh[0])
+            return False
+        self._say("outside", "")
+        self.undo_stack.append(self._snapshot())
+        config.clear()
+        config.update(candidate)
+        self.ws._geometry_changed()
+        self.show(self.OUTSIDE, force=True)
+        self._paint_undo()
+        return True
+
+    def commit_world(self, axis):
+        """One full length of the world, halved into the file."""
+        self._pending.pop(f"world_{axis}", None)
+        config = self.ws.spec.config
+        world = config.setdefault("world", {})
+        text = getattr(self, f"var_world_{axis}").get().strip()
+        try:
+            number = float(text)
+        except ValueError:
+            self._say("world", f"{text!r} is not a number.")
+            return False
+        if not number > 0 or number == float("inf"):
+            self._say("world", "The world's lengths must be above 0.")
+            return False
+        if float(world.get(f"half_{axis}", 0.0)) == number / 2.0:
+            self._say("world", "")
+            return False
+        import copy
+        candidate = copy.deepcopy(config)
+        candidate["world"][f"half_{axis}"] = number / 2.0
+        before = set(g4gen._validate(config, writes=False))
+        fresh = [e for e in g4gen._validate(candidate, writes=False) if e not in before]
+        if fresh:
+            self._say("world", fresh[0])
+            return False
+        self._say("world", "")
+        self.undo_stack.append(self._snapshot())
+        world[f"half_{axis}"] = number / 2.0
+        self.ws._geometry_changed()
+        self._paint_undo()
+        return True
 
 
 class SpatialWorkspace:
@@ -1263,6 +1612,11 @@ class SpatialWorkspace:
         self.geo_tree.column("contents", width=130)
         self.geo_tree.heading("contents", text="FILLED WITH")
         self.geo_tree.pack(fill="both", expand=True)
+        # The outside is a row of its own above the bodies (piece 2, M4): what
+        # Geant4 transports through around them.
+        self.outside_button = ttk.Button(left, text="Outside", style="Small.TButton",
+                                         command=self._select_outside)
+        self.outside_button.pack(side="top", fill="x", pady=(0, 6), before=self.geo_tree)
         self.geo_tree.bind("<Double-Button-1>", lambda e: self.body_panel.focus_fill())
         self.geo_tree.bind("<<TreeviewSelect>>", lambda e: self._body_selected())
 
@@ -1419,9 +1773,31 @@ class SpatialWorkspace:
         selection = self.geo_tree.selection()
         name = self.geo_tree.item(selection[0], "text") if selection else None
         panel = getattr(self, "body_panel", None)
-        if panel is not None:
+        if panel is not None and not (name is None and panel.current == BodyPanel.OUTSIDE):
             panel.show(name)
         self._draw_geometry()
+
+    def _select_outside(self):
+        """The outside in the panel; no body selected."""
+        self.geo_tree.selection_set(())
+        self.body_panel.show(BodyPanel.OUTSIDE)
+        self._draw_geometry()
+
+    def _paint_outside_button(self):
+        button = getattr(self, "outside_button", None)
+        if button is None or not button.winfo_exists():
+            return
+        state = read_outside(self.spec.config)
+        if not state["known"]:
+            words = state["material"]
+        elif state["gas"] == VACUUM:
+            words = "vacuum"
+        elif state["pressure"] is None:
+            words = f"{state['gas']}, {state['temperature']:g} K, density stated"
+        else:
+            words = (f"{state['gas']}, {state['temperature']:g} K, "
+                     f"{state['pressure'] / 1000:.4g} kPa")
+        button.configure(text=f"Outside: {words}")
 
     def _select_body(self, name):
         """Select the row of placed body `name` (none if it is not there)."""
@@ -1820,6 +2196,7 @@ class SpatialWorkspace:
             return
         self.spec.config = self.app.config_data
         self.spec.sync_regions()
+        self._paint_outside_button()
         tree = self.geo_tree
         selection = tree.selection()
         keep = tree.item(selection[0], "text") if selection else None
