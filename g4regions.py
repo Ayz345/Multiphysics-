@@ -90,25 +90,21 @@ def _measured(volume, key):
 
 def _in_the_bore(child, mother):
     """Whether `child` sits wholly in the hollow of a tube or a sphere with an
-    inner radius - where it takes none of the mother's material. Both read in
-    metres; a child centred off the axis is not counted as in the bore."""
+    inner radius - where it takes none of the mother's material: every point
+    of it within the inner radius of a sphere's centre, or of a tube's axis
+    and within the tube's length (stage 7b, the cut's review 2, E1). Read by
+    `_reach`, exact for each unturned primitive; a body with no exact rule
+    here is not in the bore, and `_child_space` says it cannot tell."""
     if mother.get("shape") not in ("tube", "sphere"):
         return False
-    rmin = float(mother["params"].get("rmin", 0.0)) * _scale(mother)
-    if rmin <= 0:
+    m, c = _solid(mother), _solid(child)
+    if m is None or c is None or m[2][1] <= 0:
         return False
-    p, s = child["params"], _scale(child)
-    if child.get("shape") in ("tube", "sphere"):
-        reach = float(p["rmax"]) * s
-    elif child.get("shape") == "box":
-        reach = math.hypot(float(p["half_x"]), float(p["half_y"])) * s
-    else:
-        return False
-    # a child's pos is relative to its mother, as g4placement reads it
-    centre = child.get("pos") or {}
-    off = math.hypot(float(centre.get("x", 0.0)), float(centre.get("y", 0.0))) * UNIT_M.get(
-        child.get("pos_unit", "cm"), 1e-2)
-    return off + reach <= rmin
+    eps = 1e-12
+    if m[0] == "sphere":
+        return _reach(c, "centre")[1] <= m[2][1] + eps
+    _near, far, zext = _reach(c, "axis")
+    return far <= m[2][1] + eps and zext <= m[2][2] + eps
 
 
 def _turned(volume):
@@ -141,11 +137,19 @@ def _solid(volume):
     return "sphere", centre, (float(p["rmax"]) * s, float(p.get("rmin", 0.0)) * s)
 
 
+def _ring(off, r, rmin):
+    """(nearest, farthest) distance from a point of the points of a ring
+    (rmin..r) whose centre is `off` from it - the hollow in the middle
+    counted, so a point inside the hole is rmin - off from the nearest."""
+    return max(off - r, rmin - off, 0.0), off + r
+
+
 def _reach(child, about):
     """(nearest, farthest) distance of a child solid's points from the mother's
     z axis (`about` "axis") or centre ("centre"), and its half-extent in z -
-    exact for each primitive: a box's corners and faces, a tube's rim and axis
-    offset, a sphere's centre distance and radius."""
+    exact for each primitive: a box's corners and faces, a tube's rim, bore
+    and axis offset, a sphere's centre distance, radius and bore (a hollow
+    child is its shell, not its envelope; the cut's review 2, E2)."""
     shape, (cx, cy, cz), d = child
     if shape == "box":
         hx, hy, hz = d
@@ -156,18 +160,19 @@ def _reach(child, about):
                           + max(abs(cz) - hz, 0.0) ** 2),
                 math.sqrt((abs(cx) + hx) ** 2 + (abs(cy) + hy) ** 2 + (abs(cz) + hz) ** 2), None)
     if shape == "tube":
-        r, _rmin, h = d
-        off = math.hypot(cx, cy)
+        r, rmin, h = d
+        near, far = _ring(math.hypot(cx, cy), r, rmin)
         if about == "axis":
-            return max(off - r, 0.0), off + r, abs(cz) + h
-        return (math.hypot(max(off - r, 0.0), max(abs(cz) - h, 0.0)),
-                math.hypot(off + r, abs(cz) + h), None)
-    r, _rmin = d
+            return near, far, abs(cz) + h
+        return math.hypot(near, max(abs(cz) - h, 0.0)), math.hypot(far, abs(cz) + h), None
+    r, rmin = d
     if about == "axis":
+        # a shell covers every line through its outer ball, so its bore
+        # brings no point of it nearer the axis than its envelope's
         off = math.hypot(cx, cy)
         return max(off - r, 0.0), off + r, abs(cz) + r
-    dist = math.sqrt(cx * cx + cy * cy + cz * cz)
-    return max(dist - r, 0.0), dist + r, None
+    near, far = _ring(math.sqrt(cx * cx + cy * cy + cz * cz), r, rmin)
+    return near, far, None
 
 
 def _extent(solid):
@@ -186,9 +191,17 @@ def _extent(solid):
 #   tube mother:   any primitive child - nearest and farthest from the axis
 #                  (corners, rim, sphere), and its z extent
 #   sphere mother: any primitive child - nearest and farthest from the centre
-#   siblings:      box-box (intervals), sphere-any (centre distance to the
-#                  other solid), tube-tube and tube-box, axes parallel (the
-#                  circles, or circle and rectangle, in x-y; the z intervals)
+#   hollow mother: in its bore where every point of the child is within its
+#                  rmin - of a sphere's centre, or of a tube's axis and within
+#                  its half_z (the cut's review 2, E1); otherwise as above,
+#                  the child's nearest point no nearer than rmin
+#   hollow child:  its shell - nearest and farthest of a ring or a shell
+#                  (`_ring`), not of its envelope (review 2, E2)
+#   siblings:      box-box (intervals); sphere-any (the other's nearest point
+#                  from the sphere's centre within its radius, its farthest
+#                  beyond its rmin); tube-tube and tube-box, axes parallel (the
+#                  same against the tube's axis in x-y; the z intervals) - a
+#                  hollow sibling by its shell, exact: each solid is connected
 # A turned body, a part or a mesh has no exact rule here: "cannot tell".
 def _child_space(child, mother):
     """
@@ -232,38 +245,37 @@ def _child_space(child, mother):
     return "refused", "it crosses its mother's boundary"
 
 
-def _distance_to(point, solid):
-    """The distance from a point to a primitive solid (0 inside it), exact."""
-    shape, (cx, cy, cz), d = solid
-    px, py, pz = point[0] - cx, point[1] - cy, point[2] - cz
-    if shape == "box":
-        return math.sqrt(sum(max(abs(v) - h, 0.0) ** 2 for v, h in zip((px, py, pz), d)))
-    if shape == "tube":
-        return math.hypot(max(math.hypot(px, py) - d[0], 0.0), max(abs(pz) - d[2], 0.0))
-    return max(math.sqrt(px * px + py * py + pz * pz) - d[0], 0.0)
+def _moved(solid, origin):
+    """A solid as seen from `origin`: its centre less that point."""
+    shape, centre, d = solid
+    return shape, tuple(c - o for c, o in zip(centre, origin)), d
 
 
 def _overlap(a, b):
     """Whether two children share space: True, False, or None where no exact
-    rule exists for the pair (the table above `_child_space`)."""
+    rule exists for the pair (the table above `_child_space`). A hollow one
+    is its shell (the cut's review 2, E2): each solid is connected, so it
+    meets a shell or a ring exactly when its nearest point from the other's
+    centre or axis is within the outer radius and its farthest beyond the
+    inner one."""
     sa, sb = _solid(a), _solid(b)
     if sa is None or sb is None:
         return None
     eps = 1e-12
     if sa[0] == "sphere" or sb[0] == "sphere":
         sphere, other = (sa, sb) if sa[0] == "sphere" else (sb, sa)
-        return _distance_to(sphere[1], other) < sphere[2][0] - eps
+        near, far, _z = _reach(_moved(other, sphere[1]), "centre")
+        return near < sphere[2][0] - eps and far > sphere[2][1] + eps
     za, zb = _extent(sa)[2], _extent(sb)[2]
     if abs(sa[1][2] - sb[1][2]) >= za + zb - eps:
         return False
     if sa[0] == "box" and sb[0] == "box":
         return all(abs(sa[1][i] - sb[1][i]) < sa[2][i] + sb[2][i] - eps for i in range(2))
-    if sa[0] == "tube" and sb[0] == "tube":
-        return math.hypot(sa[1][0] - sb[1][0], sa[1][1] - sb[1][1]) < sa[2][0] + sb[2][0] - eps
-    tube, box = (sa, sb) if sa[0] == "tube" else (sb, sa)
-    dx = max(abs(tube[1][0] - box[1][0]) - box[2][0], 0.0)
-    dy = max(abs(tube[1][1] - box[1][1]) - box[2][1], 0.0)
-    return math.hypot(dx, dy) < tube[2][0] - eps
+    # a tube and a tube or a box, axes parallel: the ring in x-y, the z
+    # intervals already overlapping
+    tube, other = (sa, sb) if sa[0] == "tube" else (sb, sa)
+    near, far, _z = _reach(_moved(other, tube[1]), "axis")
+    return near < tube[2][0] - eps and far > tube[2][1] + eps
 
 
 def _apart(a, b):

@@ -256,6 +256,84 @@ class ContainmentIsExactByShapePair(unittest.TestCase):
         self.assertNotIn("overlap", said[0])
 
 
+class AHollowIsReadByItsOwnShape(unittest.TestCase):
+    """The cut's review 2: E1 - a hollow mother's bore is read from its own
+    centre or axis and length, not from the z axis alone; E2 - a hollow child
+    or sibling is its shell, not its envelope."""
+
+    HOLLOW_SPHERE = ("sphere", SPHERE(10, 5))
+    HOLLOW_TUBE = ("tube", TUBE(10, 10, 5))
+    # Reviewer's six E1 cases first, in its order, then the hollows' others
+    CASES = (   # (label, mother, child, what: "bore" / "inside" / "refused")
+        ("a sphere in a hollow sphere's shell", HOLLOW_SPHERE, ("sphere", SPHERE(1), (0, 0, 7)), "inside"),
+        ("a box in a hollow sphere's shell", HOLLOW_SPHERE, ("box", BOX(1, 1, 1), (0, 0, 8)), "inside"),
+        ("a sphere across a hollow sphere's inner face", HOLLOW_SPHERE, ("sphere", SPHERE(1), (0, 0, 5)), "refused"),
+        ("a sphere outside a hollow sphere", HOLLOW_SPHERE, ("sphere", SPHERE(1), (0, 0, 20)), "refused"),
+        ("a sphere in a hollow sphere's hollow", HOLLOW_SPHERE, ("sphere", SPHERE(1), (0, 0, 0)), "bore"),
+        ("a tube on a hollow tube's axis past its end", HOLLOW_TUBE, ("tube", TUBE(1, 2), (0, 0, 15)), "refused"),
+        ("a sphere in the hollow, off the axis", HOLLOW_SPHERE, ("sphere", SPHERE(1), (2, 2, 2)), "bore"),
+        ("a tube in a hollow tube's bore", HOLLOW_TUBE, ("tube", TUBE(1, 2), (0, 0, 7)), "bore"),
+        ("a tube across a hollow tube's end, in line with its bore", HOLLOW_TUBE,
+         ("tube", TUBE(1, 2), (0, 0, 9)), "refused"),
+        ("a hollow tube in a hollow tube's wall", ("tube", TUBE(10, 20, 2)),
+         ("tube", TUBE(4, 10, 3), (0, 0, 0)), "inside"),
+        ("a hollow tube across a hollow tube's bore", ("tube", TUBE(10, 20, 2)),
+         ("tube", TUBE(4, 10, 1.5), (0, 0, 0)), "refused"),
+        ("a hollow sphere in a hollow sphere's shell", ("sphere", SPHERE(10, 2)),
+         ("sphere", SPHERE(9, 3), (0, 0, 0)), "inside"),
+        ("a hollow tube in a sphere", ("sphere", SPHERE(10)),
+         ("tube", TUBE(6, 7, 5), (0, 0, 0)), "inside"),
+    )
+
+    def test_each_child_of_a_hollow_or_hollow_child_reads_as_it_is(self):
+        import g4regions
+        for label, (mshape, mparams), (cshape, cparams, pos), what in self.CASES:
+            with self.subTest(case=label):
+                child = vol("C", cshape, cparams, "M", pos)
+                spec = built([vol("M", mshape, mparams), child])
+                refused = spec.nesting_refusals()
+                if what == "refused":
+                    self.assertEqual(len(refused), 1, label)
+                    self.assertIn("crosses", refused[0])
+                    continue
+                self.assertEqual(refused, [], label)
+                cut = 0.0 if what == "bore" else g4regions.shape_volume(child)
+                self.assertEqual(spec.regions["M"].cut, [("C", cut)] if cut else [],
+                                 label)
+
+    def test_the_bore_of_a_hollow_sphere_is_read_from_its_centre(self):
+        import g4regions
+        # Reviewer's first case: in the shell, which the z axis alone read
+        # as the bore - cut 0 and nothing said
+        child = vol("C", "sphere", SPHERE(1), "M", (0, 0, 7))
+        mother = vol("M", "sphere", SPHERE(10, 5))
+        self.assertEqual(g4regions._child_space(child, mother),
+                         ("inside", g4regions.shape_volume(child)))
+
+    def test_a_hollow_sibling_is_its_shell(self):
+        box = vol("M", "box", BOX(20, 20, 20))
+        for label, a, b, meet in (
+                ("a sphere in a sibling tube's hollow", vol("T", "tube", TUBE(6, 10, 4), "M"),
+                 vol("P", "sphere", SPHERE(2), "M"), False),
+                ("a sphere through a sibling tube's wall", vol("T", "tube", TUBE(6, 10, 4), "M"),
+                 vol("P", "sphere", SPHERE(2), "M", (3, 0, 0)), True),
+                ("a tube in a sibling tube's hollow", vol("T", "tube", TUBE(6, 10, 4), "M"),
+                 vol("P", "tube", TUBE(3, 10), "M", (0.5, 0, 0)), False),
+                ("a tube through a sibling tube's wall", vol("T", "tube", TUBE(6, 10, 4), "M"),
+                 vol("P", "tube", TUBE(3, 10), "M", (1.5, 0, 0)), True),
+                ("a box in a sibling tube's hollow", vol("T", "tube", TUBE(6, 10, 4), "M"),
+                 vol("P", "box", BOX(2, 2, 5), "M"), False),
+                ("a box through a sibling tube's wall", vol("T", "tube", TUBE(6, 10, 4), "M"),
+                 vol("P", "box", BOX(3, 3, 5), "M"), True),
+                ("a box in a sibling sphere's hollow", vol("S", "sphere", SPHERE(8, 5), "M"),
+                 vol("P", "box", BOX(2, 2, 2), "M"), False),
+                ("a sphere through a sibling sphere's shell", vol("S", "sphere", SPHERE(8, 5), "M"),
+                 vol("P", "sphere", SPHERE(2), "M", (4, 0, 0)), True)):
+            with self.subTest(case=label):
+                said = built([box, a, b]).nesting_refusals()
+                self.assertEqual(bool(said), meet, (label, said))
+
+
 class TheInterfaceDistanceUsesTheCutVolume(unittest.TestCase):
     """The cut's review 1, D2: two readers of a body's slab thickness agree."""
 
