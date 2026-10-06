@@ -516,7 +516,7 @@ class BodyPanel(ttk.Frame):
             return False                     # nothing changed
         if problem is None:
             candidate = copy.deepcopy(self.ws.spec.config)
-            g4placement.described(candidate)[index] = new
+            g4placement.replace_described(candidate, volume["name"], new)
             if new["name"] != volume["name"]:     # as _apply_volume carries it
                 for other in g4placement.described(candidate):
                     if other.get("mother") == volume["name"]:
@@ -1416,7 +1416,7 @@ class SpatialWorkspace:
         placed_before = self._instances_of(volumes[index])
         old_name = volumes[index]["name"]
         new_name = new_volume["name"]
-        volumes[index] = new_volume
+        g4placement.replace_described(self.spec.config, old_name, new_volume)
         if new_name != old_name:
             for volume in volumes:
                 if volume.get("mother") == old_name:

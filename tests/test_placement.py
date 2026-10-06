@@ -46,7 +46,6 @@ NOT_THE_GEOMETRY = {
     # Frontend's ground: named until it takes add_described and
     # replace_described (stage 7b's review 1, B3). Its configuration always
     # holds a volume list, and a list-less one now refuses the write.
-    ("g4spatialpage.py", "SpatialWorkspace._edit_shape"),
     ("g4spatialpage.py", "SpatialWorkspace._delete_volume"),
     ("app.py", "App._add_volume"),
     ("app.py", "App._add_layered"),
