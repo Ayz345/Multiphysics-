@@ -4801,7 +4801,11 @@ class CoupledModel(Block):
                 config = self.geometry_at(t) if self._prepared else spec.config
                 volumes = [v for v in g4placement.volumes(config)
                            if v.get("name") in self._live_names]
-            found = g4regions.find_interfaces(volumes)
+            # the material's own thickness at an interface, its children's
+            # space cut out (stage 7b, the cut's review 1, D2)
+            cut = {name: sum(v for _n, v in getattr(region, "cut", ()))
+                   for name, region in getattr(spec, "regions", {}).items()}
+            found = g4regions.find_interfaces(volumes, cut=cut)
         except Exception as error:
             raise SystemError(f"Cannot resolve contact geometry at t={t:g}: {error}") from error
         return [(a, b, area, distance) for a, b, area, distance in found

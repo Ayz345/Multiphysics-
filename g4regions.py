@@ -123,79 +123,147 @@ def _turned(volume):
         return True
 
 
-def _box_of(volume):
-    """(centre, half extents) in metres of a primitive's bounding box, its
-    centre where the volume's pos puts it in its mother's frame; None for a
-    shape that has no such box here (a part, a mesh)."""
-    p, s = volume["params"], _scale(volume)
-    shape = volume.get("shape")
-    if shape == "box":
-        half = (float(p["half_x"]) * s, float(p["half_y"]) * s, float(p["half_z"]) * s)
-    elif shape == "tube":
-        half = (float(p["rmax"]) * s, float(p["rmax"]) * s, float(p["half_z"]) * s)
-    elif shape == "sphere":
-        half = (float(p["rmax"]) * s,) * 3
-    else:
+def _solid(volume):
+    """(shape, centre, dims) in metres for an unturned primitive in its
+    mother's frame - box: (hx, hy, hz); tube: (r, rmin, h), axis z; sphere:
+    (r, rmin) - or None for what has no exact rule here (a turned body, a part,
+    a mesh)."""
+    if _turned(volume) or volume.get("shape") not in ("box", "tube", "sphere"):
         return None
+    p, s = volume["params"], _scale(volume)
     pos = volume.get("pos") or {}
     unit = UNIT_M.get(volume.get("pos_unit", "cm"), 1e-2)
     centre = tuple(float(pos.get(k, 0.0)) * unit for k in "xyz")
-    return centre, half
+    if volume["shape"] == "box":
+        return "box", centre, (float(p["half_x"]) * s, float(p["half_y"]) * s, float(p["half_z"]) * s)
+    if volume["shape"] == "tube":
+        return "tube", centre, (float(p["rmax"]) * s, float(p.get("rmin", 0.0)) * s, float(p["half_z"]) * s)
+    return "sphere", centre, (float(p["rmax"]) * s, float(p.get("rmin", 0.0)) * s)
 
 
+def _reach(child, about):
+    """(nearest, farthest) distance of a child solid's points from the mother's
+    z axis (`about` "axis") or centre ("centre"), and its half-extent in z -
+    exact for each primitive: a box's corners and faces, a tube's rim and axis
+    offset, a sphere's centre distance and radius."""
+    shape, (cx, cy, cz), d = child
+    if shape == "box":
+        hx, hy, hz = d
+        if about == "axis":
+            return (math.hypot(max(abs(cx) - hx, 0.0), max(abs(cy) - hy, 0.0)),
+                    math.hypot(abs(cx) + hx, abs(cy) + hy), abs(cz) + hz)
+        return (math.sqrt(max(abs(cx) - hx, 0.0) ** 2 + max(abs(cy) - hy, 0.0) ** 2
+                          + max(abs(cz) - hz, 0.0) ** 2),
+                math.sqrt((abs(cx) + hx) ** 2 + (abs(cy) + hy) ** 2 + (abs(cz) + hz) ** 2), None)
+    if shape == "tube":
+        r, _rmin, h = d
+        off = math.hypot(cx, cy)
+        if about == "axis":
+            return max(off - r, 0.0), off + r, abs(cz) + h
+        return (math.hypot(max(off - r, 0.0), max(abs(cz) - h, 0.0)),
+                math.hypot(off + r, abs(cz) + h), None)
+    r, _rmin = d
+    if about == "axis":
+        off = math.hypot(cx, cy)
+        return max(off - r, 0.0), off + r, abs(cz) + r
+    dist = math.sqrt(cx * cx + cy * cy + cz * cz)
+    return max(dist - r, 0.0), dist + r, None
+
+
+def _extent(solid):
+    """Half-extents of a solid along x, y, z (exact for every primitive)."""
+    shape, _c, d = solid
+    if shape == "box":
+        return d
+    if shape == "tube":
+        return d[0], d[0], d[2]
+    return (d[0],) * 3
+
+
+# Which pairs this decides exactly - child in mother, and two children - with
+# the rule each uses (stage 7b, the cut's review 1, D1; Gate's ruling):
+#   box mother:    any primitive child - its half-extents along each axis
+#   tube mother:   any primitive child - nearest and farthest from the axis
+#                  (corners, rim, sphere), and its z extent
+#   sphere mother: any primitive child - nearest and farthest from the centre
+#   siblings:      box-box (intervals), sphere-any (centre distance to the
+#                  other solid), tube-tube and tube-box, axes parallel (the
+#                  circles, or circle and rectangle, in x-y; the z intervals)
+# A turned body, a part or a mesh has no exact rule here: "cannot tell".
 def _child_space(child, mother):
     """
     What a placed child takes of its mother's material (stage 7b; Gate's
-    ruling of 6 October - a placed child displaces its mother's material, as
+    rulings of 6 October - a placed child displaces its mother's material, as
     Geant4 has it): ("bore", 0.0) for a child in a hollow mother's bore,
     ("inside", its volume) for a child wholly inside the mother's material,
-    ("refused", why) for what this cannot cut - a turned body, a part or a
-    mesh, or a child that crosses its mother's boundary.
+    ("crosses", the exact part inside) for a box sticking out of a box,
+    ("refused", why) for a child crossing otherwise - decided exactly - and
+    ("cannot", why) where no exact rule exists for the pair.
     """
     if _in_the_bore(child, mother):
         return "bore", 0.0
-    if _turned(child) or _turned(mother):
-        return "refused", "a turned body inside another is not cut yet"
-    box = _box_of(child)
-    if box is None or mother.get("shape") not in ("box", "tube", "sphere"):
-        return "refused", "a part or a mesh inside another, or one around another, is not cut yet"
-    (cx, cy, cz), (hx, hy, hz) = box
-    p, s, eps = mother["params"], _scale(mother), 1e-12
-    shape = mother["shape"]
+    c, m = _solid(child), _solid(mother)
+    if c is None or m is None:
+        return "cannot", (f"cannot tell whether {child.get('name')} is inside "
+                          f"{mother.get('name')}: a turned body, a part or a mesh has "
+                          "no exact rule here yet")
+    eps = 1e-12
+    shape, _mc, md = m
     if shape == "box":
-        inside = (abs(cx) + hx <= float(p["half_x"]) * s + eps
-                  and abs(cy) + hy <= float(p["half_y"]) * s + eps
-                  and abs(cz) + hz <= float(p["half_z"]) * s + eps)
+        (cx, cy, cz), half = c[1], _extent(c)
+        inside = all(abs(x) + h <= big + eps for x, h, big in zip((cx, cy, cz), half, md))
+    elif shape == "tube":
+        rmax, rmin, hz = md
+        near, far, zext = _reach(c, "axis")
+        inside = far <= rmax + eps and near + eps >= rmin and zext <= hz + eps
     else:
-        rmax, rmin = float(p["rmax"]) * s, float(p.get("rmin", 0.0)) * s
-        if shape == "tube":
-            far = math.hypot(abs(cx) + hx, abs(cy) + hy)
-            near = math.hypot(max(abs(cx) - hx, 0.0), max(abs(cy) - hy, 0.0))
-            inside = abs(cz) + hz <= float(p["half_z"]) * s + eps
-        else:
-            far = math.sqrt((abs(cx) + hx) ** 2 + (abs(cy) + hy) ** 2 + (abs(cz) + hz) ** 2)
-            near = math.sqrt(max(abs(cx) - hx, 0.0) ** 2 + max(abs(cy) - hy, 0.0) ** 2
-                             + max(abs(cz) - hz, 0.0) ** 2)
-            inside = True
-        inside = inside and far <= rmax + eps and near + eps >= rmin
-    if not inside:
-        if shape == "box" and child.get("shape") == "box":
-            # two unturned boxes: the part inside is exact arithmetic, the
-            # overlap of each axis (Gate's ruling (c), 6 October)
-            share = 1.0
-            for c, h, big in ((cx, hx, float(p["half_x"]) * s),
-                              (cy, hy, float(p["half_y"]) * s),
-                              (cz, hz, float(p["half_z"]) * s)):
-                share *= max(min(c + h, big) - max(c - h, -big), 0.0)
-            return "crosses", share
-        return "refused", "it crosses its mother's boundary"
-    return "inside", shape_volume(child)
+        rmax, rmin = md
+        near, far, _z = _reach(c, "centre")
+        inside = far <= rmax + eps and near + eps >= rmin
+    if inside:
+        return "inside", shape_volume(child)
+    if shape == "box" and c[0] == "box":
+        # two unturned boxes: the part inside is exact arithmetic, the overlap
+        # of each axis (Gate's ruling (c), 6 October)
+        share = 1.0
+        for x, h, big in zip(c[1], c[2], md):
+            share *= max(min(x + h, big) - max(x - h, -big), 0.0)
+        return "crosses", share
+    return "refused", "it crosses its mother's boundary"
+
+
+def _distance_to(point, solid):
+    """The distance from a point to a primitive solid (0 inside it), exact."""
+    shape, (cx, cy, cz), d = solid
+    px, py, pz = point[0] - cx, point[1] - cy, point[2] - cz
+    if shape == "box":
+        return math.sqrt(sum(max(abs(v) - h, 0.0) ** 2 for v, h in zip((px, py, pz), d)))
+    if shape == "tube":
+        return math.hypot(max(math.hypot(px, py) - d[0], 0.0), max(abs(pz) - d[2], 0.0))
+    return max(math.sqrt(px * px + py * py + pz * pz) - d[0], 0.0)
 
 
 def _overlap(a, b):
-    """Whether two children's bounding boxes share space."""
-    (ca, ha), (cb, hb) = _box_of(a), _box_of(b)
-    return all(abs(ca[i] - cb[i]) < ha[i] + hb[i] - 1e-12 for i in range(3))
+    """Whether two children share space: True, False, or None where no exact
+    rule exists for the pair (the table above `_child_space`)."""
+    sa, sb = _solid(a), _solid(b)
+    if sa is None or sb is None:
+        return None
+    eps = 1e-12
+    if sa[0] == "sphere" or sb[0] == "sphere":
+        sphere, other = (sa, sb) if sa[0] == "sphere" else (sb, sa)
+        return _distance_to(sphere[1], other) < sphere[2][0] - eps
+    za, zb = _extent(sa)[2], _extent(sb)[2]
+    if abs(sa[1][2] - sb[1][2]) >= za + zb - eps:
+        return False
+    if sa[0] == "box" and sb[0] == "box":
+        return all(abs(sa[1][i] - sb[1][i]) < sa[2][i] + sb[2][i] - eps for i in range(2))
+    if sa[0] == "tube" and sb[0] == "tube":
+        return math.hypot(sa[1][0] - sb[1][0], sa[1][1] - sb[1][1]) < sa[2][0] + sb[2][0] - eps
+    tube, box = (sa, sb) if sa[0] == "tube" else (sb, sa)
+    dx = max(abs(tube[1][0] - box[1][0]) - box[2][0], 0.0)
+    dy = max(abs(tube[1][1] - box[1][1]) - box[2][1], 0.0)
+    return math.hypot(dx, dy) < tube[2][0] - eps
 
 
 def _apart(a, b):
@@ -281,7 +349,7 @@ def _box_extent(volume, by_name):
     return ((cx - hx, cx + hx), (cy - hy, cy + hy), (cz - hz, cz + hz))
 
 
-def find_interfaces(volumes, tolerance=1e-9):
+def find_interfaces(volumes, tolerance=1e-9, cut=None):
     """
     Work out which regions touch, and across how much area.
 
@@ -301,8 +369,12 @@ def find_interfaces(volumes, tolerance=1e-9):
     interfaces = []
 
     def thickness(volume):
+        # the material's own V over its outer A - less the space its children
+        # take (`cut`, by name), as `characteristic_length` reads it (stage 7b,
+        # the cut's review 1, D2)
         area = outer_area(volume)
-        return shape_volume(volume) / area if area > 0 else 1e-6
+        own = shape_volume(volume) - (cut or {}).get(volume["name"], 0.0)
+        return own / area if area > 0 else 1e-6
 
     for i, a in enumerate(volumes):
         for b in volumes[i + 1:]:
@@ -988,7 +1060,10 @@ class SystemSpec:
             if mother not in self.regions or mother not in vols:
                 continue
             kind, what = _child_space(volume, vols[mother])
-            if kind == "refused":
+            if kind == "cannot":
+                refused.append(f"{what}, so {mother}'s mass and heat capacity "
+                               "cannot take its space out.")
+            elif kind == "refused":
                 refused.append(f"{name} inside {mother}: {what}, so {mother}'s "
                                "mass and heat capacity cannot take its space out.")
             elif kind in ("inside", "crosses"):
@@ -999,10 +1074,15 @@ class SystemSpec:
         for mother, children in inside.items():
             for i, a in enumerate(children):
                 for b in children[i + 1:]:
-                    if _overlap(vols[a], vols[b]):
+                    met = _overlap(vols[a], vols[b])
+                    if met:
                         refused.append(f"{a} and {b} inside {mother} overlap, so "
                                        f"the space they take of {mother} cannot "
                                        "be told.")
+                    elif met is None:
+                        refused.append(f"cannot tell whether {a} and {b} inside "
+                                       f"{mother} overlap: no exact rule for the "
+                                       "pair here yet.")
         self._nesting_refused = refused
         self._crossing = crossing
 
@@ -1028,7 +1108,8 @@ class SystemSpec:
 
     def interfaces(self):
         volumes = [r.volume for r in self.active_regions()]
-        return find_interfaces(volumes)
+        cut = {r.name: sum(v for _n, v in getattr(r, "cut", ())) for r in self.active_regions()}
+        return find_interfaces(volumes, cut=cut)
 
     def nested_notes(self):
         """

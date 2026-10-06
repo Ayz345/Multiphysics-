@@ -154,6 +154,133 @@ class AChildDisplacesItsMother(unittest.TestCase):
         self.assertEqual([n for n in notes if "cut out" in n], [])
 
 
+def vol(name, shape, params, mother="World", pos=(0, 0, 0), **more):
+    out = {"name": name, "shape": shape, "params": params, "unit": "cm",
+           "material": "G4_Fe", "mother": mother,
+           "pos": dict(zip("xyz", map(float, pos))), "pos_unit": "cm"}
+    out.update(more)
+    return out
+
+
+def built(volumes):
+    import g4gen
+    import g4regions
+    config = g4gen.default_config()
+    config["world"] = {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0, "unit": "m",
+                       "material": "G4_AIR"}
+    config["volumes"] = volumes
+    return g4regions.SystemSpec.from_config(config)
+
+
+SPHERE = lambda r, rmin=0.0: {"rmin": rmin, "rmax": r}            # noqa: E731
+TUBE = lambda r, h, rmin=0.0: {"rmin": rmin, "rmax": r, "half_z": h}  # noqa: E731
+BOX = lambda x, y, z: {"half_x": x, "half_y": y, "half_z": z}     # noqa: E731
+
+
+class ContainmentIsExactByShapePair(unittest.TestCase):
+    """The cut's review 1, D1 (Gate's ruling): a round child is judged by its
+    own shape, not its bounding box - each pair with an exact rule, inside and
+    just outside; where no exact rule exists the refusal says it cannot tell."""
+
+    CASES = (   # (label, mother, child, inside?)
+        ("sphere r7 in sphere r10", ("sphere", SPHERE(10)), ("sphere", SPHERE(7), (0, 0, 0)), True),
+        ("sphere r7 at 3.5 in sphere r10", ("sphere", SPHERE(10)), ("sphere", SPHERE(7), (3.5, 0, 0)), False),
+        ("tube r8 in tube r10", ("tube", TUBE(10, 20)), ("tube", TUBE(8, 10), (0, 0, 0)), True),
+        ("tube r8 at 2.5 off axis in tube r10", ("tube", TUBE(10, 20)), ("tube", TUBE(8, 10), (2.5, 0, 0)), False),
+        ("sphere r9 in tube r10", ("tube", TUBE(10, 20)), ("sphere", SPHERE(9), (0, 0, 0)), True),
+        ("sphere r9 near the tube's end", ("tube", TUBE(10, 20)), ("sphere", SPHERE(9), (0, 0, 12)), False),
+        ("box in sphere, corners inside", ("sphere", SPHERE(10)), ("box", BOX(5, 5, 5), (0, 0, 0)), True),
+        ("box in sphere, a corner out", ("sphere", SPHERE(10)), ("box", BOX(6, 6, 6), (0, 0, 0)), False),
+        ("tube in sphere, rim inside", ("sphere", SPHERE(10)), ("tube", TUBE(6, 7), (0, 0, 0)), True),
+        ("tube in sphere, rim out", ("sphere", SPHERE(10)), ("tube", TUBE(8, 7), (0, 0, 0)), False),
+        ("sphere in box", ("box", BOX(10, 10, 10)), ("sphere", SPHERE(9), (1, 0, 0)), True),
+        ("sphere out of a box", ("box", BOX(10, 10, 10)), ("sphere", SPHERE(9), (1.5, 0, 0)), False),
+        ("tube in box", ("box", BOX(10, 10, 10)), ("tube", TUBE(9, 9), (1, 0, 0)), True),
+        ("box in tube, corners inside", ("tube", TUBE(10, 20)), ("box", BOX(7, 7, 5), (0, 0, 0)), True),
+        ("box in tube, a corner out", ("tube", TUBE(10, 20)), ("box", BOX(7.2, 7.2, 5), (0, 0, 0)), False),
+        ("sphere in the wall of a hollow sphere", ("sphere", SPHERE(10, 4)), ("sphere", SPHERE(2), (7, 0, 0)), True),
+        ("sphere across a hollow sphere's inner face", ("sphere", SPHERE(10, 4)), ("sphere", SPHERE(2), (5, 0, 0)), False),
+    )
+
+    def test_each_pair_inside_is_cut_by_its_exact_volume_and_outside_is_refused(self):
+        import g4regions
+        for label, (mshape, mparams), (cshape, cparams, pos), inside in self.CASES:
+            with self.subTest(case=label):
+                child = vol("C", cshape, cparams, "M", pos)
+                spec = built([vol("M", mshape, mparams), child])
+                refused = spec.nesting_refusals()
+                if inside:
+                    self.assertEqual(refused, [], label)
+                    self.assertEqual(spec.regions["M"].cut,
+                                     [("C", g4regions.shape_volume(child))])
+                else:
+                    self.assertEqual(len(refused), 1, label)
+                    self.assertIn("crosses", refused[0])
+
+    def test_two_spheres_that_do_not_touch_are_not_an_overlap(self):
+        a = vol("A", "sphere", SPHERE(3), "M", (-3, -3, 0))
+        b = vol("B", "sphere", SPHERE(3), "M", (1.6, 1.6, 0))      # 6.505 apart, r 3 + 3
+        self.assertEqual(built([vol("M", "box", BOX(20, 20, 20)), a, b]).nesting_refusals(), [])
+        b["pos"] = {"x": 1.2, "y": 1.2, "z": 0.0}                  # 5.94 apart: they meet
+        said = built([vol("M", "box", BOX(20, 20, 20)), a, b]).nesting_refusals()
+        self.assertEqual(len(said), 1)
+        self.assertIn("overlap", said[0])
+
+    def test_sibling_pairs_overlap_exactly(self):
+        for label, a, b, meet in (
+                ("coaxial tubes apart", vol("A", "tube", TUBE(3, 3), "M", (0, 0, -4)),
+                 vol("B", "tube", TUBE(3, 3), "M", (0, 0, 4)), False),
+                ("parallel tubes side by side", vol("A", "tube", TUBE(3, 3), "M", (-3.1, 0, 0)),
+                 vol("B", "tube", TUBE(3, 3), "M", (3.1, 0, 0)), False),
+                ("parallel tubes that meet", vol("A", "tube", TUBE(3, 3), "M", (-2.9, 0, 0)),
+                 vol("B", "tube", TUBE(3, 3), "M", (2.9, 0, 0)), True),
+                ("a sphere off a box's corner", vol("A", "box", BOX(3, 3, 3), "M", (0, 0, 0)),
+                 vol("B", "sphere", SPHERE(2), "M", (4.5, 4.5, 0)), False),
+                ("a tube off a box's corner", vol("A", "box", BOX(3, 3, 3), "M", (0, 0, 0)),
+                 vol("B", "tube", TUBE(2, 3), "M", (4.5, 4.5, 0)), False),
+                # boxes around them overlap; the sphere is 2.12 from the rim
+                ("a sphere off a tube's rim", vol("A", "tube", TUBE(3, 3), "M", (0, 0, 0)),
+                 vol("B", "sphere", SPHERE(2), "M", (4.5, 0, 4.5)), False),
+                ("a sphere on a tube's rim", vol("A", "tube", TUBE(3, 3), "M", (0, 0, 0)),
+                 vol("B", "sphere", SPHERE(2), "M", (4.2, 0, 4.2)), True)):
+            with self.subTest(case=label):
+                said = built([vol("M", "box", BOX(30, 30, 30)), a, b]).nesting_refusals()
+                self.assertEqual(bool(said), meet, (label, said))
+
+    def test_where_no_exact_rule_exists_the_refusal_says_it_cannot_tell(self):
+        child = vol("C", "sphere", SPHERE(2), "M", (0, 0, 0), rotation={"x": 30.0})
+        said = built([vol("M", "box", BOX(10, 10, 10)), child]).nesting_refusals()
+        self.assertEqual(len(said), 1)
+        self.assertIn("cannot tell whether C is inside M", said[0])
+        self.assertNotIn("crosses", said[0])
+        self.assertNotIn("overlap", said[0])
+
+
+class TheInterfaceDistanceUsesTheCutVolume(unittest.TestCase):
+    """The cut's review 1, D2: two readers of a body's slab thickness agree."""
+
+    def test_a_mother_with_a_child_has_the_cut_thickness_at_its_interface(self):
+        import g4regions
+        mother = vol("M", "box", BOX(10, 10, 10))
+        core = vol("C", "box", BOX(8, 8, 8), "M")
+        side = vol("S", "box", BOX(2, 10, 10), "World", (12, 0, 0))
+        import g4molecule
+        spec = built([mother, core, side])
+        for region in spec.regions.values():
+            region.mixture = g4molecule.material("Carbon steel").mixture()
+        found = {tuple(sorted((a, b))): d for a, b, _area, d in spec.interfaces()}
+        m_thick = (g4regions.shape_volume(mother) - g4regions.shape_volume(core)) / g4regions.outer_area(mother)
+        s_thick = g4regions.shape_volume(side) / g4regions.outer_area(side)
+        self.assertAlmostEqual(found[("M", "S")], 0.5 * (m_thick + s_thick), delta=1e-12)
+
+    def test_study_10s_creep_does_not_move_by_it(self):
+        import g4studytypes
+        study = g4study.Study.load(os.path.join(ROOT, "studies", "10_gas_turbine.json"))
+        result = g4compile.compile_study(study, study.spec()).run()
+        creep = [g for g in study.goals if g.quantity == "creep_life_fraction"][0]
+        self.assertAlmostEqual(g4studytypes.goal_value(result, creep), 0.8966980469661315, delta=1e-9)
+
+
 class AnOldFileSaysWhatItRunsOn(unittest.TestCase):
     """(b): a file written before stage 7b keeps no material's name, so a
     region built from a recipe reopens on mixing-rule estimates. Its numbers
