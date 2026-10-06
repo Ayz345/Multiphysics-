@@ -1044,13 +1044,14 @@ class SystemFlow:
 
     def _geant4_line(self):
         """What the Geant4 engine fires and with which physics list. The
-        particle is the method's own where the study states one (its beam, or
-        an engine use's parameters), otherwise the configuration's source -
-        what the Geant4 settings set."""
+        particle is an engine use's own where the study states one, otherwise
+        the configuration's source - what the Geant4 settings set. The model's
+        beam is not named: it reaches an engine only through SystemSpec.build,
+        which g4compile never calls (track S, review 2, T1)."""
         config = self.app.config_data
-        stated = sorted({p for p in [self.spec().beam.get("particle", "")]
-                         + [u.params.get("particle", "") for u in self.study.engine_uses
-                            if u.engine == "geant4"]
+        stated = sorted({p for p in [u.params.get("particle", "")
+                                     for u in self.study.engine_uses
+                                     if u.engine == "geant4"]
                          if str(p).strip()})
         particle = ", ".join(stated) or config.get("source", {}).get("particle", "") or "?"
         return (f"Geant4 fires {particle}, physics list "

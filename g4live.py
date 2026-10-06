@@ -142,8 +142,8 @@ class Geant4Live(Block):
     """
     Runs a Geant4 simulation once per macro step and publishes what it measured.
 
-    The geometry comes from a saved builder configuration - the same JSON the
-    Geant4 project pages produce - so a scenario references a detector or target
+    The geometry comes from a saved builder configuration - the JSON a Geant4
+    configuration is saved as - so a scenario references a detector or target
     you have already set up rather than describing it again here.
 
     Outputs are what the generated application actually reports: energy deposited
@@ -218,8 +218,9 @@ class Geant4Live(Block):
               help="Write each run's stdout to the working directory."),
     )
 
-    # Set by the app so a scenario can use the configuration currently open on
-    # the Geant4 project pages without saving it to disk first.
+    # Set by the compiled study (g4compile) so a scenario can use the
+    # configuration the program holds - its Geant4 settings - without saving
+    # it to disk first.
     runtime_config = None
 
     def is_macro(self):

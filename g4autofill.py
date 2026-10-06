@@ -496,6 +496,15 @@ def quoted_in(quote, source):
         after = hay[at + len(needle)] if at + len(needle) < len(hay) else ""
         head_ok = not (needle[0] in _NUMERIC and before in _NUMERIC and before)
         tail_ok = not (needle[-1] in _NUMERIC and after in _NUMERIC and after)
+        # A full stop that ends a sentence closes the number before it (M1,
+        # from main: "The multiplication factor is 1.02." never held "factor
+        # is 1.02"). Spaces are gone here, so: a full stop after a digit and
+        # before a letter or the end closes it; before a digit, a sign, a
+        # grouping mark, another stop or an exponent, the number goes on.
+        if not tail_ok and after == "." and needle[-1].isdigit():
+            rest = hay[at + len(needle) + 1:]
+            tail_ok = (not rest or (rest[0] not in _NUMERIC
+                                    and not re.match(r"e[-+]?\d", rest)))
         if head_ok and tail_ok:
             return True
         start = at + 1
@@ -723,6 +732,22 @@ class _AsSetting:
         self.unit = unit
 
 
+def not_converted(unit, quote):
+    """What `quote` does state, for a unit no table here converts (M2):
+    "5 kW/m3, which is not converted to W/m3 ..." - or "" where `unit` is
+    one the tables convert, or the quote writes no number with a unit."""
+    if not unit or unit == "K" or unit in PARAM_TARGETS:
+        return ""
+    written = [phrase for phrase, _kind in stated_numbers(quote)
+               if not re.fullmatch(r"[-+]?[\d.,]+(?:[eE][-+]?\d+)?",
+                                   phrase.strip())]
+    if not written:
+        return ""
+    return (f"{', '.join(written)}, which {'is' if len(written) == 1 else 'are'}"
+            f" not converted to {unit} (only a number written in {unit} "
+            "itself is read)")
+
+
 def stated_answer_value(hole, value, quote, description):
     """
     (the value, "") where `quote` states `value` for the question `hole`, or
@@ -754,7 +779,9 @@ def stated_answer_value(hole, value, quote, description):
                           f"in {unit} and does not say which answers it")
         stated = stated_param_value(param, quote, description)
         if stated is None:
-            return None, (f'"{quote}" states no number in {unit}, the unit of '
+            shown = not_converted(unit, quote)
+            return None, (f'"{quote}" states {shown}' if shown else
+                          f'"{quote}" states no number in {unit}, the unit of '
                           f"{hole.quantity}")
     else:
         bare = bare_numbers_in_quote(quote)
@@ -3267,10 +3294,12 @@ Rules for this pass:
                 # No number in its unit in the quote (L1's class): it was
                 # kept with a "Check" line, whatever number the quote held -
                 # and with no unit, its first number, in any unit.
+                shown = not_converted(param.unit, quote)
                 draft.repairs.append(
                     f"Dropped {choice}.{name}={raw_value!r}: its quote "
                     f'"{quote}" states '
-                    + (f"no number in {param.unit}." if param.unit else
+                    + (f"{shown}." if shown else
+                       f"no number in {param.unit}." if param.unit else
                        "no one bare number, and the setting has no unit."))
                 continue
             elif not numeric and not quoted_in(raw_value, quote):

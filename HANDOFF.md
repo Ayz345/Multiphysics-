@@ -302,7 +302,10 @@ Stage 6b's three pieces, as built, and what each hands on:
 - **Repeated geometry, and a part's place.** A part described once and placed
   by a rule; a tube-bank example. The accessor move is done (`c7f28de`,
   milestone 3a: every reader of the volume list goes through `g4placement`, as
-  written or as placed), and **a part's place** with it (milestone 3b): a body
+  written or as placed; since stage 7b's first commit a writer that adds a body
+  does too, through `g4placement.add_described`, and the contract test sees a
+  `setdefault("volumes", ...)` - the geometry page's five adders are named in
+  it until Frontend's piece 2 takes the door), and **a part's place** with it (milestone 3b): a body
   is meshed where it is placed - its `pos` up the mother chain and a stated
   `rotation`, one reading in `g4cad.placement`, which the imported part, a
   recipe's operand and a repeated instance all ask. A body that touches
@@ -650,7 +653,7 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
 ### How to verify
 
 ```
-python tests/run_all.py                  77 regression groups, one at a time (67 took
+python tests/run_all.py                  78 regression groups, one at a time (67 took
                                          2 h 4 min on 3 October, beside other work)
 python tests/run_all.py --jobs=8         the same, side by side (31 min on 4 October;
                                          stage 7; tests/compare_run_all.py compares two logs)
@@ -1081,7 +1084,7 @@ the thing can do, and the place a defect in new physics surfaces first.
 | `g4engine.py` | External codes: adapters, usage modes, surrogates, JSON protocol |
 | `g4native.py` | The six bridges that drive a solver directly — Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad, and `meshfem`, which meshes the app's own geometry instead of being handed a case — and the worker they run in. **One class and one `@solver` function per engine**; everything the shared code needs is declared on the class, and the class joins the registry by existing |
 | `g4props.py` | Where constants come from, and how well each is known |
-| `g4molecule.py` | Molecules, isotopes, mixtures, ready-made materials |
+| `g4molecule.py` | Molecules, isotopes, mixtures, ready-made materials. A formula's full stop is a decimal point, except `.nH2O` ending it (n waters); a full stop before any other adduct is a decimal point too, so `C4H10N2.2HCl` reads N 2.2 - write `*` for an adduct. A stored formula goes through `read_stored`, which says at load when it reads differently from the reader before stage 7b |
 | `g4motion.py` | Bodies that move, as formulas in time or in model state |
 | `g4regions.py` | Volumes as regions; `SystemSpec`; `config_at(t)` |
 | `g4system.py` | The core: blocks, typed ports and the ranks that move their values, the exchange loop, restart records, and the rk4/rk45/ros2 integrators on NumPy arrays with a structured sparse Jacobian. Predates all the above |

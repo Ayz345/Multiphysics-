@@ -832,5 +832,22 @@ class ProfileTallyGeometry(unittest.TestCase):
             self.cells([self.mesh_filter((1, 1, 1))])
         self.assertIn("at least two", str(caught.exception))
 
+
+class Geant4NotFoundSaysWhereToSetIt(unittest.TestCase):
+    """C4 section 7 (stage 7's split): a missing Geant4 names what can be set
+    in either program - the method's own install, or Geant4_DIR - and no page
+    only Radiation Tools has."""
+
+    def test_the_sentence_names_the_methods_install_and_geant4_dir(self):
+        import g4build
+        with patch.object(g4build, "find_geant4_cmake_dir",
+                          side_effect=g4build.Geant4NotFound("none here")):
+            ok, why = e.Geant4Adapter("geant4").available()
+        self.assertFalse(ok)
+        self.assertNotIn("Generate page", why)
+        self.assertIn("Geant4 install", why)
+        self.assertIn("Geant4_DIR", why)
+
+
 if __name__ == "__main__":
     unittest.main()

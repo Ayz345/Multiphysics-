@@ -45,6 +45,14 @@ def described(config):
     return [] if found is None else found
 
 
+def add_described(config, volume):
+    """Add a body to the volume list as written, starting the list where there
+    is none - the door a writer uses, so that stage 6b's accessor rule sees a
+    write as it sees a read (Gate, 5 October 2026)."""
+    config.setdefault("volumes", []).append(volume)
+    return volume
+
+
 def volumes(config):
     """The bodies as placed: every body written, and every INSTANCE of a body
     that states a `repeat` rule.

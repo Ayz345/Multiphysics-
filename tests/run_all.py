@@ -141,6 +141,8 @@ CHECKS = [
      "NEITHER PROGRAM DRAGS THE OTHER IN"),
     ("custom_materials", "a material's name is kept, carried and guarded, on both surfaces",
      "A MATERIAL'S NAME IS KEPT, CARRIED AND GUARDED"),
+    ("formula", "how a chemical formula is read, and a stored one says when its reading moved",
+     "A FORMULA READS AS RULED, AND A STORED ONE SAYS WHEN IT MOVED"),
     ("geant4_settings", "what Multiphysics hands Geant4 is set where the system is",
      "WHAT GEANT4 IS HANDED IS SET WHERE THE SYSTEM IS"),
     ("multiphysics_notes", "what the System flow says is kept where it can be read",

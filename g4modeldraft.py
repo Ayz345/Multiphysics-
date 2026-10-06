@@ -588,7 +588,7 @@ def _add_or_edit(preview, raw, target, op, _original_names):
                                                  volume.get("sensitive", False)))})
 
     if op == "add":
-        preview.config.setdefault("volumes", []).append(volume)
+        g4placement.add_described(preview.config, volume)
     else:
         for index, existing in enumerate(g4placement.described(preview.config)):
             if existing.get("name") == target:

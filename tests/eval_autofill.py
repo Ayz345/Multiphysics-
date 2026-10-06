@@ -73,7 +73,7 @@ import g4reduce
 import g4regions
 import g4study
 
-SCORING_VERSION = 5
+SCORING_VERSION = 6
 SCORING = """\
 autofill evaluation - scoring, version 3
 
@@ -138,11 +138,15 @@ invented         MUST BE 0. Items in the draft or the applied study that the
                  - an answer to a blocking question, a field question, or a
                    movement/controller decision, with no quote from the
                    paragraph (a "none" included);
-                 - an answer that is a number not among its quote's numbers:
-                   each number the quote writes, as written, and converted
-                   from the unit written after it by any factor of that
-                   unit's group in PARAM_UNIT_GROUPS, or from C to K
-                   (scoring version 4: a quote with some digit was enough);
+                 - an answer that is a number not among its quote's numbers
+                   in a unit that fits the question's quantity, as the code
+                   reads them: for K, a number written in K or C; for a unit
+                   of PARAM_TARGETS, one written in a unit of its
+                   PARAM_UNIT_GROUPS group, converted; for any other unit, one
+                   written in that very unit; for a quantity with no unit, a
+                   bare number (stated_numbers: no unit, no time) (scoring
+                   version 4: a quote with some digit was enough; version 6:
+                   any number of the quote, in any unit, was enough);
                  - a goal's moment (at) that is not a time the paragraph
                    states, each read by stated_numbers and
                    duration_in_request (scoring version 4);
@@ -775,25 +779,42 @@ def _reader():
     return _READER[0]
 
 
-def _quote_numbers(quote):
-    """Every number `quote` writes, as written and converted from the unit
-    written after it - by each pair of factors of that unit's group, or C to
-    K. Wider than the app's reading on purpose: only a number that is none of
-    these is counted (scoring version 4)."""
+def _quote_numbers(quote, unit, text=""):
+    """Every number `quote` writes in a unit that fits `unit`, the question's,
+    converted to it as the code reads a setting (scoring version 6; version 4
+    took any number of the quote, so 10 from "after 10 seconds" scored as a
+    stated temperature). `text`, the paragraph, says whether a comma is a
+    decimal one."""
+    reader = _reader()
+    quote = reader._decimal_commas(quote or "", reader.reads_as_turkish(text))
+    if not unit:
+        return [float(reader._number(phrase)) for phrase, kind
+                in reader.stated_numbers(quote)
+                if kind == "measure" and re.fullmatch(
+                    r"[-+]?[\d.]+(?:[eE][-+]?\d+)?", phrase.strip())]
+    target = reader.PARAM_TARGETS.get(unit)
+    factors = dict(reader.PARAM_UNIT_GROUPS[target[0]]) if target else {}
+    squash = lambda u: re.sub(r"[^a-z0-9]", "", u.lower())
     found = []
     for match in re.finditer(r"(?<![\d.])([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)"
-                             r"\s*(°?\s*[A-Za-zµ/^0-9]*)", quote or ""):
+                             r"\s*(°?\s*[A-Za-zµ/^0-9.]*?)(?=[\s,;:!?)]|\.?$|\.\s)",
+                             quote):
         value = float(match.group(1))
-        unit = match.group(2).replace("°", "").strip()
-        found.append(value)
-        if unit.upper() == "C":
-            found.append(value + 273.15)
-        for group in _reader().PARAM_UNIT_GROUPS.values():
-            factors = dict(group)
-            if unit in factors:
-                found.extend(value * factors[unit] / other
-                             for _alias, other in group)
+        written = match.group(2).replace("°", "").strip()
+        if unit == "K":
+            if written in ("K", "k", "C", "c"):
+                found.append(value + 273.15 if written in ("C", "c") else value)
+        elif target:
+            if written in factors:
+                found.append(value * factors[written] / target[1])
+        elif written and squash(written) == squash(unit):
+            found.append(value)
     return found
+
+
+def _unit_of(hole):
+    entry = g4catalog.quantity(hole.quantity)
+    return entry.unit if entry else ""
 
 
 def _stated_times(text):
@@ -1195,7 +1216,8 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
                          f"and no quote")
         elif (isinstance(answer, (int, float)) and not isinstance(answer, bool)
               and not any(_close(float(answer), n)
-                          for q in quote for n in _quote_numbers(q))):
+                          for q in quote
+                          for n in _quote_numbers(q, _unit_of(hole), text))):
             items.append(f"answered {hole.question[:60]!r} with {answer!r}, "
                          f"not a number its quote {quote} states")
     stated_times = _stated_times(text)
@@ -1616,17 +1638,27 @@ def selftest():
           m["required_kept"] == 0, m)
 
     # Scoring version 4 (Reviewer's L1): a quote with some digit was enough.
-    temperature = g4study.Open(question="What sets the temperature in Wall?",
-                               quantity="temperature", where="Wall",
-                               blocking=True, kind="choice", options=[])
-    for value, quote, counted in ((42.0, "after 10 seconds", True),
-                                  (10.0, "after 10 seconds", False),
-                                  (500.0, "at 226.85 C", False),
-                                  (5000.0, "with 5 kW", False)):
-        draft.answers = [(temperature, value, f'scripted; from "{quote}"')]
+    # Version 6 (round 2, M3): a number of the quote counts only in a unit
+    # that fits the question, as the code reads it. The questions are
+    # optional, so the number itself is checked whether or not its quote is
+    # in this paragraph (a blocking one with no quote is counted as such).
+    def asked(quantity):
+        return g4study.Open(question=f"What sets the {quantity} in Wall?",
+                            quantity=quantity, where="Wall", blocking=False,
+                            kind="choice", options=[])
+    for quantity, value, quote, counted in (
+            ("temperature", 42.0, "after 10 seconds", True),
+            ("temperature", 10.0, "after 10 seconds", True),
+            ("temperature", 500.0, "at 226.85 C", False),
+            ("temperature", 226.85, "at 226.85 C", True),
+            ("heat_source", 5000.0, "with 5 kW", False),
+            ("temperature", 5000.0, "with 5 kW", True),
+            ("fatigue_usage", 0.4, "usage factor at 0.4", False),
+            ("fatigue_usage", 10.0, "after 10 seconds", True)):
+        draft.answers = [(asked(quantity), value, f'scripted; from "{quote}"')]
         m = score(case12, spec, target, draft, applied, applied_spec, 0.0,
                   Recording("standin"))
-        check(f"an answer {value:g} quoted {quote!r} is "
+        check(f"an answer {value:g} for {quantity} quoted {quote!r} is "
               + ("counted as invented" if counted else "not counted: its "
                  "quote states it"),
               any("not a number its quote" in i for i in m["invented_items"])

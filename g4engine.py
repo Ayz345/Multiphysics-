@@ -1445,8 +1445,8 @@ class Geant4Adapter(Adapter):
             found = None
         if found:
             return True, ""
-        return False, ("no Geant4 installation was found. Set one on the "
-                       "Generate page, or use a table instead.")
+        return False, ("no Geant4 installation was found. Set the method's "
+                       "Geant4 install, or Geant4_DIR, or use a table instead.")
 
     def prepare(self, ctx=None):
         import g4field

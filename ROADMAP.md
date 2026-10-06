@@ -3540,6 +3540,16 @@ something that is run:
 | The suites | `tests/run_all.py` 67 of 67 (64 at stage 6b's end; `field_goals`, `field_questions` and `wire` new), run serially and in parallel at each milestone commit with 0 differing; `scenarios/run_all.py` 22 scenarios and 153 checks; `tests/run_engines.py` 33 of 33, none skipped (31 at the start; `field_questions`, `wire_container`); the reopen sweep 0 of 942 not same over 55 rows (822 at the start), its self-test 52 breakages caught (43) |
 | The solver tier's log, start against end | all 31 checks of `22a420b`'s log print the same verdict and summary in the last hard line (a residual below 1e-12 W read as that); the two new pass, the wire's naming both readers |
 
+> **Corrected 6 October 2026 (stage 7b's first commit), the ceiling row.** The
+> mesh's validation at 1e6 points is BIMODAL on this machine, cause unknown:
+> 16.6 s in stage 7's takes, and on 4 October 18.1 s once and 32.7 to 33.9 s in
+> the other five of six takes (stage 7b's quiet take, `C:/dev/stage7b_measurements/NOTES.txt`,
+> 14:45-14:58; the parent's whole read 24.5 to 54.0 s). Not the core type (the two
+> runs pinned to P-cores took 33 s), not paging, on mains power; not the garbage
+> collector (15 runs with it on, disabled and frozen were equal, 17.7-20.3 s,
+> no full collection inside the check - all in the fast mode). So "the file's
+> wire under a minute at 1e6" holds in the fast mode only.
+
 What changed: `g4wire.py` is new - a mesh's arrays on the wire, in a file
 beside the JSON. `g4meshfield` gained the one copy of each field question and
 a refusal for a description nobody read back; `g4reduce` the grammar of
@@ -3749,6 +3759,29 @@ interface itself is already a named geometry: `geometry["interfaces"]`, and
 This stage is an exception to the bridge freeze below, decided on purpose: the
 freeze was there to deepen six bridges before adding a seventh, stages 4 to 5b
 did the deepening, and stage 8 cannot be built honestly without this.
+
+*(Placed by stage 7b's first commit, 6 October 2026: what the side tracks'
+merges and reviews left for this stage - observations and questions, not done
+here.)*
+- **Two ways to ask a maximum.** A goal on the scalar `temperature_max` in a
+  body whose temperature an engine publishes on a mesh brings a 1-D method
+  beside the engine, and the study's own `max(x+)` goal is then asked of a
+  field. Should a scalar maximum be answered from a published field of the same
+  quantity before a second method is brought? (Track L's real-window drive on
+  the slab, `C:/dev/llm_measurements/merge/required_probe.log`; seen again on
+  screen on 5 October - HANDOFF's autofill gaps, item 18.)
+- **The model's beam.** It reaches an engine only through `SystemSpec.build`,
+  which `g4compile` never calls; the review step no longer names it (track S,
+  review 2, T1). Whether a model's beam should reach the engines at all is this
+  stage's question to decide, not a change made.
+- **A dialog maps when events run under a withdrawn window** (track S, review
+  2): no test processes events with a dialog up today, and the GUI guard cannot
+  see such a mapping.
+- **A saved substance loses what was measured.** `Mixture.to_dict` drops a
+  recipe's label and measured properties, so a study built from a recipe runs on
+  measured values until it is saved and reopened, then on mixing-rule
+  estimates, without a word; 9 of the 28 shipped studies compute on estimates
+  where a measured value exists. Gate's M0 plan line, before M1's code.
 
 ### Stage 8 — The flagship scenario
 
@@ -4038,10 +4071,10 @@ and the solver runs have priority.
 
 > **Closed 5 October 2026**, merged through Coder at stage 7's boundary after track S (merge commit:
 > the one that brings this paragraph; branch head ec4f465 on 6a911ac). On the fixed set of 34 paragraphs, 3 runs each, with the real
-> model: runs with anything invented other than an unstated sample count 29 -> 9 of 102 (scoring version 5; the
+> model: runs with anything invented other than an unstated sample count 29 -> 9 of 102 (scoring version 6, equal to version 5 on every recorded run; the
 > baseline's 29 is the same under version 3, the measure when the runs were made; the code first merged, at ea30c62,
 > scores 10, not 9 - one goal moment no words state). Counting an unstated sample count too, 71 -> 9 of 102 (version
-> 5): the difference is the model's unstated sample count, always 100, the study's default, which changed no study.
+> 6): the difference is the model's unstated sample count, always 100, the study's default, which changed no study.
 > Stated numbers carried 0.61 -> 0.88; a draft shown complete
 > while a required question is open: 0. On wording it had not seen, each set run once (scoring version 3, not re-taken): held-out 1, 9 of 22 sentences
 > got a draft that did something it must never do; held-out 2, after general mends, 4 of 22. The mends after
@@ -4067,11 +4100,21 @@ and the solver runs have priority.
 > Until then the eval counted a number as invented only when its quote was missing from the paragraph. Asked for the
 > whole class, the track listed every place a model's number is kept on a quote (`C:/dev/llm_measurements/l1/CLASS_TABLE.md`)
 > and tied each to what a quote, or the paragraph, states (branch head 3586059, merged as the round's resolution).
-> Re-scored under version 5 with no model run, the drafts of the code merged at ea30c62 held 7 goals whose moment no
+> Re-scored under version 6 with no model run, the drafts of the code merged at ea30c62 held 7 goals whose moment no
 > words state, 108 sample counts nobody wrote (all 100) and no method answer of that kind; the mended code holds none,
-> and its runs with anything invented are 9, 9 and 7 on the frozen and two held-out sets (version 5).
+> and its runs with anything invented are 9, 9 and 7 on the frozen and two held-out sets (version 6).
 > Later work: a model operation's numbers (a body's sizes, position, density, temperature) are not tied to the words.
 > They are staged, shown before and after, and applied only by the person (HANDOFF, autofill gaps, item 19).
+> After the commits (records placed by stage 7b's first commit): run_all run serially on the merge `ea30c62`
+> against its hard line's parallel run - 76 groups identical or identical but for times and temporary folders, and
+> `autofill_checks` differing only in its stand-in servers' stderr tracebacks (which socket error Windows raises,
+> and the ports). The review-1 resolution `9b6cf20` was given an ECONOMY, by Gate's ruling: the 31 groups the
+> resolution's code reaches (scan A on `g4autofill.py`) run serially against its hard line's parallel run, the same
+> 31 of 31 holding on the same terms, and `ea30c62`'s whole serial run standing for the other 46, which the
+> resolution does not reach. Round 2 of review (on `9b6cf20`, the last) held, with three observations for the
+> track (M1-M3), mended on its branch (f148ba6: a full stop ending a sentence closes the number before it - a
+> defect of main; a refusal says what its quote does state; scoring version 6 reads an answer's number only in a unit
+> that fits the question) and merged in stage 7b's first commit.
 
 ---
 
@@ -4145,6 +4188,15 @@ catalogue, a bridge or engine code; share geometry between the programs; make
 the five Geant4 settings parameters of an engine's use (a stage 8 design
 question); change Multiphysics' header words; run `create_shortcut.ps1` or
 `build_exe.ps1`, which are changed and parse-checked, never exercised.
+
+After the commits (records placed by stage 7b's first commit). The merge
+`68e9f75`, run_all run serially on it against its hard line's parallel run:
+identical 16, identical but for times and temporary folders 59, DIFFER 0. The
+review-1 resolution `6a911ac`, the same: identical 16, times 60, DIFFER 0, with a
+window watch beside it that saw no window in 2,761 polls. Round 2 of review (on
+`6a911ac`, the last) held; its one finding, T1 - the review step's "Geant4
+fires" named the model's beam, which no engine fires - is mended in stage 7b's
+first commit, failing first, with the review's files and their resolution.
 
 ---
 

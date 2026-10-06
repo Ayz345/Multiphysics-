@@ -270,6 +270,24 @@ class TheParticleReachesTheEngine(Window):
                                                     params={"particle": "proton"})]
         self.assertTrue(flow._geant4_line().startswith("Geant4 fires proton,"))
 
+    def test_the_models_beam_is_not_named_since_no_engine_fires_it(self):
+        # Track S review 2, T1: the model's beam reaches an engine only through
+        # SystemSpec.build, which g4compile never calls, so the line names what
+        # runs - an engine use's particle, else the configuration's source.
+        flow = self.app.interview
+        self.addCleanup(flow.spec().beam.__setitem__, "particle",
+                        flow.spec().beam.get("particle", ""))
+        flow.spec().beam["particle"] = "proton"
+        self.app.config_data["source"]["particle"] = "neutron"
+        flow.study.engine_uses = [g4study.EngineUse("geant4", "per_step", params={})]
+        self.assertTrue(flow._geant4_line().startswith("Geant4 fires neutron,"),
+                        flow._geant4_line())
+        flow.spec().beam["particle"] = "alpha"
+        flow.study.engine_uses = [g4study.EngineUse("geant4", "per_step",
+                                                    params={"particle": "proton"})]
+        self.assertTrue(flow._geant4_line().startswith("Geant4 fires proton,"),
+                        flow._geant4_line())
+
 
 class AFilesValuesArrive(Window):
 

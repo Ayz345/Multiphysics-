@@ -210,6 +210,23 @@ SAMPLES (L1's class, site 13; Gate's ruling of 19:18) The model's sample
     "200 örnek"); otherwise the study's own count stands, and where the
     model's differs from it the draft says so in one line. A number written
     for anything else ("a 100 kW heater") is no sample count.
+
+STOP (review of the merge, round 2, M1; from main) quoted_in("factor is
+    1.02", "The multiplication factor is 1.02.") was False: the full stop
+    closing the sentence was read as the number going on, so a number at a
+    sentence's end was never "in the paragraph" (T13's k_eff 1.02 lost). The
+    rule (Gate): a full stop after a number, followed by a space or the end
+    of the text, closes it. The quote is compared with its spaces taken
+    out, so a full stop followed by a letter or the end closes the number,
+    and one followed by a digit still goes on ("1.02.5" - the safe side).
+
+SAID (review of the merge, round 2, M2) "Power density is 5 kW/m3": a W/m3
+    answer of 5000 was refused with "states no number in W/m3" - not quite
+    true. The refusal stands (Gate offered converting by the unit's family;
+    not chosen: the tables convert one unit's prefixes, not a prefix inside
+    a compound unit, and a new reader would widen a guard to mend a
+    sentence). The sentence now says what the quote states and that it is
+    not converted: for an answer, and for a setting in such a unit.
 """
 
 import copy
@@ -3310,6 +3327,58 @@ for words, given, kept in (("vacuum", 0.0, 0.0), ("vacuum", 101325.0, None),
                              for r in draft.repairs + draft.warnings))
           if kept is None else (len(got) == 1 and _close(got[0], kept)),
           (got, draft.repairs))
+
+
+# -- STOP: a number that ends a sentence ------------------------------------------
+for quote, paragraph, inside in (
+        ("factor is 1.02", "The multiplication factor is 1.02.", True),
+        ("factor is 1.02", "The multiplication factor is 1.02. It holds.", True),
+        ("factor is 1.02", "The multiplication factor is 1.02", True),
+        ("held at 500", "The wall is held at 500.", True),
+        # a number that goes on is still not this one
+        ("factor is 1", "The multiplication factor is 1.02.", False),
+        ("is 1.02", "It is 1.025 at the start.", False),
+        ("is 1.02", "It is 1.02.5 at the start.", False),
+        ("15 bar", "It runs at 1.5 bar.", False),
+        ("5 bar", "It runs at -5 bar.", False)):
+    check(f"STOP {quote!r} is {'' if inside else 'not '}in {paragraph!r}",
+          g4autofill.quoted_in(quote, paragraph) == inside,
+          g4autofill.quoted_in(quote, paragraph))
+k_eff = g4study.Open(question="What sets the k_eff? Nothing here works it out",
+                     quantity="k_eff", where="Wall", blocking=True,
+                     kind="state", options=[])
+probe = value_answer(k_eff, "The multiplication factor is 1.02.", 1.02,
+                     "factor is 1.02")
+check("STOP ...so k_eff 1.02 quoted at the sentence's end is kept (T13)",
+      [a for _h, a, _w in probe.answers] == [1.02],
+      ([a for _h, a, _w in probe.answers], probe.warnings))
+
+
+# -- SAID: what a refused quote does state ------------------------------------------
+dense = g4study.Open(question="What sets the power density in Wall? Nothing here "
+                              "works it out", quantity="power_density",
+                     where="Wall", blocking=True, kind="state", options=[])
+for value in (5000.0, 5.0):
+    probe = value_answer(dense, "Power density is 5 kW/m3 in the wall.", value,
+                         "is 5 kW/m3")
+    said = " | ".join(probe.warnings)
+    check(f"SAID {value:g} W/m3 from 'is 5 kW/m3' is refused, saying the quote "
+          "states 5 kW/m3 and it is not converted",
+          not probe.answers and "states 5 kW/m3" in said
+          and "not converted" in said, (probe.answers, said))
+probe = g4autofill.Draft()
+planner._read_method_params(
+    {"params": {"h": 2500.0},
+     "param_evidence": {"h": "film coefficient of 2.5 kW/m2/K"}},
+    "convection/wall_film",
+    "The wall is cooled with a film coefficient of 2.5 kW/m2/K on its face.",
+    probe)
+said = " | ".join(probe.repairs)
+check("SAID ...and a setting in W/m2/K from '2.5 kW/m2/K' is dropped, saying "
+      "the same",
+      "convection/wall_film" not in probe.method_params
+      and "2.5 kW/m2/K" in said and "not converted" in said,
+      (probe.method_params, said))
 
 
 # -- SAMPLES: the model's sample count -------------------------------------------

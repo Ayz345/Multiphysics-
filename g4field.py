@@ -166,14 +166,14 @@ class Geant4Field(Block):
         """
         The geometry, with every region's material rebuilt from its mixture.
 
-        A region with no mixture keeps whatever material the Geant4 pages gave
-        it, so a shield you never intend to evolve chemically still shields.
+        A region with no mixture keeps whatever material its configuration
+        gives it, so a shield you never intend to evolve chemically still shields.
         """
         base = self.runtime_config or (self.spec.config if self.spec else {})
         config = json.loads(json.dumps(base))
         if self._request_geometry:
-            # Geometry comes from the system; runtime solver/physics settings
-            # retain the values supplied on the Geant4 workspace.
+            # Geometry comes from the system; the run's solver and physics
+            # settings keep the configuration's own (the program's Geant4 settings).
             for key in ("volumes", "world", "custom_materials"):
                 if key in self._request_geometry:
                     config[key] = json.loads(json.dumps(self._request_geometry[key]))

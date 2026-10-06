@@ -985,6 +985,11 @@ class Study:
         aside, said = self._go_back(view)
         self._walk(view, aside)
         self.notes.extend(self._went_back(said))
+        # A stored formula read differently since stage 7b is said at every
+        # resolve, while the spelling is in the file.
+        reader = getattr(getattr(view, "spec", None), "read_notes", None)
+        if reader is not None:
+            self.notes.extend(note for note in reader() if note not in self.notes)
         self._ask_fields(view, held, on_fields)
         return self.open
 
@@ -2635,8 +2640,14 @@ class Study:
         """
         if not self.model:
             return None
+        import g4molecule
         import g4regions
-        return g4regions.SystemSpec.from_dict(self.model)
+        try:
+            return g4regions.SystemSpec.from_dict(self.model)
+        except g4molecule.FormulaError as error:
+            # what to change, and in which file (stage 7b)
+            where = os.path.basename(self.path) if getattr(self, "path", None) else "the study"
+            raise g4molecule.FormulaError(f"{where}: {error}") from None
 
     @classmethod
     def load(cls, path):

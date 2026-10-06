@@ -262,7 +262,12 @@ class FormulaError(ValueError):
     """A chemical formula that could not be read."""
 
 
-_TOKEN = re.compile(r"([A-Z][a-z]?)(\d*\.?\d*)|(\()|(\)(\d*\.?\d*))|([*.·])")
+_NUMBER = r"\d+(?:\.\d+)?"
+_TOKEN = re.compile(rf"([A-Z][a-z]?)({_NUMBER})?|(\()|(\)({_NUMBER})?)")
+# The marks that join an adduct: "*", the middle dot, and the dots that look
+# like it (bullet, bullet operator, dot operator).
+HYDRATE_MARKS = ("*", "·", "•", "∙", "⋅")
+_WATERS_AT_THE_END = re.compile(rf"\.({_NUMBER})?(H2O|D2O)$")
 
 
 def parse_formula(formula):
@@ -274,31 +279,76 @@ def parse_formula(formula):
         H2O            -> {H: 2, O: 1}
         Ca(OH)2        -> {Ca: 1, O: 2, H: 2}
         CuSO4*5H2O     -> {Cu: 1, S: 1, O: 9, H: 10}
+        CuSO4.5H2O     -> the same: ".nH2O" ending a formula is n waters
 
     Counts are floats, because a mixed oxide or a doped lattice is legitimately
-    written with fractional stoichiometry.
+    written with fractional stoichiometry: La1.85Sr0.15CuO4, UO2.05.
+
+    A full stop is a decimal point, with digits on both sides of it, except
+    ".nH2O" ending the formula (n absent, whole or fractional). A full stop
+    before any adduct other than water is a decimal point too, so
+    "C4H10N2.2HCl" reads N 2.2 - write "C4H10N2*2HCl" for the salt; no
+    grammar can tell those two apart, so the window shows what was read.
+    A full stop that touches a symbol or a bracket ("NaCl.2HCl", "H2.O",
+    "Sr.5") is refused, naming the spellings. So is a space before a number,
+    and ".nD2O": this app's heavy water is H2O with its hydrogen enriched.
     """
-    text = (formula or "").strip().replace(" ", "")
+    text = (formula or "").strip()
     if not text:
         raise FormulaError("the formula is empty")
+    if re.search(r"\s\d", text):
+        hydrate = re.sub(r"\s+(?=\d)", "*", text).replace(" ", "")
+        raise FormulaError(
+            f"{formula!r} has a space before a number, which could count what "
+            f"comes before it or start a hydrate. Write {hydrate!r} for a "
+            f"hydrate, or {text.replace(' ', '')!r} if the number counts what "
+            "comes before it.")
+    text = text.replace(" ", "")
 
     # A hydrate dot multiplies everything after it, so split there first and
     # recurse - much simpler than threading a multiplier through the parser.
-    for dot in ("*", "·"):
+    for dot in HYDRATE_MARKS:
         if dot in text:
             head, _, tail = text.partition(dot)
             counts = parse_formula(head) if head else {}
-            m = re.match(r"^(\d+\.?\d*)(.*)$", tail)
+            m = re.match(rf"^({_NUMBER})(.*)$", tail)
             multiplier, rest = (float(m.group(1)), m.group(2)) if m else (1.0, tail)
+            if multiplier <= 0:
+                raise FormulaError(f"{formula!r} has an adduct count of {multiplier:g}")
             for symbol, n in parse_formula(rest).items():
                 counts[symbol] = counts.get(symbol, 0.0) + n * multiplier
             return counts
+
+    waters = _WATERS_AT_THE_END.search(text)
+    if waters:
+        n = float(waters.group(1)) if waters.group(1) else 1.0
+        if waters.group(2) == "D2O":
+            raise FormulaError(
+                f"{formula!r}: 'D' is not an element symbol here. Heavy water is "
+                "H2O with its hydrogen enriched in H-2 - write the waters as H2O "
+                "and set the enrichment on the molecule.")
+        if n <= 0:
+            raise FormulaError(f"{formula!r} has a hydrate count of {n:g}")
+        head = text[:waters.start()]
+        try:
+            counts = parse_formula(head)
+        except FormulaError as error:
+            fraction = head + "." + (waters.group(1) or "") + "(H2O)"
+            raise FormulaError(
+                f"{formula!r}: '.{waters.group(1) or ''}H2O' at the end is read "
+                f"as {n:g} water(s), and what is left, {head!r}, does not read "
+                f"({error}). For a fractional count write {fraction!r}.") from None
+        counts["H"] = counts.get("H", 0.0) + 2 * n
+        counts["O"] = counts.get("O", 0.0) + n
+        return counts
 
     stack = [{}]
     position = 0
     while position < len(text):
         m = _TOKEN.match(text, position)
         if not m or m.end() == position:
+            if text[position] == ".":
+                raise FormulaError(_stray_full_stop(formula, text, position))
             raise FormulaError(
                 f"{formula!r} does not read as a formula at {text[position:][:8]!r}. "
                 "Element symbols are capitalised: 'CO' is carbon monoxide, 'Co' "
@@ -313,10 +363,10 @@ def parse_formula(formula):
                 raise FormulaError(f"{formula!r} has a ')' with no '('")
             group = stack.pop()
             count = float(m.group(5)) if m.group(5) else 1.0
+            if count <= 0:
+                raise FormulaError(f"a group has a count of {count:g} in {formula!r}")
             for symbol, n in group.items():
                 stack[-1][symbol] = stack[-1].get(symbol, 0.0) + n * count
-            continue
-        if m.group(6):                       # a stray separator
             continue
 
         symbol = m.group(1)
@@ -324,7 +374,7 @@ def parse_formula(formula):
             raise FormulaError(f"{symbol!r} is not an element symbol")
         count = float(m.group(2)) if m.group(2) else 1.0
         if count <= 0:
-            raise FormulaError(f"{symbol} has a count of {count} in {formula!r}")
+            raise FormulaError(f"{symbol} has a count of {count:g} in {formula!r}")
         stack[-1][symbol] = stack[-1].get(symbol, 0.0) + count
 
     if len(stack) != 1:
@@ -332,6 +382,120 @@ def parse_formula(formula):
     if not stack[0]:
         raise FormulaError(f"{formula!r} contains no elements")
     return stack[0]
+
+
+def _stray_full_stop(formula, text, position):
+    """The words for a full stop that is not inside a number: the spellings
+    it could have meant, each written out from the formula itself."""
+    before, after = text[:position], text[position + 1:]
+    if not after:
+        return f"{formula!r} ends in a full stop; remove it."
+    ways = []
+    if after[0].isdigit() and before and not before[-1].isdigit():
+        ways.append(f"{before + '0.' + after!r} for a fractional count")
+    if after[0].isdigit() or after[0].isupper() or after[0] == "(":
+        ways.append(f"{before + '*' + after!r} for an adduct")
+    return (f"{formula!r} has a full stop at {text[position:][:8]!r} that is not "
+            "inside a number (a fraction has digits on both sides of its "
+            "point). Write " + (" or ".join(ways) or
+                                "the count with digits on both sides of the point")
+            + ".")
+
+
+_TOKEN_BEFORE_7B = re.compile(r"([A-Z][a-z]?)(\d*\.?\d*)|(\()|(\)(\d*\.?\d*))|([*.·])")
+
+
+def _parse_formula_before_7b(formula):
+    """
+    THE READER AS IT WAS before stage 7b (6 October 2026): the grammar of the
+    initial commit, 28049d6, unchanged to 9b6cf20. Kept only to COMPARE - a
+    stored formula read differently now is said at load (`read_stored`) -
+    and never to compute. Its own test pins it to what it read.
+    """
+    text = (formula or "").strip().replace(" ", "")
+    if not text:
+        raise FormulaError("the formula is empty")
+    for dot in ("*", "·"):
+        if dot in text:
+            head, _, tail = text.partition(dot)
+            counts = _parse_formula_before_7b(head) if head else {}
+            m = re.match(r"^(\d+\.?\d*)(.*)$", tail)
+            multiplier, rest = (float(m.group(1)), m.group(2)) if m else (1.0, tail)
+            for symbol, n in _parse_formula_before_7b(rest).items():
+                counts[symbol] = counts.get(symbol, 0.0) + n * multiplier
+            return counts
+    stack = [{}]
+    position = 0
+    while position < len(text):
+        m = _TOKEN_BEFORE_7B.match(text, position)
+        if not m or m.end() == position:
+            raise FormulaError(f"{formula!r} does not read as a formula")
+        position = m.end()
+        if m.group(3):
+            stack.append({})
+            continue
+        if m.group(4):
+            if len(stack) == 1:
+                raise FormulaError(f"{formula!r} has a ')' with no '('")
+            group = stack.pop()
+            count = float(m.group(5)) if m.group(5) else 1.0
+            for symbol, n in group.items():
+                stack[-1][symbol] = stack[-1].get(symbol, 0.0) + n * count
+            continue
+        if m.group(6):
+            continue
+        symbol = m.group(1)
+        if symbol not in ELEMENTS:
+            raise FormulaError(f"{symbol!r} is not an element symbol")
+        count = float(m.group(2)) if m.group(2) else 1.0
+        if count <= 0:
+            raise FormulaError(f"{symbol} has a count of {count} in {formula!r}")
+        stack[-1][symbol] = stack[-1].get(symbol, 0.0) + count
+    if len(stack) != 1:
+        raise FormulaError(f"{formula!r} has an unclosed '('")
+    if not stack[0]:
+        raise FormulaError(f"{formula!r} contains no elements")
+    return stack[0]
+
+
+def _written_out(counts):
+    """A formula spelled from counts, symbol by symbol: the spelling that means
+    exactly these counts under either reader."""
+    return "".join(symbol + ("" if n == 1 else f"{n:g}") for symbol, n in counts.items())
+
+
+def read_stored(formula, name=None):
+    """
+    THE ONE READER for a formula a file stored - a model's molecules, and a
+    mixture's component named by a bare formula (`lookup`). Returns
+    (counts, note): the note is None, or the words for a formula this reader
+    reads differently from the one before stage 7b - the substance, the
+    formula, both readings, that its mass and every number made from it move,
+    and the spelling to write for each reading. It is said at every load while
+    the spelling is in the file; nothing rewrites a person's formula. A stored
+    formula this reader refuses is refused by name, never read the old way.
+    """
+    who = f"{name!r}, stored as {formula!r}" if name and name != formula else f"{formula!r}"
+    try:
+        before = _parse_formula_before_7b(formula)
+    except (FormulaError, ValueError):
+        before = None
+    try:
+        counts = parse_formula(formula)
+    except FormulaError as error:
+        earlier = (f" Before 6 October 2026 it was read as {_written_out(before)}; "
+                   f"write {_written_out(before)!r} for that reading." if before else "")
+        raise FormulaError(f"The molecule {who} no longer reads: {error}{earlier}") from None
+    if before is None or before == counts:
+        return counts, None
+    tail = _WATERS_AT_THE_END.search((formula or "").replace(" ", ""))
+    now = (formula[:tail.start()] + "*" + (tail.group(1) or "") + "H2O"
+           if tail else _written_out(counts))
+    return counts, (
+        f"The molecule {who}, was read before 6 October 2026 as "
+        f"{_written_out(before)} and is read now as {_written_out(counts)}: its "
+        f"mass and every number made from it move. Write {now!r} to keep this "
+        f"reading, or {_written_out(before)!r} for the earlier one.")
 
 
 def molar_mass(formula):
@@ -355,13 +519,20 @@ class Molecule:
     """
 
     __slots__ = ("name", "formula", "density", "phase", "bond_energy",
-                 "g_value", "description", "enrichment", "_counts", "_mass")
+                 "g_value", "description", "enrichment", "_counts", "_mass",
+                 "read_note")
 
     def __init__(self, name, formula, density=1.0, phase="solid",
-                 bond_energy=0.0, g_value=0.0, description="", enrichment=None):
+                 bond_energy=0.0, g_value=0.0, description="", enrichment=None,
+                 stored=False):
         self.name = name
         self.formula = formula
-        self._counts = parse_formula(formula)
+        # A formula a file stored goes through the one reader for stored
+        # formulas, which says when it now reads differently (stage 7b).
+        if stored:
+            self._counts, self.read_note = read_stored(formula, name)
+        else:
+            self._counts, self.read_note = parse_formula(formula), None
         # An enriched element weighs something different, and every mass in the
         # model is derived from this one number, so it has to be applied here
         # rather than corrected downstream.
@@ -435,7 +606,7 @@ class Molecule:
         return cls(data["name"], data["formula"], data.get("density", 1.0),
                    data.get("phase", "solid"), data.get("bond_energy", 0.0),
                    data.get("g_value", 0.0), data.get("description", ""),
-                   enrichment)
+                   enrichment, stored=True)
 
     def __repr__(self):
         tag = f" [{self.enrichment_text()}]" if self.enrichment else ""
@@ -935,7 +1106,7 @@ def lookup(name):
     if name in BY_FORMULA:
         return BY_FORMULA[name]
     # A formula that is not in the library is still a perfectly good molecule.
-    return Molecule(name, name)
+    return Molecule(name, name, stored=True)
 
 
 def library_dict(extra=None):

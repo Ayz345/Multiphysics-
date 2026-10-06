@@ -860,6 +860,21 @@ class SystemSpec:
         volumes = [r.volume for r in self.active_regions()]
         return find_interfaces(volumes)
 
+    def read_notes(self):
+        """What the one reader for stored formulas said about this model's
+        molecules - its own and its regions' - each once, in the order met:
+        a formula that reads differently since stage 7b (g4molecule.read_stored)."""
+        found = []
+        molecules = list(self.molecules.values())
+        for region in self.region_list():
+            if region.mixture:
+                molecules += region.mixture.molecules()
+        for molecule in molecules:
+            note = getattr(molecule, "read_note", None)
+            if note and note not in found:
+                found.append(note)
+        return found
+
     # -- motion --------------------------------------------------------------
     def motions(self):
         """{body name: [Motion]} for every body that moves."""

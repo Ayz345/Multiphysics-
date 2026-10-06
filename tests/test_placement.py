@@ -42,6 +42,15 @@ NOT_THE_GEOMETRY = {
     ("g4mech.py", "ThermalStressGradient._stress_cells"),
     ("g4mech.py", "ThermalStressGradient._profile"),
     ("g4mech.py", "ThermalStressGradient._publish_fields"),
+    # Writers that add a body around g4placement.add_described, in the
+    # geometry page: Frontend's piece 2 rebuilds how a body is added and edited
+    # there, and takes the door then; until it merges they are named here
+    # rather than changed under it (stage 7b's first commit).
+    ("g4spatialpage.py", "SpatialWorkspace._add_volume"),
+    ("g4spatialpage.py", "SpatialWorkspace._add_layered"),
+    ("g4spatialpage.py", "SpatialWorkspace._import_mesh"),
+    ("g4spatialpage.py", "SpatialWorkspace._import_part"),
+    ("g4spatialpage.py", "SpatialWorkspace._combine"),
 }
 
 
@@ -74,8 +83,12 @@ def production_files():
 def direct_reads(source, filename="<source>"):
     """[(line, enclosing function)] for every read of a "volumes" key that
     does not go through g4placement: `x["volumes"]` loaded, or
-    `x.get("volumes", ...)`. Writing the key - `x["volumes"] = ...`,
-    `x.setdefault("volumes", [])`, a dict literal - is a writer's, not a read."""
+    `x.get("volumes", ...)` - and every `x.setdefault("volumes", ...)`, which
+    hands back the list as written to be changed in place: stage 6b's accessor
+    rule covers a write as well as a read (Gate, 5 October 2026), and the door
+    for adding a body is `g4placement.add_described`. Writing the whole key -
+    `x["volumes"] = ...`, a dict literal - is a writer building a description,
+    not a read."""
     found, stack = [], []
 
     class Walk(ast.NodeVisitor):
@@ -96,7 +109,7 @@ def direct_reads(source, filename="<source>"):
 
         def visit_Call(self, node):
             call = node.func
-            if (isinstance(call, ast.Attribute) and call.attr == "get"
+            if (isinstance(call, ast.Attribute) and call.attr in ("get", "setdefault")
                     and node.args and isinstance(node.args[0], ast.Constant)
                     and node.args[0].value == "volumes"):
                 found.append((node.lineno, ".".join(stack)))
@@ -232,11 +245,13 @@ class NobodyReadsAroundThem(unittest.TestCase):
         for source in ('def f(config):\n    return config["volumes"]\n',
                        'def f(config):\n    return config.get("volumes", [])\n',
                        'def f(spec):\n    return (spec.config.get("volumes") or [])\n',
-                       'def f(config):\n    config["volumes"].append(1)\n'):
+                       'def f(config):\n    config["volumes"].append(1)\n',
+                       # a write around it: the list as written, changed in place
+                       'def f(config):\n    config.setdefault("volumes", []).append(1)\n'):
             with self.subTest(source=source):
                 self.assertEqual(direct_reads(source), [(2, "f")])
         for source in ('def f(config):\n    config["volumes"] = []\n',
-                       'def f(config):\n    config.setdefault("volumes", []).append(1)\n',
+                       'def f(config):\n    g4placement.add_described(config, 1)\n',
                        'def f():\n    return {"volumes": []}\n'):
             with self.subTest(writer=source):
                 self.assertEqual(direct_reads(source), [])
