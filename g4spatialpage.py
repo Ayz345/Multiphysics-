@@ -1078,7 +1078,7 @@ class SpatialWorkspace:
         if panel is not None:
             panel.undo_stack.append(panel._snapshot())
             panel._paint_undo()
-        self.spec.config.setdefault("volumes", []).append(volume)
+        g4placement.add_described(self.spec.config, volume)
         self._geometry_changed()
         self._select_body(volume["name"])
         if panel is not None:
@@ -1143,7 +1143,8 @@ class SpatialWorkspace:
                 f"These already exist: {', '.join(clashes)}.\n"
                 "Pick a different name prefix.")
             return
-        self.spec.config.setdefault("volumes", []).extend(dialog.result)
+        for volume in dialog.result:
+            g4placement.add_described(self.spec.config, volume)
         self._geometry_changed()
 
     def _import_mesh(self):
@@ -1151,7 +1152,8 @@ class SpatialWorkspace:
         self.app.wait_window(dialog)
         if not dialog.result:
             return
-        self.spec.config.setdefault("volumes", []).extend(dialog.result)
+        for volume in dialog.result:
+            g4placement.add_described(self.spec.config, volume)
         self._geometry_changed()
         names = ", ".join(v["name"] for v in dialog.result)
         self.app._log_write(f"Imported {names} from "
@@ -1165,7 +1167,8 @@ class SpatialWorkspace:
         self.app.wait_window(dialog)
         if not dialog.result:
             return
-        self.spec.config.setdefault("volumes", []).extend(dialog.result)
+        for volume in dialog.result:
+            g4placement.add_described(self.spec.config, volume)
         if dialog.interfaces:
             # The faces the file's solids share: stated once, here, and used
             # by every body that has one.
@@ -1209,7 +1212,7 @@ class SpatialWorkspace:
         self.app.wait_window(dialog)
         if not dialog.result:
             return
-        self.spec.config.setdefault("volumes", []).append(dialog.result)
+        g4placement.add_described(self.spec.config, dialog.result)
         self._geometry_changed()
         recipe = dialog.result["params"]["boolean"]
         self.app._log_write(

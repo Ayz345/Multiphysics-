@@ -42,15 +42,6 @@ NOT_THE_GEOMETRY = {
     ("g4mech.py", "ThermalStressGradient._stress_cells"),
     ("g4mech.py", "ThermalStressGradient._profile"),
     ("g4mech.py", "ThermalStressGradient._publish_fields"),
-    # Writers that add a body around g4placement.add_described, in the
-    # geometry page: Frontend's piece 2 rebuilds how a body is added and edited
-    # there, and takes the door then; until it merges they are named here
-    # rather than changed under it (stage 7b's first commit).
-    ("g4spatialpage.py", "SpatialWorkspace._add_volume"),
-    ("g4spatialpage.py", "SpatialWorkspace._add_layered"),
-    ("g4spatialpage.py", "SpatialWorkspace._import_mesh"),
-    ("g4spatialpage.py", "SpatialWorkspace._import_part"),
-    ("g4spatialpage.py", "SpatialWorkspace._combine"),
     # Writers through the reader's list in Radiation Tools' geometry page,
     # Frontend's ground: named until it takes add_described and
     # replace_described (stage 7b's review 1, B3). Its configuration always
