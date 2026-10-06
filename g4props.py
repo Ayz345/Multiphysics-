@@ -850,8 +850,29 @@ def _mixture_property(name, mixture, temperature=None):
         bounds = (min(v for v, _w in usable), max(v for v, _w in usable))
 
     note = spec.note if spec else ""
+    if tier == "mixed" and name in MIXING_HAS_MISSED:
+        factor, on = MIXING_HAS_MISSED[name]
+        note = (note + " " if note else "") + (
+            f"Estimated by mixing its parts; for {name} such a rule has missed "
+            f"by up to x{factor:g} on this app's own measured materials ({on}).")
     return Value(name, result, unit, tier, f"{rule} mixing of {len(parts)}",
                  note, bounds)
+
+
+# How far a mixing rule has missed a measured value, worst case, over this
+# app's own ready-made materials that hold measured properties - MEASURED,
+# not a guess (stage 7b, M0 (e): C:/dev/stage7b_measurements/M0_EH.md). Only
+# the properties it missed by several times are here: transport and strength
+# depend on a microstructure no rule over the parts sees, and a composite's
+# stiffness and expansion on how its parts are bound. Specific heat, melting
+# point, emissivity and Poisson's ratio stayed within x1.72, and say nothing.
+MIXING_HAS_MISSED = {
+    "resistivity": (14, "Inconel 718"),
+    "yield_strength": (7.9, "Aluminium 6061"),
+    "conductivity": (7.5, "Inconel 718"),
+    "youngs_modulus": (4.3, "borated polyethylene"),
+    "expansion": (3.6, "ordinary concrete"),
+}
 
 
 def report(mixture, temperature=None):

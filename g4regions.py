@@ -88,6 +88,29 @@ def _measured(volume, key):
     return float(value)
 
 
+def _in_the_bore(child, mother):
+    """Whether `child` sits wholly in the hollow of a tube or a sphere with an
+    inner radius - where it takes none of the mother's material. Both read in
+    metres; a child centred off the axis is not counted as in the bore."""
+    if mother.get("shape") not in ("tube", "sphere"):
+        return False
+    rmin = float(mother["params"].get("rmin", 0.0)) * _scale(mother)
+    if rmin <= 0:
+        return False
+    p, s = child["params"], _scale(child)
+    if child.get("shape") in ("tube", "sphere"):
+        reach = float(p["rmax"]) * s
+    elif child.get("shape") == "box":
+        reach = math.hypot(float(p["half_x"]), float(p["half_y"])) * s
+    else:
+        return False
+    # a child's pos is relative to its mother, as g4placement reads it
+    centre = child.get("pos") or {}
+    off = math.hypot(float(centre.get("x", 0.0)), float(centre.get("y", 0.0))) * UNIT_M.get(
+        child.get("pos_unit", "cm"), 1e-2)
+    return off + reach <= rmin
+
+
 def shape_volume(volume):
     """Volume in cubic metres, hollow shells included."""
     shape, p, s = volume["shape"], volume["params"], _scale(volume)
@@ -385,10 +408,10 @@ class Region:
             bits.append(self.mixture.describe())
         return "   ".join(bits)
 
-    def to_dict(self):
+    def to_dict(self, measured=True):
         return {
             "name": self.name,
-            "mixture": self.mixture.to_dict() if self.mixture else None,
+            "mixture": self.mixture.to_dict(measured) if self.mixture else None,
             "temperature": self.temperature,
             "fixed_temperature": self.fixed_temperature,
             "chemistry": self.chemistry,
@@ -860,6 +883,68 @@ class SystemSpec:
         volumes = [r.volume for r in self.active_regions()]
         return find_interfaces(volumes)
 
+    def nested_notes(self):
+        """
+        One sentence per body whose mass and heat capacity count the space of
+        the bodies placed inside it - the floor until a child's space is cut
+        out of its mother (Gate, 6 October 2026). A child sitting in a hollow
+        mother's bore takes none of its material, and is not said.
+        """
+        vols = {v["name"]: v for v in g4placement.volumes(self.config)}
+        inside = {}
+        for name, volume in vols.items():
+            mother = volume.get("mother")
+            region = self.regions.get(mother)
+            if region is None or region.mixture is None or name not in self.regions:
+                continue
+            if _in_the_bore(volume, vols[mother]):
+                continue
+            inside.setdefault(mother, []).append((name, shape_volume(volume)))
+        out = []
+        for mother, children in inside.items():
+            share = 100.0 * sum(v for _n, v in children) / shape_volume(vols[mother])
+            names = ", ".join(f"{n}'s" for n, _v in children)
+            out.append(f"{mother}'s mass and heat capacity count {names} space "
+                       f"too: {share:.3g} % of its shape. A body placed inside "
+                       "another does not yet take its space out of it.")
+        return out
+
+    def material_notes(self):
+        """
+        For a region whose mixture keeps no material's name but IS a ready-made
+        material that holds measured properties: one sentence naming each
+        measured value it is not running on, beside the estimate it is (stage
+        7b, M0, (b)). Nothing is attached and no number moves.
+        """
+        import g4props
+        out = []
+        for name, region in self.regions.items():
+            mixture = region.mixture
+            # what loading its material's name said (a name checked, a stored
+            # value the library no longer holds)
+            out.extend(f"{name}'s material {note}"
+                       for note in getattr(mixture, "load_notes", None) or [])
+            if mixture is None or getattr(mixture, "label", None):
+                continue
+            recipe = g4molecule.recipe_matching(mixture)
+            if recipe is None or not recipe.properties:
+                continue
+            measured = recipe.mixture()
+            gaps = []
+            for quantity in recipe.properties:
+                estimate = g4props.mixture_property(quantity, mixture)
+                known = g4props.mixture_property(quantity, measured)
+                if (estimate.tier != known.tier or estimate.value != known.value) \
+                        and estimate.value != known.value:
+                    gaps.append(f"{quantity} {estimate.value:.3g} {estimate.unit} "
+                                f"({'estimated' if estimate.tier == 'mixed' else estimate.tier})"
+                                f" where {known.value:.3g} was measured")
+            if gaps:
+                out.append(f"{name} has {recipe.name}'s composition and density, "
+                           "but its file keeps no material's name, so it runs on "
+                           f"estimates: {'; '.join(gaps)}.")
+        return out
+
     def read_notes(self):
         """What the one reader for stored formulas said about this model's
         molecules - its own and its regions' - each once, in the order met:
@@ -1015,7 +1100,7 @@ class SystemSpec:
         library.update(self.molecules)
         return library
 
-    def _regions_as_stated(self):
+    def _regions_as_stated(self, measured=True):
         """{name: entry} to write: every region's, and a repeated body's own
         entry as the file stated it (`described`) - an instance that takes
         its matter from it writing only what its own entry stated and what has
@@ -1030,7 +1115,7 @@ class SystemSpec:
                    for name in sorted(current) if name in self.described}
         bases = {}
         for name, region in self.regions.items():
-            full = region.to_dict()
+            full = region.to_dict(measured)
             source = region.inherits_from
             if source not in current or source not in self.described:
                 written[name] = full
@@ -1040,7 +1125,7 @@ class SystemSpec:
                 base.load_dict({key: value for key, value
                                 in self.described[source].items()
                                 if key in INHERITED}, self._library())
-                bases[source] = base.to_dict()
+                bases[source] = base.to_dict(measured)
             stated = region.stated_keys or set()
             own = {key: value for key, value in full.items()
                    if key in stated
@@ -1049,12 +1134,15 @@ class SystemSpec:
                 written[name] = own
         return written
 
-    def to_dict(self):
+    def to_dict(self, measured=True):
+        """The model as a file holds it. `measured=False` writes it as before
+        stage 7b's M0a - no material name, no measured values, no molecule's
+        counts: the shipped files' makers, until M0b's re-make."""
         return {
             "format": "g4system-spatial",
             "version": MODULE_VERSION,
             "geometry": self.config,
-            "regions": self._regions_as_stated(),
+            "regions": self._regions_as_stated(measured),
             "reactions": self.reactions,
             "g_values": dict(self.g_values),
             "diffusivity": dict(self.diffusivity),
@@ -1063,7 +1151,7 @@ class SystemSpec:
             "diffusion": self.diffusion,
             "beam": dict(self.beam),
             "solver": dict(self.solver),
-            "molecules": {n: m.to_dict() for n, m in self.molecules.items()},
+            "molecules": {n: m.to_dict(counts=measured) for n, m in self.molecules.items()},
         }
 
     def save(self, path):

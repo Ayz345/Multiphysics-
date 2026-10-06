@@ -3782,6 +3782,20 @@ here.)*
   measured values until it is saved and reopened, then on mixing-rule
   estimates, without a word; 9 of the 28 shipped studies compute on estimates
   where a measured value exists. Gate's M0 plan line, before M1's code.
+  **M0a (6 October), the round trip, no shipped number moved:** the app's save
+  keeps a region's material name and measured values and a custom molecule's
+  counts; a stored name is checked against the parts and density at load; the
+  library speaks for it and a differing stored value is said with both numbers;
+  `g4molecule.picked_mixture` is the window's hand-over; every region that is a
+  measured material by its parts but runs on estimates says so in the run's
+  account, as does a body whose mass counts the bodies inside it (86 % for study
+  10's coating), a mixing-rule estimate that has missed by several times (its
+  measured worst miss), and a limit written for another material than the
+  body's. The makers save with `measured=False`: **M0b**, on Casper's word, turns
+  that and re-makes the shipped files - no goal's verdict flips by the materials
+  (`C:/dev/stage7b_measurements/M0B_TABLE.md`) - and, if his word is in, cuts a
+  child's space out of its mother in the same commit (study 10's creep verdict
+  rests on it: 1.957 FAIL with the double count, 0.897 pass without).
 
 ### Stage 8 — The flagship scenario
 

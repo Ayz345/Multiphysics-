@@ -297,13 +297,38 @@ def parse_formula(formula):
     if not text:
         raise FormulaError("the formula is empty")
     if re.search(r"\s\d", text):
-        hydrate = re.sub(r"\s+(?=\d)", "*", text).replace(" ", "")
+        # every kind of space is taken out of both spellings offered - a tab
+        # or a no-break space as well (stage 7b's review 1, B2)
+        hydrate = re.sub(r"\s+", "", re.sub(r"\s+(?=\d)", "*", text))
+        joined = re.sub(r"\s+", "", text)
+        found = re.search(r"\s(?=\d)", text).group(0)
+        what = {"\t": "a tab", " ": "a no-break space", " ": "a space"}.get(
+            found, f"a blank (U+{ord(found):04X})")
         raise FormulaError(
-            f"{formula!r} has a space before a number, which could count what "
+            f"{formula!r} has {what} before a number, which could count what "
             f"comes before it or start a hydrate. Write {hydrate!r} for a "
-            f"hydrate, or {text.replace(' ', '')!r} if the number counts what "
-            "comes before it.")
-    text = text.replace(" ", "")
+            f"hydrate, or {joined!r} if the number counts what comes before it.")
+    text = re.sub(r"\s+", "", text)
+
+    # Waters written with a full stop at the end are their own adduct, so they
+    # are taken off before a hydrate mark multiplies what follows it:
+    # "CuSO4*5H2O.2H2O" is seven waters (stage 7b's review 1, B1).
+    waters = _WATERS_AT_THE_END.search(text)
+    if waters:
+        head = text[:waters.start()]
+        if any(dot in head for dot in HYDRATE_MARKS):
+            n = float(waters.group(1)) if waters.group(1) else 1.0
+            if waters.group(2) == "D2O":
+                raise FormulaError(
+                    f"{formula!r}: 'D' is not an element symbol here. Heavy water is "
+                    "H2O with its hydrogen enriched in H-2 - write the waters as H2O "
+                    "and set the enrichment on the molecule.")
+            if n <= 0:
+                raise FormulaError(f"{formula!r} has a hydrate count of {n:g}")
+            counts = parse_formula(head)
+            counts["H"] = counts.get("H", 0.0) + 2 * n
+            counts["O"] = counts.get("O", 0.0) + n
+            return counts
 
     # A hydrate dot multiplies everything after it, so split there first and
     # recurse - much simpler than threading a multiplier through the parser.
@@ -498,6 +523,23 @@ def read_stored(formula, name=None):
         f"reading, or {_written_out(before)!r} for the earlier one.")
 
 
+def _counts_against_formula(name, formula, counts):
+    """The words for a molecule whose file stored its counts, where its formula
+    reads otherwise now or no longer reads - or None where they agree."""
+    who = f"{name!r}, stored as {formula!r}" if name and name != formula else f"{formula!r}"
+    try:
+        now = parse_formula(formula)
+    except FormulaError as error:
+        return (f"The molecule {who}, uses the counts its file stored, "
+                f"{_written_out(counts)}: its formula no longer reads ({error}).")
+    if now == counts:
+        return None
+    return (f"The molecule {who}, uses the stored counts its file holds, "
+            f"{_written_out(counts)}; its formula reads now as {_written_out(now)}. "
+            f"Write {_written_out(counts)!r} to say the stored counts, or change them "
+            "if the formula is what was meant.")
+
+
 def molar_mass(formula):
     """Molar mass in g/mol from a formula."""
     return sum(ELEMENTS[s][1] * n for s, n in parse_formula(formula).items())
@@ -520,16 +562,25 @@ class Molecule:
 
     __slots__ = ("name", "formula", "density", "phase", "bond_energy",
                  "g_value", "description", "enrichment", "_counts", "_mass",
-                 "read_note")
+                 "read_note", "_counts_written")
 
     def __init__(self, name, formula, density=1.0, phase="solid",
                  bond_energy=0.0, g_value=0.0, description="", enrichment=None,
-                 stored=False):
+                 stored=False, counts=None):
         self.name = name
         self.formula = formula
+        # Counts are written for a molecule made here, or read with them; one
+        # its file wrote without counts is saved as it was read, so a save
+        # with nothing touched does not rewrite the file (M0a's hard line).
+        self._counts_written = bool(counts) or not stored
         # A formula a file stored goes through the one reader for stored
         # formulas, which says when it now reads differently (stage 7b).
-        if stored:
+        # Counts the file stored win: the file does not depend on the reader's
+        # grammar, and a formula that reads otherwise now is said (M0a, (g)).
+        if counts:
+            self._counts = {str(s): float(n) for s, n in counts.items()}
+            self.read_note = _counts_against_formula(name, formula, self._counts)
+        elif stored:
             self._counts, self.read_note = read_stored(formula, name)
         else:
             self._counts, self.read_note = parse_formula(formula), None
@@ -588,11 +639,17 @@ class Molecule:
     def atoms_per_molecule(self):
         return sum(self._counts.values())
 
-    def to_dict(self):
+    def to_dict(self, counts=False):
+        """What a file holds of this molecule. With `counts` - a custom
+        molecule saved by the app - the counts it was read as go with its
+        formula, so the file stops depending on the reader's grammar (stage 7b,
+        M0a, (g))."""
         out = {"name": self.name, "formula": self.formula,
                "density": self.density, "phase": self.phase,
                "bond_energy": self.bond_energy, "g_value": self.g_value,
                "description": self.description}
+        if counts and self._counts_written:
+            out["counts"] = dict(self._counts)
         if self.enrichment:
             # JSON keys are strings; the mass numbers come back as ints below.
             out["enrichment"] = {s: {str(a): p for a, p in parts.items()}
@@ -606,7 +663,7 @@ class Molecule:
         return cls(data["name"], data["formula"], data.get("density", 1.0),
                    data.get("phase", "solid"), data.get("bond_energy", 0.0),
                    data.get("g_value", 0.0), data.get("description", ""),
-                   enrichment, stored=True)
+                   enrichment, stored=True, counts=data.get("counts"))
 
     def __repr__(self):
         tag = f" [{self.enrichment_text()}]" if self.enrichment else ""
@@ -1001,10 +1058,21 @@ class Mixture:
                 for s in moles}
 
     # -- persistence ---------------------------------------------------------
-    def to_dict(self):
-        return {"components": self._components_to_write(),
-                "density": self.density, "conductivity": self.conductivity,
-                "specific_heat": self.specific_heat}
+    def to_dict(self, measured=True):
+        """What a file holds of this mixture. With `measured`, a ready-made
+        material's name and its measured properties go with it, each with its
+        source, so a reopened region runs on what was measured (stage 7b, M0a);
+        written only when present, so a mixture of parts writes what it always
+        did. The shipped files' makers pass measured=False until M0b."""
+        out = {"components": self._components_to_write(),
+               "density": self.density, "conductivity": self.conductivity,
+               "specific_heat": self.specific_heat}
+        if measured and getattr(self, "label", None):
+            out["label"] = self.label
+            if self.properties:
+                out["properties"] = {q: {"value": v, "source": "measured for this material"}
+                                     for q, v in self.properties.items()}
+        return out
 
     def _components_to_write(self):
         """
@@ -1036,7 +1104,48 @@ class Mixture:
                       data.get("conductivity"), data.get("specific_heat"))
         mixture._as_read = [(molecule.name, float(x)) for molecule, x in components
                             if float(x) > 0]
+        mixture.load_notes = []
+        if data.get("label"):
+            mixture._take_label(str(data["label"]), data.get("properties") or {})
         return mixture
+
+    def _take_label(self, label, stored):
+        """
+        A file's material name, CHECKED, not trusted (stage 7b, M0a): it holds
+        only while this mixture's parts and density are that material's, and
+        then the app's library speaks for it - its curves, property files and
+        measured values, in g4props's order. A measured value the file stored
+        that the library no longer holds is said with both numbers. A name
+        over other parts or another density, or one the app no longer holds,
+        loads as estimates, and the reason is said.
+        """
+        import g4props
+        recipe = material(label)
+        if recipe is None:
+            self.load_notes.append(
+                f"names {label}, a material this app no longer holds, so its "
+                "stored measured values are not used: it runs on estimates.")
+            return
+        if recipe_matching(self) is not recipe:
+            made = recipe.mixture()
+            why = ("parts" if _composition(made.components) != _composition(self.components)
+                   else f"density {self.density:g} g/cm3, not {label}'s "
+                        f"{recipe.density:g}")
+            self.load_notes.append(
+                f"names {label}, but its {why} {'are' if why == 'parts' else 'is'} "
+                f"not {label}'s, so it runs on estimates, not on {label}'s "
+                "measured values.")
+            return
+        self.label = label
+        self.properties = dict(recipe.properties)
+        for quantity, entry in stored.items():
+            value = entry.get("value") if isinstance(entry, dict) else entry
+            source = entry.get("source", "") if isinstance(entry, dict) else ""
+            used = g4props.mixture_property(quantity, self)
+            if isinstance(value, (int, float)) and used.value != value:
+                self.load_notes.append(
+                    f"stored {quantity} {value:g} ({source or 'no source'}); the "
+                    f"app now holds {used.value:g} ({used.source}), and uses it.")
 
     def describe(self):
         parts = [f"{m.name} {x * 100:.3g}%" for m, x in self.components]
@@ -1306,6 +1415,60 @@ def material_categories():
 
 def material(name):
     return MATERIAL_BY_NAME.get(name)
+
+
+def picked_mixture(recipe_name, components, density=None, basis="mole"):
+    """
+    THE WINDOW'S HAND-OVER (stage 7b, M0a, (c)): the mixture a region gets when
+    a person picked the ready-made material `recipe_name` (or none) and may
+    have edited its parts or density. Returns (mixture, note).
+
+    While the parts and density are still the material's, the mixture carries
+    its name and measured values, and note is None. Once either is edited they
+    are not that material's any more: the mixture is its parts, its properties
+    estimates, and note says so in a sentence the window shows. No pick is a
+    mixture of its parts with nothing to say.
+    """
+    mixture = Mixture([(lookup(n) if isinstance(n, str) else n, a)
+                       for n, a in components], density=density, basis=basis)
+    if not recipe_name:
+        return mixture, None
+    recipe = material(recipe_name)
+    if recipe is not None and recipe_matching(mixture) is recipe:
+        mixture.label = recipe.name
+        mixture.properties = dict(recipe.properties)
+        return mixture, None
+    return mixture, (f"Edited from {recipe_name}: its parts or density are not "
+                     f"{recipe_name}'s any more, so its properties are estimates "
+                     "from its parts, not its measured values.")
+
+
+def _composition(components):
+    """A composition as a key: each part's name and its fraction to 1e-6."""
+    return tuple(sorted((str(getattr(m, "name", m)), round(float(x), 6))
+                        for m, x in components))
+
+
+_RECIPE_KEYS = {}
+
+
+def recipe_matching(mixture):
+    """
+    The ready-made material a mixture IS - the same parts at the same
+    fractions and the same density - or None. A material that holds measured
+    properties is what is asked about (stage 7b, M0): a region built from it
+    and saved before a file kept a material's name reopens as its parts.
+    """
+    if not _RECIPE_KEYS:
+        for recipe in MATERIALS:
+            made = recipe.mixture()
+            _RECIPE_KEYS.setdefault(_composition(made.components), []).append(recipe)
+    for recipe in _RECIPE_KEYS.get(_composition(mixture.components), []):
+        if (recipe.density is None and mixture.density is None) or (
+                recipe.density is not None and mixture.density is not None
+                and abs(float(recipe.density) - float(mixture.density)) <= 1e-9):
+            return recipe
+    return None
 
 
 def search_materials(query):

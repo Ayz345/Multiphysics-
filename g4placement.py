@@ -39,10 +39,25 @@ module says WHERE a body goes, never what a turn multiplies out to.
 import math
 
 
+class _NoVolumeList(list):
+    """What `described` hands back where a configuration has no volume list:
+    empty to read, and refusing a change - a body put into it would belong to
+    no configuration and be lost without a word (stage 7b's review 1, B3)."""
+
+    def _refuse(self, *_args, **_kwargs):
+        raise SystemError("this configuration has no volume list, so a body "
+                          "put into what was read would be lost; add it "
+                          "through g4placement.add_described")
+
+    append = extend = insert = remove = pop = clear = sort = reverse = _refuse
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = _refuse
+
+
 def described(config):
-    """The volume list as written: the list itself, or [] where there is none."""
+    """The volume list as written: the list itself, or an empty list that
+    refuses a change where there is none."""
     found = (config or {}).get("volumes")
-    return [] if found is None else found
+    return _NoVolumeList() if found is None else found
 
 
 def add_described(config, volume):
@@ -51,6 +66,19 @@ def add_described(config, volume):
     write as it sees a read (Gate, 5 October 2026)."""
     config.setdefault("volumes", []).append(volume)
     return volume
+
+
+def replace_described(config, name, volume):
+    """Put `volume` in the place of the written body named `name` - the door
+    for an edit (stage 7b's review 1, B3). A name the list does not hold is
+    refused by name, never added in its place."""
+    written = described(config)
+    for index, existing in enumerate(written):
+        if existing.get("name") == name:
+            written[index] = volume
+            return volume
+    raise SystemError(f"no body named {name!r} is written in this "
+                      "configuration, so it cannot be replaced")
 
 
 def volumes(config):

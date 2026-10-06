@@ -2594,10 +2594,12 @@ class Study:
         study.unknown = {k: v for k, v in data.items() if k not in known}
         return study
 
-    def save(self, path, spec=None):
-        """Write the study, and the system it is about if one is given."""
+    def save(self, path, spec=None, measured=True):
+        """Write the study, and the system it is about if one is given -
+        with each region's material name and measured values unless
+        `measured` is False (the shipped files' makers, until M0b)."""
         if spec is not None:
-            self.model = spec.to_dict()
+            self.model = spec.to_dict(measured=measured)
         data = self.to_dict()
         if data.get("model"):
             # A CAD part is referenced where it is, by a path relative to this

@@ -726,7 +726,9 @@ def cad_tube_bank():
     # skin's temperature - for itself, key by key (review 9, D2): the file a
     # person writes, read the way the app reads one, so the save writes it
     # back as stated (review 9, D1).
-    model = spec.to_dict()
+    # Until M0b's re-make, on Casper's word, the shipped files stay as
+    # estimates: no material name, no measured values (stage 7b, M0a).
+    model = spec.to_dict(measured=False)
     boundary = {}
     for name, (_description, number) in g4placement.instance_table(
             spec.config).items():
@@ -857,7 +859,9 @@ def main():
     for builder in BUILDERS:
         filename, study, spec = builder()
         path = HERE / filename
-        study.save(path, spec)
+        # Until M0b's re-make, on Casper's word, the shipped files stay as
+        # estimates: no material name, no measured values (stage 7b, M0a).
+        study.save(path, spec, measured=False)
         written.append(path)
 
     print(f"{len(written)} studies written to {HERE}\n")

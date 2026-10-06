@@ -210,6 +210,14 @@ def _build(plan, runtime_config):
     _check_goals_are_readable(plan, study, coupled)
     _check_goals_are_written(plan, study, coupled)
     plan.notes.extend(spec.motion_problems())
+    # A body inside another is said, until its space is cut out (stage 7b).
+    if hasattr(spec, "nested_notes"):
+        plan.notes.extend(spec.nested_notes())
+    # A region that is a measured material by its parts, running on estimates.
+    if hasattr(spec, "material_notes"):
+        plan.notes.extend(spec.material_notes())
+    # A limit written for another material than the body's (stage 7b, M0 (h)).
+    plan.notes.extend(stand_in_limit_notes(study, spec))
     plan.problems.extend(spec.motion_refusals())
     # What the physics is taking for granted, in front of whoever reads the
     # answer rather than only in the source. Asked of each domain, so a caveat
@@ -520,6 +528,54 @@ def _check_goals_are_readable(plan, study, coupled):
             + (", ..." if len(species) > 6 else "")
             + ". Name the one this study is about; a goal nothing can read "
               "reports no answer rather than a wrong one, which is worse.")
+
+
+# The catalogue's criteria that stand in for a material's own property, and the
+# ready-made materials each is written for (stage 7b, M0 (h); read beside the
+# catalogue, which this stage does not change).
+STANDS_IN_FOR = {
+    "melt_generic": ("melting_point", {"Carbon steel"}),
+    "yield_ss316": ("yield_strength", {"316 stainless steel"}),
+    "dbtt_limit": (None, {"Carbon steel"}),
+}
+
+
+def stand_in_limit_notes(study, spec):
+    """
+    One line per goal judged against a criterion that stands in for a
+    material's property, on a body of another material: the limit, who it is
+    written for, and the body's own measured value where the app holds one -
+    else that the body's own limit is not known. No verdict changes.
+    """
+    import g4props
+    out = []
+    for goal in getattr(study, "goals", None) or []:
+        if goal.against not in STANDS_IN_FOR or spec is None:
+            continue
+        criterion = g4catalog.criterion(goal.against)
+        quantity, written_for = STANDS_IN_FOR[goal.against]
+        for body in goal.where or sorted(spec.regions):
+            region = spec.regions.get(body)
+            mixture = getattr(region, "mixture", None)
+            if mixture is None:
+                continue
+            recipe = (g4molecule.material(mixture.label) if getattr(mixture, "label", None)
+                      else g4molecule.recipe_matching(mixture))
+            if recipe is not None and recipe.name in written_for:
+                continue
+            own = None
+            if recipe is not None and quantity and quantity in recipe.properties:
+                own = g4props.mixture_property(quantity, recipe.mixture())
+            line = (f"{goal.quantity} in {body} is judged against "
+                    f"{criterion.value:g} {criterion.unit}".rstrip()
+                    + f", written for {criterion.applies_to}; ")
+            if own is not None:
+                line += (f"{recipe.name}'s own {quantity} is {own.value:g} {own.unit} "
+                         f"({own.tier}).")
+            else:
+                line += f"{body}'s own {quantity or 'limit'} is not known."
+            out.append(line)
+    return out
 
 
 def _check_goals_are_written(plan, study, coupled):

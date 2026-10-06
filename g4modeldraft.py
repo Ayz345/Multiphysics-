@@ -590,10 +590,9 @@ def _add_or_edit(preview, raw, target, op, _original_names):
     if op == "add":
         g4placement.add_described(preview.config, volume)
     else:
-        for index, existing in enumerate(g4placement.described(preview.config)):
-            if existing.get("name") == target:
-                g4placement.described(preview.config)[index] = volume
-                break
+        if any(existing.get("name") == target
+               for existing in g4placement.described(preview.config)):
+            g4placement.replace_described(preview.config, target, volume)
         if new_name != target:
             for existing in g4placement.described(preview.config):
                 if existing.get("mother") == target:

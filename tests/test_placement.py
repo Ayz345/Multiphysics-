@@ -51,6 +51,16 @@ NOT_THE_GEOMETRY = {
     ("g4spatialpage.py", "SpatialWorkspace._import_mesh"),
     ("g4spatialpage.py", "SpatialWorkspace._import_part"),
     ("g4spatialpage.py", "SpatialWorkspace._combine"),
+    # Writers through the reader's list in Radiation Tools' geometry page,
+    # Frontend's ground: named until it takes add_described and
+    # replace_described (stage 7b's review 1, B3). Its configuration always
+    # holds a volume list, and a list-less one now refuses the write.
+    ("g4spatialpage.py", "SpatialWorkspace._edit_shape"),
+    ("g4spatialpage.py", "SpatialWorkspace._delete_volume"),
+    ("app.py", "App._add_volume"),
+    ("app.py", "App._add_layered"),
+    ("app.py", "App._edit_volume"),
+    ("app.py", "App._delete_volume"),
 }
 
 
@@ -88,12 +98,36 @@ def direct_reads(source, filename="<source>"):
     rule covers a write as well as a read (Gate, 5 October 2026), and the door
     for adding a body is `g4placement.add_described`. Writing the whole key -
     `x["volumes"] = ...`, a dict literal - is a writer building a description,
-    not a read."""
+    not a read. And the list `g4placement.described(...)` hands back is read,
+    not changed in place: an append, an extend or an item put into it goes
+    through `add_described` or `replace_described` (stage 7b's review 1, B3);
+    writing INTO an entry it holds is the writer's, and stays."""
     found, stack = [], []
+
+    def described_call(node):
+        return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "g4placement"
+                and node.func.attr == "described")
 
     class Walk(ast.NodeVisitor):
         def visit_FunctionDef(self, node):
             stack.append(node.name)
+            if not isinstance(node, ast.ClassDef):
+                # a name bound to the reader's list, then changed list-level
+                bound = {n.id for a in ast.walk(node) if isinstance(a, ast.Assign)
+                         and described_call(a.value)
+                         for t in a.targets for n in ast.walk(t) if isinstance(n, ast.Name)}
+                for inner in ast.walk(node) if bound else ():
+                    if (isinstance(inner, ast.Subscript)
+                            and isinstance(inner.ctx, (ast.Store, ast.Del))
+                            and isinstance(inner.value, ast.Name) and inner.value.id in bound):
+                        found.append((inner.lineno, ".".join(stack)))
+                    if (isinstance(inner, ast.Call) and isinstance(inner.func, ast.Attribute)
+                            and inner.func.attr in MUTATORS
+                            and isinstance(inner.func.value, ast.Name)
+                            and inner.func.value.id in bound):
+                        found.append((inner.lineno, ".".join(stack)))
             self.generic_visit(node)
             stack.pop()
 
@@ -105,6 +139,8 @@ def direct_reads(source, filename="<source>"):
             if (isinstance(key, ast.Constant) and key.value == "volumes"
                     and isinstance(node.ctx, ast.Load)):
                 found.append((node.lineno, ".".join(stack)))
+            if isinstance(node.ctx, (ast.Store, ast.Del)) and described_call(node.value):
+                found.append((node.lineno, ".".join(stack)))
             self.generic_visit(node)
 
         def visit_Call(self, node):
@@ -112,6 +148,9 @@ def direct_reads(source, filename="<source>"):
             if (isinstance(call, ast.Attribute) and call.attr in ("get", "setdefault")
                     and node.args and isinstance(node.args[0], ast.Constant)
                     and node.args[0].value == "volumes"):
+                found.append((node.lineno, ".".join(stack)))
+            if (isinstance(call, ast.Attribute) and call.attr in MUTATORS
+                    and described_call(call.value)):
                 found.append((node.lineno, ".".join(stack)))
             self.generic_visit(node)
 
@@ -247,14 +286,50 @@ class NobodyReadsAroundThem(unittest.TestCase):
                        'def f(spec):\n    return (spec.config.get("volumes") or [])\n',
                        'def f(config):\n    config["volumes"].append(1)\n',
                        # a write around it: the list as written, changed in place
-                       'def f(config):\n    config.setdefault("volumes", []).append(1)\n'):
+                       'def f(config):\n    config.setdefault("volumes", []).append(1)\n',
+                       # and through the reader's list (review 1, B3)
+                       'def f(config):\n    g4placement.described(config).append(1)\n',
+                       'def f(config):\n    g4placement.described(config).extend([1])\n',
+                       'def f(config):\n    g4placement.described(config)[0] = 1\n'):
             with self.subTest(source=source):
                 self.assertEqual(direct_reads(source), [(2, "f")])
+        for source in ('def f(config):\n    vs = g4placement.described(config)\n    vs[0] = 1\n',
+                       'def f(config):\n    vs = g4placement.described(config)\n    vs.pop()\n'):
+            with self.subTest(through_a_name=source):
+                self.assertEqual(direct_reads(source), [(3, "f")])
         for source in ('def f(config):\n    config["volumes"] = []\n',
                        'def f(config):\n    g4placement.add_described(config, 1)\n',
+                       'def f(config):\n    g4placement.replace_described(config, "A", 1)\n',
+                       'def f(config):\n    g4placement.described(config)[0]["repeat"] = 1\n',
                        'def f():\n    return {"volumes": []}\n'):
             with self.subTest(writer=source):
                 self.assertEqual(direct_reads(source), [])
+
+
+class AWriteIsNeverLost(unittest.TestCase):
+    """Stage 7b's review 1, B3: a configuration with no volume list."""
+
+    def test_a_change_to_what_was_read_is_refused_not_lost(self):
+        config = {"world": {}}
+        for change in (lambda v: v.append({"name": "A"}), lambda v: v.extend([{"name": "A"}]),
+                       lambda v: v.insert(0, {"name": "A"}), lambda v: v.__setitem__(0, {})):
+            with self.subTest(change=change):
+                with self.assertRaises(SystemError) as caught:
+                    change(g4placement.described(config))
+                self.assertIn("add_described", str(caught.exception))
+        self.assertNotIn("volumes", config)
+        self.assertEqual(g4placement.described(config), [])
+
+    def test_the_doors_create_the_list_or_refuse_by_name(self):
+        config = {"world": {}}
+        g4placement.add_described(config, {"name": "A"})
+        self.assertEqual(config["volumes"], [{"name": "A"}])
+        g4placement.replace_described(config, "A", {"name": "A", "shape": "box"})
+        self.assertEqual(config["volumes"], [{"name": "A", "shape": "box"}])
+        with self.assertRaises(SystemError) as caught:
+            g4placement.replace_described(config, "B", {"name": "B"})
+        self.assertIn("'B'", str(caught.exception))
+        self.assertEqual(len(config["volumes"]), 1)
 
 
 class WhatIsPlacedIsNotWritten(unittest.TestCase):

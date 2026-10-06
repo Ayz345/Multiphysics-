@@ -124,7 +124,9 @@ def main():
 
         name = "%02d_%s.json" % (number, stem)
         path = os.path.join(OUT, name)
-        study.save(path, spec)
+        # Until M0b's re-make, on Casper's word, the shipped files stay as
+        # estimates: no material name, no measured values (stage 7b, M0a).
+        study.save(path, spec, measured=False)
         size = os.path.getsize(path) / 1024.0
         written.append((number, name, title, size))
         print("%2d  %-34s %-44s %6.1f kB"

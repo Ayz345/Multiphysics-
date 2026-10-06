@@ -46,6 +46,13 @@ TABLE = {
     "Cu(NO3)2.2.5H2O": ("FormulaError", {"Cu": 1, "N": 2, "O": 8.5, "H": 5}),
     "UO2.5H2O": ({"U": 1, "O": 3.5, "H": 2}, {"U": 1, "O": 7, "H": 10}),
     "H2O.": ("ValueError", REFUSED),
+    # waters at the end after a hydrate mark are their own adduct (review 1, B1)
+    "CuSO4*5H2O.2H2O": ({"Cu": 1, "S": 1, "O": 10, "H": 20}, {"Cu": 1, "S": 1, "O": 11, "H": 14}),
+    "CuSO4·5H2O.H2O": ("ValueError", {"Cu": 1, "S": 1, "O": 10, "H": 12}),
+    "CuSO4.5H2O.H2O": ("ValueError", {"Cu": 1, "S": 1, "O": 10, "H": 12}),
+    # any blank before a number (review 1, B2)
+    "CuSO4\t5H2O": ("FormulaError", REFUSED),
+    "CuSO4 5H2O": ("FormulaError", REFUSED),
     "CuSO4.5D2O": ("FormulaError", REFUSED),
     # spaces
     "CuSO4 5H2O": ({"Cu": 1, "S": 1, "O": 46, "H": 2}, REFUSED),
@@ -131,6 +138,32 @@ class TheTable(unittest.TestCase):
                 with self.assertRaises(g.FormulaError):
                     g.parse_formula(spelling)
 
+    def test_waters_after_a_hydrate_mark_are_their_own_adduct(self):
+        # stage 7b's review 1, B1: the full-stop waters at the end are not
+        # multiplied by the count after the mark before them
+        for spelling, want in (("CuSO4*5H2O.2H2O", {"Cu": 1, "S": 1, "O": 11, "H": 14}),
+                               ("CuSO4·5H2O.H2O", {"Cu": 1, "S": 1, "O": 10, "H": 12}),
+                               ("CuSO4.5H2O.H2O", {"Cu": 1, "S": 1, "O": 10, "H": 12})):
+            with self.subTest(spelling=spelling):
+                self.assertEqual(reading(g.parse_formula, spelling),
+                                 {k: float(v) for k, v in want.items()})
+
+    def test_each_spelling_a_space_refusal_offers_reads(self):
+        # B2: a tab or a no-break space before a number is refused like a
+        # space, and both spellings offered read
+        for spelling in ("CuSO4 5H2O", "CuSO4\t5H2O", "CuSO4 5H2O"):
+            with self.subTest(spelling=spelling):
+                with self.assertRaises(g.FormulaError) as caught:
+                    g.parse_formula(spelling)
+                offered = [part.split("'")[1] for part in str(caught.exception).split("Write ")[1:]]
+                offered += [w.split("'")[0] for w in str(caught.exception).split(", or '")[1:]]
+                self.assertEqual(len(offered), 2, str(caught.exception))
+                self.assertIn({" ": "a space", "\t": "a tab", " ": "a no-break space"}[spelling[5]],
+                              str(caught.exception))
+                for spelling_offered in offered:
+                    self.assertIsInstance(reading(g.parse_formula, spelling_offered), dict,
+                                          spelling_offered)
+
 
 class AStoredFormulaIsSaidWhenItReadsDifferently(unittest.TestCase):
 
@@ -199,8 +232,11 @@ class NothingTheAppShipsMoves(unittest.TestCase):
         found = set()
         for path in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True):
             if (os.sep + ".venv" in path or os.sep + "retired" + os.sep in path
-                    or os.path.abspath(path) == os.path.abspath(__file__)):
-                continue        # this file's own spellings are the table's cases
+                    or os.path.abspath(path) == os.path.abspath(__file__)
+                    or os.path.basename(path).startswith("repro_")):
+                # this file's own spellings are the table's cases, and a
+                # review's probe spells the defects it found on purpose
+                continue
             try:
                 with open(path, encoding="utf-8") as handle:
                     tree = ast.parse(handle.read())
@@ -229,7 +265,7 @@ class NothingTheAppShipsMoves(unittest.TestCase):
                     walk(json.load(handle))
             except (ValueError, UnicodeDecodeError):
                 continue
-        return found
+        return found - set(TABLE)        # the table's spellings move by ruling, wherever spelled
 
     def test_every_shipped_string_the_old_reader_read_reads_the_same(self):
         moved = []
@@ -240,7 +276,7 @@ class NothingTheAppShipsMoves(unittest.TestCase):
                 read += 1
                 if reading(g.parse_formula, text) != before:
                     moved.append(text)
-        self.assertGreater(read, 200)
+        self.assertGreater(read, 150)       # 170 on 8ca2717, the probes left out
         self.assertEqual(moved, [])
 
     def test_no_shipped_study_or_example_has_a_read_note(self):
