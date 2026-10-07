@@ -34,6 +34,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import tkinter as tk
 import unittest
 from tkinter import ttk
@@ -53,6 +54,7 @@ import g4study
 import g4placement
 import g4spatialpage
 import multiphysics
+import tk_events
 
 STUDY = os.path.join(ROOT, "studies", "13_bioreactor.json")
 
@@ -589,6 +591,155 @@ class AValueStatedIsYours(Window):
             self.assertEqual(g4spatialpage.BodyPanel.source_word(found),
                              g4props.tier_word(found))
 
+
+FUSION = os.path.join(ROOT, "studies", "02_fusion.json")
+
+
+class AValueTypedStaysWithItsBody(Window):
+    """Review 8, H1: a field applies 600 ms after typing stops; a value typed
+    for one body and a click on another's row within that time wrote it into
+    the second body. It belongs to the body it was typed for: applied there
+    when another is shown, never to the one shown next."""
+
+    CASES = (("pos_x", "7"), ("half_x", "20"), ("temperature", "612"))
+
+    def settle(self, ms=900):
+        end = time.time() + ms / 1000.0
+        while time.time() < end:
+            self.app.update()
+            time.sleep(0.02)
+
+    def body(self, name):
+        return next(v for v in g4placement.described(self.ws.spec.config) if v["name"] == name)
+
+    def held(self, name):
+        return (dict(self.body(name)["pos"]), dict(self.body(name)["params"]),
+                self.ws.spec.regions[name].temperature)
+
+    def entry_of(self, var):
+        def walk(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from walk(child)
+        return next(w for w in walk(self.panel.inner)
+                    if isinstance(w, ttk.Entry) and w.cget("textvariable") == str(var))
+
+    def check(self, focus_out):
+        for key, typed in self.CASES:
+            with self.subTest(key=key, focus_out=focus_out):
+                self.open(FUSION)
+                self.select("Armour")
+                heatsink = self.held("Heatsink")
+                var = getattr(self.panel, f"var_{key}")
+                entry = self.entry_of(var)
+                var.set(typed)                       # typed; applies when typing stops
+                if focus_out:
+                    tk_events.fire(entry, "<FocusOut>")
+                self.select("Heatsink")              # the next row, clicked at once
+                self.settle()
+                self.assertEqual(self.held("Heatsink"), heatsink,
+                                 f"{key} typed for Armour was written into Heatsink")
+                armour = self.held("Armour")
+                wanted = {"pos_x": armour[0].get("x"), "half_x": armour[1].get("half_x"),
+                          "temperature": armour[2]}[key]
+                self.assertEqual(wanted, {"pos_x": 7.0, "half_x": 10.0,
+                                          "temperature": 612.0}[key],
+                                 f"{key} typed for Armour did not reach Armour")
+                self.assertEqual(self.panel._pending, {})
+
+    def test_with_no_focus_out_only_the_waiting_commit(self):
+        self.check(focus_out=False)
+
+    def test_with_focus_out_first_as_a_click_on_the_row_does(self):
+        self.check(focus_out=True)
+
+    def test_undo_takes_back_a_waiting_value_rather_than_applying_it_after(self):
+        self.open(FUSION)
+        self.select("Armour")
+        self.assertTrue(self.panel.commit("temperature", "444"))
+        self.panel.var_temperature.set("555")        # waiting
+        self.panel.undo()
+        self.settle()
+        self.assertNotEqual(self.ws.spec.regions["Armour"].temperature, 555.0)
+        self.assertEqual(self.panel._pending, {})
+
+
+class EveryChangeOutsideThePanelIsAnUndoStep(Window):
+    """Review 8, H3 (C5): Delete, Import CAD, Import part and Combine are each
+    one Undo step of their own; one step back gives the same bytes."""
+
+    def box(self, name):
+        return {"name": name, "shape": "box", "unit": "cm", "mother": "World",
+                "material": "G4_Galactic", "pos": {"x": 40.0, "y": 0.0, "z": 0.0},
+                "pos_unit": "cm", "params": {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0},
+                "color": "0.5 0.5 0.5 0.5", "sensitive": False}
+
+    def made(self, **fields):
+        class Made:
+            def __init__(self, *_a, **_k):
+                for key, value in fields.items():
+                    setattr(self, key, value)
+        return Made
+
+    def test_each_is_a_step_of_its_own(self):
+        import g4cadui
+        combined = self.box("Joined")
+        combined["params"]["boolean"] = {"of": {"name": "Armour"}, "with": [{"name": "Heatsink"}],
+                                         "op": "fuse"}
+        for label, change in (
+                ("delete", lambda: (self.select("Breeder"), self.ws._delete_volume())),
+                ("import CAD", lambda: self.with_dialog(
+                    g4spatialpage, "MeshImportDialog",
+                    self.made(result=[self.box("Mesh body")], source="part.stl"),
+                    self.ws._import_mesh)),
+                ("import part", lambda: self.with_dialog(
+                    g4cadui, "PartDialog",
+                    self.made(result=[self.box("Part body")], source="part.step",
+                              interfaces=[]), self.ws._import_part)),
+                ("combine", lambda: self.with_dialog(
+                    g4cadui, "CombineDialog", self.made(result=combined),
+                    self.ws._combine))):
+            with self.subTest(change=label):
+                self.open(FUSION)
+                start = self.state()
+                self.select("Armour")
+                self.assertTrue(self.panel.commit("temperature", "444"))
+                edited = self.state()
+                change()
+                self.app.update()
+                self.assertNotEqual(self.state(), edited, f"{label} changed nothing")
+                self.panel.undo()
+                self.assertEqual(self.state(), edited, f"one Undo after {label}")
+                self.panel.undo()
+                self.assertEqual(self.state(), start)
+                self.assertEqual(self.panel.undo_stack, [])
+
+    def with_dialog(self, module, name, made, call):
+        with patch.object(module, name, made), \
+                patch.object(self.app, "wait_window", lambda *a: None), \
+                patch.object(self.ws, "_name_faces", lambda *a, **k: None):
+            call()
+
+
+class AStatedValueTheBackendRefusesIsSaid(Window):
+    """Review 8, H2: a value no material can have is refused by the backend
+    (Mixture.state raises g4props.PropertyError, Coder's); the State row says
+    the backend's sentence and writes nothing. Planted until Coder's lands."""
+
+    def test_the_sentence_is_shown_and_nothing_written(self):
+        self.open()
+        self.select("Jacket")
+        start = self.state()
+        sentence = "a conductivity of -5 W/m/K is not one any material has: it is above 0."
+
+        def refuse(mixture, quantity, value, *a, **k):
+            raise g4props.PropertyError(sentence)
+        with patch.object(g4molecule.Mixture, "state", refuse):
+            self.panel.state_value.set("-5")
+            self.assertFalse(self.panel.state_property())
+        self.assertEqual(self.panel.messages["state"].cget("text"), sentence)
+        self.assertEqual(self.state(), start)
+        self.assertEqual(self.panel.undo_stack, [])
 
 class AFreshStartIsFilled(unittest.TestCase):
     """Gate's routing of 6 Oct: a fresh start's Target states its filling."""
