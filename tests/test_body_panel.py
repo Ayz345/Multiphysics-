@@ -48,6 +48,8 @@ import g4domain
 import g4gen
 import g4interview
 import g4molecule
+import g4props
+import g4study
 import g4placement
 import g4spatialpage
 import multiphysics
@@ -374,20 +376,19 @@ class AnEmptyBodyIsSaid(Window):
         self.ws.spec.regions[name].mixture = None
         self.assertIn(f"Geant4 transports {name} as ", self.flow._empty_line())
 
-    def test_an_empty_body_inside_a_filled_one_is_said_as_that_bodys_space(self):
-        # Measured (empty_body_measured.md): meshfem and the system model do
-        # not cut a body out of its mother, so the mother's matter is worked
-        # out over an empty child's space; Geant4 transports it as vacuum.
+    def test_an_empty_body_inside_a_filled_one_is_a_cavity_and_said_plainly(self):
+        # Stage 7b's cut (696ff03): an empty child is a cavity of its mother,
+        # as Geant4 has it, so nothing is worked out in its space - the words
+        # 80ef90b gave it ("But Jacket's heat and matter are worked out over
+        # Broth's space too") are no longer true, and go.
         self.open()
         self.select("Broth")                 # inside Jacket, which is filled
         self.panel.empty()
         line = self.flow._empty_line()
-        self.assertIn("Empty: Broth.", line)
-        self.assertNotIn("Nothing is worked out inside", line)
+        self.assertIn("Empty: Broth. Nothing is worked out inside them", line)
         self.assertIn("Geant4 transports through Broth as vacuum.", line)
-        self.assertIn("But Jacket's heat and matter are worked out over Broth's space "
-                      "too: the heat engines and the system model do not cut a body "
-                      "out of the one it sits in.", line)
+        self.assertNotIn("But ", line)
+        self.assertNotIn("Jacket", line)
 
     def test_an_empty_body_at_the_top_keeps_the_plain_words(self):
         self.open()
@@ -419,12 +420,15 @@ class APickedMaterialKeepsWhatWasMeasured(Window):
         region = self.ws.spec.regions["Jacket"]
         recipe = g4molecule.material(self.PICK)
         self.assertEqual(region.mixture.label, self.PICK)
-        self.assertEqual(set(self.panel.shown_properties), set(recipe.properties))
+        used = self.panel._used("Jacket")
+        self.assertTrue(used, "13_bioreactor's methods read a property of Jacket")
+        self.assertEqual(set(self.panel.shown_properties), set(used))
         for name, value in recipe.properties.items():
             with self.subTest(property=name):
                 self.assertEqual(g4domain.material_known(region, name), value)
-                self.assertEqual(self.panel.shown_properties[name],
-                                 (self.engine_text(region, name), "MEASURED"))
+                if name in used:
+                    self.assertEqual(self.panel.shown_properties[name],
+                                     (self.engine_text(region, name), "MEASURED"))
         saved = os.path.join(self.folder, "picked.json")
         self.save("picked.json")
         self.open(saved)
@@ -450,9 +454,8 @@ class APickedMaterialKeepsWhatWasMeasured(Window):
                         if w.winfo_class() == "TLabel")
         self.assertIn(f"Edited from {self.PICK}", said)
         self.assertIn("estimates", said)
-        for name in g4molecule.material(self.PICK).properties:
+        for name, (text, word) in self.panel.shown_properties.items():
             with self.subTest(property=name):
-                text, word = self.panel.shown_properties[name]
                 self.assertEqual(text, self.engine_text(region, name))
                 self.assertIn(word, ("ESTIMATE", "NOT KNOWN"))
 
@@ -497,14 +500,14 @@ class AnOldFileIsOfferedNotSwapped(Window):
         self.select("Breeder")
         recipe = g4molecule.material("FLiBe (Li-7)")
         self.assertIsNone(self.ws.spec.regions["Breeder"].mixture.label)
-        self.assertEqual(set(self.panel.shown_properties), set(recipe.properties))
+        self.assertLessEqual(set(recipe.properties), set(self.panel.shown_properties))
         said = " ".join(w.cget("text") for w in self.panel.fill_box.winfo_children()
                         if w.winfo_class() == "TLabel")
         self.assertIn("exactly the library's FLiBe (Li-7)", said)
         self.assertEqual(self.state(), start)
         self.panel.keep_as_file()
         self.assertEqual(self.state(), start)
-        self.assertEqual(self.panel.shown_properties, {})
+        self.assertEqual(set(self.panel.shown_properties), set(self.panel._used("Breeder")))
         self.assertEqual(self.panel.undo_stack, [])
         self.panel._kept_as_file.clear()
         self.panel._paint_fill("summary")
@@ -528,14 +531,60 @@ class WhatIsShownIsWhatTheEngineGets(Window):
             for name in self.bodies():
                 self.select(name)
                 region = self.ws.spec.regions.get(name)
+                used = {k for k in g4study.properties_used(self.flow.study, self.ws.spec)
+                        .get(name, {}) if k in g4props.PROPERTIES}
+                if region is not None and region.mixture is not None:
+                    # B1: every property the study reads of the body is shown
+                    with self.subTest(study=os.path.basename(path), body=name, used=True):
+                        self.assertLessEqual(used, set(self.panel.shown_properties))
                 for prop, (text, word) in self.panel.shown_properties.items():
                     with self.subTest(study=os.path.basename(path), body=name, prop=prop):
                         self.assertEqual(text, APickedMaterialKeepsWhatWasMeasured.engine_text(
                             self, region, prop))
-                        self.assertEqual(word, self.panel.source_word(
+                        self.assertEqual(word, g4props.tier_word(
                             region.material_property(prop)))
                     checked += 1
         self.assertGreater(checked, 0)
+
+
+class AValueStatedIsYours(Window):
+    """M0c's B2 (Mixture.state): a value a person states wins, reads as YOURS
+    (g4props.tier_word), is kept through a save, and is taken back."""
+
+    def test_state_save_take_back_and_undo(self):
+        self.open()
+        self.select("Jacket")
+        self.pick(APickedMaterialKeepsWhatWasMeasured.PICK)
+        name = next(iter(self.panel._used("Jacket")))
+        start = self.state()
+        self.panel.state_name.set(name)
+        self.panel.state_value.set("abc")
+        self.assertFalse(self.panel.state_property())
+        self.assertIn("not a number", self.panel.messages["state"].cget("text"))
+        self.assertEqual(self.state(), start)
+        self.panel.state_value.set("2.5")
+        self.assertTrue(self.panel.state_property())
+        region = self.ws.spec.regions["Jacket"]
+        self.assertEqual(g4domain.material_known(region, name), 2.5)
+        self.assertEqual(self.panel.shown_properties[name][1], "YOURS")
+        self.save("stated.json")
+        self.open(os.path.join(self.folder, "stated.json"))
+        self.select("Jacket")
+        again = self.ws.spec.regions["Jacket"]
+        self.assertEqual(g4domain.material_known(again, name), 2.5)
+        self.assertEqual(self.panel.shown_properties[name][1], "YOURS")
+        self.panel.state_name.set(name)
+        self.assertTrue(self.panel.take_back())
+        self.assertNotEqual(self.panel.shown_properties[name][1], "YOURS")
+        self.panel.undo()
+        self.assertEqual(self.panel.shown_properties[name][1], "YOURS")
+
+    def test_the_word_is_the_backends(self):
+        value = g4molecule.material("Light water").mixture()
+        for prop in g4props.PROPERTIES:
+            found = g4props.mixture_property(prop, value)
+            self.assertEqual(g4spatialpage.BodyPanel.source_word(found),
+                             g4props.tier_word(found))
 
 
 class AFreshStartIsFilled(unittest.TestCase):

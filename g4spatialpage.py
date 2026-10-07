@@ -45,6 +45,7 @@ import g4placement
 import g4preview
 import g4props
 import g4regions
+import g4study
 import g4system
 import theme
 
@@ -520,14 +521,22 @@ class BodyPanel(ttk.Frame):
     # -- what fills it: the summary, the library, a mix of your own (M2) ----------
     @staticmethod
     def source_word(value):
-        """The word beside a property: the backend's tier, read, not worked
-        out (Gate's C8). A value g4props does not know is NOT KNOWN."""
-        if value is None or not value.known():
-            return "NOT KNOWN"
-        return "MEASURED" if value.tier == "measured" else "ESTIMATE"
+        """The word beside a property: the backend's own (g4props.tier_word,
+        stage 7b M0c's B3) - the window works none out (Gate's C8)."""
+        return g4props.tier_word(value)
 
     WORD_COLOURS = {"MEASURED": theme.NEUTRAL, "ESTIMATE": theme.POSITIVE,
-                    "NOT KNOWN": theme.DANGER}
+                    "YOURS": theme.BEAM, "NOT KNOWN": theme.DANGER}
+
+    def _used(self, placed):
+        """{property: [PropertyUse]} the study's methods read of body `placed`
+        (g4study.properties_used, M0c's B1); a body's density is read from
+        the mixture itself and is shown above, not here."""
+        study = getattr(getattr(self.ws.app, "interview", None), "study", None)
+        if study is None or placed is None:
+            return {}
+        used = g4study.properties_used(study, self.ws.spec).get(placed, {})
+        return {name: uses for name, uses in used.items() if name in g4props.PROPERTIES}
 
     def _region(self):
         _i, _v, placed = self._target()
@@ -600,17 +609,17 @@ class BodyPanel(ttk.Frame):
         origin = g4molecule.material(self._origins.get(placed) or "")
         offer = (None if recipe is not None or origin is not None
                  or placed in self._kept_as_file else g4molecule.recipe_matching(mixture))
-        if recipe is not None:
-            self._property_rows(box, region, recipe.properties, "Measured, and kept:")
-        elif origin is not None:
-            self._property_rows(box, region, origin.properties, "Its properties now:",
-                                was=origin)
-        elif offer is not None and offer.properties:
+        if offer is not None and offer.properties:
             self._offer(box, region, offer)
+        used = self._used(placed)
+        if used:
+            self._property_rows(box, region, used, "What this study reads of it:",
+                                was=origin)
         else:
             ttk.Label(box, style="Muted.TLabel", wraplength=290, justify="left",
-                      text="Its properties are worked out from what it is made of, "
-                           "and say so where they are used.").pack(anchor="w", pady=(6, 0))
+                      text="No method of this study reads a property of what fills "
+                           "it.").pack(anchor="w", pady=(6, 0))
+        self._state_row(box, region, used)
         buttons.pack(anchor="w", pady=(8, 0))
         ttk.Button(buttons, text="Change material", style="Small.TButton",
                    command=lambda: self._paint_fill("library")).pack(side="left")
@@ -621,11 +630,15 @@ class BodyPanel(ttk.Frame):
 
     def _property_rows(self, box, region, names, heading, was=None):
         """Each property with its value and source, as the engines get it:
-        Region.material_property, the call g4domain.material_known makes."""
+        Region.material_property, the call g4domain.material_known makes; and
+        which methods read it (`names` maps a property to its PropertyUses)."""
         ttk.Label(box, text=heading, style="Muted.TLabel").pack(anchor="w", pady=(8, 2))
         grid = ttk.Frame(box, style="Page.TFrame")
         grid.pack(anchor="w")
+        self.shown_uses = {}
         for row, name in enumerate(names):
+            uses = names[name] if isinstance(names, dict) else []
+            self.shown_uses[name] = sorted({getattr(u, "method", str(u)) for u in uses})
             try:
                 value = region.material_property(name)
             except Exception:
@@ -643,6 +656,69 @@ class BodyPanel(ttk.Frame):
             ttk.Label(grid, text=text).grid(row=row, column=2, sticky="e", padx=(0, 8))
             ttk.Label(grid, text=word, foreground=self.WORD_COLOURS[word],
                       font=self.ws.fonts.label).grid(row=row, column=3, sticky="w")
+        readers = sorted({m for methods in self.shown_uses.values() for m in methods})
+        if readers:
+            ttk.Label(box, text="Read by " + ", ".join(readers) + ".", style="Muted.TLabel",
+                      wraplength=290, justify="left").pack(anchor="w", pady=(2, 0))
+
+    def _state_row(self, box, region, used):
+        """State a value for one property of this material (M0c's B2,
+        Mixture.state): it wins, reads as YOURS, and is kept through a save.
+        Take back returns the property to what it was."""
+        row = ttk.Frame(box, style="Page.TFrame")
+        row.pack(anchor="w", pady=(6, 0))
+        names = list(used) or list(g4props.PROPERTIES)
+        stated = sorted(getattr(region.mixture, "stated", {}) or {})
+        self.state_name = tk.StringVar(value=(stated or names)[0])
+        self.state_value = tk.StringVar(value="")
+        ttk.Label(row, text="State").pack(side="left")
+        ttk.Combobox(row, textvariable=self.state_name, state="readonly", width=14,
+                     values=sorted(set(names) | set(stated))).pack(side="left", padx=(4, 0))
+        ttk.Entry(row, textvariable=self.state_value, width=8, style="Data.TEntry").pack(
+            side="left", padx=(4, 0))
+        ttk.Button(row, text="Set", style="Small.TButton",
+                   command=self.state_property).pack(side="left", padx=(4, 0))
+        if stated:
+            ttk.Button(row, text="Take back", style="Small.TButton",
+                       command=self.take_back).pack(side="left", padx=(4, 0))
+        self._message("state", box)
+
+    def state_property(self):
+        region = self._region()
+        if region is None or region.mixture is None:
+            return False
+        name, text = self.state_name.get(), self.state_value.get().strip()
+        try:
+            value = float(text)
+        except ValueError:
+            self._say("state", f"{text!r} is not a number.")
+            return False
+        if value != value or abs(value) == float("inf"):
+            self._say("state", f"{text!r} is not a number.")
+            return False
+        held = (getattr(region.mixture, "stated", {}) or {}).get(name)
+        if held is not None and held[0] == value:
+            self._say("state", "")
+            return False
+        self.undo_stack.append(self._snapshot())
+        region.mixture.state(name, value)
+        self.ws._refresh_regions()
+        self._paint_fill("summary")
+        self._paint_undo()
+        return True
+
+    def take_back(self):
+        region = self._region()
+        name = self.state_name.get()
+        if region is None or region.mixture is None or \
+                name not in (getattr(region.mixture, "stated", {}) or {}):
+            return False
+        self.undo_stack.append(self._snapshot())
+        region.mixture.state(name, None)
+        self.ws._refresh_regions()
+        self._paint_fill("summary")
+        self._paint_undo()
+        return True
 
     def _offer(self, box, region, recipe):
         """C10: a body that IS a ready-made material its file kept no name for
