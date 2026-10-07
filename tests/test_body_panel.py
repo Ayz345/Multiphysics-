@@ -77,7 +77,10 @@ class Window(unittest.TestCase):
         self.app.withdraw()
         self.addCleanup(self.app.destroy)
         self.said = []
-        for kind in ("showerror", "showinfo", "showwarning"):
+        # every kind of message box: one maps even when its master is
+        # withdrawn (a save says "saved")
+        for kind in ("showerror", "showinfo", "showwarning", "askyesno", "askokcancel",
+                     "askyesnocancel", "askretrycancel", "askquestion"):
             p = patch(f"tkinter.messagebox.{kind}",
                       side_effect=lambda *a, _k=kind, **k: self.said.append((_k,) + a))
             p.start()

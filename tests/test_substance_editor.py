@@ -51,6 +51,14 @@ class Editor(unittest.TestCase):
         self.app = multiphysics.MultiphysicsApp()
         self.app.withdraw()
         self.addCleanup(self.app.destroy)
+        # every kind of message box: one maps even when its master is withdrawn
+        self.said_boxes = []
+        for kind in ("showerror", "showinfo", "showwarning", "askyesno", "askokcancel",
+                     "askyesnocancel", "askretrycancel", "askquestion"):
+            box = patch(f"tkinter.messagebox.{kind}",
+                        side_effect=lambda *a, _k=kind, **k: self.said_boxes.append((_k,) + a))
+            box.start()
+            self.addCleanup(box.stop)
 
     def editor(self, molecule=None):
         made = g4spatialpage.MoleculeDialog(self.app, molecule)
