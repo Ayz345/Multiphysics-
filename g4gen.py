@@ -444,8 +444,15 @@ def _gen_custom_material_code(config):
             else:
                 # Natural isotopic composition straight from the NIST database.
                 lines.append(f'  auto* {el_var} = nist->FindOrBuildElement("{sym}");')
+            if "mass_fraction" not in e and "natoms" not in e:
+                # Never one atom by default (stage 7b, the C7 mends): the app's
+                # own writers always state natoms, so only a hand-made config
+                # gets here.
+                raise ValueError(
+                    f"element {sym} of material {mname} states no amount - give "
+                    f"natoms or mass_fraction")
             amount = (repr(float(e["mass_fraction"])) if "mass_fraction" in e
-                      else str(int(e.get("natoms", 1))))
+                      else str(int(e["natoms"])))
             el_vars.append((el_var, amount))
 
         state = {"solid": "kStateSolid", "liquid": "kStateLiquid", "gas": "kStateGas",

@@ -518,7 +518,9 @@ class Region:
 
     `mixture` is what it is made of. `fixed_temperature` marks a region that is
     held at its starting temperature rather than solved for - a coolant channel,
-    an ambient boundary, the World. Chemistry and damage can be switched off per
+    a body standing for its surroundings. (The World is no region: only Geant4
+    reads it; a heat method reads its own ambient settings.) Chemistry and
+    damage can be switched off per
     region, because running a full reaction network inside a lead shield is a
     waste of every timestep it costs.
     """

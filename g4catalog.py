@@ -947,7 +947,7 @@ CAPABILITIES = [
     Capability(
         "flow_network", "Flow between bodies", "fluids",
         "Does fluid move from one place to another?",
-        provides=["mass_flow", "pressure"], requires=["pressure"],
+        provides=["mass_flow", "pressure"], requires=[],
         applies_when="fluid",
         off_means="fluid stays where it is and carries no heat with it",
         keywords=["flow", "pump", "pipe", "circulate", "loop"],

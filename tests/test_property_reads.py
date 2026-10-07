@@ -395,6 +395,31 @@ class ALiquidIsNotASolid(unittest.TestCase):
                         plan.problems)
 
 
+class AnUnlabelledLiquidStillReadsAsItsLargestPart(unittest.TestCase):
+    """Review 6, F1: the phase is carried by a label only, and no shipped file
+    has one until M0b - so these read as solids TODAY. M0b inverts this test
+    (re-made files carry their labels; phase by recipe_matching moves 02)."""
+
+    def test_liquid_sodium_and_flibe_by_their_parts(self):
+        sodium = g4molecule.material("Liquid sodium").mixture()
+        for made in (sodium, flibe()):
+            parts = g4molecule.Mixture([(m, x) for m, x in made.components],
+                                       density=made.density)
+            with self.subTest(material=made.label):
+                self.assertIsNone(parts.phase)
+                self.assertEqual(parts.dominant_phase(), "solid")
+
+    def test_the_shipped_liquids_read_solid(self):
+        for name, bodies in (("01_msr.json", ("Jacket", "Core")),
+                             ("02_fusion.json", ("Breeder",))):
+            spec = g4study.Study.load(os.path.join(ROOT, "studies", name)).spec()
+            for body in bodies:
+                with self.subTest(study=name, body=body):
+                    mixture = spec.regions[body].mixture
+                    self.assertIsNone(mixture.label)
+                    self.assertEqual(mixture.dominant_phase(), "solid")
+
+
 class ANameThatIsNoPropertyIsRefused(unittest.TestCase):
     """(3): refused by name, never answered with zero."""
 

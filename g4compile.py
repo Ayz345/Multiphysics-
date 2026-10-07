@@ -688,6 +688,17 @@ def _applied_sources(plan):
     for applied in plan.study.loads:
         quantity = applied.quantity()
         if not quantity:
+            # A load id the catalogue does not hold is said, never dropped
+            # without a word (stage 7b, the C7 mends; 08 and 15 carry a
+            # mass_flow load, which goes to Casper with M0b).
+            known = g4catalog.quantity(applied.load)
+            unit = f" {known.unit}" if known is not None and known.unit else ""
+            amount = (f" {float(applied.value):g}{unit}"
+                      if isinstance(applied.value, (int, float)) else "")
+            where = ", ".join(applied.where) or "every body"
+            plan.notes.append(
+                f"a load of {applied.load}{amount} on {where} is no load this "
+                f"app applies - it has no effect.")
             continue
         where = _source_regions(plan, quantity, applied.where)
         value = applied.amount()
