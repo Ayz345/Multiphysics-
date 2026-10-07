@@ -1005,6 +1005,14 @@ class SystemFlow:
             self.geant4_line = ttk.Label(bar, text=self._geant4_line(),
                                          style="Muted.TLabel")
             self.geant4_line.pack(side="left", padx=(12, 0))
+        # A body nothing fills is said before a run: "not chosen yet" and
+        # "vacuum on purpose" are the same bytes in the file (piece 2, Gate's C6).
+        empty = self._empty_line()
+        self.empty_line = ttk.Label(parent, text=empty, style="Muted.TLabel",
+                                    foreground=theme.POSITIVE, wraplength=1000,
+                                    justify="left")
+        if empty:
+            self.empty_line.pack(fill="x", pady=(0, 8))
 
         self.domain_tree = ttk.Treeview(parent, columns=("where", "cost", "state"),
                                         show="tree headings", selectmode="browse",
@@ -1041,6 +1049,28 @@ class SystemFlow:
             if method is not None and getattr(method, "engine", None) == "geant4":
                 return True
         return any(use.engine == "geant4" for use in self.study.engine_uses)
+
+    def _empty_line(self):
+        """Which bodies nothing fills, and what that means for a run; "" if
+        every body is filled. The system model works only on bodies with
+        matter (SystemSpec.active_regions); Geant4 transports through the
+        rest as their volume's material - vacuum for an empty body. Since
+        stage 7b's cut (696ff03) an empty body inside a filled one is a cavity
+        of it, as in Geant4: its space is not the mother's matter either."""
+        empty = [r for r in self.spec().region_list() if not r.mixture]
+        if not empty:
+            return ""
+        vacuum = [r.name for r in empty if r.volume.get("material") in (None, "", "G4_Galactic")]
+        other = [f"{r.name} as {r.volume['material']}" for r in empty
+                 if r.volume.get("material") not in (None, "", "G4_Galactic")]
+        words = (f"Empty: {', '.join(r.name for r in empty)}. Nothing is worked out "
+                 "inside them: no heat, chemistry or dose is kept there.")
+        if vacuum:
+            words += f" Geant4 transports through {', '.join(vacuum)} as vacuum."
+        if other:
+            words += (f" Geant4 transports {', '.join(other)}, a material set before "
+                      "fillings were chosen.")
+        return words
 
     def _geant4_line(self):
         """What the Geant4 engine fires and with which physics list. The
@@ -1633,8 +1663,10 @@ class SystemFlow:
                     + "\n  ".join(plan.problems + plan.unavailable),
                     parent=self.app)
             return
-        dialog = RunDialog(self.app, plan,
-                           said=[self._geant4_line() + "."] if self._uses_geant4() else [])
+        said = [self._geant4_line() + "."] if self._uses_geant4() else []
+        if self._empty_line():
+            said.append(self._empty_line())          # piece 2, Gate's C6
+        dialog = RunDialog(self.app, plan, said=said)
         self.app.wait_window(dialog)
         if dialog.result is not None:
             self.result = dialog.result

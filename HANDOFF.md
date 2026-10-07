@@ -98,6 +98,30 @@ a line Apply will not use says "not applied"; Stop stops. What autofill does
 not do is listed under the autofill gaps below, and `ROADMAP.md` "Side track
 L" has the measured tables.*
 
+*7 October 2026: **piece 2 of track S is merged - in Multiphysics a body is
+edited where it is seen.** Frontend's branch, on stage 7b's M0c, by
+Casper's Option A. The geometry step is three columns: the bodies, the 3-D
+view, and a body panel that takes the place of Edit shape and Set contents
+and asks no Geant4 material. What fills a body is chosen in the panel - the
+library, a mix of your own as rows, each property with the word the backend
+gives it (MEASURED, ESTIMATE, YOURS, NOT KNOWN) for the properties the
+study's methods read, and a value stated as YOURS. A picked material keeps
+what was measured (`picked_mixture`). The substance editor shows what a
+formula reads as before Save, with its isotopes in the same window. A
+layered shape is made by Multiphysics' own window, every layer empty. The
+outside is a row of its own: a gas at a temperature and pressure for Geant4
+to transport through, which says it sets nothing for heat. An empty body is
+said before a run. Showing a body changes nothing: each of the 51 shipped
+model files, every body selected and every field passed over as shown,
+saves the same bytes as a plain save. What it does
+not do: split "CuSO4 with 5 H2O" at a mark (the reader gives counts only);
+reach a custom Geant4 material's isotopes from Multiphysics (that dialog's
+only opener has no caller); take a body out through `g4placement` (Delete
+is still named in `tests/test_placement.py`); edit a CAD part's or a mesh's
+size (shown read-only); set a heat method's surroundings from the outside
+row. Its record: the branch's commit messages and
+`C:\dev\split_measurements\piece2\MERGE_REPORT.md`.*
+
 *Order of work, reset 19 September 2026: 5c, then 5d, 6, 7, 7b (fluids), 8,
 9, 10 and the breadth track; the SMR specialization waits for those.
 `ROADMAP.md` has each.*
@@ -304,8 +328,8 @@ Stage 6b's three pieces, as built, and what each hands on:
   milestone 3a: every reader of the volume list goes through `g4placement`, as
   written or as placed; since stage 7b's first commit a writer that adds a body
   does too, through `g4placement.add_described`, and the contract test sees a
-  `setdefault("volumes", ...)` - the geometry page's five adders are named in
-  it until Frontend's piece 2 takes the door), and **a part's place** with it (milestone 3b): a body
+  `setdefault("volumes", ...)`; the geometry page's five adders go through the
+  door since piece 2's merge, and its edits through `replace_described`), and **a part's place** with it (milestone 3b): a body
   is meshed where it is placed - its `pos` up the mother chain and a stated
   `rotation`, one reading in `g4cad.placement`, which the imported part, a
   recipe's operand and a repeated instance all ask. A body that touches
@@ -653,7 +677,7 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
 ### How to verify
 
 ```
-python tests/run_all.py                  79 regression groups, one at a time (67 took
+python tests/run_all.py                  84 regression groups, one at a time (67 took
                                          2 h 4 min on 3 October, beside other work)
 python tests/run_all.py --jobs=8         the same, side by side (31 min on 4 October;
                                          stage 7; tests/compare_run_all.py compares two logs)
@@ -1074,7 +1098,7 @@ the thing can do, and the place a defect in new physics surfaces first.
 | `g4llmui.py` | "Describe it in words": the paragraph, the proposal, and the button that applies it. Nothing is changed until that button |
 | `g4autofill.py` | Prose → a `Draft`, through focused goal, condition, method, parameter, and audit stages, **every field checked against the catalog and source text**. Answers the interview and only the interview: it reads `SystemSpec` for body names and **never writes to it**. `Draft.repairs` is what was corrected or dropped, and it is shown, not swallowed. `apply()` is the only thing here that mutates anything, and it mutates only the `Study` |
 | `g4llm.py` | The pipe to a local model (Ollama / OpenAI-shaped). Stdlib only. Knows no physics; its contract stops at "well-formed JSON came back" |
-| `g4spatialpage.py` | Molecules and Geometry panels, and their dialogs, including `ReactionDialog` — the reaction set, transients, G values and diffusivities |
+| `g4spatialpage.py` | Molecules and Geometry panels, and their dialogs, including `ReactionDialog` — the reaction set, transients, G values and diffusivities. Since piece 2: `BodyPanel` (a body edited beside the 3-D view, what fills it and its properties' words), `LayersDialog`, `MoleculeDialog`'s read-back of a formula and its isotopes, and the outside row (`read_outside`, `write_outside`, the ideal-gas density and its range) |
 | `g4catalog.py` | **What can be asked**, as data: quantities, capabilities, methods, engines, loads, criteria, study types |
 | `g4study.py` | A study, and the resolver that turns goals into a model |
 | `g4compile.py` | A study → a runnable `g4system` graph, couplings wired |
@@ -1084,7 +1108,7 @@ the thing can do, and the place a defect in new physics surfaces first.
 | `g4engine.py` | External codes: adapters, usage modes, surrogates, JSON protocol |
 | `g4native.py` | The six bridges that drive a solver directly — Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad, and `meshfem`, which meshes the app's own geometry instead of being handed a case — and the worker they run in. **One class and one `@solver` function per engine**; everything the shared code needs is declared on the class, and the class joins the registry by existing |
 | `g4props.py` | Where constants come from, and how well each is known. A name that is no property is refused (`PropertyError`), never 0; n/a is neither known nor trustworthy; a value a person states (`Mixture.state`) is tier `stated`, beating every other source; `tier_word` gives the one word a window shows - MEASURED, ESTIMATE, YOURS, NOT KNOWN (stage 7b, M0c) |
-| `g4molecule.py` | Molecules, isotopes, mixtures, ready-made materials. A formula's full stop is a decimal point, except `.nH2O` ending it (n waters); a full stop before any other adduct is a decimal point too, so `C4H10N2.2HCl` reads N 2.2 - write `*` for an adduct. A stored formula goes through `read_stored`, which says at load when it reads differently from the reader before stage 7b. A saved region keeps its ready-made material's name and measured values (stage 7b, M0a): a stored name is checked against the parts and density at load, the library's current values speak for it and a differing stored value is said; `picked_mixture` is the window's hand-over - not called by the window yet (`RegionDialog._build_mixture`): until Frontend's piece 2, milestone M2, takes it, a material picked in the window runs and saves as estimates, and the run's account says so. **The shipped studies and examples stay as estimates until M0b's re-make**: their makers save with `measured=False`, and each region that is a measured material by its parts says so in the run's account. Each ready-made material states its phase (`PHASES`: liquid sodium and FLiBe are liquids), and a mixture carries it **by its label only** (stage 7b, M0c): a mixture with no label still reads as its largest part, and **no shipped file carries a label until M0b** - so 01's Jacket (sodium) and Core (LiF/BeF2/UO2 salt) and 02's Breeder (FLiBe) read as solids today, and 02's Breeder reads a solid-only displacement energy. Piece 2's M2 picks a material through `picked_mixture`, which keeps the label; an edit to the parts drops it, and the mixture then reads as its largest part too. Reading the phase by `recipe_matching` moves 02, so it goes with M0b (review 6, F1) |
+| `g4molecule.py` | Molecules, isotopes, mixtures, ready-made materials. A formula's full stop is a decimal point, except `.nH2O` ending it (n waters); a full stop before any other adduct is a decimal point too, so `C4H10N2.2HCl` reads N 2.2 - write `*` for an adduct. A stored formula goes through `read_stored`, which says at load when it reads differently from the reader before stage 7b. A saved region keeps its ready-made material's name and measured values (stage 7b, M0a): a stored name is checked against the parts and density at load, the library's current values speak for it and a differing stored value is said; `picked_mixture` is the window's hand-over: since piece 2's merge the body panel fills a body through it, so a material picked in the window keeps its name and measured values, and an edit to its parts or density says its properties became estimates. **The shipped studies and examples stay as estimates until M0b's re-make**: their makers save with `measured=False`, and each region that is a measured material by its parts says so in the run's account. Each ready-made material states its phase (`PHASES`: liquid sodium and FLiBe are liquids), and a mixture carries it **by its label only** (stage 7b, M0c): a mixture with no label still reads as its largest part, and **no shipped file carries a label until M0b** - so 01's Jacket (sodium) and Core (LiF/BeF2/UO2 salt) and 02's Breeder (FLiBe) read as solids today, and 02's Breeder reads a solid-only displacement energy. The body panel picks a material through `picked_mixture`, which keeps the label; an edit to the parts drops it, and the mixture then reads as its largest part too. Reading the phase by `recipe_matching` moves 02, so it goes with M0b (review 6, F1) |
 | `g4motion.py` | Bodies that move, as formulas in time or in model state |
 | `g4regions.py` | Volumes as regions; `SystemSpec`; `config_at(t)`. A placed child displaces its mother's material, as Geant4 has it (stage 7b, the cut): a region's volume, mass, heat capacity and moles are its shape less its children's space (`Region.cut`, set by `sync_regions`); a child in a hollow mother's bore takes none; a box sticking out of a box is cut by its exact part inside and said, and a Geant4 engine refuses it; any other crossing, two overlapping children, a turned child or a part/mesh inside another are refused by name; meshfem refuses a mother whose children it would not cut. **The World is no region** (Frontend's C7, stage 7b): its material is read only by Geant4; heat methods read their own ambient settings; the `ambient_pressure` load is read by nothing; every shipped World is G4_AIR, while 19 radiates to 4 K and 18 to 250 K - no effect, as none of them runs Geant4 |
 | `g4system.py` | The core: blocks, typed ports and the ranks that move their values, the exchange loop, restart records, and the rk4/rk45/ros2 integrators on NumPy arrays with a structured sparse Jacobian. Predates all the above |

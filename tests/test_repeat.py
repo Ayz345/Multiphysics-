@@ -1447,31 +1447,24 @@ class ThePageNeverHandsAnInstanceToAnEditor(unittest.TestCase):
                          ["Cell#1", "Cell#2", "Cell#3"])
 
     def test_edit_opens_the_description_and_a_rename_keeps_every_instances_matter(self):
-        import copy
-        from unittest.mock import patch
-        import g4dialogs
-        handed = []
-
-        class Watching(g4dialogs.VolumeDialog):
-            def __init__(self, parent, names, materials, volume=None):
-                handed.append(copy.deepcopy(volume))
-                super().__init__(parent, names, materials, volume=volume)
-
-        def answer(dialog):
-            dialog.name_var.set("Box")
-            dialog._on_save()
-
-        workspace = self.workspace(answer)
+        # Piece 2, M1: the body panel took Edit shape's place. Old -> new:
+        #   the dialog was handed Cell -> the panel edits Cell (its _target);
+        #   the log said "editing Cell, which places them all" -> the panel says
+        #   Cell#2 is one of the 3 bodies Cell's rule places and a change here
+        #   changes them all; the rename and every instance's matter: as before.
+        workspace = self.workspace()
         matter = {n: r.mixture for n, r in workspace.spec.regions.items()}
         self.pick(workspace, "Cell#2")
-        with patch.object(g4dialogs, "VolumeDialog", Watching):
-            workspace._edit_shape()
-        (volume,) = handed
-        self.assertEqual(volume["name"], "Cell")
+        workspace.body_panel.show("Cell#2")
+        _index, volume, placed = workspace.body_panel._target()
+        self.assertEqual((volume["name"], placed), ("Cell", "Cell#2"))
         self.assertIn("repeat", volume)
         self.assertNotIn("instance_turn", volume)
-        self.assertIn("Cell#2 is one of the 3 bodies Cell's rule places: editing "
-                      "Cell, which places them all.", self.root.logged)
+        said = " ".join(w.cget("text") for w in workspace.body_panel.inner.winfo_children()
+                        if w.winfo_class() == "TLabel")
+        self.assertIn("Cell#2 is one of the 3 bodies Cell's rule places", said)
+        self.assertIn("a change here changes them all", said)
+        self.assertTrue(workspace.body_panel.commit("name", "Box"))
         (written,) = g4placement.described(workspace.spec.config)
         self.assertEqual(written["name"], "Box")
         self.assertEqual(written["repeat"], volume["repeat"])

@@ -36,13 +36,16 @@ from tkinter import ttk, filedialog, messagebox
 from tkinter import font as tkfont
 
 import g4dialogs
+import g4gen
 import g4mesh
 import g4molecule
 import g4motion
 import g4physics
 import g4placement
 import g4preview
+import g4props
 import g4regions
+import g4study
 import g4system
 import theme
 
@@ -131,6 +134,1352 @@ class WrapRow(ttk.Frame):
                 control.lift()
 
 
+def shown_length(value, factor):
+    """A stored size as the panel shows it: a half-length doubled, a radius as
+    it is. Doubling and halving a binary float are exact, and repr is the
+    shortest text that reads back as the same float, so a value shown and
+    written back unchanged is the value that was stored."""
+    text = repr(float(value) * factor)
+    return text[:-2] if text.endswith(".0") else text
+
+
+# -- the outside: what Geant4 transports through around the bodies (piece 2, M4)
+#
+# The World's material is read by Geant4 alone (C7, measured: c7_measured.md);
+# the heat methods read their own ambient settings. So the outside row sets a
+# gas at a temperature and pressure for transport and says it sets nothing
+# for heat. The file keeps what the engines consume - a custom material's
+# density and temperature - and no pressure key: the pressure shown is read
+# back from them as an ideal gas (Gate's Q2, P1).
+
+GAS_CONSTANT = 8.314462618          # J/mol/K (CODATA 2018, exact)
+
+# gas: (how it is made, critical temperature K, critical pressure Pa, acentric
+# factor). The critical constants are from Poling, Prausnitz and O'Connell,
+# The Properties of Gases and Liquids, 5th ed., Appendix A (air: its
+# pseudo-critical values); they serve only the warning below.
+OUTSIDE_GASES = {
+    "Air": ("Air", 132.5, 3.77e6, 0.035),
+    "Nitrogen": ("Nitrogen", 126.2, 3.39e6, 0.037),
+    "Argon": ("Argon", 150.7, 4.86e6, 0.0),
+    "Helium": ("Helium", 5.19, 0.227e6, -0.39),
+    "Carbon dioxide": ("Carbon dioxide", 304.1, 7.38e6, 0.225),
+}
+VACUUM = "Nothing (vacuum)"
+OUTSIDE_PREFIX = "Outside_"
+STATED_SUFFIX = "_stated"
+# Geant4's NIST air is built at 20 degrees C and one atmosphere; its density
+# (G4NistMaterialBuilder) is what a file naming G4_AIR transports through.
+G4_AIR_DENSITY = 0.00120479         # g/cm3
+G4_AIR_TEMPERATURE = 293.15         # K
+IDEAL_GAS_WITHIN = 0.01             # |Z - 1| the ideal gas is trusted to
+
+
+def outside_mixture(gas):
+    """The library mixture a gas of the outside is made of."""
+    made = OUTSIDE_GASES[gas][0]
+    recipe = g4molecule.material(made)
+    if recipe is not None:
+        return recipe.mixture()
+    return g4molecule.Mixture([(g4molecule.lookup(made), 1.0)])
+
+
+def ideal_gas_density(gas, temperature, pressure):
+    """g/cm3 of `gas` at `temperature` K and `pressure` Pa, as an ideal gas."""
+    molar_mass = outside_mixture(gas).mean_molar_mass()          # g/mol
+    return pressure * molar_mass / (GAS_CONSTANT * temperature) / 1e6
+
+
+def ideal_gas_pressure(gas, temperature, density):
+    """Pa that an ideal gas of `gas` at `temperature` K has at `density` g/cm3."""
+    molar_mass = outside_mixture(gas).mean_molar_mass()
+    return density * 1e6 * GAS_CONSTANT * temperature / molar_mass
+
+
+def ideal_gas_departure(gas, temperature, pressure):
+    """Z - 1 by the second virial coefficient (Pitzer, with Abbott's B0 and
+    B1): how far the gas is from ideal at this state. Near condensation or at
+    high pressure it is large, and the density the ideal gas gives is wrong."""
+    _made, tc, pc, omega = OUTSIDE_GASES[gas]
+    tr, pr = temperature / tc, pressure / pc
+    b0 = 0.083 - 0.422 / tr ** 1.6
+    b1 = 0.139 - 0.172 / tr ** 4.2
+    return (b0 + omega * b1) * pr / tr
+
+
+def pressure_text(pressure):
+    """A pressure in kPa as shown: ten significant figures, so a typed value
+    worked to a density and back reads as it was typed."""
+    return f"{pressure / 1000.0:.10g}"
+
+
+def read_outside(config):
+    """What the World is filled with, as the outside row shows it:
+    {"gas", "temperature", "pressure", "density", "stated", "known"} - known
+    False for a material this row did not write (shown, not edited, until
+    replaced)."""
+    world = config.get("world") or {}
+    name = world.get("material", "G4_AIR")
+    if name == "G4_Galactic":
+        return {"gas": VACUUM, "known": True, "material": name}
+    if name == "G4_AIR":
+        pressure = ideal_gas_pressure("Air", G4_AIR_TEMPERATURE, G4_AIR_DENSITY)
+        return {"gas": "Air", "temperature": G4_AIR_TEMPERATURE, "pressure": pressure,
+                "density": G4_AIR_DENSITY, "stated": False, "known": True,
+                "material": name, "nist": True}
+    entry = next((m for m in config.get("custom_materials", [])
+                  if m.get("name") == name), None)
+    gas = name[len(OUTSIDE_PREFIX):] if name.startswith(OUTSIDE_PREFIX) else ""
+    stated = gas.endswith(STATED_SUFFIX)
+    gas = gas[:-len(STATED_SUFFIX)].replace("_", " ") if stated else gas.replace("_", " ")
+    if entry is None or gas not in OUTSIDE_GASES or "temperature" not in entry:
+        return {"known": False, "material": name}
+    temperature, density = float(entry["temperature"]), float(entry["density"])
+    return {"gas": gas, "temperature": temperature, "density": density,
+            "pressure": None if stated else ideal_gas_pressure(gas, temperature, density),
+            "stated": stated, "known": True, "material": name}
+
+
+def write_outside(config, gas, temperature=None, pressure=None, density=None):
+    """Fill the World with `gas`: G4_Galactic for vacuum; otherwise a custom
+    material of the gas's elements with its density (worked out from the
+    pressure as an ideal gas, or `density` as stated) and temperature. The
+    row's earlier material goes, unless a body names it."""
+    world = config.setdefault("world", {})
+    customs = config.setdefault("custom_materials", [])
+    used = {v.get("material") for v in g4placement.described(config)}
+    customs[:] = [m for m in customs if not (str(m.get("name", "")).startswith(OUTSIDE_PREFIX)
+                                             and m.get("name") not in used)]
+    if gas == VACUUM:
+        world["material"] = "G4_Galactic"
+        return
+    stated = density is not None
+    name = OUTSIDE_PREFIX + gas.replace(" ", "_") + (STATED_SUFFIX if stated else "")
+    entry = outside_mixture(gas).material_config(name)
+    entry["density"] = density if stated else ideal_gas_density(gas, temperature, pressure)
+    entry["phase"] = "gas"
+    entry["temperature"] = float(temperature)
+    customs.append(entry)
+    world["material"] = name
+
+
+# The heat methods' own settings for the surroundings: (capability, method)
+# -> the setting. Read from the study for the outside row's list; never
+# written by it (Gate's ruling on C7).
+AMBIENT_SETTINGS = {
+    ("radiative_exchange", "gray_ambient"): "ambient_temperature",
+    ("flow_network", "natural_circulation"): "cold_temperature",
+}
+
+
+def ambient_settings(study):
+    """[(method label, where, setting label, value, unit)] for every heat
+    method of `study` with a setting for its surroundings, as the study holds
+    it (the catalog's default where the study states none)."""
+    import g4catalog
+    out = []
+    for domain in getattr(study, "domains", []):
+        name = AMBIENT_SETTINGS.get((domain.capability, domain.method))
+        if name is None:
+            continue
+        spec = next(p for p in g4catalog.METHOD_PARAMS[f"{domain.capability}.{domain.method}"]
+                    if p.name == name)
+        value = domain.params.get(name, spec.default)
+        out.append((f"{domain.capability}.{domain.method}",
+                    ", ".join(domain.where) or "every body", spec.label, value, spec.unit))
+    return out
+
+
+class BodyPanel(ttk.Frame):
+    """
+    The selected body, edited where it is seen (piece 2, M1; Casper's Option
+    A). It replaces the two windows Edit shape and Set contents opened: the
+    shape, where the body sits, what fills it and what it does, beside the 3-D
+    view.
+
+    No Geant4 material is asked: what fills a body is its material, and a body
+    nothing fills is empty, written as G4_Galactic. Sizes are shown as full
+    lengths; the file keeps half-lengths (`LENGTHS`). A value reaches the model
+    only when it reads and g4gen would accept it; until then the field says
+    why and the model keeps what it had. Every change can be undone, one step
+    at a time, back to the same bytes.
+
+    A body of a shape the panel does not edit (a CAD part, a mesh) is shown
+    read-only and written back untouched; a body a repeat places edits the
+    description that places them all, as Edit shape did, and says so.
+    """
+
+    # shape -> (key in params, label, factor shown/stored)
+    LENGTHS = {
+        "box": (("half_x", "Length x", 2.0), ("half_y", "Length y", 2.0),
+                ("half_z", "Length z", 2.0)),
+        "tube": (("rmax", "Outer radius", 1.0), ("rmin", "Inner radius", 1.0),
+                 ("half_z", "Length", 2.0)),
+        "sphere": (("rmax", "Outer radius", 1.0), ("rmin", "Inner radius", 1.0)),
+    }
+    EDITED_SHAPES = ("box", "tube", "sphere")
+    EMPTY = "G4_Galactic"
+
+    def __init__(self, parent, workspace):
+        super().__init__(parent, style="Page.TFrame")
+        self.ws = workspace
+        self.current = None
+        self.undo_stack = []
+        self.messages = {}
+        self._pending = {}
+        # What the backend said when a body was last filled (picked_mixture's
+        # note), the material an edited mix came from, and the bodies whose
+        # offer of measured values was declined - per placed name.
+        self._notes, self._origins, self._kept_as_file = {}, {}, set()
+
+        foot = ttk.Frame(self, style="Page.TFrame")
+        foot.pack(side="bottom", fill="x", pady=(6, 0))
+        self.undo_button = ttk.Button(foot, text="Undo", style="Small.TButton",
+                                      command=self.undo)
+        self.undo_button.pack(side="right")
+        ttk.Label(foot, text="Changes apply as you type", style="Muted.TLabel").pack(
+            side="left")
+
+        self.canvas = tk.Canvas(self, bg=theme.PANEL, highlightthickness=0, width=320)
+        self.scroll = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.scroll.set)
+        self.scroll.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.inner = ttk.Frame(self.canvas, style="Page.TFrame")
+        self.canvas.create_window((0, 0), window=self.inner, anchor="nw", tags="inner")
+        self.inner.bind("<Configure>", lambda e: self.canvas.configure(
+            scrollregion=self.canvas.bbox("all")))
+        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(
+            "inner", width=e.width))
+        self.show(None)
+        self._paint_undo()
+
+    # -- what is selected ------------------------------------------------------
+    def _target(self):
+        """(index in the written list, its description, the placed name)."""
+        name = self.current
+        if name is None:
+            return None, None, None
+        index = self.ws._index_of(name)
+        if index is None:
+            return None, None, name
+        return index, g4placement.described(self.ws.spec.config)[index], name
+
+    def show(self, name, force=False):
+        """Show body `name` (a placed body's name), or none. Showing changes
+        nothing: only an edit does."""
+        if name == self.current and not force and self.inner.winfo_children():
+            self._paint_summary()
+            return
+        self.current = name
+        for child in self.inner.winfo_children():
+            child.destroy()
+        self.messages = {}
+        self._pending = {}
+        if name == self.OUTSIDE:
+            self._show_outside()
+            self.canvas.yview_moveto(0)
+            return
+        index, volume, placed = self._target()
+        if volume is None:
+            ttk.Label(self.inner, text="Select a body to edit it here, or add one.",
+                      style="Muted.TLabel", wraplength=290, justify="left").pack(
+                anchor="w", padx=4, pady=8)
+            return
+        self._section_name(volume, placed)
+        self._section_shape(volume)
+        self._section_place(volume)
+        self._section_fill()
+        self._section_behaviour()
+        self.canvas.yview_moveto(0)
+
+    # -- building --------------------------------------------------------------
+    def _heading(self, text):
+        ttk.Label(self.inner, text=text, style="Field.TLabel").pack(
+            anchor="w", padx=4, pady=(14, 4))
+
+    def _message(self, key, parent=None):
+        label = ttk.Label(parent or self.inner, text="", style="Muted.TLabel",
+                          wraplength=290, justify="left", foreground=theme.DANGER)
+        label.pack(anchor="w", padx=4)
+        self.messages[key] = label
+        return label
+
+    def _entry(self, parent, key, value, width=10, commit=None):
+        var = tk.StringVar(value=value)
+        entry = ttk.Entry(parent, textvariable=var, width=width, style="Data.TEntry")
+        commit = commit or (lambda k=key, v=var: self.commit(k, v.get()))
+        entry.bind("<Return>", lambda e: commit())
+        entry.bind("<FocusOut>", lambda e: commit())
+        var.trace_add("write", lambda *a, k=key, c=commit: self._soon(k, c))
+        setattr(self, f"var_{key}", var)
+        return entry
+
+    def _soon(self, key, commit):
+        """A value typed applies once typing stops, if it reads."""
+        pending = self._pending.pop(key, None)
+        if pending is not None:
+            try:
+                self.after_cancel(pending)
+            except tk.TclError:
+                pass
+        self._pending[key] = self.after(600, commit)
+
+    def _section_name(self, volume, placed):
+        ttk.Label(self.inner, text="BODY", style="Field.TLabel").pack(
+            anchor="w", padx=4, pady=(4, 4))
+        entry = self._entry(self.inner, "name", volume["name"], width=28)
+        entry.pack(anchor="w", padx=4, fill="x")
+        self._message("name")
+        if placed != volume["name"]:
+            count = len(self.ws._instances_of(volume))
+            ttk.Label(self.inner, style="Muted.TLabel", wraplength=290, justify="left",
+                      text=f"{placed} is one of the {count} bodies {volume['name']}'s "
+                           "rule places. Its shape and place are the rule's: a change "
+                           "here changes them all. What fills it is its own.").pack(
+                anchor="w", padx=4, pady=(4, 0))
+
+    def _section_shape(self, volume):
+        self._heading("SHAPE")
+        shape = volume.get("shape")
+        if shape not in self.EDITED_SHAPES:
+            ttk.Label(self.inner, style="Muted.TLabel", wraplength=290, justify="left",
+                      text=f"{shape}: {self.ws._size_text(volume)}. Shown, not "
+                           "edited here; it is kept exactly as it is.").pack(
+                anchor="w", padx=4)
+            return
+        row = ttk.Frame(self.inner, style="Page.TFrame")
+        row.pack(anchor="w", padx=4, fill="x")
+        self.shape_var = tk.StringVar(value=shape)
+        for value, label in (("box", "Box"), ("tube", "Tube"), ("sphere", "Sphere")):
+            ttk.Radiobutton(row, text=label, value=value, variable=self.shape_var,
+                            command=lambda: self.commit("shape", self.shape_var.get())
+                            ).pack(side="left", padx=(0, 10))
+        grid = ttk.Frame(self.inner, style="Page.TFrame")
+        grid.pack(anchor="w", padx=4, pady=(6, 0))
+        params = volume.get("params") or {}
+        for i, (key, label, factor) in enumerate(self.LENGTHS[shape]):
+            ttk.Label(grid, text=label).grid(row=i, column=0, sticky="w", pady=2)
+            self._entry(grid, key, shown_length(params.get(key, 0.0), factor)).grid(
+                row=i, column=1, sticky="w", padx=(8, 0), pady=2)
+        ttk.Label(grid, text="Unit").grid(row=len(self.LENGTHS[shape]), column=0,
+                                          sticky="w", pady=2)
+        self.unit_var = tk.StringVar(value=volume.get("unit", "cm"))
+        unit = ttk.Combobox(grid, textvariable=self.unit_var, state="readonly", width=6,
+                            values=g4dialogs.UNITS_LENGTH)
+        unit.grid(row=len(self.LENGTHS[shape]), column=1, sticky="w", padx=(8, 0), pady=2)
+        unit.bind("<<ComboboxSelected>>", lambda e: self.commit("unit", self.unit_var.get()))
+        self._message("size")
+
+    def _section_place(self, volume):
+        self._heading("PLACED")
+        grid = ttk.Frame(self.inner, style="Page.TFrame")
+        grid.pack(anchor="w", padx=4)
+        ttk.Label(grid, text="Inside").grid(row=0, column=0, sticky="w", pady=2)
+        self.mother_var = tk.StringVar(value=volume.get("mother", "World"))
+        mother = ttk.Combobox(grid, textvariable=self.mother_var, state="readonly",
+                              width=18, values=self.ws._mother_choices(volume["name"]))
+        mother.grid(row=0, column=1, columnspan=4, sticky="w", padx=(8, 0), pady=2)
+        mother.bind("<<ComboboxSelected>>",
+                    lambda e: self.commit("mother", self.mother_var.get()))
+        ttk.Label(grid, text="Centre at").grid(row=1, column=0, sticky="w", pady=2)
+        pos = volume.get("pos") or {}
+        for i, axis in enumerate(("x", "y", "z")):
+            self._entry(grid, f"pos_{axis}", repr(float(pos.get(axis, 0.0))).removesuffix(".0"),
+                        width=6).grid(row=1, column=1 + i, sticky="w",
+                                      padx=(8 if i == 0 else 4, 0), pady=2)
+        self.pos_unit_var = tk.StringVar(value=volume.get("pos_unit", "cm"))
+        pos_unit = ttk.Combobox(grid, textvariable=self.pos_unit_var, state="readonly",
+                                width=5, values=g4dialogs.UNITS_LENGTH)
+        pos_unit.grid(row=1, column=4, sticky="w", padx=(4, 0), pady=2)
+        pos_unit.bind("<<ComboboxSelected>>",
+                      lambda e: self.commit("pos_unit", self.pos_unit_var.get()))
+        turn = volume.get("rotation") or {}
+        if turn and float(turn.get("angle", 0) or 0):
+            ttk.Label(self.inner, style="Muted.TLabel",
+                      text=f"Turned {turn.get('angle')} degrees about "
+                           f"({turn.get('x', 0)}, {turn.get('y', 0)}, {turn.get('z', 1)})"
+                      ).pack(anchor="w", padx=4)
+        self._message("place")
+
+    def _section_fill(self):
+        self._heading("FILLED WITH")
+        self.fill_box = ttk.Frame(self.inner, style="Page.TFrame")
+        self.fill_box.pack(anchor="w", fill="x", padx=4)
+        self.fill_mode = "summary"
+        region = self.ws.spec.regions.get(self.current)
+        grid = ttk.Frame(self.inner, style="Page.TFrame")
+        grid.pack(anchor="w", padx=4, pady=(8, 0))
+        ttk.Label(grid, text="Temperature (K)").grid(row=0, column=0, sticky="w", pady=2)
+        self._entry(grid, "temperature",
+                    repr(float(region.temperature)).removesuffix(".0")
+                    if region is not None else "293.15").grid(
+            row=0, column=1, sticky="w", padx=(8, 0), pady=2)
+        self._message("fill")
+        self._paint_fill()
+
+    # -- what fills it: the summary, the library, a mix of your own (M2) ----------
+    @staticmethod
+    def source_word(value):
+        """The word beside a property: the backend's own (g4props.tier_word,
+        stage 7b M0c's B3) - the window works none out (Gate's C8)."""
+        return g4props.tier_word(value)
+
+    WORD_COLOURS = {"MEASURED": theme.NEUTRAL, "ESTIMATE": theme.POSITIVE,
+                    "YOURS": theme.BEAM, "NOT KNOWN": theme.DANGER}
+
+    def _used(self, placed):
+        """{property: [PropertyUse]} the study's methods read of body `placed`
+        (g4study.properties_used, M0c's B1); a body's density is read from
+        the mixture itself and is shown above, not here."""
+        study = getattr(getattr(self.ws.app, "interview", None), "study", None)
+        if study is None or placed is None:
+            return {}
+        used = g4study.properties_used(study, self.ws.spec).get(placed, {})
+        return {name: uses for name, uses in used.items() if name in g4props.PROPERTIES}
+
+    def _region(self):
+        _i, _v, placed = self._target()
+        return self.ws.spec.regions.get(placed) if placed else None
+
+    def _paint_fill(self, mode=None):
+        box = getattr(self, "fill_box", None)
+        if box is None or not box.winfo_exists():
+            return
+        if mode is not None:
+            self.fill_mode = mode
+        for child in box.winfo_children():
+            child.destroy()
+        self.shown_properties = {}
+        {"summary": self._fill_summary, "library": self._fill_library,
+         "mix": self._fill_mix}[self.fill_mode](box)
+
+    def _paint_summary(self):
+        if getattr(self, "fill_mode", "summary") == "summary":
+            self._paint_fill()
+
+    @staticmethod
+    def _parts_text(components, basis):
+        total = sum(float(a) for _n, a in components) or 1.0
+        return ", ".join(f"{getattr(n, 'name', n)} {float(a) / total * 100:.4g}%"
+                         for n, a in components) + f", by {basis}"
+
+    def _fill_summary(self, box):
+        index, volume, placed = self._target()
+        region = self._region()
+        mixture = region.mixture if region is not None else None
+        self.fill_summary = ttk.Label(box, text="", wraplength=290, justify="left")
+        self.fill_summary.pack(anchor="w")
+        buttons = ttk.Frame(box, style="Page.TFrame")
+        if not mixture:
+            if volume is not None and volume.get("material") not in (None, "", self.EMPTY):
+                self.fill_summary.configure(foreground=theme.POSITIVE, text=(
+                    f"Nothing fills it, but Geant4 transports it as {volume['material']}, "
+                    "a material set before fillings were chosen here. Choose what "
+                    "fills it, or empty it."))
+            else:
+                self.fill_summary.configure(foreground=theme.TEXT_MUTED, text=(
+                    "Empty: nothing is in it. Radiation passes through it as through "
+                    "vacuum."))
+            buttons.pack(anchor="w", pady=(6, 0))
+            ttk.Button(buttons, text="Choose what fills it", style="Accent.TButton",
+                       command=lambda: self._paint_fill("library")).pack(side="left")
+            ttk.Button(buttons, text="Mix your own", style="Small.TButton",
+                       command=self.start_mix).pack(side="left", padx=(8, 0))
+            if volume is not None and volume.get("material") not in (None, "", self.EMPTY):
+                ttk.Button(buttons, text="Empty it", style="Small.TButton",
+                           command=self.empty).pack(side="left", padx=(8, 0))
+            return
+        recipe = g4molecule.material(mixture.label) if mixture.label else None
+        if recipe is not None:
+            title, parts = recipe.name, self._parts_text(recipe.components, recipe.basis)
+        else:
+            title = "Your mix"
+            parts = self._parts_text([(m.name, x) for m, x in mixture.components], "mole")
+        density = (f"{mixture.effective_density():.4g} g/cm3"
+                   + ("" if mixture.density else ", worked out from its parts"))
+        elements = "  ".join(f"{s} {f * 100:.1f}%"
+                             for s, f in mixture.element_mass_fractions().items())
+        self.fill_summary.configure(foreground=theme.TEXT,
+                                    text=f"{title}\n{parts}\n{density}\nby mass: {elements}")
+        note = self._notes.get(placed)
+        if note:
+            ttk.Label(box, text=note, style="Muted.TLabel", foreground=theme.POSITIVE,
+                      wraplength=290, justify="left").pack(anchor="w", pady=(6, 0))
+        origin = g4molecule.material(self._origins.get(placed) or "")
+        offer = (None if recipe is not None or origin is not None
+                 or placed in self._kept_as_file else g4molecule.recipe_matching(mixture))
+        if offer is not None and offer.properties:
+            self._offer(box, region, offer)
+        used = self._used(placed)
+        if used:
+            self._property_rows(box, region, used, "What this study reads of it:",
+                                was=origin)
+        else:
+            ttk.Label(box, style="Muted.TLabel", wraplength=290, justify="left",
+                      text="No method of this study reads a property of what fills "
+                           "it.").pack(anchor="w", pady=(6, 0))
+        self._state_row(box, region, used)
+        buttons.pack(anchor="w", pady=(8, 0))
+        ttk.Button(buttons, text="Change material", style="Small.TButton",
+                   command=lambda: self._paint_fill("library")).pack(side="left")
+        ttk.Button(buttons, text="Edit the mix", style="Small.TButton",
+                   command=self.start_mix).pack(side="left", padx=(8, 0))
+        ttk.Button(buttons, text="Empty it", style="Small.TButton",
+                   command=self.empty).pack(side="left", padx=(8, 0))
+
+    def _property_rows(self, box, region, names, heading, was=None):
+        """Each property with its value and source, as the engines get it:
+        Region.material_property, the call g4domain.material_known makes; and
+        which methods read it (`names` maps a property to its PropertyUses)."""
+        ttk.Label(box, text=heading, style="Muted.TLabel").pack(anchor="w", pady=(8, 2))
+        grid = ttk.Frame(box, style="Page.TFrame")
+        grid.pack(anchor="w")
+        self.shown_uses = {}
+        for row, name in enumerate(names):
+            uses = names[name] if isinstance(names, dict) else []
+            self.shown_uses[name] = sorted({getattr(u, "method", str(u)) for u in uses})
+            try:
+                value = region.material_property(name)
+            except Exception:
+                value = None
+            word = self.source_word(value)
+            text = (f"{float(value.value):.4g} {value.unit}".strip()
+                    if word != "NOT KNOWN" else "-")
+            self.shown_properties[name] = (text, word)
+            ttk.Label(grid, text=name.replace("_", " ").capitalize()).grid(
+                row=row, column=0, sticky="w", padx=(0, 8))
+            if was is not None and name in was.properties:
+                ttk.Label(grid, text=f"was {was.properties[name]:.4g}, measured",
+                          style="Muted.TLabel").grid(row=row, column=1, sticky="w",
+                                                     padx=(0, 8))
+            ttk.Label(grid, text=text).grid(row=row, column=2, sticky="e", padx=(0, 8))
+            ttk.Label(grid, text=word, foreground=self.WORD_COLOURS[word],
+                      font=self.ws.fonts.label).grid(row=row, column=3, sticky="w")
+        readers = sorted({m for methods in self.shown_uses.values() for m in methods})
+        if readers:
+            ttk.Label(box, text="Read by " + ", ".join(readers) + ".", style="Muted.TLabel",
+                      wraplength=290, justify="left").pack(anchor="w", pady=(2, 0))
+
+    def _state_row(self, box, region, used):
+        """State a value for one property of this material (M0c's B2,
+        Mixture.state): it wins, reads as YOURS, and is kept through a save.
+        Take back returns the property to what it was."""
+        row = ttk.Frame(box, style="Page.TFrame")
+        row.pack(anchor="w", pady=(6, 0))
+        names = list(used) or list(g4props.PROPERTIES)
+        stated = sorted(getattr(region.mixture, "stated", {}) or {})
+        self.state_name = tk.StringVar(value=(stated or names)[0])
+        self.state_value = tk.StringVar(value="")
+        ttk.Label(row, text="State").pack(side="left")
+        ttk.Combobox(row, textvariable=self.state_name, state="readonly", width=14,
+                     values=sorted(set(names) | set(stated))).pack(side="left", padx=(4, 0))
+        ttk.Entry(row, textvariable=self.state_value, width=8, style="Data.TEntry").pack(
+            side="left", padx=(4, 0))
+        ttk.Button(row, text="Set", style="Small.TButton",
+                   command=self.state_property).pack(side="left", padx=(4, 0))
+        if stated:
+            ttk.Button(row, text="Take back", style="Small.TButton",
+                       command=self.take_back).pack(side="left", padx=(4, 0))
+        self._message("state", box)
+
+    def state_property(self):
+        region = self._region()
+        if region is None or region.mixture is None:
+            return False
+        name, text = self.state_name.get(), self.state_value.get().strip()
+        try:
+            value = float(text)
+        except ValueError:
+            self._say("state", f"{text!r} is not a number.")
+            return False
+        if value != value or abs(value) == float("inf"):
+            self._say("state", f"{text!r} is not a number.")
+            return False
+        held = (getattr(region.mixture, "stated", {}) or {}).get(name)
+        if held is not None and held[0] == value:
+            self._say("state", "")
+            return False
+        self.undo_stack.append(self._snapshot())
+        region.mixture.state(name, value)
+        self.ws._refresh_regions()
+        self._paint_fill("summary")
+        self._paint_undo()
+        return True
+
+    def take_back(self):
+        region = self._region()
+        name = self.state_name.get()
+        if region is None or region.mixture is None or \
+                name not in (getattr(region.mixture, "stated", {}) or {}):
+            return False
+        self.undo_stack.append(self._snapshot())
+        region.mixture.state(name, None)
+        self.ws._refresh_regions()
+        self._paint_fill("summary")
+        self._paint_undo()
+        return True
+
+    def _offer(self, box, region, recipe):
+        """C10: a body that IS a ready-made material its file kept no name for
+        is offered the measured values; nothing changes until it is taken."""
+        ttk.Label(box, wraplength=290, justify="left", foreground=theme.POSITIVE,
+                  text=f"This is exactly the library's {recipe.name}, but the file kept "
+                       "none of its measured values, so a run uses estimates. Nothing "
+                       "changes until you choose.").pack(anchor="w", pady=(8, 2))
+        measured = recipe.mixture()
+        grid = ttk.Frame(box, style="Page.TFrame")
+        grid.pack(anchor="w")
+        ttk.Label(grid, text="", style="Muted.TLabel").grid(row=0, column=0)
+        ttk.Label(grid, text="File", style="Muted.TLabel").grid(row=0, column=1, padx=6)
+        ttk.Label(grid, text="Measured", style="Muted.TLabel").grid(row=0, column=2, padx=6)
+        for row, name in enumerate(recipe.properties, start=1):
+            try:
+                now = region.material_property(name)
+            except Exception:
+                now = None
+            known = g4props.mixture_property(name, measured)
+            now_text = (f"{float(now.value):.4g} {now.unit}".strip() if self.source_word(now) != "NOT KNOWN"
+                        else "-")
+            self.shown_properties[name] = (now_text, self.source_word(now))
+            ttk.Label(grid, text=name.replace("_", " ").capitalize()).grid(
+                row=row, column=0, sticky="w")
+            ttk.Label(grid, text=now_text).grid(row=row, column=1, sticky="e", padx=6)
+            ttk.Label(grid, text=f"{float(known.value):.4g} {known.unit}".strip()).grid(
+                row=row, column=2, sticky="e", padx=6)
+        row = ttk.Frame(box, style="Page.TFrame")
+        row.pack(anchor="w", pady=(6, 0))
+        ttk.Button(row, text="Keep the file as it is", style="Small.TButton",
+                   command=self.keep_as_file).pack(side="left")
+        ttk.Button(row, text="Use the measured values", style="Accent.TButton",
+                   command=lambda: self.use_measured(recipe)).pack(side="left", padx=(8, 0))
+
+    def keep_as_file(self):
+        """Say no to the offer: nothing is written, and it is not asked again
+        for this body while the study is open."""
+        _i, _v, placed = self._target()
+        self._kept_as_file.add(placed)
+        self._paint_fill("summary")
+
+    def use_measured(self, recipe):
+        """Take the offer: an edit like any other, with Undo (C10)."""
+        mixture, note = g4molecule.picked_mixture(recipe.name, recipe.components,
+                                                  recipe.density, recipe.basis)
+        return self._set_mixture(mixture, note, None)
+
+    # the library
+    MY_SUBSTANCES = "My substances"
+
+    def _library_entries(self):
+        query = self.lib_query.get() if hasattr(self, "lib_query") else ""
+        category = self.lib_category.get() if hasattr(self, "lib_category") else "All"
+        out = []
+        if category in ("All", self.MY_SUBSTANCES):
+            q = query.strip().lower()
+            out += [m for name, m in sorted(self.ws.spec.molecules.items())
+                    if not q or q in name.lower()]
+        if category != self.MY_SUBSTANCES:
+            out += [m for m in g4molecule.search_materials(query)
+                    if category == "All" or m.category == category]
+        return out
+
+    def _fill_library(self, box):
+        _i, _v, placed = self._target()
+        top = ttk.Frame(box, style="Page.TFrame")
+        top.pack(anchor="w", fill="x")
+        ttk.Label(top, text="Search").pack(side="left")
+        self.lib_query = tk.StringVar()
+        search = ttk.Entry(top, textvariable=self.lib_query, width=22)
+        search.pack(side="left", padx=(6, 0))
+        self.lib_search = search
+        self.lib_category = tk.StringVar(value="All")
+        categories = (["All"] + list(g4molecule.material_categories())
+                      + [self.MY_SUBSTANCES])
+        cat = ttk.Combobox(box, textvariable=self.lib_category, values=categories,
+                           state="readonly", width=30)
+        cat.pack(anchor="w", pady=(4, 4))
+        self.lib_count = ttk.Label(box, text="", style="Muted.TLabel")
+        self.lib_count.pack(anchor="w")
+        self.lib_list = tk.Listbox(box, height=8, width=40, exportselection=False,
+                                   activestyle="none", bg=theme.PANEL, fg=theme.TEXT,
+                                   selectbackground=theme.SELECT_BG,
+                                   selectforeground=theme.TEXT, highlightthickness=0,
+                                   relief="flat", borderwidth=1)
+        self.lib_list.pack(anchor="w", fill="x")
+        self.lib_detail = ttk.Label(box, text="", wraplength=290, justify="left")
+        self.lib_detail.pack(anchor="w", pady=(6, 0))
+        row = ttk.Frame(box, style="Page.TFrame")
+        row.pack(anchor="w", pady=(6, 0))
+        self.lib_fill = ttk.Button(row, text=f"Fill {placed} with it", style="Accent.TButton",
+                                   command=self.fill_with_selected)
+        self.lib_fill.pack(side="left")
+        ttk.Button(row, text="Start a mix from it", style="Small.TButton",
+                   command=lambda: self.start_mix(self._library_selected())).pack(
+            side="left", padx=(8, 0))
+        ttk.Button(row, text="Back", style="Small.TButton",
+                   command=lambda: self._paint_fill("summary")).pack(side="left", padx=(8, 0))
+        more = ttk.Frame(box, style="Page.TFrame")
+        more.pack(anchor="w", pady=(6, 0))
+        ttk.Label(more, text="Not here?", style="Muted.TLabel").pack(side="left")
+        ttk.Button(more, text="New substance...", style="Small.TButton",
+                   command=self.new_substance).pack(side="left", padx=(6, 0))
+        ttk.Button(more, text="Mix your own", style="Small.TButton",
+                   command=self.start_mix).pack(side="left", padx=(6, 0))
+        self.lib_query.trace_add("write", lambda *a: self._refresh_library())
+        cat.bind("<<ComboboxSelected>>", lambda e: self._refresh_library())
+        self.lib_list.bind("<<ListboxSelect>>", lambda e: self._show_library_entry())
+        self.lib_list.bind("<Double-Button-1>", lambda e: self.fill_with_selected())
+        self._refresh_library()
+
+    def _refresh_library(self):
+        self._lib_entries = self._library_entries()
+        self.lib_list.delete(0, "end")
+        for entry in self._lib_entries:
+            if isinstance(entry, g4molecule.Material):
+                density = f"{entry.density:g} g/cm3" if entry.density else "density worked out"
+                self.lib_list.insert("end", f"{entry.name}    {density}")
+            else:
+                self.lib_list.insert("end", f"{entry.name}    your substance")
+        self.lib_count.configure(text=f"{len(self._lib_entries)} match")
+        if self._lib_entries:
+            self.lib_list.selection_set(0)
+        self._show_library_entry()
+
+    def _library_selected(self):
+        chosen = self.lib_list.curselection() if hasattr(self, "lib_list") else ()
+        return self._lib_entries[chosen[0]] if chosen else None
+
+    def _show_library_entry(self):
+        entry = self._library_selected()
+        if entry is None:
+            self.lib_detail.configure(text="")
+            return
+        if not isinstance(entry, g4molecule.Material):
+            self.lib_detail.configure(text=f"{entry.name}: a substance this study "
+                                           "defines.")
+            return
+        lines = [entry.name, entry.category]
+        if entry.note:
+            lines.append(entry.note)
+        lines.append("Made of " + self._parts_text(entry.components, entry.basis))
+        if entry.properties:
+            made = entry.mixture()
+            measured = []
+            for name in entry.properties:
+                value = g4props.mixture_property(name, made)
+                measured.append(f"{name.replace('_', ' ')} {float(value.value):.4g} "
+                                f"{value.unit}".strip())
+            lines.append("Measured, and kept when you use it: " + "; ".join(measured))
+        lines.append("Anything not listed is worked out from what it is made of, and "
+                     "says so where it is used.")
+        self.lib_detail.configure(text="\n".join(lines))
+
+    def new_substance(self):
+        """A substance from its formula (the substance editor), then shown
+        among the study's own in the library, selected."""
+        before = set(self.ws.spec.molecules)
+        self.ws._new_molecule()
+        added = [name for name in self.ws.spec.molecules if name not in before]
+        self._paint_fill("library")
+        if added:
+            self.lib_category.set(self.MY_SUBSTANCES)
+            self._refresh_library()
+            names = [e.name for e in self._lib_entries]
+            self.lib_list.selection_clear(0, "end")
+            self.lib_list.selection_set(names.index(added[0]))
+            self._show_library_entry()
+        return added[0] if added else None
+
+    def fill_with_selected(self):
+        entry = self._library_selected()
+        if entry is None:
+            return False
+        if isinstance(entry, g4molecule.Material):
+            mixture, note = g4molecule.picked_mixture(entry.name, entry.components,
+                                                      entry.density, entry.basis)
+        else:
+            mixture, note = g4molecule.picked_mixture(None, [(entry, 1.0)])
+        return self._set_mixture(mixture, note, None)
+
+    # a mix of your own
+    def start_mix(self, recipe=None):
+        """The mix as rows, from a ready-made material, or from what fills the
+        body now (its material's own parts while it is one)."""
+        region = self._region()
+        mixture = region.mixture if region is not None else None
+        origin = None
+        if recipe is None and mixture is not None:
+            recipe = g4molecule.material(mixture.label) if mixture.label else None
+            origin = recipe.name if recipe is not None else self._origins.get(self.current)
+        if isinstance(recipe, g4molecule.Material):
+            origin = recipe.name
+            total = sum(float(a) for _n, a in recipe.components) or 1.0
+            rows = [(n, f"{float(a) / total * 100:.6g}") for n, a in recipe.components]
+            basis, density = recipe.basis, recipe.density
+        elif recipe is not None:                          # one of the study's own
+            rows, basis, density = [(recipe.name, "100")], "mole", None
+        elif mixture is not None:
+            rows = [(m.name, f"{x * 100:.6g}") for m, x in mixture.components]
+            basis, density = "mole", mixture.density
+        else:
+            rows, basis, density = [("", "100")], "mass", None
+        self._mix_origin = origin
+        self._mix_rows = [[tk.StringVar(value=n), tk.StringVar(value=a)] for n, a in rows]
+        self.mix_basis = tk.StringVar(value=basis)
+        self.mix_density = tk.StringVar(value=f"{density:g}" if density else "")
+        self._mix_shown = self._mix_state()
+        self._paint_fill("mix")
+
+    def _mix_state(self):
+        return ([(n.get(), a.get()) for n, a in self._mix_rows], self.mix_basis.get(),
+                self.mix_density.get())
+
+    def _fill_mix(self, box):
+        names = sorted(set(self.ws.library()) | set(self.ws.spec.molecules))
+        grid = ttk.Frame(box, style="Page.TFrame")
+        grid.pack(anchor="w")
+        ttk.Label(grid, text="Substance", style="Muted.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(grid, text="%", style="Muted.TLabel").grid(row=0, column=1, sticky="w")
+        for row, (name, amount) in enumerate(self._mix_rows, start=1):
+            ttk.Combobox(grid, textvariable=name, values=names, width=20).grid(
+                row=row, column=0, sticky="w", pady=1)
+            entry = ttk.Entry(grid, textvariable=amount, width=7, style="Data.TEntry")
+            entry.grid(row=row, column=1, sticky="w", padx=(6, 0), pady=1)
+            ttk.Button(grid, text="x", style="Small.TButton", width=2,
+                       command=lambda r=row - 1: self._drop_mix_row(r)).grid(
+                row=row, column=2, padx=(4, 0))
+            amount.trace_add("write", lambda *a: self._paint_total())
+        ttk.Button(box, text="+ Add a part", style="Small.TButton",
+                   command=self._add_mix_row).pack(anchor="w", pady=(4, 0))
+        basis = ttk.Frame(box, style="Page.TFrame")
+        basis.pack(anchor="w", pady=(4, 0))
+        for value, label in (("mass", "% by mass"), ("mole", "% by mole")):
+            ttk.Radiobutton(basis, text=label, value=value, variable=self.mix_basis).pack(
+                side="left", padx=(0, 12))
+        self.mix_total = ttk.Label(box, text="", style="Muted.TLabel")
+        self.mix_total.pack(anchor="w")
+        dens = ttk.Frame(box, style="Page.TFrame")
+        dens.pack(anchor="w", pady=(4, 0))
+        ttk.Label(dens, text="Density (g/cm3)").pack(side="left")
+        ttk.Entry(dens, textvariable=self.mix_density, width=8, style="Data.TEntry").pack(
+            side="left", padx=(6, 0))
+        ttk.Label(dens, text="blank: worked out", style="Muted.TLabel").pack(
+            side="left", padx=(6, 0))
+        self._message("mix", box)
+        row = ttk.Frame(box, style="Page.TFrame")
+        row.pack(anchor="w", pady=(6, 0))
+        ttk.Button(row, text="Use this mix", style="Accent.TButton",
+                   command=self.apply_mix).pack(side="left")
+        ttk.Button(row, text="Cancel", style="Small.TButton",
+                   command=lambda: self._paint_fill("summary")).pack(side="left", padx=(8, 0))
+        self._paint_total()
+
+    def _add_mix_row(self):
+        self._mix_rows.append([tk.StringVar(value=""), tk.StringVar(value="")])
+        self._paint_fill("mix")
+
+    def _drop_mix_row(self, index):
+        if len(self._mix_rows) > 1:
+            del self._mix_rows[index]
+        self._paint_fill("mix")
+
+    def _paint_total(self):
+        label = getattr(self, "mix_total", None)
+        if label is None or not label.winfo_exists():
+            return
+        try:
+            total = sum(float(a.get()) for n, a in self._mix_rows if n.get().strip())
+            label.configure(text=f"Total {total:.4g}%",
+                            foreground=theme.TEXT_MUTED if abs(total - 100) <= 0.01
+                            else theme.DANGER)
+        except ValueError:
+            label.configure(text="Total: an amount does not read", foreground=theme.DANGER)
+
+    def apply_mix(self):
+        """The rows as what fills the body, when they read and add up to 100%.
+        Rows left as they were shown change nothing."""
+        if self._mix_state() == self._mix_shown:
+            self._say("mix", "")
+            self._paint_fill("summary")
+            return False
+        library = self.ws.library()
+        components = []
+        for name_var, amount_var in self._mix_rows:
+            name, amount = name_var.get().strip(), amount_var.get().strip()
+            if not name:
+                continue
+            try:
+                value = float(amount)
+            except ValueError:
+                self._say("mix", f"{name}: {amount!r} is not an amount.")
+                return False
+            if not value > 0 or value == float("inf"):
+                self._say("mix", f"{name}: the amount must be above 0.")
+                return False
+            try:
+                molecule = library.get(name) or g4molecule.lookup(name)
+            except (KeyError, ValueError, g4molecule.FormulaError) as e:
+                self._say("mix", f"{name}: {e}")
+                return False
+            components.append((molecule, value))
+        if not components:
+            self._say("mix", "Name at least one part, pick a material, or empty it.")
+            return False
+        total = sum(v for _m, v in components)
+        if abs(total - 100) > 0.01:
+            self._say("mix", f"The parts add up to {total:.4g}%, not 100%.")
+            return False
+        text = self.mix_density.get().strip()
+        try:
+            density = float(text) if text else None
+        except ValueError:
+            self._say("mix", f"Density: {text!r} is not a number.")
+            return False
+        if density is not None and not density > 0:
+            self._say("mix", "The density must be above 0.")
+            return False
+        mixture, note = g4molecule.picked_mixture(self._mix_origin, components, density,
+                                                  self.mix_basis.get())
+        return self._set_mixture(mixture, note, self._mix_origin if note else None)
+
+    def _set_mixture(self, mixture, note, origin):
+        """What fills the body, with Undo; the backend's note, if any, shown."""
+        region = self._region()
+        _i, _v, placed = self._target()
+        if region is None:
+            return False
+        self._say("mix", "")
+        if region.mixture is not None and mixture.to_dict() == region.mixture.to_dict() \
+                and self._notes.get(placed) == note:
+            self._paint_fill("summary")
+            return False
+        self.undo_stack.append(self._snapshot())
+        region.mixture = mixture
+        self._notes[placed] = note
+        self._origins[placed] = origin
+        self.ws._refresh_regions()
+        self._paint_fill("summary")
+        self._paint_undo()
+        return True
+
+    def _section_behaviour(self):
+        self._heading("BEHAVIOUR")
+        region = self.ws.spec.regions.get(self.current)
+        self.flag_vars = {}
+        for key, label in (("chemistry", "Reactions run here"),
+                           ("fixed_temperature", "Held at its starting temperature"),
+                           ("damage", "Collects displacement damage"),
+                           ("defect_kinetics", "...and solves vacancy/interstitial kinetics")):
+            var = tk.BooleanVar(value=bool(getattr(region, key, False)))
+            self.flag_vars[key] = var
+            ttk.Checkbutton(self.inner, text=label, variable=var,
+                            command=lambda k=key: self.commit(k, self.flag_vars[k].get())
+                            ).pack(anchor="w", padx=(22 if key == "defect_kinetics" else 4, 0))
+
+    def _say(self, key, text):
+        label = self.messages.get(key)
+        if label is not None and label.winfo_exists():
+            label.configure(text=text)
+
+    # -- changing --------------------------------------------------------------
+    def _snapshot(self):
+        import copy
+        return (copy.deepcopy(self.ws.spec.config), copy.deepcopy(self.ws.spec.regions),
+                self.current, dict(self._notes), dict(self._origins))
+
+    def _paint_undo(self):
+        self.undo_button.state(["!disabled"] if self.undo_stack else ["disabled"])
+
+    def undo(self):
+        """One step back: the configuration and every body as they were."""
+        if not self.undo_stack:
+            return
+        config, regions, name, self._notes, self._origins = self.undo_stack.pop()
+        live = self.ws.spec.config
+        live.clear()
+        live.update(config)
+        self.ws.spec.regions = regions
+        self.ws._geometry_changed()
+        if name != self.OUTSIDE:
+            self.ws._select_body(name)
+        self.show(name, force=True)
+        self._paint_undo()
+
+    def commit(self, key, value):
+        """Apply one field's value to the model, if it reads and g4gen would
+        take it; otherwise say why and change nothing. True if applied."""
+        self._pending.pop(key, None)
+        index, volume, placed = self._target()
+        if volume is None:
+            return False
+        if key in ("chemistry", "fixed_temperature", "damage", "defect_kinetics",
+                   "temperature"):
+            return self._commit_region(key, value)
+        import copy
+        new = copy.deepcopy(volume)
+        problem = self._change_volume(new, key, value)
+        message_key = ("name" if key == "name" else
+                       "place" if key in ("mother", "pos_x", "pos_y", "pos_z", "pos_unit")
+                       else "size")
+        if problem is None and new == volume:
+            self._say(message_key, "")
+            return False                     # nothing changed
+        if problem is None:
+            candidate = copy.deepcopy(self.ws.spec.config)
+            g4placement.replace_described(candidate, volume["name"], new)
+            if new["name"] != volume["name"]:     # as _apply_volume carries it
+                for other in g4placement.described(candidate):
+                    if other.get("mother") == volume["name"]:
+                        other["mother"] = new["name"]
+            before = set(g4gen._validate(self.ws.spec.config, writes=False))
+            fresh = [e for e in g4gen._validate(candidate, writes=False) if e not in before]
+            problem = fresh[0] if fresh else None
+        if problem is not None:
+            self._say(message_key, problem)
+            return False
+        self._say(message_key, "")
+        self.undo_stack.append(self._snapshot())
+        new_name = self.ws._apply_volume(index, new)
+        if new_name != volume["name"]:
+            placed = (new_name if placed == volume["name"]
+                      else new_name + placed[len(volume["name"]):])
+        self.ws._select_body(placed)
+        self.show(placed, force=key == "shape")
+        self._paint_undo()
+        return True
+
+    def _change_volume(self, new, key, value):
+        """Write `value` into the copy `new`; the reason it cannot be, or None."""
+        params = new.setdefault("params", {})
+        if key == "name":
+            name = str(value).strip()
+            if not name:
+                return "A body needs a name."
+            if "#" in name:
+                return "A name holds no '#': it marks a repeated body's number."
+            taken = set(self.ws._volume_names()) | set(
+                g4placement.instance_table(self.ws.spec.config))
+            if name != new["name"] and (name in taken or name == "World"):
+                return f"{name} is taken."
+            new["name"] = name
+            return None
+        if key == "shape":
+            if value == new.get("shape"):
+                return None
+            new["params"] = self._reshaped(new.get("shape"), params, value)
+            new["shape"] = value
+            return None
+        if key in ("unit", "pos_unit", "mother"):
+            new[key] = value
+            return None
+        if key.startswith("pos_"):
+            try:
+                number = float(value)
+            except ValueError:
+                return f"{value!r} is not a number."
+            if number != number or number in (float("inf"), float("-inf")):
+                return f"{value!r} is not a number."
+            pos = new.setdefault("pos", {"x": 0.0, "y": 0.0, "z": 0.0})
+            if float(pos.get(key[4:], 0.0)) == number:
+                return None
+            pos[key[4:]] = number
+            return None
+        lengths = {k: (label, factor) for k, label, factor
+                   in self.LENGTHS.get(new.get("shape"), ())}
+        if key in lengths:
+            label, factor = lengths[key]
+            try:
+                number = float(value)
+            except ValueError:
+                return f"{label}: {value!r} is not a number."
+            if not (number == number and abs(number) != float("inf")):
+                return f"{label}: {value!r} is not a number."
+            if key == "rmin":
+                if number < 0:
+                    return "The inner radius cannot be below 0."
+            elif number <= 0:
+                return f"{label} must be above 0."
+            stored = number / factor
+            # An absent key is shown as 0 (an inner radius a file never wrote);
+            # passing over it writes nothing, so the file keeps its keys (C1).
+            if float(params.get(key, 0.0)) == stored:
+                return None
+            params[key] = stored
+            if float(params.get("rmin", 0.0)) >= float(params.get("rmax", float("inf"))):
+                return "The inner radius must be smaller than the outer one."
+            return None
+        return f"{key} is not edited here."
+
+    @staticmethod
+    def _reshaped(old, params, shape):
+        """Sizes for a new shape, from the old one's: the body keeps about its size."""
+        r = max(float(params.get(k, 0.0)) for k in ("half_x", "half_y", "rmax")) or 5.0
+        half_z = float(params.get("half_z", r))
+        if shape == "box":
+            return {"half_x": r, "half_y": r, "half_z": half_z}
+        if shape == "tube":
+            return {"rmin": 0.0, "rmax": r, "half_z": half_z}
+        return {"rmin": 0.0, "rmax": r}
+
+    def _commit_region(self, key, value):
+        region = self.ws.spec.regions.get(self.current)
+        if region is None:
+            return False
+        if key == "temperature":
+            try:
+                number = float(value)
+            except ValueError:
+                self._say("fill", f"Temperature: {value!r} is not a number.")
+                return False
+            if not number > 0 or number == float("inf"):
+                self._say("fill", "The temperature must be above 0 K.")
+                return False
+            if number == region.temperature:
+                return False
+            self._say("fill", "")
+            self.undo_stack.append(self._snapshot())
+            region.temperature = number
+        else:
+            if bool(getattr(region, key)) == bool(value):
+                return False
+            self.undo_stack.append(self._snapshot())
+            setattr(region, key, bool(value))
+        self.ws._refresh_regions()
+        self._paint_summary()
+        self._paint_undo()
+        return True
+
+    def empty(self):
+        """Nothing in it: no matter, and Geant4 sees vacuum (G4_Galactic)."""
+        import copy
+        index, volume, placed = self._target()
+        region = self.ws.spec.regions.get(placed) if placed else None
+        if volume is None or region is None:
+            return False
+        if region.mixture is None and (volume.get("material") == self.EMPTY
+                                       or placed != volume["name"]):
+            return False
+        self.undo_stack.append(self._snapshot())
+        region.mixture = None
+        self._notes.pop(placed, None)
+        self._origins.pop(placed, None)
+        if volume.get("material") != self.EMPTY and placed == volume["name"]:
+            # A body a repeat places shares its description's material with
+            # the others; only what fills this one is emptied.
+            new = copy.deepcopy(volume)
+            new["material"] = self.EMPTY
+            self.ws._apply_volume(index, new)
+            self.ws._select_body(placed)
+        else:
+            self.ws._refresh_regions()
+        self.show(placed, force=True)
+        self._paint_undo()
+        return True
+
+    def focus_fill(self):
+        """A double-click on a body: its library, ready to search."""
+        if getattr(self, "fill_box", None) is not None and self.fill_box.winfo_exists():
+            self._paint_fill("library")
+            self.lib_search.focus_set()
+
+    # -- the outside (M4) -----------------------------------------------------
+    OUTSIDE = "\x00outside"          # the panel's name for the World
+
+    def _show_outside(self):
+        """The outside: what Geant4 transports through around the bodies, and
+        what it does NOT set (Gate's ruling on C7)."""
+        config = self.ws.spec.config
+        state = read_outside(config)
+        self._outside_shown = {}
+        ttk.Label(self.inner, text="OUTSIDE", style="Field.TLabel").pack(
+            anchor="w", padx=4, pady=(4, 2))
+        ttk.Label(self.inner, text="Everything around the bodies, out to the edge of "
+                                   "the world.", style="Muted.TLabel", wraplength=290,
+                  justify="left").pack(anchor="w", padx=4)
+        self._heading("FILLED WITH")
+        if not state["known"]:
+            ttk.Label(self.inner, wraplength=290, justify="left", foreground=theme.POSITIVE,
+                      text=f"Geant4 transports through {state['material']}, a material "
+                           "set before the outside was chosen here. Choose a gas to "
+                           "replace it.").pack(anchor="w", padx=4)
+        self.outside_gas = tk.StringVar(value=state.get("gas", ""))
+        gas = ttk.Combobox(self.inner, textvariable=self.outside_gas, state="readonly",
+                           width=24, values=list(OUTSIDE_GASES) + [VACUUM])
+        gas.pack(anchor="w", padx=4, pady=(4, 0))
+        gas.bind("<<ComboboxSelected>>", lambda e: self.commit_outside())
+        if state.get("nist"):
+            ttk.Label(self.inner, style="Muted.TLabel", wraplength=290, justify="left",
+                      text="Geant4's own air (G4_AIR), as NIST gives it at 20 C and one "
+                           "atmosphere. Change a value to make it your own.").pack(
+                anchor="w", padx=4, pady=(4, 0))
+        if state.get("gas") not in (None, VACUUM):
+            self._heading("ITS STATE")
+            grid = ttk.Frame(self.inner, style="Page.TFrame")
+            grid.pack(anchor="w", padx=4)
+            shown_t = repr(float(state["temperature"])).removesuffix(".0")
+            shown_p = pressure_text(state["pressure"]) if state["pressure"] is not None else ""
+            shown_d = f"{state['density']:.10g}" if state["stated"] else ""
+            self._outside_shown = {"temperature": shown_t, "pressure": shown_p,
+                                   "density": shown_d}
+            for row, (key, label, value, unit) in enumerate((
+                    ("temperature", "Temperature", shown_t, "K"),
+                    ("pressure", "Pressure", shown_p, "kPa"),
+                    ("density", "Density", shown_d, "g/cm3"))):
+                ttk.Label(grid, text=label).grid(row=row, column=0, sticky="w", pady=2)
+                self._entry(grid, f"outside_{key}", value,
+                            commit=self.commit_outside).grid(row=row, column=1,
+                                                             sticky="w", padx=(8, 0))
+                ttk.Label(grid, text=unit, style="Muted.TLabel").grid(
+                    row=row, column=2, sticky="w", padx=(6, 0))
+            self.outside_density = ttk.Label(self.inner, text="", wraplength=290,
+                                             justify="left")
+            self.outside_density.pack(anchor="w", padx=4, pady=(4, 0))
+            self._paint_outside_density(state)
+        self._message("outside")
+        self._heading("WHAT IT DOES NOT SET")
+        ttk.Label(self.inner, wraplength=290, justify="left",
+                  text="This is what radiation travels through (Geant4). It does not set "
+                       "the surroundings' temperature for heat: each heat method has its "
+                       "own, under Conditions.").pack(anchor="w", padx=4)
+        study = getattr(getattr(self.ws.app, "interview", None), "study", None)
+        self.outside_ambients = ambient_settings(study) if study is not None else []
+        for method, where, label, value, unit in self.outside_ambients:
+            ttk.Label(self.inner, style="Muted.TLabel", wraplength=290, justify="left",
+                      text=f"{method} in {where}: {label} {value:g} {unit}").pack(
+                anchor="w", padx=(14, 4))
+        self._heading("SIZE OF THE WORLD")
+        world = config.get("world") or {}
+        grid = ttk.Frame(self.inner, style="Page.TFrame")
+        grid.pack(anchor="w", padx=4)
+        for column, axis in enumerate("xyz"):
+            self._entry(grid, f"world_{axis}", shown_length(world.get(f"half_{axis}", 0.0), 2.0),
+                        width=6, commit=lambda a=axis: self.commit_world(a)).grid(
+                row=0, column=column, sticky="w", padx=(0, 4))
+        ttk.Label(grid, text=world.get("unit", "m"), style="Muted.TLabel").grid(
+            row=0, column=3, sticky="w")
+        ttk.Label(self.inner, text="Full lengths; the file keeps half of each.",
+                  style="Muted.TLabel").pack(anchor="w", padx=4)
+        self._message("world")
+
+    def _paint_outside_density(self, state):
+        """How the density was found, and when the ideal gas is not to be trusted."""
+        if state.get("stated"):
+            self.outside_density.configure(foreground=theme.TEXT, text=(
+                "Density: YOURS, stated by hand. The pressure is not worked out from "
+                "it; clear the density to work it out from the pressure again."))
+            return
+        rho = state["density"]
+        text = (f"Density, worked out as an ideal gas: {rho * 1000:.4g} kg/m3 "
+                f"(trusted while the gas is within {IDEAL_GAS_WITHIN:.0%} of ideal "
+                "by its second virial coefficient).")
+        colour = theme.TEXT_MUTED
+        if not state.get("nist"):
+            departure = ideal_gas_departure(state["gas"], state["temperature"],
+                                            state["pressure"])
+            if abs(departure) > IDEAL_GAS_WITHIN:
+                text += (f" At this state it is {abs(departure):.0%} from ideal: too near "
+                         "condensation or too dense for this density. State the "
+                         "density yourself.")
+                colour = theme.POSITIVE
+        self.outside_density.configure(foreground=colour, text=text)
+
+    def commit_outside(self):
+        """The outside's gas, temperature, pressure or a stated density, when
+        they read and g4gen takes them; shown values passed over change nothing."""
+        for key in ("outside_temperature", "outside_pressure", "outside_density"):
+            self._pending.pop(key, None)
+        config = self.ws.spec.config
+        state = read_outside(config)
+        gas = self.outside_gas.get()
+        if not gas:
+            return False
+        fresh_start = state.get("gas") == VACUUM or not state["known"]
+        if gas == state.get("gas") and state["known"] and gas != VACUUM:
+            typed = {k: getattr(self, f"var_outside_{k}").get().strip()
+                     for k in ("temperature", "pressure", "density")}
+            if typed == self._outside_shown:
+                self._say("outside", "")
+                return False
+        elif gas == state.get("gas") and gas == VACUUM:
+            return False
+        import copy
+        candidate = copy.deepcopy(config)
+        try:
+            if gas == VACUUM:
+                write_outside(candidate, gas)
+            else:
+                fields = {k: getattr(self, f"var_outside_{k}", None)
+                          for k in ("temperature", "pressure", "density")}
+                typed = ({"temperature": "293.15", "pressure": "101.325", "density": ""}
+                         if fresh_start else
+                         {k: (v.get().strip() if v is not None else "")
+                          for k, v in fields.items()})
+                temperature = float(typed["temperature"] or G4_AIR_TEMPERATURE)
+                if not temperature > 0 or temperature == float("inf"):
+                    raise ValueError("The temperature must be above 0 K.")
+                density = None
+                if typed["density"]:
+                    density = float(typed["density"])
+                    if not density > 0 or density == float("inf"):
+                        raise ValueError("The density must be above 0.")
+                pressure = None
+                if density is None:
+                    pressure = float(typed["pressure"] or 101.325) * 1000.0
+                    if not pressure > 0 or pressure == float("inf"):
+                        raise ValueError("The pressure must be above 0.")
+                write_outside(candidate, gas, temperature, pressure, density)
+        except ValueError as e:
+            words = str(e)
+            self._say("outside", words if words[:1].isupper() else
+                      "A value does not read as a number.")
+            return False
+        before = set(g4gen._validate(config, writes=False))
+        fresh = [e for e in g4gen._validate(candidate, writes=False) if e not in before]
+        if fresh:
+            self._say("outside", fresh[0])
+            return False
+        self._say("outside", "")
+        self.undo_stack.append(self._snapshot())
+        config.clear()
+        config.update(candidate)
+        self.ws._geometry_changed()
+        self.show(self.OUTSIDE, force=True)
+        self._paint_undo()
+        return True
+
+    def commit_world(self, axis):
+        """One full length of the world, halved into the file."""
+        self._pending.pop(f"world_{axis}", None)
+        config = self.ws.spec.config
+        world = config.setdefault("world", {})
+        text = getattr(self, f"var_world_{axis}").get().strip()
+        try:
+            number = float(text)
+        except ValueError:
+            self._say("world", f"{text!r} is not a number.")
+            return False
+        if not number > 0 or number == float("inf"):
+            self._say("world", "The world's lengths must be above 0.")
+            return False
+        if float(world.get(f"half_{axis}", 0.0)) == number / 2.0:
+            self._say("world", "")
+            return False
+        import copy
+        candidate = copy.deepcopy(config)
+        candidate["world"][f"half_{axis}"] = number / 2.0
+        before = set(g4gen._validate(config, writes=False))
+        fresh = [e for e in g4gen._validate(candidate, writes=False) if e not in before]
+        if fresh:
+            self._say("world", fresh[0])
+            return False
+        self._say("world", "")
+        self.undo_stack.append(self._snapshot())
+        world[f"half_{axis}"] = number / 2.0
+        self.ws._geometry_changed()
+        self._paint_undo()
+        return True
+
+
 class SpatialWorkspace:
     """Builds and drives the System pages inside the main app window."""
 
@@ -215,7 +1564,9 @@ class SpatialWorkspace:
         self.app.wait_window(dialog)
 
     def _refresh_molecules(self):
-        tree = self.mol_tree
+        tree = getattr(self, "mol_tree", None)
+        if tree is None or not tree.winfo_exists():
+            return                   # the molecules step is not built yet
         tree.delete(*tree.get_children())
         tree.configure(show="tree headings")
         tree.column("#0", width=190)
@@ -291,8 +1642,17 @@ class SpatialWorkspace:
         split = ttk.Frame(content, style="Page.TFrame")
         split.pack(fill="both", expand=True)
 
-        left = ttk.Frame(split, style="Page.TFrame")
-        left.pack(side="left", fill="both", expand=True)
+        # Casper's Option A (piece 2, M1): the bodies on the left, the 3-D view
+        # in the middle, the selected body edited on the right - no second
+        # window. The two sides keep fixed widths and the view takes the rest.
+        self.body_panel = BodyPanel(split, self)
+        self.body_panel.configure(width=340)
+        self.body_panel.pack_propagate(False)
+        self.body_panel.pack(side="right", fill="y", padx=(16, 0))
+
+        left = ttk.Frame(split, style="Page.TFrame", width=250)
+        left.pack_propagate(False)
+        left.pack(side="left", fill="y")
 
         columns = ("shape", "size", "contents", "volume", "mass", "T", "evolves")
         self.geo_tree = ttk.Treeview(left, columns=columns, show="tree headings",
@@ -321,69 +1681,71 @@ class SpatialWorkspace:
                 heading.measure(self.geo_tree.heading(key, "text")) + pad))
         self.geo_tree.tag_configure("sensitive", foreground=theme.VIOLET)
         self.geo_tree.tag_configure("empty", foreground=theme.TEXT_FAINT)
+        # A list of bodies now: the name and what fills it. The other columns
+        # are still filled (and read by tests), not shown; the panel shows them.
+        self.geo_tree.configure(displaycolumns=("contents",))
+        self.geo_tree.column("#0", width=110)
+        self.geo_tree.column("contents", width=130)
+        self.geo_tree.heading("contents", text="FILLED WITH")
         self.geo_tree.pack(fill="both", expand=True)
-        self.geo_tree.bind("<Double-Button-1>", lambda e: self._edit_contents())
-        self.geo_tree.bind("<<TreeviewSelect>>", lambda e: self._draw_geometry())
+        # The outside is a row of its own above the bodies (piece 2, M4): what
+        # Geant4 transports through around them.
+        self.outside_button = ttk.Button(left, text="Outside", style="Small.TButton",
+                                         command=self._select_outside)
+        self.outside_button.pack(side="top", fill="x", pady=(0, 6), before=self.geo_tree)
+        self.geo_tree.bind("<Double-Button-1>", lambda e: self.body_panel.focus_fill())
+        self.geo_tree.bind("<<TreeviewSelect>>", lambda e: self._body_selected())
 
         # The two rows are packed from the bottom, ahead of the table, so they
         # keep their height when the window is short and the table shows
         # fewer lines; where there is room they sit where they always sat.
         shapes = WrapRow(left, style="Page.TFrame")
         shapes.pack(side="bottom", fill="x", pady=(12, 0), before=self.geo_tree)
-        shapes.add(ttk.Button(shapes, text="Add volume", style="Accent.TButton",
-                              command=self._add_volume))
-        shapes.add(ttk.Button(shapes, text="Add layered shape",
-                              command=self._add_layered), padx=8)
-        shapes.add(ttk.Button(shapes, text="Import CAD",
-                              command=self._import_mesh), padx=(0, 8))
+        add = ttk.Menubutton(shapes, text="+ Add body", style="Accent.TButton")
+        menu = tk.Menu(add, tearoff=False)
+        menu.add_command(label="Box", command=lambda: self._add_body("box"))
+        menu.add_command(label="Tube", command=lambda: self._add_body("tube"))
+        menu.add_command(label="Sphere", command=lambda: self._add_body("sphere"))
+        menu.add_separator()
+        menu.add_command(label="Layered shape...", command=self._add_layered)
+        menu.add_command(label="Import CAD...", command=self._import_mesh)
         # A STEP or BREP file, read as the solid it is (roadmap stage 6): its
-        # faces stay faces, which is what a boundary condition needs. The
-        # button beside it reads a surface mesh, for transport.
-        shapes.add(ttk.Button(shapes, text="Import part",
-                              command=self._import_part), padx=(0, 8))
-        shapes.add(ttk.Button(shapes, text="Name faces", style="Small.TButton",
-                              command=self._name_faces), padx=(0, 8))
-        shapes.add(ttk.Button(shapes, text="Combine", style="Small.TButton",
-                              command=self._combine), padx=(0, 8))
+        # faces stay faces, which is what a boundary condition needs.
+        menu.add_command(label="Import part...", command=self._import_part)
+        add.configure(menu=menu)
+        self.add_menu = menu
+        shapes.add(add)
+        self.region_summary = shapes.add(
+            ttk.Label(shapes, text="", style="Muted.TLabel"), padx=(12, 0))
+
+        actions = WrapRow(left, style="Page.TFrame")
+        actions.pack(side="bottom", fill="x", pady=(8, 0), before=shapes)
+        actions.add(ttk.Button(actions, text="Name faces", style="Small.TButton",
+                               command=self._name_faces), padx=(0, 6))
+        actions.add(ttk.Button(actions, text="Combine", style="Small.TButton",
+                               command=self._combine), padx=(0, 6))
         # Parts of separate files placed so that they touch: the face they
         # share, found by OpenCASCADE where they stand (stage 6b).
-        shapes.add(ttk.Button(shapes, text="Where parts touch", style="Small.TButton",
-                              command=self._where_parts_touch), padx=(0, 8))
-        shapes.add(ttk.Button(shapes, text="Edit shape", style="Small.TButton",
-                              command=self._edit_shape))
-        # The materials a shape's material is picked from, beyond NIST's:
-        # where the Geant4 project's Materials page used to be the only door
-        # (track S, S2b).
-        shapes.add(ttk.Button(shapes, text="Materials...", style="Small.TButton",
-                              command=self._custom_materials), padx=(8, 0))
-        shapes.add(ttk.Button(shapes, text="Delete", style="Small.TButton",
-                              command=self._delete_volume), padx=8)
-
-        contents_row = WrapRow(left, style="Page.TFrame")
-        contents_row.pack(side="bottom", fill="x", pady=(8, 0), before=shapes)
-        contents_row.add(ttk.Button(contents_row, text="Set contents", style="Go.TButton",
-                                    command=self._edit_contents))
-        contents_row.add(ttk.Button(contents_row, text="Empty it", style="Small.TButton",
-                                    command=self._clear_region), padx=8)
-        contents_row.add(ttk.Button(contents_row, text="Set movement", style="Small.TButton",
-                                    command=self._edit_motion), padx=(0, 8))
+        actions.add(ttk.Button(actions, text="Where parts touch", style="Small.TButton",
+                               command=self._where_parts_touch), padx=(0, 6))
+        actions.add(ttk.Button(actions, text="Movement...", style="Small.TButton",
+                               command=self._edit_motion), padx=(0, 6))
+        actions.add(ttk.Button(actions, text="Delete", style="Small.TButton",
+                               command=self._delete_volume), padx=(0, 6))
         if with_files:
             # Saving lived on the Run page, which is out. Without it a model's
             # molecules and contents would not survive closing the app.
-            contents_row.add(ttk.Button(contents_row, text="Open model", style="Small.TButton",
-                                        command=self._open), padx=(16, 0))
-            contents_row.add(ttk.Button(contents_row, text="Save", style="Small.TButton",
-                                        command=self._save), padx=(6, 0))
-            contents_row.add(ttk.Button(contents_row, text="Save as", style="Small.TButton",
-                                        command=self._save_as), padx=(6, 0))
-        self.region_summary = contents_row.add(
-            ttk.Label(contents_row, text="", style="Muted.TLabel"), padx=(16, 0))
+            actions.add(ttk.Button(actions, text="Open model", style="Small.TButton",
+                                   command=self._open), padx=(0, 6))
+            actions.add(ttk.Button(actions, text="Save", style="Small.TButton",
+                                   command=self._save), padx=(0, 6))
+            actions.add(ttk.Button(actions, text="Save as", style="Small.TButton",
+                                   command=self._save_as), padx=(0, 6))
 
-        # Packed before the table side, so the preview keeps its width at
-        # every size the window can take: in Multiphysics it is the only 3-D
-        # view before a run (track S, mend 4).
+        # The view takes what the list and the panel leave: in Multiphysics
+        # it is the only 3-D view before a run (track S, mend 4).
         right = ttk.Frame(split, style="Page.TFrame")
-        right.pack(side="right", fill="both", padx=(20, 0), before=left)
+        right.pack(side="left", fill="both", expand=True, padx=(16, 0))
 
         head = ttk.Frame(right, style="Page.TFrame")
         head.pack(fill="x")
@@ -447,9 +1809,6 @@ class SpatialWorkspace:
                   else "Drag to pan, wheel to zoom, double-click to reset."))
 
     # -- shape editing, using the same dialogs as the Geant4 project pages --
-    def _dialogs(self):
-        return g4dialogs
-
     def _custom_materials(self):
         """Add, edit or delete the window's custom materials; a rename reaches
         every volume and the world, as on the Geant4 project's Materials page."""
@@ -460,23 +1819,103 @@ class SpatialWorkspace:
     def _volume_names(self):
         return [v["name"] for v in g4placement.described(self.spec.config)]
 
-    def _add_volume(self):
-        app = self._dialogs()
-        dialog = app.VolumeDialog(self.app, self._volume_names(),
-                                  self.app._materials())
-        self.app.wait_window(dialog)
-        if not dialog.result:
-            return
-        if dialog.result["name"] in self._volume_names():
-            messagebox.showerror("Name already used",
-                                 "A volume with that name already exists.")
-            return
-        self.spec.config.setdefault("volumes", []).append(dialog.result)
+    def _add_body(self, shape="box"):
+        """A new body of `shape`, empty, in the World, selected for the panel.
+        No window: its sizes, place and filling are the panel's."""
+        names = set(self._volume_names()) | set(
+            g4placement.instance_table(self.spec.config))
+        number = 1
+        while f"Body {number}" in names:
+            number += 1
+        params = {"box": {"half_x": 5.0, "half_y": 5.0, "half_z": 5.0},
+                  "tube": {"rmin": 0.0, "rmax": 5.0, "half_z": 5.0},
+                  "sphere": {"rmin": 0.0, "rmax": 5.0}}[shape]
+        volume = {"name": f"Body {number}", "shape": shape, "params": params,
+                  "unit": "cm", "material": BodyPanel.EMPTY, "mother": "World",
+                  "pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "pos_unit": "cm",
+                  "color": "0.5 0.5 0.5 0.5", "sensitive": False}
+        panel = getattr(self, "body_panel", None)
+        if panel is not None:
+            panel.undo_stack.append(panel._snapshot())
+            panel._paint_undo()
+        g4placement.add_described(self.spec.config, volume)
         self._geometry_changed()
+        self._select_body(volume["name"])
+        if panel is not None:
+            panel.show(volume["name"], force=True)
+        return volume["name"]
+
+    def _body_selected(self):
+        selection = self.geo_tree.selection()
+        name = self.geo_tree.item(selection[0], "text") if selection else None
+        panel = getattr(self, "body_panel", None)
+        if panel is not None and not (name is None and panel.current == BodyPanel.OUTSIDE):
+            panel.show(name)
+        self._draw_geometry()
+
+    def _select_outside(self):
+        """The outside in the panel; no body selected."""
+        self.geo_tree.selection_set(())
+        self.body_panel.show(BodyPanel.OUTSIDE)
+        self._draw_geometry()
+
+    def _paint_outside_button(self):
+        button = getattr(self, "outside_button", None)
+        if button is None or not button.winfo_exists():
+            return
+        state = read_outside(self.spec.config)
+        if not state["known"]:
+            words = state["material"]
+        elif state["gas"] == VACUUM:
+            words = "vacuum"
+        elif state["pressure"] is None:
+            words = f"{state['gas']}, {state['temperature']:g} K, density stated"
+        else:
+            words = (f"{state['gas']}, {state['temperature']:g} K, "
+                     f"{state['pressure'] / 1000:.4g} kPa")
+        button.configure(text=f"Outside: {words}")
+
+    def _select_body(self, name):
+        """Select the row of placed body `name` (none if it is not there)."""
+        tree = self.geo_tree
+        for item in tree.get_children():
+            if tree.item(item, "text") == name:
+                tree.selection_set(item)
+                tree.see(item)
+                return True
+        tree.selection_set(())
+        return False
+
+    def _index_of(self, name):
+        """Where in the written list placed body `name` is described: a body a
+        repeat places is its description (stage 6b, M3c; Gate's C12)."""
+        table = g4placement.instance_table(self.spec.config)
+        if name in table:
+            name = table[name][0]["name"]
+        for index, volume in enumerate(g4placement.described(self.spec.config)):
+            if volume["name"] == name:
+                return index
+        return None
+
+    def _mother_choices(self, name):
+        """What body `name` can sit inside: the World or any body that is not
+        it and not inside it."""
+        volumes = g4placement.described(self.spec.config)
+        inside = {name}
+        grew = True
+        while grew:
+            grew = False
+            for volume in volumes:
+                if volume.get("mother") in inside and volume["name"] not in inside:
+                    inside.add(volume["name"])
+                    grew = True
+        return ["World"] + [v["name"] for v in volumes if v["name"] not in inside]
 
     def _add_layered(self):
-        app = self._dialogs()
-        dialog = app.LayeredShapeDialog(self.app, self.app._materials())
+        """Concentric layers, each made empty and then filled in the panel:
+        Multiphysics' own window, which asks no Geant4 material (piece 2,
+        M2b). The shared LayeredShapeDialog stays Radiation Tools'."""
+        dialog = LayersDialog(self.app)
         self.app.wait_window(dialog)
         if not dialog.result:
             return
@@ -488,15 +1927,25 @@ class SpatialWorkspace:
                 f"These already exist: {', '.join(clashes)}.\n"
                 "Pick a different name prefix.")
             return
-        self.spec.config.setdefault("volumes", []).extend(dialog.result)
+        panel = getattr(self, "body_panel", None)
+        if panel is not None:
+            panel.undo_stack.append(panel._snapshot())
+            panel._paint_undo()
+        for volume in dialog.result:
+            g4placement.add_described(self.spec.config, volume)
         self._geometry_changed()
+        self._select_body(dialog.result[0]["name"])
+        if panel is not None:
+            panel.show(dialog.result[0]["name"], force=True)
+        return [volume["name"] for volume in dialog.result]
 
     def _import_mesh(self):
         dialog = MeshImportDialog(self.app, self._volume_names())
         self.app.wait_window(dialog)
         if not dialog.result:
             return
-        self.spec.config.setdefault("volumes", []).extend(dialog.result)
+        for volume in dialog.result:
+            g4placement.add_described(self.spec.config, volume)
         self._geometry_changed()
         names = ", ".join(v["name"] for v in dialog.result)
         self.app._log_write(f"Imported {names} from "
@@ -510,7 +1959,8 @@ class SpatialWorkspace:
         self.app.wait_window(dialog)
         if not dialog.result:
             return
-        self.spec.config.setdefault("volumes", []).extend(dialog.result)
+        for volume in dialog.result:
+            g4placement.add_described(self.spec.config, volume)
         if dialog.interfaces:
             # The faces the file's solids share: stated once, here, and used
             # by every body that has one.
@@ -554,7 +2004,7 @@ class SpatialWorkspace:
         self.app.wait_window(dialog)
         if not dialog.result:
             return
-        self.spec.config.setdefault("volumes", []).append(dialog.result)
+        g4placement.add_described(self.spec.config, dialog.result)
         self._geometry_changed()
         recipe = dialog.result["params"]["boolean"]
         self.app._log_write(
@@ -746,35 +2196,23 @@ class SpatialWorkspace:
                 in g4placement.instance_table(self.spec.config).items()
                 if by is volume}
 
-    def _edit_shape(self):
-        import copy
-        index = self._selected_index("editing")
-        if index is None:
-            messagebox.showinfo("Nothing selected", "Select a volume to edit.")
-            return
-        app = self._dialogs()
+    def _apply_volume(self, index, new_volume):
+        """
+        Put an edited description at `index` of the written list; the name it
+        now has. A rename carries every child's mother and every placed body's
+        region with it, so a rename never quietly empties a body - every body
+        a repeat places, instance by instance (Edit shape's rule, kept when
+        the body panel took its place: piece 2, M1).
+        """
         volumes = g4placement.described(self.spec.config)
         placed_before = self._instances_of(volumes[index])
-        current = copy.deepcopy(volumes[index])
-        old_name = current["name"]
-        dialog = app.VolumeDialog(self.app, self._volume_names(),
-                                  self.app._materials(), volume=current)
-        self.app.wait_window(dialog)
-        if not dialog.result:
-            return
-        new_name = dialog.result["name"]
-        if new_name != old_name and new_name in self._volume_names():
-            messagebox.showerror("Name already used",
-                                 "A volume with that name already exists.")
-            return
-        volumes[index] = dialog.result
+        old_name = volumes[index]["name"]
+        new_name = new_volume["name"]
+        g4placement.replace_described(self.spec.config, old_name, new_volume)
         if new_name != old_name:
             for volume in volumes:
                 if volume.get("mother") == old_name:
                     volume["mother"] = new_name
-            # Regions are keyed by name, so carry the contents across rather
-            # than letting a rename quietly empty the body - every body a
-            # repeat places, instance by instance, where it is repeated.
             placed_after = self._instances_of(volumes[index])
             moves = ([(placed_before[n], placed_after[n]) for n in placed_before
                       if n in placed_after] or [(old_name, new_name)])
@@ -784,6 +2222,7 @@ class SpatialWorkspace:
                     region.name = now
                     self.spec.regions[now] = region
         self._geometry_changed()
+        return new_name
 
     def _delete_volume(self):
         index = self._selected_index()
@@ -833,6 +2272,7 @@ class SpatialWorkspace:
             return
         self.spec.config = self.app.config_data
         self.spec.sync_regions()
+        self._paint_outside_button()
         tree = self.geo_tree
         selection = tree.selection()
         keep = tree.item(selection[0], "text") if selection else None
@@ -947,6 +2387,10 @@ class SpatialWorkspace:
             placed = []         # the preview says why, where it would draw
         colours = {name: "0.30 0.34 0.40 0.18" for name in placed
                    if not getattr(self.spec.regions.get(name), "mixture", None)}
+        selection = self.geo_tree.selection() if hasattr(self, "geo_tree") else ()
+        chosen = self.geo_tree.item(selection[0], "text") if selection else None
+        if chosen in placed:
+            colours[chosen] = "0.04 0.42 0.45 0.85"     # the body the panel edits
         self.geo_preview.show(config, colours)
 
     def _selected_region(self):
@@ -954,16 +2398,6 @@ class SpatialWorkspace:
         if not selection:
             return None
         return self.spec.regions.get(self.geo_tree.item(selection[0], "text"))
-
-    def _edit_contents(self):
-        region = self._selected_region()
-        if not region:
-            messagebox.showinfo("Contents", "Pick a body first.")
-            return
-        dialog = RegionDialog(self.app, region, self.library())
-        self.app.wait_window(dialog)
-        if dialog.changed:
-            self._refresh_regions()
 
     def _set_geo_time(self, value):
         self.geo_time = float(value)
@@ -1022,12 +2456,6 @@ class SpatialWorkspace:
         dialog = MotionDialog(self.app, region, self.spec)
         self.app.wait_window(dialog)
         if dialog.saved:
-            self._refresh_regions()
-
-    def _clear_region(self):
-        region = self._selected_region()
-        if region:
-            region.mixture = None
             self._refresh_regions()
 
     # ==================================================================
@@ -1330,15 +2758,27 @@ class ReactionDialog(tk.Toplevel):
 
 
 class MoleculeDialog(tk.Toplevel):
-    """Define a molecule by formula; everything else follows from it."""
+    """
+    Define a substance by its formula; everything else follows from it.
+
+    What is shown is what was READ, not what was typed (piece 2, M3; stage
+    7b's formula rule): the atoms of each element as g4molecule.parse_formula
+    counted them, the molar mass and each element's share of the mass as the
+    Molecule and Mixture work them out - before Save. A formula the reader
+    refuses shows the reader's own sentence, and nothing can be saved. The
+    isotopes are set in the same window, per element; they are the molecule's
+    enrichment, the one isotope system a Multiphysics body reaches (a custom
+    Geant4 material's isotopes have no control here: Gate's C12).
+    """
 
     def __init__(self, parent, molecule=None):
         super().__init__(parent)
-        self.title("Edit molecule" if molecule else "New molecule")
+        self.title("Edit substance" if molecule else "New substance")
         self.resizable(False, False)
         theme.style_dialog(self)
         self.result = None
         self.grab_set()
+        fonts = getattr(parent, "fonts", None)
 
         self.name_var = tk.StringVar(value=molecule.name if molecule else "")
         self.formula_var = tk.StringVar(value=molecule.formula if molecule else "")
@@ -1348,292 +2788,306 @@ class MoleculeDialog(tk.Toplevel):
             value=molecule.phase if molecule else "solid")
         self.note_var = tk.StringVar(
             value=molecule.description if molecule else "")
-
-        rows = [("Name", self.name_var), ("Formula", self.formula_var),
-                ("Density (g/cm3)", self.density_var), ("Notes", self.note_var)]
-        for index, (label, var) in enumerate(rows):
-            ttk.Label(self, text=label).grid(row=index, column=0, sticky="e",
-                                             padx=8, pady=5)
-            entry = ttk.Entry(self, textvariable=var, width=34)
-            entry.grid(row=index, column=1, sticky="w", padx=8)
-            if label == "Formula":
-                entry.bind("<KeyRelease>", lambda e: self._show_mass())
-
-        ttk.Label(self, text="Phase").grid(row=4, column=0, sticky="e", padx=8,
-                                           pady=5)
-        ttk.Combobox(self, textvariable=self.phase_var,
-                     values=["solid", "liquid", "gas"], state="readonly",
-                     width=31).grid(row=4, column=1, sticky="w", padx=8)
-
-        # Enrichment lives on the molecule rather than on the region, so that
-        # "UO2 at 4.95%" is one substance you can name and reuse rather than a
-        # setting to get right again in every body it appears in.
         self.enrichment = dict(molecule.enrichment) if molecule else {}
-        ttk.Label(self, text="Isotopes").grid(row=5, column=0, sticky="e",
-                                              padx=8, pady=5)
-        iso = ttk.Frame(self)
-        iso.grid(row=5, column=1, sticky="w", padx=8)
-        ttk.Button(iso, text="Set isotopes...", style="Small.TButton",
-                   command=self._edit_isotopes).pack(side="left")
-        self.iso_label = ttk.Label(iso, text="", style="Muted.TLabel")
-        self.iso_label.pack(side="left", padx=(10, 0))
 
-        self.mass_label = ttk.Label(self, text="", style="Muted.TLabel",
-                                    wraplength=330, justify="left")
-        self.mass_label.grid(row=6, column=0, columnspan=2, sticky="w", padx=10,
-                             pady=(8, 0))
+        form = ttk.Frame(self)
+        form.pack(fill="x", padx=12, pady=(12, 0))
+        for index, (label, var) in enumerate((("Name", self.name_var),
+                                              ("Formula", self.formula_var),
+                                              ("Density (g/cm3)", self.density_var),
+                                              ("Notes", self.note_var))):
+            ttk.Label(form, text=label).grid(row=index, column=0, sticky="w", pady=3)
+            ttk.Entry(form, textvariable=var, width=34).grid(row=index, column=1,
+                                                             sticky="w", padx=(8, 0))
+        ttk.Label(form, text="Phase").grid(row=4, column=0, sticky="w", pady=3)
+        ttk.Combobox(form, textvariable=self.phase_var, values=["solid", "liquid", "gas"],
+                     state="readonly", width=31).grid(row=4, column=1, sticky="w",
+                                                      padx=(8, 0))
         ttk.Label(self, text="Formulas may nest and may be hydrates: Ca(OH)2, "
-                             "CuSO4*5H2O. Element symbols are case sensitive.",
-                  style="Muted.TLabel", wraplength=330,
-                  justify="left").grid(row=7, column=0, columnspan=2, sticky="w",
-                                       padx=10, pady=(4, 0))
+                             "CuSO4*5H2O, CuSO4.5H2O. A full stop is a decimal point "
+                             "unless waters end the formula. Element symbols are "
+                             "case sensitive.",
+                  style="Muted.TLabel", wraplength=420, justify="left").pack(
+            anchor="w", padx=12, pady=(6, 0))
 
+        ttk.Label(self, text="WHAT IT READS AS", style="Field.TLabel").pack(
+            anchor="w", padx=12, pady=(10, 2))
+        self.read_label = ttk.Label(self, text="", wraplength=420, justify="left")
+        self.read_label.pack(anchor="w", padx=12)
+        self.read_table = ttk.Frame(self)
+        self.read_table.pack(anchor="w", padx=12, pady=(4, 0))
+
+        ttk.Label(self, text="ISOTOPES", style="Field.TLabel").pack(
+            anchor="w", padx=12, pady=(10, 2))
+        ttk.Label(self, text="One 'El-A = percent' per line; blank is the natural "
+                             "composition. What you leave out is the balance, so "
+                             "'U-235 = 4.95' is the whole of an enriched fuel.",
+                  style="Muted.TLabel", wraplength=420, justify="left").pack(
+            anchor="w", padx=12)
+        iso = ttk.Frame(self)
+        iso.pack(anchor="w", padx=12, pady=(4, 0))
+        self.iso_text = tk.Text(iso, height=3, width=34, wrap="none", undo=True)
+        if fonts is not None:
+            theme.style_text(self.iso_text, fonts)
+        self.iso_text.insert("1.0", g4molecule.enrichment_to_text(self.enrichment))
+        self.iso_text.pack(side="left")
+        ttk.Button(iso, text="Natural", style="Small.TButton",
+                   command=self._natural).pack(side="left", anchor="n", padx=(8, 0))
+        self.iso_label = ttk.Label(self, text="", style="Muted.TLabel", wraplength=420,
+                                   justify="left")
+        self.iso_label.pack(anchor="w", padx=12, pady=(4, 0))
+
+        self.message = ttk.Label(self, text="", style="Muted.TLabel",
+                                 foreground=theme.DANGER, wraplength=420, justify="left")
+        self.message.pack(anchor="w", padx=12, pady=(6, 0))
         buttons = ttk.Frame(self)
-        buttons.grid(row=8, column=0, columnspan=2, pady=12)
-        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
-                                                                     padx=6)
-        ttk.Button(buttons, text="Save", style="Accent.TButton",
-                   command=self._save).pack(side="left", padx=6)
-        self._show_mass()
+        buttons.pack(fill="x", padx=12, pady=12)
+        self.save_button = ttk.Button(buttons, text="Save", style="Accent.TButton",
+                                      command=self._save)
+        self.save_button.pack(side="right")
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="right",
+                                                                       padx=(0, 8))
+        self.formula_var.trace_add("write", lambda *a: self._show_read())
+        self.iso_text.bind("<KeyRelease>", lambda e: self._show_read())
+        self._show_read()
 
-    def _edit_isotopes(self):
-        dialog = EnrichmentDialog(self, self.formula_var.get().strip(),
-                                  self.enrichment)
-        self.wait_window(dialog)
-        if dialog.saved:
-            self.enrichment = dialog.result or {}
-            self._show_mass()
+    def _natural(self):
+        self.iso_text.delete("1.0", "end")
+        self._show_read()
 
-    def _show_mass(self):
+    def _read_enrichment(self):
+        return g4molecule.normalise_enrichment(
+            g4molecule.parse_enrichment(self.iso_text.get("1.0", "end-1c")))
+
+    def _show_read(self):
+        """The formula as read, and the isotopes as read; Save only when both read."""
+        for child in self.read_table.winfo_children():
+            child.destroy()
+        self.shown_counts = None
+        self.shown_fractions = None
         formula = self.formula_var.get()
         try:
             counts = g4molecule.parse_formula(formula)
-            molecule = g4molecule.Molecule("preview", formula,
-                                           enrichment=self.enrichment)
         except g4molecule.FormulaError as e:
-            self.mass_label.configure(text=str(e), foreground=theme.DANGER)
+            self.read_label.configure(text=str(e), foreground=theme.DANGER)
             self.iso_label.configure(text="")
+            self.save_button.state(["disabled"])
             return
-        breakdown = "  ".join(f"{s}{n:g}" for s, n in sorted(counts.items()))
-        # An enrichment naming an element the formula does not contain is a
-        # typo that would otherwise sit there doing nothing.
-        stray = [s for s in self.enrichment if s not in counts]
-        if molecule.is_enriched():
-            self.iso_label.configure(text=molecule.enrichment_text(),
-                                     foreground=theme.VIOLET)
-        else:
-            self.iso_label.configure(text="natural composition",
-                                     foreground=theme.TEXT_MUTED)
-        text = f"{molecule.molar_mass:.4f} g/mol     {breakdown}"
+        iso_error = None
+        try:
+            enrichment = self._read_enrichment()
+            molecule = g4molecule.Molecule("preview", formula, enrichment=enrichment)
+        except g4molecule.FormulaError as e:
+            iso_error, enrichment = str(e), None
+            molecule = g4molecule.Molecule("preview", formula)
+        fractions = g4molecule.Mixture([(molecule, 1.0)]).element_mass_fractions()
+        self.shown_counts = dict(counts)
+        self.shown_fractions = dict(fractions)
+        self.read_label.configure(
+            foreground=theme.TEXT,
+            text=f"{formula.strip()} reads as "
+                 + ", ".join(f"{s} {n:g}" for s, n in counts.items())
+                 + f"  -  {molecule.molar_mass:.4f} g/mol")
+        for column, title in enumerate(("Element", "Atoms", "Share of the mass")):
+            ttk.Label(self.read_table, text=title, style="Muted.TLabel").grid(
+                row=0, column=column, sticky="w", padx=(0, 14))
+        for row, (symbol, n) in enumerate(counts.items(), start=1):
+            ttk.Label(self.read_table, text=symbol).grid(row=row, column=0, sticky="w")
+            ttk.Label(self.read_table, text=f"{n:g}").grid(row=row, column=1, sticky="w")
+            ttk.Label(self.read_table, text=f"{fractions[symbol] * 100:.2f}%").grid(
+                row=row, column=2, sticky="w")
+        if iso_error is not None:
+            self.iso_label.configure(text=iso_error, foreground=theme.DANGER)
+            self.save_button.state(["disabled"])
+            return
+        self.enrichment = enrichment
+        stray = [s for s in enrichment if s not in counts]
         if stray:
-            text += f"     isotopes given for {', '.join(stray)}, "                     f"which {formula} does not contain"
-        self.mass_label.configure(
-            text=text,
-            foreground=theme.POSITIVE if stray else theme.NEUTRAL)
+            self.iso_label.configure(
+                text=f"Isotopes given for {', '.join(stray)}, which {formula.strip()} "
+                     "does not contain.", foreground=theme.POSITIVE)
+        elif molecule.is_enriched():
+            natural = g4molecule.Molecule("natural", formula)
+            self.iso_label.configure(
+                text=f"{molecule.enrichment_text()}; {molecule.molar_mass:.4f} g/mol, "
+                     f"against {natural.molar_mass:.4f} natural.", foreground=theme.VIOLET)
+        else:
+            self.iso_label.configure(text="Natural composition.",
+                                     foreground=theme.TEXT_MUTED)
+        self.save_button.state(["!disabled"])
 
     def _save(self):
         name = self.name_var.get().strip()
         if not name:
-            messagebox.showerror("Molecule", "Give it a name.", parent=self)
-            return
+            self.message.configure(text="Give it a name.")
+            return False
         try:
             density = float(self.density_var.get())
         except ValueError:
-            messagebox.showerror("Molecule", "The density is not a number.",
-                                 parent=self)
-            return
+            self.message.configure(text="The density is not a number.")
+            return False
+        if not density > 0:
+            self.message.configure(text="The density must be above 0.")
+            return False
         try:
+            enrichment = self._read_enrichment()
             self.result = g4molecule.Molecule(
-                name, self.formula_var.get().strip(), density,
-                self.phase_var.get(), description=self.note_var.get().strip(),
-                enrichment=self.enrichment)
+                name, self.formula_var.get().strip(), density, self.phase_var.get(),
+                description=self.note_var.get().strip(), enrichment=enrichment)
         except g4molecule.FormulaError as e:
-            messagebox.showerror("Molecule", str(e), parent=self)
-            return
+            self.message.configure(text=str(e))
+            return False
         self.destroy()
+        return True
 
 
-class RegionDialog(tk.Toplevel):
-    """What one region holds, and which physics it takes part in."""
+class LayersDialog(tk.Toplevel):
+    """
+    Add a layered shape: concentric shells, innermost first (piece 2, M2b).
 
-    def __init__(self, parent, region, library):
+    Multiphysics' own: no Geant4 material is asked per layer (Casper's Option
+    A). Every layer is made empty, and each is filled in the body panel like
+    any other body. The bodies written are g4gen's make_layered_sphere /
+    make_layered_tube, as the shared LayeredShapeDialog makes them - only the
+    material differs (G4_Galactic, empty) - so a layered body from an older
+    file opens, shows and saves as it always did. Lengths are shown full; the
+    file keeps half-lengths, as in the panel.
+    """
+
+    def __init__(self, parent):
         super().__init__(parent)
-        self.title(f"Contents of {region.name}")
+        self.title("Add a layered shape")
         self.resizable(False, False)
         theme.style_dialog(self)
-        self.region = region
-        self.library = library
-        self.changed = False
+        self.result = None
         self.grab_set()
 
-        ttk.Label(self, text=region.name, style="Heading.TLabel").grid(
-            row=0, column=0, columnspan=3, sticky="w", padx=10, pady=(10, 0))
-        ttk.Label(self, text=f"{region.volume['shape']}   "
-                             f"{region.volume_m3() * 1e6:.4g} cm3",
-                  style="Muted.TLabel").grid(row=1, column=0, columnspan=3,
-                                             sticky="w", padx=10)
+        form = ttk.Frame(self)
+        form.pack(fill="x", padx=12, pady=(12, 4))
+        ttk.Label(form, text="Name").grid(row=0, column=0, sticky="w", pady=3)
+        self.prefix_var = tk.StringVar(value="Core")
+        ttk.Entry(form, textvariable=self.prefix_var, width=18).grid(
+            row=0, column=1, columnspan=3, sticky="w", padx=(8, 0))
+        ttk.Label(form, text="layers are named <name>_L1, _L2, ...",
+                  style="Muted.TLabel").grid(row=1, column=1, columnspan=4, sticky="w",
+                                             padx=(8, 0))
+        ttk.Label(form, text="Shape").grid(row=2, column=0, sticky="w", pady=3)
+        self.shape_var = tk.StringVar(value="sphere")
+        shapes = ttk.Frame(form)
+        shapes.grid(row=2, column=1, columnspan=4, sticky="w", padx=(8, 0))
+        for value, label in (("sphere", "Sphere"), ("tube", "Tube")):
+            ttk.Radiobutton(shapes, text=label, value=value, variable=self.shape_var,
+                            command=self._paint).pack(side="left", padx=(0, 10))
+        self.length_label = ttk.Label(form, text="Length")
+        self.length_var = tk.StringVar(value="20")
+        self.length_entry = ttk.Entry(form, textvariable=self.length_var, width=8)
+        ttk.Label(form, text="Unit").grid(row=4, column=0, sticky="w", pady=3)
+        self.unit_var = tk.StringVar(value="cm")
+        ttk.Combobox(form, textvariable=self.unit_var, values=g4dialogs.UNITS_LENGTH,
+                     state="readonly", width=6).grid(row=4, column=1, sticky="w",
+                                                     padx=(8, 0))
+        ttk.Label(form, text="Centre at").grid(row=5, column=0, sticky="w", pady=3)
+        self.centre_vars = [tk.StringVar(value="0") for _axis in "xyz"]
+        for i, var in enumerate(self.centre_vars):
+            ttk.Entry(form, textvariable=var, width=6).grid(
+                row=5, column=1 + i, sticky="w", padx=(8 if i == 0 else 4, 0))
+        self.pos_unit_var = tk.StringVar(value="cm")
+        ttk.Combobox(form, textvariable=self.pos_unit_var, values=g4dialogs.UNITS_LENGTH,
+                     state="readonly", width=5).grid(row=5, column=4, sticky="w",
+                                                     padx=(4, 0))
 
-        start = ttk.Frame(self)
-        start.grid(row=2, column=0, columnspan=3, sticky="w", padx=10,
-                   pady=(10, 0))
-        ttk.Button(start, text="Pick a material...", style="Accent.TButton",
-                   command=self._pick_material).pack(side="left")
-        self.picked_label = ttk.Label(start, text="or write the composition "
-                                                  "yourself, below",
-                                      style="Muted.TLabel")
-        self.picked_label.pack(side="left", padx=(10, 0))
-
-        ttk.Label(self, text="Contents - one 'molecule = amount' per line. "
-                             "Amounts are relative, and are read as mole "
-                             "fractions unless you switch to mass below.",
-                  style="Muted.TLabel", wraplength=430,
-                  justify="left").grid(row=21, column=0, columnspan=3, sticky="w",
-                                       padx=10, pady=(10, 4))
-        self.text = tk.Text(self, height=8, width=52, wrap="none", undo=True)
-        theme.style_text(self.text, parent.fonts)
-        if region.mixture:
-            self.text.insert("1.0", "\n".join(
-                f"{m.name} = {x:g}" for m, x in region.mixture.components))
-        self.text.grid(row=22, column=0, columnspan=3, padx=10)
-
-        self.basis_var = tk.StringVar(value="mole")
-        basis = ttk.Frame(self)
-        basis.grid(row=23, column=0, columnspan=3, sticky="w", padx=10, pady=6)
-        for value, label in (("mole", "mole fractions"), ("mass", "mass fractions")):
-            ttk.Radiobutton(basis, text=label, value=value,
-                            variable=self.basis_var).pack(side="left", padx=(0, 12))
-
-        known = ", ".join(sorted(library)[:14])
-        ttk.Label(self, text=f"Available: {known} and more - see the Molecules "
-                             "page.", style="Muted.TLabel", wraplength=430,
-                  justify="left").grid(row=24, column=0, columnspan=3, sticky="w",
-                                       padx=10)
-
-        fields = ttk.Frame(self)
-        fields.grid(row=25, column=0, columnspan=3, sticky="w", padx=10, pady=(10, 0))
-        self.density_var = tk.StringVar(
-            value=str(region.mixture.density) if region.mixture and
-            region.mixture.density else "")
-        self.temp_var = tk.StringVar(value=str(region.temperature))
-        for index, (label, var, note) in enumerate([
-                ("Density (g/cm3)", self.density_var,
-                 "blank works it out from the components"),
-                ("Temperature (K)", self.temp_var, "")]):
-            ttk.Label(fields, text=label).grid(row=index, column=0, sticky="e",
-                                               pady=3)
-            ttk.Entry(fields, textvariable=var, width=14,
-                      style="Data.TEntry").grid(row=index, column=1, sticky="w",
-                                                padx=8)
-            if note:
-                ttk.Label(fields, text=note, style="Muted.TLabel").grid(
-                    row=index, column=2, sticky="w")
-
-        self.chem_var = tk.BooleanVar(value=region.chemistry)
-        self.fixed_var = tk.BooleanVar(value=region.fixed_temperature)
-        self.damage_var = tk.BooleanVar(value=region.damage)
-        self.defects_var = tk.BooleanVar(value=region.defect_kinetics)
-        toggles = ttk.Frame(self)
-        toggles.grid(row=26, column=0, columnspan=3, sticky="w", padx=10, pady=8)
-        ttk.Checkbutton(toggles, text="Run the reaction set here",
-                        variable=self.chem_var).pack(anchor="w")
-        ttk.Checkbutton(toggles, text="Hold at its starting temperature "
-                                      "(a boundary, a coolant)",
-                        variable=self.fixed_var).pack(anchor="w")
-        ttk.Checkbutton(toggles, text="Accumulate displacement damage",
-                        variable=self.damage_var).pack(anchor="w")
-        ttk.Checkbutton(toggles, text="...and solve vacancy/interstitial kinetics",
-                        variable=self.defects_var).pack(anchor="w", padx=(18, 0))
-
-        self.preview = ttk.Label(self, text="", style="Muted.TLabel",
-                                 wraplength=430, justify="left")
-        self.preview.grid(row=27, column=0, columnspan=3, sticky="w", padx=10)
-
+        ttk.Label(self, text="LAYERS, INNERMOST FIRST", style="Field.TLabel").pack(
+            anchor="w", padx=12, pady=(10, 2))
+        self.rows_frame = ttk.Frame(self)
+        self.rows_frame.pack(anchor="w", padx=12)
+        self.thickness_vars = [tk.StringVar(value="1")]
+        ttk.Button(self, text="+ Add a layer", style="Small.TButton",
+                   command=self._add_layer).pack(anchor="w", padx=12, pady=(4, 0))
+        ttk.Label(self, text="Each layer starts empty. Fill each one in the panel "
+                             "beside the 3-D view once it is made.",
+                  style="Muted.TLabel", wraplength=420, justify="left").pack(
+            anchor="w", padx=12, pady=(8, 0))
+        self.message = ttk.Label(self, text="", style="Muted.TLabel",
+                                 foreground=theme.DANGER, wraplength=420, justify="left")
+        self.message.pack(anchor="w", padx=12)
         buttons = ttk.Frame(self)
-        buttons.grid(row=28, column=0, columnspan=3, pady=12)
-        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
-                                                                     padx=6)
-        ttk.Button(buttons, text="Preview", style="Small.TButton",
-                   command=self._preview).pack(side="left", padx=6)
-        ttk.Button(buttons, text="Save", style="Accent.TButton",
-                   command=self._save).pack(side="left", padx=6)
+        buttons.pack(fill="x", padx=12, pady=12)
+        ttk.Button(buttons, text="Make the layers", style="Accent.TButton",
+                   command=self._on_save).pack(side="right")
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="right",
+                                                                       padx=(0, 8))
+        self._paint()
 
-    def _pick_material(self):
-        """Write the composition lines for a ready-made material."""
-        dialog = MaterialPicker(self)
-        self.wait_window(dialog)
-        entry = dialog.result
-        if entry is None:
-            return
-        self.text.delete("1.0", "end")
-        self.text.insert("1.0", "\n".join(
-            f"{name} = {amount:g}" for name, amount in entry.components))
-        self.basis_var.set(entry.basis)
-        if entry.density:
-            self.density_var.set(f"{entry.density:g}")
-        note = entry.name
-        if entry.is_enriched():
-            note += "  (enriched - see the Molecules step)"
-        self.picked_label.configure(text=note)
-        self._preview()
+    def _add_layer(self):
+        self.thickness_vars.append(tk.StringVar(value="1"))
+        self._paint()
 
-    def _build_mixture(self):
-        components = []
-        for raw in self.text.get("1.0", "end-1c").splitlines():
-            line = raw.split("#", 1)[0].strip()
-            if not line:
-                continue
-            name, _, amount = line.partition("=")
-            name = name.strip()
-            if not name:
-                continue
-            molecule = self.library.get(name)
-            if molecule is None:
-                molecule = g4molecule.lookup(name)
-            try:
-                components.append((molecule, float(amount or 1.0)))
-            except ValueError:
-                raise ValueError(f"{amount.strip()!r} is not an amount")
-        if not components:
-            return None
-        density = self.density_var.get().strip()
-        return g4molecule.Mixture(components,
-                                  float(density) if density else None,
-                                  self.basis_var.get())
+    def _drop_layer(self, index):
+        if len(self.thickness_vars) > 1:
+            del self.thickness_vars[index]
+        self._paint()
 
-    def _preview(self):
+    def _paint(self):
+        if self.shape_var.get() == "tube":
+            self.length_label.grid(row=3, column=0, sticky="w", pady=3)
+            self.length_entry.grid(row=3, column=1, sticky="w", padx=(8, 0))
+        else:
+            self.length_label.grid_remove()
+            self.length_entry.grid_remove()
+        for child in self.rows_frame.winfo_children():
+            child.destroy()
+        ttk.Label(self.rows_frame, text="Layer", style="Muted.TLabel").grid(
+            row=0, column=0, sticky="w")
+        ttk.Label(self.rows_frame, text="Thickness", style="Muted.TLabel").grid(
+            row=0, column=1, sticky="w", padx=(8, 0))
+        for i, var in enumerate(self.thickness_vars, start=1):
+            ttk.Label(self.rows_frame, text=f"L{i}").grid(row=i, column=0, sticky="w")
+            ttk.Entry(self.rows_frame, textvariable=var, width=8).grid(
+                row=i, column=1, sticky="w", padx=(8, 0), pady=1)
+            ttk.Button(self.rows_frame, text="x", style="Small.TButton", width=2,
+                       command=lambda r=i - 1: self._drop_layer(r)).grid(
+                row=i, column=2, padx=(4, 0))
+
+    def _number(self, label, text, positive=True):
         try:
-            mixture = self._build_mixture()
-        except (ValueError, g4molecule.FormulaError) as e:
-            self.preview.configure(text=str(e), foreground=theme.DANGER)
-            return
-        if mixture is None:
-            self.preview.configure(text="empty", foreground=theme.TEXT_MUTED)
-            return
-        volume = self.region.volume_m3() * 1000.0
-        moles = mixture.initial_moles(volume)
-        elements = mixture.element_mass_fractions()
-        self.preview.configure(
-            foreground=theme.NEUTRAL,
-            text=(f"{mixture.describe()}\n"
-                  f"as atoms: " +
-                  "  ".join(f"{s} {f * 100:.1f}%" for s, f in elements.items()) +
-                  "\ncontains: " +
-                  "  ".join(f"{n} {v:.4g} mol" for n, v in moles.items())))
+            value = float(text)
+        except ValueError:
+            raise ValueError(f"{label}: {text!r} is not a number.")
+        if value != value or abs(value) == float("inf"):
+            raise ValueError(f"{label}: {text!r} is not a number.")
+        if positive and not value > 0:
+            raise ValueError(f"{label} must be above 0.")
+        return value
 
-    def _save(self):
-        try:
-            mixture = self._build_mixture()
-            temperature = float(self.temp_var.get())
-        except (ValueError, g4molecule.FormulaError) as e:
-            messagebox.showerror("Region", str(e), parent=self)
+    def _on_save(self):
+        prefix = self.prefix_var.get().strip()
+        if not prefix:
+            self.message.configure(text="The layers need a name.")
             return
-        self.region.mixture = mixture
-        self.region.temperature = temperature
-        self.region.chemistry = self.chem_var.get()
-        self.region.fixed_temperature = self.fixed_var.get()
-        self.region.damage = self.damage_var.get()
-        self.region.defect_kinetics = self.defects_var.get()
-        self.changed = True
+        try:
+            layers = [{"thickness": self._number(f"Layer L{i}", var.get()),
+                       "material": BodyPanel.EMPTY, "sensitive": False}
+                      for i, var in enumerate(self.thickness_vars, start=1)]
+            centre = {axis: self._number(f"Centre {axis}", var.get(), positive=False)
+                      for axis, var in zip("xyz", self.centre_vars)}
+            if self.shape_var.get() == "tube":
+                length = self._number("Length", self.length_var.get())
+                made = g4gen.make_layered_tube(prefix, layers, length / 2.0, center=centre,
+                                               pos_unit=self.pos_unit_var.get(),
+                                               unit=self.unit_var.get())
+            else:
+                made = g4gen.make_layered_sphere(prefix, layers, center=centre,
+                                                 pos_unit=self.pos_unit_var.get(),
+                                                 unit=self.unit_var.get())
+        except ValueError as e:
+            self.message.configure(text=str(e))
+            return
+        said = next((said for said in (g4placement.refuse_a_written_name(v["name"])
+                                       for v in made) if said), "")
+        if said:
+            self.message.configure(text=said)
+            return
+        self.result = made
         self.destroy()
 
 
@@ -1906,236 +3360,6 @@ def _safe_name(text):
     if cleaned and cleaned[0].isdigit():
         cleaned = "m" + cleaned
     return cleaned
-
-
-class MaterialPicker(tk.Toplevel):
-    """
-    Fill a body from a ready-made material.
-
-    Composing "316 stainless" out of six element lines is the right description
-    and the wrong thing to ask of somebody who just wants a pipe. So the usual
-    substances are listed here, and the picker writes the lines for you - which
-    you can then edit, because it is only ever a starting point.
-
-    Enriched materials are marked, because that is the difference nobody should
-    have to squint at: natural boron carbide and 90% B-10 boron carbide look
-    identical in a table of elements and behave nothing alike.
-    """
-
-    def __init__(self, parent):
-        super().__init__(parent)
-        self.title("Pick a material")
-        self.geometry("720x560")
-        theme.style_dialog(self)
-        self.result = None
-        self.grab_set()
-
-        top = ttk.Frame(self)
-        top.pack(fill="x", padx=12, pady=(12, 6))
-        ttk.Label(top, text="Search").pack(side="left")
-        self.query_var = tk.StringVar()
-        entry = ttk.Entry(top, textvariable=self.query_var, width=34)
-        entry.pack(side="left", padx=(8, 0))
-        entry.bind("<KeyRelease>", lambda e: self._refresh())
-        entry.focus_set()
-        self.count_label = ttk.Label(top, text="", style="Muted.TLabel")
-        self.count_label.pack(side="left", padx=(12, 0))
-
-        self.tree = ttk.Treeview(self, columns=("density", "parts", "iso"),
-                                 show="tree headings", selectmode="browse")
-        for key, title, width in (("#0", "Material", 240),
-                                  ("density", "g/cm3", 80),
-                                  ("parts", "Made of", 260),
-                                  ("iso", "Isotopes", 120)):
-            self.tree.heading(key, text=title)
-            self.tree.column(key, width=width,
-                             anchor="e" if key == "density" else "w")
-        self.tree.tag_configure("enriched", foreground=theme.VIOLET)
-        self.tree.pack(fill="both", expand=True, padx=12)
-        self.tree.bind("<<TreeviewSelect>>", lambda e: self._show())
-        self.tree.bind("<Double-Button-1>", lambda e: self._save())
-
-        self.detail = ttk.Label(self, text="", style="Muted.TLabel",
-                                wraplength=680, justify="left")
-        self.detail.pack(anchor="w", padx=12, pady=(8, 0))
-
-        buttons = ttk.Frame(self)
-        buttons.pack(pady=12)
-        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
-                                                                     padx=6)
-        ttk.Button(buttons, text="Use this material", style="Accent.TButton",
-                   command=self._save).pack(side="left", padx=6)
-        self._refresh()
-
-    def _refresh(self):
-        self.tree.delete(*self.tree.get_children())
-        matches = g4molecule.search_materials(self.query_var.get())
-        self.rows = []
-        by_category = {}
-        for entry in matches:
-            by_category.setdefault(entry.category, []).append(entry)
-        for category, entries in by_category.items():
-            parent = self.tree.insert("", "end", text=category, open=True,
-                                      values=("", "", ""))
-            for entry in entries:
-                enriched = entry.is_enriched()
-                node = self.tree.insert(
-                    parent, "end", text=entry.name,
-                    values=(f"{entry.density:g}" if entry.density else "-",
-                            entry.summary(),
-                            "enriched" if enriched else ""),
-                    tags=("enriched",) if enriched else ())
-                self.rows.append((node, entry))
-        self.count_label.configure(
-            text=f"{len(matches)} of {len(g4molecule.MATERIALS)}")
-
-    def _selected(self):
-        selection = self.tree.selection()
-        if not selection:
-            return None
-        for node, entry in self.rows:
-            if node == selection[0]:
-                return entry
-        return None
-
-    def _show(self):
-        entry = self._selected()
-        if entry is None:
-            self.detail.configure(text="")
-            return
-        try:
-            mixture = entry.mixture()
-        except Exception as e:
-            self.detail.configure(text=str(e))
-            return
-        bits = []
-        if entry.note:
-            bits.append(entry.note)
-        basis = "mass" if entry.basis == "mass" else "mole"
-        bits.append("Composition (" + basis + " basis): " + ", ".join(
-            f"{name} {amount:g}" for name, amount in entry.components) + ".")
-        enrichment = mixture.enrichment()
-        if enrichment:
-            for symbol, parts in enrichment.items():
-                shown = ", ".join(f"{p:.4g}% {symbol}-{a}"
-                                  for a, p in sorted(parts.items()))
-                bits.append(f"Isotopes - {shown}. Geant4 gets these explicitly "
-                            f"rather than the natural composition.")
-        else:
-            bits.append("Natural isotopic composition throughout.")
-        self.detail.configure(text="  ".join(bits))
-
-    def _save(self):
-        entry = self._selected()
-        if entry is not None:
-            self.result = entry
-            self.destroy()
-
-
-class EnrichmentDialog(tk.Toplevel):
-    """
-    Which isotopes this molecule is made of.
-
-    Blank means the natural composition, which is what Geant4 would have used
-    anyway. Anything you leave out becomes the balance, so a fuel is one line.
-    """
-
-    def __init__(self, parent, formula, enrichment):
-        super().__init__(parent)
-        self.title("Isotopes")
-        self.resizable(False, False)
-        theme.style_dialog(self)
-        self.formula = formula
-        self.result = None
-        self.saved = False
-        self.grab_set()
-
-        try:
-            self.symbols = list(g4molecule.parse_formula(formula))
-        except g4molecule.FormulaError:
-            self.symbols = []
-
-        ttk.Label(self, text=f"Isotopes in {formula}",
-                  style="Heading.TLabel").pack(anchor="w", padx=12, pady=(12, 2))
-        ttk.Label(self, text="One 'El-A = percent' per line. Leave this blank "
-                             "for the natural composition. Anything you leave "
-                             "out becomes the balance, so 'U-235 = 4.95' is the "
-                             "whole of an enriched fuel.",
-                  style="Muted.TLabel", wraplength=460,
-                  justify="left").pack(anchor="w", padx=12, pady=(0, 8))
-
-        self.text = tk.Text(self, height=6, width=44, wrap="none", undo=True)
-        theme.style_text(self.text, parent.fonts)
-        self.text.insert("1.0", g4molecule.enrichment_to_text(enrichment))
-        self.text.pack(padx=12)
-        self.text.bind("<KeyRelease>", lambda e: self._preview())
-
-        available = []
-        for symbol in self.symbols:
-            known = g4molecule.isotopes_of(symbol)
-            if known:
-                available.append(f"{symbol}: " + ", ".join(
-                    f"{symbol}-{a}" for a, _mass, _pct in known))
-        ttk.Label(self, text=("Tabulated here - " + "   ".join(available))
-                  if available else
-                  "None of these elements has an isotope table here, so they "
-                  "will use their natural composition.",
-                  style="Muted.TLabel", wraplength=460,
-                  justify="left").pack(anchor="w", padx=12, pady=(8, 0))
-
-        self.preview = ttk.Label(self, text="", style="Muted.TLabel",
-                                 wraplength=460, justify="left")
-        self.preview.pack(anchor="w", padx=12, pady=(8, 0))
-
-        buttons = ttk.Frame(self)
-        buttons.pack(pady=12)
-        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
-                                                                     padx=6)
-        ttk.Button(buttons, text="Natural", style="Small.TButton",
-                   command=self._natural).pack(side="left", padx=6)
-        ttk.Button(buttons, text="Save", style="Accent.TButton",
-                   command=self._save).pack(side="left", padx=6)
-        self._preview()
-
-    def _read(self):
-        return g4molecule.normalise_enrichment(
-            g4molecule.parse_enrichment(self.text.get("1.0", "end-1c")))
-
-    def _preview(self):
-        try:
-            enrichment = self._read()
-        except g4molecule.FormulaError as e:
-            self.preview.configure(text=str(e), foreground=theme.DANGER)
-            return
-        if not enrichment:
-            self.preview.configure(text="Natural composition.",
-                                   foreground=theme.TEXT_MUTED)
-            return
-        try:
-            molecule = g4molecule.Molecule("preview", self.formula,
-                                           enrichment=enrichment)
-        except g4molecule.FormulaError as e:
-            self.preview.configure(text=str(e), foreground=theme.DANGER)
-            return
-        natural = g4molecule.Molecule("natural", self.formula)
-        self.preview.configure(
-            text=f"{molecule.enrichment_text()}\n"
-                 f"{molecule.molar_mass:.4f} g/mol, against "
-                 f"{natural.molar_mass:.4f} natural.",
-            foreground=theme.NEUTRAL)
-
-    def _natural(self):
-        self.text.delete("1.0", "end")
-        self._preview()
-
-    def _save(self):
-        try:
-            self.result = self._read()
-        except g4molecule.FormulaError as e:
-            messagebox.showerror("Isotopes", str(e), parent=self)
-            return
-        self.saved = True
-        self.destroy()
 
 
 class MotionDialog(tk.Toplevel):
