@@ -117,6 +117,12 @@ class RunPlan:
         if not self.ready():
             raise SystemError("this study cannot run yet: "
                               + "; ".join(self.problems + self.unavailable))
+        if isinstance(resume, g4system.Result):
+            # A result - live, or saved to disk (g4runfile) - holds what a run
+            # gave, not where it got to (stage 7b, M1a; Gate's C2(c)).
+            raise SystemError(getattr(resume, "RESUME_REFUSED", None) or (
+                "a run's result is not where it got to: resume takes its "
+                "restart record (Result.restart)"))
         self.result = self.model.run(log=log, cancel=cancel, resume=resume)
         return self.result
 

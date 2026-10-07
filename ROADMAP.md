@@ -3804,6 +3804,37 @@ here.)*
   verdict goes from FAIL to pass (1.957 -> 0.897); the snapshot is re-taken.
   Study 19's Array sticks out of its Bus (the only such child in 51 files): cut by
   its exact part inside, said, refused by a Geant4 engine; M0b re-makes it.
+- **A run saved to disk (M1a, 7 October; Gate's C2 and his six conditions on
+  M1's plan line).** `g4runfile` writes a run as `run.json` and
+  `fields.vtkhdf` (g4wire's one writer). The record holds:
+  - schema `geant4app.saved_run` v1;
+  - the app's commit, and whether its files differed;
+  - the study as run, and its digest;
+  - every `Result` attribute but `restart`, NaN and the infinities by name,
+    tuples and sets as named kinds;
+  - each field's samples;
+  - the plan's account, verbatim;
+  - what the run ran on: every body with matter (its mixture as written, the
+    phase it was read as and by what) and a row per property a method reads
+    (value at the starting temperature, tier and word, source, whether a curve
+    gave it), plus per engine use what it read of the body, what its connection
+    names and states in the body's place, and what it checks unchanged.
+
+  `load` gives a `SavedRun` that is a `Result`, bit for bit on studies 27 and
+  07, the slab and (in the tier) 28. VTK's own reader reads 28's fields file
+  bit for bit. On reopen, a moved library value or another study is said, and
+  the saved rows stand. What is wrong is refused by name. A saved run cannot be
+  resumed. It is written to a chosen folder or the app's runs folder, never
+  inside the repository. The sweep keeps two saved runs and catches two
+  planted breakages by name.
+
+  Measured first: no engine reads a material property of a body. Every engine
+  reads a snapshot - composition, elements, phase, density, temperature, mass,
+  volume - and states its conductivity or composition on its connection. So
+  each adapter declares its reads. A static scan of the workers' code (run_all)
+  and a replay of the tier's own requests through the real solve (the tier's
+  last check) hold the declarations to the code. Reviewer's G1 on M0c lands
+  here: `_validate` refuses an element with no amount.
 
 ### Stage 8 — The flagship scenario
 

@@ -274,6 +274,11 @@ def _validate(config, writes=True):
         for e in elements:
             if not e.get("symbol"):
                 errors.append(f"Material '{mname}': every element needs a symbol.")
+            elif "mass_fraction" not in e and "natoms" not in e:
+                # Refused here, before anything is made, as well as where the
+                # code is written (Reviewer's G1 on M0c, stage 7b M1a).
+                errors.append(f"Material '{mname}', element '{e['symbol']}' states no "
+                              "amount - give natoms or mass_fraction.")
             isotopes = e.get("isotopes", [])
             if isotopes:
                 total = sum(float(i.get("abundance", 0)) for i in isotopes)

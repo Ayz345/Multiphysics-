@@ -61,6 +61,19 @@ class AnElementWithNoAmountIsRefused(unittest.TestCase):
                          "element O of material Glass states no amount - give natoms "
                          "or mass_fraction")
 
+    def test_no_amount_is_refused_by_validate_before_anything_is_made(self):
+        # Reviewer's G1 (problems_stage7b_review7.md): refused by name in
+        # _validate's material loop, so nothing is made and the window's own
+        # "Nothing written. Fix these first" list says it.
+        config = g4gen.default_config()
+        config["custom_materials"] = [{"name": "Glass", "density": 2.5,
+                                       "elements": [{"symbol": "Si", "natoms": 1},
+                                                    {"symbol": "O"}]}]
+        self.assertIn("Material 'Glass', element 'O' states no amount - give natoms "
+                      "or mass_fraction.", g4gen._validate(config))
+        config["custom_materials"][0]["elements"][1]["natoms"] = 2
+        self.assertEqual([e for e in g4gen._validate(config) if "Glass" in e], [])
+
     def test_an_amount_given_is_written(self):
         config = {"custom_materials": [{"name": "Glass", "density": 2.5,
                                         "elements": [{"symbol": "Si", "natoms": 1},

@@ -133,6 +133,12 @@ CHECKS = [
      [("connection", "openmc", "examples/engines/pin_loop.json"),
       ("connection", "meshfem", "examples/engines/pin_loop_meshfem.json"),
       ("module", "gmsh"), ("module", "skfem"), ("mapper",)], [], 12),
+    # Stage 7b, M1a: study 28 saved and read back bit for bit, and VTK's own
+    # reader opening its fields file (skipped by name where VTK is absent).
+    ("saved_run", "OpenMC", "app",
+     [("connection", "openmc", "examples/engines/pin_loop.json"),
+      ("connection", "meshfem", "examples/engines/pin_loop_meshfem.json"),
+      ("module", "gmsh"), ("module", "skfem"), ("module", "h5py"), ("mapper",)], [], 4),
     ("geant4_transport", "Geant4", "app",
      [("geant4",)], ["tests/transport_validation"], 10),
     ("cooled_component", "app numerics", "app", [], [], 1),
@@ -145,6 +151,10 @@ CHECKS = [
       ("module", "gmsh"), ("module", "skfem"), ("mapper",)], [], 30),
     ("manufactured", "app numerics", "app", [], [], 10),
     ("qualified", "app numerics", "app", [], [], 20),
+    # Stage 7b, M1a, last: the requests the checks above wrote, replayed
+    # through each real solve with every body read recorded - a read no
+    # adapter declares fails (Gate's ruling on the engine rows).
+    ("engine_body_reads", "the workers", "app", [], [], 10),
 ]
 
 # What --quick leaves out: anything that usually takes longer than this.
@@ -333,6 +343,8 @@ def main(argv=()):
               if (not wanted or entry[0] in wanted)
               and not (quick and not wanted and entry[5] > QUICK_MINUTES)]
     pythons = interpreters()
+    # When this tier began: the last check replays the requests written since.
+    os.environ.setdefault("G4_TIER_STARTED", repr(time.time()))
 
     if listing:
         for check, bridge, which, needs, arguments, minutes in chosen:

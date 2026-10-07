@@ -614,6 +614,13 @@ _FRACTION_CACHE = {}    # (rule, mixture signature) -> {molecule: weight}
 _ALIVE = []             # molecules the caches key on, kept so ids stay unique
 _CURVE_READS = [0]      # bumped by _interpolate; see the note there
 
+
+def curve_reads():
+    """How many times a temperature curve has been read so far: asked before
+    and after one answer, it says whether that answer read a curve (a saved
+    run's row says so, stage 7b M1a)."""
+    return _CURVE_READS[0]
+
 # One run asks for a few hundred distinct answers. Editing a mixture in the
 # geometry page makes a new signature every time the composition changes, so an
 # afternoon of adjusting one alloy would otherwise accumulate entries nobody

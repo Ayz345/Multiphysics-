@@ -136,6 +136,23 @@ so there is one to keep, and the self-test breaks it on the way to the file
 two ways and needs both caught: the rule dropped, and the rule written out as
 the bodies it places, which would make a file's size depend on the count.
 
+Stage 7b's milestone M1a adds a record kind beside the study: a saved run
+(`g4runfile`), a folder of run.json and fields.vtkhdf. It is classed here
+from its first commit (Gate's C2(d)): a table of its own, one row per run
+saved - study 27 into a folder chosen for it, and the slab, whose fields are
+on a mesh, into the app's runs folder (pointed into a temporary folder):
+
+  saved      the run is written where it was asked, outside the repository,
+             and where is said
+  reopen     `g4runfile.load` gives back every written attribute and every
+             field sample bit for bit, and says nothing
+  record     the record's schema and version, the study and its digest, the
+             fields file's sha256, and every body with matter listed
+
+and the self-test breaks a saved slab two ways and needs each refused by
+name: its fields file changed after it was written, and its description
+edited to name another file beside it.
+
     python tests/reopen_sweep.py              the table
     python tests/reopen_sweep.py --json out   and every difference, as JSON
     python tests/reopen_sweep.py --enforce    exit 1 on anything not `same`
@@ -167,6 +184,7 @@ import g4catalog        # noqa: E402
 import g4compile        # noqa: E402
 import g4engine         # noqa: E402
 import g4interview      # noqa: E402
+import g4runfile        # noqa: E402
 import g4study          # noqa: E402
 
 # What a study file holds, by who says it. STATED is the author's: the keep
@@ -1722,6 +1740,157 @@ def built_cases():
     return [path, second, third, fourth]
 
 
+# ---------------------------------------------------------------------------
+# Saved runs (stage 7b, M1a; Gate's C2(d) and condition 5)
+# ---------------------------------------------------------------------------
+
+SAVED_RUNS = (("studies/27_converge_plate.json", "chosen"),
+              ("examples/engines/slab_too_hot_study.json", "default"))
+SAVED_COLUMNS = ("saved", "reopen", "record")
+RAN = {}
+
+
+def _ran(path):
+    """(study, plan, result) of one file, run once per sweep."""
+    if path not in RAN:
+        study = g4study.Study.load(os.path.join(ROOT, path))
+        plan = g4compile.compile_study(study, study.spec())
+        if plan.problems:
+            raise RuntimeError("; ".join(plan.problems))
+        RAN[path] = (study, plan, plan.run())
+    return RAN[path]
+
+
+def _fields_changed(folder, did, kind):
+    with open(os.path.join(folder, g4runfile.FIELDS_FILE), "ab") as handle:
+        handle.write(bytes(1))
+    did.append(kind)
+
+
+def _names_another_file(folder, did, kind):
+    shutil.copy(os.path.join(folder, g4runfile.FIELDS_FILE),
+                os.path.join(folder, "other.vtkhdf"))
+    record_path = os.path.join(folder, g4runfile.RUN_FILE)
+    with open(record_path, encoding="utf-8") as handle:
+        record = json.load(handle)
+    record["fields_file"]["file"] = "other.vtkhdf"
+    with open(record_path, "w", encoding="utf-8") as handle:
+        json.dump(record, handle)
+    did.append(kind)
+
+
+SAVED_BREAKAGES = (("fields file changed", _fields_changed,
+                    (g4runfile.FIELDS_FILE, "sha256")),
+                   ("description names another file", _names_another_file,
+                    ("other.vtkhdf", g4runfile.FIELDS_FILE)))
+
+
+def measure_saved_run(path, where, breakage=None):
+    """{column: (state, said)} for one file's run, saved and read back."""
+    from test_saved_run import differences, field_as_data
+    scratch = tempfile.mkdtemp(prefix="reopen_sweep_run_")
+    row = {}
+    try:
+        study, plan, result = _ran(path)
+        if where == "chosen":
+            saved = g4runfile.save(plan, result, os.path.join(scratch, "run"))
+        else:
+            with patch.dict(os.environ, {g4runfile.RUNS_VARIABLE: scratch}):
+                saved = g4runfile.save(plan, result)
+        folder = os.path.abspath(saved.folder)
+        inside = folder.startswith(os.path.abspath(ROOT) + os.sep)
+        placed = folder.startswith(os.path.abspath(scratch) + os.sep)
+        words = "the folder you chose" if where == "chosen" else g4runfile.RUNS_VARIABLE
+        trouble = ([f"written inside the repository: {folder}"] if inside else []) + \
+            ([f"written at {folder}, not where it was asked"] if not placed else []) + \
+            ([f"where is not said as {words!r}: {saved.said}"] if words not in saved.said else [])
+        row["saved"] = ("different", trouble) if trouble else ("same", [])
+        if breakage is not None:
+            breakage(folder)
+        try:
+            back = g4runfile.load(folder, study=study)
+        except g4runfile.SavedRunError as refused:
+            row["reopen"] = ("refused", [str(refused)])
+        else:
+            found = []
+            for name in g4runfile.WRITTEN:
+                found += differences(getattr(result, name), getattr(back, name), name)
+            for name, series in result.fields.items():
+                again = back.fields.get(name, [])
+                if len(again) != len(series):
+                    found.append(f"{name}: {len(series)} samples, {len(again)} back")
+                for (t, field), (t2, field2) in zip(series, again):
+                    found += differences((t, field_as_data(field)),
+                                         (t2, field_as_data(field2)), name)
+            found += [f"said on reopen: {s}" for s in back.said]
+            row["reopen"] = ("different", found[:6]) if found else ("same", [])
+        try:
+            record = g4runfile.read_record(folder)
+        except g4runfile.SavedRunError as refused:
+            row["record"] = ("refused", [str(refused)])
+        else:
+            found = []
+            if record["study"] != study.to_dict():
+                found.append("the study as run is not the study's own")
+            if record["study_digest"] != g4runfile.study_digest(study):
+                found.append("the study's digest is not its own")
+            sidecar = record["fields_file"]
+            if sidecar is not None and sidecar["sha256"] != g4runfile.sha256_of(
+                    os.path.join(folder, sidecar["file"])):
+                found.append("the fields file's sha256 is not the file's")
+            matter = sorted(n for n, r in plan.spec.regions.items() if r.mixture)
+            if sorted(record["materials"]["bodies"]) != matter:
+                found.append(f"bodies with matter {matter}, recorded "
+                             f"{sorted(record['materials']['bodies'])}")
+            row["record"] = ("different", found) if found else ("same", [])
+    except Exception as error:          # the sweep runs to the end
+        for column in SAVED_COLUMNS:
+            row.setdefault(column, ("error", [f"{type(error).__name__}: {error}"]))
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    return {c: (state, Said([str(w) for w in why])) for c, (state, why) in row.items()}
+
+
+def saved_run_rows(rest=()):
+    """The saved runs' table: {shown name: {column: (state, said)}}."""
+    rows = {}
+    for path, where in SAVED_RUNS:
+        if rest and not any(r in os.path.basename(path) for r in rest):
+            continue
+        rows[f"saved run/{os.path.basename(path)} ({where} folder)"] = \
+            measure_saved_run(path, where)
+    return rows
+
+
+def selftest_saved_runs():
+    """Each planted breakage of a saved slab refused by name in `reopen`.
+    True where one was not."""
+    failed = False
+    path, where = SAVED_RUNS[1]
+    clean = measure_saved_run(path, where)["reopen"]
+    if clean[0] != "same":
+        print(f"NOT SHOWN   saved run's reopen is not `same` unbroken: {short(clean[1], 150)}")
+        return True
+    for kind, breaking, words in SAVED_BREAKAGES:
+        did = []
+        state, why = measure_saved_run(
+            path, where, lambda folder: breaking(folder, did, kind))["reopen"]
+        line = f"{kind:30s} {'reopen':8s}"
+        if not did:
+            failed = True
+            print(f"NOT SHOWN   {line} the breakage found nothing to break")
+        elif state == "error":
+            failed = True
+            print(f"ERRORED     {line} {short(why, 150)}")
+        elif state != "same" and all(w in " ".join(why.all) for w in words):
+            print(f"caught      {line} saved run/{os.path.basename(path)}: {state} - "
+                  f"{short(why, 150)}")
+        else:
+            failed = True
+            print(f"NOT CAUGHT  {line} {state} - {short(why, 150)} (needs {words})")
+    return failed
+
+
 def shown(path):
     """The name a file goes by in the table."""
     return BUILT.get(path) or os.path.relpath(path, ROOT).replace("\\", "/")
@@ -1953,6 +2122,7 @@ def selftest(files):
                       f"{short(shown_on[1][1], 150)}")
             else:
                 print(f"stays same  {line} {stayed}")
+    failed = selftest_saved_runs() or failed
     print("\nSELF-TEST " + ("FAILED" if failed else "PASSED"))
     return 1 if failed else 0
 
@@ -1999,12 +2169,22 @@ def main(argv):
     if notes:
         print("\nwhat was done, what differs, and why refused:")
         print("\n".join(notes))
+    saved_rows = saved_run_rows(rest)
+    if saved_rows:
+        print(f"\n{'saved run':52s}" + "".join(f"{c:10s}" for c in SAVED_COLUMNS))
+        for name, row in saved_rows.items():
+            print(f"{name[-51:]:52s}" + "".join(f"{row[c][0]:10s}" for c in SAVED_COLUMNS))
+            for c in SAVED_COLUMNS:
+                if row[c][1]:
+                    print(f"  {name} / {c}: {row[c][1]}")
+    asked["saved run"] = sum(len(row) for row in saved_rows.values())
     if out:
         with open(out, "w", encoding="utf-8") as handle:
             json.dump({name: {c: ({"state": v[0], "said": v[1].all}
                                       if isinstance(v, tuple) else v)
                                   for c, v in row.items()}
-                       for name, row in table.items()}, handle, indent=1)
+                       for name, row in list(table.items()) + list(saved_rows.items())},
+                      handle, indent=1)
     # Each of `+deficit`'s outcomes has to be shown somewhere, over the whole
     # corpus: an outcome no file comes to is one nothing checks.
     unshown = ([(column, f"{column}: no file came to {o}")
@@ -2017,6 +2197,8 @@ def main(argv):
     if "--enforce" in flags:
         bad = [(name, c, row[c]) for name, row in table.items() for c in columns
                if row[c][0] not in ("same", "none")]
+        bad += [(name, c, row[c]) for name, row in saved_rows.items()
+                for c in SAVED_COLUMNS if row[c][0] != "same"]
         bad += [("corpus", column, ("not shown", line))
                 for column, line in unshown]
         for name, column, (state, why) in bad:

@@ -1,0 +1,222 @@
+"""
+Stage 7b, M1a: what each engine reads of a body is declared on its adapter
+(BODY_READS, NAMED_READS, STATES - Gate's ruling), and held to the code here
+by two nets, each where it sees.
+
+1. The worker's code, read statically. From each native bridge's SOLVE, every
+   module-level function of g4native it reaches is scanned. A body is a name
+   bound by iterating request["regions"] (or request.get("regions")), one
+   assigned from a next(...) over it, or a parameter named `body`; a read is
+   body["key"], body.get("key"), or region_value(request, "quantity", ...),
+   which reads the body's own key where no input carries the quantity. The
+   keys found are BODY_READS's, both ways, bridge by bridge.
+2. Geant4's reads, recorded: g4field's transport configuration is handed
+   snapshots that record every attribute read of them, and what it read is
+   Geant4Adapter.BODY_READS, both ways.
+
+What this test cannot count: a read through a key that is not a string
+constant. It sees four places that read so - region_value's own lookup of
+the body's key for a quantity (body[aliases[quantity]]), and the three
+functions that read a quantity a connection names at run time: render (a
+deck's {{quantity:Body}} tokens), _boundary_value (a held face's input) and
+depletion_driving (a depletion's power_from). Each of the three is declared as
+its bridge's NAMED_READS, the test holds that set to what it sees, and the
+saved run lists what each connection names (Adapter.named_body_reads). The
+solver tier's last check (tests/check_engine_body_reads.py) replays real
+requests through the real solve and fails on any read not declared here.
+
+    python tests/test_engine_reads.py
+"""
+import ast
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for folder in (ROOT, HERE):
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+os.chdir(ROOT)
+
+import g4engine  # noqa: E402
+import g4native  # noqa: E402
+
+with open(os.path.join(ROOT, "g4native.py"), encoding="utf-8") as _handle:
+    TREE = ast.parse(_handle.read())
+FUNCTIONS = {n.name: n for n in TREE.body if isinstance(n, ast.FunctionDef)}
+# The places a read goes through a key the scan cannot resolve, by function.
+BLIND_BY_DESIGN = {"region_value"}
+
+
+def iterates_regions(node):
+    if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) \
+            and node.slice.value == "regions":
+        return True
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "get" and node.args
+            and isinstance(node.args[0], ast.Constant) and node.args[0].value == "regions")
+
+
+def body_names(function):
+    names = {a.arg for a in function.args.args if a.arg == "body"}
+    for node in ast.walk(function):
+        if isinstance(node, (ast.For, ast.comprehension)) and iterates_regions(node.iter) \
+                and isinstance(node.target, ast.Name):
+            names.add(node.target.id)
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and \
+                isinstance(node.value.func, ast.Name) and node.value.func.id == "next" and \
+                any(isinstance(g, ast.GeneratorExp) and any(iterates_regions(c.iter)
+                                                            for c in g.generators)
+                    for g in node.value.args):
+            names |= {t.id for t in node.targets if isinstance(t, ast.Name)}
+    return names
+
+
+def scan(function):
+    """({key: [where]}, [function names of reads through a key it cannot resolve])."""
+    names, reads, blind = body_names(function), {}, []
+    for node in ast.walk(function):
+        key = None
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) \
+                and node.value.id in names:
+            if isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str):
+                key = node.slice.value
+            else:
+                blind.append(function.name)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
+                isinstance(node.func.value, ast.Name) and node.func.value.id in names and \
+                node.func.attr == "get":
+            if node.args and isinstance(node.args[0], ast.Constant):
+                key = node.args[0].value
+            else:
+                blind.append(function.name)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and \
+                node.func.id == "region_value" and len(node.args) >= 2:
+            if isinstance(node.args[1], ast.Constant):
+                key = g4native.BODY_KEYS.get(node.args[1].value)
+            else:
+                blind.append(function.name)
+        if key and key != "name":
+            reads.setdefault(key, []).append(f"{function.name}:{node.lineno}")
+    return reads, blind
+
+
+def reachable(name):
+    seen, todo = set(), [name]
+    while todo:
+        f = todo.pop()
+        if f in seen or f not in FUNCTIONS:
+            continue
+        seen.add(f)
+        for node in ast.walk(FUNCTIONS[f]):
+            if isinstance(node, ast.Name) and node.id in FUNCTIONS and node.id != f:
+                todo.append(node.id)
+    return seen
+
+
+def bridges():
+    return [cls for engine, cls in sorted(g4native.NATIVE.items())
+            if cls.ID == engine and cls.SOLVE is not None]
+
+
+def scanned(cls):
+    reads, blind = {}, set()
+    for name in reachable(cls.SOLVE.__name__):
+        found, unseen = scan(FUNCTIONS[name])
+        for key, where in found.items():
+            reads.setdefault(key, []).extend(where)
+        blind |= set(unseen)
+    return reads, blind
+
+
+class TheWorkersReadsAreDeclared(unittest.TestCase):
+
+    def test_every_bridge_has_a_solver_and_is_scanned(self):
+        self.assertEqual(sorted(cls.ID for cls in bridges()),
+                         ["calculix", "cantera", "meshfem", "openfoam", "openmc", "thermo"])
+
+    def test_what_the_code_reads_is_what_is_declared_both_ways(self):
+        for cls in bridges():
+            reads, _blind = scanned(cls)
+            self.assertEqual(sorted(reads), sorted(cls.BODY_READS),
+                             f"{cls.ID}: read {reads}")
+
+    def test_what_a_connection_names_is_declared_where_it_is_read(self):
+        seen = set()
+        for cls in bridges():
+            _reads, blind = scanned(cls)
+            self.assertEqual(sorted(blind - BLIND_BY_DESIGN), sorted(cls.NAMED_READS), cls.ID)
+            seen |= blind
+        # The docstring's count: the places this test cannot count.
+        self.assertEqual(sorted(seen),
+                         ["_boundary_value", "depletion_driving", "region_value", "render"])
+
+    def test_a_scan_finds_a_read_planted_in_a_worker(self):
+        planted = ast.parse('def solve_x(request, options, folder):\n'
+                            '    for body in request["regions"]:\n'
+                            '        a = body["density"]\n'
+                            '        b = body.get("phase")\n'
+                            '        c = region_value(request, "volume", body["name"])\n'
+                            '        d = body[options["key"]]\n').body[0]
+        reads, blind = scan(planted)
+        self.assertEqual(sorted(reads), ["density", "phase", "volume_m3"])
+        self.assertEqual(blind, ["solve_x"])
+
+    def test_a_deck_names_its_reads(self):
+        self.assertEqual(
+            [(key, body) for key, body, _why in g4native.deck_reads(
+                ["*TEMP {{temperature:Tube}} {{heat_source:Tube}} {{density:Wall}}"])],
+            [("temperature", "Tube"), ("density", "Wall")])
+        adapter = g4native.MeshedHeatAdapter.__new__(g4native.MeshedHeatAdapter)
+        named = adapter.named_body_reads({"boundary": {"Slab": {"x+": {"input": "temperature",
+                                                                       "region": "Coolant"},
+                                                                "x-": 300.0}}})
+        self.assertEqual([(k, b) for k, b, _w in named], [("temperature", "Coolant")])
+        adapter = g4native.OpenMCAdapter.__new__(g4native.OpenMCAdapter)
+        self.assertEqual(adapter.named_body_reads({"depletion": {"power_from": "heat_source"}}), [])
+        self.assertEqual([k for k, _b, _w in adapter.named_body_reads(
+            {"depletion": {"power_from": "mass"}})], ["mass_kg"])
+
+    def test_a_formula_names_its_reads(self):
+        adapter = g4engine.AnalyticAdapter("a", formulas={"heat_source": "2 * mass_kg + t"})
+        self.assertEqual([k for k, _b, _w in adapter.named_body_reads()], ["mass_kg"])
+
+    def test_the_fingerprint_is_the_one_evaluate_takes(self):
+        for cls in bridges():
+            adapter = cls.__new__(cls)
+            want = (() if not cls.REFERENCE_CASE else
+                    ("composition", "elements", "phase")
+                    + (() if cls.TRACKS_DENSITY else ("density", "mass_kg")))
+            self.assertEqual(adapter.checks_unchanged(), want, cls.ID)
+
+
+class Geant4sReadsAreRecorded(unittest.TestCase):
+
+    def test_the_transport_configuration_reads_what_is_declared_both_ways(self):
+        import test_transport_contract
+        field, snapshots = test_transport_contract.setup_field()
+        read = set()
+        keys = set(vars(snapshots[0]))
+
+        class Recording(g4engine.RegionSnapshot):
+            def __getattribute__(self, name):
+                if name in keys and name != "name":
+                    read.add(name)
+                return object.__getattribute__(self, name)
+
+        recording = []
+        for snapshot in snapshots:
+            copy = Recording.__new__(Recording)
+            copy.__dict__.update(vars(snapshot))
+            recording.append(copy)
+        read.clear()
+        field.set_transport_state(field.spec.config, recording)
+        field._transport_config()
+        self.assertTrue(read)
+        self.assertEqual(sorted(read), sorted(g4engine.Geant4Adapter.BODY_READS))
+
+
+if __name__ == "__main__":
+    print("WHAT AN ENGINE READS OF A BODY IS DECLARED WHERE IT READS IT")
+    unittest.main(verbosity=1)

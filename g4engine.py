@@ -71,6 +71,7 @@ import copy
 import json
 import math
 import os
+import re
 import subprocess
 import tempfile
 
@@ -802,6 +803,30 @@ class Adapter:
     # reads it. Every use claims its bodies by `where`, which the resolver
     # reads of any engine (`g4study.EngineUse.regions`).
     BY_BODY = {"where": listed}
+    # What it reads of a body - the keys of the RegionSnapshot it is handed -
+    # each with what for, a conditional read saying its condition (stage 7b,
+    # M1a; Gate's ruling). Held to the code by tests/test_engine_reads.py (the
+    # worker's code read statically, Geant4's reads recorded) and by the
+    # solver tier's last check (requests replayed through the real solve);
+    # a saved run lists them per body (g4runfile).
+    BODY_READS = {}
+    # Where the connection's own text names further reads of a body, {the
+    # function that reads them: words} - a deck's tokens, a boundary's input,
+    # a formula: always a temperature, density, mass or volume, and only where
+    # no input carries it. `named_body_reads` resolves them from the
+    # connection.
+    NAMED_READS = {}
+    # {property: the connection option that states it in place of the body's}
+    STATES = {}
+
+    def named_body_reads(self, options=None):
+        """[(snapshot key, body or None for every body it acts in, why)] -
+        the reads the connection's own text names."""
+        return []
+
+    def checks_unchanged(self):
+        """The snapshot keys this use refuses to see change between calls."""
+        return ()
 
     def __init__(self, name, params=None):
         self.name = name
@@ -1019,6 +1044,22 @@ class AnalyticAdapter(Adapter):
     else, and may use `t`, and any quantity this adapter declares it needs,
     under the name `<quantity>` for a global or `<quantity>_<region>` per body.
     """
+
+    # A formula reads the body's mass, volume, density or temperature by
+    # naming it, and an input of the same name stands above it (stage 7b,
+    # M1a).
+    NAMED_READS = {"_environment": "the snapshot names a formula uses"}
+    FORMULA_NAMES = ("mass_kg", "volume_m3", "density", "temperature")
+
+    def named_body_reads(self, options=None):
+        named = {}
+        for quantity, expression in sorted(self.formulas.items()):
+            for name in self.FORMULA_NAMES:
+                if re.search(r"(?<![A-Za-z0-9_])" + name + r"(?![A-Za-z0-9_])",
+                             str(expression)) and name not in self.needs():
+                    named.setdefault(name, f"named by the formula for {quantity}, "
+                                           f"where no input carries it")
+        return [(name, None, why) for name, why in named.items()]
 
     ID = "analytic"
     LABEL = "A formula"
@@ -1285,6 +1326,10 @@ class CommandAdapter(Adapter):
 
     ID = "command"
     LABEL = "Another program"
+    # The whole snapshot, to a program this app does not read (stage 7b, M1a).
+    BODY_READS = {key: "the whole snapshot, to a program this app does not read"
+                  for key in ("volume_m3", "mass_kg", "density", "temperature",
+                              "composition", "elements", "material", "phase")}
     PARAMS = (
         Param("command", "Program to run", kind="text", default=""),
         Param("workdir", "Working directory", kind="path", default=""),
@@ -1398,6 +1443,18 @@ class Geant4Adapter(Adapter):
 
     ID = "geant4"
     LABEL = "Geant4 - Monte Carlo particle transport"
+    # What g4field's transport configuration takes of each body's snapshot
+    # (Geant4Field._transport_config; stage 7b, M1a): its material entry,
+    # rebuilt with the live density, temperature, phase and element mass
+    # fractions, and its mass, which must be positive.
+    BODY_READS = {
+        "material": "the body's material entry, its elements' isotopes kept",
+        "density": "the material's density, as the body holds it now",
+        "temperature": "the material's temperature",
+        "phase": "the material's state (solid, liquid, gas)",
+        "elements": "the element mass fractions the material is written with",
+        "mass_kg": "checked finite and positive before a transport",
+    }
     PRODUCES = ("dose_rate", "niel_rate", "heat_source")
     NEEDS = ()
     HEAT_INCLUDES_DOSE = True

@@ -1,0 +1,630 @@
+"""
+A run written to disk, and read back as the run it was (roadmap stage 7b,
+milestone M1a; Gate's C2 and the six conditions on M1's plan line).
+
+A saved run is a folder of two files:
+
+  run.json        the record: what kind of file it is (`SCHEMA`, `VERSION`),
+                  the app's commit, the study as it was run and its digest,
+                  every attribute of the `Result` that answers a question,
+                  each field's samples, what the run ran on ("materials") and
+                  the plan's whole account, verbatim
+  fields.vtkhdf   the arrays of every field recorded on a mesh, through
+                  g4wire's one writer (each mesh once); absent, and said
+                  absent, where no field is on a mesh
+
+`save(plan, result, folder=None)` writes one; `load(folder, study=None)` reads
+it back as a `SavedRun`, which IS a `g4system.Result`: the results page, the
+report and stage 7's field questions read it as they read a live run, every
+value bit for bit. What is wrong is refused by name and never read around - no
+record, a record that is not JSON, a schema or version this reader does not
+know, a key it does not class, a fields file that is missing, changed (its
+sha256), or not the one a saved run names.
+
+A value is written as what it is (condition 1): a NaN or an infinity as a
+named string, a tuple, a set and a dict whose keys are not plain strings as
+named kinds - and anything else is refused on writing, by where it is. The
+reader refuses a kind it does not know, and the bare NaN some JSON writers
+put down.
+
+What is not written: `restart`. A saved run keeps what the run gave, not
+where it got to, so it cannot be resumed, the record says so, and a resume
+from one is refused by name (`RunPlan.run`).
+
+What it ran on (Gate's ask after M0c, and his 07:50 ruling): every body that
+holds matter - its mixture as written, with what was measured and what was
+stated, its density, its temperature at the start, the phase it was read as
+and by what (its label, or its largest part) - and one row per property a
+method of the study reads of it (`g4study.properties_used`), with the value at
+the body's starting temperature, its tier and the one word a person is shown,
+its source, whether a temperature curve gave it, and each use. A body nothing
+reads is said to be read by nothing. On reopen the saved rows stand; where
+today's library answers a row differently, the difference is said beside it
+with both numbers (condition 4), and a study whose digest is not the run's is
+said by name (condition 3).
+
+Where it is written (C2(f), condition 5): a folder the person chose, or the
+app's runs folder - `GEANT4APP_RUNS`, else "Geant4app runs" in the home
+folder - which is never inside the repository; which of the two is said. A
+folder that already holds something is not written over.
+"""
+
+import datetime
+import hashlib
+import json
+import math
+import os
+import shutil
+import subprocess
+from collections import namedtuple
+
+import g4engine
+import g4meshfield
+import g4props
+import g4system
+
+SCHEMA = "geant4app.saved_run"
+VERSION = 1
+RUN_FILE = "run.json"
+FIELDS_FILE = "fields.vtkhdf"
+RUNS_VARIABLE = "GEANT4APP_RUNS"
+ROOT = os.path.dirname(os.path.abspath(__file__))
+
+# Every attribute of a Result that answers a question, written and read back
+# as it was. `fields` is written beside them, each sample in its own kind.
+WRITTEN = ("names", "t", "data", "messages", "wall_time", "steps", "rejected",
+           "cancelled", "stiff_warning", "invalid_signals", "waiting",
+           "withheld", "held", "read_from", "solver_settings", "provenance",
+           "noise", "balances", "coupling", "sweep_balances", "jacobian")
+NOT_WRITTEN = {"restart": "where the run got to, which a saved run does not keep"}
+RESUME_REFUSED = ("this is a saved run, and a saved run cannot be resumed: it "
+                  "keeps what the run gave, not where it got to - the state "
+                  "vector, the engines' held answers, the carried inventories. "
+                  "Run the study again to carry on from its start")
+# The record's keys; a key outside these is refused, as the sweep refuses a
+# study's (a new kind of record is classed in the commit that adds it).
+KEYS = ("schema", "version", "app", "saved_at", "study", "study_digest",
+        "fields_file", "result", "fields", "materials", "account", "resume")
+
+Saved = namedtuple("Saved", "folder said")
+
+
+class SavedRunError(ValueError):
+    """A saved run that cannot be written or read as it is, and why."""
+
+
+# ---------------------------------------------------------------------------
+# A value as what it is
+# ---------------------------------------------------------------------------
+
+FLOATS = {"nan": float("nan"), "inf": float("inf"), "-inf": float("-inf")}
+TAGS = ("$float", "$tuple", "$set", "$dict")
+
+
+def encode(value, path="value"):
+    """The value as plain JSON, each kind JSON has no word for named."""
+    if value is None or isinstance(value, (bool, str)):
+        return value
+    if type(value) is int:
+        return value
+    if type(value) is float:
+        if math.isnan(value):
+            return {"$float": "nan"}
+        if math.isinf(value):
+            return {"$float": "inf" if value > 0 else "-inf"}
+        return value
+    if type(value) is list:
+        return [encode(v, f"{path}[{i}]") for i, v in enumerate(value)]
+    if type(value) is tuple:
+        return {"$tuple": [encode(v, f"{path}[{i}]") for i, v in enumerate(value)]}
+    if type(value) in (set, frozenset):
+        items = sorted(value, key=lambda v: (type(v).__name__, repr(v)))
+        return {"$set": [encode(v, f"{path}{{{v!r}}}") for v in items]}
+    if type(value) is dict:
+        if all(type(k) is str and not k.startswith("$") for k in value):
+            return {k: encode(v, f"{path}[{k!r}]") for k, v in value.items()}
+        return {"$dict": [[encode(k, f"{path} key {k!r}"), encode(v, f"{path}[{k!r}]")]
+                          for k, v in value.items()]}
+    raise SavedRunError(
+        f"{path} is a {type(value).__module__}.{type(value).__name__}, which a "
+        f"saved run does not write: it carries None, true/false, whole numbers, "
+        f"floats (NaN and the infinities by name), strings, lists, tuples, sets "
+        f"and dicts")
+
+
+def decode(value, path="value"):
+    """`encode`'s output back as the value it was; a kind it does not name is
+    refused."""
+    if isinstance(value, list):
+        return [decode(v, f"{path}[{i}]") for i, v in enumerate(value)]
+    if not isinstance(value, dict):
+        return value
+    tags = [k for k in value if k.startswith("$")]
+    if not tags:
+        return {k: decode(v, f"{path}[{k!r}]") for k, v in value.items()}
+    if len(value) != 1 or tags[0] not in TAGS:
+        raise SavedRunError(f"{path} is written as {sorted(value)[:3]}, a kind this "
+                            f"reader does not know (it knows {', '.join(TAGS)})")
+    tag, inner = tags[0], value[tags[0]]
+    if tag == "$float":
+        if inner not in FLOATS:
+            raise SavedRunError(f"{path} is the float {inner!r}, which is none of "
+                                f"{', '.join(FLOATS)}")
+        return FLOATS[inner]
+    if not isinstance(inner, list):
+        raise SavedRunError(f"{path}'s {tag} holds no list")
+    if tag == "$tuple":
+        return tuple(decode(v, f"{path}[{i}]") for i, v in enumerate(inner))
+    if tag == "$set":
+        return {decode(v, path) for v in inner}
+    return {decode(k, path): decode(v, path) for k, v in inner}
+
+
+def _bare(constant):
+    raise SavedRunError(f"the record holds a bare {constant}, which a saved run "
+                        f"never writes (a NaN or an infinity is written by name)")
+
+
+def loads(text):
+    """A record's text as JSON, refusing NaN and Infinity written bare."""
+    return json.loads(text, parse_constant=_bare)
+
+
+# ---------------------------------------------------------------------------
+# Where it comes from, and where it goes
+# ---------------------------------------------------------------------------
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def study_digest(study):
+    """sha256 of the study as `Study.to_dict` writes it, keys sorted."""
+    text = json.dumps(study.to_dict(), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def app_commit():
+    """The app's commit, and whether its tracked files differ from it."""
+    try:
+        head = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"],
+                              capture_output=True, text=True, timeout=20)
+        changed = subprocess.run(["git", "-C", ROOT, "status", "--porcelain",
+                                  "--untracked-files=no"],
+                                 capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        return {"commit": "unknown", "changed": None,
+                "said": f"the app's commit is not known here: {error}"}
+    commit = head.stdout.strip()
+    if head.returncode or len(commit) != 40:
+        return {"commit": "unknown", "changed": None,
+                "said": "the app's commit is not known here: it is not a git "
+                        "repository, or git could not read it"}
+    if changed.returncode:
+        return {"commit": commit, "changed": None,
+                "said": "whether the app's files differ from that commit is not known"}
+    if changed.stdout.strip():
+        return {"commit": commit, "changed": True,
+                "said": "the app's tracked files differed from that commit when this "
+                        "run was made"}
+    return {"commit": commit, "changed": False, "said": ""}
+
+
+def runs_folder():
+    """The app's runs folder: GEANT4APP_RUNS, else "Geant4app runs" in the
+    home folder - never inside the repository."""
+    return os.environ.get(RUNS_VARIABLE) or os.path.join(
+        os.path.expanduser("~"), "Geant4app runs")
+
+
+def _folder_name(study):
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d %H%M%S")
+    title = "".join(c if c.isalnum() or c in " -_" else "_"
+                    for c in (getattr(study, "title", "") or "study"))[:60].strip()
+    return f"{stamp} {title or 'study'}"
+
+
+# ---------------------------------------------------------------------------
+# What a run ran on
+# ---------------------------------------------------------------------------
+
+READ_BY_A_METHOD = "read by a method"
+# A property a method reads as the body's own, and the mixture's attribute a
+# file states it in (Region.conductivity, heat_capacity).
+BODY_WRITTEN = {"conductivity": "conductivity", "specific_heat": "specific_heat"}
+
+
+def g4domain_body():
+    import g4domain
+    return g4domain.BODY
+
+
+def _kelvin(temperature):
+    return "no stated temperature" if temperature is None else f"{temperature:g} K"
+
+
+def _as_read(mixture, prop, temperature):
+    """One property of a mixture as a method reads it, at `temperature`: the
+    value, its tier and word, its source, and whether a curve gave it. Density
+    is the body's own (Mixture.effective_density): as written, or worked out
+    from its parts."""
+    if prop == "density":
+        stated = mixture.density is not None and float(mixture.density) > 0
+        value = mixture.effective_density()
+        word = "AS WRITTEN" if stated else "ESTIMATE"
+        source = ("the mixture's density as the file writes it" if stated else
+                  "worked out from its parts' densities, mixed without a change "
+                  "of volume")
+        return {"at": temperature, "value": float(value), "unit": "g/cm3",
+                "tier": "stated" if stated else "estimated", "word": word,
+                "source": source, "note": "", "curve": False,
+                "said": f"density {value:.6g} g/cm3, {word}, {source}"}
+    before = g4props.curve_reads()
+    found = mixture.property(prop, temperature)
+    curve = g4props.curve_reads() != before
+    word = g4props.tier_word(found)
+    known = found is not None and found.known()
+    value = float(found.value) if known else None
+    unit = found.unit if found is not None else ""
+    source = found.source if found is not None else ""
+    if known:
+        said = (f"{prop} {value:.6g} {unit}".rstrip()
+                + f" at {_kelvin(temperature)}, {word}, {source or 'no source given'}")
+        if curve:
+            said += " - read from a temperature curve at the body's starting temperature"
+    else:
+        said = f"{prop}: NOT KNOWN for this material at {_kelvin(temperature)}"
+    return {"at": temperature, "value": value, "unit": unit,
+            "tier": found.tier if found is not None else None, "word": word,
+            "source": source, "note": found.note if found is not None else "",
+            "curve": curve, "said": said}
+
+
+def body_entry(name, mixture, temperature, uses, engine_rows):
+    """
+    One body's record: its mixture as written, the phase it was read as and
+    by what, and a row per property its methods read (`uses`: [(property,
+    [PropertyUse])]), then `engine_rows`.
+    """
+    rows = []
+    for prop, property_uses in uses:
+        row = _as_read(mixture, prop, temperature)
+        row.update(property=prop, how=READ_BY_A_METHOD,
+                   uses=[list(use) for use in property_uses])
+        written = BODY_WRITTEN.get(prop)
+        if written and getattr(mixture, written, None) is not None and any(
+                use[1] == g4domain_body() for use in property_uses):
+            # A method reading the body's own value takes what the file
+            # states for the mixture before the library (Mixture.
+            # thermal_conductivity, heat_capacity).
+            row["body_value"] = float(getattr(mixture, written))
+            row["said"] += (f"; the body's own {prop} as the file writes it, "
+                            f"{row['body_value']:.6g}, is what a method reading the "
+                            f"body takes")
+        rows.append(row)
+    rows.extend(engine_rows)
+    readers = sorted({use[0] for _prop, property_uses in uses for use in property_uses}
+                     | {row["by"] for row in engine_rows if row.get("by")})
+    label = getattr(mixture, "label", None)
+    return {"mixture": mixture.to_dict(measured=True),
+            "density": mixture.density,
+            "temperature": temperature,
+            "phase": mixture.dominant_phase(),
+            "phase_by": f"its label, {label}" if label and mixture.phase else "its largest part",
+            "rows": rows,
+            "read_by": readers or "nothing"}
+
+
+def _stated(options, option, body):
+    """The value a connection states for `option`, for `body` where it is
+    kept by body; None where it cannot be read plainly."""
+    value = options or {}
+    for part in option.split(",")[0].split(" ")[0].split("."):
+        value = value.get(body if part == "<body>" else part) if isinstance(value, dict) else None
+    if isinstance(value, dict):
+        value = value.get(body)
+    return value if isinstance(value, (int, float, str)) and not isinstance(value, bool) else None
+
+
+def engine_rows(plan):
+    """{body: [row]} - what each engine use of the plan reads of a body, what
+    its connection names, states in its place, and checks unchanged (the
+    adapter's own tables: BODY_READS, named_body_reads, STATES,
+    checks_unchanged; Gate's 07:50 ruling)."""
+    out = {}
+    for block in plan.engines.values():
+        adapter, use = block.adapter, block.name
+        try:
+            options = adapter.options() if hasattr(adapter, "options") else None
+        except Exception as error:
+            options, trouble = None, f"its connection could not be read: {error}"
+        else:
+            trouble = ""
+        try:
+            named = adapter.named_body_reads(options)
+        except Exception as error:
+            named, trouble = [], f"what its connection names could not be read: {error}"
+        for body in block.regions:
+            region = plan.spec.regions.get(body)
+            if region is None or not region.mixture:
+                continue
+            snapshot = g4engine.RegionSnapshot.from_region(region)
+            rows = out.setdefault(body, [])
+            for key, why in adapter.BODY_READS.items():
+                rows.append({"property": key, "how": f"read by {use}", "by": use,
+                             "value": getattr(snapshot, key, None),
+                             "said": f"{key}: {why}"})
+            for key, named_body, why in named:
+                if named_body not in (None, body):
+                    continue
+                rows.append({"property": key, "how": f"read by {use}", "by": use,
+                             "named": True, "value": getattr(snapshot, key, None),
+                             "said": f"{key}: {why}"})
+            for prop, option in adapter.STATES.items():
+                rows.append({"property": prop, "how": f"stated on {use}", "by": use,
+                             "option": option, "value": _stated(options, option, body),
+                             "said": f"{prop} stated on {use} by {option}, not "
+                                     f"taken from the body"})
+            unchanged = list(adapter.checks_unchanged())
+            if unchanged:
+                rows.append({"property": ", ".join(unchanged),
+                             "how": f"checked unchanged by {use}", "by": use,
+                             "keys": unchanged,
+                             "said": f"{use} refuses to go on if the body's "
+                                     f"{', '.join(unchanged)} change between its calls"})
+            if trouble:
+                rows.append({"property": None, "how": f"read by {use}", "by": use,
+                             "said": trouble})
+    return out
+
+
+def materials_of(plan):
+    """Every body of the plan's study that holds matter, with what it ran on."""
+    import g4study
+    study, spec = plan.study, plan.spec
+    used = g4study.properties_used(study, spec)
+    engines = engine_rows(plan)
+    bodies = {}
+    for name, region in spec.regions.items():
+        if not region.mixture:
+            continue
+        bodies[name] = body_entry(name, region.mixture, region.temperature,
+                                  list(used.get(name, {}).items()), engines.get(name, []))
+    return {"bodies": bodies}
+
+
+def _today(materials):
+    """What today's library says differently from the saved rows - said,
+    never put in their place."""
+    import g4molecule
+    said = []
+    for body, entry in materials.get("bodies", {}).items():
+        try:
+            mixture = g4molecule.Mixture.from_dict(entry["mixture"])
+        except Exception as error:
+            said.append(f"{body}'s mixture as saved cannot be read by today's "
+                        f"library ({type(error).__name__}: {error}); the saved rows "
+                        f"stand as what the run ran on")
+            continue
+        for row in entry["rows"]:
+            if row.get("how") != READ_BY_A_METHOD or row.get("value") is None:
+                continue
+            now = _as_read(mixture, row["property"], row["at"])
+            if now["value"] == row["value"] and now["tier"] == row["tier"]:
+                continue
+            then = (f"{row['value']:.6g} {row['unit']}".rstrip()
+                    + f" ({row['word']}, {row['source'] or 'no source given'})")
+            today = ((f"{now['value']:.6g} {now['unit']}".rstrip()
+                      + f" ({now['word']}, {now['source'] or 'no source given'})")
+                     if now["value"] is not None else "no value (NOT KNOWN)")
+            said.append(f"{body}'s {row['property']} at {_kelvin(row['at'])} was {then} "
+                        f"when this run was saved; today's library gives {today}. The "
+                        f"run's numbers were computed on the first")
+    return said
+
+
+# ---------------------------------------------------------------------------
+# Writing
+# ---------------------------------------------------------------------------
+
+def save(plan, result, folder=None):
+    """
+    Write `result`, a run of `plan`, to `folder` - or to a new folder in the
+    app's runs folder - and say where. Returns Saved(folder, said).
+    """
+    chosen = folder is not None
+    if not chosen:
+        base = runs_folder()
+        folder = os.path.join(base, _folder_name(plan.study))
+    folder = os.path.abspath(folder)
+    if os.path.exists(folder) and (not os.path.isdir(folder) or os.listdir(folder)):
+        raise SavedRunError(f"{folder} already holds something, and a saved run is "
+                            f"not written over anything: choose an empty folder")
+    made = not os.path.exists(folder)
+    os.makedirs(folder, exist_ok=True)
+    try:
+        _write(plan, result, folder)
+    except BaseException:
+        if made:
+            shutil.rmtree(folder, ignore_errors=True)
+        else:
+            for name in (RUN_FILE, FIELDS_FILE, RUN_FILE + ".part"):
+                if os.path.exists(os.path.join(folder, name)):
+                    os.remove(os.path.join(folder, name))
+        raise
+    if chosen:
+        said = f"Saved in {folder}, the folder you chose."
+    else:
+        said = (f"Saved in {folder}, in the app's runs folder {base} (set "
+                f"{RUNS_VARIABLE} to choose another).")
+    return Saved(folder, said)
+
+
+def _write(plan, result, folder):
+    import g4wire
+    series, mesh_fields = {}, {}
+    for name, samples in result.fields.items():
+        entries = []
+        for index, (t, field) in enumerate(samples):
+            where = f"fields[{name!r}][{index}]"
+            if isinstance(field, g4meshfield.MeshField):
+                mesh_fields.setdefault(name, {})[str(index)] = field.to_dict()
+                transfer = (None if field.transfer is None
+                            else g4meshfield._thawed(field.transfer))
+                entries.append({"t": encode(t, where), "mesh": str(index),
+                                "transfer": encode(transfer, where + ".transfer")})
+            elif isinstance(field, g4engine.Field):
+                entries.append({"t": encode(t, where),
+                                "profile": encode(field.to_dict(), where)})
+            else:
+                raise SavedRunError(f"{where} is a {type(field).__name__}, which is "
+                                    f"neither a profile nor a field on a mesh")
+        series[name] = entries
+    wire, sidecar = None, None
+    if mesh_fields:
+        wired = g4wire.dehydrate({"mesh_fields": mesh_fields},
+                                 os.path.join(folder, FIELDS_FILE))
+        sidecar = wired["sidecar"]
+        wire = encode(wired["mesh_fields"], "fields' description")
+    record = {
+        "schema": SCHEMA, "version": VERSION, "app": app_commit(),
+        "saved_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "study": encode(plan.study.to_dict(), "study"),
+        "study_digest": study_digest(plan.study),
+        "fields_file": sidecar,
+        "result": {name: encode(getattr(result, name), name) for name in WRITTEN},
+        "fields": {"series": series, "wire": wire},
+        "materials": encode(materials_of(plan), "materials"),
+        "account": {"notes": list(plan.notes), "problems": list(plan.problems),
+                    "unavailable": list(plan.unavailable)},
+        "resume": RESUME_REFUSED,
+    }
+    text = json.dumps(record, allow_nan=False, indent=1)
+    part = os.path.join(folder, RUN_FILE + ".part")
+    with open(part, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    os.replace(part, os.path.join(folder, RUN_FILE))
+
+
+# ---------------------------------------------------------------------------
+# Reading
+# ---------------------------------------------------------------------------
+
+class SavedRun(g4system.Result):
+    """
+    A run read back from disk: a `Result`, every written attribute and field
+    as the run gave it, and `restart` None. Beside it: `record` (schema,
+    version, the app's commit, when, the study's digest, where), `study`
+    (the study as it was run, as `Study.to_dict` wrote it), `materials`,
+    `account` and `said` - what is different now (another study, a library
+    that has moved), each a sentence.
+    """
+
+    RESUME_REFUSED = RESUME_REFUSED
+
+
+def read_record(folder):
+    """The record of the saved run in `folder`, checked and decoded."""
+    if not os.path.isdir(folder):
+        raise SavedRunError(f"there is no saved run at {folder}: there is no such folder")
+    path = os.path.join(folder, RUN_FILE)
+    if not os.path.exists(path):
+        raise SavedRunError(f"{folder} holds no {RUN_FILE}, so it is no saved run")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            raw = loads(handle.read())
+    except SavedRunError:
+        raise
+    except (OSError, ValueError) as error:
+        raise SavedRunError(f"{path} cannot be read as a saved run's {RUN_FILE}: "
+                            f"{type(error).__name__}: {error}") from None
+    if not isinstance(raw, dict):
+        raise SavedRunError(f"{path} is not a saved run's record: it is no JSON object")
+    if raw.get("schema") != SCHEMA:
+        raise SavedRunError(f"{path} says it is {raw.get('schema')!r}, and this reader "
+                            f"reads {SCHEMA!r}")
+    if raw.get("version") != VERSION:
+        raise SavedRunError(f"{path} is {SCHEMA} version {raw.get('version')!r}, and "
+                            f"this reader knows version {VERSION}")
+    unknown = sorted(set(raw) - set(KEYS))
+    if unknown:
+        raise SavedRunError(f"{path} holds {', '.join(unknown)}, which a {SCHEMA} "
+                            f"version {VERSION} record does not have")
+    missing = [k for k in KEYS if k not in raw]
+    if missing:
+        raise SavedRunError(f"{path} has no {', '.join(missing)}")
+    return {k: decode(v, k) for k, v in raw.items()}
+
+
+def load(folder, study=None):
+    """
+    The saved run in `folder` as a `SavedRun`. With `study`, a study whose
+    digest is not the run's is said by name.
+    """
+    import g4wire
+    folder = os.path.abspath(folder)
+    record = read_record(folder)
+    sidecar, wire = record["fields_file"], record["fields"].get("wire")
+    meshed = {}
+    if sidecar is None:
+        if wire:
+            raise SavedRunError(f"{folder}'s {RUN_FILE} records fields on a mesh and "
+                                f"names no {FIELDS_FILE} to read them from")
+    else:
+        if not wire:
+            raise SavedRunError(f"{folder}'s {RUN_FILE} names a fields file "
+                                f"({sidecar.get('file')}) and records no field on a "
+                                f"mesh to read from it")
+        if sidecar.get("file") != FIELDS_FILE:
+            raise SavedRunError(f"{folder}'s {RUN_FILE} names its fields file "
+                                f"{sidecar.get('file')!r}, and a saved run's is "
+                                f"{FIELDS_FILE}: it is not read")
+        try:
+            meshed = g4wire.hydrate({"mesh_fields": wire, "sidecar": sidecar}, folder,
+                                    f"the saved run at {folder}")["mesh_fields"]
+        except g4wire.WireError as error:
+            raise SavedRunError(str(error)) from None
+    stored = record["result"]
+    saved = SavedRun(stored["names"])
+    for name in WRITTEN:
+        setattr(saved, name, stored[name])
+    saved.restart = None
+    for name, entries in record["fields"]["series"].items():
+        samples = []
+        for entry in entries:
+            if "profile" in entry:
+                field = g4engine.Field.from_dict(entry["profile"])
+            else:
+                data = meshed.get(name, {}).get(entry["mesh"])
+                if data is None:
+                    raise SavedRunError(f"{folder}'s field {name!r} names sample "
+                                        f"{entry['mesh']} on a mesh, which "
+                                        f"{FIELDS_FILE} does not hold")
+                field = g4meshfield.MeshField.from_dict(data)
+                if entry.get("transfer") is not None:
+                    field = g4meshfield.MeshField(
+                        field.mesh, field.values, field.kind, field.location,
+                        field.components, field.body, transfer=entry["transfer"])
+            samples.append((entry["t"], field))
+        saved.fields[name] = samples
+    saved.record = {k: record[k] for k in ("schema", "version", "app", "saved_at",
+                                           "study_digest", "fields_file")}
+    saved.record["folder"] = folder
+    saved.study = record["study"]
+    saved.materials = record["materials"]
+    saved.account = record["account"]
+    saved.said = []
+    if study is not None:
+        now = study_digest(study)
+        if now != record["study_digest"]:
+            saved.said.append(
+                f"this run was made from a study with digest "
+                f"{record['study_digest'][:12]}..., and the study open now has "
+                f"digest {now[:12]}...: they are not the same study, and the run's "
+                f"numbers are the saved study's")
+    saved.said.extend(_today(saved.materials))
+    return saved

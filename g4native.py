@@ -245,6 +245,26 @@ def region_value(request, quantity, region):
     return finite(value)
 
 
+# The body's own key a quantity named at run time reads, where no input
+# carries it (region_value's aliases; stage 7b, M1a).
+BODY_KEYS = {"temperature": "temperature", "density": "density",
+             "mass": "mass_kg", "volume": "volume_m3"}
+
+
+def deck_reads(texts):
+    """[(snapshot key, body, why)] for the {{quantity:Body}} tokens of a
+    deck's text that read the body itself."""
+    out = []
+    for text in texts:
+        for key in TOKEN.findall(text):
+            quantity, sep, body = key.partition(":")
+            if sep and quantity in BODY_KEYS:
+                out.append((BODY_KEYS[quantity], body,
+                            f"named by the deck's token {{{{{key}}}}}, where no "
+                            f"input carries {quantity}"))
+    return out
+
+
 TOKEN = re.compile(r"\{\{([^{}]+)\}\}")
 
 
@@ -312,6 +332,14 @@ class NativeAdapter(Adapter):
     EXECUTABLE = ""             # default solver executable, when it runs one
     REFERENCE_CASE = False      # tied to a supplied mesh/model, so geometry is frozen
     TRACKS_DENSITY = False      # updates its materials from density rather than refusing
+
+    def checks_unchanged(self):
+        """What `evaluate` fingerprints between calls and refuses to see
+        change, for a bridge tied to a reference case (stage 7b, M1a)."""
+        if not self.REFERENCE_CASE:
+            return ()
+        return ("composition", "elements", "phase") + (
+            () if self.TRACKS_DENSITY else ("density", "mass_kg"))
     PRODUCES_PREFIXES = ()      # dotted families it supplies, e.g. "mole_rate."
     SOLVE = None                # set by @solver(cls) on the worker function
 
@@ -703,6 +731,13 @@ class CanteraAdapter(NativeAdapter):
     NEEDS = ("temperature",)
     REQUIRED = ("mechanism",)
     OPTIONAL_REFERENCE = ("mechanism",)     # or a mechanism Cantera ships with
+    BODY_READS = {
+        "composition": "the gas's mole fractions, mapped to the mechanism's species",
+        "density": "the gas's density",
+        "phase": "refused unless it is a gas",
+        "temperature": "the gas's temperature, where no input carries one",
+        "volume_m3": "the volume the rates are taken over",
+    }
 
 
 class OpenMCAdapter(NativeAdapter):
@@ -718,6 +753,22 @@ class OpenMCAdapter(NativeAdapter):
     REFERENCE_CASE = True
     TRACKS_DENSITY = True   # materials are rebuilt from the live density
     BY_BODY = dict(NativeAdapter.BY_BODY, regions=keyed)
+    BODY_READS = {
+        "density": "the model's material rebuilt at the body's density",
+        "nuclides": "the inventory an engine burned it to, where one did",
+        "temperature": "the material's temperature, where no input carries one",
+        "volume_m3": "the body's volume, for its cells and a depletion's amounts",
+    }
+    NAMED_READS = {"depletion_driving": "a depletion's power_from"}
+    STATES = {"composition": "regions.<body>.material_id, a material of the model file"}
+
+    def named_body_reads(self, options=None):
+        options = self.options() if options is None else options
+        source = (options.get("depletion") or {}).get("power_from")
+        if source in BODY_KEYS:
+            return [(BODY_KEYS[source], None, f"named by the depletion's power_from "
+                                              f"({source}), where no input carries it")]
+        return []
 
     def carries_mesh(self):
         """A mesh tally it answers with, or temperature it is sent on a mesh."""
@@ -858,6 +909,12 @@ class CalculixAdapter(NativeAdapter):
     REFERENCE_CASE = True
     BY_BODY = dict(NativeAdapter.BY_BODY, outputs=keyed_per_quantity,
                    origin=keyed)
+    NAMED_READS = {"render": "the deck's {{quantity:Body}} tokens"}
+
+    def named_body_reads(self, options=None):
+        options = self.options() if options is None else options
+        case = Path(str(options.get("case") or ""))
+        return deck_reads([case.read_text(encoding="utf-8")] if case.is_file() else [])
 
     FIELD_WHEN = {quantity: ("a connection whose deck and outputs name the "
                              "body's element set")
@@ -983,6 +1040,29 @@ class MeshedHeatAdapter(NativeAdapter):
     # (`_conductivity_for`) - each a map by body or one statement for all.
     BY_BODY = dict(NativeAdapter.BY_BODY, boundary=_boundary_bodies,
                    edge_precedence=keyed, conductivity=keyed)
+    BODY_READS = {"temperature": "the body's starting temperature on the mesh, "
+                                 "where no input carries one"}
+    NAMED_READS = {"_boundary_value": "a held face's {\"input\": quantity}"}
+    STATES = {"conductivity": "conductivity"}
+
+    def named_body_reads(self, options=None):
+        options = self.options() if options is None else options
+        out = []
+
+        def walk(node):
+            if isinstance(node, dict):
+                quantity = node.get("input")
+                if isinstance(quantity, str) and quantity in BODY_KEYS:
+                    out.append((BODY_KEYS[quantity], node.get("region"),
+                                f"named by a held face's input {quantity!r}, where "
+                                f"no input carries it"))
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+        walk(options.get("boundary"))
+        return out
     # No REFERENCE_CASE: the geometry *is* the case, so a change in it is a
     # remesh rather than a mismatch to refuse.
 
@@ -1188,6 +1268,13 @@ class OpenFOAMAdapter(NativeAdapter):
     REFERENCE_CASE = True
     BY_BODY = dict(NativeAdapter.BY_BODY, outputs=keyed_per_quantity,
                    origin=keyed)
+    NAMED_READS = {"render": "the case's templates' {{quantity:Body}} tokens"}
+
+    def named_body_reads(self, options=None):
+        options = self.options() if options is None else options
+        case = Path(str(options.get("case") or ""))
+        files = [case / t for t in options.get("templates", [])] if case.is_dir() else []
+        return deck_reads([f.read_text(encoding="utf-8") for f in files if f.is_file()])
 
     def carries_mesh(self):
         """An output that names a patch comes back as a field on its faces."""
@@ -1291,6 +1378,11 @@ class ThermoAdapter(NativeAdapter):
     REFERENCE = ("database",)
     REFERENCE_CASE = False
     BY_BODY = dict(NativeAdapter.BY_BODY, regions=keyed)
+    BODY_READS = {
+        "temperature": "the equilibrium's temperature, where no input carries one",
+        "elements": "the composition, where regions.<body>.follow_composition is set",
+    }
+    STATES = {"composition": "regions.<body>.components"}
 
 
 def cantera_rates(ct, options, body, temperature=None, composition=None):
