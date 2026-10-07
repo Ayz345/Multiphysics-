@@ -25,6 +25,7 @@ chemistry evolves cannot drift apart.
 No GUI dependencies, no third-party packages, nothing written on import.
 """
 
+import builtins
 import re
 
 MODULE_VERSION = 4
@@ -815,6 +816,10 @@ class Mixture:
         # chromium and nickel says 82. Alloying scatters electrons, and no
         # mixing rule over pure-metal values knows that.
         self.properties = dict(properties or {})
+        # Values a person stated for this material: {property: (value,
+        # source, when)}, tier "stated" - YOURS, never read as measured
+        # (stage 7b, M0c (B2)).
+        self.stated = {}
         self.label = None              # the ready-made material it came from
         self.density = density         # g/cm3; None means work it out
         self.conductivity = conductivity          # W/m/K, None means guess
@@ -997,7 +1002,31 @@ class Mixture:
         import g4props
         return g4props.provenance(self, names, temperature)
 
+    @builtins.property      # `property` here is the method below
+    def phase(self):
+        """The phase its ready-made material states, or None for a mixture of
+        parts - carried by the label, which only a material's own parts and
+        density keep (stage 7b, M0c (1))."""
+        label = getattr(self, "label", None)
+        recipe = material(label) if label else None
+        return recipe.phase if recipe is not None else None
+
+    def state(self, quantity, value, source="stated by you", when=None):
+        """A value a person states for this material: it beats any other for
+        this mixture, and reads as stated - YOURS - wherever it is shown.
+        None takes it back."""
+        import g4props
+        if quantity not in g4props.PROPERTIES:
+            raise g4props.PropertyError(g4props.not_a_property(quantity))
+        if value is None:
+            self.stated.pop(quantity, None)
+            return
+        self.stated[quantity] = (float(value), source, when)
+
     def dominant_phase(self):
+        """The phase its material states; else the phase of its largest part."""
+        if self.phase:
+            return self.phase
         weights = {}
         for molecule, x in self.components:
             weights[molecule.phase] = weights.get(molecule.phase, 0.0) + x
@@ -1072,6 +1101,9 @@ class Mixture:
             if self.properties:
                 out["properties"] = {q: {"value": v, "source": "measured for this material"}
                                      for q, v in self.properties.items()}
+        if getattr(self, "stated", None):
+            out["stated"] = {q: {"value": v, "source": source, "when": when}
+                             for q, (v, source, when) in self.stated.items()}
         return out
 
     def _components_to_write(self):
@@ -1107,6 +1139,9 @@ class Mixture:
         mixture.load_notes = []
         if data.get("label"):
             mixture._take_label(str(data["label"]), data.get("properties") or {})
+        for quantity, entry in (data.get("stated") or {}).items():
+            mixture.state(quantity, entry.get("value"),
+                          entry.get("source") or "stated by you", entry.get("when"))
         return mixture
 
     def _take_label(self, label, stored):
@@ -1250,7 +1285,7 @@ class Material:
     """A named recipe: what to put in a region, and how much of each."""
 
     __slots__ = ("name", "category", "components", "basis", "density", "note",
-                 "properties")
+                 "properties", "phase")
 
     def __init__(self, name, category, components, basis="mole", density=None,
                  note="", properties=None):
@@ -1261,6 +1296,7 @@ class Material:
         self.density = density                  # g/cm3, None to work it out
         self.note = note
         self.properties = dict(properties or {})   # measured, for the whole thing
+        self.phase = None       # solid | liquid | gas, stated in PHASES below
 
     def mixture(self):
         """Build the Mixture this describes, ready to drop into a region."""
@@ -1411,6 +1447,20 @@ def material_categories():
     for entry in MATERIALS:
         out.setdefault(entry.category, []).append(entry)
     return out
+
+
+# What each ready-made material is at room temperature, stated rather than
+# read from its largest part - by which liquid sodium and FLiBe were solids,
+# and a solid's modulus was asked of a coolant (stage 7b, M0c (1)).
+PHASES = {
+    "Light water": "liquid", "Heavy water (D2O)": "liquid",
+    "Borated water (1200 ppm B)": "liquid", "Liquid sodium": "liquid",
+    "FLiBe (Li-7)": "liquid",
+    "Air": "gas", "Helium": "gas", "Argon": "gas", "Carbon dioxide": "gas",
+    "Vacuum": "gas",
+}
+for _recipe in MATERIALS:
+    _recipe.phase = PHASES.get(_recipe.name, "solid")
 
 
 def material(name):

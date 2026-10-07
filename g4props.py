@@ -61,6 +61,32 @@ BARN_M2 = 1e-28
 TIERS = ("stated", "measured", "derived", "mixed", "estimated", "class", "n/a")
 
 
+class PropertyError(ValueError):
+    """A name that is no property this app holds - asked for, it is refused
+    by name rather than answered with zero (stage 7b, M0c (3))."""
+
+
+def not_a_property(name):
+    return (f"{name!r} is not a material property this app holds; it holds "
+            + ", ".join(PROPERTIES) + ".")
+
+
+def tier_word(value):
+    """
+    The one word a person is shown for how a property is known (stage 7b,
+    M0c (B3)): MEASURED (measured or derived from a measurement), ESTIMATE
+    (mixed from its parts, estimated, or a class's value), YOURS (stated by
+    a person for this material), NOT KNOWN (n/a, or nothing at all).
+    """
+    if value is None or not value.known():
+        return "NOT KNOWN"
+    if value.tier == "stated":
+        return "YOURS"
+    if value.tier in ("measured", "derived"):
+        return "MEASURED"
+    return "ESTIMATE"
+
+
 class Value:
     """One property, with where it came from."""
 
@@ -78,9 +104,10 @@ class Value:
 
     def trustworthy(self):
         """Mixed counts: it is only ever called mixed when every component
-        behind it was stated or measured. So does n/a - a question that does
-        not apply has not been answered badly."""
-        return self.tier in ("stated", "measured", "derived", "mixed", "n/a")
+        behind it was stated or measured. n/a does not: it is no value at all,
+        so nothing may compute on it, and a property a method needs that is
+        n/a for this material is one to give (stage 7b, M0c (4))."""
+        return self.tier in ("stated", "measured", "derived", "mixed")
 
     def known(self):
         return self.tier != "n/a" and not (self.tier == "class"
@@ -621,7 +648,8 @@ def _signature(mixture):
     """
     return (getattr(mixture, "label", None),
             tuple(mixture.components),
-            frozenset(getattr(mixture, "properties", None) or {}))
+            frozenset(getattr(mixture, "properties", None) or {}),
+            tuple(sorted((getattr(mixture, "stated", None) or {}).items())))
 
 
 def of(name, molecule, temperature=None):
@@ -767,7 +795,16 @@ def mixture_property(name, mixture, temperature=None):
 def _mixture_property(name, mixture, temperature=None):
     """`mixture_property` without the cache in front of it."""
     spec = PROPERTIES.get(name)
-    unit = spec.unit if spec else ""
+    if spec is None:
+        raise PropertyError(not_a_property(name))
+    unit = spec.unit
+    # What a person stated for this material beats every other source, and
+    # says it is theirs (stage 7b, M0c (B2)).
+    stated = (getattr(mixture, "stated", None) or {}).get(name)
+    if stated is not None:
+        value, source, when = stated
+        return Value(name, value, unit, "stated",
+                     source + (f", {when}" if when else ""))
     if not mixture.components:
         return Value(name, 0.0, unit, "class", "nothing there")
 
@@ -881,7 +918,8 @@ def report(mixture, temperature=None):
 
 
 def unmeasured(mixture, temperature=None):
-    """The properties that are a guess rather than a measurement."""
+    """The properties that are a guess rather than a measurement, or no value
+    at all (n/a: one to give, where a method needs it)."""
     return [v for v in report(mixture, temperature) if not v.trustworthy()]
 
 

@@ -158,6 +158,27 @@ def material_known(region, name, temperature=None):
     return value if value != 0.0 else None
 
 
+# What a method does where a body's material has no value for a property it
+# reads - each method's READS table says it, property by property, and the
+# method reads through `Domain.material`, so the table and the code cannot
+# disagree (stage 7b, M0c (A)). Besides a number - the method's own default,
+# computed on and said at compile:
+REQUIRED = "required"
+# refused at compile, by name, where the method states none and the material
+# has none (`Domain.check_reads`)
+REQUIRED_FROM_M0B = "required from M0b"
+# read as zero where nothing gives it - a zero is no default (Gate's condition
+# on M0c's plan): said at compile now, refused from M0b
+OPTIONAL = "optional"
+# what the method makes from it is withheld, in its own words, where nothing
+# gives it (a yield margin)
+BODY = "the body's own"
+# the body's conductivity, specific heat or density, which the body always
+# answers - a mixing estimate at worst
+SETTING = "the body's own setting"
+# the body's own setting of the same name stands in (a displacement energy)
+
+
 def outer_area(region):
     """The body's external surface, m2 - what radiates, corrodes or ablates."""
     try:
@@ -250,6 +271,99 @@ class Domain:
             return otherwise
         value = float(value)
         return value if value else otherwise
+
+    # -- what it reads of a body's material (stage 7b, M0c) -----------------
+    # {property: a default, or REQUIRED, REQUIRED_FROM_M0B, OPTIONAL, BODY or
+    # SETTING} - every property it reads of a body, and what it does where
+    # the body's material has none.
+    READS = {}
+    # The parameter that states a property on the method, where it is not
+    # the property's own name.
+    STATED_BY = {}
+    # Words a REQUIRED refusal ends with: what reading the property as zero
+    # would compute.
+    REQUIRED_WHY = ""
+
+    def reads(self, model):
+        """READS as this method, configured as it is, reads it."""
+        return dict(self.READS)
+
+    def stated_property(self, name, region, model):
+        """The number this method states for a property in place of the
+        body's material, or None."""
+        return self.stated_or(self.STATED_BY.get(name, name), None)
+
+    def material(self, region, name, temperature=None):
+        """One property of a body's material, or the default this method's
+        READS gives it where the material has none (zero for a REQUIRED one,
+        which the compile refuses before it is read)."""
+        rule = self.READS[name]
+        default = rule if isinstance(rule, (int, float)) else 0.0
+        return material_value(region, name, temperature, default)
+
+    def material_known(self, region, name, temperature=None):
+        """One property of a body's material, or None where it has none."""
+        self.READS[name]
+        return material_known(region, name, temperature)
+
+    def material_found(self, region, name, temperature=None):
+        """One property of a body's material with its provenance."""
+        self.READS[name]
+        return region.material_property(name, temperature)
+
+    def read_regions(self, model):
+        """The bodies whose material it reads: those it acts in."""
+        return self.regions(model)
+
+    def property_uses(self, model):
+        """(body, property, rule, stated) for each property this method reads
+        of each body it acts in - the one source of `g4study.properties_used`
+        and of the compile check."""
+        for region in self.read_regions(model):
+            for name, rule in self.reads(model).items():
+                yield region, name, rule, self.stated_property(name, region, model)
+
+    def check_reads(self, model):
+        """The compile check: a REQUIRED property the method states none of
+        and the body's material has none of is asked for by name - an input
+        nobody gave, never read as zero (stage 7b, M0c (B))."""
+        import g4props
+        for region, name, rule, stated in self.property_uses(model):
+            if rule != REQUIRED or stated is not None or material_known(
+                    region, name, region.temperature) is not None:
+                continue
+            words = getattr(self, "CONSTANTS", {}).get(name) or g4props.PROPERTIES[name].label
+            raise NeedsInput(
+                f"{self.ID} in {region.name}: nothing gives {region.name} a "
+                f"{words} - the method states none and its material has none"
+                f"{self.REQUIRED_WHY}. State {self.STATED_BY.get(name, name)} on "
+                f"the method, or give the material one.", region=region.name)
+
+    def read_notes(self, model):
+        """What this method computes on that the body's material does not
+        give it - its own default, a zero, the body's own setting - said,
+        never silent; nothing it computes moves (stage 7b, M0c (B))."""
+        said = []
+        for region, name, rule, stated in self.property_uses(model):
+            if rule in (REQUIRED, OPTIONAL, BODY) or stated is not None or \
+                    material_known(region, name, region.temperature) is not None:
+                continue
+            body = region.name
+            if rule == REQUIRED_FROM_M0B:
+                said.append(f"{self.ID} in {body} computes on {name} 0: {body}'s "
+                            f"material has none, and a zero is no default - this "
+                            f"will be refused from M0b. State it on the method, or "
+                            f"give the material one.")
+            elif rule == SETTING:
+                said.append(f"{self.ID} in {body} computes on {name} "
+                            f"{float(getattr(region, name, 0.0)):g}, the body's own "
+                            f"setting: {body}'s material has none. State it on the "
+                            f"method, or give the material one.")
+            else:
+                said.append(f"{self.ID} in {body} computes on {name} {rule:g}, the "
+                            f"method's own default: {body}'s material has none. "
+                            f"State it on the method, or give the material one.")
+        return said
 
     def regions(self, model):
         """The bodies this domain acts in, in the model's own order."""
@@ -771,6 +885,8 @@ class RadiolysisG(Domain):
     """Dose creates radicals at their G values. Contributes; owns nothing."""
 
     ID = "radiolysis.g_values"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"density": BODY}
     # Dose arrives as one rate for the body, so the production it drives is
     # spread through the body by volume - which is what a uniform dose does,
     # and is stated in `assumptions` rather than assumed silently.
@@ -880,6 +996,8 @@ class HeatLumped(Domain):
     """One temperature per body, with conduction across the contacts."""
 
     ID = "heat.lumped"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"conductivity": BODY, "specific_heat": BODY}
     CAPABILITY, METHOD = "heat", "lumped"
     PROVIDES = ("temperature",)
     # dose_rate is declared as well as heat_source because this domain really
@@ -977,6 +1095,8 @@ class DamageNRT(Domain):
     """NRT displacements from the non-ionising dose."""
 
     ID = "lattice_damage.niel_dpa"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"displacement_energy": SETTING}
     CAPABILITY, METHOD = "lattice_damage", "niel_dpa"
     PROVIDES = ("dpa",)
     REQUIRES = ("niel_rate",)
@@ -1004,7 +1124,7 @@ class DamageNRT(Domain):
         # the domain wins, then the material, then the body's own setting.
         threshold = float(self.p("displacement_energy", 0.0) or 0.0)
         if threshold <= 0:
-            found = region.material_property("displacement_energy")
+            found = self.material_found(region, "displacement_energy")
             if found is not None and found.value > 0:
                 threshold = float(found.value)
         if threshold <= 0:
@@ -2754,6 +2874,17 @@ class HeatStack1D(MaterialBlockDomain):
     """
 
     ID = "heat.stack_1d"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"conductivity": BODY, "specific_heat": BODY, "density": BODY,
+             "expansion": REQUIRED_FROM_M0B}
+
+    def reads(self, model):
+        """The expansion only where a gap on a stacked body is closed by it."""
+        table = dict(self.READS)
+        if not any(isinstance(d, HeatStack1D) and float(d.p("gap_width", 0.0) or 0.0) > 0
+                   for d in getattr(model, "domains", ())):
+            del table["expansion"]
+        return table
     CAPABILITY, METHOD = "heat", "stack_1d"
     BLOCK, GROUP = "thermal_bar", "temperature"
     PROVIDES = ("temperature",)
@@ -3536,7 +3667,7 @@ class HeatStack1D(MaterialBlockDomain):
         reference = float(reference) if reference is not None \
             else float(region.temperature)
         alpha = float(self.p("expansion",
-                             material_value(region, "expansion", mean, 0.0)))
+                             self.material(region, "expansion", mean)))
         return face_movement(geometry, mean - reference, alpha, face)
 
     def cell_measures(self, region_name):
@@ -4702,9 +4833,30 @@ class CoupledModel(Block):
         for domain in self.domains:
             with _said_by(domain):
                 domain.check(self)
+        # What each method needs of a body's material, after every method's
+        # own check, so a method that cannot mean anything in a body is said
+        # to first and the resolver's go-back is unchanged (stage 7b, M0c (B)).
+        for domain in self.domains:
+            with _said_by(domain):
+                domain.check_reads(self)
         self._check_stack_contacts()
         self._source_domains = self._order_sources()
         self._prepared = True
+
+    def withheld_signals(self):
+        """{signal: why} for each number a method names but does not write
+        in a body, in the run's account (`Result.withheld`; stage 7b, M0c)."""
+        out = {}
+        for domain in self.domains:
+            say = getattr(domain, "withheld_signal", None)
+            if say is None:
+                continue
+            for region in domain.regions(self):
+                for quantity in domain.PUBLISHES:
+                    words = say(self, region, quantity)
+                    if words:
+                        out[f"{self.name}.{port_name(quantity, region.name)}"] = words
+        return out
 
     def contact_between(self, name_a, name_b):
         """Whatever is solving contact for this pair, in either order."""

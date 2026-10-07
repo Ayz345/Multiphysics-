@@ -235,6 +235,11 @@ def _build(plan, runtime_config):
             plan.notes.extend(domain.assumptions(coupled))
         except Exception:
             continue
+    # And what a method computes on that the body's material does not give
+    # it - its own default, a zero, the body's own setting (stage 7b, M0c).
+    for domain in getattr(coupled, "domains", ()):
+        plan.notes.extend(line for line in domain.read_notes(coupled)
+                          if line not in plan.notes)
     # And what an engine's own model takes for granted, as its connection
     # states it. A study computed by solvers has no domain to ask, and its
     # number used to arrive with no conditions at all - which a surface held

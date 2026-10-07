@@ -36,7 +36,7 @@ Design rules for the file format, in order of how much trouble they save:
 import copy
 import json
 import os
-from collections import deque
+from collections import deque, namedtuple
 
 import g4catalog
 
@@ -109,6 +109,60 @@ def _is_global(quantity):
     """Whether `quantity` is one number for the whole model (`scope`)."""
     entry = g4catalog.quantity(quantity)
     return entry is not None and entry.scope == "global"
+
+
+# One property a study uses of one body: the method (or goal) that reads it,
+# what it does where the body's material has none (g4domain.READS's rules, or
+# STANDS_IN), and the number the method states in its place, or None
+# (stage 7b, M0c (B1)).
+PropertyUse = namedtuple("PropertyUse", "method rule stated")
+# a goal judged against a criterion written for one material's property
+STANDS_IN = "a criterion stands in for it"
+
+
+class _Bodies:
+    """What a method asks of a model to say what it reads: the bodies that
+    hold matter, the methods beside it, the interfaces at the start."""
+
+    def __init__(self, spec, domains):
+        self.spec = spec
+        self.domains = list(domains)
+        self.regions = [r for r in spec.region_list() if r.mixture]
+        try:
+            self.interfaces = spec.interfaces()
+        except Exception:
+            self.interfaces = []
+
+
+def properties_used(study, spec):
+    """
+    {body: {property: [PropertyUse]}} - every property of a body's material
+    the study's methods read, and the goals whose criterion stands in for one
+    (g4compile.STANDS_IN_FOR), each with what it does where the material has
+    none. Made of each method's `property_uses`, which the compile check
+    (`Domain.check_reads`) reads too; the window reads this (stage 7b, M0c).
+    """
+    import g4compile
+    domains, _missing = g4compile._domains_for(study)
+    view = _Bodies(spec, domains)
+    out = {}
+    for domain in domains:
+        for region, name, rule, stated in domain.property_uses(view):
+            out.setdefault(region.name, {}).setdefault(name, []).append(
+                PropertyUse(domain.ID, rule, stated))
+    for goal in study.goals:
+        if goal.against not in g4compile.STANDS_IN_FOR:
+            continue
+        name = g4compile.STANDS_IN_FOR[goal.against][0]
+        if name is None:
+            continue
+        for body in goal.where or sorted(spec.regions):
+            region = spec.regions.get(body)
+            if region is None or region.mixture is None:
+                continue
+            out.setdefault(body, {}).setdefault(name, []).append(PropertyUse(
+                f"goal {goal.quantity} against {goal.against}", STANDS_IN, None))
+    return out
 
 
 def names_refused(study, geometry):

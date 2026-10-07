@@ -1570,6 +1570,11 @@ class Result:
         # always were - the placeholder a port holds, or NaN where nothing is
         # held - and read by no goal (`g4studytypes.answered`, stage 7).
         self.waiting = {}
+        # signal -> why it is not recorded: a number a method names but does
+        # not write in a body - a yield margin nothing gives a yield strength
+        # for - said where the signal would be (stage 7b, M0c; Gate's
+        # condition: a withheld signal with no sentence is a silent zero).
+        self.withheld = {}
         # name -> the time of the answer its last samples hold, where that is
         # before the last sample: a per_step engine's, and what is read from
         # it. A goal's time above a limit counts up to it and no further
@@ -1788,6 +1793,8 @@ class Result:
         if self.invalid_signals:
             lines.append("Undefined/non-finite reported quantities: " +
                          ", ".join(sorted(self.invalid_signals)))
+        for signal in sorted(self.withheld):
+            lines.append(f"{signal} withheld: {self.withheld[signal]}")
         if self.stiff_warning:
             lines.append("the step size collapsed repeatedly - this system looks "
                          "stiff, try the ros2 integrator")
@@ -4176,6 +4183,10 @@ class System:
                 result.read_from[f"{conn.dst}.out"] = source
         self._collect_noise(result)
         self._collect_balances(result)
+        for block in self.blocks.values():
+            said = getattr(block, "withheld_signals", None)
+            if said is not None:
+                result.withheld.update(said())
         if result.provenance:
             result.messages.append(
                 "Produced by: " + "; ".join(

@@ -21,7 +21,7 @@ import math
 # catch as well, so every refusal still reached the user, but a caller
 # catching the app's exception by name would sail past a thermal runaway.
 from g4domain import Domain, GAS_CONSTANT, NeedsInput, SystemError, \
-    Unfit, characteristic_length, material_value, outer_area, port_name
+    Unfit, characteristic_length, outer_area, port_name
 
 
 class JouleHeating(Domain):
@@ -44,6 +44,8 @@ class JouleHeating(Domain):
     """
 
     ID = "joule_heating.resistive"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"resistivity": 1e-7}
     CAPABILITY, METHOD = "joule_heating", "resistive"
     PROVIDES = ("heat_source",)
     REQUIRES = ("current", "temperature")
@@ -53,7 +55,7 @@ class JouleHeating(Domain):
     def resistance(self, model, y, region):
         temperature = model.temperature(y, region.name)
         base = float(self.p("resistivity", 0.0)) or \
-            material_value(region, "resistivity", temperature, 1e-7)
+            self.material(region, "resistivity", temperature)
         # Linear temperature coefficient, which is what a metal does over any
         # range where it is still a metal.
         alpha = float(self.p("alpha_resistivity", 0.0))
@@ -140,6 +142,8 @@ class JouleSpatial(Domain):
     """
 
     ID = "joule_heating.spatial_1d"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"resistivity": 1e-7}
     CAPABILITY, METHOD = "joule_heating", "spatial_1d"
     REQUIRES = ("current", "temperature")
     PUBLISHES = ("resistance", "voltage", "joule_heat", "current_crowding")
@@ -240,7 +244,7 @@ class JouleSpatial(Domain):
 
     def _resistivity(self, region, temperature):
         base = float(self.p("resistivity", 0.0) or 0.0) or \
-            material_value(region, "resistivity", temperature, 1e-7)
+            self.material(region, "resistivity", temperature)
         alpha = float(self.p("alpha_resistivity", 0.0) or 0.0)
         if alpha:
             base *= 1.0 + alpha * (temperature -
@@ -260,8 +264,8 @@ class JouleSpatial(Domain):
         # point, so a law that has got there has been extrapolated into a
         # regime where it describes nothing, and the run is stopped with the
         # sentence that is actually true.
-        reference = float(self.p("resistivity", 0.0) or 0.0) or             material_value(region, "resistivity",
-                           float(self.p("reference_temperature", 293.15)), 1e-7)
+        reference = float(self.p("resistivity", 0.0) or 0.0) or             self.material(region, "resistivity",
+                           float(self.p("reference_temperature", 293.15)))
         if reference > 0 and base > 20.0 * reference:
             raise SystemError(
                 f"{self.ID} in {region.name}: thermal runaway. The resistivity "

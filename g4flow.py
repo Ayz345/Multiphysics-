@@ -16,8 +16,8 @@ and it is an engine.
 
 import math
 
-from g4domain import (Domain, GAS_CONSTANT, characteristic_length,
-                      material_value, outer_area, port_name)
+from g4domain import (BODY, Domain, GAS_CONSTANT, characteristic_length,
+                      outer_area, port_name)
 import g4regions
 
 
@@ -136,6 +136,9 @@ class NaturalCirculation(FlowResistance):
     """
 
     ID = "flow_network.natural_circulation"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"expansion": 2e-4}
+    STATED_BY = {"expansion": "beta"}
     CAPABILITY, METHOD = "flow_network", "natural_circulation"
     REQUIRES = ("temperature",)
 
@@ -153,7 +156,7 @@ class NaturalCirculation(FlowResistance):
         if delta <= 0:
             return 0.0
         beta = float(self.p("beta", 0.0)) or \
-            3.0 * material_value(region, "expansion", t_hot, 2e-4)
+            3.0 * self.material(region, "expansion", t_hot)
         height = max(float(self.p("height", 0.0)) or
                      4.0 * characteristic_length(region), 1e-3)
         loss = max(float(self.p("K", 10.0)), 1e-9)
@@ -189,6 +192,8 @@ class TwoPhaseCorrelation(Domain):
     """
 
     ID = "two_phase.correlation"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"specific_heat": BODY, "density": BODY}
     CAPABILITY, METHOD = "two_phase", "correlation"
     PROVIDES = ("void_fraction", "chf_ratio")
     REQUIRES = ("heat_source", "mass_flow", "temperature")

@@ -40,9 +40,10 @@ Where this stops being trustworthy is written on each class.
 
 import math
 
-from g4domain import (Domain, GAS_CONSTANT, NeedsInput, SystemError, Unfit,
-                      characteristic_length, face_movement, material_known,
-                      material_value, outer_area, port_name)
+from g4domain import (Domain, GAS_CONSTANT, NeedsInput, OPTIONAL, REQUIRED,
+                      REQUIRED_FROM_M0B, SystemError, Unfit,
+                      characteristic_length, face_movement, outer_area,
+                      port_name)
 
 
 def _stress_state(model, y, region, u):
@@ -73,6 +74,10 @@ class ThermalStressFree(Domain):
     """
 
     ID = "thermal_stress.free_expansion"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"expansion": REQUIRED, "youngs_modulus": REQUIRED,
+             "poisson_ratio": 0.3, "yield_strength": OPTIONAL}
+    REQUIRED_WHY = ", and read as zero it would compute a stress of nothing"
     CAPABILITY, METHOD = "thermal_stress", "free_expansion"
     PROVIDES = ("stress_vm", "strain")
     REQUIRES = ("temperature", "applied_stress")
@@ -90,9 +95,19 @@ class ThermalStressFree(Domain):
 
     # -- what it needs in order to mean anything -----------------------------
     def check(self, model):
-        """A stress needs its constants, where the body's material has none."""
+        """A stress needs its constants, where the body's material has none:
+        asked from READS by the compile check (`check_reads`, stage 7b, M0c),
+        with `_constants_known` behind it as the backstop."""
+        self.check_reads(model)
         for region in self.regions(model):
             self._constants_known(region)
+
+    def reads(self, model):
+        """The elastic constants only where the body is held (`_needs`)."""
+        table = dict(self.READS)
+        if "youngs_modulus" not in self._needs():
+            del table["youngs_modulus"], table["poisson_ratio"]
+        return table
 
     def _needs(self):
         """What this reads to make a stress: the expansion always, and the
@@ -109,7 +124,7 @@ class ThermalStressFree(Domain):
         is not among them. It makes only the reported margin, and a body whose
         material has none reports no margin rather than a made-up one."""
         for name in self._needs():
-            if self.stated_or(name, None) is None and material_known(
+            if self.stated_or(name, None) is None and self.material_known(
                     region, name, region.temperature) is None:
                 raise NeedsInput(
                     f"{self.ID} in {region.name}: nothing gives {region.name} a "
@@ -137,13 +152,24 @@ class ThermalStressFree(Domain):
             return None
         writer = self._margin_writer(model, region.name)
         if writer.stated_or("yield_strength", None) is not None or \
-                material_known(region, "yield_strength",
+                writer.material_known(region, "yield_strength",
                                region.temperature) is not None:
             return None
         return (f"nothing gives {region.name} a yield strength - "
                 f"{writer.ID} states none and its material has none, so its "
                 f"yield margin is no number at all. State yield_strength on "
                 f"{writer.ID}, or give the material one.")
+
+    def withheld_signal(self, model, region, quantity):
+        """Which property of which material a withheld margin lacks, for the
+        run's account - by the method that would write it (stage 7b, M0c)."""
+        if self.withheld(model, region, quantity) is None or \
+                self._margin_writer(model, region.name) is not self:
+            return None
+        mixture = region.mixture
+        what = (getattr(mixture, "label", None) or mixture.describe().split("   ")[0]
+                if mixture is not None else region.name)
+        return f"no yield strength known for {what}"
 
     def _margin_writer(self, model, name):
         for domain in getattr(model, "domains", ()):
@@ -177,17 +203,17 @@ class ThermalStressFree(Domain):
         temperature = model.temperature(y, region.name)
         reference = self.reference(region)
         alpha = float(self.stated_or(
-            "expansion", material_value(region, "expansion", temperature, 0.0)))
+            "expansion", self.material(region, "expansion", temperature)))
         strain = alpha * (temperature - reference)
 
         stress = 0.0
         if self.CONSTRAINT or self.p("constraint") is not None:
             modulus = float(self.stated_or(
                 "youngs_modulus",
-                material_value(region, "youngs_modulus", temperature, 0.0)))
+                self.material(region, "youngs_modulus", temperature)))
             nu = float(self.stated_or(
                 "poisson_ratio",
-                material_value(region, "poisson_ratio", temperature, 0.3)))
+                self.material(region, "poisson_ratio", temperature)))
             constraint = float(self.p("constraint", self.CONSTRAINT))
             # Biaxial restraint - a coating on a substrate, a wall held at its
             # edges - carries 1/(1-nu) more stress than a bar in a vice, which
@@ -291,7 +317,7 @@ class ThermalStressConstrained(ThermalStressFree):
             temperature = model.temperature(y, region.name)
             yield_strength = float(self.stated_or(
                 "yield_strength",
-                material_value(region, "yield_strength", temperature, 0.0)))
+                self.material(region, "yield_strength", temperature)))
             if yield_strength > 0:
                 # Against the same total `stress_vm` the rest of the model
                 # reads, so a margin cannot disagree with the stress beside it.
@@ -399,6 +425,8 @@ class ThermalStressGradient(ThermalStressFree):
                     f"use thermal_stress.constrained_1d, which is the right "
                     f"model for a lumped body held against its own expansion.",
                     region=region.name)
+        self.check_reads(model)
+        for region in self.regions(model):
             self._constants_known(region)
 
     def _needs(self):
@@ -572,12 +600,12 @@ class ThermalStressGradient(ThermalStressFree):
         mean = self._mean(temperatures, volumes)
         reference = self.reference(region)
         alpha = float(self.stated_or(
-            "expansion", material_value(region, "expansion", mean, 0.0)))
+            "expansion", self.material(region, "expansion", mean)))
         modulus = float(self.stated_or(
             "youngs_modulus",
-            material_value(region, "youngs_modulus", mean, 0.0)))
+            self.material(region, "youngs_modulus", mean)))
         nu = float(self.stated_or(
-            "poisson_ratio", material_value(region, "poisson_ratio", mean, 0.3)))
+            "poisson_ratio", self.material(region, "poisson_ratio", mean)))
         coefficient = modulus * alpha / (1.0 - nu) if nu < 0.95 else 0.0
         cells = self._stress_cells(geometry, temperatures, coefficient)
         # The load, added component by component with its sign, before any
@@ -726,7 +754,7 @@ class ThermalStressGradient(ThermalStressFree):
             out[port_name("stress_axial", name)] = max(abs(c[2]) for c in cells)
             yield_strength = float(self.stated_or(
                 "yield_strength",
-                material_value(region, "yield_strength", profile["mean"], 0.0)))
+                self.material(region, "yield_strength", profile["mean"])))
             if yield_strength > 0:
                 stress = out.get(port_name("stress_vm", name), 0.0)
                 out[port_name("yield_margin", name)] = \
@@ -819,11 +847,29 @@ class ContactElastic1D(Domain):
     """
 
     ID = "contact.elastic_1d"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"youngs_modulus": REQUIRED, "poisson_ratio": 0.3}
+    REQUIRED_WHY = (", and with none there is nothing to say how hard it "
+                    "pushes back")
     CAPABILITY, METHOD = "contact", "elastic_1d"
     REQUIRES = ("temperature",)
     PUBLISHES = ("contact_pressure",)
 
     # -- who this is responsible for -----------------------------------------
+    def read_regions(self, model):
+        """The bodies of the pairs it speaks for, whose moduli it reads."""
+        names = {name for pair in self.pairs(model) for name in pair}
+        return [r for r in self.regions(model) if r.name in names]
+
+    def stated_property(self, name, region, model):
+        """A modulus or a Poisson ratio is stated on the stress method that
+        holds the body, as `_properties` reads it - not on the contact."""
+        for domain in getattr(model, "domains", ()):
+            if getattr(domain, "CAPABILITY", "") == "thermal_stress" and any(
+                    r.name == region.name for r in domain.regions(model)):
+                return float(domain.params.get(name, 0.0) or 0.0) or None
+        return None
+
     def pairs(self, model):
         """The interfaces this domain speaks for."""
         wanted = {r.name for r in self.regions(model)}
@@ -931,9 +977,9 @@ class ContactElastic1D(Domain):
                 stated = domain.params
                 break
         modulus = float(stated.get("youngs_modulus", 0.0) or 0.0) or \
-            float(material_value(region, "youngs_modulus", temperature, 0.0))
+            float(self.material(region, "youngs_modulus", temperature))
         nu = float(stated.get("poisson_ratio", 0.0) or 0.0) or \
-            float(material_value(region, "poisson_ratio", temperature, 0.3))
+            float(self.material(region, "poisson_ratio", temperature))
         if modulus <= 0:
             raise NeedsInput(
                 f"{self.ID}: {name} has no Young's modulus, so there is "
@@ -1240,6 +1286,8 @@ class CreepNorton(Domain):
     """
 
     ID = "creep.norton"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"youngs_modulus": REQUIRED_FROM_M0B}
     CAPABILITY, METHOD = "creep", "norton"
     PROVIDES = ("creep_strain", "strain_rate")
     REQUIRES = ("stress_vm", "temperature")
@@ -1283,8 +1331,8 @@ class CreepNorton(Domain):
                 continue
             temperature = model.temperature(y, region.name)
             modulus = float(self.p("youngs_modulus",
-                                   material_value(region, "youngs_modulus",
-                                                  temperature, 0.0)))
+                                   self.material(region, "youngs_modulus",
+                                                  temperature)))
             if modulus <= 0:
                 continue
             model.contribute("stress_vm", region.name,
@@ -1298,7 +1346,7 @@ class CreepNorton(Domain):
             out[port_name("creep_rate", region.name)] = \
                 self.rate(model, y, region, u)
             temperature = model.temperature(y, region.name)
-            modulus = material_value(region, "youngs_modulus", temperature, 0.0)
+            modulus = self.material(region, "youngs_modulus", temperature)
             out[port_name("stress_relaxation", region.name)] = \
                 modulus * max(y[slot], 0.0)
 
@@ -1401,6 +1449,9 @@ class FatigueMiner(Domain):
     """
 
     ID = "fatigue.miner"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"yield_strength": 2e8}
+    STATED_BY = {"yield_strength": "sigma_f"}
     CAPABILITY, METHOD = "fatigue", "miner"
     PROVIDES = ("fatigue_usage",)
     REQUIRES = ("stress_vm", "turbulence")
@@ -1434,7 +1485,7 @@ class FatigueMiner(Domain):
             return float("inf")
         temperature = model.temperature(y, region.name)
         coefficient = float(self.p("sigma_f", 0.0)) or \
-            1.5 * material_value(region, "yield_strength", temperature, 2e8)
+            1.5 * self.material(region, "yield_strength", temperature)
         ultimate = float(self.p("ultimate_strength", 0.0))
         if ultimate > 0:
             mean = _stress_state(model, y, region, u)

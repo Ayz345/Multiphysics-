@@ -1306,6 +1306,8 @@ ON_THE_MODEL_STEP = [
      'invalid external temperature for {}'),
     ('g4domain', 'CoupledModel.temperature', 'SystemError',
      '{}: unknown temperature reduction {}. Choose one of {}.'),
+    ('g4domain', 'Domain.check_reads', 'NeedsInput',
+     '{} in {}: nothing gives {} a {} - the method states none and'),
     ('g4domain', 'HeatStack1D._face_condition', 'SystemError',
      '{}: the {} face is both cooled by a stream and held at {}_te'),
     ('g4domain', 'HeatStack1D._fixed_face', 'SystemError',

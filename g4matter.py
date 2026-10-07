@@ -18,8 +18,8 @@ that stops being enough.
 
 import math
 
-from g4domain import (Domain, FARADAY, GAS_CONSTANT, STEFAN_BOLTZMANN,
-                      characteristic_length, material_value, outer_area,
+from g4domain import (BODY, Domain, FARADAY, GAS_CONSTANT,
+                      STEFAN_BOLTZMANN, characteristic_length, outer_area,
                       port_name)
 
 
@@ -156,6 +156,8 @@ class CorrosionElectrochemical(Domain):
     """
 
     ID = "corrosion.electrochemical"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"density": BODY}
     CAPABILITY, METHOD = "corrosion", "electrochemical"
     PROVIDES = ("wall_loss",)
     REQUIRES = ("temperature", "moles")
@@ -398,6 +400,8 @@ class PhaseChangeEnthalpy(Domain):
     """
 
     ID = "phase_change.enthalpy"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"specific_heat": BODY, "density": BODY, "melting_point": 1700.0}
     CAPABILITY, METHOD = "phase_change", "enthalpy"
     PROVIDES = ("melt_fraction",)
     REQUIRES = ("temperature",)
@@ -406,7 +410,7 @@ class PhaseChangeEnthalpy(Domain):
 
     def _range(self, region):
         melting = float(self.p("melting_point", 0.0)) or \
-            material_value(region, "melting_point", None, 1700.0)
+            self.material(region, "melting_point", None)
         width = max(float(self.p("mushy_width", 1.0)), 0.1)
         solidus = float(self.p("solidus", 0.0)) or melting - 0.5 * width
         liquidus = float(self.p("liquidus", 0.0)) or melting + 0.5 * width
@@ -606,6 +610,8 @@ class GasReleaseBooth(Domain):
     """
 
     ID = "gas_release.booth"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"density": BODY}
     CAPABILITY, METHOD = "gas_release", "booth"
     PROVIDES = ("gas_produced", "pressure")
     REQUIRES = ("dpa", "temperature")
@@ -714,6 +720,8 @@ class AblationSEB(Domain):
     """
 
     ID = "ablation.surface_energy_balance"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"density": BODY, "emissivity": 0.85}
     CAPABILITY, METHOD = "ablation", "surface_energy_balance"
     PROVIDES = ("wall_loss",)
     REQUIRES = ("temperature", "heat_source")
@@ -746,7 +754,7 @@ class AblationSEB(Domain):
             incoming = total / area
         temperature = max(model.temperature(y, region.name), 1.0)
         emissivity = float(self.p("emissivity", 0.0)) or \
-            material_value(region, "emissivity", temperature, 0.85)
+            self.material(region, "emissivity", temperature)
         radiated = emissivity * STEFAN_BOLTZMANN * temperature ** 4
         return incoming, radiated
 

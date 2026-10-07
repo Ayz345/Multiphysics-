@@ -145,6 +145,8 @@ CHECKS = [
      "A FORMULA READS AS RULED, AND A STORED ONE SAYS WHEN IT MOVED"),
     ("saved_substance", "a saved substance keeps what was measured, and what runs on estimates is said",
      "A SAVED SUBSTANCE KEEPS WHAT WAS MEASURED"),
+    ("property_reads", "a property a method needs is known, stated, or refused at compile, and a default it computes on is said",
+     "A PROPERTY A METHOD NEEDS IS KNOWN, STATED, OR REFUSED AT COMPILE"),
     ("geant4_settings", "what Multiphysics hands Geant4 is set where the system is",
      "WHAT GEANT4 IS HANDED IS SET WHERE THE SYSTEM IS"),
     ("multiphysics_notes", "what the System flow says is kept where it can be read",

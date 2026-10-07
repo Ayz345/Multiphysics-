@@ -159,8 +159,9 @@ class AConstantNobodyGaveIsAskedFor(unittest.TestCase):
 
         def known(region, prop, temperature=None):
             return None if prop == name else real(region, prop, temperature)
-        return [patch.object(g4domain, "material_known", known),
-                patch.object(__import__("g4mech"), "material_known", known)]
+        # every method reads a body's material through g4domain (stage 7b,
+        # M0c: Domain.material, READS)
+        return [patch.object(g4domain, "material_known", known)]
 
     def configured(self, domain):
         model = g4system.System("zero")
@@ -372,7 +373,6 @@ class AMarginNothingGivesIsNeverRead(unittest.TestCase):
         # so the margin there is the gradient's to write: a yield strength
         # stated on constrained_1d alone publishes none.
         from unittest.mock import patch
-        import g4mech
         with open(os.path.join(ROOT, "studies", "27_converge_plate.json"),
                   encoding="utf-8") as handle:
             data = json.load(handle)
@@ -395,7 +395,7 @@ class AMarginNothingGivesIsNeverRead(unittest.TestCase):
         spec = study.spec()
         study.goals.append(g4study.Goal(ask="the margin", quantity="yield_margin",
                                         where=["Wall"]))
-        with patch.object(g4mech, "material_known", known):
+        with patch.object(g4domain, "material_known", known):
             plan = g4compile.compile_study(study, spec)
             self.assertNotIn("yield_margin@Wall", self.ports(plan))
             self.assertIn(

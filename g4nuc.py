@@ -21,7 +21,7 @@ expressed - and a cosmic ray that never stops arriving is not a cosmic ray.
 
 import math
 
-from g4domain import Domain, characteristic_length, outer_area, port_name
+from g4domain import BODY, Domain, characteristic_length, outer_area, port_name
 
 
 # ===========================================================================
@@ -244,6 +244,8 @@ class DecayHeatStandardCurve(Domain):
     """
 
     ID = "decay_heat.standard_curve"
+    # What it reads of a body's material, and where it has none (stage 7b, M0c; Domain.READS).
+    READS = {"density": BODY}
     CAPABILITY, METHOD = "decay_heat", "standard_curve"
     PROVIDES = ("decay_heat", "heat_source")
     REQUIRES = ()
