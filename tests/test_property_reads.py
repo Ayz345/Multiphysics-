@@ -588,6 +588,28 @@ class AValueNoMaterialHasIsRefused(unittest.TestCase):
                       plan.problems)
         self.assertFalse(plan.ready())
 
+    def test_a_name_that_is_no_property_is_refused_at_load(self):
+        # Reviewer's J1 on the merge: only a range refusal is kept as written.
+        import g4props
+        with self.assertRaises(g4props.PropertyError) as caught:
+            g4molecule.Mixture.from_dict({
+                "components": [["H2O", 1]], "density": 1.0,
+                "stated": {"conductivty": {"value": 30, "source": "stated by you"}}})
+        self.assertIn("conductivty", str(caught.exception))
+
+    def test_the_refusal_says_every_digit_the_value_has(self):
+        # Reviewer's J3 on the merge: 0.5000001 is not refused as "0.5".
+        self.assertEqual(self.refused("poisson_ratio", 0.5000001),
+                         "poisson_ratio 0.5000001 is outside what any material has: "
+                         "between -1 and 0.5")
+        self.assertEqual(self.refused("emissivity", 1.0000001),
+                         "emissivity 1.0000001 is outside what any material has: "
+                         "between 0 and 1")
+        # The nearest float above 0.5 is said as itself, never as "0.5".
+        self.assertEqual(self.refused("poisson_ratio", 0.5000000000000001),
+                         "poisson_ratio 0.5000000000000001 is outside what any "
+                         "material has: between -1 and 0.5")
+
     def test_a_mixtures_own_value_is_refused_at_compile(self):
         spec = tank()
         spec.regions["Tank"].mixture.specific_heat = -1.0

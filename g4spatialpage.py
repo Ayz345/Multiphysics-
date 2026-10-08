@@ -1873,16 +1873,31 @@ class SpatialWorkspace:
     def _volume_names(self):
         return [v["name"] for v in g4placement.described(self.spec.config)]
 
-    def _undo_step(self):
+    def _undo_step(self, point=None):
         """What the configuration and the bodies are now, as one Undo step of
         the panel's - before a change made outside it (review 8, H3: Delete,
         Import CAD, Import part and Combine pushed none, so one Undo took back
-        the change before them too)."""
+        the change before them too). `point`, from `_undo_point`, is pushed
+        instead: what they were before a dialog that writes the change itself."""
         panel = getattr(self, "body_panel", None)
         if panel is not None:
-            panel._flush()
-            panel.undo_stack.append(panel._snapshot())
+            if point is None:
+                panel._flush()
+                point = panel._snapshot()
+            panel.undo_stack.append(point)
             panel._paint_undo()
+
+    def _undo_point(self):
+        """What the configuration and the bodies are now, with a value waiting
+        in the panel applied to its own body first - taken before a dialog
+        that writes into the model itself, or a change known to be one only
+        once made, and pushed by `_undo_step` if it was (review 10, J2:
+        Movement..., Where parts touch and Name faces pushed no step)."""
+        panel = getattr(self, "body_panel", None)
+        if panel is None:
+            return None
+        panel._flush()
+        return panel._snapshot()
 
     def _add_body(self, shape="box"):
         """A new body of `shape`, empty, in the World, selected for the panel.
@@ -2040,7 +2055,7 @@ class SpatialWorkspace:
             + ("; they share " + ", ".join(i["name"] for i in dialog.interfaces)
                if dialog.interfaces else ""), "ok")
         if len(dialog.result) == 1:
-            self._name_faces(dialog.result[0]["name"])
+            self._name_faces(dialog.result[0]["name"], step=False)
 
     def _combine(self):
         """A body made of two others - cut, fused, or what they share - and
@@ -2078,7 +2093,7 @@ class SpatialWorkspace:
         self.app._log_write(
             f"{dialog.result['name']}: {recipe['of']['name']} and "
             f"{recipe['with'][0]['name']}, {recipe['op']}", "ok")
-        self._name_faces(dialog.result["name"])
+        self._name_faces(dialog.result["name"], step=False)
 
     def _where_parts_touch(self, quiet=False):
         """
@@ -2094,6 +2109,7 @@ class SpatialWorkspace:
         it did, as lines.
         """
         import g4cad
+        point = self._undo_point()
         written = g4placement.described(self.spec.config)
         by_name = {v.get("name"): v for v in written}
         parts = [v for v in written if v.get("shape") in g4cad.SHAPES
@@ -2114,6 +2130,7 @@ class SpatialWorkspace:
         stated = self.spec.config.setdefault("interfaces", [])
         said = []
         touching = set()
+        changed = False
         for entry in found:
             name = g4cad.interface_name(*entry["between"])
             touching.add(name)
@@ -2122,9 +2139,13 @@ class SpatialWorkspace:
                 stated.append({"name": name, "between": sorted(entry["between"]),
                                "faces": entry["faces"], "conformal": True})
                 said.append(f"{name}: stated, the face they share where they stand")
+                changed = True
             elif known.get("faces") != entry["faces"]:
                 known["faces"] = entry["faces"]
                 said.append(f"{name}: stated again, where they now stand")
+                changed = True
+        if changed:
+            self._undo_step(point)
         names = {str(v.get("name")) for v in parts}
         for entry in stated:
             if set(entry.get("between") or ()) <= names \
@@ -2138,9 +2159,12 @@ class SpatialWorkspace:
             self.app._log_write(line, "ok")
         return said
 
-    def _name_faces(self, name=None):
-        """Name the faces of a CAD part: the selected body, or the one named."""
+    def _name_faces(self, name=None, step=True):
+        """Name the faces of a CAD part: the selected body, or the one named.
+        A step of its own on Undo; not when Import part or Combine call it,
+        whose step already holds it (`step=False`)."""
         import g4cadui
+        point = self._undo_point() if step else None
         volumes = g4placement.described(self.spec.config)
         if name is None:
             index = self._selected_index("naming the faces of")
@@ -2171,10 +2195,13 @@ class SpatialWorkspace:
             # Measured again from the file as it is: somebody has just looked
             # at the part and said which names stand, so its digest and its
             # size are the file's again and not what they once were.
-            volume["params"] = g4cad.refreshed(volume["params"], dialog.result)
+            params = g4cad.refreshed(volume["params"], dialog.result)
         except g4cad.CadError as error:
             messagebox.showerror("Name faces", str(error))
             return
+        if step:
+            self._undo_step(point)
+        volume["params"] = params
         self._geometry_changed()
         self.app._log_write(
             f"{volume['name']}: faces named "
@@ -2514,7 +2541,10 @@ class SpatialWorkspace:
             foreground=theme.DANGER if problems else theme.TEXT_MUTED)
 
     def _edit_motion(self):
-        """Where a body goes while the run happens."""
+        """Where a body goes while the run happens. The dialog writes the
+        movement into the region itself, so the Undo step is what was before
+        it opened (review 10, J2)."""
+        point = self._undo_point()
         region = self._selected_region()
         if region is None:
             return
@@ -2525,6 +2555,7 @@ class SpatialWorkspace:
         dialog = MotionDialog(self.app, region, self.spec)
         self.app.wait_window(dialog)
         if dialog.saved:
+            self._undo_step(point)
             self._refresh_regions()
 
     # ==================================================================

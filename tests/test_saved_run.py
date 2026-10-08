@@ -710,6 +710,26 @@ class AMalformedRecordIsRefusedByName(unittest.TestCase):
         said = self.refused(shorter)
         self.assertIn("samples, and t holds", said)
 
+    def test_a_section_of_the_wrong_shape(self):
+        # Reviewer's K2 on M1a: every section, not only the result.
+        for key, value, words in (("study_digest", 5, "study_digest is of kind int"),
+                                  ("materials", [], "materials is of kind list"),
+                                  ("fields", [], "fields is of kind list"),
+                                  ("account", 3, "account is of kind int"),
+                                  ("materials", {}, "materials.bodies is missing"),
+                                  ("study_digest", "abc", "not a sha256")):
+            with self.subTest(key=key, value=value):
+                folder = copied("27")
+                path = os.path.join(folder, g4runfile.RUN_FILE)
+                with open(path, encoding="utf-8") as handle:
+                    record = json.load(handle)
+                record[key] = value
+                with open(path, "w", encoding="utf-8") as handle:
+                    json.dump(record, handle)
+                with self.assertRaises(g4runfile.SavedRunError) as caught:
+                    g4runfile.load(folder)
+                self.assertIn(words, str(caught.exception))
+
     def test_times_that_are_not_numbers_and_an_attribute_missing(self):
         self.assertIn("result t", self.refused(lambda r: r.update(t=["0"] + r["t"][1:])))
         self.assertIn("steps", self.refused(lambda r: r.pop("steps")))

@@ -1147,8 +1147,14 @@ class Mixture:
             try:
                 mixture.state(quantity, entry.get("value"), source, entry.get("when"))
             except g4props_error():
-                # Kept as the file states it, so the file opens and the
-                # compile refuses it by name (g4study.properties_out_of_range).
+                # A value out of every material's range is kept as the file
+                # states it, so the file opens and the compile refuses it by
+                # name (g4study.properties_out_of_range). A name that is no
+                # property is refused here, at load, by name (Reviewer's J1
+                # on the merge: it was read by nothing and saved back).
+                import g4props
+                if quantity not in g4props.PROPERTIES:
+                    raise
                 mixture.stated[quantity] = (float(entry.get("value")), source,
                                             entry.get("when"))
         return mixture

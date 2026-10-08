@@ -222,8 +222,16 @@ def range_refusal(name, value):
             and (number < high or (high_included and number == high)):
         return None
     unit = PROPERTIES[name].unit
-    return (f"{name} {number:g}" + (f" {unit}" if unit else "")
+    return (f"{name} {_as_given(number)}" + (f" {unit}" if unit else "")
             + f" is outside what any material has: {words}")
+
+
+def _as_given(number):
+    """A number as it was given: short where the short form is the same
+    number (-5, -2e+11), every digit where it is not - 0.5000001 is not 0.5
+    (Reviewer's J3 on the merge)."""
+    short = f"{number:g}"
+    return short if not math.isfinite(number) or float(short) == number else repr(number)
 
 
 # ===========================================================================

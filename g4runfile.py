@@ -713,7 +713,45 @@ def read_record(folder):
     missing = [k for k in KEYS if k not in raw]
     if missing:
         raise SavedRunError(f"{path} has no {', '.join(missing)}")
-    return {k: decode(v, k) for k, v in raw.items()}
+    record = {k: decode(v, k) for k, v in raw.items()}
+    _check_sections(record, path)
+    return record
+
+
+# Each section of a record and the shape a run writes it in (Reviewer's K2 on
+# M1a: I4's check stopped at the result section). The result section is read
+# against itself by `_check_result`.
+SECTIONS = {"schema": str, "version": int, "app": dict, "saved_at": str,
+            "study": dict, "study_digest": str, "fields_file": (dict, type(None)),
+            "result": dict, "fields": dict, "materials": dict, "account": dict,
+            "resume": str}
+SECTION_KEYS = {"fields": {"series": dict, "wire": (dict, type(None))},
+                "materials": {"bodies": dict},
+                "account": {"notes": list, "problems": list, "unavailable": list}}
+
+
+def _kind(kinds):
+    kinds = kinds if isinstance(kinds, tuple) else (kinds,)
+    return " or ".join("null" if k is type(None) else k.__name__ for k in kinds)
+
+
+def _check_sections(record, path):
+    """Every section of the shape a run writes it in, else refused by its
+    name."""
+    for key, kinds in SECTIONS.items():
+        value = record[key]
+        if not isinstance(value, kinds) or isinstance(value, bool):
+            raise SavedRunError(f"{path}'s {key} is of kind {type(value).__name__}, and "
+                                f"a saved run writes it as {_kind(kinds)}")
+    for key, parts in SECTION_KEYS.items():
+        for part, kinds in parts.items():
+            if part not in record[key] or not isinstance(record[key][part], kinds):
+                found = (f"of kind {type(record[key][part]).__name__}"
+                         if part in record[key] else "missing")
+                raise SavedRunError(f"{path}'s {key}.{part} is {found}, and a saved "
+                                    f"run writes it as {_kind(kinds)}")
+    if len(record["study_digest"]) != 64:
+        raise SavedRunError(f"{path}'s study_digest is not a sha256 (64 hex digits)")
 
 
 def _check_result(stored, folder):

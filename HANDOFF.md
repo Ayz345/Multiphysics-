@@ -2159,6 +2159,20 @@ Two areas have evidence worth knowing before touching them.
    how a temperature between two is treated. Found by the visual-output sweep;
    it is a data and settings question in the OpenMC bridge, not a drawing one,
    and it was not changed.
+18. **Three things a file can state that nothing checks yet** (Reviewer's
+   review 10, on piece 2's merge; Gate placed them here, 8 October 2026):
+   - a stated value that is no number ("value": "thirty") raises a bare
+     ValueError at load, not a refusal by name - as before the ranges;
+   - a mixture's own density of 0 is planned ready: density has no range in
+     `g4props.RANGES`, being the body's own and not a material property;
+   - a body's own `displacement_energy` (the setting `niel_dpa` falls back
+     to) has no range; a stated one on a material or a method does.
+19. **Undo of a face rename leaves an engine holding the new name**
+   (Frontend's reading, 8 October 2026; Gate placed it here):
+   `_carry_names` writes the new face name into the study's engine uses,
+   outside the panel's Undo snapshot, so an Undo restores the body's face
+   and leaves the engine use naming the face that is no longer there. To be
+   mended as its own item.
 
 ### Real solvers, and what "verified" means here
 
