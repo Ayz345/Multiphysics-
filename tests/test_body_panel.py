@@ -721,6 +721,90 @@ class EveryChangeOutsideThePanelIsAnUndoStep(Window):
             call()
 
 
+class TheOtherButtonsAreUndoStepsToo(Window):
+    """Review 10, J2: Movement..., Where parts touch and Name faces changed the
+    model and pushed no step, so one Undo after them took back the panel edit
+    before them as well. Each is one step of its own, like H3's four doors."""
+
+    PARTS = os.path.join(ROOT, "examples", "engines", "wall_placed_study.json")
+
+    def test_each_is_a_step_of_its_own(self):
+        import g4cad
+        import g4cadui
+        import g4motion
+
+        class Saved:                        # the Movement dialog, saved, shown nowhere
+            def __init__(self, _app, region, _spec):
+                region.motions = [g4motion.Motion(target="pos.z", expression="0.001*t")]
+                self.saved = True
+
+        class Named:                        # the face painter: "under" renamed "base"
+            def __init__(self, _app, volume, _fonts):
+                self.result = {"base": volume["params"]["faces"]["under"]}
+                self.renamed = {"under": "base"}
+
+        moved_face = [{"type": "Plane", "area": 2e-4, "centre": [0.015, 0.01, 0.005],
+                       "box": [0.01, 0.0, 0.005, 0.02, 0.02, 0.005]}]
+        for label, path, body, change in (
+                ("movement", FUSION, "Armour", lambda: self.with_patches(
+                    [(g4spatialpage, "MotionDialog", Saved)], self.ws._edit_motion)),
+                ("where parts touch", self.PARTS, "Lower", lambda: self.with_patches(
+                    [(g4cad, "describe_placed",
+                      lambda *_a, **_k: [{"between": ["Lower", "Upper"],
+                                          "faces": moved_face}])],
+                    self.ws._where_parts_touch)),
+                ("name faces", self.PARTS, "Lower", lambda: self.with_patches(
+                    [(g4cadui, "FacePainter", Named),
+                     (g4cad, "refreshed", lambda params, faces=None: dict(params, faces=faces))],
+                    self.ws._name_faces))):
+            with self.subTest(change=label):
+                self.open(path)
+                start = self.state()
+                self.select(body)
+                self.assertTrue(self.panel.commit("temperature", "444"))
+                edited = self.state()
+                change()
+                self.app.update()
+                self.assertNotEqual(self.state(), edited, f"{label} changed nothing")
+                self.panel.undo()
+                self.assertEqual(self.state(), edited, f"one Undo after {label}")
+                self.panel.undo()
+                self.assertEqual(self.state(), start)
+                self.assertEqual(self.panel.undo_stack, [])
+
+    def test_a_value_waiting_is_applied_to_its_body_first_as_its_own_step(self):
+        """The panel's waiting value is applied before the dialog opens - to the
+        body it was typed for - so the button's step does not hold it."""
+        import g4motion
+
+        class Saved:
+            def __init__(self, _app, region, _spec):
+                region.motions = [g4motion.Motion(target="pos.z", expression="0.001*t")]
+                self.saved = True
+
+        self.open(FUSION)
+        start = self.state()
+        self.select("Armour")
+        self.panel.var_temperature.set("444")          # typed, waiting
+        self.with_patches([(g4spatialpage, "MotionDialog", Saved)], self.ws._edit_motion)
+        self.app.update()
+        self.assertEqual(self.ws.spec.regions["Armour"].temperature, 444.0)
+        self.assertEqual(len(self.ws.spec.regions["Armour"].motions), 1)
+        self.panel.undo()
+        self.assertEqual(self.ws.spec.regions["Armour"].temperature, 444.0)
+        self.assertEqual(self.ws.spec.regions["Armour"].motions, [])
+        self.panel.undo()
+        self.assertEqual(self.state(), start)
+
+    def with_patches(self, patches, call):
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            for module, name, value in patches:
+                stack.enter_context(patch.object(module, name, value))
+            stack.enter_context(patch.object(self.app, "wait_window", lambda *a: None))
+            call()
+
+
 class AStatedValueTheBackendRefusesIsSaid(Window):
     """Review 8, H2: a value no material can have is refused by the backend
     (Mixture.state raises g4props.PropertyError, Coder's); the State row says
