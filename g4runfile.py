@@ -19,13 +19,14 @@ report and stage 7's field questions read it as they read a live run, every
 value bit for bit. What is wrong is refused by name and never read around - no
 record, a record that is not JSON, a schema or version this reader does not
 know, a key it does not class, a fields file that is missing, changed (its
-sha256), or not the one a saved run names.
+sha256), or not the one a saved run names, a result whose names, series and
+times do not fit each other.
 
 A value is written as what it is (condition 1): a NaN or an infinity as a
 named string, a tuple, a set and a dict whose keys are not plain strings as
 named kinds - and anything else is refused on writing, by where it is. The
-reader refuses a kind it does not know, and the bare NaN some JSON writers
-put down.
+reader refuses a kind it does not know, a set's element or a dict's pair of
+the wrong shape, and the bare NaN some JSON writers put down.
 
 What is not written: `restart`. A saved run keeps what the run gave, not
 where it got to, so it cannot be resumed, the record says so, and a resume
@@ -43,10 +44,21 @@ today's library answers a row differently, the difference is said beside it
 with both numbers (condition 4), and a study whose digest is not the run's is
 said by name (condition 3).
 
-Where it is written (C2(f), condition 5): a folder the person chose, or the
-app's runs folder - `GEANT4APP_RUNS`, else "Geant4app runs" in the home
-folder - which is never inside the repository; which of the two is said. A
-folder that already holds something is not written over.
+The study as it was run (Reviewer's I1 on M1a): the study's own dict with
+the system the run ran on written measured (`study_as_run`) - not the model
+the study was loaded with, which an edit to what fills a body, a stated value
+or a starting temperature does not reach until the study is saved. Its digest
+is taken over that, a study open on reopen is digested the same way, and where
+the two differ is named both ways. A record whose study is not its digest's is
+refused.
+
+Where it is written (C2(f), condition 5): a folder the person chose, or a new
+folder in the runs folder - by default "Geant4app runs" in the home folder,
+outside the repository, or the one `GEANT4APP_RUNS` names, which is the
+person's choice and said as theirs, and said as inside the app's repository
+where it is. Which of these is said. A chosen folder that already holds
+something is not written over; in the runs folder a name already taken (two
+saves in one second) gets a number.
 """
 
 import datetime
@@ -156,8 +168,28 @@ def decode(value, path="value"):
     if tag == "$tuple":
         return tuple(decode(v, f"{path}[{i}]") for i, v in enumerate(inner))
     if tag == "$set":
-        return {decode(v, path) for v in inner}
-    return {decode(k, path): decode(v, path) for k, v in inner}
+        return {_hashable(decode(v, f"{path}{{{i}}}"), f"{path}'s $set element {i}")
+                for i, v in enumerate(inner)}
+    out = {}
+    for i, pair in enumerate(inner):
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise SavedRunError(f"{path}'s $dict item {i} is {_absent(pair)}, and each "
+                                f"item of a $dict is a [key, value] pair")
+        key = _hashable(decode(pair[0], f"{path} key {i}"), f"{path}'s $dict key {i}")
+        out[key] = decode(pair[1], f"{path}[{key!r}]")
+    return out
+
+
+def _hashable(value, where):
+    """`value`, where it can be a set's element or a dict's key; else refused
+    by where it is (Reviewer's I4 on M1a)."""
+    try:
+        hash(value)
+    except TypeError:
+        raise SavedRunError(f"{where} is {_absent(value)}, a {type(value).__name__}, "
+                            f"which cannot be a set's element or a dict's key: a "
+                            f"saved run writes those as $tuple") from None
+    return value
 
 
 def _bare(constant):
@@ -182,10 +214,98 @@ def sha256_of(path):
     return digest.hexdigest()
 
 
-def study_digest(study):
-    """sha256 of the study as `Study.to_dict` writes it, keys sorted."""
-    text = json.dumps(study.to_dict(), sort_keys=True, separators=(",", ":"))
+def study_as_run(study, spec=None):
+    """
+    The study as a run of it ran: `Study.to_dict`, with the system the run
+    ran on written as that system writes itself, measured values included
+    (`SystemSpec.to_dict(measured=True)`) in place of the model the study was
+    loaded or last saved with - so what fills a body, a stated value and a
+    starting temperature edited before the run are in it (Reviewer's I1 on
+    M1a). Without `spec`, the study's own model is read back and written the
+    same way, so a study open now and a run's record are digested alike.
+    """
+    data = study.to_dict()
+    if spec is None:
+        spec = study.spec()
+    if spec is not None:
+        data["model"] = spec.to_dict(measured=True)
+    return data
+
+
+def _digest(data):
+    text = json.dumps(encode(data, "study"), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def study_digest(study, spec=None):
+    """sha256 of `study_as_run(study, spec)`, keys sorted."""
+    return _digest(study_as_run(study, spec))
+
+
+_ABSENT = object()
+
+
+def _absent(value):
+    if value is _ABSENT:
+        return "absent"
+    text = repr(value)
+    return text if len(text) <= 80 else text[:77] + "..."
+
+
+def _part(path):
+    """The part of a study a place in it belongs to: a body by its name, else
+    the study's own key."""
+    if len(path) > 2 and path[:2] == ("model", "regions"):
+        return str(path[2])
+    return str(path[0]) if path else "the study"
+
+
+def _where(path):
+    """A place in a study's dict, as a person reads it: a body's own first."""
+    if len(path) > 2 and path[:2] == ("model", "regions"):
+        return f"{path[2]}'s " + (".".join(str(p) for p in path[3:]) or "body")
+    return ".".join(str(p) for p in path) or "the study"
+
+
+def study_differences(ran, now, path=()):
+    """
+    Where two studies as run differ, each place said both ways - what the
+    run's study holds there and what the other holds: [(path, in the run, in
+    the other)], a value absent on one side as `_ABSENT`.
+    """
+    if isinstance(ran, dict) and isinstance(now, dict):
+        out = []
+        for key in list(ran) + [k for k in now if k not in ran]:
+            out += study_differences(ran.get(key, _ABSENT), now.get(key, _ABSENT),
+                                     path + (key,))
+        return out
+    if (isinstance(ran, list) and isinstance(now, list) and len(ran) == len(now)):
+        out = []
+        for index, (a, b) in enumerate(zip(ran, now)):
+            out += study_differences(a, b, path + (index,))
+        return out
+    if ran is not _ABSENT and now is not _ABSENT and type(ran) is type(now) and (
+            ran == now or (isinstance(ran, float) and math.isnan(ran) and math.isnan(now))):
+        return []
+    return [(path, ran, now)]
+
+
+SAID_PER_PART = 3
+
+
+def _said_differences(ran, now, other):
+    """Where a run's study and `other` differ, every part that differs named
+    (a body, or the study's own key) and up to SAID_PER_PART places in each."""
+    parts = {}
+    for path, a, b in study_differences(ran, now):
+        parts.setdefault(_part(path), []).append(
+            f"{_where(path)}: {_absent(a)} in the run, {_absent(b)} in {other}")
+    lines = []
+    for part, places in parts.items():
+        lines += places[:SAID_PER_PART]
+        if len(places) > SAID_PER_PART:
+            lines.append(f"and {len(places) - SAID_PER_PART} more in {part}")
+    return "; ".join(lines)
 
 
 def app_commit():
@@ -215,10 +335,30 @@ def app_commit():
 
 
 def runs_folder():
-    """The app's runs folder: GEANT4APP_RUNS, else "Geant4app runs" in the
-    home folder - never inside the repository."""
+    """The app's runs folder: the one GEANT4APP_RUNS names, else "Geant4app
+    runs" in the home folder."""
     return os.environ.get(RUNS_VARIABLE) or os.path.join(
         os.path.expanduser("~"), "Geant4app runs")
+
+
+def runs_folder_said(base):
+    """Where the runs folder `base` comes from, as a person is told it: the
+    variable's choice or the app's default, and inside the app's repository
+    where it is (Reviewer's I3 on M1a: the variable is the person's choice,
+    and nothing checks it is outside)."""
+    if os.environ.get(RUNS_VARIABLE):
+        said = f"the runs folder {RUNS_VARIABLE} names, {base}"
+    else:
+        said = f"the app's runs folder {base} (set {RUNS_VARIABLE} to choose another)"
+    if _inside(base, ROOT):
+        said += (", which is inside the app's repository: git status will show "
+                 "what is saved there")
+    return said
+
+
+def _inside(path, folder):
+    path, folder = os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(folder))
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
 def _folder_name(study):
@@ -226,6 +366,21 @@ def _folder_name(study):
     title = "".join(c if c.isalnum() or c in " -_" else "_"
                     for c in (getattr(study, "title", "") or "study"))[:60].strip()
     return f"{stamp} {title or 'study'}"
+
+
+def _new_folder(base, name):
+    """A new folder in `base` named `name`, or `name (2)`, `name (3)`, ...
+    where that is taken (Reviewer's I2 on M1a: two runs saved in one second
+    are both kept). Made here, so two saves never take the same one."""
+    os.makedirs(base, exist_ok=True)
+    for number in range(1, 10000):
+        folder = os.path.join(base, name if number == 1 else f"{name} ({number})")
+        try:
+            os.mkdir(folder)
+        except FileExistsError:
+            continue
+        return os.path.abspath(folder)
+    raise SavedRunError(f"{base} already holds 9999 runs named {name!r}: choose a folder")
 
 
 # ---------------------------------------------------------------------------
@@ -437,15 +592,16 @@ def save(plan, result, folder=None):
     app's runs folder - and say where. Returns Saved(folder, said).
     """
     chosen = folder is not None
-    if not chosen:
-        base = runs_folder()
-        folder = os.path.join(base, _folder_name(plan.study))
-    folder = os.path.abspath(folder)
-    if os.path.exists(folder) and (not os.path.isdir(folder) or os.listdir(folder)):
-        raise SavedRunError(f"{folder} already holds something, and a saved run is "
-                            f"not written over anything: choose an empty folder")
-    made = not os.path.exists(folder)
-    os.makedirs(folder, exist_ok=True)
+    if chosen:
+        folder = os.path.abspath(folder)
+        if os.path.exists(folder) and (not os.path.isdir(folder) or os.listdir(folder)):
+            raise SavedRunError(f"{folder} already holds something, and a saved run is "
+                                f"not written over anything: choose an empty folder")
+        made = not os.path.exists(folder)
+        os.makedirs(folder, exist_ok=True)
+    else:
+        base = os.path.abspath(runs_folder())
+        folder, made = _new_folder(base, _folder_name(plan.study)), True
     try:
         _write(plan, result, folder)
     except BaseException:
@@ -459,13 +615,13 @@ def save(plan, result, folder=None):
     if chosen:
         said = f"Saved in {folder}, the folder you chose."
     else:
-        said = (f"Saved in {folder}, in the app's runs folder {base} (set "
-                f"{RUNS_VARIABLE} to choose another).")
+        said = f"Saved in {folder}, in {runs_folder_said(base)}."
     return Saved(folder, said)
 
 
 def _write(plan, result, folder):
     import g4wire
+    ran = study_as_run(plan.study, plan.spec)
     series, mesh_fields = {}, {}
     for name, samples in result.fields.items():
         entries = []
@@ -493,8 +649,8 @@ def _write(plan, result, folder):
     record = {
         "schema": SCHEMA, "version": VERSION, "app": app_commit(),
         "saved_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-        "study": encode(plan.study.to_dict(), "study"),
-        "study_digest": study_digest(plan.study),
+        "study": encode(ran, "study"),
+        "study_digest": _digest(ran),
         "fields_file": sidecar,
         "result": {name: encode(getattr(result, name), name) for name in WRITTEN},
         "fields": {"series": series, "wire": wire},
@@ -519,7 +675,7 @@ class SavedRun(g4system.Result):
     A run read back from disk: a `Result`, every written attribute and field
     as the run gave it, and `restart` None. Beside it: `record` (schema,
     version, the app's commit, when, the study's digest, where), `study`
-    (the study as it was run, as `Study.to_dict` wrote it), `materials`,
+    (the study as it was run, `study_as_run`), `materials`,
     `account` and `said` - what is different now (another study, a library
     that has moved), each a sentence.
     """
@@ -560,10 +716,50 @@ def read_record(folder):
     return {k: decode(v, k) for k, v in raw.items()}
 
 
-def load(folder, study=None):
+def _check_result(stored, folder):
     """
-    The saved run in `folder` as a `SavedRun`. With `study`, a study whose
-    digest is not the run's is said by name.
+    The result section read against itself, as a run writes it (Reviewer's
+    I4 on M1a): every written attribute there and no other; `names` distinct
+    strings; `t` numbers; `data` one series per name, in the names' order,
+    each as long as `t`. A record that cannot be the run it claims is refused
+    by what is wrong; a hand-edited value of the right shape is not caught -
+    `run.json` has no digest of its own.
+    """
+    where = f"{folder}'s {RUN_FILE}"
+    if not isinstance(stored, dict):
+        raise SavedRunError(f"{where} holds no result section")
+    wrong = sorted(set(stored) ^ set(WRITTEN))
+    if wrong:
+        raise SavedRunError(f"{where}'s result section does not hold the attributes "
+                            f"a run writes: {', '.join(wrong)} differ")
+    names, t, data = stored["names"], stored["t"], stored["data"]
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise SavedRunError(f"{where}'s result names are not a list of signal names")
+    if len(set(names)) != len(names):
+        raise SavedRunError(f"{where}'s result names "
+                            f"{sorted({n for n in names if names.count(n) > 1})} "
+                            f"more than once")
+    if not isinstance(t, list) or not all(
+            type(x) in (int, float) for x in t):
+        raise SavedRunError(f"{where}'s result t is not a list of times")
+    if not isinstance(data, dict) or list(data) != names:
+        found = sorted(data) if isinstance(data, dict) else type(data).__name__
+        raise SavedRunError(f"{where}'s result data holds {_absent(found)}, and its "
+                            f"names are {_absent(names)}: a run records one series "
+                            f"per name, in that order")
+    for name, series in data.items():
+        if not isinstance(series, list) or len(series) != len(t):
+            raise SavedRunError(f"{where}'s result data[{name!r}] holds "
+                                f"{len(series) if isinstance(series, list) else type(series).__name__}"
+                                f" samples, and t holds {len(t)}")
+
+
+def load(folder, study=None, spec=None):
+    """
+    The saved run in `folder` as a `SavedRun`. With `study` (and `spec`, the
+    system open with it where that is not yet saved in it), a study whose
+    digest is not the run's is said, with where the two differ named both
+    ways: what the run's study holds there and what the open one holds.
     """
     import g4wire
     folder = os.path.abspath(folder)
@@ -588,7 +784,12 @@ def load(folder, study=None):
                                     f"the saved run at {folder}")["mesh_fields"]
         except g4wire.WireError as error:
             raise SavedRunError(str(error)) from None
+    if _digest(record["study"]) != record["study_digest"]:
+        raise SavedRunError(f"{folder}'s {RUN_FILE} records a study whose digest is "
+                            f"not the one it records ({record['study_digest'][:12]}...): "
+                            f"the record was changed after it was written")
     stored = record["result"]
+    _check_result(stored, folder)
     saved = SavedRun(stored["names"])
     for name in WRITTEN:
         setattr(saved, name, stored[name])
@@ -619,12 +820,14 @@ def load(folder, study=None):
     saved.account = record["account"]
     saved.said = []
     if study is not None:
-        now = study_digest(study)
+        open_now = study_as_run(study, spec)
+        now = _digest(open_now)
         if now != record["study_digest"]:
             saved.said.append(
                 f"this run was made from a study with digest "
                 f"{record['study_digest'][:12]}..., and the study open now has "
                 f"digest {now[:12]}...: they are not the same study, and the run's "
-                f"numbers are the saved study's")
+                f"numbers are the saved study's - "
+                + _said_differences(record["study"], open_now, "the study open now"))
     saved.said.extend(_today(saved.materials))
     return saved

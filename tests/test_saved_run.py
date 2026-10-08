@@ -6,7 +6,8 @@ it ran on said (Gate's C2 and the six conditions on M1's plan line).
 
 Three runs are made once and saved: study 27 (fields as profiles), study 07
 (a withheld signal, estimates mixed from parts) and the engine example
-slab_too_hot (fields on a mesh, through g4wire's file). Study 28 is asserted
+slab_too_hot (fields on a mesh, through g4wire's file); and study 02 once
+with three edits made before its run (Reviewer's I1). Study 28 is asserted
 the same way in the solver tier, where OpenMC is.
 """
 import copy
@@ -232,7 +233,7 @@ class ARecordSaysWhereItCameFrom(unittest.TestCase):
         self.assertEqual(record["study_digest"], g4runfile.study_digest(study))
         self.assertEqual(record["fields_file"]["sha256"],
                          g4runfile.sha256_of(os.path.join(folder, g4runfile.FIELDS_FILE)))
-        self.assertEqual(record["study"], study.to_dict())
+        self.assertEqual(record["study"], g4runfile.study_as_run(study))
 
     def test_a_run_with_no_mesh_has_no_fields_file_and_says_so(self):
         folder = run("27")[3]
@@ -513,6 +514,205 @@ class AnotherStudyIsSaid(unittest.TestCase):
         self.assertEqual(len(said), 1, said)
         self.assertIn(g4runfile.study_digest(study)[:12], said[0])
         self.assertIn(g4runfile.study_digest(other)[:12], said[0])
+        self.assertIn(f"title: {study.title!r} in the run, 'Another title' in the "
+                      f"study open now", said[0])
+
+
+STUDY_02 = os.path.join(ROOT, "studies", "02_fusion.json")
+EDITED = {}
+
+
+def edited_02():
+    """Study 02 run once with three edits made before the run, as the body
+    panel makes them: Armour's conductivity stated 30 W/m/K, Heatsink filled
+    with Copper, Breeder starting at 300 K. (study, spec, plan, folder)."""
+    if not EDITED:
+        study = g4study.Study.load(STUDY_02)
+        spec = study.spec()
+        spec.regions["Armour"].mixture.state("conductivity", 30.0)
+        copper = g4molecule.material("Copper")
+        spec.regions["Heatsink"].mixture, _note = g4molecule.picked_mixture(
+            copper.name, copper.components, copper.density, copper.basis)
+        spec.regions["Breeder"].temperature = 300.0
+        plan = g4compile.compile_study(study, spec)
+        assert not plan.problems, plan.problems
+        result = plan.run()
+        folder = os.path.join(temp(), "02_edited")
+        g4runfile.save(plan, result, folder)
+        EDITED.update(study=study, spec=spec, plan=plan, folder=folder)
+    return EDITED["study"], EDITED["spec"], EDITED["plan"], EDITED["folder"]
+
+
+class TheStudyIsRecordedAsItRan(unittest.TestCase):
+    """Reviewer's I1 on M1a (Gate's ruling): the record's study is the study
+    with the system it ran on (`plan.spec.to_dict(measured=True)`), not the
+    model it was loaded with; its digest is over that; a study open on
+    reopen is digested the same way, and where the two differ is named both
+    ways."""
+
+    def test_each_edit_made_before_the_run_is_in_the_record(self):
+        _study, _spec, _plan, folder = edited_02()
+        regions = g4runfile.read_record(folder)["study"]["model"]["regions"]
+        self.assertEqual(regions["Armour"]["mixture"]["stated"]["conductivity"]["value"], 30.0)
+        self.assertEqual(regions["Heatsink"]["mixture"].get("label"), "Copper")
+        self.assertEqual(regions["Breeder"]["temperature"], 300.0)
+
+    def test_the_record_and_its_materials_agree(self):
+        _study, _spec, _plan, folder = edited_02()
+        record = g4runfile.read_record(folder)
+        for body, entry in record["materials"]["bodies"].items():
+            ran = record["study"]["model"]["regions"][body]
+            self.assertEqual(entry["temperature"], ran["temperature"], body)
+            self.assertEqual(entry["mixture"], ran["mixture"], body)
+
+    def test_each_edit_is_said_beside_the_unedited_file_both_ways(self):
+        _study, _spec, _plan, folder = edited_02()
+        said = g4runfile.load(folder, study=g4study.Study.load(STUDY_02)).said
+        digest = [s for s in said if "not the same study" in s]
+        self.assertEqual(len(digest), 1, said)
+        self.assertIn("Armour's mixture.stated", digest[0])
+        self.assertIn("Heatsink's mixture", digest[0])
+        self.assertIn("Breeder's temperature: 300.0 in the run, 800.0 in the study "
+                      "open now", digest[0])
+
+    def test_an_edit_after_the_run_is_said_the_other_way(self):
+        study, _plan, _result, folder = run("27")
+        spec = study.spec()
+        body = next(name for name, region in spec.regions.items() if region.mixture)
+        before = spec.regions[body].temperature
+        spec.regions[body].temperature = before + 7.0
+        said = g4runfile.load(folder, study=study, spec=spec).said
+        self.assertEqual(len(said), 1, said)
+        self.assertIn(f"{body}'s temperature: {before!r} in the run, "
+                      f"{before + 7.0!r} in the study open now", said[0])
+
+    def test_the_windows_save_reads_as_the_study_it_ran(self):
+        study, spec, _plan, folder = edited_02()
+        path = os.path.join(temp(), "02_saved_by_the_window.json")
+        copy.deepcopy(study).save(path, spec)
+        self.assertEqual(g4runfile.load(folder, study=g4study.Study.load(path)).said, [])
+
+    def test_an_unedited_run_reads_as_its_own_file(self):
+        for key in ("27", "07", "slab"):
+            with self.subTest(study=key):
+                study, plan, _result, folder = run(key)
+                self.assertEqual(g4runfile.load(folder, study=g4study.Study.load(
+                    STUDIES[key])).said, [])
+                self.assertEqual(g4runfile.read_record(folder)["study_digest"],
+                                 g4runfile.study_digest(g4study.Study.load(STUDIES[key])))
+
+    def test_a_record_whose_study_is_not_its_digest_is_refused(self):
+        folder = copied("27")
+        path = os.path.join(folder, g4runfile.RUN_FILE)
+        with open(path, encoding="utf-8") as handle:
+            record = json.load(handle)
+        record["study"]["title"] = "Edited by hand"
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(record, handle)
+        with self.assertRaises(g4runfile.SavedRunError) as caught:
+            g4runfile.load(folder)
+        self.assertIn("digest", str(caught.exception))
+
+
+class TwoSavesInOneSecondAreBothKept(unittest.TestCase):
+    """Reviewer's I2 on M1a: in the runs folder a name already taken gets a
+    number; a folder the person chose is still never written over."""
+
+    def test_both_kept_and_numbered(self):
+        _study, plan, result, _folder = run("27")
+        base = os.path.join(temp(), "runs for I2")
+        with patch.dict(os.environ, {g4runfile.RUNS_VARIABLE: base}),                 patch.object(g4runfile, "_folder_name", return_value="same second"):
+            first = g4runfile.save(plan, result)
+            second = g4runfile.save(plan, result)
+            third = g4runfile.save(plan, result)
+        self.assertEqual([os.path.basename(s.folder) for s in (first, second, third)],
+                         ["same second", "same second (2)", "same second (3)"])
+        for saved in (first, second, third):
+            self.assertIn(saved.folder, saved.said)
+            g4runfile.load(saved.folder)
+
+
+class WhereTheRunsFolderIsSaid(unittest.TestCase):
+    """Reviewer's I3 on M1a (Gate's ruling): GEANT4APP_RUNS is said as the
+    variable's choice, and as inside the app's repository where it is; the
+    default as the app's."""
+
+    def test_the_default_is_said_as_the_apps(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(g4runfile.RUNS_VARIABLE, None)
+            said = g4runfile.runs_folder_said(g4runfile.runs_folder())
+        self.assertIn("the app's runs folder", said)
+        self.assertNotIn("inside the app's repository", said)
+
+    def test_the_variable_is_said_as_its_choice_and_inside_when_inside(self):
+        repository = os.path.join(temp(), "a repository")
+        inside = os.path.join(repository, "studies", "runs")
+        outside = os.path.join(temp(), "elsewhere")
+        _study, plan, result, _folder = run("27")
+        with patch.object(g4runfile, "ROOT", repository):
+            for folder, is_inside in ((inside, True), (outside, False)):
+                with self.subTest(inside=is_inside),                         patch.dict(os.environ, {g4runfile.RUNS_VARIABLE: folder}):
+                    saved = g4runfile.save(plan, result)
+                    self.assertIn(f"the runs folder {g4runfile.RUNS_VARIABLE} names", saved.said)
+                    self.assertNotIn("the app's runs folder", saved.said)
+                    self.assertEqual("inside the app's repository" in saved.said, is_inside,
+                                     saved.said)
+
+
+class AMalformedRecordIsRefusedByName(unittest.TestCase):
+    """Reviewer's I4 on M1a: a kind of the wrong shape and a result whose
+    names, series and times do not fit are refused as SavedRunError, by
+    where they are - never a bare TypeError or ValueError."""
+
+    def refused(self, change):
+        folder = copied("27")
+        path = os.path.join(folder, g4runfile.RUN_FILE)
+        with open(path, encoding="utf-8") as handle:
+            record = json.load(handle)
+        change(record["result"])
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(record, handle)
+        try:
+            g4runfile.load(folder)
+        except g4runfile.SavedRunError as error:
+            return str(error)
+        except Exception as error:          # noqa: BLE001
+            self.fail(f"{type(error).__name__}: {error}")
+        self.fail("loaded")
+
+    def test_a_set_holding_a_list(self):
+        said = self.refused(lambda r: r.update(invalid_signals={"$set": [[1, 2]]}))
+        self.assertIn("invalid_signals", said)
+        self.assertIn("$set element 0", said)
+
+    def test_a_dict_pair_of_three_and_a_pair_that_is_no_list(self):
+        said = self.refused(lambda r: r.update(held={"$dict": [[1, 2, 3]]}))
+        self.assertIn("held", said)
+        self.assertIn("$dict item 0", said)
+        said = self.refused(lambda r: r.update(held={"$dict": ["ab"]}))
+        self.assertIn("$dict item 0", said)
+
+    def test_a_dict_key_that_cannot_be_one(self):
+        said = self.refused(lambda r: r.update(held={"$dict": [[[1], 2]]}))
+        self.assertIn("held", said)
+        self.assertIn("$dict key 0", said)
+
+    def test_names_that_are_not_the_series(self):
+        said = self.refused(lambda r: r.update(names=r["names"][:1]))
+        self.assertIn("result data", said)
+        said = self.refused(lambda r: r.update(names=r["names"] + r["names"][:1]))
+        self.assertIn("more than once", said)
+
+    def test_a_series_not_as_long_as_t(self):
+        def shorter(r):
+            name = r["names"][0]
+            r["data"][name] = r["data"][name][:-1]
+        said = self.refused(shorter)
+        self.assertIn("samples, and t holds", said)
+
+    def test_times_that_are_not_numbers_and_an_attribute_missing(self):
+        self.assertIn("result t", self.refused(lambda r: r.update(t=["0"] + r["t"][1:])))
+        self.assertIn("steps", self.refused(lambda r: r.pop("steps")))
 
 
 def tearDownModule():

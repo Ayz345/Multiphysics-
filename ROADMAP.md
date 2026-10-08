@@ -3824,9 +3824,22 @@ here.)*
   07, the slab and (in the tier) 28. VTK's own reader reads 28's fields file
   bit for bit. On reopen, a moved library value or another study is said, and
   the saved rows stand. What is wrong is refused by name. A saved run cannot be
-  resumed. It is written to a chosen folder or the app's runs folder, never
-  inside the repository. The sweep keeps two saved runs and catches two
-  planted breakages by name.
+  resumed. It is written to a chosen folder, or a new folder in the runs
+  folder - by default in the home folder, outside the repository; one
+  `GEANT4APP_RUNS` names is said as that choice, and as inside the repository
+  where it is. The sweep keeps two saved runs and catches two planted
+  breakages by name.
+
+  Review 1 (Reviewer's I1-I4, 8 October): the record held the study as
+  loaded, so a body filled, a value stated or a starting temperature set
+  before the run was not in it, and reopening beside the file said nothing.
+  It now holds the study with the system it ran on, written measured, and the
+  digest is over that; a study open on reopen is digested the same way, and
+  where the two differ is named both ways. Measured: over the 28 studies and
+  the slab, compiling and running move nothing of it, and an unedited run's
+  digest is its own file's. Two saves in one second are both kept, numbered;
+  a malformed record is refused by where it is, and the result's names,
+  series and times are checked against each other.
 
   Measured first: no engine reads a material property of a body. Every engine
   reads a snapshot - composition, elements, phase, density, temperature, mass,

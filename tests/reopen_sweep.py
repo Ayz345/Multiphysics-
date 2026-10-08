@@ -1830,7 +1830,7 @@ def measure_saved_run(path, where, breakage=None):
             row["record"] = ("refused", [str(refused)])
         else:
             found = []
-            if record["study"] != study.to_dict():
+            if record["study"] != g4runfile.study_as_run(study):
                 found.append("the study as run is not the study's own")
             if record["study_digest"] != g4runfile.study_digest(study):
                 found.append("the study's digest is not its own")
