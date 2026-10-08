@@ -383,6 +383,11 @@ def _model_step(plan, made=None):
     refused = g4study.engine_bodies_without_matter(study, spec)
     if refused:
         raise g4system.NeedsInput(refused)
+    # ... and no body's mixture states a value no material has (stage 7b,
+    # Reviewer's H2 on piece 2's merge).
+    refused = g4study.properties_out_of_range(spec)
+    if refused:
+        raise g4system.NeedsInput(refused)
     domains, missing = _domains_for(study, made)
     plan.problems.extend(missing)
     if not domains and study.engine_uses:

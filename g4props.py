@@ -179,6 +179,53 @@ PROPERTIES = {p.name: p for p in [
 ]}
 
 
+# What any material can have, property by property: (low, low included, high,
+# high included, the words). A value outside is refused by name - by
+# `Mixture.state`, and at compile (`g4study.properties_out_of_range`,
+# `Domain.check_reads`) - never run to a meaningless number (stage 7b;
+# Reviewer's H2 on piece 2's merge, Gate's contract: a stated conductivity of
+# 0 ran study 02 to 1.02e9 K). Measured before they were set: every value the
+# library, a recipe and the 51 shipped files hold is inside
+# (stage7b_measurements/h2/measure_ranges.out); a melting point 159 K
+# (ethanol) to 3800 K, an emissivity of 0 the gases' class value.
+INFINITY = float("inf")
+ABOVE_ZERO = (0.0, False, INFINITY, False, "above 0")
+RANGES = {
+    "conductivity": ABOVE_ZERO,
+    "specific_heat": ABOVE_ZERO,
+    "melting_point": ABOVE_ZERO,
+    # negative expansion is real (a few ceramics, water below 4 C)
+    "expansion": (-INFINITY, False, INFINITY, False, "any finite value, of either sign"),
+    "youngs_modulus": ABOVE_ZERO,
+    "poisson_ratio": (-1.0, True, 0.5, True, "between -1 and 0.5"),
+    "yield_strength": ABOVE_ZERO,
+    "emissivity": (0.0, True, 1.0, True, "between 0 and 1"),
+    "resistivity": ABOVE_ZERO,
+    "viscosity": ABOVE_ZERO,
+    "displacement_energy": ABOVE_ZERO,
+}
+
+
+def range_refusal(name, value):
+    """The sentence that refuses `value` for property `name` - "<property>
+    <value> <unit> is outside what any material has: <range>", the words the
+    window shows - or None where it is inside, or `name` is no property."""
+    rule = RANGES.get(name)
+    if rule is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = float("nan")
+    low, low_included, high, high_included, words = rule
+    if math.isfinite(number) and (number > low or (low_included and number == low)) \
+            and (number < high or (high_included and number == high)):
+        return None
+    unit = PROPERTIES[name].unit
+    return (f"{name} {number:g}" + (f" {unit}" if unit else "")
+            + f" is outside what any material has: {words}")
+
+
 # ===========================================================================
 # Measured values, by substance
 #

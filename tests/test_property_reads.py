@@ -530,6 +530,85 @@ class AWithheldSignalIsSaid(unittest.TestCase):
         self.assertIn("model.yield_margin@Tank", result.data)
 
 
+
+class AValueNoMaterialHasIsRefused(unittest.TestCase):
+    """Reviewer's H2 on piece 2's merge (problems_stage7b_review8.md), Gate's
+    contract: each property states its range; a value outside it is refused
+    by Mixture.state and by the compile, raising PropertyError in the words
+    the window shows - never run to a meaningless number."""
+
+    def refused(self, name, value):
+        import g4props
+        water = g4molecule.material("Light water").mixture()
+        with self.assertRaises(g4props.PropertyError) as caught:
+            water.state(name, value)
+        self.assertNotIn(name, water.stated)
+        return str(caught.exception)
+
+    def test_every_property_states_a_range(self):
+        import g4props
+        self.assertEqual(sorted(g4props.RANGES), sorted(g4props.PROPERTIES))
+
+    def test_state_refuses_in_the_words_the_window_shows(self):
+        self.assertEqual(self.refused("conductivity", -5),
+                         "conductivity -5 W/m/K is outside what any material has: above 0")
+        self.assertEqual(self.refused("conductivity", 0),
+                         "conductivity 0 W/m/K is outside what any material has: above 0")
+        self.assertEqual(self.refused("poisson_ratio", 0.7),
+                         "poisson_ratio 0.7 is outside what any material has: between -1 and 0.5")
+        self.assertEqual(self.refused("displacement_energy", -5),
+                         "displacement_energy -5 eV is outside what any material has: above 0")
+        self.assertIn("is outside what any material has", self.refused("specific_heat", float("nan")))
+
+    def test_a_value_inside_is_taken(self):
+        water = g4molecule.material("Light water").mixture()
+        for name, value in (("expansion", -5e-6), ("poisson_ratio", -1.0), ("poisson_ratio", 0.5),
+                            ("emissivity", 0.0), ("emissivity", 1.0), ("conductivity", 1e-3)):
+            water.state(name, value)
+            self.assertEqual(water.stated[name][0], value)
+
+    def test_the_library_holds_nothing_outside(self):
+        import g4props
+        for substance, values in g4props.SUBSTANCES.items():
+            for name, value in values.items():
+                self.assertIsNone(g4props.range_refusal(name, value), (substance, name))
+        for recipe in g4molecule.MATERIALS:
+            for name, value in (getattr(recipe, "properties", None) or {}).items():
+                self.assertIsNone(g4props.range_refusal(name, value), (recipe.name, name))
+
+    def test_a_file_that_states_one_opens_and_is_refused_at_compile(self):
+        mixture = g4molecule.Mixture.from_dict({
+            "components": [["H2O", 1]], "density": 1.0,
+            "stated": {"conductivity": {"value": -5, "source": "stated by you"}}})
+        self.assertEqual(mixture.stated["conductivity"][0], -5.0)
+        spec = tank()
+        spec.regions["Tank"].mixture = mixture
+        plan = g4compile.compile_study(study(("heat", "stack_1d", {"nodes": 6})), spec)
+        self.assertIn("Tank: conductivity -5 W/m/K is outside what any material has: above 0",
+                      plan.problems)
+        self.assertFalse(plan.ready())
+
+    def test_a_mixtures_own_value_is_refused_at_compile(self):
+        spec = tank()
+        spec.regions["Tank"].mixture.specific_heat = -1.0
+        plan = g4compile.compile_study(study(("heat", "stack_1d", {"nodes": 6})), spec)
+        self.assertIn("Tank: specific_heat -1 J/kg/K is outside what any material has: above 0",
+                      plan.problems)
+
+    def test_a_value_stated_on_a_method_is_refused_at_compile(self):
+        made = study(("heat", "stack_1d", {"nodes": 6}),
+                     ("thermal_stress", "gradient_1d", {"expansion": 1e-5,
+                                                        "youngs_modulus": -2e11}))
+        plan = g4compile.compile_study(made, tank())
+        self.assertIn("thermal_stress.gradient_1d in Tank: youngs_modulus -2e+11 Pa is "
+                      "outside what any material has: above 0", plan.problems)
+
+    def test_the_shipped_files_are_inside(self):
+        for path in sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))) + sorted(
+                glob.glob(os.path.join(ROOT, "examples", "engines", "*study*.json"))):
+            spec = g4study.Study.load(path).spec()
+            self.assertEqual(g4study.properties_out_of_range(spec), "", path)
+
 if __name__ == "__main__":
     print("A PROPERTY A METHOD NEEDS IS KNOWN, STATED, OR REFUSED AT COMPILE")
     unittest.main(verbosity=1)

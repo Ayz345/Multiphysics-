@@ -329,6 +329,12 @@ class Domain:
         nobody gave, never read as zero (stage 7b, M0c (B))."""
         import g4props
         for region, name, rule, stated in self.property_uses(model):
+            refused = None if stated is None else g4props.range_refusal(name, stated)
+            if refused:
+                # A value the method states that no material has (stage 7b,
+                # Reviewer's H2 on piece 2's merge).
+                raise NeedsInput(f"{self.ID} in {region.name}: {refused}",
+                                 region=region.name)
             if rule != REQUIRED or stated is not None or material_known(
                     region, name, region.temperature) is not None:
                 continue

@@ -1021,6 +1021,9 @@ class Mixture:
         if value is None:
             self.stated.pop(quantity, None)
             return
+        refused = g4props.range_refusal(quantity, value)
+        if refused:
+            raise g4props.PropertyError(refused)
         self.stated[quantity] = (float(value), source, when)
 
     def dominant_phase(self):
@@ -1140,8 +1143,14 @@ class Mixture:
         if data.get("label"):
             mixture._take_label(str(data["label"]), data.get("properties") or {})
         for quantity, entry in (data.get("stated") or {}).items():
-            mixture.state(quantity, entry.get("value"),
-                          entry.get("source") or "stated by you", entry.get("when"))
+            source = entry.get("source") or "stated by you"
+            try:
+                mixture.state(quantity, entry.get("value"), source, entry.get("when"))
+            except g4props_error():
+                # Kept as the file states it, so the file opens and the
+                # compile refuses it by name (g4study.properties_out_of_range).
+                mixture.stated[quantity] = (float(entry.get("value")), source,
+                                            entry.get("when"))
         return mixture
 
     def _take_label(self, label, stored):
@@ -1465,6 +1474,12 @@ for _recipe in MATERIALS:
 
 def material(name):
     return MATERIAL_BY_NAME.get(name)
+
+
+def g4props_error():
+    """g4props.PropertyError, imported when asked (g4props imports this module)."""
+    import g4props
+    return g4props.PropertyError
 
 
 def picked_mixture(recipe_name, components, density=None, basis="mole"):

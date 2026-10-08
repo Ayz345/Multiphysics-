@@ -331,6 +331,9 @@ class BodyPanel(ttk.Frame):
         # note), the material an edited mix came from, and the bodies whose
         # offer of measured values was declined - per placed name.
         self._notes, self._origins, self._kept_as_file = {}, {}, set()
+        # True while a waiting value is applied to the body it was typed for,
+        # as another is being shown: the change is made, nothing is reselected
+        self._flushing = False
 
         foot = ttk.Frame(self, style="Page.TFrame")
         foot.pack(side="bottom", fill="x", pady=(6, 0))
@@ -371,11 +374,13 @@ class BodyPanel(ttk.Frame):
         if name == self.current and not force and self.inner.winfo_children():
             self._paint_summary()
             return
+        if name != self.current:
+            self._flush()
+        self._cancel_all()
         self.current = name
         for child in self.inner.winfo_children():
             child.destroy()
         self.messages = {}
-        self._pending = {}
         if name == self.OUTSIDE:
             self._show_outside()
             self.canvas.yview_moveto(0)
@@ -408,22 +413,61 @@ class BodyPanel(ttk.Frame):
     def _entry(self, parent, key, value, width=10, commit=None):
         var = tk.StringVar(value=value)
         entry = ttk.Entry(parent, textvariable=var, width=width, style="Data.TEntry")
-        commit = commit or (lambda k=key, v=var: self.commit(k, v.get()))
-        entry.bind("<Return>", lambda e: commit())
-        entry.bind("<FocusOut>", lambda e: commit())
-        var.trace_add("write", lambda *a, k=key, c=commit: self._soon(k, c))
+        # A field belongs to the body it was built for: its commit does
+        # nothing once another is shown (review 8, H1 - a value typed for one
+        # body was written into the next one selected).
+        target = self.current
+        apply = commit or (lambda k=key, v=var: self.commit(k, v.get()))
+
+        def commit_here(apply=apply, target=target):
+            if self.current != target:
+                return False
+            return apply()
+        entry.bind("<Return>", lambda e: commit_here())
+        entry.bind("<FocusOut>", lambda e: commit_here())
+        var.trace_add("write", lambda *a, k=key, c=commit_here: self._soon(k, c))
         setattr(self, f"var_{key}", var)
         return entry
 
     def _soon(self, key, commit):
         """A value typed applies once typing stops, if it reads."""
-        pending = self._pending.pop(key, None)
-        if pending is not None:
+        self._cancel(key)
+        self._pending[key] = (self.after(600, lambda: self._fire(key)), commit)
+
+    def _fire(self, key):
+        _job, commit = self._pending.pop(key, (None, None))
+        if commit is not None:
+            commit()
+
+    def _cancel(self, key):
+        """Take a waiting commit off the queue - Tk's as well as ours."""
+        job, _commit = self._pending.pop(key, (None, None))
+        if job is not None:
             try:
-                self.after_cancel(pending)
+                self.after_cancel(job)
             except tk.TclError:
                 pass
-        self._pending[key] = self.after(600, commit)
+
+    def _cancel_all(self):
+        for key in list(self._pending):
+            self._cancel(key)
+
+    def _flush(self):
+        """Apply now what is waiting to apply, to the body it was typed for -
+        before another body is shown, so it is neither lost nor written into
+        the next one."""
+        self._flushing = True
+        try:
+            for key in list(self._pending):
+                _job, commit = self._pending[key]
+                self._cancel(key)
+                commit()
+        finally:
+            self._flushing = False
+
+    def destroy(self):
+        self._cancel_all()
+        super().destroy()
 
     def _section_name(self, volume, placed):
         ttk.Label(self.inner, text="BODY", style="Field.TLabel").pack(
@@ -700,8 +744,15 @@ class BodyPanel(ttk.Frame):
         if held is not None and held[0] == value:
             self._say("state", "")
             return False
-        self.undo_stack.append(self._snapshot())
-        region.mixture.state(name, value)
+        before = self._snapshot()
+        try:
+            region.mixture.state(name, value)
+        except g4props.PropertyError as e:
+            # a value no material can have: the backend's sentence, and the
+            # mixture as it was (review 8, H2)
+            self._say("state", str(e))
+            return False
+        self.undo_stack.append(before)
         self.ws._refresh_regions()
         self._paint_fill("summary")
         self._paint_undo()
@@ -1094,6 +1145,7 @@ class BodyPanel(ttk.Frame):
         """One step back: the configuration and every body as they were."""
         if not self.undo_stack:
             return
+        self._cancel_all()            # a value still waiting is not applied over it
         config, regions, name, self._notes, self._origins = self.undo_stack.pop()
         live = self.ws.spec.config
         live.clear()
@@ -1108,7 +1160,7 @@ class BodyPanel(ttk.Frame):
     def commit(self, key, value):
         """Apply one field's value to the model, if it reads and g4gen would
         take it; otherwise say why and change nothing. True if applied."""
-        self._pending.pop(key, None)
+        self._cancel(key)
         index, volume, placed = self._target()
         if volume is None:
             return False
@@ -1143,8 +1195,9 @@ class BodyPanel(ttk.Frame):
         if new_name != volume["name"]:
             placed = (new_name if placed == volume["name"]
                       else new_name + placed[len(volume["name"]):])
-        self.ws._select_body(placed)
-        self.show(placed, force=key == "shape")
+        if not self._flushing:
+            self.ws._select_body(placed)
+            self.show(placed, force=key == "shape")
         self._paint_undo()
         return True
 
@@ -1387,7 +1440,7 @@ class BodyPanel(ttk.Frame):
         """The outside's gas, temperature, pressure or a stated density, when
         they read and g4gen takes them; shown values passed over change nothing."""
         for key in ("outside_temperature", "outside_pressure", "outside_density"):
-            self._pending.pop(key, None)
+            self._cancel(key)
         config = self.ws.spec.config
         state = read_outside(config)
         gas = self.outside_gas.get()
@@ -1443,13 +1496,14 @@ class BodyPanel(ttk.Frame):
         config.clear()
         config.update(candidate)
         self.ws._geometry_changed()
-        self.show(self.OUTSIDE, force=True)
+        if not self._flushing:
+            self.show(self.OUTSIDE, force=True)
         self._paint_undo()
         return True
 
     def commit_world(self, axis):
         """One full length of the world, halved into the file."""
-        self._pending.pop(f"world_{axis}", None)
+        self._cancel(f"world_{axis}")
         config = self.ws.spec.config
         world = config.setdefault("world", {})
         text = getattr(self, f"var_world_{axis}").get().strip()
@@ -1819,6 +1873,17 @@ class SpatialWorkspace:
     def _volume_names(self):
         return [v["name"] for v in g4placement.described(self.spec.config)]
 
+    def _undo_step(self):
+        """What the configuration and the bodies are now, as one Undo step of
+        the panel's - before a change made outside it (review 8, H3: Delete,
+        Import CAD, Import part and Combine pushed none, so one Undo took back
+        the change before them too)."""
+        panel = getattr(self, "body_panel", None)
+        if panel is not None:
+            panel._flush()
+            panel.undo_stack.append(panel._snapshot())
+            panel._paint_undo()
+
     def _add_body(self, shape="box"):
         """A new body of `shape`, empty, in the World, selected for the panel.
         No window: its sizes, place and filling are the panel's."""
@@ -1944,6 +2009,7 @@ class SpatialWorkspace:
         self.app.wait_window(dialog)
         if not dialog.result:
             return
+        self._undo_step()
         for volume in dialog.result:
             g4placement.add_described(self.spec.config, volume)
         self._geometry_changed()
@@ -1959,6 +2025,7 @@ class SpatialWorkspace:
         self.app.wait_window(dialog)
         if not dialog.result:
             return
+        self._undo_step()
         for volume in dialog.result:
             g4placement.add_described(self.spec.config, volume)
         if dialog.interfaces:
@@ -2004,6 +2071,7 @@ class SpatialWorkspace:
         self.app.wait_window(dialog)
         if not dialog.result:
             return
+        self._undo_step()
         g4placement.add_described(self.spec.config, dialog.result)
         self._geometry_changed()
         recipe = dialog.result["params"]["boolean"]
@@ -2245,6 +2313,7 @@ class SpatialWorkspace:
                 f"{name} is the parent of {', '.join(children)}. Delete or "
                 "reparent those first.")
             return
+        self._undo_step()
         del volumes[index]
         self.spec.regions.pop(name, None)
         self._geometry_changed()

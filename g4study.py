@@ -165,6 +165,32 @@ def properties_used(study, spec):
     return out
 
 
+def properties_out_of_range(spec):
+    """
+    '' or the refusal, body by body, of every property value a body's mixture
+    states - stated by a person, or written as the mixture's own conductivity
+    or specific heat - that no material can have (g4props.RANGES; stage 7b,
+    Reviewer's H2 on piece 2's merge). Asked where every compile starts
+    (`g4compile._model_step`); a value a method states is the method's own
+    check (`Domain.check_reads`).
+    """
+    import g4props
+    said = []
+    for name, region in spec.regions.items():
+        mixture = region.mixture
+        if not mixture:
+            continue
+        values = [(q, value) for q, (value, _source, _when)
+                  in (getattr(mixture, "stated", None) or {}).items()]
+        values += [(q, getattr(mixture, q, None)) for q in ("conductivity", "specific_heat")
+                   if getattr(mixture, q, None) is not None]
+        for quantity, value in values:
+            refused = g4props.range_refusal(quantity, value)
+            if refused:
+                said.append(f"{name}: {refused}")
+    return "; ".join(said)
+
+
 def names_refused(study, geometry):
     """
     '' or the refusal, by name, of every body name `study` states that is not
