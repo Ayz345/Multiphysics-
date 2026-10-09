@@ -27,21 +27,30 @@ def plan_of(name):
     return plan
 
 
-class ALoadThatIsNoLoadIsSaid(unittest.TestCase):
-    """Item 2 (a): 08 and 15 carry a mass_flow load, which is no load this
-    app applies; it was dropped without a word. Said now; whether it becomes
-    a load is Casper's, with M0b (it flips 15's survival verdict)."""
+class ALoadThatIsNoLoadIsRefused(unittest.TestCase):
+    """Item 2 (a), then M0b on Casper's word: 08's and 15's mass_flow was no
+    load and was dropped without a word, then said; it is a load now (it
+    flips 15's survival verdict), and a load the app does not apply is
+    refused by name - the study does not run without it."""
 
-    def test_08_and_15_say_their_mass_flow_by_name(self):
-        for name, said in (
-                ("08_electrolyzer.json",
-                 "a load of mass_flow 3 kg/s on Stack is no load this app applies - "
-                 "it has no effect."),
-                ("15_chip.json",
-                 "a load of mass_flow 0.02 kg/s on Heatsink is no load this app "
-                 "applies - it has no effect.")):
+    def test_a_misspelt_load_is_refused_by_name(self):
+        study = g4study.Study.load(os.path.join(ROOT, "studies", "08_electrolyzer.json"))
+        study.loads.append(g4study.Applied("mass_flwo", ["Stack"], 3.0))
+        plan = g4compile.compile_study(study, study.spec())
+        refused = [p for p in plan.problems if p.startswith("a load of mass_flwo")]
+        self.assertEqual(len(refused), 1, plan.problems)
+        self.assertIn("on Stack is no load this app applies", refused[0])
+        self.assertIn("mass_flow", refused[0].split("applies are", 1)[1])
+        self.assertFalse(plan.ready())
+
+    def test_08_and_15_run_their_mass_flow(self):
+        for name, body in (("08_electrolyzer.json", "Stack"), ("15_chip.json", "Heatsink")):
             with self.subTest(study=name):
-                self.assertIn(said, plan_of(name).notes)
+                plan = plan_of(name)
+                self.assertFalse([n for n in plan.notes if "is no load" in n])
+                self.assertFalse([n for n in plan.notes
+                                  if n.startswith(f"mass_flow in {body} has nothing feeding it")],
+                                 plan.notes)
 
     def test_a_load_the_app_applies_is_not_said_so(self):
         for note in plan_of("08_electrolyzer.json").notes:

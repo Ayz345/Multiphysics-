@@ -500,7 +500,14 @@ class AnOldFileIsOfferedNotSwapped(Window):
     """Gate's C10: a body that IS a library material its file kept no name for."""
 
     def test_the_offer_changes_nothing_until_it_is_taken_and_is_undone(self):
-        self.open(os.path.join(ROOT, "studies", "02_fusion.json"))
+        # 02 as its file was before M0b's re-make, with no material's name.
+        import shutil
+        folder = tempfile.mkdtemp(prefix="old_02_")
+        self.addCleanup(shutil.rmtree, folder, True)
+        old = os.path.join(folder, "02_fusion.json")
+        made = g4study.Study.load(os.path.join(ROOT, "studies", "02_fusion.json"))
+        made.save(old, made.spec(), measured=False)
+        self.open(old)
         start = self.state()
         self.select("Breeder")
         recipe = g4molecule.material("FLiBe (Li-7)")

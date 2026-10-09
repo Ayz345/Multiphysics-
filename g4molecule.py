@@ -820,6 +820,10 @@ class Mixture:
         # source, when)}, tier "stated" - YOURS, never read as measured
         # (stage 7b, M0c (B2)).
         self.stated = {}
+        # A phase a person or a maker states for this mixture: (phase,
+        # source), beating its label's (stage 7b, M0b: 01's fuel salt matches
+        # no ready-made material and is a liquid all the same).
+        self.stated_phase = None
         self.label = None              # the ready-made material it came from
         self.density = density         # g/cm3; None means work it out
         self.conductivity = conductivity          # W/m/K, None means guess
@@ -1004,9 +1008,13 @@ class Mixture:
 
     @builtins.property      # `property` here is the method below
     def phase(self):
-        """The phase its ready-made material states, or None for a mixture of
-        parts - carried by the label, which only a material's own parts and
-        density keep (stage 7b, M0c (1))."""
+        """The phase stated for this mixture (stage 7b, M0b); else the phase
+        its ready-made material states, or None for a mixture of parts -
+        carried by the label, which only a material's own parts and density
+        keep (stage 7b, M0c (1))."""
+        stated = getattr(self, "stated_phase", None)
+        if stated:
+            return stated[0]
         label = getattr(self, "label", None)
         recipe = material(label) if label else None
         return recipe.phase if recipe is not None else None
@@ -1025,6 +1033,22 @@ class Mixture:
         if refused:
             raise g4props.PropertyError(refused)
         self.stated[quantity] = (float(value), source, when)
+
+    PHASES = ("solid", "liquid", "gas")
+
+    def state_phase(self, phase, source="stated by you"):
+        """The phase this mixture is in, stated: it beats its label's and its
+        largest part's. None takes it back; a word that is no phase is
+        refused by name."""
+        if phase is None:
+            self.stated_phase = None
+            return
+        if phase not in self.PHASES:
+            import g4props
+            raise g4props.PropertyError(
+                f"{phase!r} is no phase: a mixture is {', '.join(self.PHASES[:-1])} "
+                f"or {self.PHASES[-1]}")
+        self.stated_phase = (phase, source)
 
     def dominant_phase(self):
         """The phase its material states; else the phase of its largest part."""
@@ -1107,6 +1131,8 @@ class Mixture:
         if getattr(self, "stated", None):
             out["stated"] = {q: {"value": v, "source": source, "when": when}
                              for q, (v, source, when) in self.stated.items()}
+        if getattr(self, "stated_phase", None):
+            out["phase"] = {"value": self.stated_phase[0], "source": self.stated_phase[1]}
         return out
 
     def _components_to_write(self):
@@ -1142,6 +1168,10 @@ class Mixture:
         mixture.load_notes = []
         if data.get("label"):
             mixture._take_label(str(data["label"]), data.get("properties") or {})
+        stated_phase = data.get("phase")
+        if stated_phase:
+            entry = stated_phase if isinstance(stated_phase, dict) else {"value": stated_phase}
+            mixture.state_phase(entry.get("value"), entry.get("source") or "stated by you")
         for quantity, entry in (data.get("stated") or {}).items():
             source = entry.get("source") or "stated by you"
             try:

@@ -627,6 +627,24 @@ class GasReleaseBooth(Domain):
             model.claim(self, "gas_produced", region.name,
                         ["generated", "released"], [0.0, 0.0])
 
+    def check(self, model):
+        """A gas made per displacement needs displacements: where the body's
+        dpa is withheld - a liquid, a gas (stage 7b, M0b) - one computed from
+        `appm_per_dpa` is refused by name; a stated `production_rate` reads
+        no dpa and stands."""
+        from g4system import NeedsInput
+        if float(self.p("production_rate", 0.0)) or float(self.p("appm_per_dpa", 0.0)) <= 0:
+            return
+        damage = model.domain_of("dpa")
+        displaces = getattr(damage, "displaces", None)
+        for region in self.regions(model):
+            if displaces is not None and not displaces(region):
+                raise NeedsInput(
+                    f"{self.ID} in {region.name}: it makes its gas per displacement "
+                    f"(appm_per_dpa), and {region.name}'s dpa is withheld - "
+                    f"{damage.withheld_signal(model, region, 'dpa')}. State the "
+                    f"gas's production_rate instead.", region=region.name)
+
     def production(self, model, y, region, u):
         """mol/s of gas made in this body."""
         stated = float(self.p("production_rate", 0.0))

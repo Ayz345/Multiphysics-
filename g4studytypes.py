@@ -277,7 +277,9 @@ def goal_criterion(goal):
     never compared with a temperature (stage 7)."""
     if goal is None or not goal.against or is_share(goal):
         return None
-    return g4catalog.criterion(goal.against)
+    # A limit that follows the body's material, set at compile (stage 7b,
+    # M0b: g4compile.follow_material_limits).
+    return getattr(goal, "material_limit", None) or g4catalog.criterion(goal.against)
 
 
 def answered(result, name):
@@ -384,7 +386,8 @@ def goal_account(result, goal, region):
                      f"{series[-1]:.4g}{unit} at the end - between {low:.4g} and "
                      f"{high:.4g}: the cells wholly over and the cells partly "
                      f"over"))
-    crit = g4catalog.criterion(goal.against) if goal.against else None
+    crit = ((getattr(goal, "material_limit", None) or g4catalog.criterion(goal.against))
+            if goal.against else None)
     if crit is not None and (how is None or how.operator not in g4reduce.OVER):
         beyond = "above" if crit.compare == "max" else "below"
         span_times, _span = answered_span(result, name)

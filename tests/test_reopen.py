@@ -195,9 +195,11 @@ class WhatAFileLeftUnfedStaysUnfedAndIsSaid(unittest.TestCase):
         said = [n for n in study.notes if "fatigue_usage" in n]
         self.assertEqual(len(said), 1, study.notes)
         plan = g4compile.compile_study(study, study.spec())
-        for quantity in ("fatigue_usage", "mass_flow"):   # once, by either name
-            self.assertEqual(len([n for n in plan.notes
-                                  if f"{quantity} in Stack" in n]), 1, plan.notes)
+        self.assertEqual(len([n for n in plan.notes
+                              if "fatigue_usage in Stack" in n]), 1, plan.notes)
+        # Its mass_flow is fed by the file's load since M0b, so it is not said
+        # as unfed (it was, once, by either name).
+        self.assertEqual([n for n in plan.notes if "mass_flow in Stack" in n], [])
         self.assertFalse([n for n in plan.notes if "reading moles" in n])
         self.assertIn("Stack", said[0])
         self.assertIn(study.domain("reliability").label(), said[0])
@@ -237,22 +239,37 @@ class WhatAFileLeftUnfedStaysUnfedAndIsSaid(unittest.TestCase):
         self.assertIsNone(study.domain("heat"))
 
     def test_a_goal_extends_a_stated_domain_and_is_said_every_time(self):
+        # On the Rod, a solid: since M0b 01's Core states it is a liquid, and
+        # a stress goal on it is asked, not extended to (the next test).
         study, _spec, view = loaded("01_msr")
         stress = study.domain("thermal_stress")
         was = list(stress.where)
-        self.assertNotIn("Core", was)
+        self.assertNotIn("Rod", was)
         others = [d for d in stated(study) if d[0] != "thermal_stress"]
-        study.goals.append(g4study.Goal(quantity="stress_vm", where=["Core"],
+        study.goals.append(g4study.Goal(quantity="stress_vm", where=["Rod"],
                                         id=study.next_goal_id()))
         study.resolve(view)
-        self.assertEqual(stress.where, was + ["Core"])
+        self.assertEqual(stress.where, was + ["Rod"])
         once = (study.to_dict(), list(study.notes))
         self.assertTrue([n for n in study.notes
-                         if stress.label() in n and "Core" in n])
+                         if stress.label() in n and "Rod" in n])
         study.resolve(view)
         self.assertEqual((study.to_dict(), list(study.notes)), once)
         self.assertEqual([d for d in stated(study)[:len(others) + 1]
                           if d[0] != "thermal_stress"], others)
+
+    def test_a_stress_goal_on_a_liquid_is_asked_not_extended_to(self):
+        # 01's Core states it is a liquid (M0b): a solid's stress method is not
+        # stretched over it; the goal is an open question.
+        study, _spec, view = loaded("01_msr")
+        stress = study.domain("thermal_stress")
+        was = list(stress.where)
+        study.goals.append(g4study.Goal(quantity="stress_vm", where=["Core"],
+                                        id=study.next_goal_id()))
+        study.resolve(view)
+        self.assertEqual(stress.where, was)
+        self.assertTrue([o for o in study.open if not o.answered()
+                         and (o.quantity, o.where) == ("stress_vm", "Core")])
 
     def test_what_is_held_does_not_depend_on_the_order_things_are_listed_in(self):
         study, spec, view = loaded("08_electrolyzer")
@@ -319,11 +336,11 @@ class AnEditUndoneIsUndone(unittest.TestCase):
         study, _spec, view = loaded("01_msr")
         stress = study.domain("thermal_stress")
         was = list(stress.where)
-        goal = g4study.Goal(quantity="stress_vm", where=["Core"],
+        goal = g4study.Goal(quantity="stress_vm", where=["Rod"],
                             id=study.next_goal_id())
         study.goals.append(goal)
         study.resolve(view)
-        self.assertEqual(stress.where, was + ["Core"])
+        self.assertEqual(stress.where, was + ["Rod"])
         study.goals.remove(goal)
         study.resolve(view)
         self.assertEqual(stress.where, was)
@@ -351,31 +368,33 @@ class WhatTheUserSaidStaysSaid(unittest.TestCase):
     """The third review: H1 and H2."""
 
     def test_a_body_named_by_hand_is_not_taken_back_with_the_goal(self):
-        # Three clicks: a goal extends the stress domain to Core; the user
-        # confirms [Vessel, Core] in "Add a phenomenon"; the goal is removed.
-        # Core went with the goal, unnamed: `extended` still listed it.
+        # Three clicks: a goal extends the stress domain to the Rod (Core
+        # until M0b made it a liquid); the user confirms [Vessel, Rod] in "Add
+        # a phenomenon"; the goal is removed. The Rod went with the goal,
+        # unnamed: `extended` still listed it.
         study, _spec, view = loaded("01_msr")
         stress = study.domain("thermal_stress")
-        goal = g4study.Goal(quantity="stress_vm", where=["Core"], id="g99")
+        goal = g4study.Goal(quantity="stress_vm", where=["Rod"], id="g99")
         study.goals.append(goal)
         study.resolve(view)
-        self.assertEqual(stress.extended, ["Core"])
-        stress.where, stress.pinned = ["Vessel", "Core"], True   # the dialog
+        self.assertEqual(stress.extended, ["Rod"])
+        stress.where, stress.pinned = ["Vessel", "Rod"], True   # the dialog
         self.assertEqual(stress.extended, [])
         study.resolve(view)
         study.goals.remove(goal)
         study.resolve(view)
-        self.assertEqual(stress.where, ["Vessel", "Core"])
+        self.assertEqual(stress.where, ["Vessel", "Rod"])
         self.assertTrue([n for n in study.notes if n.startswith(stress.label())
-                         and "Vessel, Core" in n])
+                         and "Vessel, Rod" in n])
 
     def test_after_a_save_the_session_is_the_study_the_file_is(self):
         # A goal added, saved, removed: the file states the domain on both
         # bodies, and the session that wrote it used to take one back.
         study, spec, view = loaded("01_msr")
-        goal = g4study.Goal(quantity="stress_vm", where=["Core"], id="g99")
+        goal = g4study.Goal(quantity="stress_vm", where=["Rod"], id="g99")
         study.goals.append(goal)
         study.resolve(view)
+        self.assertIn("Rod", study.domain("thermal_stress").where)
         path = os.path.join(tempfile.mkdtemp(), "saved.json")
         study.save(path, spec)
         again = g4study.Study.load(path)

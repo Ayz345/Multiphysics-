@@ -421,7 +421,50 @@
           ],
           "density": 8.0,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "316 stainless steel",
+          "properties": {
+            "conductivity": {
+              "value": 16.2,
+              "source": "measured for this material"
+            },
+            "specific_heat": {
+              "value": 500,
+              "source": "measured for this material"
+            },
+            "melting_point": {
+              "value": 1673,
+              "source": "measured for this material"
+            },
+            "expansion": {
+              "value": 1.6e-05,
+              "source": "measured for this material"
+            },
+            "youngs_modulus": {
+              "value": 193000000000.0,
+              "source": "measured for this material"
+            },
+            "poisson_ratio": {
+              "value": 0.27,
+              "source": "measured for this material"
+            },
+            "yield_strength": {
+              "value": 290000000.0,
+              "source": "measured for this material"
+            },
+            "resistivity": {
+              "value": 7.4e-07,
+              "source": "measured for this material"
+            },
+            "emissivity": {
+              "value": 0.35,
+              "source": "measured for this material"
+            },
+            "displacement_energy": {
+              "value": 40.0,
+              "source": "measured for this material"
+            }
+          }
         },
         "temperature": 400.0,
         "fixed_temperature": false,

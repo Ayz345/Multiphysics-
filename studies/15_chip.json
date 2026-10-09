@@ -261,7 +261,8 @@
           ],
           "density": 8.96,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Copper"
         },
         "temperature": 308.15,
         "fixed_temperature": false,
@@ -285,7 +286,8 @@
           ],
           "density": 8.96,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Copper"
         },
         "temperature": 308.15,
         "fixed_temperature": false,
@@ -309,7 +311,8 @@
           ],
           "density": 2.33,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Silicon"
         },
         "temperature": 308.15,
         "fixed_temperature": false,

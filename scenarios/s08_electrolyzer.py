@@ -118,7 +118,21 @@ def main():
     check.that("and the stack that runs hardest is least likely to survive",
                rows[-1][4] < rows[0][4],
                "%.3f against %.3f" % (rows[-1][4], rows[0][4]))
-    check.value("hottest stack", rows[-1][1], "K", low=333.0, high=420.0)
+    # The window's top is the stack's own physics: it holds PTFE, the lowest
+    # melting of its parts, and a running stack at PTFE's melting point would
+    # be no stack. The library's measured value, not a number read off a run
+    # (stage 7b, M0b; Gate's ruling). Until M0b the window's top was 420 K,
+    # read off runs that took the coolant as endless - the stated 3 kg/s was
+    # no load then, so the coolant held the stack at its inlet temperature.
+    ptfe = c.g4molecule.Mixture([(c.g4molecule.lookup("PTFE"), 1.0)])
+    melting = ptfe.property("melting_point", 300.0)
+    print()
+    print("   hardest duty, %.1f A/cm2, with the stated 3 kg/s coolant flow: %.1f K"
+          % (rows[-1][0], rows[-1][1]))
+    print("   the window's top: PTFE's melting point, %.0f K (%s, %s); before"
+          % (melting.value, melting.tier, melting.source))
+    print("   M0b it was 420 K, read off runs whose coolant was taken as endless")
+    check.value("hottest stack", rows[-1][1], "K", low=333.0, high=float(melting.value))
     check.value("coating lost at the hardest duty", rows[-1][2], "m",
                 low=1e-7, high=5e-4)
 

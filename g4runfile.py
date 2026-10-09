@@ -293,11 +293,51 @@ def study_differences(ran, now, path=()):
 SAID_PER_PART = 3
 
 
-def _said_differences(ran, now, other):
+def _label_at(study, body):
+    try:
+        return study["model"]["regions"][body]["mixture"].get("label")
+    except (KeyError, TypeError, AttributeError):
+        return None
+
+
+def _library_moved(path, ran, now):
+    """Whether a differing place is a ready-made material's measured value
+    that moved in the library since the run: under a body's
+    `mixture.properties`, the body carrying the same material's name on both
+    sides (Reviewer's K1 on M1a; it bites once the shipped files carry their
+    materials' names, stage 7b, M0b)."""
+    if len(path) < 6 or path[:2] != ("model", "regions") or path[3:5] != ("mixture", "properties"):
+        return False
+    label = _label_at(ran, path[2])
+    return bool(label) and label == _label_at(now, path[2])
+
+
+def _library_said(moved, ran):
+    """One sentence per (body, property) whose measured value moved in the
+    library: the material and the property named, then and now."""
+    import g4props
+    said, seen = [], {}
+    for path, a, b in moved:
+        body, prop = path[2], path[5]
+        if len(path) > 6 and path[6] != "value":
+            continue
+        seen.setdefault((body, prop), (a, b))
+    for (body, prop), (a, b) in seen.items():
+        known = g4props.PROPERTIES.get(prop)
+        unit = f" {known.unit}" if known is not None and known.unit else ""
+        then = "none" if a is _ABSENT else f"{_absent(a)}{unit}"
+        today = "none" if b is _ABSENT else f"{_absent(b)}{unit}"
+        said.append(f"{body}'s {_label_at(ran, body)} {prop.replace('_', ' ')} moved in "
+                    f"the library since this run: {then} then, {today} now. The file "
+                    f"is unchanged, and the run's numbers were computed on the first")
+    return said
+
+
+def _said_differences(ran, now, other, found=None):
     """Where a run's study and `other` differ, every part that differs named
     (a body, or the study's own key) and up to SAID_PER_PART places in each."""
     parts = {}
-    for path, a, b in study_differences(ran, now):
+    for path, a, b in (study_differences(ran, now) if found is None else found):
         parts.setdefault(_part(path), []).append(
             f"{_where(path)}: {_absent(a)} in the run, {_absent(b)} in {other}")
     lines = []
@@ -439,6 +479,16 @@ def _as_read(mixture, prop, temperature):
             "curve": curve, "said": said}
 
 
+def _phase_by(mixture):
+    """What the phase a body was read as came from: stated (stage 7b, M0b),
+    its label, or its largest part."""
+    stated = getattr(mixture, "stated_phase", None)
+    if stated:
+        return f"stated: {stated[1]}"
+    label = getattr(mixture, "label", None)
+    return f"its label, {label}" if label and mixture.phase else "its largest part"
+
+
 def body_entry(name, mixture, temperature, uses, engine_rows):
     """
     One body's record: its mixture as written, the phase it was read as and
@@ -469,7 +519,7 @@ def body_entry(name, mixture, temperature, uses, engine_rows):
             "density": mixture.density,
             "temperature": temperature,
             "phase": mixture.dominant_phase(),
-            "phase_by": f"its label, {label}" if label and mixture.phase else "its largest part",
+            "phase_by": _phase_by(mixture),
             "rows": rows,
             "read_by": readers or "nothing"}
 
@@ -861,11 +911,16 @@ def load(folder, study=None, spec=None):
         open_now = study_as_run(study, spec)
         now = _digest(open_now)
         if now != record["study_digest"]:
-            saved.said.append(
-                f"this run was made from a study with digest "
-                f"{record['study_digest'][:12]}..., and the study open now has "
-                f"digest {now[:12]}...: they are not the same study, and the run's "
-                f"numbers are the saved study's - "
-                + _said_differences(record["study"], open_now, "the study open now"))
+            found = study_differences(record["study"], open_now)
+            moved = [d for d in found if _library_moved(d[0], record["study"], open_now)]
+            saved.said.extend(_library_said(moved, record["study"]))
+            if len(moved) < len(found):
+                saved.said.append(
+                    f"this run was made from a study with digest "
+                    f"{record['study_digest'][:12]}..., and the study open now has "
+                    f"digest {now[:12]}...: they are not the same study, and the "
+                    f"run's numbers are the saved study's - "
+                    + _said_differences(record["study"], open_now, "the study open now",
+                                        [d for d in found if d not in moved]))
     saved.said.extend(_today(saved.materials))
     return saved

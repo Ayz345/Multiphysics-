@@ -167,8 +167,8 @@ REQUIRED = "required"
 # refused at compile, by name, where the method states none and the material
 # has none (`Domain.check_reads`)
 REQUIRED_FROM_M0B = "required from M0b"
-# read as zero where nothing gives it - a zero is no default (Gate's condition
-# on M0c's plan): said at compile now, refused from M0b
+# a zero is no default (Gate's condition on M0c's plan): said at compile
+# until M0b, refused at compile as REQUIRED is since M0b's re-make
 OPTIONAL = "optional"
 # what the method makes from it is withheld, in its own words, where nothing
 # gives it (a yield margin)
@@ -335,8 +335,8 @@ class Domain:
                 # Reviewer's H2 on piece 2's merge).
                 raise NeedsInput(f"{self.ID} in {region.name}: {refused}",
                                  region=region.name)
-            if rule != REQUIRED or stated is not None or material_known(
-                    region, name, region.temperature) is not None:
+            if rule not in (REQUIRED, REQUIRED_FROM_M0B) or stated is not None or \
+                    material_known(region, name, region.temperature) is not None:
                 continue
             words = getattr(self, "CONSTANTS", {}).get(name) or g4props.PROPERTIES[name].label
             raise NeedsInput(
@@ -351,16 +351,11 @@ class Domain:
         never silent; nothing it computes moves (stage 7b, M0c (B))."""
         said = []
         for region, name, rule, stated in self.property_uses(model):
-            if rule in (REQUIRED, OPTIONAL, BODY) or stated is not None or \
+            if rule in (REQUIRED, REQUIRED_FROM_M0B, OPTIONAL, BODY) or stated is not None or \
                     material_known(region, name, region.temperature) is not None:
                 continue
             body = region.name
-            if rule == REQUIRED_FROM_M0B:
-                said.append(f"{self.ID} in {body} computes on {name} 0: {body}'s "
-                            f"material has none, and a zero is no default - this "
-                            f"will be refused from M0b. State it on the method, or "
-                            f"give the material one.")
-            elif rule == SETTING:
+            if rule == SETTING:
                 said.append(f"{self.ID} in {body} computes on {name} "
                             f"{float(getattr(region, name, 0.0)):g}, the body's own "
                             f"setting: {body}'s material has none. State it on the "
@@ -1107,15 +1102,49 @@ class DamageNRT(Domain):
     PROVIDES = ("dpa",)
     REQUIRES = ("niel_rate",)
 
+    @staticmethod
+    def phase_of(region):
+        """The phase the body's material reads as, or None with no matter."""
+        mixture = getattr(region, "mixture", None)
+        return mixture.dominant_phase() if mixture else None
+
+    def displaces(self, region):
+        """Whether displacement damage is a number in this body: a lattice
+        to displace - the phases g4props gives a displacement energy in
+        (solid). A liquid or a gas has none, and its dpa is withheld and
+        said, never computed on a solid's threshold (stage 7b, M0b, on
+        Casper's word: 02's Breeder, FLiBe, reads liquid)."""
+        import g4props
+        phase = self.phase_of(region)
+        return phase is None or phase in g4props.PROPERTIES["displacement_energy"].phases
+
+    def withheld_signal(self, model, region, quantity):
+        if quantity != "dpa" or self.displaces(region):
+            return None
+        mixture = region.mixture
+        what = getattr(mixture, "label", None) or mixture.describe().split("   ")[0]
+        return (f"displacement damage is a solid's, and {region.name} reads "
+                f"{self.phase_of(region)} ({what})")
+
+    def withheld(self, model, region, quantity):
+        words = self.withheld_signal(model, region, quantity)
+        return None if words is None else f"{self.ID} withholds it: {words}"
+
     def claim(self, model):
         # A component part-way through its life starts part-way through its
         # dose. Without this every study begins with pristine metal, which
         # rules out the question anybody actually asks about an old vessel.
         start = float(self.p("initial_dpa", 0.0))
         for region in self.regions(model):
+            if not self.displaces(region):
+                continue            # withheld and said (withheld_signal)
             model.claim(self, "dpa", region.name, ["dpa"], [start])
 
     def rate(self, model, region, u):
+        if not self.displaces(region):
+            # No reader computes from it here: a gas release that would is
+            # refused at its check (GasReleaseBooth.check).
+            return 0.0
         niel = max(model.input(u, "niel_rate", region.name), 0.0)
         if niel <= 0:
             return 0.0
@@ -4858,7 +4887,9 @@ class CoupledModel(Block):
             if say is None:
                 continue
             for region in domain.regions(self):
-                for quantity in domain.PUBLISHES:
+                # What it publishes, and the state it claims (a dpa withheld
+                # on a liquid, stage 7b, M0b).
+                for quantity in tuple(domain.PUBLISHES) + tuple(domain.PROVIDES):
                     words = say(self, region, quantity)
                     if words:
                         out[f"{self.name}.{port_name(quantity, region.name)}"] = words

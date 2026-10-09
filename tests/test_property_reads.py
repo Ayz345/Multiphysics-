@@ -302,12 +302,13 @@ class TheCompileAsksForWhatAMethodNeeds(unittest.TestCase):
         plan = g4compile.compile_study(made, tank("Zr", 6.5))
         self.assertFalse(any("computes on resistivity" in n for n in plan.notes))
 
-    def test_a_zero_is_said_as_no_default(self):
+    def test_a_zero_that_is_no_default_is_refused_since_m0b(self):
+        # Gate's condition on M0c: said as no default until M0b, refused since.
         made = study(("heat", "lumped", {}), ("creep", "norton", {}))
         plan = g4compile.compile_study(made, tank())
-        self.assertIn("creep.norton in Tank computes on youngs_modulus 0: Tank's material "
-                      "has none, and a zero is no default - this will be refused from "
-                      "M0b. State it on the method, or give the material one.", plan.notes)
+        self.assertTrue(any(p.startswith("creep.norton in Tank: nothing gives Tank a ")
+                            for p in plan.problems), plan.problems)
+        self.assertFalse([n for n in plan.notes if "refused from M0b" in n])
 
 
 class ARefusalAndANoteLandAsAnUnfitDoes(unittest.TestCase):
@@ -395,10 +396,12 @@ class ALiquidIsNotASolid(unittest.TestCase):
                         plan.problems)
 
 
-class AnUnlabelledLiquidStillReadsAsItsLargestPart(unittest.TestCase):
-    """Review 6, F1: the phase is carried by a label only, and no shipped file
-    has one until M0b - so these read as solids TODAY. M0b inverts this test
-    (re-made files carry their labels; phase by recipe_matching moves 02)."""
+class AShippedLiquidReadsAsALiquid(unittest.TestCase):
+    """Review 6, F1, inverted by M0b as it said it would be: the phase is
+    carried by a label or a stated phase, and the re-made files carry them -
+    01's Jacket and 02's Breeder by their materials' names, 01's Core (a fuel
+    salt no ready-made material matches) by its stated phase. A mixture of
+    parts with neither still reads as its largest part."""
 
     def test_liquid_sodium_and_flibe_by_their_parts(self):
         sodium = g4molecule.material("Liquid sodium").mixture()
@@ -409,15 +412,15 @@ class AnUnlabelledLiquidStillReadsAsItsLargestPart(unittest.TestCase):
                 self.assertIsNone(parts.phase)
                 self.assertEqual(parts.dominant_phase(), "solid")
 
-    def test_the_shipped_liquids_read_solid(self):
-        for name, bodies in (("01_msr.json", ("Jacket", "Core")),
-                             ("02_fusion.json", ("Breeder",))):
+    def test_the_shipped_liquids_read_liquid(self):
+        for name, body, label in (("01_msr.json", "Jacket", "Liquid sodium"),
+                                  ("01_msr.json", "Core", None),
+                                  ("02_fusion.json", "Breeder", "FLiBe (Li-7)")):
             spec = g4study.Study.load(os.path.join(ROOT, "studies", name)).spec()
-            for body in bodies:
-                with self.subTest(study=name, body=body):
-                    mixture = spec.regions[body].mixture
-                    self.assertIsNone(mixture.label)
-                    self.assertEqual(mixture.dominant_phase(), "solid")
+            with self.subTest(study=name, body=body):
+                mixture = spec.regions[body].mixture
+                self.assertEqual(mixture.label, label)
+                self.assertEqual(mixture.dominant_phase(), "liquid")
 
 
 class ANameThatIsNoPropertyIsRefused(unittest.TestCase):

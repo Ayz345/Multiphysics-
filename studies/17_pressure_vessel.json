@@ -254,7 +254,42 @@
           ],
           "density": 7.85,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Carbon steel",
+          "properties": {
+            "conductivity": {
+              "value": 50.0,
+              "source": "measured for this material"
+            },
+            "specific_heat": {
+              "value": 470,
+              "source": "measured for this material"
+            },
+            "melting_point": {
+              "value": 1723,
+              "source": "measured for this material"
+            },
+            "expansion": {
+              "value": 1.2e-05,
+              "source": "measured for this material"
+            },
+            "youngs_modulus": {
+              "value": 200000000000.0,
+              "source": "measured for this material"
+            },
+            "poisson_ratio": {
+              "value": 0.29,
+              "source": "measured for this material"
+            },
+            "yield_strength": {
+              "value": 250000000.0,
+              "source": "measured for this material"
+            },
+            "resistivity": {
+              "value": 1.6e-07,
+              "source": "measured for this material"
+            }
+          }
         },
         "temperature": 563.15,
         "fixed_temperature": false,
@@ -278,7 +313,8 @@
           ],
           "density": 0.998,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Light water"
         },
         "temperature": 563.15,
         "fixed_temperature": true,

@@ -1366,6 +1366,8 @@ ON_THE_MODEL_STEP = [
      '{} in {}: a sphere has no length for a current to run along.'),
     ('g4elec', 'JouleSpatial.check', 'Unfit',
      "{} in {}: this puts each cell's heat into that cell, so {} h"),
+    ('g4matter', 'GasReleaseBooth.check', 'NeedsInput',
+     '{} in {}: it makes its gas per displacement (appm_per_dpa), '),
     ('g4mech', 'ContactElastic1D._sides', 'NeedsInput',
      '{}: nothing says which face of {} touches {}, so there is no'),
     ('g4mech', 'ContactElastic1D._sides', 'SystemError',

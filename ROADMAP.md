@@ -3849,6 +3849,57 @@ here.)*
   last check) hold the declarations to the code. Reviewer's G1 on M0c lands
   here: `_validate` refuses an element with no amount.
 
+- **The shipped studies re-made on measured values (M0b, 9 October; Casper's
+  word on every item of `M0B_TABLE.md`, Gate's answer to its plan line).**
+  - Each body filled by a ready-made material carries its name and measured
+    values: the makers save measured. 23 of the 28 studies and 6 of the 54
+    engine example files gained names.
+  - A stated coolant flow is a load (`mass_flow`, kg/s), read by the coolant
+    block's `m_dot`. 08 and 15 stated one the app dropped, so their coolant
+    ran as if endless. A load id the app does not apply is refused by name.
+  - A mixture can state its phase. 01's Core (a fuel salt no ready-made
+    material matches) states liquid; 01's sodium and 02's FLiBe read liquid
+    by their names. A liquid's dpa is withheld and said - 02's Breeder - and
+    a gas release made per displacement is refused there.
+  - `melt_generic` follows a body's measured melting point: 18's aluminium
+    structure is judged against 925 K. 13's broth, 20's cabin air and the
+    slab have none known and keep 1700 K, said.
+  - 19's array, 80 cm wide in a 60 cm bus, sits beside the bus against its
+    +y face. Geant4's own overlap check, at 0 nm, finds no overlap; on the old
+    geometry it reported the array overlapping its mother.
+  - A zero that is no default (`REQUIRED_FROM_M0B`) is refused at compile.
+    None of the 51 files trips it.
+  - Reviewer's K1 on M1a lands here: a measured value that moved in the
+    library after a run is said as the library's, the file unchanged.
+
+  Measured before any shipped file changed (step 0,
+  `C:\dev\stage7b_measurements\m0b\step0\STEP0.md`), against the files as
+  they were:
+
+  | study | what moved |
+  |---|---|
+  | 01 | Vessel yield margin 1.43 -> 10.3, creep life x2.03; Core read liquid moves nothing |
+  | 02 | `dpa@Breeder` withheld and said; Armour +2.7e-6 |
+  | 03, 20 | below 0.2 % |
+  | 05 | Cladding creep life x3.58, yield margin 272 -> 371 |
+  | 08 | Stack survival 0.581 -> 0.517 (fails both ways), wall loss +24 %, coolant oxygen -3.8 % |
+  | 10 | creep 0.897 -> 0.881 (pass) |
+  | **15** | **Die 319.6 -> 339.4 K; survival 0.980 -> 0.914: pass -> FAIL** (limit 0.95) |
+  | 17 | yield margin 0.146 -> 0.271 |
+  | 18 | Structure 481.6 -> 481.4 K, judged against 925 K: pass |
+  | 19 | failure rate +1.3 % |
+  | the other 16, the examples | identical |
+
+  One verdict flips: 15's survival, as its authors' numbers have it.
+  - A zero that is no default refused at compile was M0c's condition coming
+    due (Gate kept it in M0b).
+  - A checker's window moved after its result was read: scenario 8's
+    "hottest stack" check. With the stated flow its hardest duty runs
+    420.7 K, over the 420 K top read off runs whose coolant was taken as
+    endless. Its top is now the stack's own physics: PTFE's measured melting
+    point, 600 K, the lowest of its parts. The scenario prints both windows,
+    old and new, and why each was set.
+
 ### Stage 8 — The flagship scenario
 
 One scenario carried to full depth is worth more than the other twenty-six put

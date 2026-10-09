@@ -31,6 +31,38 @@ def spec_of(name):
     return g4study.Study.load(os.path.join(ROOT, "studies", name)).spec()
 
 
+def old_plan_of(name):
+    """The compiled plan of a shipped study as its file was written before
+    M0b's re-make - no material's name, no measured values - so what an old
+    file says keeps a test now that the shipped files carry their names."""
+    import tempfile
+    study = g4study.Study.load(os.path.join(ROOT, "studies", name))
+    folder = tempfile.mkdtemp(prefix="old_file_")
+    try:
+        path = os.path.join(folder, name)
+        study.save(path, study.spec(), measured=False)
+        old = g4study.Study.load(path)
+        plan = g4compile.compile_study(old, old.spec())
+    finally:
+        import shutil
+        shutil.rmtree(folder, ignore_errors=True)
+    assert not plan.problems, (name, plan.problems)
+    return plan
+
+
+def crossing_19():
+    """Study 19 with its Array where it was until M0b's re-make: in the Bus,
+    80 cm wide in a 60 cm mother, a quarter of it sticking out - the one
+    crossing child the 51 shipped files had (Gate's ruling (c)), now built
+    here so the cut's handling of one keeps its test."""
+    study = g4study.Study.load(os.path.join(ROOT, "studies", "19_satellite.json"))
+    spec = study.spec()
+    volume = spec.regions["Array"].volume
+    volume["mother"], volume["pos"] = "Bus", {"x": 0, "y": 20.0, "z": 0}
+    spec.sync_regions()
+    return study, spec
+
+
 class AChildDisplacesItsMother(unittest.TestCase):
     """The cut (Gate, 6 October): a placed child displaces its mother's
     material, as Geant4 has it. A region's volume, mass, heat capacity and
@@ -55,7 +87,8 @@ class AChildDisplacesItsMother(unittest.TestCase):
         self.assertEqual(len(said), 1, notes)
         for words in ("Blade's space", "86.2 %", "cut out"):
             self.assertIn(words, said[0])
-        said = [n for n in plan_of("19_satellite.json").notes if n.startswith("Bus's mass")]
+        study, spec = crossing_19()
+        said = [n for n in g4compile.compile_study(study, spec).notes if n.startswith("Bus's mass")]
         self.assertEqual(len(said), 1)
         for child in ("Avionics", "Array", "Battery"):
             self.assertIn(child, said[0])
@@ -82,20 +115,21 @@ class AChildDisplacesItsMother(unittest.TestCase):
         return spec.nesting_refusals()
 
     def test_a_box_crossing_a_box_is_cut_by_its_part_inside_and_said(self):
-        # Gate's ruling (c): study 19's Array sticks out of its Bus
-        spec = spec_of("19_satellite.json")
+        # Gate's ruling (c): study 19's Array stuck out of its Bus until M0b
+        study, spec = crossing_19()
         self.assertEqual(self.refused(spec), [])
         cut = dict(spec.regions["Bus"].cut)
         self.assertAlmostEqual(cut["Array"], 0.6 * 0.004 * 0.4, delta=1e-12)
-        said = [n for n in plan_of("19_satellite.json").notes if n.startswith("Array sticks out")]
+        said = [n for n in g4compile.compile_study(study, spec).notes
+                if n.startswith("Array sticks out")]
         self.assertEqual(len(said), 1)
         for words in ("75 %", "ill-formed for Geant4", "protrudes"):
             self.assertIn(words, said[0])
 
     def test_a_geant4_engine_refuses_a_daughter_that_sticks_out(self):
-        study = g4study.Study.load(os.path.join(ROOT, "studies", "19_satellite.json"))
+        study, spec = crossing_19()
         study.engine_uses.append(g4study.EngineUse("geant4", "per_step", params={}))
-        plan = g4compile.compile_study(study, study.spec())
+        plan = g4compile.compile_study(study, spec)
         said = [p for p in plan.problems if "sticks out" in p]
         self.assertEqual(len(said), 1)
         self.assertIn("Array", said[0])
@@ -356,7 +390,9 @@ class TheInterfaceDistanceUsesTheCutVolume(unittest.TestCase):
         study = g4study.Study.load(os.path.join(ROOT, "studies", "10_gas_turbine.json"))
         result = g4compile.compile_study(study, study.spec()).run()
         creep = [g for g in study.goals if g.quantity == "creep_life_fraction"][0]
-        self.assertAlmostEqual(g4studytypes.goal_value(result, creep), 0.8966980469661315, delta=1e-9)
+        # 0.8966980469661315 until M0b's re-make put Inconel 718's measured
+        # values in the file; 0.881 is the table's "measured, cut" row.
+        self.assertAlmostEqual(g4studytypes.goal_value(result, creep), 0.881183099858115, delta=1e-9)
 
 
 class AnOldFileSaysWhatItRunsOn(unittest.TestCase):
@@ -366,7 +402,7 @@ class AnOldFileSaysWhatItRunsOn(unittest.TestCase):
     is not using."""
 
     def test_the_msr_vessel_says_inconel_718_and_its_measured_values(self):
-        notes = plan_of("01_msr.json").notes
+        notes = old_plan_of("01_msr.json").notes
         said = [n for n in notes if n.startswith("Vessel has Inconel 718's")]
         self.assertEqual(len(said), 1, notes)
         for words in ("conductivity", "11.4", "estimated", "yield_strength", "1.03e+09"):
@@ -376,7 +412,7 @@ class AnOldFileSaysWhatItRunsOn(unittest.TestCase):
         # review 2 (M0a r1), C3: "0.026 where 0.026 was measured" read as no gap
         import re
         for name in ("20_ev_crash.json", "18_hypersonic.json"):
-            for note in plan_of(name).notes:
+            for note in old_plan_of(name).notes:
                 for a, b in re.findall(r" ([-0-9.e+]+) [^;]*? where ([-0-9.e+]+) was measured", note):
                     with self.subTest(study=name, pair=(a, b)):
                         self.assertNotEqual(a, b, note)
@@ -388,7 +424,7 @@ class AnOldFileSaysWhatItRunsOn(unittest.TestCase):
 
     def test_a_region_that_reads_the_same_either_way_is_not_said(self):
         # UO2 enriched keeps its measured values whatever the file holds
-        notes = plan_of("05_dry_cask.json").notes
+        notes = old_plan_of("05_dry_cask.json").notes
         self.assertEqual([n for n in notes if n.startswith("Fuel has ")], [])
         self.assertEqual(len([n for n in notes if n.startswith("Cladding has Zircaloy-4's")]), 1)
 
@@ -562,10 +598,12 @@ class ALimitWrittenForAnotherMaterialIsSaid(unittest.TestCase):
     """(h): a goal judged against a criterion that stands in for a material's
     property, on a body of another material, says so in its own line."""
 
-    def test_the_hypersonic_structure_names_aluminiums_own_melting_point(self):
+    def test_the_hypersonic_structure_is_judged_against_aluminiums_own_melting_point(self):
+        # M0b, on Casper's word: the limit follows the body's material.
         said = [n for n in plan_of("18_hypersonic.json").notes if "written for structural steel" in n]
         self.assertEqual(len(said), 1, plan_of("18_hypersonic.json").notes)
-        for words in ("Structure", "1700 K", "Aluminium 6061", "melting_point", "925"):
+        for words in ("Structure", "judged against Aluminium 6061's melting point", "925 K",
+                      "(measured)", "in place of 1700 K"):
             self.assertIn(words, said[0])
 
     def test_a_body_whose_own_limit_is_not_known_says_that(self):

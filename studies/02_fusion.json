@@ -312,7 +312,8 @@
           ],
           "density": 19.25,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Tungsten"
         },
         "temperature": 800.0,
         "fixed_temperature": false,
@@ -336,7 +337,8 @@
           ],
           "density": 8.96,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Copper"
         },
         "temperature": 500.0,
         "fixed_temperature": false,
@@ -364,7 +366,26 @@
           ],
           "density": 1.94,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "FLiBe (Li-7)",
+          "properties": {
+            "conductivity": {
+              "value": 1.0,
+              "source": "measured for this material"
+            },
+            "specific_heat": {
+              "value": 2386,
+              "source": "measured for this material"
+            },
+            "melting_point": {
+              "value": 732,
+              "source": "measured for this material"
+            },
+            "viscosity": {
+              "value": 0.0056,
+              "source": "measured for this material"
+            }
+          }
         },
         "temperature": 800.0,
         "fixed_temperature": false,

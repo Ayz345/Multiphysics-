@@ -153,6 +153,8 @@ CHECKS = [
      "A RUN IS SAVED AS IT RAN, AND WHAT IT RAN ON IS SAID"),
     ("engine_reads", "what an engine reads of a body is declared where it reads it",
      "WHAT AN ENGINE READS OF A BODY IS DECLARED WHERE IT READS IT"),
+    ("remade_studies", "the shipped studies re-made on measured values say what each item of M0b makes true",
+     "THE SHIPPED STUDIES, RE-MADE ON MEASURED VALUES"),
     ("geant4_settings", "what Multiphysics hands Geant4 is set where the system is",
      "WHAT GEANT4 IS HANDED IS SET WHERE THE SYSTEM IS"),
     ("multiphysics_notes", "what the System flow says is kept where it can be read",

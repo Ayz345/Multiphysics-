@@ -185,7 +185,8 @@
           ],
           "density": 8.96,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Copper"
         },
         "temperature": 0.01,
         "fixed_temperature": true,

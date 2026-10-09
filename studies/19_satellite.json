@@ -269,10 +269,10 @@
           },
           "unit": "cm",
           "material": "G4_Si",
-          "mother": "Bus",
+          "mother": "World",
           "pos": {
             "x": 0,
-            "y": 20.0,
+            "y": 30.2,
             "z": 0
           },
           "pos_unit": "cm",
@@ -354,7 +354,42 @@
           ],
           "density": 2.7,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Aluminium 6061",
+          "properties": {
+            "conductivity": {
+              "value": 167.0,
+              "source": "measured for this material"
+            },
+            "specific_heat": {
+              "value": 896,
+              "source": "measured for this material"
+            },
+            "melting_point": {
+              "value": 925,
+              "source": "measured for this material"
+            },
+            "expansion": {
+              "value": 2.36e-05,
+              "source": "measured for this material"
+            },
+            "youngs_modulus": {
+              "value": 68900000000.0,
+              "source": "measured for this material"
+            },
+            "poisson_ratio": {
+              "value": 0.33,
+              "source": "measured for this material"
+            },
+            "yield_strength": {
+              "value": 276000000.0,
+              "source": "measured for this material"
+            },
+            "resistivity": {
+              "value": 3.99e-08,
+              "source": "measured for this material"
+            }
+          }
         },
         "temperature": 290.0,
         "fixed_temperature": false,
@@ -378,7 +413,8 @@
           ],
           "density": 2.33,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Silicon"
         },
         "temperature": 300.0,
         "fixed_temperature": false,
@@ -402,7 +438,8 @@
           ],
           "density": 2.33,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Silicon"
         },
         "temperature": 280.0,
         "fixed_temperature": false,

@@ -303,7 +303,42 @@
           ],
           "density": 8.19,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Inconel 718",
+          "properties": {
+            "conductivity": {
+              "value": 11.4,
+              "source": "measured for this material"
+            },
+            "specific_heat": {
+              "value": 435,
+              "source": "measured for this material"
+            },
+            "melting_point": {
+              "value": 1609,
+              "source": "measured for this material"
+            },
+            "expansion": {
+              "value": 1.3e-05,
+              "source": "measured for this material"
+            },
+            "youngs_modulus": {
+              "value": 200000000000.0,
+              "source": "measured for this material"
+            },
+            "poisson_ratio": {
+              "value": 0.29,
+              "source": "measured for this material"
+            },
+            "yield_strength": {
+              "value": 1030000000.0,
+              "source": "measured for this material"
+            },
+            "resistivity": {
+              "value": 1.25e-06,
+              "source": "measured for this material"
+            }
+          }
         },
         "temperature": 1223.0,
         "fixed_temperature": false,

@@ -45,7 +45,9 @@ import reopen_sweep         # noqa: E402
 # the go-back at the wiring step mends, and decay_study, whose activity no
 # call sends whole; and, since milestone 3, the field question holding an
 # answer its file states (N2), refused by design.
-SELFTEST_ON = ["01_", "02_", "03_", "08_", "28_", "pellet", "fuelrod", "bracket",
+# 10_: since M0b 01's Core reads liquid, and "stays extended" is caught on 10's
+# Coating where it was caught on 01's Core.
+SELFTEST_ON = ["01_", "02_", "03_", "08_", "10_", "28_", "pellet", "fuelrod", "bracket",
                "wall", "rod_split", "two_meshes", "tube_bank", "sizing",
                "decay_study", "field_answer"]
 

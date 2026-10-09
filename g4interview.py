@@ -653,7 +653,8 @@ class SystemFlow:
             return
         tree.delete(*tree.get_children())
         for goal in self.study.goals:
-            crit = g4catalog.criterion(goal.against)
+            crit = (getattr(goal, "material_limit", None)
+                    or g4catalog.criterion(goal.against))
             tree.insert("", "end", text=goal.ask or goal.describe(),
                         values=(", ".join(goal.where) or "anywhere",
                                 crit.describe() if crit else "-"))
@@ -3743,7 +3744,10 @@ def _goal_answer(plan, result, goal):
     unit = g4studytypes.goal_unit(goal)
     unit = f" {unit}" if unit else ""
     where = goal.where or [r.name for r in plan.coupled.regions]
-    crit = g4catalog.criterion(goal.against)
+    # The limit the run was judged by - the body's own where it follows the
+    # material (stage 7b, M0b).
+    crit = (getattr(goal, "material_limit", None)
+            or g4catalog.criterion(goal.against))
     if g4studytypes.is_share(goal):
         crit = None
     for region in where:

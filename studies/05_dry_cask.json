@@ -291,7 +291,38 @@
           ],
           "density": 10.97,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "UO2, 4.95% enriched",
+          "properties": {
+            "conductivity": {
+              "value": 8.0,
+              "source": "measured for this material"
+            },
+            "specific_heat": {
+              "value": 235,
+              "source": "measured for this material"
+            },
+            "melting_point": {
+              "value": 3138,
+              "source": "measured for this material"
+            },
+            "expansion": {
+              "value": 1e-05,
+              "source": "measured for this material"
+            },
+            "youngs_modulus": {
+              "value": 200000000000.0,
+              "source": "measured for this material"
+            },
+            "poisson_ratio": {
+              "value": 0.32,
+              "source": "measured for this material"
+            },
+            "displacement_energy": {
+              "value": 40.0,
+              "source": "measured for this material"
+            }
+          }
         },
         "temperature": 300.0,
         "fixed_temperature": false,
@@ -327,7 +358,46 @@
           ],
           "density": 6.56,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Zircaloy-4",
+          "properties": {
+            "conductivity": {
+              "value": 21.5,
+              "source": "measured for this material"
+            },
+            "specific_heat": {
+              "value": 285,
+              "source": "measured for this material"
+            },
+            "melting_point": {
+              "value": 2123,
+              "source": "measured for this material"
+            },
+            "expansion": {
+              "value": 6e-06,
+              "source": "measured for this material"
+            },
+            "youngs_modulus": {
+              "value": 99000000000.0,
+              "source": "measured for this material"
+            },
+            "poisson_ratio": {
+              "value": 0.37,
+              "source": "measured for this material"
+            },
+            "yield_strength": {
+              "value": 380000000.0,
+              "source": "measured for this material"
+            },
+            "resistivity": {
+              "value": 7e-07,
+              "source": "measured for this material"
+            },
+            "displacement_energy": {
+              "value": 40.0,
+              "source": "measured for this material"
+            }
+          }
         },
         "temperature": 300.0,
         "fixed_temperature": false,
@@ -351,7 +421,8 @@
           ],
           "density": 0.000166,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Helium"
         },
         "temperature": 300.0,
         "fixed_temperature": false,
@@ -395,7 +466,34 @@
           ],
           "density": 2.3,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Ordinary concrete",
+          "properties": {
+            "conductivity": {
+              "value": 1.7,
+              "source": "measured for this material"
+            },
+            "specific_heat": {
+              "value": 880,
+              "source": "measured for this material"
+            },
+            "youngs_modulus": {
+              "value": 30000000000.0,
+              "source": "measured for this material"
+            },
+            "poisson_ratio": {
+              "value": 0.2,
+              "source": "measured for this material"
+            },
+            "expansion": {
+              "value": 1e-05,
+              "source": "measured for this material"
+            },
+            "emissivity": {
+              "value": 0.9,
+              "source": "measured for this material"
+            }
+          }
         },
         "temperature": 300.0,
         "fixed_temperature": false,

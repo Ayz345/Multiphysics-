@@ -263,7 +263,8 @@
           ],
           "density": 4.51,
           "conductivity": null,
-          "specific_heat": null
+          "specific_heat": null,
+          "label": "Titanium"
         },
         "temperature": 310.15,
         "fixed_temperature": false,

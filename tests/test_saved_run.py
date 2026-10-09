@@ -403,7 +403,8 @@ class WhatARunRanOn(unittest.TestCase):
             mixture = spec.regions[body].mixture
             self.assertEqual(entry["mixture"], mixture.to_dict(measured=True))
             self.assertEqual(entry["phase"], mixture.dominant_phase())
-            self.assertEqual(entry["phase_by"], "its largest part")
+            self.assertEqual(entry["phase_by"], f"its label, {mixture.label}"
+                             if mixture.label else "its largest part")
         water = g4molecule.material("Light water").mixture()
         entry = g4runfile.body_entry("Pool", water, 350.0, [], [])
         self.assertEqual(entry["phase"], "liquid")
@@ -429,8 +430,7 @@ class WhatARunRanOn(unittest.TestCase):
         _study, plan, _result, folder = run("08")
         record = g4runfile.read_record(folder)
         self.assertEqual(record["account"]["notes"], plan.notes)
-        self.assertTrue(any("mass_flow" in n and "no load this app applies" in n
-                            for n in record["account"]["notes"]))
+        self.assertTrue(any("has nothing feeding it" in n for n in record["account"]["notes"]))
         saved = g4runfile.load(folder)
         self.assertEqual(saved.account["notes"], plan.notes)
 
@@ -525,14 +525,15 @@ EDITED = {}
 def edited_02():
     """Study 02 run once with three edits made before the run, as the body
     panel makes them: Armour's conductivity stated 30 W/m/K, Heatsink filled
-    with Copper, Breeder starting at 300 K. (study, spec, plan, folder)."""
+    with Aluminium 6061 (its file says Copper since M0b's re-make), Breeder
+    starting at 300 K. (study, spec, plan, folder)."""
     if not EDITED:
         study = g4study.Study.load(STUDY_02)
         spec = study.spec()
         spec.regions["Armour"].mixture.state("conductivity", 30.0)
-        copper = g4molecule.material("Copper")
+        alloy = g4molecule.material("Aluminium 6061")
         spec.regions["Heatsink"].mixture, _note = g4molecule.picked_mixture(
-            copper.name, copper.components, copper.density, copper.basis)
+            alloy.name, alloy.components, alloy.density, alloy.basis)
         spec.regions["Breeder"].temperature = 300.0
         plan = g4compile.compile_study(study, spec)
         assert not plan.problems, plan.problems
@@ -554,7 +555,7 @@ class TheStudyIsRecordedAsItRan(unittest.TestCase):
         _study, _spec, _plan, folder = edited_02()
         regions = g4runfile.read_record(folder)["study"]["model"]["regions"]
         self.assertEqual(regions["Armour"]["mixture"]["stated"]["conductivity"]["value"], 30.0)
-        self.assertEqual(regions["Heatsink"]["mixture"].get("label"), "Copper")
+        self.assertEqual(regions["Heatsink"]["mixture"].get("label"), "Aluminium 6061")
         self.assertEqual(regions["Breeder"]["temperature"], 300.0)
 
     def test_the_record_and_its_materials_agree(self):

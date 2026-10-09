@@ -322,7 +322,10 @@ class Goal:
             except g4reduce.ReductionError:
                 text += f", reduced by {self.reduce!r}"
         if self.against:
-            crit = g4catalog.criterion(self.against)
+            # A limit that follows the body's material, once compiled
+            # (stage 7b, M0b: g4compile.follow_material_limits).
+            crit = (getattr(self, "material_limit", None)
+                    or g4catalog.criterion(self.against))
             if crit:
                 text += f" - {crit.describe()}"
         return text
