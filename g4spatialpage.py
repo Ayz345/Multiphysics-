@@ -950,7 +950,7 @@ class BodyPanel(ttk.Frame):
                                                       entry.density, entry.basis)
         else:
             mixture, note = g4molecule.picked_mixture(None, [(entry, 1.0)])
-        return self._set_mixture(mixture, note, None)
+        return self._set_mixture(mixture, note, None, stated="drop")
 
     # a mix of your own
     def start_mix(self, recipe=None):
@@ -1093,12 +1093,19 @@ class BodyPanel(ttk.Frame):
                                                   self.mix_basis.get())
         return self._set_mixture(mixture, note, self._mix_origin if note else None)
 
-    def _set_mixture(self, mixture, note, origin):
-        """What fills the body, with Undo; the backend's note, if any, shown."""
+    def _set_mixture(self, mixture, note, origin, stated="keep"):
+        """What fills the body, with Undo; the backend's note, if any, shown.
+        What was stated for it - its phase, its values - is kept when its
+        material is made anew (`stated="keep"`: a mix edit, the measured values
+        taken) and dropped when another is picked (`"drop"`), and either is
+        said by name (review 12, N4: a mix edit dropped a stated phase and
+        nothing was said)."""
         region = self._region()
         _i, _v, placed = self._target()
         if region is None:
             return False
+        said = self._carry_stated(region.mixture, mixture, placed, stated == "keep")
+        note = " ".join(s for s in (note, said) if s) or None
         self._say("mix", "")
         if region.mixture is not None and mixture.to_dict() == region.mixture.to_dict() \
                 and self._notes.get(placed) == note:
@@ -1112,6 +1119,39 @@ class BodyPanel(ttk.Frame):
         self._paint_fill("summary")
         self._paint_undo()
         return True
+
+    @staticmethod
+    def _carry_stated(old, new, body, keep):
+        """What was stated for `old` - its phase, each value with its source -
+        put on `new` if `keep`; the sentence that says what was kept or
+        dropped, each by name and with every digit it has, or None."""
+        phase = getattr(old, "stated_phase", None)
+        values = sorted((getattr(old, "stated", None) or {}).items())
+        if not phase and not values:
+            return None
+        kept, dropped = [], []
+        if phase:
+            if keep:
+                new.state_phase(*phase)
+            (kept if keep else dropped).append(f"phase {phase[0]}")
+        for name, (value, source, when) in values:
+            words = f"{name} {value!r}"
+            if not keep:
+                dropped.append(words)
+                continue
+            try:
+                new.state(name, value, source, when)
+                kept.append(words)
+            except g4props.PropertyError:
+                dropped.append(words)
+        said = []
+        if kept:
+            said.append(f"Kept what was stated for {body}: {', '.join(kept)}.")
+        if dropped:
+            said.append(f"What was stated for {body} is not carried to "
+                        f"{'the material picked' if not keep else 'it'}: "
+                        f"{', '.join(dropped)} - state it again if it still holds.")
+        return " ".join(said)
 
     def _section_behaviour(self):
         self._heading("BEHAVIOUR")
