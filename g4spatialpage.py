@@ -813,10 +813,13 @@ class BodyPanel(ttk.Frame):
         self._paint_fill("summary")
 
     def use_measured(self, recipe):
-        """Take the offer: an edit like any other, with Undo (C10)."""
+        """Take the offer: an edit like any other, with Undo (C10). The values
+        are the material's measured ones, as the button says: what was stated
+        for the body gives way, each named (Gate's G1)."""
         mixture, note = g4molecule.picked_mixture(recipe.name, recipe.components,
                                                   recipe.density, recipe.basis)
-        return self._set_mixture(mixture, note, None)
+        return self._set_mixture(mixture, note, None,
+                                 drop_for=f"{recipe.name}'s measured values")
 
     # the library
     MY_SUBSTANCES = "My substances"
@@ -950,7 +953,7 @@ class BodyPanel(ttk.Frame):
                                                       entry.density, entry.basis)
         else:
             mixture, note = g4molecule.picked_mixture(None, [(entry, 1.0)])
-        return self._set_mixture(mixture, note, None, stated="drop")
+        return self._set_mixture(mixture, note, None, drop_for="the material picked")
 
     # a mix of your own
     def start_mix(self, recipe=None):
@@ -1093,18 +1096,18 @@ class BodyPanel(ttk.Frame):
                                                   self.mix_basis.get())
         return self._set_mixture(mixture, note, self._mix_origin if note else None)
 
-    def _set_mixture(self, mixture, note, origin, stated="keep"):
+    def _set_mixture(self, mixture, note, origin, drop_for=None):
         """What fills the body, with Undo; the backend's note, if any, shown.
-        What was stated for it - its phase, its values - is kept when its
-        material is made anew (`stated="keep"`: a mix edit, the measured values
-        taken) and dropped when another is picked (`"drop"`), and either is
-        said by name (review 12, N4: a mix edit dropped a stated phase and
-        nothing was said)."""
+        What was stated for it - its phase, its values - is kept by a mix edit,
+        and dropped when `drop_for` names what takes its place (another
+        material picked; a material's measured values taken, Gate's G1);
+        either is said by name (review 12, N4: a mix edit dropped a stated
+        phase and nothing was said)."""
         region = self._region()
         _i, _v, placed = self._target()
         if region is None:
             return False
-        said = self._carry_stated(region.mixture, mixture, placed, stated == "keep")
+        said = self._carry_stated(region.mixture, mixture, placed, drop_for)
         note = " ".join(s for s in (note, said) if s) or None
         self._say("mix", "")
         if region.mixture is not None and mixture.to_dict() == region.mixture.to_dict() \
@@ -1121,10 +1124,12 @@ class BodyPanel(ttk.Frame):
         return True
 
     @staticmethod
-    def _carry_stated(old, new, body, keep):
+    def _carry_stated(old, new, body, drop_for=None):
         """What was stated for `old` - its phase, each value with its source -
-        put on `new` if `keep`; the sentence that says what was kept or
-        dropped, each by name and with every digit it has, or None."""
+        put on `new`, unless `drop_for` names what takes its place; the
+        sentence that says what was kept or dropped, each by name and with
+        every digit it has, or None."""
+        keep = drop_for is None
         phase = getattr(old, "stated_phase", None)
         values = sorted((getattr(old, "stated", None) or {}).items())
         if not phase and not values:
@@ -1149,7 +1154,7 @@ class BodyPanel(ttk.Frame):
             said.append(f"Kept what was stated for {body}: {', '.join(kept)}.")
         if dropped:
             said.append(f"What was stated for {body} is not carried to "
-                        f"{'the material picked' if not keep else 'it'}: "
+                        f"{drop_for or 'it'}: "
                         f"{', '.join(dropped)} - state it again if it still holds.")
         return " ".join(said)
 
