@@ -602,10 +602,10 @@ class AValueStatedIsYours(Window):
 class WhatWasStatedIsKeptOrSaid(Window):
     """Review 12, N4: a new mixture put in a body carried neither its stated
     phase (M0b) nor its stated values (M0c) - 01's Core, liquid by its stated
-    phase, read solid after a density edit, and nothing said. The same
-    material made anew (a mix edit, the measured values taken) keeps them and
-    says so; another material picked from the library drops them and names
-    each one."""
+    phase, read solid after a density edit, and nothing said. A mix edit
+    keeps them and says so; another material picked from the library drops
+    them and names each one - and so does taking a material's measured
+    values, which are what the button says they are (Gate's G1)."""
 
     MSR = os.path.join(ROOT, "studies", "01_msr.json")
 
@@ -639,7 +639,7 @@ class WhatWasStatedIsKeptOrSaid(Window):
         self.panel.undo()
         self.assertEqual(self.state(), before)
 
-    def test_taking_the_measured_values_keeps_them(self):
+    def test_taking_the_measured_values_drops_them_by_name(self):
         import shutil
         folder = tempfile.mkdtemp(prefix="old_02_")
         self.addCleanup(shutil.rmtree, folder, True)
@@ -651,14 +651,24 @@ class WhatWasStatedIsKeptOrSaid(Window):
         self.panel.state_name.set("conductivity")
         self.panel.state_value.set("1.5")
         self.assertTrue(self.panel.state_property())
-        stated = dict(self.ws.spec.regions["Breeder"].mixture.stated)
-        self.assertTrue(self.panel.use_measured(g4molecule.material("FLiBe (Li-7)")))
-        mixture = self.ws.spec.regions["Breeder"].mixture
+        self.ws.spec.regions["Breeder"].mixture.state_phase("solid", "stated by you")
+        before = self.state()
+        recipe = g4molecule.material("FLiBe (Li-7)")
+        self.assertTrue(self.panel.use_measured(recipe))
+        region = self.ws.spec.regions["Breeder"]
+        mixture = region.mixture
         self.assertEqual(mixture.label, "FLiBe (Li-7)")
-        self.assertEqual(mixture.stated, stated)
-        self.assertEqual(g4domain.material_known(self.ws.spec.regions["Breeder"],
-                                                 "conductivity"), 1.5)
-        self.assertIn("conductivity 1.5", self.panel._notes.get("Breeder") or "")
+        self.assertEqual(mixture.stated, {})
+        self.assertIsNone(mixture.stated_phase)
+        self.assertEqual(g4domain.material_known(region, "conductivity"),
+                         recipe.properties["conductivity"])
+        self.assertEqual(mixture.dominant_phase(), recipe.phase)
+        note = self.panel._notes.get("Breeder") or ""
+        for words in ("phase solid", "conductivity 1.5", "Breeder", "measured values"):
+            self.assertIn(words, note)
+        self.assertNotIn("Kept", note)
+        self.panel.undo()
+        self.assertEqual(self.state(), before)
 
     def test_another_material_picked_drops_them_by_name(self):
         self.core_with_a_stated_value()
