@@ -2986,7 +2986,8 @@ class Load:
     """One condition imposed on the system from outside."""
 
     def __init__(self, id, label, question, quantity, unit="", default=0.0,
-                 applies_when="has_matter", note="", typical=(), common=False):
+                 applies_when="has_matter", note="", typical=(), common=False,
+                 above=None, above_why=""):
         self.id = id
         self.label = label
         self.question = question
@@ -2997,6 +2998,11 @@ class Load:
         self.note = note
         self.typical = list(typical)     # [(label, value)] worth offering
         self.common = common             # offered switched on, with its default
+        # A value at or below `above` is refused by name at compile, with
+        # `above_why` (stage 7b, M0b's review N1: a stated flow of 0 ran the
+        # coolant as endless).
+        self.above = above
+        self.above_why = above_why
 
     def describe(self, value=None):
         value = self.default if value is None else value
@@ -3063,7 +3069,8 @@ LOADS = [
     # Stage 7b, M0b, on Casper's word (8 October 2026): 08 and 15 stated a
     # coolant flow that was no load, so the coolant ran its zero-flow branch.
     Load("mass_flow", "Coolant flow", "How much coolant flows past it?",
-         "mass_flow", "kg/s", 0.0, applies_when="has_matter",
+         "mass_flow", "kg/s", 0.0, applies_when="has_matter", above=0.0,
+         above_why="a stopped pump is not a coolant held at its inlet",
          note="The coolant's mass flow, read by a coolant method on the same "
               "body (convection.correlation's m_dot). With none, the coolant "
               "is held at its inlet temperature, as if it were endless."),

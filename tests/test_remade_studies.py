@@ -76,6 +76,53 @@ class MassFlowIsALoad(unittest.TestCase):
         self.assertLess(value, criterion.value)
         self.assertAlmostEqual(value, 0.9138, places=3)
 
+    def flow(self, value, where="Heatsink"):
+        study = g4study.Study.load(path_of("15_chip.json"))
+        for applied in study.loads:
+            if applied.load == "mass_flow":
+                applied.value, applied.where = value, [where]
+        return g4compile.compile_study(study, study.spec())
+
+    def test_a_flow_not_above_zero_is_refused_by_name(self):
+        # Review 12, N1: 0 or below ran the coolant as endless - 15 passed.
+        for value in (0.0, -0.02):
+            with self.subTest(value=value):
+                plan = self.flow(value)
+                refused = [p for p in plan.problems if p.startswith("mass_flow ")]
+                self.assertEqual(len(refused), 1, plan.problems)
+                self.assertEqual(refused[0], f"mass_flow {value:g} kg/s on Heatsink is outside "
+                                 f"what this model takes: above 0 - a stopped pump is not a "
+                                 f"coolant held at its inlet.")
+                self.assertFalse(plan.ready())
+
+    def test_a_coolant_with_no_flow_stated_is_said_to_be_endless(self):
+        # Gate's ruling on N1: the zero branch stays for a body with no flow
+        # load, and says what it is. 02's Heatsink and 13's Broth run so.
+        for name, body in (("02_fusion.json", "Heatsink"), ("13_bioreactor.json", "Broth")):
+            with self.subTest(study=name):
+                _study, plan = compiled(name)
+                self.assertIn(f"convection.correlation in {body} runs with no coolant flow "
+                              f"stated, so its coolant is taken as endless - held at its "
+                              f"inlet temperature. State its flow (a mass_flow load) to run "
+                              f"it as a stream.", plan.notes)
+        for name in ("01_msr.json", "05_dry_cask.json", "08_electrolyzer.json", "15_chip.json"):
+            with self.subTest(study=name):     # fed: by a load, or by a method
+                self.assertFalse([n for n in compiled(name)[1].notes if "taken as endless" in n])
+
+    def test_a_flow_on_a_body_no_coolant_reads_is_said(self):
+        # Review 12, N5: on the Die it landed on a port nothing reads.
+        plan = self.flow(0.02, "Die")
+        self.assertIn("Coolant flow: 0.02 kg/s in Die - nothing in Die reads mass_flow, "
+                      "so it has no effect there.", plan.notes)
+
+    def test_19s_flux_on_its_array_is_said_to_be_read_by_nothing(self):
+        # The same note, measured over the 51 files: it holds of one shipped
+        # load - 19's neutron flux names the Array, where no method reads it
+        # (removing it there moves nothing but the load's own signal).
+        _study, plan = compiled("19_satellite.json")
+        self.assertIn("Neutron flux: 2000 n/cm2/s in Avionics, Array - nothing in Array "
+                      "reads neutron_flux, so it has no effect there.", plan.notes)
+
 
 class APhaseIsStated(unittest.TestCase):
     """01's Core, a fuel salt no ready-made material matches, states its
@@ -111,6 +158,25 @@ class ALimitFollowsTheMaterial(unittest.TestCase):
         criterion = g4studytypes.goal_criterion(goal_on(study, "temperature", "Structure"))
         self.assertEqual(criterion.value, 925)
         self.assertIn("925 K", goal_on(study, "temperature", "Structure").describe())
+
+    def test_a_melting_point_stated_for_the_body_is_its_limit(self):
+        # Review 12, N2: a stated (YOURS) value beats the recipe's.
+        study = g4study.Study.load(path_of("18_hypersonic.json"))
+        spec = study.spec()
+        spec.regions["Structure"].mixture.state("melting_point", 450.0)
+        plan = g4compile.compile_study(study, spec)
+        criterion = g4studytypes.goal_criterion(goal_on(study, "temperature", "Structure"))
+        self.assertEqual(criterion.value, 450.0)
+        self.assertIn("temperature in Structure is judged against Structure's stated melting "
+                      "point, 450 K (stated), in place of 1700 K written for structural steel.",
+                      plan.notes)
+        # Structure peaks at about 481 K: by its own stated melting point the
+        # goal fails (it passed against the recipe's 925 K).
+        result = plan.run()
+        goal = goal_on(study, "temperature", "Structure")
+        peak = g4studytypes.goal_value(result, goal)
+        self.assertGreater(peak, 450.0)
+        self.assertGreater(peak, g4studytypes.goal_criterion(goal).value)
 
     def test_a_body_with_no_known_melting_point_keeps_1700_k(self):
         for name, body in (("13_bioreactor.json", "Broth"), ("20_ev_crash.json", "Cabin"),
@@ -233,7 +299,10 @@ class ALibraryThatMovedIsSaidAsTheLibrarys(unittest.TestCase):
         self.assertEqual(len(stored), 1, said)
         self.assertIn(f"Breeder's FLiBe (Li-7) conductivity moved in the library since this run: "
                       f"{before!r} W/m/K then, {before + 1.0!r} W/m/K now", stored[0])
-        self.assertIn("The file is unchanged", stored[0])
+        self.assertIn("this value is the library's, not the file's", stored[0])
+        self.assertTrue("the run computed on the value it read then, " in stored[0]
+                        or "no method of the run read it" in stored[0], stored[0])
+        self.assertNotIn("file is unchanged", stored[0])     # review 12, N6
 
 
 if __name__ == "__main__":

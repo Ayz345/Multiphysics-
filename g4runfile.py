@@ -312,9 +312,26 @@ def _library_moved(path, ran, now):
     return bool(label) and label == _label_at(now, path[2])
 
 
-def _library_said(moved, ran):
+def _run_read(materials, body, prop):
+    """What the run computed on for `prop` in `body`, from its own record's
+    rows: the value with its unit, and whether a curve gave it; None where no
+    method of the run read it."""
+    entry = (materials or {}).get("bodies", {}).get(body) or {}
+    for row in entry.get("rows", ()):
+        if row.get("property") == prop and row.get("how") == READ_BY_A_METHOD \
+                and row.get("value") is not None:
+            said = f"{row['value']:.6g} {row.get('unit', '')}".rstrip()
+            if row.get("curve"):
+                said += ", read from a temperature curve at the body's starting temperature"
+            return said
+    return None
+
+
+def _library_said(moved, ran, materials=None):
     """One sentence per (body, property) whose measured value moved in the
-    library: the material and the property named, then and now."""
+    library: the material and the property named, then and now, and what the
+    run computed on - said only where every difference is the library's
+    (M0b's review N6)."""
     import g4props
     said, seen = [], {}
     for path, a, b in moved:
@@ -327,9 +344,15 @@ def _library_said(moved, ran):
         unit = f" {known.unit}" if known is not None and known.unit else ""
         then = "none" if a is _ABSENT else f"{_absent(a)}{unit}"
         today = "none" if b is _ABSENT else f"{_absent(b)}{unit}"
+        # Of this value only, never of the whole file; and what the run read
+        # is its record's (`materials`), which may be a curve's value (M0b's
+        # review N6).
+        read = _run_read(materials, body, prop)
         said.append(f"{body}'s {_label_at(ran, body)} {prop.replace('_', ' ')} moved in "
-                    f"the library since this run: {then} then, {today} now. The file "
-                    f"is unchanged, and the run's numbers were computed on the first")
+                    f"the library since this run: {then} then, {today} now - this "
+                    f"value is the library's, not the file's; "
+                    + (f"the run computed on the value it read then, {read}"
+                       if read is not None else "no method of the run read it"))
     return said
 
 
@@ -913,14 +936,18 @@ def load(folder, study=None, spec=None):
         if now != record["study_digest"]:
             found = study_differences(record["study"], open_now)
             moved = [d for d in found if _library_moved(d[0], record["study"], open_now)]
-            saved.said.extend(_library_said(moved, record["study"]))
-            if len(moved) < len(found):
+            if len(moved) == len(found):
+                # Every difference is the library's: said as the library's.
+                saved.said.extend(_library_said(moved, record["study"], record["materials"]))
+            else:
+                # Anything else differs too: one sentence, every place in it,
+                # the library's among them (M0b's review N6).
                 saved.said.append(
                     f"this run was made from a study with digest "
                     f"{record['study_digest'][:12]}..., and the study open now has "
                     f"digest {now[:12]}...: they are not the same study, and the "
                     f"run's numbers are the saved study's - "
                     + _said_differences(record["study"], open_now, "the study open now",
-                                        [d for d in found if d not in moved]))
+                                        found))
     saved.said.extend(_today(saved.materials))
     return saved

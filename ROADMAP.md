@@ -3900,6 +3900,24 @@ here.)*
     point, 600 K, the lowest of its parts. The scenario prints both windows,
     old and new, and why each was set.
 
+  Review 1 (Reviewer's review 12, 9 October) found the new load's edge and
+  the new limit's source:
+  - A stated flow of 0 or below ran the coolant as endless, so 15 passed on
+    less flow than fails it. A load now states a range (`Load.above`), and
+    `mass_flow` 0 kg/s is refused by name. A coolant with no flow load at all
+    keeps its zero-flow branch, and now says it is taken as endless (02's
+    heatsink, 13's broth).
+  - The limit read the recipe's melting point where the body states its own;
+    a stated value is the limit now, and fails the goal it should.
+  - A load on a body no method reads is said. Measured over the 51 files, one
+    shipped load gains the line: 19's neutron flux on its array.
+  - The library sentence makes no claim about the whole file, and says what
+    the run computed on.
+  - A mix edit in the window keeps a stated phase and stated values
+    (Frontend's).
+  - A saved run read back still judges such a goal by the catalogue's limit:
+    M1c's question (HANDOFF's gap 20).
+
 ### Stage 8 — The flagship scenario
 
 One scenario carried to full depth is worth more than the other twenty-six put

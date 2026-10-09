@@ -2191,6 +2191,13 @@ Two areas have evidence worth knowing before touching them.
    outside the panel's Undo snapshot, so an Undo restores the body's face
    and leaves the engine use naming the face that is no longer there. To be
    mended as its own item.
+20. **A saved run read back judges a goal whose limit follows its material by
+   the catalogue's value** (Reviewer's review 12, N3; Gate placed it with
+   M1c, 9 October 2026): `goal.material_limit` is set at compile and never
+   saved, so 18's run read back judges its Structure against 1700 K, not the
+   925 K it ran against. Nothing reads a goal off a saved run yet; M1c's plan
+   line answers whether a run records the limit each goal was judged by
+   (Gate's lean) or the recorded study is compiled again.
 
 ### Real solvers, and what "verified" means here
 

@@ -188,6 +188,20 @@ def _build(plan, runtime_config):
             quantity, region = g4engine.split_port(port)
             plan.notes.append(
                 f"{quantity} in {region} has nothing feeding it, so it is zero.")
+    # A coolant run with no flow stated holds its fluid at the inlet - an
+    # endless coolant, the most flattering answer there is - and says so
+    # (stage 7b, M0b's review N1; Gate's ruling).
+    for domain in getattr(coupled, "domains", ()):
+        if getattr(domain, "ID", "") != "convection.correlation":
+            continue
+        for body in domain.regions(coupled):
+            port = g4domain.port_name("mass_flow", body.name)
+            if model.connection_into("model", port) is None and \
+                    not coupled._internally_supplies("mass_flow", body.name):
+                plan.notes.append(
+                    f"{domain.ID} in {body.name} runs with no coolant flow stated, so "
+                    f"its coolant is taken as endless - held at its inlet temperature. "
+                    f"State its flow (a mass_flow load) to run it as a stream.")
     # And what a file's domain reads that the file never supplied, which a
     # re-resolve now leaves as it was saved: said by who reads it, because a
     # read that is no input port of the model - an inventory, an activity -
@@ -574,7 +588,8 @@ FOLLOWS_MATERIAL = {"melt_generic"}
 def _own_limit(goal, body, spec):
     """(recipe, the body's own value of the property the criterion stands in
     for, or None) - None where the body is the material it is written for,
-    or has no mixture."""
+    or has no mixture. A value stated for the body's mixture (YOURS) is its
+    own and beats the recipe's (stage 7b, M0b's review N2)."""
     import g4props
     quantity, written_for = STANDS_IN_FOR[goal.against]
     region = spec.regions.get(body)
@@ -583,12 +598,26 @@ def _own_limit(goal, body, spec):
         return None
     recipe = (g4molecule.material(mixture.label) if getattr(mixture, "label", None)
               else g4molecule.recipe_matching(mixture))
+    if quantity and quantity in (getattr(mixture, "stated", None) or {}):
+        return recipe, mixture.property(quantity, region.temperature)
     if recipe is not None and recipe.name in written_for:
         return None
     own = None
     if recipe is not None and quantity and quantity in recipe.properties:
         own = g4props.mixture_property(quantity, recipe.mixture())
     return recipe, own
+
+
+FOLLOWED_TIERS = ("measured", "stated")
+
+
+def _whose(recipe, body, quantity, own):
+    """Whose value a limit that follows the material is: the body's own
+    stated one, or its recipe's."""
+    words = quantity.replace("_", " ")
+    if own.tier == "stated" or recipe is None:
+        return f"{body}'s stated {words}"
+    return f"{recipe.name}'s {words}"
 
 
 def stand_in_limit_notes(study, spec):
@@ -614,9 +643,9 @@ def stand_in_limit_notes(study, spec):
             recipe, own = found
             catalogue = (f"{criterion.value:g} {criterion.unit}".rstrip()
                          + f" written for {criterion.applies_to}")
-            if own is not None and goal.against in FOLLOWS_MATERIAL and own.tier == "measured":
-                out.append(f"{goal.quantity} in {body} is judged against {recipe.name}'s "
-                           f"{quantity.replace('_', ' ')}, {own.value:g} {own.unit} "
+            if own is not None and goal.against in FOLLOWS_MATERIAL and own.tier in FOLLOWED_TIERS:
+                out.append(f"{goal.quantity} in {body} is judged against "
+                           f"{_whose(recipe, body, quantity, own)}, {own.value:g} {own.unit} "
                            f"({own.tier}), in place of {catalogue}.")
                 continue
             line = (f"{goal.quantity} in {body} is judged against "
@@ -646,20 +675,21 @@ def follow_material_limits(study, spec):
         if goal.against not in FOLLOWS_MATERIAL or spec is None:
             continue
         criterion = g4catalog.criterion(goal.against)
-        owns = []
+        owns, tiers = [], set()
         for body in goal.where or sorted(spec.regions):
             found = _own_limit(goal, body, spec)
             own = found[1] if found else None
-            if own is None or own.tier != "measured":
+            if own is None or own.tier not in FOLLOWED_TIERS:
                 owns = []
                 break
             owns.append(float(own.value))
+            tiers.add(own.tier)
         if not owns:
             continue
         limit = copy.copy(criterion)
         limit.value = min(owns) if criterion.compare == "max" else max(owns)
         limit.applies_to = "this body's own material"
-        limit.source = "the body's material, measured"
+        limit.source = "the body's material, " + " and ".join(sorted(tiers))
         goal.material_limit = limit
 
 
@@ -697,6 +727,17 @@ def _check_goals_are_written(plan, study, coupled):
                         said.add((quantity, region.name))
                         plan.problems.append(
                             f"{asks} {quantity} in {region.name}, and {words}")
+
+
+def _read_in(coupled, quantity, region):
+    """Whether a method of the model reads `quantity` in `region` - a
+    domain there that requires it."""
+    for domain in getattr(coupled, "domains", ()):
+        if quantity not in tuple(domain.REQUIRES):
+            continue
+        if region in [r.name for r in domain.regions(coupled)]:
+            return True
+    return False
 
 
 def _connect_constant(plan, name, port, value):
@@ -776,15 +817,33 @@ def _applied_sources(plan):
             continue
         where = _source_regions(plan, quantity, applied.where)
         value = applied.amount()
+        entry = g4catalog.load(applied.load)
+        if entry is not None and entry.above is not None and not value > entry.above:
+            unit = f" {entry.unit}" if entry.unit else ""
+            plan.problems.append(
+                f"{applied.load} {value:g}{unit} on {', '.join(where) or 'every body'} "
+                f"is outside what this model takes: above {entry.above:g} - "
+                f"{entry.above_why}.")
+            continue
         landed = False
+        unread = []
         for region in where:
             port = g4domain.port_name(quantity, region)
             name = f"load_{_ident(applied.load)}_{_ident(region)}"
             landed = _connect_constant(plan, name, port, value) or landed
+            if not _read_in(plan.coupled, quantity, region):
+                unread.append(region)
         if not landed:
             plan.notes.append(
                 f"{applied.describe()} - nothing in this model reads "
                 f"{quantity}, so it has no effect on the answer.")
+        elif unread:
+            # A port lands on every body; a method reading it is what makes
+            # it count (stage 7b, M0b's review N5: a flow on the Die, which
+            # no coolant reads, was taken with no word).
+            plan.notes.append(
+                f"{applied.describe()} - nothing in {', '.join(unread)} reads "
+                f"{quantity}, so it has no effect there.")
 
 
 def _stated_sources(plan):
