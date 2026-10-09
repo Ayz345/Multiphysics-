@@ -736,6 +736,31 @@ class AMalformedRecordIsRefusedByName(unittest.TestCase):
         self.assertIn("steps", self.refused(lambda r: r.pop("steps")))
 
 
+class AReopenHereFindsItsMeshesChecked(unittest.TestCase):
+    """Stage 7b, M1b: a run reopened in the process that saved it finds its
+    meshes' verdicts kept, and checks none again; another process checks them
+    whole (tests/test_mesh_verdict.py)."""
+
+    def test_the_slab_reopened_here_checks_no_mesh_again(self):
+        _study, _plan, result, folder = run("slab")
+        calls = []
+        find = g4meshfield.Mesh._find_problems
+
+        def counted(mesh):
+            calls.append(len(mesh.points))
+            return find(mesh)
+
+        with patch.object(g4meshfield.Mesh, "_find_problems", counted):
+            saved = g4runfile.load(folder)
+            meshed = [field for samples in saved.fields.values()
+                      for _t, field in samples
+                      if isinstance(field, g4meshfield.MeshField)]
+            self.assertTrue(meshed)
+            for field in meshed:
+                self.assertEqual(field.problems(), [])
+        self.assertEqual(calls, [])
+
+
 def tearDownModule():
     for folder in TEMPS:
         shutil.rmtree(folder, ignore_errors=True)

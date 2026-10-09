@@ -68,7 +68,8 @@ handed values weighted for the first without any mapping (stage 3 review, F1).
 
 This module is standard library only. A solver worker imports the core under
 the solver runtime's own Python, and Ubuntu's has no NumPy; a mesh field has to
-survive being unpacked there. Mapping one mesh's values onto another is not
+survive being unpacked there. (`verdict_key` imports NumPy when it is called,
+which only `g4wire` does, holding the arrays already.) Mapping one mesh's values onto another is not
 done here - see `g4mapping`.
 """
 
@@ -172,6 +173,110 @@ def _triangle_area(a, b, c):
                            + (ux * vy - uy * vx) ** 2)
 
 
+# -- a mesh's verdict, kept by its content ------------------------------------
+#
+# Checking a mesh is most of what reading a solver's answer costs: 66-74 % of
+# the parent's read at every size measured, 18-34 s at a million points (stage
+# 7b, M1b; the two modes are this machine's, unexplained). A worker hands back
+# the mesh it was sent, and a solver its own mesh step after step, so the same
+# content is checked again and again. A verdict is therefore kept by a key of
+# EVERYTHING `_find_problems` reads - the words as `repr` (so None and "None"
+# differ), the points with their shape, the cells with their arity and order,
+# the measures absent, empty or stated, the faces and their triangles in their
+# own order (a refusal names the first bad one it meets) - and nothing it does
+# not read: `name` and `face_areas` are out, a test showing face_areas alone
+# leaves the words and the measures as they were. The key is made only where
+# NumPy already holds the arrays - by `g4wire`, sending and reading - and only
+# for a mesh whose every point has three finite coordinates.
+#
+# The table lives in this process's memory and nowhere else: never written,
+# never read from a file, gone with the process, and bounded (VERDICT_LIMIT,
+# least recently used out first) - an entry holds the measures it hands back,
+# by reference, and so holds them after their mesh is gone. A verdict enters it
+# two ways: `remember_verdict` when a mesh already checked is sent (no check is
+# run in order to register one), and a keyed mesh checked whole on its read
+# storing its own. A hit hands back the same words and the same measures object
+# the check made, within this process. The key rides beside a mesh read back
+# (`g4wire.ReadMesh`), never in it, so the payload is the one written and
+# nothing read from a file can carry a key (`VerdictKey`).
+#
+# The bound: one entry holds its measures - 184.8 MB at 1,007,276 points (6.06
+# million cells), 55 MB at 306,959 (M1b's measure) - so eight entries can hold
+# about 1.5 GB at a million points once their meshes are gone; while a mesh
+# lives, its entry shares its measures and costs nothing more.
+
+VERDICT_LIMIT = 8
+_verdicts = {}              # key -> (problems, measures); insertion order = use order
+
+
+class VerdictKey(str):
+    """A key made here from arrays in hand - never one read from a file."""
+
+
+def verdict_key(words, points, cells=None, measures=None, faces=(), face_cells=()):
+    """
+    The key a mesh's verdict is kept under, from its arrays as NumPy holds them.
+
+    `words` is (geometry, frame, support, cell_type) as the Mesh will hold
+    them; `points` an (n, 3) float64 array; `cells` an int64 array, or None
+    where the mesh names no cells; `measures` a float64 array, or None where
+    none is stated; `faces` and `face_cells` (name, int64 array) pairs in the
+    mesh's own order. None - no key - for a mesh whose points are not each
+    three finite coordinates: such a mesh is checked whole, every time.
+    """
+    import numpy as np
+    if (points.dtype != np.float64 or points.ndim != 2 or points.shape[1] != 3
+            or not np.isfinite(points).all()):
+        return None
+    sha = hashlib.sha256(b"g4meshfield verdict key 1")
+
+    def section(tag, values):
+        if values is None:
+            sha.update(f"|{tag} absent|".encode())
+            return
+        values = np.ascontiguousarray(values)
+        sha.update(f"|{tag} {values.dtype.str} {values.shape!r}|".encode())
+        sha.update(values.tobytes())
+
+    sha.update(f"|words {tuple(words)!r}|".encode())
+    section("points", points)
+    section("cells", cells)
+    section("measures", measures)
+    for what, named in (("faces", faces), ("face_cells", face_cells)):
+        named = list(named)
+        sha.update(f"|{what} {len(named)}|".encode())
+        for face, ids in named:
+            sha.update(f"|{str(face)!r}|".encode())
+            section("ids", ids)
+    return VerdictKey(sha.hexdigest())
+
+
+def remember_verdict(key, mesh):
+    """
+    Keep `mesh`'s verdict under `key` - where `mesh` has been checked already.
+    True where it was kept; a mesh not yet checked is not checked for this.
+    """
+    if not isinstance(key, VerdictKey) or not isinstance(mesh, Mesh) \
+            or mesh._problems is None:
+        return False
+    _keep_verdict(key, mesh._problems, mesh._measures)
+    return True
+
+
+def _keep_verdict(key, problems, measures):
+    _verdicts.pop(key, None)
+    _verdicts[key] = (problems, measures)
+    while len(_verdicts) > VERDICT_LIMIT:
+        del _verdicts[next(iter(_verdicts))]
+
+
+def _kept_verdict(key):
+    found = _verdicts.pop(key, None)
+    if found is not None:
+        _verdicts[key] = found          # the most recently used goes last
+    return found
+
+
 def _unchangeable(owner, name):
     raise AttributeError(
         f"a {owner} is a value and does not change, so {name!r} cannot be "
@@ -202,7 +307,7 @@ class Mesh:
 
     __slots__ = ("geometry", "frame", "support", "cell_type", "points", "cells",
                  "faces", "face_areas", "face_cells", "name",
-                 "_stated", "_measures", "_problems", "_fingerprint")
+                 "_stated", "_measures", "_problems", "_fingerprint", "_key")
 
     def __init__(self, geometry, frame, points, cell_type="tetra", cells=None,
                  measures=None, support="body", faces=None, face_areas=None,
@@ -224,6 +329,7 @@ class Mesh:
             "name": name,
             "_stated": None if measures is None else tuple(float(m) for m in measures),
             "_measures": None, "_problems": None, "_fingerprint": None,
+            "_key": None,
         }
         for key, value in state.items():
             object.__setattr__(self, key, value)
@@ -237,9 +343,19 @@ class Mesh:
 
     # -- what it is ----------------------------------------------------------
     def problems(self, label="mesh"):
-        """Everything wrong with this mesh, named, worked out once."""
+        """Everything wrong with this mesh, named, worked out once - and, for a
+        mesh read off the wire, once per content in this process (above)."""
         if self._problems is None:
-            self._remember("_problems", tuple(self._find_problems()))
+            kept = None if self._key is None else _kept_verdict(self._key)
+            if kept is None:
+                self._remember("_problems", tuple(self._find_problems()))
+                if self._key is not None:
+                    _keep_verdict(self._key, self._problems, self._measures)
+            else:
+                problems, measures = kept
+                if measures is not None:
+                    self._remember("_measures", measures)
+                self._remember("_problems", problems)
         return [f"{label}: {p}" for p in self._problems]
 
     def _find_problems(self):
@@ -469,12 +585,18 @@ class Mesh:
         if not isinstance(data, dict):
             raise MeshFieldError("a mesh must be a JSON object")
         _not_on_the_wire(data, "a mesh")
-        return cls(data.get("geometry"), data.get("frame"),
+        mesh = cls(data.get("geometry"), data.get("frame"),
                    data.get("points") or [], data.get("cell_type", "tetra"),
                    data.get("cells"), data.get("measures"),
                    data.get("support", "body"), data.get("faces"),
                    data.get("face_areas"), data.get("name"),
                    data.get("face_cells"))
+        # Only a key g4wire made from the arrays it read, held beside the
+        # dict and never in it: nothing read from a file can carry one.
+        key = getattr(data, "verdict_key", None)
+        if isinstance(key, VerdictKey):
+            object.__setattr__(mesh, "_key", key)
+        return mesh
 
     # A value copies as itself, and pickles as what it is.
     def __copy__(self):

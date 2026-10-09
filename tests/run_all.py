@@ -155,6 +155,8 @@ CHECKS = [
      "WHAT AN ENGINE READS OF A BODY IS DECLARED WHERE IT READS IT"),
     ("remade_studies", "the shipped studies re-made on measured values say what each item of M0b makes true",
      "THE SHIPPED STUDIES, RE-MADE ON MEASURED VALUES"),
+    ("mesh_verdict", "a mesh's verdict is kept by its content in one process, and a hit is the check",
+     "A MESH'S VERDICT, KEPT BY ITS CONTENT IN ONE PROCESS"),
     ("geant4_settings", "what Multiphysics hands Geant4 is set where the system is",
      "WHAT GEANT4 IS HANDED IS SET WHERE THE SYSTEM IS"),
     ("multiphysics_notes", "what the System flow says is kept where it can be read",

@@ -3932,6 +3932,50 @@ here.)*
     stated phase and names each, as its words say; Undo brings them back
     (Gate's cut on review 1's mix edit, Frontend's).
 
+- **The mesh's time (M1b, 9 October; Gate's C1, his answers to M1b's plan
+  line and step 0).** Checking a mesh was most of what reading a solver's
+  answer cost the parent, and the same content was checked again on every
+  read. Now a mesh's verdict is kept by its content, in one process:
+  - The key is everything the check reads - the words (None and "None" are
+    two), the points with their shape, the cells in order, the measures
+    absent, empty or stated, the faces and their triangles in their own order -
+    and not `name` or `face_areas`, which it does not read. `g4wire` makes it
+    from the arrays it already holds, sending and reading. Its block digest
+    could not be the key: it sorts faces and takes an absent measure as an
+    empty one.
+  - A mesh already checked when it is sent keeps its verdict (no check is run
+    to keep one); a mesh read and checked keeps its own. A hit hands back the
+    same words and the same measures object, within the process.
+  - The table is in memory only and bounded at eight entries. An entry holds
+    its measures: 184.8 MB at a million points, so about 1.5 GB at most once
+    their meshes are gone. A key read from a file is never taken.
+  - Found for it: the wire read a mesh whose points were not three coordinates
+    each as other points (three points of two coordinates came back as two
+    of three). It is refused by name now.
+
+  | points | the parent's read, whole | a hit | saved per hit |
+  |---|---|---|---|
+  | 9,619 | 0.124 s | 0.053 s | 57 % |
+  | 27,435 | 0.340 s | 0.153 s | 55 % |
+  | 98,328 | 1.306 s | 0.605 s | 54 % |
+  | 306,959 | 5.187 s | 2.146 s | 59 % |
+  | 1,007,276 | 20.776 s | 8.301 s | 60 % |
+
+  Measured on the app's path, the machine quiet (ollama only), one evening; a
+  miss costs what a read cost before (21.086 s at a million points), and the
+  key is 0.13-0.14 s each way there. The check itself took 13.0-13.6 s at a
+  million points this evening; on 4 October it took 18 to 34 s - the machine
+  is bimodal, and why is still unknown. At the shipped studies' sizes (4,086 to
+  10,542 points) all the parent's checking is about a third of a second a
+  study, so no shipped run is claimed faster: the gain is for meshes of 10^5 to
+  10^6 points, which stage 8 will bring.
+
+  Not done: a mesh the parent builds itself (g4volmesh's, three times a run in
+  study 28) or one pickled across processes - a key from tuples there costs
+  1.75 of a 13.4 s check, and how often it would hit is not known - is
+  checked whole as before. Way 2, arrays inside the mesh classes, stays out
+  (C1).
+
 ### Stage 8 — The flagship scenario
 
 One scenario carried to full depth is worth more than the other twenty-six put

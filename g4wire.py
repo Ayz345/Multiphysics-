@@ -49,6 +49,22 @@ PREFIX = "VTKHDF"
 APP = "G4"          # the app's own arrays, which VTK's layout has no place for
 
 
+class ReadMesh(dict):
+    """
+    A mesh read back: the dict it always was - it compares and is written as
+    that dict - and, as an attribute and never an item, the verdict key made
+    of the arrays it was read from (`g4meshfield.verdict_key`; stage 7b, M1b).
+    A copy that is a plain dict has no key, and is checked whole.
+    """
+    verdict_key = None
+
+    def keyed(self):
+        """A copy that keeps the key."""
+        copy = ReadMesh(self)
+        copy.verdict_key = self.verdict_key
+        return copy
+
+
 class WireError(ValueError):
     """An exchange whose arrays cannot be read as written, and why."""
 
@@ -90,17 +106,60 @@ def _is_mesh(entry):
     return isinstance(entry, dict) and all(k in entry for k in MESH_KEYS)
 
 
-def dehydrate(payload, path):
+def _points(mesh, np):
+    """A mesh's points as an (n, 3) float64 array - or its refusal by name.
+
+    Before stage 7b's M1b the wire took any points and made `reshape(-1, 3)` of
+    them, so three points of two coordinates went out and came back as two
+    points of three - a different mesh, with no word (stage 7's defect, found
+    for M1b's verdicts: a verdict kept for the mesh sent must never be found
+    for one the wire changed)."""
+    try:
+        points = np.asarray(mesh["points"], dtype=np.float64)
+    except (TypeError, ValueError):
+        points = None
+    if points is not None and points.size == 0:
+        return points.reshape(0, 3)
+    if points is None or points.ndim != 2 or points.shape[1] != 3:
+        lengths = sorted({len(p) for p in mesh["points"]
+                          if isinstance(p, (list, tuple))})
+        raise WireError(
+            f"a mesh's points go on the wire as three coordinates each, and "
+            f"these have {' or '.join(str(n) for n in lengths) or 'no'} - the "
+            f"wire would read them as other points (it did, before stage 7b), "
+            f"so this mesh is not sent")
+    return points
+
+
+def _verdict_key(words, points, cells, measures, faces, face_cells):
+    from g4meshfield import verdict_key
+    return verdict_key(words, points, cells, measures, faces, face_cells)
+
+
+def _words(mesh):
+    """What `g4meshfield.Mesh` will hold for the words its verdict reads."""
+    return (mesh.get("geometry"), mesh.get("frame"), mesh.get("support", "body"),
+            mesh.get("cell_type", "tetra"))
+
+
+def dehydrate(payload, path, keys=None):
     """
     The payload with its mesh arrays moved into the file at `path`, which
     this writes; the payload itself is not changed. A payload without a mesh
     is returned as it is, and no file is written.
+
+    Where `keys` is a dict it is filled with each mesh's verdict key
+    (`g4meshfield.verdict_key`), made from the arrays this writes: under
+    ("meshes", name) and ("mesh_fields", quantity, region) - so the sender can
+    keep the verdict of a mesh it has already checked (stage 7b, M1b). None
+    for a mesh that has no key.
     """
     if not holds_arrays(payload):
         return payload
     h5py = _h5py("this side, writing")
     import numpy as np
     out = dict(payload)
+    keys = {} if keys is None else keys
     blocks = {}                 # digest of a mesh's arrays -> block name
     with h5py.File(path, "w") as f:
         # VTK's reader walks a collection's links in the order they were
@@ -113,9 +172,20 @@ def dehydrate(payload, path):
         app = f.create_group(APP)
 
         def mesh_block(mesh):
-            points = np.asarray(mesh["points"], dtype=np.float64).reshape(-1, 3)
+            points = _points(mesh, np)
             cells = (np.asarray(mesh["cells"], dtype=np.int64)
                      if "cells" in mesh else None)
+            # The verdict's key, from these same arrays (stage 7b, M1b). Not
+            # the block's digest below: that one takes the faces as sorted and
+            # an absent measure as an empty one, and either would give one
+            # mesh another's verdict.
+            verdict = _verdict_key(
+                _words(mesh), points, cells,
+                np.asarray(mesh["measures"], np.float64) if "measures" in mesh else None,
+                [(face, np.asarray(ids, np.int64))
+                 for face, ids in (mesh.get("faces") or {}).items()],
+                [(face, np.asarray(ids, np.int64))
+                 for face, ids in (mesh.get("face_cells") or {}).items()])
             # Two meshes are one block only where every array and every word
             # of them is the same.
             sha = hashlib.sha256(points.tobytes())
@@ -130,7 +200,7 @@ def dehydrate(payload, path):
                                                 "faces", "face_cells"))).encode())
             key = sha.hexdigest()
             if key in blocks:
-                return blocks[key]
+                return blocks[key], None, verdict
             name = f"block{len(blocks)}"
             blocks[key] = name
             group = root.create_group(name, track_order=True)
@@ -175,19 +245,19 @@ def dehydrate(payload, path):
                         sub.create_dataset(str(index), data=np.asarray(ids, dtype=np.int64))
                         names.append(face)
                     description["$" + what] = names
-            return name, description
+            return name, description, verdict
 
-        def described_mesh(mesh):
-            found = mesh_block(mesh)
-            if isinstance(found, tuple):
-                name, description = found
+        def described_mesh(mesh, where):
+            name, description, verdict = mesh_block(mesh)
+            if description is not None:
                 described[name] = description
-                return dict(description)
-            return dict(described[found])
+            keys[where] = verdict
+            return dict(described[name])
 
         described = {}
         if payload.get("meshes"):
-            out["meshes"] = {key: described_mesh(mesh) if _is_mesh(mesh) else mesh
+            out["meshes"] = {key: described_mesh(mesh, ("meshes", key))
+                             if _is_mesh(mesh) else mesh
                              for key, mesh in payload["meshes"].items()}
         if payload.get("mesh_fields"):
             fields, count = {}, 0
@@ -197,11 +267,13 @@ def dehydrate(payload, path):
                     entry = dict(entry)
                     mesh = entry.get("mesh")
                     if _is_mesh(mesh):
-                        entry["mesh"] = described_mesh(mesh)
+                        entry["mesh"] = described_mesh(mesh, ("mesh_fields", quantity,
+                                                              region))
                         block = entry["mesh"]["$block"]
                     elif isinstance(mesh, str) and isinstance(
                             out.get("meshes", {}).get(mesh), dict):
                         block = out["meshes"][mesh].get("$block")
+                        keys[("mesh_fields", quantity, region)] = keys.get(("meshes", mesh))
                     else:
                         block = None
                     values = np.asarray(entry.get("values") or [], dtype=np.float64)
@@ -296,28 +368,41 @@ def _read_back(payload, f, out, what, h5py):
     def mesh_back(description):
         name = description["$block"]
         if name in cache:
-            return dict(cache[name])
+            return cache[name].keyed()
         try:
             block = f[PREFIX][name]
             own = f[APP][name]
         except KeyError:
             raise WireError(f"{what} names mesh {name}, which its arrays' "
                             f"file does not hold") from None
+        import numpy as np
         mesh = {k: v for k, v in description.items() if not k.startswith("$")}
-        mesh["points"] = block["Points"][()].tolist()
+        points = block["Points"][()]
+        mesh["points"] = points.tolist()
+        cells = measures = None
         if description.get("$cells"):
             arity = int(block["Offsets"][1]) if len(block["Offsets"]) > 1 else 0
             conn = block["Connectivity"][()]
-            mesh["cells"] = conn.reshape(-1, arity).tolist() if arity else []
+            cells = conn.reshape(-1, arity) if arity else np.zeros(0, np.int64)
+            mesh["cells"] = cells.tolist()
         if description.get("$measures"):
-            mesh["measures"] = own["measures"][()].tolist()
+            measures = own["measures"][()]
+            mesh["measures"] = measures.tolist()
+        named = {}
         for what_ in ("faces", "face_cells"):
             names = description.get("$" + what_)
+            named[what_] = [(face, own[what_][str(i)][()])
+                            for i, face in enumerate(names or ())]
             if names:
-                mesh[what_] = {face: own[what_][str(i)][()].tolist()
-                               for i, face in enumerate(names)}
+                mesh[what_] = {face: ids.tolist() for face, ids in named[what_]}
+        # The verdict's key, from the arrays as they were read (stage 7b,
+        # M1b): the same mesh sent and read back keys the same, a mesh the
+        # other side changed does not.
+        mesh = ReadMesh(mesh)
+        mesh.verdict_key = _verdict_key(_words(mesh), points, cells, measures,
+                                        named["faces"], named["face_cells"])
         cache[name] = mesh
-        return dict(mesh)
+        return mesh.keyed()
 
     if payload.get("meshes"):
         out["meshes"] = {key: mesh_back(m) if isinstance(m, dict) and "$block" in m

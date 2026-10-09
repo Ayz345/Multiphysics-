@@ -143,6 +143,21 @@ class Request:
         self.usage = usage
         self.params = dict(params or {})
 
+    def remember_verdicts(self, keys):
+        """
+        Keep the verdict of each mesh this request sends that is checked
+        already, under the key `g4wire.dehydrate` made of it (stage 7b, M1b) -
+        so the same content handed back is not checked again in this process.
+        No mesh is checked in order to be kept.
+        """
+        from g4meshfield import remember_verdict
+        for region, mesh in self.meshes.items():
+            remember_verdict(keys.get(("meshes", region)), mesh)
+        for quantity, per_region in self.mesh_fields.items():
+            for region, field in per_region.items():
+                remember_verdict(keys.get(("mesh_fields", quantity, region)),
+                                 getattr(field, "mesh", None))
+
     def quantities(self):
         return sorted({q for q, _r in self.wants})
 
@@ -1377,8 +1392,11 @@ class CommandAdapter(Adapter):
             sent = request.to_dict()
             if g4wire.holds_arrays(sent):
                 exchange = tempfile.mkdtemp(prefix="g4wire_", dir=workdir or None)
-                sent = g4wire.dehydrate(sent, os.path.join(exchange, "request.vtkhdf"))
+                keys = {}
+                sent = g4wire.dehydrate(sent, os.path.join(exchange, "request.vtkhdf"),
+                                        keys)
                 sent["sidecar"]["file"] = os.path.join(exchange, "request.vtkhdf")
+                request.remember_verdicts(keys)
         except g4wire.WireError as error:
             return Response(errors=[f"{self.name}: {error}"])
         payload = json.dumps(sent)

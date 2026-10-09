@@ -695,13 +695,14 @@ def save(plan, result, folder=None):
 def _write(plan, result, folder):
     import g4wire
     ran = study_as_run(plan.study, plan.spec)
-    series, mesh_fields = {}, {}
+    series, mesh_fields, meshes = {}, {}, {}
     for name, samples in result.fields.items():
         entries = []
         for index, (t, field) in enumerate(samples):
             where = f"fields[{name!r}][{index}]"
             if isinstance(field, g4meshfield.MeshField):
                 mesh_fields.setdefault(name, {})[str(index)] = field.to_dict()
+                meshes[("mesh_fields", name, str(index))] = field.mesh
                 transfer = (None if field.transfer is None
                             else g4meshfield._thawed(field.transfer))
                 entries.append({"t": encode(t, where), "mesh": str(index),
@@ -715,8 +716,13 @@ def _write(plan, result, folder):
         series[name] = entries
     wire, sidecar = None, None
     if mesh_fields:
+        keys = {}
         wired = g4wire.dehydrate({"mesh_fields": mesh_fields},
-                                 os.path.join(folder, FIELDS_FILE))
+                                 os.path.join(folder, FIELDS_FILE), keys)
+        # A run reopened in the process that saved it finds its meshes'
+        # verdicts kept; one reopened anywhere else checks them whole (M1b).
+        for where, mesh in meshes.items():
+            g4meshfield.remember_verdict(keys.get(where), mesh)
         sidecar = wired["sidecar"]
         wire = encode(wired["mesh_fields"], "fields' description")
     record = {

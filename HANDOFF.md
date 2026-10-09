@@ -688,7 +688,19 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   description built without `g4wire.hydrate`. A connection whose wire can hold
   a mesh asks for h5py where its worker runs (`carries_mesh`). The file is
   written with h5py's defaults so HDF5 1.10 in WSL reads it; the solver tier's
-  wire row reads it with VTK's own reader and with WSL's HDF5.
+  wire row reads it with VTK's own reader and with WSL's HDF5. A mesh whose
+  points are not three coordinates each is refused on the wire by name (until
+  stage 7b's M1b it was read back as other points).
+- **A mesh's verdict is kept by its content, in one process** (`g4meshfield`,
+  stage 7b, M1b): `g4wire` makes a key of everything `Mesh.problems` reads -
+  not `name`, not `face_areas` - from the arrays it holds, sending and reading;
+  a mesh already checked when it is sent keeps its verdict, and a mesh read
+  and checked keeps its own, so the same content read again is not checked
+  again. A hit is the check: the same words and the same measures object,
+  within the process. The table is in memory only, bounded
+  (`VERDICT_LIMIT`), and a key read from a file is never taken. A mesh built
+  any other way - by the parent itself, or pickled across processes - is
+  checked whole as before.
 - **A timing claim says what its clock held, on a quiet machine** (stage 7,
   M3's review, K1). A ceiling is timed on the app's own path - the function
   the app calls, or the line it mirrors named - with what a solve makes made
@@ -698,7 +710,7 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
 ### How to verify
 
 ```
-python tests/run_all.py                  86 regression groups, one at a time (67 took
+python tests/run_all.py                  88 regression groups, one at a time (67 took
                                          2 h 4 min on 3 October, beside other work)
 python tests/run_all.py --jobs=8         the same, side by side (31 min on 4 October;
                                          stage 7; tests/compare_run_all.py compares two logs)

@@ -695,7 +695,10 @@ class NativeAdapter(Adapter):
             argv, worker_options = self.worker_argv(options, folder, container_name)
             # A mesh's arrays go in their own file beside the JSON, which
             # names it and its digest (g4wire, stage 7).
-            sent = g4wire.dehydrate(request.to_dict(), str(folder / "request.vtkhdf"))
+            keys = {}
+            sent = g4wire.dehydrate(request.to_dict(), str(folder / "request.vtkhdf"),
+                                    keys)
+            request.remember_verdicts(keys)
             payload = {"engine": self.ID, "options": worker_options, "request": sent}
             (folder / "request.json").write_text(json.dumps(payload, allow_nan=False), encoding="utf-8")
             done = subprocess.run(argv, capture_output=True, text=True,
