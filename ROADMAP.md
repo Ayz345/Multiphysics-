@@ -3918,6 +3918,20 @@ here.)*
   - A saved run read back still judges such a goal by the catalogue's limit:
     M1c's question (HANDOFF's gap 20).
 
+  Review 2 (Reviewer's review 13, 9 October) held on review 1, and found two
+  sentences of round 1's own:
+  - The new per-body note asked only the coupled model's methods, so a load
+    an engine is fed (a heat load on 28's fuel, which meshfem needs) was said
+    to have "no effect there". A body counts as read where an engine was fed
+    the load too. Over the 51 files no note moves: 19's array still gets the
+    line, and 02's armour, 07's anode and 17's vessel keep the older
+    whole-model one.
+  - A flow stated and refused was also said to be "no coolant flow stated";
+    the refusal is said alone now.
+  - "Use the measured values" in the window drops the stated values and the
+    stated phase and names each, as its words say; Undo brings them back
+    (Gate's cut on review 1's mix edit, Frontend's).
+
 ### Stage 8 — The flagship scenario
 
 One scenario carried to full depth is worth more than the other twenty-six put

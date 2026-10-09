@@ -59,6 +59,7 @@ class RunPlan:
         self.engines = {}           # provider id -> EngineBlock
         self.constants = {}         # port -> value
         self.stated = set()         # domain ids that are a number, not physics
+        self.refused_loads = set()  # (quantity, body) a stated load was refused on
         self.problems = []          # things wrong with the study itself
         self.unavailable = []       # things this machine has not got
         self.notes = []             # things worth saying first
@@ -195,6 +196,10 @@ def _build(plan, runtime_config):
         if getattr(domain, "ID", "") != "convection.correlation":
             continue
         for body in domain.regions(coupled):
+            # A flow stated and refused is not a flow left unstated: the
+            # refusal says what is wrong (M0b's review 13, T2).
+            if ("mass_flow", body.name) in plan.refused_loads:
+                continue
             port = g4domain.port_name("mass_flow", body.name)
             if model.connection_into("model", port) is None and \
                     not coupled._internally_supplies("mass_flow", body.name):
@@ -741,11 +746,14 @@ def _read_in(coupled, quantity, region):
 
 
 def _connect_constant(plan, name, port, value):
-    """Send an explicit boundary value to every declared consumer, including engines."""
+    """
+    Send an explicit boundary value to every declared consumer, including
+    engines, and return the blocks it fed - none is falsy, as the flag it was.
+    """
     if not math.isfinite(value):
         raise SystemError(f"{port}: stated inputs must be finite")
     destinations = [plan.coupled] + list(plan.engines.values())
-    landed = False
+    fed = []
     for block in destinations:
         if port not in {p.name for p in block.input_specs()}:
             continue
@@ -754,8 +762,8 @@ def _connect_constant(plan, name, port, value):
         source = _constant_named(plan.model, name, value)
         plan.model.connect(source, "out", block.name, port)
         plan.constants[port] = value
-        landed = True
-    return landed
+        fed.append(block)
+    return fed
 
 
 def _constant_named(model, name, value):
@@ -824,14 +832,20 @@ def _applied_sources(plan):
                 f"{applied.load} {value:g}{unit} on {', '.join(where) or 'every body'} "
                 f"is outside what this model takes: above {entry.above:g} - "
                 f"{entry.above_why}.")
+            plan.refused_loads.update((quantity, region) for region in where)
             continue
         landed = False
         unread = []
         for region in where:
             port = g4domain.port_name(quantity, region)
             name = f"load_{_ident(applied.load)}_{_ident(region)}"
-            landed = _connect_constant(plan, name, port, value) or landed
-            if not _read_in(plan.coupled, quantity, region):
+            fed = _connect_constant(plan, name, port, value)
+            landed = landed or bool(fed)
+            # An engine fed the port reads it there as a domain requiring it
+            # does; the coupled model's port alone reads nothing (M0b's
+            # review 13, T1: a heat load meshfem took was said "no effect").
+            engine_reads = any(block is not plan.coupled for block in fed)
+            if not engine_reads and not _read_in(plan.coupled, quantity, region):
                 unread.append(region)
         if not landed:
             plan.notes.append(

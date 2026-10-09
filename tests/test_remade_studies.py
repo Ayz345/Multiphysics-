@@ -123,6 +123,39 @@ class MassFlowIsALoad(unittest.TestCase):
         self.assertIn("Neutron flux: 2000 n/cm2/s in Avionics, Array - nothing in Array "
                       "reads neutron_flux, so it has no effect there.", plan.notes)
 
+    def test_a_load_an_engine_is_fed_is_not_said_to_have_no_effect(self):
+        # Review 13, T1: 28's heat load on Fuel lands on meshfem's
+        # heat_source@Fuel, which the engine needs; N5's note asked the
+        # coupled model's domains only and said "no effect there".
+        study = g4study.Study.load(path_of("28_coupled_pin.json"))
+        study.loads.append(g4study.Applied(load="heat_load", where=["Fuel"], value=5.0))
+        plan = g4compile.compile_study(study, study.spec())
+        fed = [block.name for block in plan.engines.values()
+               if plan.model.connection_into(block.name, "heat_source@Fuel") is not None]
+        self.assertEqual(fed, ["engine_meshfem_precompute"])
+        self.assertFalse([n for n in plan.notes if "Heating power" in n], plan.notes)
+
+    def test_a_load_no_method_reads_is_said_of_the_whole_model(self):
+        # Three shipped loads land on a port no domain or engine reads; they
+        # keep the older whole-model note, not N5's per-body one.
+        for name, said in (
+                ("02_fusion.json", "Neutron flux: 1e+14 n/cm2/s in Armour"),
+                ("07_solid_state.json", "Electrical current: 0.032 A in Anode"),
+                ("17_pressure_vessel.json", "Neutron flux: 6.33714e+10 n/cm2/s in Vessel")):
+            with self.subTest(study=name):
+                quantity = "current" if "current" in said else "neutron_flux"
+                self.assertIn(f"{said} - nothing in this model reads {quantity}, so it has "
+                              f"no effect on the answer.", compiled(name)[1].notes)
+
+    def test_a_flow_stated_and_refused_is_not_said_to_be_endless(self):
+        # Review 13, T2: beside the refusal, the coolant was also said to
+        # run "with no coolant flow stated".
+        for value in (0.0, float("nan")):
+            with self.subTest(value=value):
+                plan = self.flow(value)
+                self.assertTrue([p for p in plan.problems if p.startswith("mass_flow ")])
+                self.assertFalse([n for n in plan.notes if "taken as endless" in n], plan.notes)
+
 
 class APhaseIsStated(unittest.TestCase):
     """01's Core, a fuel salt no ready-made material matches, states its
