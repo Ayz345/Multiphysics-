@@ -698,7 +698,10 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   and checked keeps its own, so the same content read again is not checked
   again. A hit is the check: the same words and the same measures object,
   within the process. The table is in memory only, bounded
-  (`VERDICT_LIMIT`), and a key read from a file is never taken. A mesh built
+  (`VERDICT_LIMIT`), behind one lock, and holds its meshes weakly - an entry
+  never keeps measures alive (review 14, Gate's G2); a key read from a file is
+  never taken, and a `g4wire.ReadMesh` changed item by item drops its key. A
+  mesh built
   any other way - by the parent itself, or pickled across processes - is
   checked whole as before.
 - **A timing claim says what its clock held, on a quiet machine** (stage 7,

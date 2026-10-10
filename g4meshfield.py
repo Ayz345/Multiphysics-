@@ -75,6 +75,8 @@ done here - see `g4mapping`.
 
 from array import array
 import hashlib
+import threading
+import weakref
 from itertools import chain
 import math
 from types import MappingProxyType
@@ -191,22 +193,24 @@ def _triangle_area(a, b, c):
 #
 # The table lives in this process's memory and nowhere else: never written,
 # never read from a file, gone with the process, and bounded (VERDICT_LIMIT,
-# least recently used out first) - an entry holds the measures it hands back,
-# by reference, and so holds them after their mesh is gone. A verdict enters it
-# two ways: `remember_verdict` when a mesh already checked is sent (no check is
-# run in order to register one), and a keyed mesh checked whole on its read
-# storing its own. A hit hands back the same words and the same measures object
-# the check made, within this process. The key rides beside a mesh read back
+# least recently used out first). A verdict enters it two ways:
+# `remember_verdict` when a mesh already checked is sent (no check is run in
+# order to register one), and a keyed mesh checked whole on its read storing
+# its own. A hit hands back the same words and the same measures object the
+# check made, within this process. The key rides beside a mesh read back
 # (`g4wire.ReadMesh`), never in it, so the payload is the one written and
 # nothing read from a file can carry a key (`VerdictKey`).
 #
-# The bound: one entry holds its measures - 184.8 MB at 1,007,276 points (6.06
-# million cells), 55 MB at 306,959 (M1b's measure) - so eight entries can hold
-# about 1.5 GB at a million points once their meshes are gone; while a mesh
-# lives, its entry shares its measures and costs nothing more.
+# The table does not outlive its meshes (M1b's review, Gate's G2): an entry
+# holds the words and a weak reference to the mesh that owns the measures - a
+# measures tuple is 184.8 MB at 1,007,276 points, and eight held after their
+# meshes were gone would have kept about 1.5 GB alive. Where that mesh is gone
+# the entry is a miss, and is dropped. And one lock serves every use of it,
+# since a run's thread and the window's both read meshes (the review's U1).
 
 VERDICT_LIMIT = 8
-_verdicts = {}              # key -> (problems, measures); insertion order = use order
+_verdicts = {}      # key -> (problems, the owner's weakref or None); use order
+_verdicts_lock = threading.Lock()
 
 
 class VerdictKey(str):
@@ -259,22 +263,34 @@ def remember_verdict(key, mesh):
     if not isinstance(key, VerdictKey) or not isinstance(mesh, Mesh) \
             or mesh._problems is None:
         return False
-    _keep_verdict(key, mesh._problems, mesh._measures)
+    _keep_verdict(key, mesh)
     return True
 
 
-def _keep_verdict(key, problems, measures):
-    _verdicts.pop(key, None)
-    _verdicts[key] = (problems, measures)
-    while len(_verdicts) > VERDICT_LIMIT:
-        del _verdicts[next(iter(_verdicts))]
+def _keep_verdict(key, mesh):
+    """Keep `mesh`'s verdict - its words, and the mesh itself weakly where it
+    holds measures (a refused mesh holds none)."""
+    owner = None if mesh._measures is None else weakref.ref(mesh)
+    with _verdicts_lock:
+        _verdicts.pop(key, None)
+        _verdicts[key] = (mesh._problems, owner)
+        while len(_verdicts) > VERDICT_LIMIT:
+            del _verdicts[next(iter(_verdicts))]
 
 
 def _kept_verdict(key):
-    found = _verdicts.pop(key, None)
-    if found is not None:
+    """(problems, measures) kept under `key`, or None - None, and the entry
+    dropped, where the mesh that held the measures is gone."""
+    with _verdicts_lock:
+        found = _verdicts.pop(key, None)
+        if found is None:
+            return None
+        problems, owner = found
+        mesh = None if owner is None else owner()
+        if owner is not None and mesh is None:
+            return None
         _verdicts[key] = found          # the most recently used goes last
-    return found
+        return problems, (None if mesh is None else mesh._measures)
 
 
 def _unchangeable(owner, name):
@@ -307,7 +323,8 @@ class Mesh:
 
     __slots__ = ("geometry", "frame", "support", "cell_type", "points", "cells",
                  "faces", "face_areas", "face_cells", "name",
-                 "_stated", "_measures", "_problems", "_fingerprint", "_key")
+                 "_stated", "_measures", "_problems", "_fingerprint", "_key",
+                 "__weakref__")
 
     def __init__(self, geometry, frame, points, cell_type="tetra", cells=None,
                  measures=None, support="body", faces=None, face_areas=None,
@@ -350,7 +367,7 @@ class Mesh:
             if kept is None:
                 self._remember("_problems", tuple(self._find_problems()))
                 if self._key is not None:
-                    _keep_verdict(self._key, self._problems, self._measures)
+                    _keep_verdict(self._key, self)
             else:
                 problems, measures = kept
                 if measures is not None:

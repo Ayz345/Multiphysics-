@@ -55,6 +55,12 @@ class ReadMesh(dict):
     that dict - and, as an attribute and never an item, the verdict key made
     of the arrays it was read from (`g4meshfield.verdict_key`; stage 7b, M1b).
     A copy that is a plain dict has no key, and is checked whole.
+
+    Read it; do not edit it. An item set, removed or replaced drops the key
+    (M1b's review: a changed mesh kept the key of the one read, and a hit then
+    handed back the old content's measures). A change INSIDE an item - a
+    point moved in its list - is not seen here: make a plain copy (`dict`,
+    with its lists copied) to change a mesh read back.
     """
     verdict_key = None
 
@@ -63,6 +69,42 @@ class ReadMesh(dict):
         copy = ReadMesh(self)
         copy.verdict_key = self.verdict_key
         return copy
+
+    def _changed(self):
+        self.verdict_key = None
+
+    def __setitem__(self, key, value):
+        self._changed()
+        super().__setitem__(key, value)
+
+    def __delitem__(self, key):
+        self._changed()
+        super().__delitem__(key)
+
+    def __ior__(self, other):
+        self._changed()
+        return super().__ior__(other)
+
+    def update(self, *args, **kwargs):
+        self._changed()
+        super().update(*args, **kwargs)
+
+    def pop(self, *args):
+        self._changed()
+        return super().pop(*args)
+
+    def popitem(self):
+        self._changed()
+        return super().popitem()
+
+    def setdefault(self, key, default=None):
+        if key not in self:
+            self._changed()
+        return super().setdefault(key, default)
+
+    def clear(self):
+        self._changed()
+        super().clear()
 
 
 class WireError(ValueError):
@@ -198,6 +240,14 @@ def dehydrate(payload, path, keys=None):
             sha.update(repr(sorted((k, v) for k, v in mesh.items()
                                    if k not in ("points", "cells", "measures",
                                                 "faces", "face_cells"))).encode())
+            # ... and what the digest above folds: a measure absent or stated
+            # empty, the cells' shape, the faces in their own order (M1b's
+            # review, U2: a second mesh differing only there came back as the
+            # first). The verdict key holds all of it where there is one.
+            sha.update(repr(("measures" in mesh,
+                             None if cells is None else cells.shape,
+                             [list(mesh.get(what) or {}) for what in ("faces", "face_cells")],
+                             verdict)).encode())
             key = sha.hexdigest()
             if key in blocks:
                 return blocks[key], None, verdict

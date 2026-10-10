@@ -3976,6 +3976,21 @@ here.)*
   checked whole as before. Way 2, arrays inside the mesh classes, stays out
   (C1).
 
+  Review 1 (Reviewer's review 14, 10 October) held, and with Gate's G2 left
+  the table and the wire tighter:
+  - The table no longer outlives its meshes: an entry holds the words and the
+    mesh that owns the measures, weakly - 176 bytes at every size measured,
+    where it held 184.8 MB at a million points - and a mesh gone is a miss.
+    A hit still saves 54-61 % of the read.
+  - One lock serves the table: four threads at a forced switch interval had
+    raised errors out of the check.
+  - The wire's block digest folded a measure absent with one stated empty,
+    cells of another shape, and faces in another order, so a second mesh came
+    back as the first; it holds all three now, and the verdict key.
+  - A mesh read back and changed item by item loses its key, and one with a
+    point moved is checked whole; a change inside an item is not seen, and
+    the class says so.
+
 ### Stage 8 — The flagship scenario
 
 One scenario carried to full depth is worth more than the other twenty-six put

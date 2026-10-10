@@ -174,6 +174,28 @@ class TheKeyIsWhatTheCheckReads(Case):
     def test_the_name_is_not_in_the_key(self):
         self.assertEqual(self.key_of(edited(name="one")), self.key_of(edited(name="two")))
 
+    def test_two_meshes_the_dedup_folded_read_back_as_sent(self):
+        # M1b's review, U2: the block digest folded a measure absent with one
+        # stated empty, cells of another shape, faces in another order - the
+        # second mesh came back as the first.
+        first = base()
+        cells = [c for cell in first["cells"] for c in cell]
+        for what, second in (
+                ("measures stated empty", edited(measures=[])),
+                ("cells of another shape", edited(cells=[cells[i:i + 2]
+                                                         for i in range(0, len(cells), 2)])),
+                ("faces in another order", edited(faces={"b": [1, 3], "a": [0, 2]}))):
+            with self.subTest(second=what):
+                one = dict(first, faces={"a": [0, 2], "b": [1, 3]}) \
+                    if what == "faces in another order" else first
+                wire = g4wire.dehydrate({"meshes": {"one": one, "two": second}},
+                                        os.path.join(self.folder, f"{what}.vtkhdf"))
+                back = g4wire.hydrate(wire, self.folder)["meshes"]
+                self.assertEqual(json.dumps(back["two"], sort_keys=True),
+                                 json.dumps(second, sort_keys=True))
+                self.assertEqual(list(back["two"].get("faces") or {}),
+                                 list(second.get("faces") or {}))
+
     def test_a_mesh_read_back_is_the_dict_it_was(self):
         # The key rides beside the dict, never in it: the payload compares and
         # is written as it always was (test_wire's round trips), and a plain
@@ -290,17 +312,112 @@ class AHitIsTheCheck(Case):
 
     def test_the_table_is_bounded_and_the_last_used_stays(self):
         with patch.object(g4meshfield, "VERDICT_LIMIT", 3):
-            meshes = []
+            keys, alive = [], []        # the table holds its meshes weakly
             for index in range(5):
                 mesh = Mesh.from_dict(edited(name=str(index)))
                 mesh.problems()
+                alive.append(mesh)
                 key = g4meshfield.VerdictKey(f"k{index}")
                 g4meshfield.remember_verdict(key, mesh)
-                meshes.append(key)
+                keys.append(key)
                 if index == 2:
-                    g4meshfield._kept_verdict(meshes[0])     # k0 used again
+                    g4meshfield._kept_verdict(keys[0])       # k0 used again
             self.assertEqual(len(g4meshfield._verdicts), 3)
             self.assertEqual(list(g4meshfield._verdicts), ["k0", "k3", "k4"])
+
+    def test_the_table_is_safe_across_threads(self):
+        # M1b's review, U1: four threads at a forced switch interval raised
+        # RuntimeError and KeyError out of Mesh.problems().
+        import threading
+        payloads = []
+        for index in range(20):
+            points = [list(p) for p in base()["points"]]
+            points[7][0] += 1e-6 * (index + 1)
+            payloads.append(self.sent(edited(points=points))[0])
+        meshes = [g4wire.hydrate(wire, self.folder)["meshes"]["m"] for wire in payloads]
+        errors = []
+
+        def work():
+            try:
+                for _round in range(40):
+                    for data in meshes:
+                        Mesh.from_dict(data).problems()
+            except Exception as error:      # what this test is for
+                errors.append(f"{type(error).__name__}: {error}")
+
+        interval = sys.getswitchinterval()
+        sys.setswitchinterval(1e-6)
+        try:
+            threads = [threading.Thread(target=work) for _ in range(4)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        finally:
+            sys.setswitchinterval(interval)
+        self.assertEqual(errors, [])
+        self.assertLessEqual(len(g4meshfield._verdicts), g4meshfield.VERDICT_LIMIT)
+
+    def test_the_table_does_not_outlive_its_meshes(self):
+        # Gate's G2: an entry held its measures - 184.8 MB at a million points
+        # - after their mesh was gone. Now it holds the words, and the mesh
+        # that owns the measures weakly; where that mesh is gone, a miss.
+        import gc
+        import weakref
+        sent_mesh = Mesh.from_dict(base())
+        sent_mesh.problems()
+        wire, key = self.sent(base())
+        g4meshfield.remember_verdict(key, sent_mesh)
+        self.assertIsInstance(g4meshfield._verdicts[key][1], weakref.ref)
+        gone = weakref.ref(sent_mesh)
+        del sent_mesh
+        gc.collect()
+        self.assertIsNone(gone(), "the table keeps no mesh alive")
+        before = len(CHECKS)
+        read = self.read(wire)
+        self.assertEqual(read.problems(), [])
+        self.assertEqual(len(CHECKS), before + 1, "its owner gone, a miss")
+        self.assertIs(g4meshfield._verdicts[key][1](), read, "the miss keeps its own")
+
+    def test_a_refused_mesh_keeps_only_its_words(self):
+        refused = Mesh.from_dict(edited(measures=[1.0]))
+        self.assertTrue(refused.problems())
+        wire, key = self.sent(edited(measures=[1.0]))
+        g4meshfield.remember_verdict(key, refused)
+        self.assertIsNone(g4meshfield._verdicts[key][1])
+        del refused
+        self.assertEqual(self.read(wire).problems("m"),
+                         Mesh.from_dict(edited(measures=[1.0])).problems("m"))
+
+    def test_a_mesh_read_back_and_changed_loses_its_key(self):
+        # M1b's review, the observation: a changed ReadMesh kept the key of
+        # the mesh read, and a hit handed back the old content's measures.
+        wire, key = self.sent(base())
+        for change in (lambda m: m.__setitem__("points", [list(p) for p in m["points"]]),
+                       lambda m: m.update(cells=m["cells"][:5]),
+                       lambda m: m.pop("faces", None),
+                       lambda m: m.setdefault("measures", [1.0] * 6)):
+            back = g4wire.hydrate(wire, self.folder)["meshes"]["m"]
+            self.assertEqual(back.verdict_key, key)
+            change(back)
+            self.assertIsNone(back.verdict_key)
+            self.assertIsNone(Mesh.from_dict(back)._key)
+
+    def test_a_point_moved_in_a_mesh_read_back_is_checked_whole(self):
+        # Gate's rule on the observation: a mesh read back with a point moved
+        # is checked whole, not handed the verdict kept for the mesh as read.
+        wire, key = self.sent(base())
+        first = self.read(wire)
+        self.assertEqual(first.problems(), [])
+        self.assertEqual(len(CHECKS), 1)             # a miss, kept under the key
+        back = g4wire.hydrate(wire, self.folder)["meshes"]["m"]
+        points = [list(p) for p in back["points"]]
+        points[0] = [points[0][0] - 0.001, points[0][1], points[0][2]]  # 1 mm out
+        back["points"] = points
+        moved = Mesh.from_dict(back)
+        self.assertEqual(moved.problems(), [])
+        self.assertEqual(len(CHECKS), 2)             # checked whole
+        self.assertNotEqual(moved.measures, first.measures)
 
     def test_nothing_is_written(self):
         wire, key = self.sent(base())
