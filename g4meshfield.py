@@ -373,6 +373,12 @@ class Mesh:
                 if measures is not None:
                     self._remember("_measures", measures)
                 self._remember("_problems", problems)
+                if measures is not None:
+                    # The mesh that hit holds the measures now, and owns the
+                    # entry: the content's verdict lives while any mesh of it
+                    # does (M1b's review 15, V1 - the first owner's death had
+                    # made the next read check whole).
+                    _keep_verdict(self._key, self)
         return [f"{label}: {p}" for p in self._problems]
 
     def _find_problems(self):

@@ -35,6 +35,7 @@ Design rules for the file format, in order of how much trouble they save:
 
 import copy
 import json
+import math
 import os
 from collections import deque, namedtuple
 
@@ -297,7 +298,7 @@ class Goal:
     """One thing the user wants to know."""
 
     def __init__(self, ask="", quantity="", where=None, at=None, against="",
-                 id=None, reduce=""):
+                 id=None, reduce="", limit=None):
         self.id = id or ""
         self.ask = ask                      # in the user's own words
         self.quantity = quantity
@@ -309,6 +310,12 @@ class Goal:
         # stands behind. Stated here because a solver's field holds more than
         # one number, and which one answers the question is the study's to say.
         self.reduce = str(reduce or "")
+        # The user's own limit, {"sense": "not_above" | "not_below", "value":
+        # x} in the quantity's catalogue unit (stage 7b, M1c; Gate's C3): it
+        # judges the goal where it is stated, and a criterion stated beside it
+        # is shown and does not decide (`goal_limit`). Kept as written, and
+        # refused at the compile where it is not one (`limit_problems`).
+        self.limit = copy.deepcopy(limit) if limit is not None else None
 
     def describe(self):
         spec = g4catalog.quantity(self.quantity)
@@ -321,13 +328,11 @@ class Goal:
                 text += f", {g4reduce.parse(self.reduce).describe()}"
             except g4reduce.ReductionError:
                 text += f", reduced by {self.reduce!r}"
-        if self.against:
-            # A limit that follows the body's material, once compiled
-            # (stage 7b, M0b: g4compile.follow_material_limits).
-            crit = (getattr(self, "material_limit", None)
-                    or g4catalog.criterion(self.against))
-            if crit:
-                text += f" - {crit.describe()}"
+        # The limit that judges it: yours, else the one that follows the
+        # body's material once compiled (stage 7b, M0b), else the criterion.
+        crit = goal_limit(self).judged
+        if crit:
+            text += f" - {crit.describe()}"
         return text
 
     def to_dict(self):
@@ -339,6 +344,8 @@ class Goal:
             out["against"] = self.against
         if self.reduce:
             out["reduce"] = self.reduce
+        if self.limit is not None:
+            out["limit"] = copy.deepcopy(self.limit)
         return out
 
     @classmethod
@@ -346,7 +353,173 @@ class Goal:
         return cls(ask=data.get("ask", ""), quantity=data.get("quantity", ""),
                    where=data.get("where", []), at=data.get("at"),
                    against=data.get("against", ""), id=data.get("id", ""),
-                   reduce=data.get("reduce", ""))
+                   reduce=data.get("reduce", ""), limit=data.get("limit"))
+
+
+# ---------------------------------------------------------------------------
+# The limit a goal is judged by (stage 7b, M1c; Gate's C3 and his answers to
+# M1c's plan line)
+# ---------------------------------------------------------------------------
+
+# A limit's sense, and the criterion's comparison it judges as - one copy of
+# the comparison, a criterion's.
+LIMIT_SENSES = {"not_above": "max", "not_below": "min"}
+LIMIT_KEYS = ("sense", "value")
+# Where the limit that judges a goal comes from, in the order one beats the
+# next: yours, the body's material's (`g4compile.follow_material_limits`), the
+# catalogue's criterion.
+LIMIT_SOURCES = ("yours", "material", "catalogue")
+SOURCE_WORDS = {"yours": "your limit", "material": "the limit that follows the "
+                "body's material", "catalogue": "the catalogue's criterion"}
+NOT_RECORDED = ("the limit this run was judged by was not recorded (saved "
+                "before stage 7b's M1c)")
+
+
+class GoalLimit(namedtuple("GoalLimit", "judged source shown said")):
+    """
+    What judges a goal, and what is shown beside it and does not decide:
+    `judged` a `g4catalog.Criterion` or None, `source` one of LIMIT_SOURCES
+    (None where nothing judges it, "not recorded" for a saved run that kept
+    none), `shown` ((source, Criterion), ...), and `said` the sentence the
+    account gives for it - '' where one source alone stands, as before M1c.
+    """
+
+
+def _criterion_words(source, crit):
+    words = f"{SOURCE_WORDS[source]}, {crit.describe()}"
+    if source == "catalogue":
+        words = f"{SOURCE_WORDS[source]} {crit.id}, {crit.describe()}"
+        if "placeholder" in (crit.source or ""):
+            words += " (a placeholder)"
+    elif source == "material" and crit.source:
+        words += f" ({crit.source})"
+    return words
+
+
+def limit_said(judged_source, judged, shown, share=False):
+    """The account's sentence for a goal judged by `judged` with `shown`
+    beside it: which limit judged it and which were shown (C3: never one
+    silently). A share is not judged: the limit is the level it is over."""
+    if not shown:
+        return ""
+    if share:
+        return (f"the share is over {_criterion_words(judged_source, judged)}; shown "
+                f"and not its level: " + "; ".join(_criterion_words(s, c) for s, c in shown))
+    return (f"judged by {_criterion_words(judged_source, judged)}; shown and not "
+            f"judged: " + "; ".join(_criterion_words(s, c) for s, c in shown))
+
+
+def _a_bare_share(goal):
+    """Whether the goal's number is a share over a level it does not write."""
+    import g4reduce
+    try:
+        how = g4reduce.parse(goal.reduce) if goal.reduce else None
+    except g4reduce.ReductionError:
+        return False
+    return how is not None and how.operator in g4reduce.OVER and how.limit is None
+
+
+def your_limit(goal):
+    """The goal's own limit as the criterion it judges as, or None where none
+    is stated or it is not one (`limit_problems` refuses it by name)."""
+    limit = getattr(goal, "limit", None)
+    if limit is None or limit_problems(goal):
+        return None
+    entry = g4catalog.quantity(goal.quantity)
+    return g4catalog.Criterion(
+        "yours", "your limit", goal.quantity, LIMIT_SENSES[limit["sense"]],
+        float(limit["value"]), entry.unit if entry else "",
+        applies_to="this goal", source="yours")
+
+
+def goal_limit(goal, result=None):
+    """
+    What judges `goal`: yours where it is stated, else the limit that follows
+    the body's material (set at compile), else the catalogue's criterion -
+    with the others there are shown beside it, not judged (Gate's Q1). The one
+    reader of a goal's limit: every module asks this, and nothing else asks
+    the catalogue for a goal's criterion.
+
+    For a saved run (`result` carrying `recorded_limits`, g4runfile), the limit it
+    recorded is what judges, never one derived today (N3); a run saved before
+    M1c recorded none, and its goals are not judged.
+    """
+    if goal is None:
+        return GoalLimit(None, None, (), "")
+    recorded = getattr(result, "recorded_limits", _NO_RECORD)
+    if recorded is not _NO_RECORD:
+        import g4runfile
+        return g4runfile.recorded_limit(recorded, goal)
+    catalogue = g4catalog.criterion(goal.against) if goal.against else None
+    material = getattr(goal, "material_limit", None)
+    yours = your_limit(goal)
+    if yours is not None:
+        shown = tuple((s, c) for s, c in (("material", material),
+                                          ("catalogue", catalogue)) if c is not None)
+        return GoalLimit(yours, "yours", shown,
+                         limit_said("yours", yours, shown, _a_bare_share(goal)))
+    if material is not None:
+        # Said by the compile's note on the stand-in, as before M1c.
+        return GoalLimit(material, "material",
+                         (("catalogue", catalogue),) if catalogue else (), "")
+    if catalogue is not None:
+        return GoalLimit(catalogue, "catalogue", (), "")
+    return GoalLimit(None, None, (), "")
+
+
+_NO_RECORD = object()
+
+
+def limit_problems(goal):
+    """
+    Why a goal's stated limit is not one, each by name - [] where it is, or
+    none is stated: a limit is {"sense": "not_above" or "not_below", "value":
+    a finite number} on a goal with a quantity, and a sense the goal's share
+    contradicts is refused (C3 (i)).
+    """
+    limit = getattr(goal, "limit", None)
+    if limit is None:
+        return []
+    who = f"goal {goal.id!r}" if goal.id else f"the goal on {goal.quantity or 'nothing'}"
+    shape = ('a limit is {"sense": "not_above" or "not_below", "value": a number '
+             'in the quantity\'s catalogue unit}')
+    if not isinstance(limit, dict):
+        return [f"{who}'s limit is {limit!r}: {shape}"]
+    out = []
+    extra = sorted(set(limit) - set(LIMIT_KEYS))
+    if extra:
+        out.append(f"{who}'s limit holds {', '.join(map(repr, extra))}, which a "
+                   f"limit does not have: {shape}")
+    sense = limit.get("sense")
+    if "sense" not in limit:
+        out.append(f"{who}'s limit states no sense: write \"not_above\" or "
+                   f"\"not_below\" - there is no default")
+    elif sense not in LIMIT_SENSES:
+        out.append(f"{who}'s limit has the sense {sense!r}, which is neither "
+                   f"\"not_above\" nor \"not_below\"")
+    value = limit.get("value")
+    if "value" not in limit:
+        out.append(f"{who}'s limit states no value: {shape}")
+    elif isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or not math.isfinite(value):
+        out.append(f"{who}'s limit value is {value!r}, which is not a finite "
+                   f"number: {shape}")
+    if not goal.quantity:
+        out.append(f"{who} states a limit and asks for no quantity: a limit is "
+                   f"in its quantity's unit")
+    if sense in LIMIT_SENSES:
+        import g4reduce
+        try:
+            how = g4reduce.parse(goal.reduce) if goal.reduce else None
+        except g4reduce.ReductionError:
+            how = None
+        if how is not None and how.operator in g4reduce.OVER and sense != "not_above":
+            out.append(f"{who} asks for {how.describe()} with a limit {sense}: the "
+                       f"share over a limit is the share that breaks a not_above "
+                       f"limit, and over a not_below one it is the share that "
+                       f"meets it - write the sense as not_above, or the level "
+                       f"in the reduction")
+    return out
 
 
 class Have:
@@ -1694,7 +1867,7 @@ class Study:
                 continue
             for where in self._goal_regions(goal, view):
                 push(goal.quantity, where, f"goal {goal.id or '?'}", asked=True)
-            crit = g4catalog.criterion(goal.against)
+            crit = goal_limit(goal).judged
             if crit and crit.quantity != goal.quantity:
                 for where in self._goal_regions(goal, view):
                     push(crit.quantity, where, f"criterion for goal {goal.id}",
@@ -2421,7 +2594,7 @@ class Study:
         """Whether a goal asks for `quantity`, itself or through its
         criterion."""
         for goal in self.goals:
-            crit = g4catalog.criterion(goal.against) if goal.against else None
+            crit = goal_limit(goal).judged
             if quantity in (goal.quantity, crit.quantity if crit else None):
                 return True
         return False

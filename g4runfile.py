@@ -52,6 +52,21 @@ is taken over that, a study open on reopen is digested the same way, and where
 the two differ is named both ways. A record whose study is not its digest's is
 refused.
 
+The limit each goal was judged by (stage 7b, M1c; N3 from M0b's review, Gate's
+answers to M1c's plan line): `limits`, one entry per goal of the study as run,
+is what `g4study.goal_limit` returned when the run was saved - the limit that
+judged it, its source (yours, the body's material, the catalogue) and what was
+shown beside it. A goal of a saved run is judged by that, never by a limit
+derived today; where the study open now would judge it by another, both are
+said. Version 2 of the record; a version-1 record is read, and its goals are
+said as not judged (`g4study.NOT_RECORDED`).
+
+Two runs compared (C4, `compare`): one quantity in one body, the finals or a
+time both recorded, on one mesh - the second's values minus the first's, place
+by place, as a field on that mesh, which stage 7's questions are asked of. Two
+meshes are refused: carrying a field between meshes is stage 9's mapping.
+Fields on a mesh only; profiles and scalar signals are not compared here.
+
 Where it is written (C2(f), condition 5): a folder the person chose, or a new
 folder in the runs folder - by default "Geant4app runs" in the home folder,
 outside the repository, or the one `GEANT4APP_RUNS` names, which is the
@@ -76,7 +91,10 @@ import g4props
 import g4system
 
 SCHEMA = "geant4app.saved_run"
-VERSION = 1
+VERSION = 2
+# What each version this reader reads holds beyond the first's (version 2:
+# `limits`, stage 7b's M1c).
+VERSIONS = (1, 2)
 RUN_FILE = "run.json"
 FIELDS_FILE = "fields.vtkhdf"
 RUNS_VARIABLE = "GEANT4APP_RUNS"
@@ -96,7 +114,9 @@ RESUME_REFUSED = ("this is a saved run, and a saved run cannot be resumed: it "
 # The record's keys; a key outside these is refused, as the sweep refuses a
 # study's (a new kind of record is classed in the commit that adds it).
 KEYS = ("schema", "version", "app", "saved_at", "study", "study_digest",
-        "fields_file", "result", "fields", "materials", "account", "resume")
+        "fields_file", "result", "fields", "materials", "account", "resume",
+        "limits")
+KEYS_OF = {1: KEYS[:-1], 2: KEYS}
 
 Saved = namedtuple("Saved", "folder said")
 
@@ -656,6 +676,271 @@ def _today(materials):
 
 
 # ---------------------------------------------------------------------------
+# The limit each goal was judged by (stage 7b, M1c; N3)
+# ---------------------------------------------------------------------------
+
+# A criterion as a record holds it: every attribute g4catalog.Criterion has.
+CRITERION_KEYS = ("id", "label", "quantity", "compare", "value", "unit",
+                  "applies_to", "source", "validity", "note")
+LIMIT_ENTRY_KEYS = ("goal", "judged", "source", "shown", "said")
+
+
+def g4study_not_recorded():
+    import g4study
+    return g4study.NOT_RECORDED
+
+
+def _criterion_out(crit):
+    return {key: getattr(crit, key) for key in CRITERION_KEYS}
+
+
+def _criterion_in(data):
+    import g4catalog
+    return g4catalog.Criterion(**{key: data[key] for key in CRITERION_KEYS})
+
+
+def limits_of(study):
+    """
+    [entry] - for each goal of `study`, in order, what `g4study.goal_limit`
+    returns for it now: the goal as written, the limit that judges it (None
+    where none does) and its source, what is shown beside it, and the
+    account's sentence (Gate's (b) on M1c: what goal_limit returned at save,
+    source included). Called at save, on the compiled plan's study, where the
+    limit that follows the material is set.
+    """
+    import g4study
+    out = []
+    for goal in study.goals:
+        found = g4study.goal_limit(goal)
+        out.append({"goal": goal.to_dict(),
+                    "judged": None if found.judged is None else _criterion_out(found.judged),
+                    "source": found.source,
+                    "shown": [{"source": source, "criterion": _criterion_out(crit)}
+                              for source, crit in found.shown],
+                    "said": found.said})
+    return out
+
+
+def _check_limit_entry(entry, where):
+    """One entry of a record's `limits` of the shape `limits_of` writes, else
+    refused by where it is."""
+    import g4study
+    if not isinstance(entry, dict) or sorted(entry) != sorted(LIMIT_ENTRY_KEYS):
+        found = sorted(entry) if isinstance(entry, dict) else type(entry).__name__
+        raise SavedRunError(f"{where} holds {_absent(found)}, and a saved run writes "
+                            f"each goal's limit as {', '.join(LIMIT_ENTRY_KEYS)}")
+    if not isinstance(entry["goal"], dict):
+        raise SavedRunError(f"{where}'s goal is not a goal as written")
+    if entry["source"] not in g4study.LIMIT_SOURCES + (None,):
+        raise SavedRunError(f"{where}'s source is {entry['source']!r}, which is none of "
+                            f"{', '.join(g4study.LIMIT_SOURCES)}")
+    if (entry["judged"] is None) != (entry["source"] is None):
+        raise SavedRunError(f"{where} records a limit without its source, or a "
+                            f"source without its limit")
+    criteria = ([entry["judged"]] if entry["judged"] is not None else []) + [
+        shown.get("criterion") if isinstance(shown, dict) else shown
+        for shown in (entry["shown"] if isinstance(entry["shown"], list) else [None])]
+    for crit in criteria:
+        if not isinstance(crit, dict) or sorted(crit) != sorted(CRITERION_KEYS):
+            raise SavedRunError(f"{where} holds a limit written as {_absent(crit)}, "
+                                f"and a saved run writes one as {', '.join(CRITERION_KEYS)}")
+        value = crit["value"]
+        if crit["compare"] not in ("max", "min") or isinstance(value, bool) \
+                or not isinstance(value, (int, float)):
+            raise SavedRunError(f"{where} holds a limit compared as {crit['compare']!r} "
+                                f"with the value {_absent(value)}: a limit is a "
+                                f"number, kept as a maximum or a minimum")
+    if not isinstance(entry["said"], str):
+        raise SavedRunError(f"{where}'s said is not a sentence")
+
+
+def recorded_limit(recorded, goal):
+    """
+    The `g4study.GoalLimit` a saved run recorded for `goal` - found by the goal
+    as written, the first of the run's goals equal to it. A run saved before
+    M1c recorded none (`recorded` None), and a goal that is not one of the
+    run's is not judged by it; each is said.
+    """
+    import g4study
+    if recorded is None:
+        return g4study.GoalLimit(None, "not recorded", (), g4study.NOT_RECORDED)
+    written = goal.to_dict()
+    for entry in recorded:
+        if entry["goal"] == written:
+            return g4study.GoalLimit(
+                None if entry["judged"] is None else _criterion_in(entry["judged"]),
+                entry["source"],
+                tuple((shown["source"], _criterion_in(shown["criterion"]))
+                      for shown in entry["shown"]),
+                entry["said"])
+    return g4study.GoalLimit(None, "not recorded", (),
+                             "this goal is not one of the run's as it was saved, so the "
+                             "run recorded no limit for it")
+
+
+def _limit_words(limit):
+    if limit.judged is None:
+        return "no limit"
+    return f"{g4study_source_words(limit.source)}, {limit.judged.describe()}"
+
+
+def g4study_source_words(source):
+    import g4study
+    return g4study.SOURCE_WORDS.get(source, str(source))
+
+
+def _same_limit(a, b):
+    if (a.judged is None) != (b.judged is None):
+        return False
+    if a.judged is None:
+        return True
+    return a.source == b.source and all(
+        getattr(a.judged, key) == getattr(b.judged, key)
+        for key in ("quantity", "compare", "value", "unit"))
+
+
+def _limits_today(recorded, study, spec=None):
+    """Where the study open now would judge one of the run's goals by another
+    limit than the run recorded, both said - the run's verdicts are by the
+    one it recorded (N3). The limit that follows the material is worked out
+    on copies of the open study's goals; the study is not changed."""
+    if recorded is None:
+        return []
+    import copy
+    import types
+    import g4compile
+    import g4study
+    goals = [copy.copy(goal) for goal in getattr(study, "goals", ())]
+    if spec is None:
+        spec = study.spec()
+    if spec is not None:
+        g4compile.follow_material_limits(types.SimpleNamespace(goals=goals), spec)
+    said = []
+    for goal in goals:
+        then = recorded_limit(recorded, goal)
+        if then.source == "not recorded":
+            continue
+        now = g4study.goal_limit(goal)
+        if not _same_limit(then, now):
+            who = f"goal {goal.id}" if goal.id else f"the goal on {goal.quantity}"
+            said.append(f"{who} was judged by {_limit_words(then)} when this run was "
+                        f"saved; the study open now would judge it by "
+                        f"{_limit_words(now)}. The run's verdicts are by the first")
+    return said
+
+
+# ---------------------------------------------------------------------------
+# Two runs compared (stage 7b, M1c; C4)
+# ---------------------------------------------------------------------------
+
+Comparison = namedtuple("Comparison", "difference first second names t_first t_second said")
+TWO_MESHES = ("two meshes - carrying a field between two meshes is stage 9's "
+              "mapping, and is not done here")
+TIMES_SAID = 6
+
+
+def mesh_fields_of(result, quantity, body):
+    """The names of `result`'s fields on a mesh that answer `quantity` in
+    `body`: a field named for it (`<block>.<quantity>.mesh@<body>`, as a run
+    records one), whose samples are on a mesh."""
+    out = []
+    for name, samples in getattr(result, "fields", {}).items():
+        head, _, where = name.rpartition("@")
+        if where != body or quantity not in head.split("."):
+            continue
+        if samples and all(isinstance(f, g4meshfield.MeshField) for _t, f in samples):
+            out.append(name)
+    return out
+
+
+def comparable(first, second):
+    """[(quantity, body, name)] - the fields on a mesh both runs hold, by
+    name: what `compare` can be asked of the two."""
+    out = []
+    for name, samples in getattr(first, "fields", {}).items():
+        theirs = getattr(second, "fields", {}).get(name)
+        if not theirs or not samples:
+            continue
+        if not all(isinstance(f, g4meshfield.MeshField) for _t, f in samples + theirs):
+            continue
+        head, _, body = name.rpartition("@")
+        parts = head.split(".")
+        if len(parts) >= 3 and parts[-1] == "mesh":
+            out.append((parts[-2], body, name))
+    return out
+
+
+def _times(samples):
+    times = [t for t, _f in samples]
+    said = ", ".join(f"{t:g}" for t in times[:TIMES_SAID])
+    if len(times) > TIMES_SAID:
+        said += f" and {len(times) - TIMES_SAID} more"
+    return said
+
+
+def _one(result, which, quantity, body):
+    names = mesh_fields_of(result, quantity, body)
+    if not names:
+        held = sorted({f"{q} in {b}" for q, b, _n in comparable(result, result)})
+        raise SavedRunError(f"the {which} run holds no field of {quantity} on a mesh "
+                            f"in {body}" + (f"; it holds {', '.join(held)}" if held
+                                            else "; it holds no field on a mesh"))
+    if len(names) > 1:
+        raise SavedRunError(f"the {which} run holds {len(names)} fields of {quantity} "
+                            f"on a mesh in {body} - {', '.join(names)} - and which "
+                            f"one is meant is not said")
+    return names[0], result.fields[names[0]]
+
+
+def compare(first, second, quantity, body, when="final"):
+    """
+    The second run's `quantity` in `body` minus the first's, at the place
+    each value is at, on the one mesh both are on: a `Comparison` whose
+    `difference` is a MeshField on that mesh (kind, location and components
+    kept), so stage 7's questions - `g4meshfield.extreme`, `over` - are asked
+    of it as of any field. `when` is "final" (each run's last sample, the
+    times said) or a time both runs recorded exactly; a time one does not
+    hold is refused, naming the times each holds. Arithmetic on the values
+    given, at the mesh's own places: no interpolation, and no field carried
+    between two meshes - those are refused (TWO_MESHES).
+    """
+    name_a, series_a = _one(first, "first", quantity, body)
+    name_b, series_b = _one(second, "second", quantity, body)
+    if when == "final":
+        (t_a, a), (t_b, b) = series_a[-1], series_b[-1]
+    else:
+        if isinstance(when, bool) or not isinstance(when, (int, float)):
+            raise SavedRunError(f"when is {when!r}: \"final\", or a time both runs "
+                                f"recorded")
+        held_a = [(t, f) for t, f in series_a if t == when]
+        held_b = [(t, f) for t, f in series_b if t == when]
+        if not held_a or not held_b:
+            raise SavedRunError(
+                f"t = {when:g} s is not a time both runs recorded {quantity} in {body} "
+                f"at: the first holds {_times(series_a)} s, the second {_times(series_b)} "
+                f"s - a time between two samples is not compared")
+        (t_a, a), (t_b, b) = held_a[-1], held_b[-1]
+    if a.mesh.fingerprint() != b.mesh.fingerprint():
+        raise SavedRunError(f"{quantity} in {body} is on {a.mesh.fingerprint()[:12]}... in "
+                            f"the first run and on {b.mesh.fingerprint()[:12]}... in the "
+                            f"second: {TWO_MESHES}")
+    for what in ("kind", "location", "components"):
+        if getattr(a, what) != getattr(b, what):
+            raise SavedRunError(f"{quantity} in {body} is {what} {getattr(a, what)!r} in "
+                                f"the first run and {getattr(b, what)!r} in the second, "
+                                f"and only fields alike place by place are compared")
+    difference = g4meshfield.MeshField(
+        a.mesh, [y - x for x, y in zip(a.values, b.values)], a.kind, a.location,
+        a.components, a.body)
+    times = (f"the finals, t = {t_a:g} s in the first and t = {t_b:g} s in the second"
+             if when == "final" else f"t = {t_a:g} s in both")
+    said = (f"{quantity} in {body}, the second run's minus the first's, at "
+            f"{times}, on one mesh ({a.mesh.locations(a.location)} {a.location}s; "
+            f"{name_a}" + ("" if name_b == name_a else f" and {name_b}") + ")")
+    return Comparison(difference, a, b, (name_a, name_b), t_a, t_b, said)
+
+
+# ---------------------------------------------------------------------------
 # Writing
 # ---------------------------------------------------------------------------
 
@@ -737,6 +1022,7 @@ def _write(plan, result, folder):
         "account": {"notes": list(plan.notes), "problems": list(plan.problems),
                     "unavailable": list(plan.unavailable)},
         "resume": RESUME_REFUSED,
+        "limits": encode(limits_of(plan.study), "limits"),
     }
     text = json.dumps(record, allow_nan=False, indent=1)
     part = os.path.join(folder, RUN_FILE + ".part")
@@ -782,14 +1068,17 @@ def read_record(folder):
     if raw.get("schema") != SCHEMA:
         raise SavedRunError(f"{path} says it is {raw.get('schema')!r}, and this reader "
                             f"reads {SCHEMA!r}")
-    if raw.get("version") != VERSION:
-        raise SavedRunError(f"{path} is {SCHEMA} version {raw.get('version')!r}, and "
-                            f"this reader knows version {VERSION}")
-    unknown = sorted(set(raw) - set(KEYS))
+    version = raw.get("version")
+    if type(version) is not int or version not in VERSIONS:
+        raise SavedRunError(f"{path} is {SCHEMA} version {version!r}, and "
+                            f"this reader knows versions "
+                            f"{', '.join(map(str, VERSIONS))}")
+    keys = KEYS_OF[version]
+    unknown = sorted(set(raw) - set(keys))
     if unknown:
         raise SavedRunError(f"{path} holds {', '.join(unknown)}, which a {SCHEMA} "
-                            f"version {VERSION} record does not have")
-    missing = [k for k in KEYS if k not in raw]
+                            f"version {version} record does not have")
+    missing = [k for k in keys if k not in raw]
     if missing:
         raise SavedRunError(f"{path} has no {', '.join(missing)}")
     record = {k: decode(v, k) for k, v in raw.items()}
@@ -803,7 +1092,7 @@ def read_record(folder):
 SECTIONS = {"schema": str, "version": int, "app": dict, "saved_at": str,
             "study": dict, "study_digest": str, "fields_file": (dict, type(None)),
             "result": dict, "fields": dict, "materials": dict, "account": dict,
-            "resume": str}
+            "resume": str, "limits": list}
 SECTION_KEYS = {"fields": {"series": dict, "wire": (dict, type(None))},
                 "materials": {"bodies": dict},
                 "account": {"notes": list, "problems": list, "unavailable": list}}
@@ -818,6 +1107,8 @@ def _check_sections(record, path):
     """Every section of the shape a run writes it in, else refused by its
     name."""
     for key, kinds in SECTIONS.items():
+        if key not in record:
+            continue                    # a version-1 record has no limits
         value = record[key]
         if not isinstance(value, kinds) or isinstance(value, bool):
             raise SavedRunError(f"{path}'s {key} is of kind {type(value).__name__}, and "
@@ -831,6 +1122,8 @@ def _check_sections(record, path):
                                     f"run writes it as {_kind(kinds)}")
     if len(record["study_digest"]) != 64:
         raise SavedRunError(f"{path}'s study_digest is not a sha256 (64 hex digits)")
+    for index, entry in enumerate(record.get("limits", ())):
+        _check_limit_entry(entry, f"{path}'s limits[{index}]")
 
 
 def _check_result(stored, folder):
@@ -935,7 +1228,14 @@ def load(folder, study=None, spec=None):
     saved.study = record["study"]
     saved.materials = record["materials"]
     saved.account = record["account"]
+    # What judged each goal when the run was saved: None for a version-1
+    # record, whose goals are then said as not judged (stage 7b, M1c).
+    saved.recorded_limits = record.get("limits")
     saved.said = []
+    if saved.recorded_limits is None:
+        saved.said.append(f"this run was saved as version {record['version']} of "
+                          f"the record: {g4study_not_recorded()}, so its goals are "
+                          f"not judged here")
     if study is not None:
         open_now = study_as_run(study, spec)
         now = _digest(open_now)
@@ -955,5 +1255,6 @@ def load(folder, study=None, spec=None):
                     f"run's numbers are the saved study's - "
                     + _said_differences(record["study"], open_now, "the study open now",
                                         found))
+        saved.said.extend(_limits_today(saved.recorded_limits, study, spec))
     saved.said.extend(_today(saved.materials))
     return saved

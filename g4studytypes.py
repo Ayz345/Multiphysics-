@@ -244,7 +244,7 @@ def goal_signal(result, goal, region):
     number of a field by the rule it names, a bare share completed by its
     criterion (`g4reduce.of_goal`, stage 7), or its own number - the one way
     a goal is read, by the study types and the results page alike."""
-    return series_for(result, goal.quantity, region, g4reduce.of_goal(goal))
+    return series_for(result, goal.quantity, region, g4reduce.of_goal(goal, result))
 
 
 def goal_unit(goal):
@@ -271,15 +271,15 @@ def is_share(goal):
         return False
 
 
-def goal_criterion(goal):
-    """The criterion a goal's number is judged against, or None: a share's
-    criterion is the limit the share is over, and a fraction of the body is
-    never compared with a temperature (stage 7)."""
-    if goal is None or not goal.against or is_share(goal):
+def goal_criterion(goal, result=None):
+    """The limit a goal's number is judged against, or None: a share's limit
+    is the level the share is over, and a fraction of the body is never
+    compared with a temperature (stage 7). Which limit is
+    `g4study.goal_limit`'s: yours, else the body's material's (stage 7b, M0b),
+    else the catalogue's - for a saved run (`result`), the one it recorded."""
+    if goal is None or is_share(goal):
         return None
-    # A limit that follows the body's material, set at compile (stage 7b,
-    # M0b: g4compile.follow_material_limits).
-    return getattr(goal, "material_limit", None) or g4catalog.criterion(goal.against)
+    return g4study.goal_limit(goal, result).judged
 
 
 def answered(result, name):
@@ -343,7 +343,7 @@ def goal_account(result, goal, region):
     if name is None or name not in result.data:
         return []
     try:
-        how = g4reduce.parse(g4reduce.of_goal(goal)) if goal.reduce else None
+        how = g4reduce.parse(g4reduce.of_goal(goal, result)) if goal.reduce else None
     except g4reduce.ReductionError:
         how = None
     unit = goal_unit(goal)
@@ -386,8 +386,7 @@ def goal_account(result, goal, region):
                      f"{series[-1]:.4g}{unit} at the end - between {low:.4g} and "
                      f"{high:.4g}: the cells wholly over and the cells partly "
                      f"over"))
-    crit = ((getattr(goal, "material_limit", None) or g4catalog.criterion(goal.against))
-            if goal.against else None)
+    crit = g4study.goal_limit(goal, result).judged
     if crit is not None and (how is None or how.operator not in g4reduce.OVER):
         beyond = "above" if crit.compare == "max" else "below"
         span_times, _span = answered_span(result, name)

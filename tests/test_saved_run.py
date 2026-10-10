@@ -34,12 +34,14 @@ import g4molecule  # noqa: E402
 import g4props  # noqa: E402
 import g4runfile  # noqa: E402
 import g4study  # noqa: E402
+import g4studytypes  # noqa: E402
 import g4system  # noqa: E402
 
 STUDIES = {"27": os.path.join(ROOT, "studies", "27_converge_plate.json"),
            "07": os.path.join(ROOT, "studies", "07_solid_state.json"),
            "08": os.path.join(ROOT, "studies", "08_electrolyzer.json"),
-           "slab": os.path.join(ROOT, "examples", "engines", "slab_too_hot_study.json")}
+           "slab": os.path.join(ROOT, "examples", "engines", "slab_too_hot_study.json"),
+           "18": os.path.join(ROOT, "studies", "18_hypersonic.json")}
 RUNS = {}
 TEMPS = []
 
@@ -759,6 +761,257 @@ class AReopenHereFindsItsMeshesChecked(unittest.TestCase):
             for field in meshed:
                 self.assertEqual(field.problems(), [])
         self.assertEqual(calls, [])
+
+
+# ---------------------------------------------------------------------------
+# Stage 7b, M1c: the limit each goal was judged by (N3), and two runs compared
+# (C4)
+# ---------------------------------------------------------------------------
+
+def record_of(folder):
+    with open(os.path.join(folder, g4runfile.RUN_FILE), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def rewritten(key, change):
+    """A copy of a saved run whose record `change` has edited."""
+    folder = copied(key)
+    record = record_of(folder)
+    change(record)
+    with open(os.path.join(folder, g4runfile.RUN_FILE), "w", encoding="utf-8") as handle:
+        json.dump(record, handle)
+    return folder
+
+
+def as_version_1(record):
+    record.pop("limits")
+    record["version"] = 1
+
+
+def goal_g3(saved):
+    return next(g4study.Goal.from_dict(goal) for goal in saved.study["goals"]
+                if goal.get("id") == "g3")
+
+
+def answer(plan, result, goal):
+    import g4interview
+    return g4interview._goal_answer(plan, result, goal)
+
+
+class EachGoalsLimitIsRecorded(unittest.TestCase):
+    def test_the_record_holds_what_goal_limit_returned_at_save(self):
+        for key in ("slab", "18"):
+            with self.subTest(key=key):
+                study, plan, _result, folder = run(key)
+                record = record_of(folder)
+                self.assertEqual(record["version"], 2)
+                self.assertEqual(record["limits"],
+                                 json.loads(json.dumps(g4runfile.limits_of(plan.study))))
+                self.assertEqual([e["goal"] for e in record["limits"]],
+                                 [goal.to_dict() for goal in study.goals])
+        g3 = record_of(run("18")[3])["limits"][2]
+        self.assertEqual((g3["source"], g3["judged"]["value"], g3["judged"]["compare"]),
+                         ("material", 925.0, "max"))
+        self.assertEqual([s["source"] for s in g3["shown"]], ["catalogue"])
+        self.assertEqual(g3["shown"][0]["criterion"]["value"], 1700.0)
+
+    def test_a_reopened_run_is_judged_by_what_it_recorded(self):
+        # N3: a goal of a run reopened was judged by the catalogue's 1700 K -
+        # nothing compiled it to set the material's 925 K.
+        study, plan, result, folder = run("18")
+        saved = g4runfile.load(folder)
+        g3 = goal_g3(saved)
+        self.assertIsNone(getattr(g3, "material_limit", None))
+        self.assertEqual(g4study.goal_limit(g3).judged.value, 1700.0)     # live: catalogue
+        found = g4study.goal_limit(g3, saved)
+        self.assertEqual((found.source, found.judged.value), ("material", 925.0))
+        # as the run itself was judged, by its compiled goal
+        ran = study.goals[2]
+        self.assertEqual(ran.material_limit.value, 925.0)
+        self.assertEqual(answer(plan, saved, g3), answer(plan, result, ran))
+        self.assertIn("against Melting point (925 K)", answer(plan, saved, g3)[1])
+        self.assertEqual(g4studytypes.goal_account(saved, g3, "Structure"),
+                         g4studytypes.goal_account(result, ran, "Structure"))
+
+    def test_nothing_is_said_where_today_judges_alike(self):
+        study, _plan, _result, folder = run("18")
+        self.assertEqual(g4runfile.load(folder, study=study).said, [])
+
+    def test_a_limit_that_moved_since_is_said_and_the_recorded_one_judges(self):
+        study, _plan, _result, folder = run("18")
+        spec = study.spec()
+        spec.regions["Structure"].mixture.state("melting_point", 700.0)
+        before = [getattr(goal, "material_limit", "unset") for goal in study.goals]
+        saved = g4runfile.load(folder, study=study, spec=spec)
+        said = [s for s in saved.said if s.startswith("goal g3 was judged by")]
+        self.assertEqual(len(said), 1, saved.said)
+        self.assertIn("must stay below 925 K when this run was saved; the study open "
+                      "now would judge it by the limit that follows the body's "
+                      "material, temperature must stay below 700 K. The run's "
+                      "verdicts are by the first", said[0])
+        self.assertTrue(any("not the same study" in s for s in saved.said))
+        self.assertEqual(g4study.goal_limit(goal_g3(saved), saved).judged.value, 925.0)
+        self.assertEqual([getattr(goal, "material_limit", "unset") for goal in study.goals],
+                         before, "the open study's goals are not changed by the reopen")
+
+    def test_a_goal_not_the_runs_is_not_judged(self):
+        _study, _plan, _result, folder = run("18")
+        saved = g4runfile.load(folder)
+        other = goal_g3(saved)
+        other.limit = {"sense": "not_above", "value": 400.0}
+        found = g4study.goal_limit(other, saved)
+        self.assertEqual((found.judged, found.source), (None, "not recorded"))
+        self.assertIn("not one of the run's as it was saved", found.said)
+
+
+class AVersionOneRecordIsReadNotJudged(unittest.TestCase):
+    """Gate's Q3: a record saved before M1c is read; its goals are said as
+    not judged, never judged by a limit derived today, and not refused."""
+
+    def test_read_and_said(self):
+        study, plan, result, _folder = run("18")
+        folder = rewritten("18", as_version_1)
+        saved = g4runfile.load(folder, study=study)
+        self.assertEqual(saved.record["version"], 1)
+        self.assertEqual(saved.said, [
+            "this run was saved as version 1 of the record: the limit this run was "
+            "judged by was not recorded (saved before stage 7b's M1c), so its goals "
+            "are not judged here"])
+        self.assertEqual(differences(result.data, saved.data, "data"), [])
+        for goal in study.goals:
+            found = g4study.goal_limit(goal, saved)
+            self.assertEqual((found.judged, found.source), (None, "not recorded"))
+        lines = answer(plan, saved, goal_g3(saved))
+        self.assertEqual(lines[1], "   " + g4study.NOT_RECORDED)
+        self.assertNotIn("PASS", " ".join(lines))
+        self.assertNotIn("FAIL", " ".join(lines))
+        self.assertEqual(g4studytypes.goal_account(saved, goal_g3(saved), "Structure"), [])
+
+    def test_a_version_1_record_holding_limits_and_a_version_2_without(self):
+        def v1_with_limits(record):
+            record["version"] = 1
+        folder = rewritten("18", v1_with_limits)
+        with self.assertRaises(g4runfile.SavedRunError) as caught:
+            g4runfile.load(folder)
+        self.assertIn("holds limits, which a geant4app.saved_run version 1 record does "
+                      "not have", str(caught.exception))
+        folder = rewritten("18", lambda r: r.pop("limits"))
+        with self.assertRaises(g4runfile.SavedRunError) as caught:
+            g4runfile.load(folder)
+        self.assertIn("has no limits", str(caught.exception))
+
+    def test_a_limits_entry_of_another_shape_is_refused_by_where_it_is(self):
+        cases = (
+            (lambda r: r.update(limits={}), "limits is of kind dict"),
+            (lambda r: r["limits"][2].pop("said"), "limits[2] holds"),
+            (lambda r: r["limits"][2].update(source="mine"), "source is 'mine'"),
+            (lambda r: r["limits"][2].update(judged=None), "a limit without its source"),
+            (lambda r: r["limits"][2]["judged"].update(compare="less"),
+             "compared as 'less'"),
+            (lambda r: r["limits"][2]["judged"].update(value="925"), "the value '925'"),
+            (lambda r: r["limits"][2]["shown"][0].update(criterion=[1]),
+             "a limit written as [1]"),
+        )
+        for change, words in cases:
+            with self.subTest(words=words):
+                folder = rewritten("18", change)
+                with self.assertRaises(g4runfile.SavedRunError) as caught:
+                    g4runfile.load(folder)
+                self.assertIn(words, str(caught.exception))
+                self.assertIn("limits", str(caught.exception))
+
+
+NAME = "engine_x.temperature.mesh@Box"
+
+
+def cube_field(n, values=None, kind="local", location="point"):
+    sys.path.insert(0, HERE)
+    from test_mesh_fields import cube
+    mesh = cube(n)
+    count = mesh.locations(location)
+    return g4meshfield.MeshField(mesh, values or [300.0 + i for i in range(count)],
+                                 kind, location, body="Box")
+
+
+def stand_in_run(**fields):
+    """A run holding `fields`, {name: [(t, field)]} - all compare reads."""
+    from types import SimpleNamespace
+    return SimpleNamespace(fields=fields)
+
+
+class TwoRunsAreComparedOnOneMesh(unittest.TestCase):
+    """C4: the second's values minus the first's, place by place, on the one
+    mesh both are on; the finals or a time both hold; two meshes refused."""
+
+    def two(self, times=(0.0, 10.0)):
+        first = cube_field(1)
+        second = cube_field(1, [v + 2.0 for v in first.values])
+        return (stand_in_run(**{NAME: [(t, first) for t in times]}),
+                stand_in_run(**{NAME: [(t, second) for t in times]}))
+
+    def test_the_difference_is_a_field_on_the_shared_mesh(self):
+        first, second = self.two()
+        found = g4runfile.compare(first, second, "temperature", "Box")
+        self.assertIs(found.difference.mesh, found.first.mesh)
+        self.assertEqual(set(found.difference.values), {2.0})
+        self.assertEqual((found.difference.kind, found.difference.location,
+                          found.difference.components), ("local", "point", 1))
+        self.assertEqual((found.t_first, found.t_second), (10.0, 10.0))
+        self.assertEqual(found.names, (NAME, NAME))
+        self.assertIn("the finals, t = 10 s in the first and t = 10 s in the second",
+                      found.said)
+        self.assertEqual(g4meshfield.extreme(found.difference, "max").value, 2.0)
+        over = g4meshfield.over(found.difference, 1.0)
+        self.assertEqual(over[0], over[3])          # all of it is over 1
+
+    def test_a_time_both_hold_and_one_they_do_not(self):
+        first, second = self.two()
+        self.assertEqual(g4runfile.compare(first, second, "temperature", "Box",
+                                           when=0.0).t_first, 0.0)
+        with self.assertRaises(g4runfile.SavedRunError) as caught:
+            g4runfile.compare(first, second, "temperature", "Box", when=5.0)
+        self.assertIn("t = 5 s is not a time both runs recorded temperature in Box at: "
+                      "the first holds 0, 10 s, the second 0, 10 s", str(caught.exception))
+        for when in ("last", True, None):
+            with self.subTest(when=when), self.assertRaises(g4runfile.SavedRunError):
+                g4runfile.compare(first, second, "temperature", "Box", when=when)
+
+    def test_two_meshes_are_refused_by_name(self):
+        first = stand_in_run(**{NAME: [(0.0, cube_field(1))]})
+        second = stand_in_run(**{NAME: [(0.0, cube_field(2))]})
+        with self.assertRaises(g4runfile.SavedRunError) as caught:
+            g4runfile.compare(first, second, "temperature", "Box")
+        self.assertIn(g4runfile.TWO_MESHES, str(caught.exception))
+
+    def test_what_is_not_there_or_not_alike_is_refused(self):
+        first, second = self.two()
+        with self.assertRaises(g4runfile.SavedRunError) as caught:
+            g4runfile.compare(first, second, "stress_vm", "Box")
+        self.assertIn("the first run holds no field of stress_vm on a mesh in Box; it "
+                      "holds temperature in Box", str(caught.exception))
+        both = stand_in_run(**{NAME: first.fields[NAME],
+                               "other.temperature.mesh@Box": first.fields[NAME]})
+        with self.assertRaises(g4runfile.SavedRunError) as caught:
+            g4runfile.compare(both, second, "temperature", "Box")
+        self.assertIn("holds 2 fields of temperature on a mesh in Box", str(caught.exception))
+        total = stand_in_run(**{NAME: [(10.0, cube_field(1, kind="total"))]})
+        with self.assertRaises(g4runfile.SavedRunError) as caught:
+            g4runfile.compare(first, total, "temperature", "Box")
+        self.assertIn("kind 'local' in the first run and 'total' in the second",
+                      str(caught.exception))
+
+    def test_a_saved_slab_against_its_live_run_and_against_profiles(self):
+        _study, _plan, result, folder = run("slab")
+        saved = g4runfile.load(folder)
+        found = g4runfile.compare(saved, result, "temperature", "Slab")
+        self.assertEqual(set(found.difference.values), {0.0})
+        self.assertEqual(g4runfile.comparable(saved, result),
+                         [("temperature", "Slab",
+                           "engine_meshfem_per_step.temperature.mesh@Slab")])
+        with self.assertRaises(g4runfile.SavedRunError) as caught:
+            g4runfile.compare(saved, g4runfile.load(run("27")[3]), "temperature", "Slab")
+        self.assertIn("the second run holds no field of temperature on a mesh in Slab",
+                      str(caught.exception))
 
 
 def tearDownModule():

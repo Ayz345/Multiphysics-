@@ -699,11 +699,21 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   again. A hit is the check: the same words and the same measures object,
   within the process. The table is in memory only, bounded
   (`VERDICT_LIMIT`), behind one lock, and holds its meshes weakly - an entry
-  never keeps measures alive (review 14, Gate's G2); a key read from a file is
+  never keeps measures alive (review 14, Gate's G2), and the latest mesh to
+  hold them owns it (review 15, V1); a key read from a file is
   never taken, and a `g4wire.ReadMesh` changed item by item drops its key. A
   mesh built
   any other way - by the parent itself, or pickled across processes - is
   checked whole as before.
+- **A goal is judged by one limit, and the others beside it are said**
+  (`g4study.goal_limit`, stage 7b, M1c; Gate's C3): yours (`Goal.limit`)
+  where it is stated, else the limit that follows the body's material, else
+  the catalogue's criterion - and every module asks `goal_limit`, a share's
+  level included; nothing else asks the catalogue for a goal's criterion but
+  M0b's two makers of the material's limit. With yours stated, the account
+  says which limit judged and which were shown, never one silently. A limit
+  that is not one is refused by name at the compile. A saved run's goals are
+  judged by the limits it recorded at save, never by one derived today.
 - **A timing claim says what its clock held, on a quiet machine** (stage 7,
   M3's review, K1). A ceiling is timed on the app's own path - the function
   the app calls, or the line it mirrors named - with what a solve makes made
@@ -1136,10 +1146,10 @@ the thing can do, and the place a defect in new physics surfaces first.
 | `g4llm.py` | The pipe to a local model (Ollama / OpenAI-shaped). Stdlib only. Knows no physics; its contract stops at "well-formed JSON came back" |
 | `g4spatialpage.py` | Molecules and Geometry panels, and their dialogs, including `ReactionDialog` — the reaction set, transients, G values and diffusivities. Since piece 2: `BodyPanel` (a body edited beside the 3-D view, what fills it and its properties' words), `LayersDialog`, `MoleculeDialog`'s read-back of a formula and its isotopes, and the outside row (`read_outside`, `write_outside`, the ideal-gas density and its range) |
 | `g4catalog.py` | **What can be asked**, as data: quantities, capabilities, methods, engines, loads, criteria, study types. `mass_flow` is a load since M0b (stage 7b), read by a coolant method's `m_dot`; a load id it does not hold is refused at compile |
-| `g4study.py` | A study, and the resolver that turns goals into a model |
+| `g4study.py` | A study, and the resolver that turns goals into a model. `goal_limit(goal, result=None)` is the one reader of the limit a goal is judged by (stage 7b, M1c): `Goal.limit` (yours, `{"sense": "not_above" | "not_below", "value": x}` in the quantity's catalogue unit) judges where it is stated, else the limit that follows the body's material, else the catalogue's criterion; the others are shown beside it, not judged, and said; for a saved run, the limit it recorded |
 | `g4compile.py` | A study → a runnable `g4system` graph, couplings wired. A criterion that stands in for a material's property says so (`stand_in_limit_notes`); `melt_generic` follows a body's measured melting point (`follow_material_limits` sets `goal.material_limit`, never saved; stage 7b, M0b) |
 | `g4studytypes.py` | The 15 kinds of question, each as a tree of runs |
-| `g4runfile.py` | A run written to disk and read back as the run it was (stage 7b, M1a): `run.json` (schema `geant4app.saved_run` v1, the app's commit, the study as it ran - its system written measured - and its digest, every `Result` attribute but `restart`, each field's samples, what the run ran on, the plan's account verbatim) and `fields.vtkhdf` through g4wire. `load` gives a `SavedRun`, which is a `Result`, bit for bit; what is wrong is refused by name. A saved run cannot be resumed. On reopen beside a study, a differing digest is said with where the two differ, both ways. Written to a chosen folder (never over anything), or a new folder in the runs folder - by default "Geant4app runs" in the home folder, outside the repository; the one `GEANT4APP_RUNS` names is said as that choice, and as inside the repository where it is; a name already taken gets a number |
+| `g4runfile.py` | A run written to disk and read back as the run it was (stage 7b, M1a): `run.json` (schema `geant4app.saved_run` v2 - a v1 record is read, its goals said as not judged - the app's commit, the study as it ran - its system written measured - and its digest, every `Result` attribute but `restart`, each field's samples, what the run ran on, the plan's account verbatim, and the limit each goal was judged by, as `goal_limit` returned it at save) and `fields.vtkhdf` through g4wire. `load` gives a `SavedRun`, which is a `Result`, bit for bit; what is wrong is refused by name. A saved run cannot be resumed; its goals are judged by the limits it recorded, and a limit the open study would judge by otherwise is said beside. `compare(first, second, quantity, body, when)` gives the second run's field minus the first's on the one mesh both are on - the finals or a time both recorded; two meshes refused (stage 9's mapping). On reopen beside a study, a differing digest is said with where the two differ, both ways. Written to a chosen folder (never over anything), or a new folder in the runs folder - by default "Geant4app runs" in the home folder, outside the repository; the one `GEANT4APP_RUNS` names is said as that choice, and as inside the repository where it is; a name already taken gets a number |
 | `g4qualify.py` | What an answer is worth: refinement ladders, observed order, Richardson extrapolation, the GCI band, the four error sources kept apart, and whether anything in space was refined |
 | `g4domain.py` | Domains sharing one state vector; `CoupledModel`. Each method's `READS` table says what it reads of a body's material and what it does where the material has none - its own default (said at compile), `REQUIRED` (refused at compile, by name, by `Domain.check_reads`, after every method's own `check`), `REQUIRED_FROM_M0B` (a zero is no default: refused at compile as `REQUIRED` is, since M0b), `OPTIONAL` (withheld in its own words), `BODY`, `SETTING` - and it reads through `Domain.material`/`material_known`/`material_found`, so table and code cannot disagree (stage 7b, M0c). **`Domain.initial` is never called**: there is no run's start to hang a check on, so a backstop lives in `check()` (thermal stress's `_constants_known`, after `check_reads`) or at the read itself (contact's modulus) |
 | `g4engine.py` | External codes: adapters, usage modes, surrogates, JSON protocol. Each adapter declares what it reads of a body (`BODY_READS`, each conditional read with its condition), where its connection names further reads (`NAMED_READS`, resolved by `named_body_reads` - a deck's tokens, a held face's input, a depletion's `power_from`, a formula), what its connection states in the body's place (`STATES`) and what it checks unchanged between calls (stage 7b, M1a); `tests/test_engine_reads.py` reads the workers' code against them and records Geant4's reads, and the tier's last check replays real requests through the real solve |
@@ -2213,6 +2223,24 @@ Two areas have evidence worth knowing before touching them.
    925 K it ran against. Nothing reads a goal off a saved run yet; M1c's plan
    line answers whether a run records the limit each goal was judged by
    (Gate's lean) or the recorded study is compiled again.
+   **Closed by M1c (stage 7b, 10 October 2026):** a run records the limit
+   each goal was judged by (`run.json` v2, `limits`), and a goal of a saved
+   run is judged by it - 18's Structure against 925 K, as it ran; a v1
+   record's goals are said as not judged.
+21. **A mesh read back and changed inside one of its lists keeps its key**
+   (M1b's review 14, the observation; Gate placed it here, 10 October 2026):
+   a `g4wire.ReadMesh` drops its verdict key when an item is set, removed or
+   replaced, and a mesh with its points item replaced is checked whole - but
+   a point moved inside its own nested list is not seen, and a hit would
+   hand back the verdict of the mesh as read. Nothing edits a read-back mesh
+   in place today; M2's plan line answers it before any M2 code reads a mesh
+   in place.
+22. **Two saved runs compared pay for both meshes' fingerprints** (Gate's
+   observation on M1c's step 0, 10 October 2026): `g4runfile.compare` asks
+   `Mesh.fingerprint()` of each run's mesh - 5.9 s of its first call at a
+   million points, the subtraction itself 0.05 s. A mesh read back through
+   `g4wire` carries M1b's verdict key, which could serve as the identity
+   where both carry one. A later item.
 
 ### Real solvers, and what "verified" means here
 

@@ -49,7 +49,10 @@ import reopen_sweep         # noqa: E402
 # Coating where it was caught on 01's Core.
 SELFTEST_ON = ["01_", "02_", "03_", "08_", "10_", "28_", "pellet", "fuelrod", "bracket",
                "wall", "rod_split", "two_meshes", "tube_bank", "sizing",
-               "decay_study", "field_answer"]
+               "decay_study", "field_answer",
+               # stage 7b, M1c: the one row stating a goal's own limit, which
+               # the limit's two breakages need
+               "your_limit"]
 
 
 class AFieldAnswerIsTheFilesAndOnlyIts(unittest.TestCase):

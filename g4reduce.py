@@ -216,14 +216,17 @@ def parse(spec):
     return Reduction(operator)
 
 
-def of_goal(goal):
+def of_goal(goal, result=None):
     """
     The rule a goal's number is made by: its `reduce` as written, with a bare
-    `fraction_above` or `volume_above` given the limit of the goal's criterion
-    (roadmap stage 7) - the one place that is done, so the compiler that makes
-    the number and a reader of the run's record name it alike. A bare one
-    with no criterion on its quantity is returned as written, and the
-    compiler refuses it by name.
+    `fraction_above` or `volume_above` given the level of the limit that
+    judges the goal (`g4study.goal_limit`: yours, else the body's material's,
+    else the criterion's - roadmap stage 7, and stage 7b's M1c, Gate's Q2) -
+    the one place that is done, so the compiler that makes the number and a
+    reader of the run's record name it alike; a saved run's reader passes the
+    run (`result`), whose recorded limit is the one. A bare one with no limit
+    on its quantity is returned as written, and the compiler refuses it by
+    name.
     """
     text = getattr(goal, "reduce", "") or ""
     try:
@@ -232,8 +235,8 @@ def of_goal(goal):
         return text
     if how is None or how.operator not in OVER or how.limit is not None:
         return text
-    import g4catalog
-    crit = g4catalog.criterion(goal.against) if goal.against else None
+    import g4study
+    crit = g4study.goal_limit(goal, result).judged
     if crit is None or crit.quantity != goal.quantity:
         return text
     if crit.compare != "max":

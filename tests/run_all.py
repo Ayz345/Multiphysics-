@@ -157,6 +157,8 @@ CHECKS = [
      "THE SHIPPED STUDIES, RE-MADE ON MEASURED VALUES"),
     ("mesh_verdict", "a mesh's verdict is kept by its content in one process, and a hit is the check",
      "A MESH'S VERDICT, KEPT BY ITS CONTENT IN ONE PROCESS"),
+    ("goal_limit", "a goal is judged by your limit, else its material's, else the catalogue's - one reader",
+     "THE LIMIT A GOAL IS JUDGED BY: YOURS, THE MATERIAL'S, THE CATALOGUE'S"),
     ("geant4_settings", "what Multiphysics hands Geant4 is set where the system is",
      "WHAT GEANT4 IS HANDED IS SET WHERE THE SYSTEM IS"),
     ("multiphysics_notes", "what the System flow says is kept where it can be read",

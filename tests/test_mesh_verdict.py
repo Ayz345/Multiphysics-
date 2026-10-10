@@ -379,6 +379,29 @@ class AHitIsTheCheck(Case):
         self.assertEqual(len(CHECKS), before + 1, "its owner gone, a miss")
         self.assertIs(g4meshfield._verdicts[key][1](), read, "the miss keeps its own")
 
+    def test_a_mesh_that_hit_owns_the_entry(self):
+        # M1b's review 15, V1: a hit did not become the entry's owner, so the
+        # first owner's death made the next read check whole while a mesh
+        # that had hit still held the measures. The latest holder owns it.
+        import gc
+        wire, key = self.sent(base())
+        first = self.read(wire)
+        first.problems()                            # a miss: checked whole
+        second = self.read(wire)
+        second.problems()                           # a hit
+        self.assertIs(second.measures, first.measures)
+        self.assertIs(g4meshfield._verdicts[key][1](), second)
+        del first
+        gc.collect()
+        third = self.read(wire)
+        third.problems()                            # a hit on what second holds
+        self.assertEqual(len(CHECKS), 1)
+        self.assertIs(third.measures, second.measures)
+        del second, third
+        gc.collect()
+        self.read(wire).problems()                  # every holder gone: a miss
+        self.assertEqual(len(CHECKS), 2)
+
     def test_a_refused_mesh_keeps_only_its_words(self):
         refused = Mesh.from_dict(edited(measures=[1.0]))
         self.assertTrue(refused.problems())

@@ -653,8 +653,8 @@ class SystemFlow:
             return
         tree.delete(*tree.get_children())
         for goal in self.study.goals:
-            crit = (getattr(goal, "material_limit", None)
-                    or g4catalog.criterion(goal.against))
+            # The limit that judges it (stage 7b, M1c: g4study.goal_limit).
+            crit = g4study.goal_limit(goal).judged
             tree.insert("", "end", text=goal.ask or goal.describe(),
                         values=(", ".join(goal.where) or "anywhere",
                                 crit.describe() if crit else "-"))
@@ -3744,12 +3744,14 @@ def _goal_answer(plan, result, goal):
     unit = g4studytypes.goal_unit(goal)
     unit = f" {unit}" if unit else ""
     where = goal.where or [r.name for r in plan.coupled.regions]
-    # The limit the run was judged by - the body's own where it follows the
-    # material (stage 7b, M0b).
-    crit = (getattr(goal, "material_limit", None)
-            or g4catalog.criterion(goal.against))
-    if g4studytypes.is_share(goal):
-        crit = None
+    # The limit the run was judged by: yours, else the body's own where it
+    # follows the material (stage 7b, M0b), else the criterion - for a saved
+    # run, the one it recorded (M1c, g4study.goal_limit); and which were shown
+    # beside it, not judged, said where yours is stated.
+    limit = g4study.goal_limit(goal, result)
+    if limit.said:
+        lines.append(f"   {limit.said}")
+    crit = None if g4studytypes.is_share(goal) else limit.judged
     for region in where:
         # The study types' rule, the one a goal is read by (stage 6b, M2's
         # first review, X1: this page kept a second copy of it, which the

@@ -1435,6 +1435,20 @@ def _broken(kind, did):
                 question=f"asked again ({calls[0]})", quantity="temperature",
                 where=g4study.GLOBAL, blocking=False, why="the self-test"))
             did.append(kind)
+        elif kind in ("limit sense dropped", "limit value a string"):
+            # Stage 7b, M1c: a goal's own limit lost its sense, or its value
+            # written as words, on the way to the file.
+            for goal in self.goals:
+                limit = getattr(goal, "limit", None)
+                if not isinstance(limit, dict):
+                    continue
+                if kind == "limit sense dropped" and "sense" in limit:
+                    limit.pop("sense")
+                    did.append(kind)
+                elif kind == "limit value a string" and isinstance(
+                        limit.get("value"), (int, float)):
+                    limit["value"] = f"{limit['value']:g}"
+                    did.append(kind)
         return result
     return resolve
 
@@ -1737,7 +1751,18 @@ def built_cases():
     fourth = os.path.join(folder, "built_field_answer_study.json")
     slab.save(fourth, spec)
     BUILT[fourth] = "built/field_answer_study.json"
-    return [path, second, third, fourth]
+    # And the slab with its goal's own limit stated beside its criterion
+    # (stage 7b, M1c; Gate's C3): no shipped file states one, and a limit
+    # must reopen, resolve and save as stated.
+    with open(os.path.join(ROOT, "examples", "engines", "slab_too_hot_study.json"),
+              encoding="utf-8") as handle:
+        data = json.load(handle)
+    data["goals"][0]["limit"] = {"sense": "not_above", "value": 480.0}
+    fifth = os.path.join(folder, "built_your_limit_study.json")
+    with open(fifth, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=1)
+    BUILT[fifth] = "built/your_limit_study.json"
+    return [path, second, third, fourth, fifth]
 
 
 # ---------------------------------------------------------------------------
@@ -1745,7 +1770,10 @@ def built_cases():
 # ---------------------------------------------------------------------------
 
 SAVED_RUNS = (("studies/27_converge_plate.json", "chosen"),
-              ("examples/engines/slab_too_hot_study.json", "default"))
+              ("examples/engines/slab_too_hot_study.json", "default"),
+              # A record of version 1, saved before M1c, with no limits: read,
+              # and its goals said as not judged (stage 7b, M1c; Gate's Q3).
+              ("examples/engines/slab_too_hot_study.json", "version 1"))
 SAVED_COLUMNS = ("saved", "reopen", "record")
 RAN = {}
 
@@ -1785,6 +1813,35 @@ SAVED_BREAKAGES = (("fields file changed", _fields_changed,
                     ("other.vtkhdf", g4runfile.FIELDS_FILE)))
 
 
+def _as_version_1(folder):
+    """The record in `folder` rewritten as a version-1 record: no limits."""
+    record_path = os.path.join(folder, g4runfile.RUN_FILE)
+    with open(record_path, encoding="utf-8") as handle:
+        record = json.load(handle)
+    record.pop("limits")
+    record["version"] = 1
+    with open(record_path, "w", encoding="utf-8") as handle:
+        json.dump(record, handle, indent=1)
+
+
+def _limits_back(study, back, at_save):
+    """Where a reopened run's goals are judged otherwise than the run
+    recorded (`at_save`, goal_limit's answers when it was saved)."""
+    found = []
+    for goal, then in zip(study.goals, at_save):
+        now = g4study.goal_limit(goal, back)
+        same = (now.source == then.source and now.said == then.said
+                and [s for s, _c in now.shown] == [s for s, _c in then.shown]
+                and (now.judged is None) == (then.judged is None)
+                and (now.judged is None or all(
+                    getattr(now.judged, k) == getattr(then.judged, k)
+                    for k in g4runfile.CRITERION_KEYS)))
+        if not same:
+            found.append(f"goal {goal.id or goal.quantity}: judged by "
+                         f"{now.source} on reopen, {then.source} at save")
+    return found
+
+
 def measure_saved_run(path, where, breakage=None):
     """{column: (state, said)} for one file's run, saved and read back."""
     from test_saved_run import differences, field_as_data
@@ -1792,7 +1849,8 @@ def measure_saved_run(path, where, breakage=None):
     row = {}
     try:
         study, plan, result = _ran(path)
-        if where == "chosen":
+        at_save = [g4study.goal_limit(goal) for goal in plan.study.goals]
+        if where in ("chosen", "version 1"):
             saved = g4runfile.save(plan, result, os.path.join(scratch, "run"))
         else:
             with patch.dict(os.environ, {g4runfile.RUNS_VARIABLE: scratch}):
@@ -1800,11 +1858,14 @@ def measure_saved_run(path, where, breakage=None):
         folder = os.path.abspath(saved.folder)
         inside = folder.startswith(os.path.abspath(ROOT) + os.sep)
         placed = folder.startswith(os.path.abspath(scratch) + os.sep)
-        words = "the folder you chose" if where == "chosen" else g4runfile.RUNS_VARIABLE
+        words = ("the folder you chose" if where in ("chosen", "version 1")
+                 else g4runfile.RUNS_VARIABLE)
         trouble = ([f"written inside the repository: {folder}"] if inside else []) + \
             ([f"written at {folder}, not where it was asked"] if not placed else []) + \
             ([f"where is not said as {words!r}: {saved.said}"] if words not in saved.said else [])
         row["saved"] = ("different", trouble) if trouble else ("same", [])
+        if where == "version 1":
+            _as_version_1(folder)
         if breakage is not None:
             breakage(folder)
         try:
@@ -1822,7 +1883,18 @@ def measure_saved_run(path, where, breakage=None):
                 for (t, field), (t2, field2) in zip(series, again):
                     found += differences((t, field_as_data(field)),
                                          (t2, field_as_data(field2)), name)
-            found += [f"said on reopen: {s}" for s in back.said]
+            said = list(back.said)
+            if where == "version 1":
+                # Said as version 1, and its goals not judged - nothing else.
+                first = said.pop(0) if said else ""
+                if g4study.NOT_RECORDED not in first:
+                    found.append(f"a version-1 record is not said as one: {first!r}")
+                found += [f"goal {g.id or g.quantity}: judged on reopen of a "
+                          f"version-1 record" for g in study.goals
+                          if g4study.goal_limit(g, back).source != "not recorded"]
+            else:
+                found += _limits_back(study, back, at_save)
+            found += [f"said on reopen: {s}" for s in said]
             row["reopen"] = ("different", found[:6]) if found else ("same", [])
         try:
             record = g4runfile.read_record(folder)
@@ -1838,6 +1910,14 @@ def measure_saved_run(path, where, breakage=None):
             if sidecar is not None and sidecar["sha256"] != g4runfile.sha256_of(
                     os.path.join(folder, sidecar["file"])):
                 found.append("the fields file's sha256 is not the file's")
+            if where == "version 1":
+                if record["version"] != 1 or "limits" in record:
+                    found.append("the version-1 fixture is not a version-1 record")
+            elif record["version"] != g4runfile.VERSION:
+                found.append(f"written as version {record['version']}")
+            elif record["limits"] != json.loads(json.dumps(
+                    g4runfile.limits_of(plan.study))):
+                found.append("the limits recorded are not goal_limit's at save")
             matter = sorted(n for n, r in plan.spec.regions.items() if r.mixture)
             if sorted(record["materials"]["bodies"]) != matter:
                 found.append(f"bodies with matter {matter}, recorded "
@@ -1982,7 +2062,11 @@ SELFTEST = (("narrowed on open", ("open",)),
             # geometry's volume, and lost on the way to the file - dropped, or
             # written out as the bodies it places.
             ("repeat dropped", ("kept",)),
-            ("repeat expanded", ("kept",)))
+            ("repeat expanded", ("kept",)),
+            # Stage 7b, M1c: a goal's own limit, stated in the file, loses its
+            # sense or has its value made a string on the way to it.
+            ("limit sense dropped", ("kept",)),
+            ("limit value a string", ("kept",)))
 KEEPS_THE_RULE = (("dropped and named", EDITS[:4]),)
 
 

@@ -3990,6 +3990,53 @@ here.)*
   - A mesh read back and changed item by item loses its key, and one with a
     point moved is checked whole; a change inside an item is not seen, and
     the class says so.
+- **Your limit, and two runs compared (M1c, 10 October; Gate's C3 and C4,
+  his answers to M1c's plan line and step 0).** A goal now has one reader
+  of the limit it is judged by, `g4study.goal_limit`, and every module asks
+  it:
+  - Yours, `Goal.limit = {"sense": "not_above" | "not_below", "value": x}` in
+    the quantity's catalogue unit, judges where it is stated; else the limit
+    that follows the body's material (M0b); else the catalogue's criterion.
+    With yours stated, the others are shown beside it and not judged, and the
+    account says which judged and which were shown. A limit that is not one
+    - no sense or an unknown one, a value that is no finite number, a key a
+    limit does not have, no quantity, a not_below sense on a share over a
+    limit - is refused at the compile by name. It is written only when
+    stated, so no shipped file moves.
+  - A bare share's level follows the same reader. Found by Gate's plant: the
+    compile wired a share's level before the material's limit was set, so a
+    share against melt_generic on 18's Structure was over 1,700 K while its
+    goal was judged by 925 K. The material's limit is set before the wiring
+    now; no shipped goal is a share.
+  - A saved run records each goal's limit as `goal_limit` returned it at
+    save (`run.json` version 2, `limits`), and its goals are judged by that,
+    never by one derived today: 18's run read back judges its Structure
+    against 925 K, as it ran, where it had read 1,700 K (HANDOFF's gap 20,
+    Reviewer's N3). Where the study open now would judge a goal by another
+    limit, both are said. A version-1 record is read, and its goals are said
+    as not judged.
+  - `g4runfile.compare` gives the second run's field minus the first's, one
+    quantity in one body, on the one mesh both are on - the finals, or a
+    time both recorded exactly. The difference is a field on that mesh, so
+    stage 7's own questions are asked of it, and keep their rules. Two
+    meshes are refused (carrying a field between them is stage 9's), as are
+    a time one run does not hold, a field neither holds, and fields not
+    alike place by place. Fields on a mesh only; profiles and scalars are
+    not compared here.
+
+  Measured at step 0 (m1c/STEP0.md): 18, the slab and 28 saved and read back
+  bit for bit, each goal judged on reopen as at save; the limits are 0.6 to
+  1.5 KB of the record. Two runs of 28 differ in Fuel's temperature by at
+  most 1.36e-12 K. The comparison at a million points: 5.9 s for its first
+  call, which is the two meshes' fingerprints, and 0.05 s for the
+  subtraction (HANDOFF's gap 22: M1b's key could serve there).
+
+  With it, M1b's round 2 (Reviewer's review 15, 10 October) held on review
+  14, and its one item is mended here on Gate's ruling: a hit did not become
+  the table entry's owner, so the first owner's death made the next read
+  check whole while another mesh still held the measures (28's OpenMC mesh,
+  30 checks where 29 were due). The latest mesh to hold them owns the entry.
+  M1b's review closes with this commit.
 
 ### Stage 8 — The flagship scenario
 

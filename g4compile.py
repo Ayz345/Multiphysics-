@@ -161,6 +161,11 @@ def _build(plan, runtime_config):
     model = g4system.System(study.title or "Study")
     model.solver.update(_solver_from(study))
     plan.model = model
+    # The limit that follows a body's material, set before the wiring step:
+    # a bare share's level is read from the goal's limit there (stage 7b,
+    # M1c, Gate's Q2 - the share followed the catalogue while its goal was
+    # judged by the material).
+    follow_material_limits(study, spec)
 
     # -- the domains -------------------------------------------------------
     coupled = _model_step(plan, plan.made)
@@ -233,6 +238,7 @@ def _build(plan, runtime_config):
             # lacking a key) the block's own check refuses again, in its words.
             plan.problems.append(problem)
     _check_goals_are_readable(plan, study, coupled)
+    _check_goal_limits(plan, study)
     _check_goals_are_written(plan, study, coupled)
     plan.notes.extend(spec.motion_problems())
     # A body inside another is said, until its space is cut out (stage 7b).
@@ -251,7 +257,9 @@ def _build(plan, runtime_config):
         plan.notes.extend(spec.material_notes())
     # A limit written for another material than the body's (stage 7b, M0 (h)).
     plan.notes.extend(stand_in_limit_notes(study, spec))
-    follow_material_limits(study, spec)
+    # Which limit judges a goal with yours stated, and which are shown beside
+    # it (stage 7b, M1c; C3: never one silently).
+    plan.notes.extend(your_limit_notes(study))
     plan.problems.extend(spec.motion_refusals())
     # What the physics is taking for granted, in front of whoever reads the
     # answer rather than only in the source. Asked of each domain, so a caveat
@@ -639,6 +647,8 @@ def stand_in_limit_notes(study, spec):
     for goal in getattr(study, "goals", None) or []:
         if goal.against not in STANDS_IN_FOR or spec is None:
             continue
+        if g4study.your_limit(goal) is not None:
+            continue            # yours judges it: `your_limit_notes` says so
         criterion = g4catalog.criterion(goal.against)
         quantity = STANDS_IN_FOR[goal.against][0]
         for body in goal.where or sorted(spec.regions):
@@ -698,6 +708,46 @@ def follow_material_limits(study, spec):
         goal.material_limit = limit
 
 
+def _check_goal_limits(plan, study):
+    """Refuse a goal's stated limit that is not one, by name
+    (`g4study.limit_problems`; stage 7b, M1c)."""
+    for goal in study.goals:
+        for problem in g4study.limit_problems(goal):
+            if problem not in plan.problems:
+                plan.problems.append(problem)
+
+
+def your_limit_notes(study):
+    """
+    One line per goal with its own limit stated: which limit judges it and
+    which are shown beside it, not judged (Gate's Q1) - and, where its
+    reduction writes the level a share is over, that the level written is
+    the level and your limit is as stated, not used (C3 (ii)).
+    """
+    out = []
+    for goal in getattr(study, "goals", None) or []:
+        yours = g4study.your_limit(goal)
+        if yours is None:
+            continue
+        who = f"goal {goal.id}" if goal.id else f"the goal on {goal.quantity}"
+        try:
+            how = g4reduce.parse(goal.reduce) if goal.reduce else None
+        except g4reduce.ReductionError:
+            how = None
+        if how is not None and how.operator in g4reduce.OVER and how.limit is not None:
+            out.append(f"{who}: its reduction writes the level the share is over, "
+                       f"{how.text()}, and that is the level; your limit, "
+                       f"{yours.describe()}, is as stated, not used.")
+            continue
+        said = g4study.goal_limit(goal).said
+        if not said:
+            said = (f"the share is over your limit, {yours.describe()}"
+                    if how is not None and how.operator in g4reduce.OVER
+                    else f"judged by your limit, {yours.describe()}")
+        out.append(f"{who}: {said}.")
+    return out
+
+
 def _check_goals_are_written(plan, study, coupled):
     """Refuse a goal on a number a domain names but will not write there.
 
@@ -714,7 +764,7 @@ def _check_goals_are_written(plan, study, coupled):
     said = set()
     for goal in study.goals:
         wanted = [(goal.quantity, "the goal asks for")]
-        crit = g4catalog.criterion(goal.against) if goal.against else None
+        crit = g4study.goal_limit(goal).judged
         if crit is not None and crit.quantity != goal.quantity:
             wanted.append((crit.quantity,
                            f"the goal's criterion {crit.id} reads"))
@@ -1300,7 +1350,7 @@ def _check_one_mesh_answers(plan):
                if block.adapter is not None and block.adapter.makes_meshes()}
     said = set()
     for goal in study.goals:
-        crit = g4catalog.criterion(goal.against) if goal.against else None
+        crit = g4study.goal_limit(goal).judged
         if "mesh_deficit" not in (goal.quantity, crit.quantity if crit else None):
             continue
         for body in goal.where or bodies:
@@ -1661,7 +1711,7 @@ def _limit_refused(goal, how, unit):
     if how.operator not in g4reduce.OVER:
         return ""
     if how.limit is None:
-        crit = g4catalog.criterion(goal.against) if goal.against else None
+        crit = g4study.goal_limit(goal).judged
         if crit is not None and crit.quantity != goal.quantity:
             return (f"the goal asks for {how.describe()} of {goal.quantity}, "
                     f"and its criterion {crit.id} is on {crit.quantity}, not "
