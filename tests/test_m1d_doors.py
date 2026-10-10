@@ -215,7 +215,8 @@ class OpenASavedRun(Window):
         self.assertIsNotNone(window)
         saved = g4runfile.load(folder, study=self.flow.study, spec=self.flow.spec())
         shown = self.log(window)
-        self.assertIn(saved.record["saved_at"], shown)
+        self.assertIn(f"Saved {saved.record['saved_at']}", window.saved_line.cget("text"))
+        self.assertIn(saved.record["folder"], window.saved_line.cget("text"))
         bodies = sorted(saved.study["model"]["regions"])
         for goal in self.goals_of(saved):
             lines = g4interview._goal_answer(None, saved, goal, bodies=bodies)
