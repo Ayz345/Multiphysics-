@@ -27,11 +27,13 @@ sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
 import g4blocks  # noqa: E402,F401
+import g4catalog  # noqa: E402
 import g4compile  # noqa: E402
 import g4engine  # noqa: E402
 import g4meshfield  # noqa: E402
 import g4molecule  # noqa: E402
 import g4props  # noqa: E402
+import g4reduce  # noqa: E402
 import g4runfile  # noqa: E402
 import g4study  # noqa: E402
 import g4studytypes  # noqa: E402
@@ -1012,6 +1014,127 @@ class TwoRunsAreComparedOnOneMesh(unittest.TestCase):
             g4runfile.compare(saved, g4runfile.load(run("27")[3]), "temperature", "Slab")
         self.assertIn("the second run holds no field of temperature on a mesh in Slab",
                       str(caught.exception))
+
+
+def run_share():
+    """The slab with its goal made a bare share (`fraction_above`, its level
+    the catalogue's 1,700 K at the compile), run and saved once as the record
+    is written today: (study, plan, result, folder). Cached under "slab_share"
+    so `rewritten` can copy it."""
+    if "slab_share" not in RUNS:
+        with open(STUDIES["slab"], encoding="utf-8") as handle:
+            data = json.load(handle)
+        next(goal for goal in data["goals"] if goal.get("against"))["reduce"] = "fraction_above"
+        path = os.path.join(temp(), "slab_share_study.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        study = g4study.Study.load(path)
+        plan = g4compile.compile_study(study, study.spec())
+        assert not plan.problems, plan.problems
+        result = plan.run()
+        folder = os.path.join(temp(), "slab_share")
+        g4runfile.save(plan, result, folder)
+        RUNS["slab_share"] = (study, plan, result, folder)
+    return RUNS["slab_share"]
+
+
+def share_goal(saved):
+    return next(g4study.Goal.from_dict(goal) for goal in saved.study["goals"]
+                if goal.get("against"))
+
+
+def catalogue_moved(value):
+    """The catalogue's melt_generic at another level, for a test's duration."""
+    real = g4catalog.criterion
+    moved = copy.copy(real("melt_generic"))
+    moved.value = value
+    return patch.object(g4catalog, "criterion",
+                        lambda id: moved if id == "melt_generic" else real(id))
+
+
+class AShareSavedWithoutItsLevelKeepsItsNumber(unittest.TestCase):
+    """M1c's review 1, W1: a run that recorded no limit for a bare share goal -
+    a version-1 record, or a goal that is not one of the run's - still answers
+    with the share's number. The level that names its signal is the one the
+    compile wires with no record (the catalogue's, as every run before M1c
+    was wired), confirmed by the record holding that very signal; where even
+    that misses, the record's one share of that quantity on that body is the
+    answer and the account says the level is not recorded. Nothing is judged."""
+
+    def test_a_version_1_record_reads_its_share_at_the_level_it_was_wired(self):
+        study, plan, result, _folder = run_share()
+        goal = next(g for g in study.goals if g.against)
+        live = g4studytypes.goal_signal(result, goal, "Slab")
+        self.assertTrue(live.startswith("reduce_temperature_fraction_above_Slab_"), live)
+        self.assertEqual(g4reduce.of_goal(goal), "fraction_above(1700 K)")
+        saved = g4runfile.load(rewritten("slab_share", as_version_1))
+        back = share_goal(saved)
+        found = g4study.goal_limit(back, saved)
+        self.assertEqual((found.judged, found.source), (None, "not recorded"))
+        self.assertEqual(g4reduce.of_goal(back, saved), "fraction_above(1700 K)")
+        self.assertEqual(g4studytypes.goal_signal(saved, back, "Slab"), live)
+        self.assertEqual(differences(saved.data[live], result.data[live], "share"), [])
+        account = g4studytypes.goal_account(saved, back, "Slab")
+        self.assertEqual(account, g4studytypes.goal_account(result, goal, "Slab"))
+        self.assertEqual(account[0][0], "over 1700 K")
+        lines = answer(plan, saved, back)
+        self.assertIn("   " + g4study.NOT_RECORDED, lines)
+        self.assertTrue(any(" at the end" in line for line in lines), lines)
+        self.assertNotIn("PASS", " ".join(lines))
+        self.assertNotIn("FAIL", " ".join(lines))
+
+    def test_a_level_the_catalogue_no_longer_names_is_found_as_the_records_one_share(self):
+        study, _plan, result, _folder = run_share()
+        goal = next(g for g in study.goals if g.against)
+        live = g4studytypes.goal_signal(result, goal, "Slab")
+        saved = g4runfile.load(rewritten("slab_share", as_version_1))
+        back = share_goal(saved)
+        with catalogue_moved(1500.0):
+            self.assertEqual(g4reduce.of_goal(back, saved), "fraction_above(1500 K)")
+            self.assertNotIn(g4reduce.signal_name("temperature", "Slab",
+                                                  "fraction_above(1500 K)"), saved.data)
+            self.assertEqual(g4studytypes.goal_signal(saved, back, "Slab"), live)
+            account = g4studytypes.goal_account(saved, back, "Slab")
+        self.assertEqual(account[0][0], "over a level this run did not record")
+        self.assertEqual(account[0][1], g4studytypes.goal_account(result, goal, "Slab")[0][1])
+        # A live run never falls back: its compile named the signal it made.
+        from types import SimpleNamespace
+        live_only = SimpleNamespace(data={live: []})
+        with catalogue_moved(1500.0):
+            self.assertIsNone(g4studytypes.goal_signal(live_only, goal, "Slab"))
+
+    def test_two_shares_on_one_body_name_neither(self):
+        study, _plan, result, _folder = run_share()
+        goal = next(g for g in study.goals if g.against)
+        live = g4studytypes.goal_signal(result, goal, "Slab")
+        other = live[:-len("0123456789abcdef.out")] + "0123456789abcdef.out"
+        self.assertEqual(g4reduce.recorded_share([live], goal, "Slab"), live)
+        self.assertIsNone(g4reduce.recorded_share([live, other], goal, "Slab"))
+        self.assertIsNone(g4reduce.recorded_share([live[:-4]], goal, "Slab"))
+        self.assertIsNone(g4reduce.recorded_share([live], goal, "Other"))
+        written = g4study.Goal.from_dict(dict(goal.to_dict(), reduce="fraction_above(1700 K)"))
+        self.assertIsNone(g4reduce.recorded_share([live], written, "Slab"),
+                          "a level written is named exactly, never looked for")
+        from types import SimpleNamespace
+        two = SimpleNamespace(data={live: [], other: []}, recorded_limits=None)
+        with catalogue_moved(1500.0):
+            self.assertIsNone(g4studytypes.goal_signal(two, goal, "Slab"))
+
+    def test_a_version_2_run_read_against_a_goal_not_its_own(self):
+        study, _plan, result, folder = run_share()
+        goal = next(g for g in study.goals if g.against)
+        live = g4studytypes.goal_signal(result, goal, "Slab")
+        saved = g4runfile.load(folder)
+        back = share_goal(saved)
+        self.assertEqual(g4studytypes.goal_account(saved, back, "Slab"),
+                         g4studytypes.goal_account(result, goal, "Slab"))
+        back.limit = {"sense": "not_above", "value": 400.0}
+        found = g4study.goal_limit(back, saved)
+        self.assertEqual((found.judged, found.source), (None, "not recorded"))
+        self.assertEqual(g4reduce.of_goal(back, saved), "fraction_above(400 K)")
+        self.assertEqual(g4studytypes.goal_signal(saved, back, "Slab"), live)
+        account = g4studytypes.goal_account(saved, back, "Slab")
+        self.assertEqual(account[0][0], "over a level this run did not record")
 
 
 def tearDownModule():

@@ -714,6 +714,31 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   says which limit judged and which were shown, never one silently. A limit
   that is not one is refused by name at the compile. A saved run's goals are
   judged by the limits it recorded at save, never by one derived today.
+  A run that recorded no limit for a bare share goal - a version-1 record, or
+  a goal that is not one of the run's - still gives the share's number: the
+  level that names its signal is the one the compile wires with no record
+  (the catalogue's, as every run before M1c was wired), confirmed by the
+  record holding that very signal, and where even that misses the record's
+  one share of that quantity on that body is the answer, its level said as
+  not recorded (M1c's review 1, W1: a version-1 run's share read as a bare
+  rule named a signal the record did not hold, and its number was lost).
+  Nothing is judged by a level so found. Two things follow from one reader
+  that are consequences, not defects: with your limit stated, a criterion on
+  another quantity is shown and not judged, so its quantity is no longer
+  asked for and stating a limit can change which methods the resolver adopts
+  (no shipped goal has the shape; M1d's goals dialog will allow it); and
+  `g4runfile.mesh_fields_of` matches a quantity in any dotted part of a
+  recorded field's name where `comparable` reads the part before the body
+  alone - no shipped name collides, and one rule for both would keep them
+  alike (Reviewer's observations on M1c, review 16). And measured on the
+  third: where the open study carries no model (`spec()` None), the reopen's
+  comparison of limits then and now does not re-derive the material's limit,
+  so a `material_limit` left on an open goal by an older compile reaches the
+  sentence "the study open now would judge it by ..." and nothing else - the
+  verdict and the page read the recorded limit (18 saved at 925 K, a planted
+  stale 700 K: PASS against 925 K on the page, 700 K in the sentence alone;
+  m1c/r1/obs2_probe.py). No window opens a saved run against a study yet
+  (M1d's); when one does, that sentence should follow the model it has.
 - **A timing claim says what its clock held, on a quiet machine** (stage 7,
   M3's review, K1). A ceiling is timed on the app's own path - the function
   the app calls, or the line it mirrors named - with what a solve makes made

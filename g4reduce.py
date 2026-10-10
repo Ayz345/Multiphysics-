@@ -227,6 +227,16 @@ def of_goal(goal, result=None):
     run (`result`), whose recorded limit is the one. A bare one with no limit
     on its quantity is returned as written, and the compiler refuses it by
     name.
+
+    Where the run recorded no limit for the goal - a record of version 1, or
+    a goal that is not one of the run's as saved - the level that names the
+    share is the one the compile wires with no record (`goal_limit` of the
+    goal alone: the catalogue's for a goal with no limit of its own, as every
+    run before M1c was wired), and nothing is judged by it: the level is a
+    fact of the run's record, the judgment is not (M1c's review 1, W1 - a
+    version-1 run's share read as a bare rule named a signal the record does
+    not hold, and its number was lost). `recorded_share` finds the signal
+    where even that name misses.
     """
     text = getattr(goal, "reduce", "") or ""
     try:
@@ -236,7 +246,10 @@ def of_goal(goal, result=None):
     if how is None or how.operator not in OVER or how.limit is not None:
         return text
     import g4study
-    crit = g4study.goal_limit(goal, result).judged
+    found = g4study.goal_limit(goal, result)
+    crit = found.judged
+    if crit is None and found.source == "not recorded":
+        crit = g4study.goal_limit(goal).judged
     if crit is None or crit.quantity != goal.quantity:
         return text
     if crit.compare != "max":
@@ -245,6 +258,31 @@ def of_goal(goal, result=None):
         # the bare rule by name (stage 7, milestone 2's review, H2).
         return text
     return Reduction(how.operator, limit=crit.value, unit=crit.unit).text()
+
+
+def recorded_share(names, goal, region):
+    """
+    The one signal among `names` (a run's recorded signals) that holds
+    `goal`'s bare share in `region`, whatever level it was wired at -
+    `reduce_<quantity>_<operator>_<body>_<digest>.out` with the digest unread
+    - or None where there is none, or more than one (two shares of one
+    quantity on one body, or two bodies whose names spell alike once
+    punctuation is stripped: neither is guessed). For a saved run whose
+    record names no level for the goal, where `of_goal`'s name misses (M1c's
+    review 1, W1); the level itself stays unknown, and the account says so.
+    """
+    text = getattr(goal, "reduce", "") or ""
+    try:
+        how = parse(text) if text else None
+    except ReductionError:
+        return None
+    if how is None or how.operator not in OVER or how.limit is not None:
+        return None
+    prefix = f"reduce_{_ident(goal.quantity)}_{how.operator}_{_ident(region)}_"
+    found = [name for name in names
+             if name.startswith(prefix) and name.endswith(".out")
+             and len(name) == len(prefix) + 16 + len(".out")]
+    return found[0] if len(found) == 1 else None
 
 
 def _ident(text):

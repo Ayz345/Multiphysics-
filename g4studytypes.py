@@ -243,8 +243,18 @@ def goal_signal(result, goal, region):
     """The recorded signal that holds `goal`'s answer in `region`: its
     number of a field by the rule it names, a bare share completed by its
     criterion (`g4reduce.of_goal`, stage 7), or its own number - the one way
-    a goal is read, by the study types and the results page alike."""
-    return series_for(result, goal.quantity, region, g4reduce.of_goal(goal, result))
+    a goal is read, by the study types and the results page alike.
+
+    A saved run that recorded no level for a bare share, and whose record
+    does not hold the signal `of_goal` names for it, answers with the one
+    share signal of that quantity, operator and body it does hold
+    (`g4reduce.recorded_share`; M1c's review 1, W1) - the number is the
+    record's, the level it was wired at is not known and `goal_account` says
+    so."""
+    name = series_for(result, goal.quantity, region, g4reduce.of_goal(goal, result))
+    if name is None and hasattr(result, "recorded_limits"):
+        name = g4reduce.recorded_share(result.data, goal, region)
+    return name
 
 
 def goal_unit(goal):
@@ -382,7 +392,15 @@ def goal_account(result, goal, region):
             and f"{base}.low" in result.data):
         low = result.series(f"{base}.low")[-1]
         high = result.series(f"{base}.high")[-1]
-        said.append((f"over {how.describe().split(' over ', 1)[-1]}",
+        if name == g4reduce.signal_name(goal.quantity, region, how):
+            # The name holds the digest of the rule with its level: the level
+            # in words is the one the record's own signal was made at.
+            level = how.describe().split(" over ", 1)[-1]
+        else:
+            # Found by `g4reduce.recorded_share`: the record's one share of
+            # this quantity on this body, its level unread (W1).
+            level = "a level this run did not record"
+        said.append((f"over {level}",
                      f"{series[-1]:.4g}{unit} at the end - between {low:.4g} and "
                      f"{high:.4g}: the cells wholly over and the cells partly "
                      f"over"))

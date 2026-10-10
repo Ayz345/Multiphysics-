@@ -4038,6 +4038,23 @@ here.)*
   30 checks where 29 were due). The latest mesh to hold them owns the entry.
   M1b's review closes with this commit.
 
+  Review 1 (Reviewer's review 16, 10 October) found one regression from the
+  parent, blocking: a version-1 saved run's bare share goal lost its number,
+  not only its judgment - the reader asked the one reader for the run's
+  recorded limit, found none, and named the share as a bare rule, a signal
+  the record does not hold (the slab's share saved by 7b41c2b read 0.7206 at
+  7b41c2b and nothing at b1c5bd3). Mended on Gate's ruling: the level that
+  names a share's signal is a fact of the run's record, its judgment is not -
+  where the run recorded no limit for the goal, the share is named at the
+  level the compile wires with no record (the catalogue's, as every run
+  before M1c was wired), and where the record does not hold even that
+  signal, its one share of that quantity on that body is the answer, with
+  the level said as not recorded. Nothing is judged by a level so found.
+  Reviewer's three observations are measured and recorded in HANDOFF: a
+  stated limit can change which methods the resolver adopts; a stale
+  material limit on an open study with no model reaches the reopen's words
+  and not its verdict; two readers match a field's quantity differently.
+
 ### Stage 8 — The flagship scenario
 
 One scenario carried to full depth is worth more than the other twenty-six put
