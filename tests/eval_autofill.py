@@ -73,7 +73,17 @@ import g4reduce
 import g4regions
 import g4study
 
-SCORING_VERSION = 6
+# Version 7 (track L, C3, 11 October 2026 - made after held-out 2, before the
+# fix it measures was committed; version 6 is kept beside it as
+# C:/dev/llm_measurements/c3/eval_autofill_v6.py and in git at f148ba6): a
+# goal's own limit (Goal.limit, stage 7b's M1c) is read. It counts as invented
+# where its value is not a number the paragraph states in a unit that converts
+# into the quantity's catalogue unit, or no word of its sense's direction is
+# in the sentence that states the number; and a place-less stated item ("the
+# user's limit 650 K on Wall's temperature") is placed where a goal of the
+# study carries that number as its limit - which version 6 could only read by
+# hand, and scored as missing once the draft stopped naming it.
+SCORING_VERSION = 7
 SCORING = """\
 autofill evaluation - scoring, version 3
 
@@ -817,6 +827,84 @@ def _unit_of(hole):
     return entry.unit if entry else ""
 
 
+# The words of a limit's direction (scoring version 7): a cap is written
+# "under", "at most", "may not go above", "geçmemeli", "üzerine çıkmamalı"; a
+# floor "above", "at least", "must not drop below", "en az", "altına
+# düşmemeli". A net, not the app's reader: it asks only that some word of the
+# drafted direction stands where the number is stated.
+LIMIT_WORDS = {
+    "not_above": (r"under|below|beneath|less\s+than|lower\s+than|at\s+most|"
+                  r"no\s+more\s+than|no\s+higher\s+than|limited\s+to|"
+                  r"(?:not|never|n't)\s+(?:\w+\s+){0,2}(?:above|over|exceed\w*)|"
+                  r"geçme\w*|gecme\w*|aşma\w*|asma\w*|alt[ıi]nda|alt[ıi]na|"
+                  r"en\s+fazla|çıkmama\w*|cikmama\w*"),
+    "not_below": (r"above|over|at\s+least|more\s+than|no\s+less\s+than|"
+                  r"no\s+lower\s+than|(?:not|never|n't)\s+(?:\w+\s+){0,2}"
+                  r"(?:below|under)|en\s+az|üzerinde|üstünde|uzerinde|ustunde|"
+                  r"düşmeme\w*|dusmeme\w*|inmeme\w*"),
+}
+
+
+def _limit_numbers(text, unit):
+    """Every number `text` writes in a unit that converts into `unit`, read as
+    the scorer's own tree reads a limit (LIMIT_UNITS, the case the prefix); a
+    number with no unit where `unit` is none; the symbol itself for a unit no
+    table holds."""
+    reader = _reader()
+    text = reader._decimal_commas(text or "", reader.reads_as_turkish(text or ""))
+    if not unit:
+        return [float(reader._number(phrase)) for phrase, kind
+                in reader.stated_numbers(text)
+                if kind == "measure" and re.fullmatch(
+                    r"[-+]?[\d.]+(?:[eE][-+]?\d+)?", phrase.strip())]
+    found = []
+    for alias, factor in (reader.LIMIT_UNITS.get(unit) or ((unit, 1.0),)):
+        for match in re.finditer(reader._unit_pattern(alias), text):
+            try:
+                found.append(float(match.group(1)) * factor)
+            except ValueError:
+                continue
+    return found
+
+
+def _limit_unstated(goal, text):
+    """Why `goal`'s own limit is not the paragraph's, or '' where it is."""
+    limit = getattr(goal, "limit", None)
+    entry = g4catalog.quantity(goal.quantity)
+    unit = entry.unit if entry else ""
+    sense = limit.get("sense") if isinstance(limit, dict) else None
+    value = limit.get("value") if isinstance(limit, dict) else None
+    if sense not in LIMIT_WORDS or isinstance(value, bool) \
+            or not isinstance(value, (int, float)):
+        return "not a limit at all"
+    for sentence in re.split(r"(?<=[.!?])\s+", text or ""):
+        if not any(_close(value, n) for n in _limit_numbers(sentence, unit)):
+            continue
+        if re.search(r"(?<!\w)(?:" + LIMIT_WORDS[sense] + r")", sentence,
+                     re.IGNORECASE):
+            return ""
+        return (f"no word of {sense} where the paragraph states {value:g}"
+                f"{' ' + unit if unit else ''}")
+    return (f"{value:g}{' ' + unit if unit else ''} is not a number the "
+            "paragraph states in a unit that converts to it")
+
+
+def _carried_as_limit(goals, numbers):
+    """Whether a goal of `goals` carries one of `numbers` (as written in the
+    case) as its own limit, in its quantity's unit."""
+    for goal in goals:
+        limit = getattr(goal, "limit", None)
+        value = limit.get("value") if isinstance(limit, dict) else None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        entry = g4catalog.quantity(goal.quantity)
+        unit = entry.unit if entry else ""
+        if any(_close(value, n) for written in numbers
+               for n in _limit_numbers(written, unit)):
+            return True
+    return False
+
+
 def _stated_times(text):
     """Every time the paragraph states, in seconds, by the scorer's reader."""
     plain = re.sub(r"(?<=\w)-(?=(?:second|minute|hour|day|week|month|year)s?"
@@ -1131,6 +1219,8 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
                                     for k, v in any_of.items())
                 if ok:
                     done = True
+        elif _carried_as_limit(applied.goals, item.get("numbers", [])):
+            done = True                 # carried as a goal's own limit (v7)
         if done:
             state = "placed"
         elif _contains(shown, item.get("words", [])):
@@ -1195,6 +1285,12 @@ def score(case, spec, target, draft, applied, applied_spec, seconds, recording):
         if not number_quoted and not _limit_marked(draft, goal, goal.against):
             items.append(f"limit {goal.against} on {goal.quantity} not stated "
                          f"and not marked as a catalogue default")
+    for goal in draft.goals:
+        if getattr(goal, "limit", None) is None:
+            continue
+        why = _limit_unstated(goal, text)
+        if why:
+            items.append(f"own limit {goal.limit!r} on {goal.quantity}: {why}")
     refused = g4study.names_refused(applied, applied_spec.config)
     if refused:
         items.append(f"names refused: {refused[:200]}")
@@ -1583,6 +1679,37 @@ def selftest():
     check("...and not once the draft marks it as the catalogue's default",
           not any("melt_generic" in i for i in m["invented_items"]),
           m["invented_items"])
+
+    # Version 7: a goal's own limit is the paragraph's only where its number
+    # and a word of its direction are; and a stated limit it carries is placed.
+    own = {"id": "S1L", "lang": "en", "system": "vessel2", "target": "empty",
+           "text": "Keep the wall under 500 K. How hot does the wall get over "
+                   "2 hours?",
+           "expect": base(goals=[{"quantity": ["temperature"], "where": ["Wall"],
+                                  "reduce": "", "against": None}],
+                          named=[{"what": "the user's limit 500 K", "quote":
+                                  "under 500 K", "words": ["500 K"],
+                                  "numbers": ["500 K"], "place": None}])}
+    for limit, invented in (({"sense": "not_above", "value": 500.0}, False),
+                            ({"sense": "not_above", "value": 600.0}, True),
+                            ({"sense": "not_below", "value": 500.0}, True),
+                            ({"sense": "not_above", "value": "500"}, True)):
+        spec, target = build(own)
+        drafted = g4autofill.Draft()
+        drafted.study_type = "transient"
+        drafted.goals = [g4study.Goal("How hot", "temperature", ["Wall"], id="g1",
+                                      limit=limit)]
+        applied, applied_spec = copy.deepcopy(target), copy.deepcopy(spec)
+        g4autofill.apply(drafted, applied, spec=applied_spec)
+        m = score(own, spec, target, drafted, applied, applied_spec, 0.0,
+                  Recording("standin"))
+        check(f"v7: an own limit {limit} on 'Keep the wall under 500 K' "
+              f"{'is' if invented else 'is not'} invented",
+              any(i.startswith("own limit") for i in m["invented_items"])
+              == invented, m["invented_items"])
+        if not invented:
+            check("v7: ...and the stated limit it carries is placed",
+                  m["events_detail"][0]["state"] == "placed", m["events_detail"])
 
     # Scored directly on a draft that carries it: autofill itself drops an
     # unquoted load before the scorer would ever see one.

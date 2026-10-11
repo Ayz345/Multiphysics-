@@ -57,6 +57,27 @@ N3  The user's OWN limit number was lost (own_limit_probe.log): "keep the wall
     with the catalogue's limit it differs from; the share over it may be
     offered where the body's field is solved, never chosen; a number is
     represented only when applied or named, not because a quote holds it.
+    (Since C3 the number has a place: it is drafted onto the goal.)
+
+C3  (stage 7b's M1c gave a goal its own limit, Goal.limit) The user's limit
+    was still only named "Not applied: your limit", with nowhere to go. The
+    rule (Gate, plan line accepted 11 October 2026): the draft fills
+    Goal.limit {"sense", "value"} from the paragraph's WORDS, never from the
+    model's JSON (a "limit" the model writes is dropped and said). The sense
+    needs a comparison and a requirement in one clause - "keep / stay /
+    remain / must ... under", "may not go above", "geçmemeli", "üzerine
+    çıkmamalı" are not_above; "at least", "must stay above", "must never drop
+    below", "altına düşmemeli", "en az" are not_below. A bare comparison
+    drafts nothing - in a question it names a worry, not a requirement, in
+    either direction (Gate's answer on J22) - nor does "a limit of", a unit
+    no table converts (°C), or two limits on one goal; each is named. The
+    value is the quote's number in the quantity's catalogue unit through
+    LIMIT_UNITS, case-sensitive (F1). g4study.limit_problems runs on what is
+    drafted; a reason (not_below on a share) drafts nothing and is named. A
+    bare share takes a not_above limit as its level; an equal level written
+    in the reduction is the level. A criterion beside it is kept, shown and
+    not judged, and F11's "catalogue's default" is not said of it. Apply
+    carries it as it carries a criterion.
 
 F1b A method setting's unit was matched case-blind, so the SI prefix was
     lost: 5 mW read as 5 MW (5e6 W), 5 mPa as 5 MPa, 5 MA as 5 mA, 5 meV as
@@ -754,13 +775,19 @@ draft, goal = limited("does the wall stay below 900 K", "temperature",
 # Changed by N3 (Gate, 3 October): this read "goal.id in unconfirmed_limits"
 # - the catalogue's 1700 K kept on the goal, marked. A default the paragraph
 # contradicts is now not attached at all, and the user's 900 K is held.
-check("F11 a different number in the limit's unit does not confirm it - and "
-      "the default it contradicts is not attached (N3)",
-      goal is not None and goal.against == ""
-      and goal.id not in getattr(draft, "unconfirmed_limits", [])
-      and any(abs(u.get("value", 0) - 900.0) < 1e-9
-              for u in getattr(draft, "unplaced_limits", [])),
-      (goal and goal.against, getattr(draft, "unconfirmed_limits", None),
+# Changed by C3 (Gate, 11 October): the goal has a place for the user's limit
+# now (Goal.limit). The 900 K is drafted there and judges the goal; the
+# catalogue's criterion stays beside it, shown and not judged - and, as F11
+# has it, still marked as the catalogue's default (the replays: unmarked, the
+# scorer counted it invented).
+check("F11 a different number in the limit's unit does not confirm it - it is "
+      "the user's own limit, drafted; the catalogue's is shown, marked (C3)",
+      goal is not None and goal.limit == {"sense": "not_above", "value": 900.0}
+      and goal.against == "melt_generic"
+      and goal.id in getattr(draft, "unconfirmed_limits", [])
+      and not getattr(draft, "unplaced_limits", []),
+      (goal and (goal.against, goal.limit),
+       getattr(draft, "unconfirmed_limits", None),
        getattr(draft, "unplaced_limits", None)))
 
 study = g4study.Study()
@@ -790,37 +817,43 @@ def own(text, quantity, against, study=None, spec=None, where=("Wall",)):
     return g4autofill.Planner(model, spec or vessel(), **kwargs).run(text)
 
 
+# Changed by C3 (Gate, 11 October): until the goal had a place for it, the
+# user's 500 K was held (Draft.unplaced_limits) and named "Not applied", and
+# the catalogue's criterion was taken off the goal. Now the 500 K is drafted
+# as the goal's own limit, which judges it; the catalogue's criterion is kept
+# beside it, shown and not judged. Nothing is held and nothing named "Not
+# applied", and the 500 K is represented because it is applied - not because
+# a quote holds it (N3's rule stands).
 KEEP = "Keep the wall under 500 K for two hours. How hot does it get?"
 for against in ("melt_generic", None):
     draft = own(KEEP, "temperature", against)
     goal = draft.goals[0] if draft.goals else None
     held = getattr(draft, "unplaced_limits", [])
     check(f"N3 'under 500 K' with the model's {against or 'no'} limit: the "
-          "catalogue's is not attached",
-          goal is not None and goal.against == "", goal and goal.against)
-    check("N3 ...the user's 500 K is held and named, with the catalogue's 1700 K"
-          if against else "N3 ...the user's 500 K is held and named",
-          any(abs(u.get("value", 0) - 500.0) < 1e-9 and u.get("unit") == "K"
-              for u in held)
-          and any("Not applied" in w and "500 K" in w
-                  and ("1700 K" in w if against else True)
-                  for w in draft.warnings),
+          "user's 500 K is the goal's own limit (C3)",
+          goal is not None and goal.limit == {"sense": "not_above", "value": 500.0}
+          and goal.against == (against or ""),
+          goal and (goal.against, goal.limit))
+    check("N3 ...nothing is held or named 'Not applied' (C3)",
+          not held and not any("Not applied: your limit" in w
+                               for w in draft.warnings),
           (held, [w[:140] for w in draft.warnings if "500" in w]))
     check("N3 ...and the audit does not count 500 K as represented by the "
-          "quote alone - it is named instead",
+          "quote alone - it is applied",
           not any("not represented" in w and "500 K" in w
-                  for w in draft.warnings) and held,
+                  for w in draft.warnings) and goal is not None and goal.limit,
           [w[:120] for w in draft.warnings if "represented" in w])
 
 draft = own("Keep the wall's fatigue usage under 0.5 over forty years.",
             "fatigue_usage", "fatigue_spent")
 goal = draft.goals[0] if draft.goals else None
-check("N3 a unitless limit of the user's (fatigue usage under 0.5) replaces "
-      "no default and is held",
-      goal is not None and goal.against == ""
-      and any(abs(u.get("value", 0) - 0.5) < 1e-9
-              for u in getattr(draft, "unplaced_limits", [])),
-      (goal and goal.against, getattr(draft, "unplaced_limits", None)))
+check("N3 a unitless limit of the user's (fatigue usage under 0.5) is the "
+      "goal's own limit, the catalogue's kept beside it (C3)",
+      goal is not None and goal.limit == {"sense": "not_above", "value": 0.5}
+      and goal.against == "fatigue_spent"
+      and not getattr(draft, "unplaced_limits", []),
+      (goal and (goal.against, goal.limit),
+       getattr(draft, "unplaced_limits", None)))
 
 draft = own("Does the wall stay below its 1700 K melting point?", "temperature",
             "melt_generic")
@@ -840,13 +873,17 @@ study, spec = shipped("bracket_study.json")
 draft = own("Keep the bracket under 320 K. How hot does it get?", "temperature",
             "melt_generic", study=copy.deepcopy(study), spec=spec,
             where=("Bracket",))
-check("N3 where the body's field is solved, the share over the user's number "
-      "is offered - and not chosen",
-      any("Not applied" in w and "fraction_above(320 K)" in w
-          for w in draft.warnings)
+# Changed by C3 (Gate, 11 October): this checked that the share over 320 K
+# was offered in a "Not applied" line and not chosen. The 320 K is now the
+# goal's own limit, so there is nothing to offer; a share is still never
+# chosen for the user.
+check("N3 where the body's field is solved, the user's number is the goal's "
+      "limit - and no share is chosen (C3)",
+      any(g.limit == {"sense": "not_above", "value": 320.0} for g in draft.goals)
+      and not any("Not applied" in w and "320" in w for w in draft.warnings)
       and not any(g.reduce for g in draft.goals),
       ([w[:160] for w in draft.warnings if "320" in w],
-       [g.reduce for g in draft.goals]))
+       [(g.reduce, g.limit) for g in draft.goals]))
 draft = own(KEEP, "temperature", "melt_generic")
 check("N3 ...and not offered where it is not (the vessel's wall has no field)",
       not any("fraction_above" in w for w in draft.warnings),
@@ -869,6 +906,359 @@ if frozen and reader:
 else:
     check("N3 the reader names no own limit anywhere in the frozen 34 (none "
           "states one)", False, "no reader")
+
+
+# ===========================================================================
+# C3 - the user's own limit is drafted onto the goal, from the words alone
+# ===========================================================================
+# Stage 7b's M1c gave a goal its own limit (Goal.limit, {"sense", "value"} in
+# the quantity's catalogue unit). Gate's C3 (plan line accepted 11 October):
+# the draft fills it from the paragraph's words - a comparison AND a
+# requirement in one clause give the sense; a bare comparison, a question
+# with no requirement, a unit no table converts or two limits on one goal
+# draft nothing and are named. The paragraphs are held-out ones (H07, H18,
+# H20, H21, H22, J14, J15, J16, J20, J22) and shapes beside them; the
+# held-out tables are not re-taken.
+
+def drafted(text, quantity, evidence, against=None, reduce=None, study=None,
+            spec=None, where=("Wall",), extra=None):
+    goal = {"ask": evidence, "evidence": evidence, "quantity": quantity,
+            "where": list(where)}
+    if against:
+        goal["against"] = against
+    if reduce:
+        goal["reduce"] = reduce
+    goal.update(extra or {})
+    model = Scripted({"title": "t", "study_type": "transient", "rigor": "design",
+                      "goals": [goal]},
+                     {"loads": [], "t_end_seconds": 3600, "t_end_note": ""},
+                     lambda _p: {"answers": []})
+    kwargs = {"study": study} if study is not None else {}
+    draft = g4autofill.Planner(model, spec or vessel(), **kwargs).run(text)
+    found = next((g for g in draft.goals if g.quantity == quantity), None)
+    return draft, found
+
+
+def review_lines(draft):
+    return [line for _head, lines in draft.describe() for line in lines]
+
+
+def named_not_applied(draft, *words):
+    return any("Not applied: your limit" in w and all(x in w for x in words)
+               for w in draft.warnings)
+
+
+def is_limit(goal, sense, value):
+    return (goal is not None and isinstance(goal.limit, dict)
+            and goal.limit.get("sense") == sense
+            and isinstance(goal.limit.get("value"), float)
+            and abs(goal.limit["value"] - value) <= 1e-9 * max(1.0, abs(value))
+            and set(goal.limit) == {"sense", "value"})
+
+
+# The reader itself says the sense.
+found = g4autofill.own_limit("Keep the wall under 650 K.", "Keep the wall under 650 K",
+                             "temperature")
+check("C3 own_limit says the sense it read ('Keep ... under 650 K' -> not_above)",
+      isinstance(found, dict) and found.get("sense") == "not_above"
+      and found.get("value") == 650.0 and not found.get("why"), found)
+
+# Drafted, not above: the held-out shapes, in English and Turkish.
+for case, text, evidence, quantity, where, value, written in (
+        ("H07", "Keep the wall under 650 K while it carries a 6 kW heat load for "
+                "half an hour. Does it stay under?",
+         "Keep the wall under 650 K while it carries a 6 kW heat load for half an "
+         "hour", "temperature", ("Wall",), 650.0, "650 K"),
+        ("H20", "The wall may not go above 480 K. It carries 7 kW for 40 minutes "
+                "- does it hold?",
+         "The wall may not go above 480 K", "temperature", ("Wall",), 480.0,
+         "480 K"),
+        ("J14", "Run it for 25 minutes with 5 kW on the wall. The wall must stay "
+                "below 430 K the whole time. Does it?",
+         "The wall must stay below 430 K the whole time", "temperature",
+         ("Wall",), 430.0, "430 K"),
+        ("H21", "Duvar sıcaklığı 520 K'yi geçmemeli. Duvara 25 dakika boyunca "
+                "9 kW veriliyor; sınır aşılıyor mu?",
+         "Duvar sıcaklığı 520 K'yi geçmemeli", "temperature", ("Wall",), 520.0,
+         "520 K"),
+        ("J15", "Soğutucu 2 kW ile 30 dakika ısıtılıyor. Soğutucu sıcaklığı 360 "
+                "K'nin üzerine çıkmamalı; çıkıyor mu?",
+         "Soğutucu sıcaklığı 360 K'nin üzerine çıkmamalı", "temperature",
+         ("Coolant",), 360.0, "360 K"),
+        ("J20", "Does the wall's stress stay below 150 MPa while the coolant is "
+                "held at 15 MPa and 560 K for an hour?",
+         "Does the wall's stress stay below 150 MPa", "stress_vm", ("Wall",),
+         1.5e8, "150 MPa"),
+        ("H18", "Keep the wall's fatigue usage under 0.5 over 20 years of "
+                "service. Is the limit kept?",
+         "Keep the wall's fatigue usage under 0.5 over 20 years of service",
+         "fatigue_usage", ("Wall",), 0.5, "0.5"),
+        ("H22", "The wall's creep strain has to remain below 0.02 after 15 years "
+                "at temperature. Does it?",
+         "The wall's creep strain has to remain below 0.02 after 15 years at "
+         "temperature", "creep_strain", ("Wall",), 0.02, "0.02")):
+    draft, goal = drafted(text, quantity, evidence, where=where)
+    check(f"C3 {case}: drafted as not_above {value:g} in the catalogue unit",
+          is_limit(goal, "not_above", value) and not g4study.limit_problems(goal),
+          goal and goal.limit)
+    check(f"C3 {case}: ...not named 'Not applied', not held, and {written} is "
+          "not said to be unrepresented",
+          not any("Not applied: your limit" in w for w in draft.warnings)
+          and not getattr(draft, "unplaced_limits", [])
+          and not any("not represented" in w and written in w
+                      for w in draft.warnings),
+          [w[:150] for w in draft.warnings])
+    check(f"C3 {case}: ...and the review says it, with the words beside it",
+          any(line.startswith("Your limit: ") and "not above" in line
+              and quantity in line and where[0] in line and '"' in line
+              for line in review_lines(draft)),
+          [line for line in review_lines(draft) if "limit" in line.lower()])
+
+draft, goal = drafted("Keep the wall under 650 K. How hot does it get?",
+                      "temperature", "Keep the wall under 650 K")
+line = next((l for l in review_lines(draft) if l.startswith("Your limit: ")), "")
+check("C3 the review line reads 'Your limit: \"<the words>\" -> not above 650 K "
+      "on temperature in Wall'",
+      line.startswith('Your limit: "Keep the wall under 650 K" -> not above '
+                      '650 K on temperature in Wall'), line)
+
+# Drafted, not below: the floor, in English and Turkish.
+for text, value, quantity, where in (
+        ("The coolant must stay above 300 K for the whole hour.", 300.0,
+         "temperature", ("Coolant",)),
+        ("The wall must be at least 400 K.", 400.0, "temperature", ("Wall",)),
+        ("The wall must never drop below 350 K.", 350.0, "temperature",
+         ("Wall",)),
+        ("Soğutucu sıcaklığı 300 K'nin altına düşmemeli.", 300.0, "temperature",
+         ("Coolant",)),
+        ("Duvar sıcaklığı en az 350 K olmalı.", 350.0, "temperature", ("Wall",))):
+    evidence = text.rstrip(".")
+    draft, goal = drafted(text, quantity, evidence, where=where)
+    check(f"C3 {text!r} -> not_below {value:g}",
+          is_limit(goal, "not_below", value), goal and goal.limit)
+
+draft, goal = drafted("Duvar sıcaklığı en fazla 500 K olmalı.", "temperature",
+                      "Duvar sıcaklığı en fazla 500 K olmalı")
+check("C3 'en fazla 500 K olmalı' -> not_above 500",
+      is_limit(goal, "not_above", 500.0), goal and goal.limit)
+
+# The unit is the catalogue's, the prefix its case (F1).
+draft, goal = drafted("The wall's stress must stay below 150 mpa.", "stress_vm",
+                      "The wall's stress must stay below 150 mpa")
+check("C3 '150 mpa' is not read as 150 MPa (the case is the prefix): no limit",
+      goal is not None and goal.limit is None, goal and goal.limit)
+
+# Drafts nothing, said by name.
+for case, text, evidence, quantity, where, words in (
+        ("J16", "Keep the coolant under 95 °C while it takes 3 kW for 15 "
+                "minutes. Is that met?",
+         "Keep the coolant under 95 °C while it takes 3 kW for 15 minutes",
+         "temperature", ("Coolant",), ("95 °C", "no table converts")),
+        ("a limit of", "The wall has a limit of 500 K. How hot does it get?",
+         "The wall has a limit of 500 K", "temperature", ("Wall",),
+         ("500 K", "sense is not stated")),
+        ("a bare exceed", "Does the wall exceed 500 K in an hour?",
+         "Does the wall exceed 500 K in an hour", "temperature", ("Wall",),
+         ("500 K", "a question, not a requirement")),
+        ("two limits", "The wall must stay above 300 K and below 500 K.",
+         "The wall must stay above 300 K and below 500 K", "temperature",
+         ("Wall",), ("300 K", "500 K", "two limits"))):
+    draft, goal = drafted(text, quantity, evidence, where=where)
+    check(f"C3 {case}: no limit drafted, and it is named with why",
+          goal is not None and goal.limit is None
+          and named_not_applied(draft, *words),
+          (goal and goal.limit, [w[:170] for w in draft.warnings
+                                 if "limit" in w]))
+
+# Found by the replays (11 October; held-out 2, J21, all three runs drafted
+# not_below 400 K): "stays" in a clause that asks how long measures a time
+# over a level - it requires nothing.
+for case, text, evidence, where in (
+        ("J21", "Leave everything as it is and just tell me how long the open "
+                "face x+ stays above 400 K.",
+         "how long the open face x+ stays above 400 K", ("Wall",)),
+        ("how long, in Turkish", "Duvar ne kadar süre 400 K'nin üzerinde kalır?",
+         "Duvar ne kadar süre 400 K'nin üzerinde kalır", ("Wall",)),
+        ("what share", "What share of the wall stays above 400 K?",
+         "What share of the wall stays above 400 K", ("Wall",))):
+    draft, goal = drafted(text, "temperature", evidence, where=where)
+    check(f"C3 {case}: a clause that asks how long or how much requires nothing "
+          "- no limit, named as a question",
+          goal is not None and goal.limit is None
+          and named_not_applied(draft, "400 K", "a question, not a requirement"),
+          (goal and goal.limit, [w[:170] for w in draft.warnings if "400" in w]))
+
+study, spec = shipped("bracket_study.json")
+draft, goal = drafted("Double-check the bracket: is its average temperature "
+                      "below 350 K at the end?", "temperature",
+                      "is its average temperature below 350 K at the end",
+                      reduce="volume_mean", study=copy.deepcopy(study), spec=spec,
+                      where=("Bracket",))
+check("C3 J22: a bare 'below' in a question drafts nothing - a question, not a "
+      "requirement (Gate's answer 1)",
+      goal is not None and goal.limit is None
+      and named_not_applied(draft, "350 K", "a question, not a requirement"),
+      (goal and goal.limit, [w[:170] for w in draft.warnings if "350" in w]))
+
+# Gate's question 1, answered YES NARROWLY (11 October): where the goal's own
+# quote states no limit, ONE other sentence of the paragraph may give it - one
+# that names the goal's body (body_relevance) and its quantity (by its word, or
+# by a unit that converts into its unit where no other goal on that body takes
+# that unit), by the same comparison-and-requirement rule, not a question; the
+# only such sentence; the draft's only goal on that quantity and body; and the
+# review quotes THAT sentence. Held-out 1's H20 and H21 are its shapes - they
+# are no longer held out for this rule; its measure is the negatives below.
+H20 = ("The wall may not go above 480 K. It carries 7 kW for 40 minutes - does "
+       "it hold?")
+draft, goal = drafted(H20, "temperature", "does it hold")
+check("C3 H20: the limit in another sentence that names the wall is drafted",
+      is_limit(goal, "not_above", 480.0) and not named_not_applied(draft),
+      (goal and goal.limit, [w[:170] for w in draft.warnings if "480" in w]))
+check("C3 H20: ...and the review quotes that sentence",
+      any(l.startswith('Your limit: "The wall may not go above 480 K')
+          for l in review_lines(draft)),
+      [l for l in review_lines(draft) if "limit" in l.lower()])
+# H21 names the wall only in Turkish ("Duvar"); body_relevance reads the body's
+# own name and notes, so condition (1) does not hold and nothing is drafted -
+# said to Gate, not widened here.
+H21 = ("Duvar sıcaklığı 520 K'yi geçmemeli. Duvara 25 dakika boyunca 9 kW "
+       "veriliyor; sınır aşılıyor mu?")
+draft, goal = drafted(H21, "temperature_max", "sınır aşımı mu?")
+check("C3 H21: a sentence that names the body in no word of the body's own is "
+      "not read for it (condition 1) - no limit",
+      goal is not None and goal.limit is None, goal and goal.limit)
+for case, text, evidence, where, quantity in (
+        ("a condition is not a requirement", "The wall is held at 480 K. Does "
+         "it hold?", "Does it hold", ("Wall",), "temperature"),
+        ("another body's requirement is not this goal's", "Keep the coolant "
+         "under 360 K. How hot does the wall get?", "How hot does the wall get",
+         ("Wall",), "temperature")):
+    draft, goal = drafted(text, quantity, evidence, where=where)
+    check(f"C3 another sentence: {case} - nothing drafted",
+          goal is not None and goal.limit is None, goal and goal.limit)
+draft, goal = drafted("The wall may not go above 480 K. The wall must stay "
+                      "below 500 K. Does it hold?", "temperature", "Does it hold")
+check("C3 another sentence: two sentences with two numbers draft neither - "
+      "named as two limits for one goal",
+      goal is not None and goal.limit is None
+      and named_not_applied(draft, "480 K", "500 K", "two limits"),
+      (goal and goal.limit, [w[:200] for w in draft.warnings if "two" in w]))
+model = Scripted({"title": "t", "study_type": "transient", "rigor": "design",
+                  "goals": [{"ask": "does it hold", "evidence": "does it hold",
+                             "quantity": "temperature", "where": ["Wall"]},
+                            {"ask": "peak", "evidence": "how hot it peaks",
+                             "quantity": "temperature", "where": ["Wall"],
+                             "reduce": "max"}]},
+                 {"loads": [], "t_end_seconds": 3600, "t_end_note": ""},
+                 lambda _p: {"answers": []})
+draft = g4autofill.Planner(model, vessel()).run(
+    "The wall may not go above 480 K. Say how hot it peaks - does it hold?")
+check("C3 another sentence: not read where the draft has two goals on that "
+      "quantity and body (condition 4)",
+      all(g.limit is None for g in draft.goals) and len(draft.goals) == 2,
+      [(g.quantity, g.reduce, g.limit) for g in draft.goals])
+
+# Shares: a bare share takes your not_above limit as its level; not_below on a
+# share is refused by limit_problems' own reason; an equal level is the level.
+draft, goal = drafted("Keep the bracket under 320 K. What share of it is over?",
+                      "temperature", "Keep the bracket under 320 K",
+                      reduce="fraction_above", study=copy.deepcopy(study),
+                      spec=spec, where=("Bracket",))
+check("C3 a bare share keeps its rule, its level your not_above limit",
+      goal is not None and goal.reduce == "fraction_above"
+      and is_limit(goal, "not_above", 320.0)
+      and not any("was not kept" in w for w in draft.warnings),
+      (goal and (goal.reduce, goal.limit),
+       [w[:160] for w in draft.warnings if "rule" in w]))
+draft, goal = drafted("The bracket must stay above 300 K. What share of it is "
+                      "over?", "temperature", "The bracket must stay above 300 K",
+                      reduce="fraction_above", study=copy.deepcopy(study),
+                      spec=spec, where=("Bracket",))
+check("C3 not_below on a share is not drafted - limit_problems' reason, by name",
+      goal is not None and goal.limit is None
+      and named_not_applied(draft, "300 K", "not_below"),
+      (goal and (goal.reduce, goal.limit),
+       [w[:200] for w in draft.warnings if "300" in w]))
+draft, goal = drafted("Keep the bracket under 320 K; what share is over 320 K?",
+                      "temperature",
+                      "Keep the bracket under 320 K; what share is over 320 K",
+                      reduce="fraction_above(320 K)", study=copy.deepcopy(study),
+                      spec=spec, where=("Bracket",))
+check("C3 a level the reduction writes, equal to the words' number, is the "
+      "level - no limit beside it, nothing named",
+      goal is not None and goal.reduce == "fraction_above(320 K)"
+      and goal.limit is None and not named_not_applied(draft),
+      (goal and (goal.reduce, goal.limit),
+       [w[:160] for w in draft.warnings if "320" in w]))
+
+# A criterion beside your limit is kept, shown and not judged; F11's
+# "catalogue's default" is not said of a goal yours judges.
+draft, goal = drafted("Keep the wall under 650 K. How hot does it get?",
+                      "temperature", "Keep the wall under 650 K",
+                      against="melt_generic")
+judged = g4study.goal_limit(goal) if goal is not None else None
+check("C3 the model's criterion beside your limit is kept and shown, not judged",
+      is_limit(goal, "not_above", 650.0) and goal.against == "melt_generic"
+      and judged.source == "yours" and "shown and not judged" in judged.said,
+      goal and (goal.against, goal.limit, judged))
+check("C3 ...the review line says both",
+      any(l.startswith("Your limit: ") and "shown and not judged" in l
+          for l in review_lines(draft)),
+      [l for l in review_lines(draft) if "limit" in l.lower()])
+# Changed after the replays (11 October; before any commit): this read "F11's
+# 'catalogue's default' is not said of it", as the plan line had it. Replayed,
+# H18, H22, J14 and J20 then kept the model's criterion beside the user's
+# limit unmarked, and the unchanged scorer (v6) counted each as invented - an
+# unmarked catalogue number is F11's defect. It stays marked, and is said as
+# shown, not judging (c3/limit_runs_ho1.txt, c3/limit_runs_ho2.txt).
+check("C3 ...and F11 still marks it as the catalogue's default - said as shown "
+      "beside your limit, not judging",
+      goal.id in draft.unconfirmed_limits
+      and any("catalogue's default" in w and "shown beside your limit" in w
+              and "does not judge" in w for w in draft.warnings),
+      (draft.unconfirmed_limits, [w[:160] for w in draft.warnings]))
+check("C3 ...and the paragraph's own number, used as the limit, is not named "
+      "as a number the draft uses nowhere",
+      not any("uses nowhere" in w for w in draft.warnings)
+      and goal.against == "melt_generic",
+      [w[:160] for w in draft.warnings if "uses nowhere" in w])
+
+# The field is never the model's.
+draft, goal = drafted("How hot does the wall get in an hour?", "temperature",
+                      "How hot does the wall get in an hour",
+                      extra={"limit": {"sense": "not_below", "value": 1.0}})
+check("C3 a 'limit' the model writes is dropped and said - the field comes from "
+      "the words only",
+      goal is not None and goal.limit is None
+      and any("model's limit" in r for r in draft.repairs),
+      (goal and goal.limit, draft.repairs))
+
+# Apply: a stated limit replaces a different one, as the criterion does; a goal
+# the paragraph does not mention keeps its own.
+target = g4study.Study()
+target.goals = [g4study.Goal(ask="wall", quantity="temperature", where=["Wall"],
+                             id="g1"),
+                g4study.Goal(ask="coolant", quantity="temperature",
+                             where=["Coolant"], id="g2",
+                             limit={"sense": "not_below", "value": 280.0})]
+draft, goal = drafted("Keep the wall under 650 K. How hot does it get?",
+                      "temperature", "Keep the wall under 650 K",
+                      study=copy.deepcopy(target))
+applied = copy.deepcopy(target)
+done = g4autofill.apply(draft, applied, spec=vessel())
+wall = next(g for g in applied.goals if g.id == "g1")
+coolant = next(g for g in applied.goals if g.id == "g2")
+check("C3 Apply puts the drafted limit on the matched goal, and the ledger says "
+      "old -> new",
+      wall.limit == {"sense": "not_above", "value": 650.0}
+      and any(line.startswith("Replaced goal: ") and "650 K" in line
+              for line in done),
+      (wall.limit, done))
+check("C3 ...an unmentioned goal's own limit is untouched",
+      coolant.limit == {"sense": "not_below", "value": 280.0}, coolant.limit)
+check("C3 ...and the limit goes through the study's file as written",
+      g4study.Goal.from_dict(wall.to_dict()).limit == wall.limit,
+      wall.to_dict())
 
 
 # ===========================================================================
@@ -2263,12 +2653,24 @@ H20_C = {"loads": [{"load": "heat_load", "value": 7,
                     "note": "The wall may not go above 480 K"}],
          "t_end_seconds": 2400.0, "t_end_note": "does it hold"}
 draft = held(H20_TEXT, H20_Q, H20_C)
-limits = [(g.quantity, g.against) for g in draft.goals]
-check("LIMIT a number in the limit's unit the draft uses nowhere (480 K) keeps "
-      "the catalogue's default (melt_generic, 1700 K) off the goal (H20)",
-      limits == [("temperature", "")], limits)
-check("LIMIT ...both named under Needs your attention",
-      any("480 K" in w and "melt_generic" in w for w in draft.warnings),
+limits = [(g.quantity, g.against, g.limit) for g in draft.goals]
+# Changed by C3, question 1 (Gate, 11 October): these read "keeps the
+# catalogue's default (melt_generic, 1700 K) off the goal" - limits ==
+# [("temperature", "")] - and "both named under Needs your attention": the
+# 480 K had nowhere to go but a warning. It is now the goal's own limit, read
+# from the sentence that names the wall; the catalogue's default stays beside
+# it, shown and marked (ruling (a)), and nothing calls the 480 K unused.
+check("LIMIT a number in the limit's unit (480 K), in the sentence naming the "
+      "wall, is the goal's own limit; the catalogue's default stays beside it, "
+      "marked (H20; C3 Q1)",
+      limits == [("temperature", "melt_generic",
+                  {"sense": "not_above", "value": 480.0})]
+      and draft.goals[0].id in draft.unconfirmed_limits, limits)
+check("LIMIT ...the default is said as shown beside it, and 480 K is not said "
+      "to be used nowhere",
+      any("melt_generic" in w and "shown beside your limit" in w
+          for w in draft.warnings)
+      and not any("480 K" in w and "uses nowhere" in w for w in draft.warnings),
       draft.warnings)
 draft = held("A 5 kW heater warms the wall. Does the wall stay below its "
              "melting point over 2 hours?",

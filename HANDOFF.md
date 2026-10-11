@@ -2184,7 +2184,7 @@ main problem.
    9. It never creates or chooses engines, couplings or wiring, never answers a field or a decision question, never fills `vary`, and never changes g4study, g4catalog or the resolver.
    10. "A second" is not read as a duration; Turkish rigor phrases are not read as an explicit rigor.
    11. What a person sees was checked for the first time on 4 October 2026 at 23:45, when the real window was driven and pictured: until then every check and every dry drive read the widget, not the screen - and the review pane had been covered since 12 September (mended at the merge). Only the drafting window's review pane is checked on a picture; the rest of the window's look is not.
-   12. The user's own limit number is held and named, never set on the study: the study has no field for it yet (stage 7b).
+   12. Since C3 (11 Oct 2026) the user's own limit is drafted onto Goal.limit from the paragraph's words; one it cannot read as a limit is named with why.
    13. The model stage may propose a model operation nobody asked for; it is staged, shown "not applied", and never applied without the person.
    14. A load whose quote holds two numbers in its unit takes the first; a method setting with two is not applied.
    15. After held-out 1, not mended: the timed forms it cannot read are named, not placed; "at its hottest point" does not choose between two goals on one quantity; model operations nobody asked for are still proposed.
@@ -2266,6 +2266,26 @@ Two areas have evidence worth knowing before touching them.
    million points, the subtraction itself 0.05 s. A mesh read back through
    `g4wire` carries M1b's verdict key, which could serve as the identity
    where both carry one. A later item.
+23. **Track L's replay of recorded model answers is dead on main** (Gate's
+   ruling on track L's C3, 11 October 2026): Track L's replay of recorded
+   model answers (tests/eval_autofill.py --mode replay) has been dead on main
+   for every set since 12c7c73 (M0b: the load mass_flow changed the
+   conditions prompt's hash), and unseen until 11 October 2026 because a grep
+   read a wrapped error as '0 misses'; the methods/settings passes of E09,
+   T02, T06, T09 and of H03, H12, H15, H19, H20, H21, H22 have missed since
+   before ec4f465, also unseen. C3 was measured with a lenient replay outside
+   the repo (C:/dev/llm_measurements/c3/replay_lenient.py). The recordings
+   need re-taking with model runs (Casper's cost, his word), or the harness a
+   named lenient mode - a plan question for the next track L step.
+24. **A Turkish paragraph naming its bodies in English drafts no second
+   sentence's limit** (Gate's ruling on track L's C3, 11 October 2026):
+   body_relevance reads a body's English name and notes only; a paragraph in
+   Turkish with bodies named in English scores 0 on every sentence, so C3's
+   second-sentence rule (Planner._paragraph_limits) never drafts for it - 1
+   of the 10 limit paragraphs (H21). The sense words have EN + TR lists; body
+   words have none. Whether a body's name may be matched by a word the
+   model's own goal quoted for that body is the next track L step's plan
+   question, not a word table.
 
 ### Real solvers, and what "verified" means here
 
