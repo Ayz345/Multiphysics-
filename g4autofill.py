@@ -1182,15 +1182,62 @@ def limit_number_quoted(criterion, description):
 # Turkish after ("500 K'nin altında"). A number with no unit counts only
 # straight after the comparison, and only where no unit or duration follows
 # it - "under 0.5 over forty years" is 0.5; "over 2 hours" is a duration.
-_COMPARE_EN = (r"(?:under|below|above|over|beneath|exceed(?:s|ing)?|"
-               r"less\s+than|more\s+than|greater\s+than|lower\s+than|"
-               r"higher\s+than|at\s+most|at\s+least|beyond|no\s+more\s+than|"
-               r"no\s+higher\s+than|not\s+exceed|limit(?:ed)?\s+(?:of|to))")
-_COMPARE_TR = (r"(?:altında|altına|altinda|altina|üstünde|üzerinde|üzerine|"
-               r"ustunde|uzerinde|aşmamalı|aşmasın|asmamali|asmasin|"
-               r"geçmemeli|geçmesin|gecmemeli|gecmesin)\w*")
+#
+# Which way the limit points (C3) is read from the comparison and a
+# requirement in its clause, never guessed. A cap or a floor says it by itself
+# ("at most", "at least"); "under" and "above" say a direction, which is the
+# limit's only where the clause requires it ("keep ... under", "must stay
+# above") - and turned round where it is denied ("may not go above", "must
+# never drop below"). "A limit of" says no direction.
+_CAP_EN = (r"at\s+most|no\s+more\s+than|not\s+more\s+than|no\s+higher\s+than|"
+           r"no\s+greater\s+than|limited\s+to")
+_FLOOR_EN = r"at\s+least|no\s+less\s+than|not\s+less\s+than|no\s+lower\s+than"
+_DOWN_EN = r"under|below|beneath|less\s+than|lower\s+than"
+_UP_EN = (r"above|over|more\s+than|greater\s+than|higher\s+than|beyond|"
+          r"exceed(?:s|ing|ed)?")
+_NAMED_EN = r"limit\s+of"
+_COMPARE_EN = ("(?:" + "|".join((_CAP_EN, _FLOOR_EN, _DOWN_EN, _UP_EN,
+                                 _NAMED_EN)) + ")")
+_DOWN_TR = r"alt[ıi]nda|alt[ıi]na"
+_UP_TR = r"üstünde|üzerinde|üzerine|üstüne|ustunde|uzerinde|uzerine|ustune"
+_CAP_TR = (r"aşmamalı|aşmasın|asmamali|asmasin|geçmemeli|geçmesin|gecmemeli|"
+           r"gecmesin")
+_COMPARE_TR = "(?:" + "|".join((_DOWN_TR, _UP_TR, _CAP_TR)) + r")\w*"
 _NUMBER = (r"(?<![\d." + GROUPING + r"])"
            r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)(?![\d" + GROUPING + r"])")
+# A clause's requirement: what it must do, and a modal that denies it.
+_REQUIRE_EN = re.compile(
+    r"\b(?:keep|keeps|kept|keeping|stay|stays|stayed|staying|remain|remains|"
+    r"remained|remaining|must|should|shall|has\s+to|have\s+to|needs?\s+to|"
+    r"ought\s+to|required\s+to)\b"
+    r"|\b(?:may|might|can|could|will|would|must|should|shall)\s+(?:not|never)\b"
+    r"|\b(?:cannot|never|mustn't|shouldn't|shan't|can't|won't|wouldn't)(?!\w)",
+    re.IGNORECASE)
+_DENY_EN = re.compile(r"\b(?:not|never|cannot)\b|n't\b|\bkeep\w*\b.*\bfrom\b",
+                      re.IGNORECASE)
+# A clause that asks how long, how much, what or when measures by the number,
+# whatever verb it has: "how long the open face stays above 400 K" asks a time
+# over a level (held-out 2, J21), and requires nothing.
+_ASKS = re.compile(r"\b(?:how\s+(?:long|much|many|far|often)|what|when|where|"
+                   r"which)\b|\b(?:ne\s+kadar|ne\s+zaman|ne\s+süre|kaç|hangi|"
+                   r"nerede)", re.IGNORECASE)
+# A Turkish requirement is the verb after the comparison: "-malı/-meli" (must)
+# and the stems "kal" (stay) and "tut" (keep); "-mamalı/-memeli/-masın/-mesin"
+# denies it ("üzerine çıkmamalı", "altına düşmemeli").
+_DENY_TR = re.compile(r"\w*(?:mamal[ıi]|memeli|mas[ıi]n|mesin)\w*$", re.IGNORECASE)
+_REQUIRE_TR = re.compile(r"(?:\w*(?:mal[ıi]|meli)\w*|(?:kal|tut)\w*)$",
+                         re.IGNORECASE)
+# The units a limit is written in that no table here converts into the
+# quantity's catalogue unit - named, never read (°C is an offset, not a factor).
+_NOT_CONVERTED = {
+    "K": (r"°\s?C", r"°\s?F", "℃", "℉", r"deg(?:rees?)?\s*C(?:elsius)?",
+          r"deg(?:rees?)?\s*F(?:ahrenheit)?", "Celsius", "Fahrenheit"),
+    "Pa": ("psi", "ksi", "atm", "Torr", "torr", "mmHg"),
+    "m": (r"inch(?:es)?", "ft", "feet", "foot"),
+    "Sv/h": ("rem/h", "mrem/h"),
+    "": ("%",),
+}
+LIMIT_SENSE_WORDS = {"not_above": "not above", "not_below": "not below"}
 
 
 def _unit_words():
@@ -1202,12 +1249,57 @@ def _unit_words():
     return sorted(words, key=len, reverse=True)
 
 
+def _clause_start(text, at):
+    """Where the clause holding position `at` begins: after the last comma,
+    semicolon, colon or dash before it - a requirement or a denial in another
+    clause says nothing of this comparison."""
+    cut = 0
+    for match in re.finditer(r"[,;:]\s*|\s[-–—]\s", text[:at]):
+        cut = match.end()
+    return cut
+
+
+def _comparison_kind(words):
+    """"cap", "floor", "down", "up", or None for words that state no
+    direction ("limit of")."""
+    words = re.sub(r"\s+", " ", words.strip().lower())
+    for kind, pattern in (("cap", _CAP_EN), ("floor", _FLOOR_EN),
+                          ("down", _DOWN_EN), ("up", _UP_EN),
+                          ("cap", _CAP_TR + r"\w*"), ("down", r"(?:" + _DOWN_TR
+                                                      + r")\w*"),
+                          ("up", r"(?:" + _UP_TR + r")\w*")):
+        if re.fullmatch(pattern, words, re.IGNORECASE):
+            return kind
+    return None
+
+
+def _limit_sense(kind, required, denied):
+    """The sense a comparison of `kind` states: a cap or a floor by itself; a
+    direction only where its clause requires it, turned round where the
+    requirement is denied ("may not go above" is a cap)."""
+    if kind == "cap":
+        return "not_above"
+    if kind == "floor":
+        return "not_below"
+    if kind is None or not required:
+        return None
+    return "not_above" if (kind == "down") != denied else "not_below"
+
+
 def own_limit(description, evidence, quantity, reduce_=""):
     """
-    The limit the request states for `quantity` - {"value", "unit", "phrase"}
-    in the quantity's own unit - or None (N3). Looked for in the goal's own
-    words and the sentence they are in; a number that is the goal's own
-    reduction limit (a share over it) is that, not a limit.
+    The limit the request states for `quantity`, or None (N3; C3): {"value",
+    "unit", "phrase", "written", "sense", "why"}. `value` is in the
+    quantity's catalogue unit (None where the words' unit is one no table
+    converts); `sense` is "not_above" / "not_below" where the words state it,
+    else None; `why` is empty where nothing stands in the way of it being the
+    goal's limit, else the reason, by name - no sense stated (a question
+    names a worry, not a requirement), a unit no table converts, two limits
+    for one goal. `phrase` is the words it was read from.
+
+    Looked for in the goal's own words and the sentence they are in; a number
+    that is the goal's own reduction limit (a share over it) is that, not a
+    limit.
     """
     if not evidence:
         return None
@@ -1222,41 +1314,163 @@ def own_limit(description, evidence, quantity, reduce_=""):
             taken = g4reduce.parse(reduce_).limit
         except g4reduce.ReductionError:
             taken = None
+    stop = "|".join(re.escape(w) for w in _unit_words())
+    unconverted = list(_NOT_CONVERTED.get(unit, ()))
+    if unit and unit not in LIMIT_UNITS:
+        unconverted.append(re.escape(unit))
+    filler = r"\s+(?:(?![-+]?\d)\S+\s+){0,3}?"
+    tail = r"(?![A-Za-z0-9/^])"
     for sentence in sentences:
         text = _decimal_commas(sentence, turkish)
+        # "Tell me how long it stays above 400 K." asks, without a "?".
+        question = text.rstrip().endswith("?") or bool(_ASKS.search(text))
         found = []
-        if unit and unit in LIMIT_UNITS:
+
+        def english(match, number, written, factor, compare):
+            start = _clause_start(text, match.start())
+            clause = text[start:match.start()]
+            cue = None if _ASKS.search(clause) else _REQUIRE_EN.search(clause)
+            sense = _limit_sense(_comparison_kind(compare), cue is not None,
+                                 bool(_DENY_EN.search(clause)))
+            begin = start + cue.start() if (cue and sense) else match.start()
+            found.append((match.start(), number, written, factor, sense,
+                          text[begin:match.end()].strip()))
+
+        def turkish_(match, number, written, factor, group, verb):
+            compare = match.group(group)
+            kind = _comparison_kind(compare)
+            verb = verb or ""
+            asks = _ASKS.search(text[_clause_start(text, match.start()):
+                                     match.start()])
+            denied = bool(_DENY_TR.match(verb)) and not asks
+            required = not asks and (denied or bool(_REQUIRE_TR.match(verb)))
+            sense = _limit_sense(kind, required, denied)
+            end = match.end() if (required and kind != "cap") \
+                else match.end(group)
+            found.append((match.start(), number, written, factor, sense,
+                          text[match.start():end].strip()))
+
+        if unit in LIMIT_UNITS:
             aliases = sorted(LIMIT_UNITS[unit], key=lambda pair: -len(pair[0]))
             names = "|".join(re.escape(a) for a, _f in aliases)
             factors = dict(aliases)
             for match in re.finditer(
-                    r"\b" + _COMPARE_EN + r"\s+(?:(?![-+]?\d)\S+\s+){0,3}?"
-                    + _NUMBER + r"\s*(" + names + r")(?![A-Za-z0-9/^])",
-                    text, re.IGNORECASE):
-                found.append((match.group(1), match.group(2), factors,
-                              match.group(0)))
+                    r"\b(" + _COMPARE_EN + r")" + filler + _NUMBER + r"\s*("
+                    + names + r")" + tail, text, re.IGNORECASE):
+                english(match, match.group(2), match.group(3),
+                        factors.get(match.group(3)), match.group(1))
             for match in re.finditer(
-                    _NUMBER + r"\s*(" + names + r")(?:'?\w+)?\s+"
-                    + _COMPARE_TR, text, re.IGNORECASE):
-                found.append((match.group(1), match.group(2), factors,
-                              match.group(0)))
+                    _NUMBER + r"\s*(" + names + r")(?:'?\w+)?\s+("
+                    + _COMPARE_TR + r")(?:\s+(\w+))?", text, re.IGNORECASE):
+                turkish_(match, match.group(1), match.group(2),
+                         factors.get(match.group(2)), 3, match.group(4))
+            for match in re.finditer(
+                    r"\ben\s+(fazla|çok|cok|az)\s+" + _NUMBER + r"\s*("
+                    + names + r")" + tail, text, re.IGNORECASE):
+                sense = "not_below" if match.group(1).lower() == "az" \
+                    else "not_above"
+                found.append((match.start(), match.group(2), match.group(3),
+                              factors.get(match.group(3)), sense,
+                              match.group(0).strip()))
         elif not unit:
-            stop = "|".join(re.escape(w) for w in _unit_words())
             for match in re.finditer(
-                    r"\b" + _COMPARE_EN + r"\s+" + _NUMBER
+                    r"\b(" + _COMPARE_EN + r")\s+" + _NUMBER
                     + r"(?!\s*(?:" + stop + r")(?![A-Za-z]))", text,
                     re.IGNORECASE):
-                found.append((match.group(1), "", {"": 1.0}, match.group(0)))
-        for number, written, factors, phrase in found:
-            factor = factors.get(written)
-            if factor is None:          # matched case-blind: refuse a fold
+                english(match, match.group(2), "", 1.0, match.group(1))
+            for match in re.finditer(
+                    _NUMBER + r"(?:'\w+)?\s+(" + _COMPARE_TR
+                    + r")(?:\s+(\w+))?", text, re.IGNORECASE):
+                turkish_(match, match.group(1), "", 1.0, 2, match.group(3))
+        if unconverted:
+            names = "|".join(unconverted)
+            for match in re.finditer(
+                    r"\b(" + _COMPARE_EN + r")" + filler + _NUMBER + r"\s*("
+                    + names + r")" + tail, text, re.IGNORECASE):
+                english(match, match.group(2), match.group(3), None,
+                        match.group(1))
+            for match in re.finditer(
+                    _NUMBER + r"\s*(" + names + r")(?:'?\w+)?\s+("
+                    + _COMPARE_TR + r")(?:\s+(\w+))?", text, re.IGNORECASE):
+                turkish_(match, match.group(1), match.group(2), None, 3,
+                         match.group(4))
+
+        limits = []
+        for _at, number, written, factor, sense, phrase in sorted(found):
+            said = f"{number} {written}".strip()
+            if factor is None:
+                # Written in a unit no table converts - or, in a unit the
+                # table holds, matched only case-blind: a fold is refused
+                # and not named (F1), as before.
+                if written in dict(LIMIT_UNITS.get(unit, ())) \
+                        or any(written.lower() == alias.lower()
+                               for alias, _f in LIMIT_UNITS.get(unit, ())):
+                    continue
+                limits.append({"value": None, "unit": unit, "phrase": phrase,
+                               "written": said, "sense": sense,
+                               "why": f"{said} is in a unit no table converts "
+                                      f"into {unit or 'a number with no unit'}"})
                 continue
             value = float(number) * factor
             if taken is not None and _close(value, taken):
                 continue
-            return {"value": value, "unit": unit, "phrase": phrase.strip(),
-                    "written": f"{number} {written}".strip()}
+            why = "" if sense else (
+                "the sense is not stated: a question, not a requirement"
+                if question else
+                "the sense is not stated: the words do not say it must stay "
+                "below it or above it")
+            limits.append({"value": value, "unit": unit, "phrase": phrase,
+                           "written": said, "sense": sense, "why": why})
+        if not limits:
+            continue
+        # One number, said more than once, is one limit; the reading that can
+        # be drafted stands for it.
+        by_number = {}
+        for limit in limits:
+            key = (limit["written"] if limit["value"] is None
+                   else round(limit["value"], 12))
+            held = by_number.get(key)
+            if held is None or (held["why"] and not limit["why"]):
+                by_number[key] = limit
+        limits = list(by_number.values())
+        if len(limits) > 1:
+            written = ", ".join(limit["written"] for limit in limits)
+            # Words one limit's phrase already holds are not said twice.
+            phrases = [limit["phrase"] for limit in limits]
+            phrases = [p for p in phrases
+                       if not any(p != q and p in q for q in phrases)]
+            return {"value": None, "unit": unit,
+                    "phrase": " / ".join(dict.fromkeys(phrases)),
+                    "written": written, "sense": None,
+                    "why": f"two limits for one goal ({written}) - a goal holds "
+                           "one limit; say which, or ask for two goals"}
+        return limits[0]
     return None
+
+
+def _share_asked(entry):
+    """The model's reduction where it is a share over a level (g4reduce's
+    OVER), as written; '' for any other."""
+    raw = _text(entry.get("reduce"), 80)
+    try:
+        how = g4reduce.parse(raw) if raw else None
+    except g4reduce.ReductionError:
+        return ""
+    return raw if how is not None and how.operator in g4reduce.OVER else ""
+
+
+def limit_line(goal, phrase):
+    """The review's line for a limit drafted onto `goal` from `phrase` (C3):
+    the words beside what they became, and - where a criterion is shown
+    beside it - the account's sentence of which judges."""
+    entry = g4catalog.quantity(goal.quantity)
+    unit = f" {entry.unit}" if entry and entry.unit else ""
+    where = ", ".join(goal.where) or "anywhere"
+    said = g4study.goal_limit(goal).said
+    return (f'Your limit: "{phrase}" -> '
+            f"{LIMIT_SENSE_WORDS[goal.limit['sense']]} "
+            f"{goal.limit['value']:g}{unit} on {goal.quantity} in {where}"
+            + (f" - {said}" if said else ""))
 
 
 def answered_as_field(study, quantity, where, spec):
@@ -1556,6 +1770,7 @@ class Draft:
         self.timed_loads = []           # loads with a time, put on a schedule
         self.clears = []                # quoted asks to remove, never applied
         self.unplaced_limits = []       # the user's own limit numbers (N3)
+        self.limit_notes = {}           # goal id -> the words its limit is from (C3)
         self.named_quotes = []          # words named "Not applied" - said, so represented
         self.review = []                # kept / replaced / added / not applied
         self.model = None               # staged geometry/material operations
@@ -1617,6 +1832,9 @@ class Draft:
                           "there, and the description does not say which")
             question.append(f"Goal: {goal.ask or goal.quantity} "
                             f"({goal.describe()})" + unused + self._source(source))
+            phrase = self.limit_notes.get(goal.id)
+            if phrase and goal.limit is not None:
+                question.append(limit_line(goal, phrase))
         if question:
             out.append(("The question", question))
 
@@ -1974,6 +2192,7 @@ Rules for this pass:
         legal = {name for name, q in g4catalog.QUANTITIES.items()
                  if q.kind in ("state", "derived", "source")}
         seen = set()
+        pending = []            # goals whose own words state no limit (C3, Q1)
         for entry in (entries or [])[:8]:
             if not isinstance(entry, dict):
                 continue
@@ -2176,46 +2395,79 @@ Rules for this pass:
                         f"not a limit on {quantity}.")
 
             reduce_ = self._read_reduce(entry, quantity, where, against,
-                                        description, draft)
-            # The user's own limit (N3): a criterion the paragraph contradicts
-            # is not attached, and the user's number is held and named.
+                                        description, draft,
+                                        evidence if quoted else "")
+            # The user's own limit (N3; C3): drafted onto the goal where the
+            # words state its sense and its number in the quantity's unit, and
+            # never from the model's answer. A criterion beside it stays, shown
+            # and not judged (g4study.goal_limit). What cannot be the goal's
+            # limit is held and named, with why; a criterion it contradicts is
+            # not attached either.
+            if "limit" in entry:
+                draft.repairs.append(
+                    f"Goal {quantity}: dropped the model's limit "
+                    f"{_text(entry.get('limit'), 80)!r} - a limit is read from "
+                    "your own words, never from the model's answer.")
             stated = own_limit(description, evidence, quantity, reduce_) \
                 if quoted else None
             crit = g4catalog.criterion(against) if against else None
-            if stated is not None and not (
-                    crit is not None and crit.unit == stated["unit"]
-                    and _close(crit.value, stated["value"])):
+            limit = None
+            if stated is not None and stated["sense"] and not stated["why"]:
+                limit = {"sense": stated["sense"], "value": stated["value"]}
+                # A share the reduction step refused is still the share the
+                # model asked for: a not_below limit on it is limit_problems'
+                # to refuse, not a plain goal's to take.
+                share = reduce_ or _share_asked(entry)
+                problems = g4study.limit_problems(g4study.Goal(
+                    quantity=quantity, where=where, reduce=share, limit=limit))
+                if problems:
+                    stated = dict(stated, why="; ".join(problems))
+                    limit = None
+            same = (stated is not None and stated["value"] is not None
+                    and crit is not None and crit.unit == stated["unit"]
+                    and _close(crit.value, stated["value"]))
+            if stated is not None and limit is None and not same:
                 unit_text = f" {stated['unit']}" if stated["unit"] else ""
+                valued = stated["value"] is not None
+                # The share over a number is offered for a cap only: over a
+                # floor it is the share that meets it.
                 offer = (f"fraction_above({stated['value']:g}{unit_text})"
-                         if stated["unit"] and answered_as_field(
+                         if valued and stated["unit"]
+                         and stated["sense"] != "not_below"
+                         and answered_as_field(
                              self.study, quantity, where, self.spec) else "")
                 draft.unplaced_limits.append({
                     "quantity": quantity, "where": list(where),
                     "value": stated["value"], "unit": stated["unit"],
                     "phrase": stated["phrase"], "differs_from": against,
-                    "offer": offer})
+                    "offer": offer, "why": stated["why"]})
                 draft.named_quotes.append(stated["phrase"])
+                what = (f"{stated['value']:g}{unit_text}" if valued
+                        else stated["written"])
                 draft.warnings.append(
                     f'Not applied: your limit "{stated["phrase"]}" - '
-                    f"{stated['value']:g}{unit_text} on {quantity} in "
-                    f"{', '.join(where) or 'anywhere'}. "
-                    + (f"The catalogue's {crit.id} is {crit.describe()}, a "
-                       "different number, so it is not attached either. "
-                       if crit is not None else
-                       "No limit in the catalogue holds your number. ")
+                    f"{what} on {quantity} in {', '.join(where) or 'anywhere'}"
+                    + (f": {stated['why']}. " if stated["why"] else ". ")
+                    + ((f"The catalogue's {crit.id} is {crit.describe()}, a "
+                        "different number, so it is not attached either. "
+                        if crit is not None else
+                        "No limit in the catalogue holds your number. ")
+                       if valued else "")
                     + "Set the limit yourself on the goals step"
                     + (f", or ask for the share over it, {offer}." if offer
                        else "."))
-                against = ""
+                if valued:
+                    against = ""
             goal = g4study.Goal(
                 ask=_text(entry.get("ask"), 160) or quantity,
                 quantity=quantity, where=where,
                 at=self._goal_moment(entry, quantity,
                                      evidence if quoted else "", description,
                                      draft),
-                against=against, reduce=reduce_)
+                against=against, reduce=reduce_, limit=limit)
             key = (goal.quantity, tuple(sorted(set(goal.where))), goal.at,
-                   goal.against, goal.reduce)
+                   goal.against, goal.reduce,
+                   tuple(sorted((goal.limit or {}).items())))
             if key in seen:
                 draft.repairs.append(
                     f"Dropped the duplicate goal {goal.ask!r} ({goal.quantity}).")
@@ -2229,17 +2481,129 @@ Rules for this pass:
                 draft.warnings.append(
                     f"Goal '{goal.ask}' has no exact source quote. Check that "
                     "it was requested and points at the right body.")
+            if goal.limit is not None:
+                draft.limit_notes[goal.id] = stated["phrase"]
+            elif stated is None:
+                pending.append((goal, evidence if quoted else ""))
             # A limit is the user's only where the request states its number;
-            # otherwise it is the catalogue's default, held and said (F11).
+            # otherwise it is the catalogue's default, held and said (F11) -
+            # beside the user's own limit too, where it is shown and does not
+            # judge (C3; the replays of H18, H22, J14 and J20 counted it, kept
+            # unmarked, as invented).
             crit = g4catalog.criterion(goal.against) if goal.against else None
             if crit is not None and not limit_number_quoted(crit, description):
                 draft.unconfirmed_limits.append(goal.id)
                 draft.warnings.append(
                     f"Limit {crit.id} on goal {goal.quantity}: "
                     f"{crit.describe()} is the catalogue's default, not a "
-                    "number your description states. Confirm it for this "
-                    "system, or remove the limit, before relying on pass or "
-                    "fail.")
+                    "number your description states. "
+                    + ("It is shown beside your limit and does not judge the "
+                       "goal; remove it if it is not one you want to see."
+                       if goal.limit is not None else
+                       "Confirm it for this system, or remove the limit, before "
+                       "relying on pass or fail."))
+        self._paragraph_limits(draft, description, pending)
+
+    def _paragraph_limits(self, draft, description, pending):
+        """
+        A goal whose own words state no limit, given it by ONE other sentence
+        of the paragraph (Gate's question 1, answered yes narrowly, 11 October
+        2026; held-out 1's H20: "The wall may not go above 480 K. ... - does it
+        hold?" with the model quoting "does it hold"). All of: the sentence
+        names the goal's body (body_relevance) and its quantity - by its word,
+        or by a unit that converts into the quantity's unit where no other goal
+        on that body takes that unit; it states the limit by the rule the
+        goal's own sentence is read by, and is no question; it is the only
+        such sentence (two - neither, named); the goal is the draft's only one
+        on that quantity and body; the review quotes that sentence.
+        """
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", description)
+                     if s.strip()]
+        regions = {region.name: region for region in self.spec.region_list()}
+        for goal, own in pending:
+            if goal.limit is not None or len(goal.where) != 1 \
+                    or goal.where[0] not in regions:
+                continue
+            region = regions[goal.where[0]]
+            if any(other is not goal and other.quantity == goal.quantity
+                   and set(other.where) & set(goal.where)
+                   for other in draft.goals):
+                continue
+            entry = g4catalog.quantity(goal.quantity)
+            unit = entry.unit if entry else ""
+            unit_says_it = bool(unit) and not any(
+                other is not goal and set(other.where) & set(goal.where)
+                and g4catalog.quantity(other.quantity) is not None
+                and g4catalog.quantity(other.quantity).unit == unit
+                for other in draft.goals)
+            found = []
+            for sentence in sentences:
+                if own and quoted_in(own, sentence):
+                    continue
+                if sentence.endswith("?") or _ASKS.search(sentence):
+                    continue
+                if body_relevance(sentence, region) <= 0:
+                    continue
+                named = stated_goal_quantity(sentence)
+                says_quantity = bool(named) and (
+                    named == goal.quantity
+                    or named.split("_")[0] == goal.quantity.split("_")[0])
+                limit = own_limit(sentence, sentence, goal.quantity)
+                if limit is None:
+                    continue
+                if not says_quantity and not (unit_says_it
+                                              and limit["value"] is not None):
+                    continue
+                found.append((sentence, limit))
+            if not found:
+                continue
+            if len(found) > 1:
+                written = ", ".join(limit["written"] for _s, limit in found)
+                stated = {"value": None, "unit": unit,
+                          "phrase": " / ".join(s for s, _l in found),
+                          "written": written, "sense": None,
+                          "why": f"two limits for one goal ({written}) - a goal "
+                                 "holds one limit; say which, or ask for two "
+                                 "goals"}
+            else:
+                sentence, stated = found[0]
+                stated = dict(stated, phrase=sentence.rstrip(".!"))
+            limit = None
+            if stated["sense"] and not stated["why"]:
+                limit = {"sense": stated["sense"], "value": stated["value"]}
+                trial = copy.deepcopy(goal)
+                trial.limit = limit
+                problems = g4study.limit_problems(trial)
+                if problems:
+                    stated = dict(stated, why="; ".join(problems))
+                    limit = None
+            if limit is not None:
+                goal.limit = limit
+                draft.limit_notes[goal.id] = stated["phrase"]
+                # F11's line was written before the goal had a limit of its own.
+                draft.warnings = [
+                    w.replace("Confirm it for this system, or remove the limit, "
+                              "before relying on pass or fail.",
+                              "It is shown beside your limit and does not judge "
+                              "the goal; remove it if it is not one you want to "
+                              "see.")
+                    if w.startswith(f"Limit {goal.against} on goal "
+                                    f"{goal.quantity}:") else w
+                    for w in draft.warnings]
+                continue
+            unit_text = f" {unit}" if unit else ""
+            what = (f"{stated['value']:g}{unit_text}"
+                    if stated["value"] is not None else stated["written"])
+            draft.unplaced_limits.append({
+                "quantity": goal.quantity, "where": list(goal.where),
+                "value": stated["value"], "unit": unit,
+                "phrase": stated["phrase"], "differs_from": goal.against,
+                "offer": "", "why": stated["why"]})
+            draft.named_quotes.append(stated["phrase"])
+            draft.warnings.append(
+                f'Not applied: your limit "{stated["phrase"]}" - {what} on '
+                f"{goal.quantity} in {', '.join(goal.where)}: {stated['why']}. "
+                "Set the limit yourself on the goals step.")
 
     def _goal_moment(self, entry, quantity, quote, description, draft):
         """
@@ -2292,13 +2656,14 @@ Rules for this pass:
         return None
 
     def _read_reduce(self, entry, quantity, where, against, description,
-                     draft):
+                     draft, evidence=""):
         """
         The goal's reduction as g4reduce writes it, or "" and why (S7). Held
         to what the request and the system say: a form g4reduce parses and
         autofill offers; bodies to reduce over; a face each body has and the
         request names; a limit quoted with its unit, in the quantity's own
-        unit (g4reduce converts none); a bare share only from a maximum
+        unit (g4reduce converts none); a bare share only with a level - the
+        user's own not_above limit in the goal's words (C3), or a maximum
         criterion on the goal.
         """
         raw = _text(entry.get("reduce"), 80)
@@ -2336,11 +2701,17 @@ Rules for this pass:
             unit = entry_q.unit if entry_q else ""
             if how.limit is None:
                 crit = g4catalog.criterion(against) if against else None
-                if crit is None or crit.quantity != quantity \
+                yours = own_limit(description, evidence, quantity) \
+                    if evidence else None
+                if (yours is not None and yours["sense"] == "not_above"
+                        and not yours["why"]):
+                    pass                # the level is your limit (C3)
+                elif crit is None or crit.quantity != quantity \
                         or crit.compare != "max":
                     return refuse(f"a bare {how.operator} takes its limit from "
-                                  "a maximum criterion on the goal, and the "
-                                  "goal has none.")
+                                  "your own not_above limit or a maximum "
+                                  "criterion on the goal, and the goal has "
+                                  "neither.")
             else:
                 if how.unit != unit:
                     return refuse(f"its limit is in {how.unit or 'no unit'}, "
@@ -3453,6 +3824,7 @@ type, material, power class, or geometry.
         used = ([draft.clock_note] if draft.clock_stated else []) \
             + [load.note for load in draft.loads] \
             + [goal.reduce for goal in draft.goals if goal.reduce] \
+            + list(draft.limit_notes.values()) \
             + list(draft.named_quotes) \
             + [quote for notes in draft.parameter_notes.values()
                for quote in notes.values()] \
@@ -3699,6 +4071,7 @@ type, material, power class, or geometry.
         # J03's "for the first 3 minutes" and hid them (after held-out 2).
         evidence = ([draft.clock_note]
                     + [goal.reduce for goal in draft.goals if goal.reduce]
+                    + list(draft.limit_notes.values())
                     + named + [load.note for load in draft.loads] + timed
                     + settings)
         times_used = (([draft.clock_note] if draft.clock_stated else [])
@@ -3741,7 +4114,7 @@ type, material, power class, or geometry.
         type_spec = g4catalog.study_type(draft.study_type)
         if type_spec and "criteria" in type_spec.needs:
             without = [goal.quantity for goal in draft.goals
-                       if not goal.against]
+                       if not goal.against and goal.limit is None]
             if without:
                 draft.warnings.append(
                     f"'{type_spec.label}' needs a failure limit, but no limit "
@@ -3899,6 +4272,17 @@ def _goal_text(goal):
     where = ", ".join(goal.where) or "anywhere"
     how = f", {goal.reduce}" if goal.reduce else ""
     limit = f", against {goal.against}" if goal.against else ""
+    if goal.limit is not None:
+        # Said as written where it is not a limit (limit_problems refuses it).
+        sense = goal.limit.get("sense") if isinstance(goal.limit, dict) else None
+        value = goal.limit.get("value") if isinstance(goal.limit, dict) else None
+        if sense in LIMIT_SENSE_WORDS and isinstance(value, (int, float)) \
+                and not isinstance(value, bool):
+            entry = g4catalog.quantity(goal.quantity)
+            unit = f" {entry.unit}" if entry and entry.unit else ""
+            limit += f", your limit {LIMIT_SENSE_WORDS[sense]} {value:g}{unit}"
+        else:
+            limit += f", your limit {goal.limit!r}"
     return f"{goal.quantity} in {where}{how}{limit}"
 
 
@@ -3941,6 +4325,10 @@ def _merge_goals(draft, study, ledger):
             old = _goal_text(goal)
             if stated.against and stated.against != goal.against:
                 goal.against = stated.against
+            # The user's own limit, stated, replaces a different one as the
+            # criterion does; one not stated leaves the goal's own (C3).
+            if stated.limit is not None and stated.limit != goal.limit:
+                goal.limit = copy.deepcopy(stated.limit)
             if stated.at is not None and stated.at != goal.at:
                 goal.at = stated.at
             if not goal.ask:
