@@ -3939,9 +3939,15 @@ class SavedRunDialog(tk.Toplevel):
         record = saved.record
         ttk.Label(self, text=study.get("title") or "(an untitled study)",
                   style="Heading.TLabel").pack(anchor="w", padx=12, pady=(12, 0))
+        # The record's app is {"commit", "changed", "said"} (g4runfile.app_commit):
+        # its commit is shown here, its sentence with the others below.
+        app = record.get("app")
+        app = app if isinstance(app, dict) else {"commit": app}
+        commit = str(app.get("commit") or "not recorded")
+        self._app_said = str(app.get("said") or "")
         self.saved_line = ttk.Label(
             self, text=f"Saved {record.get('saved_at')}, app "
-                       f"{str(record.get('app') or 'not recorded')[:12]}, "
+                       f"{commit[:12] if len(commit) == 40 else commit}, "
                        f"from {record.get('folder')}",
             style="Muted.TLabel", wraplength=780, justify="left")
         self.saved_line.pack(anchor="w", padx=12, pady=(2, 8))
@@ -4019,9 +4025,10 @@ class SavedRunDialog(tk.Toplevel):
         lines = []
         if self.saved.cancelled:
             lines.append((self.STOPPED, "bad"))
-        if self.saved.said:
+        said = list(self.saved.said) + ([self._app_said] if self._app_said else [])
+        if said:
             lines.append(("Said on opening:", "ok"))
-            lines.extend(("   " + sentence, "dim") for sentence in self.saved.said)
+            lines.extend(("   " + sentence, "dim") for sentence in said)
         lines.append(("\nWhat you asked, as this run was judged:", "ok"))
         bodies = sorted((study.get("model") or {}).get("regions") or {})
         for data in study.get("goals") or []:
@@ -4124,9 +4131,10 @@ class SavedRunDialog(tk.Toplevel):
                 lines.append(f"The {word} difference: {place.describe(unit)}")
             if level is not None:
                 measure, low, high, whole = g4meshfield.over(found.difference, level)
+                share = f" ({measure / whole * 100:.3g} %)" if whole else ""
                 lines.append(
                     f"Where the second is above the first by more than {level:g}"
-                    f"{(' ' + unit) if unit else ''}: {measure:.6g} of {whole:.6g}, "
+                    f"{(' ' + unit) if unit else ''}: {measure:.6g} of {whole:.6g}{share}, "
                     f"between {low:.6g} and {high:.6g}, in the mesh's own measure")
             self._queue.put(("done", lines))
         except (g4runfile.SavedRunError, g4meshfield.MeshFieldError) as error:
