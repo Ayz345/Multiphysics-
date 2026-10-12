@@ -217,6 +217,11 @@ class OpenASavedRun(Window):
         shown = self.log(window)
         self.assertIn(f"Saved {saved.record['saved_at']}", window.saved_line.cget("text"))
         self.assertIn(saved.record["folder"], window.saved_line.cget("text"))
+        # the record's app is {"commit", "changed", "said"}: its commit is shown,
+        # never the dict (the real-window drive of 13 Oct showed "app {'commit': '")
+        commit = saved.record["app"]["commit"]
+        self.assertIn(f"app {commit[:12]}", window.saved_line.cget("text"))
+        self.assertNotIn("{", window.saved_line.cget("text"))
         bodies = sorted(saved.study["model"]["regions"])
         for goal in self.goals_of(saved):
             lines = g4interview._goal_answer(None, saved, goal, bodies=bodies)
@@ -297,7 +302,7 @@ class CompareWithAnotherSavedRun(Window):
             place = g4meshfield.extreme(found.difference, which)
             self.assertIn(f"{place.value:.6g}", shown)
         measure, low, high, whole = g4meshfield.over(found.difference, 0.5)
-        self.assertIn(f"{measure:.6g} of {whole:.6g}", shown)
+        self.assertIn(f"{measure:.6g} of {whole:.6g} ({measure / whole * 100:.3g} %)", shown)
         self.assertEqual(window.message.cget("text"), "")
 
     def test_a_time_both_runs_recorded(self):
