@@ -1,0 +1,59 @@
+{
+  "case": "cht",
+  "fixed_geometry": true,
+  "where": ["Channel", "Plate"],
+  "end_time": 100.0,
+  "participants": {"Fluid": "fluid-openfoam", "Solid": "solid-openfoam"},
+  "commands": {
+    "Fluid": [["blockMesh"], ["buoyantPimpleFoam"]],
+    "Solid": [["blockMesh"], ["laplacianFoam"]]
+  },
+  "precice_config": "precice-config.xml",
+  "precice_library": "/opt/precice-3.4.0/lib",
+  "run_dir": "/root/g4cht",
+  "origin": {"Channel": [2.0, 1.0, 0.2], "Plate": [0.5, -0.125, 0.2]},
+  "outputs": {
+    "temperature": {
+      "Plate": {
+        "participant": "Fluid", "field": "T", "patch": "interface", "kind": "local",
+        "note": "The conjugate boundary's temperature, theta_b in Vynnycky et al. 1998: the fluid's own value at each of the 161 faces it shares with the plate, at the end (100 s, steady by ~60 s). The fluid writes it to preCICE; the solid reads it."
+      },
+      "Channel": {
+        "participant": "Fluid", "field": "T", "cells": true,
+        "note": "The fluid's temperature in each of its 37,393 hexahedra at the end, each holding the volume OpenFOAM computes for it."
+      }
+    },
+    "heat_flux": {
+      "Plate": {
+        "participant": "Fluid", "field": "wallHeatFlux", "patch": "interface", "kind": "local",
+        "note": "The heat flux into the fluid at each face the plate shares with it (W/m2), as the fluid's wallHeatFlux function object computed it at the end."
+      }
+    },
+    "velocity": {
+      "Channel": {
+        "participant": "Fluid", "field": "U", "cells": true, "component": "magnitude",
+        "note": "The fluid's speed in each cell at the end: the magnitude of U, its direction not carried (velocity is a scalar quantity here)."
+      }
+    },
+    "interface_balance": {
+      "Plate": {
+        "balance": true,
+        "note": "The heat out of the solid (its own written Heat-Flux on its own faces) against the heat into the fluid (its own wallHeatFlux integrated on its own), relative to the larger, at the last window. The two interface meshes conform here - the solid's 161 interface cells are the fluid's, the case's one change to preCICE's tutorial, whose 32 uniform solid cells mapped nearest-neighbour leave -1.75e-3 by construction (stage 7b, M2)."
+      }
+    }
+  },
+  "interface": {
+    "exports": "solid-openfoam/precice-exports",
+    "sample_every": 100,
+    "solid": {"participant": "Solid", "export": "Solid-Mesh-Solid", "patch": "interface",
+              "heat_flux": "Heat-Flux", "temperature": "Temperature"},
+    "fluid": {"participant": "Fluid", "export": "Fluid-Mesh-Solid", "temperature": "Temperature",
+              "heat_file": "postProcessing/heatIntegral/0/surfaceFieldValue.dat",
+              "heat_column": "areaIntegrate(wallHeatFlux)"}
+  },
+  "runtime": "wsl",
+  "distribution": "Ubuntu-24.04",
+  "container_python": "python3",
+  "foam_bashrc": "/usr/lib/openfoam/openfoam2506/etc/bashrc",
+  "timeout": 7200
+}

@@ -3,6 +3,7 @@
 Mesh solvers consume an explicitly supplied reference case, never an invented
 mesh or boundary condition. Each invocation gets a fresh output directory.
 """
+import hashlib
 import json
 import math
 import os
@@ -136,7 +137,7 @@ def inside(root, relative):
     return path
 
 
-def run_command(argv, cwd, timeout):
+def run_command(argv, cwd, timeout, env=None):
     if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
         raise ValueError("executable arguments must be a nonempty JSON array of strings")
     timeout = positive(timeout)
@@ -145,7 +146,7 @@ def run_command(argv, cwd, timeout):
         if timeout <= 0:
             raise TimeoutError("solver invocation exhausted the worker time budget")
     done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
-                          timeout=timeout, shell=False)
+                          timeout=timeout, shell=False, env=env)
     with Path(cwd, "solver.log").open("a", encoding="utf-8") as stream:
         stream.write(done.stdout + done.stderr)
     if done.returncode:
@@ -1265,7 +1266,8 @@ class OpenFOAMAdapter(NativeAdapter):
 
     ID, LABEL = "openfoam", "OpenFOAM reference case"
     ALIASES = ("cfd",)
-    PRODUCES = ("htc", "mass_flow", "pressure", "temperature", "heat_flux")
+    PRODUCES = ("htc", "mass_flow", "pressure", "temperature", "heat_flux",
+                "velocity", "interface_balance")
     REQUIRED = ("case", "outputs", "commands", "end_time")
     REFERENCE = ("case",)
     REFERENCE_CASE = True
@@ -1279,26 +1281,108 @@ class OpenFOAMAdapter(NativeAdapter):
         files = [case / t for t in options.get("templates", [])] if case.is_dir() else []
         return deck_reads([f.read_text(encoding="utf-8") for f in files if f.is_file()])
 
+    @staticmethod
+    def _on_mesh(entry):
+        """Whether an output comes back as values at places: a patch's faces,
+        or - for two participants - every cell of one of them."""
+        return isinstance(entry, dict) and bool(entry.get("patch") or entry.get("cells"))
+
     def carries_mesh(self):
         """An output that names a patch comes back as a field on its faces."""
         try:
             outputs = self.options().get("outputs") or {}
         except Exception:
             return False
-        return any(isinstance(entry, dict) and entry.get("patch")
+        return any(self._on_mesh(entry)
                    for per_body in outputs.values() if isinstance(per_body, dict)
                    for entry in per_body.values())
 
-    def check(self, options, container):
-        """OpenFOAM runs a list of its own utilities, not one executable."""
-        commands = options.get("commands", [])
-        if not commands or any(not isinstance(c, list) or not c
-                               or (not container and not shutil.which(c[0]))
-                               for c in commands):
-            return False, "supply available OpenFOAM executable argument arrays in commands"
+    def answers(self, quantity, region):
+        """With two participants, only what the connection's outputs name for
+        that body: a fluid's cells are not a solid's face. One case answers
+        every quantity in every body, as before."""
+        try:
+            options = self.options()
+        except Exception:
+            return True
+        if not options.get("participants"):
+            return True
+        return isinstance(((options.get("outputs") or {}).get(quantity) or {}).get(region),
+                          dict)
+
+    def participants(self):
+        """{name: folder} of the case's preCICE participants, or {} for one case."""
+        try:
+            return dict(self.options().get("participants") or {})
+        except Exception:
+            return {}
+
+    def _check_participants(self, options, container):
+        """
+        Two OpenFOAM participants and the preCICE configuration that couples
+        them (stage 7b, M2): each named once, with its own folder and its own
+        commands, the last of which is the coupled solver.
+        """
+        where, commands = options.get("participants"), options.get("commands")
+        if not isinstance(where, dict) or len(where) < 2:
+            return False, ("participants names each coupled case's folder: "
+                           "{\"Fluid\": \"fluid-openfoam\", \"Solid\": \"solid-openfoam\"}")
+        if not isinstance(commands, dict) or sorted(commands) != sorted(where):
+            return False, ("with participants, commands is keyed by participant - "
+                           "each its own list, the coupled solver last: "
+                           + ", ".join(sorted(where)))
+        for name, listed_ in commands.items():
+            if not isinstance(listed_, list) or not listed_ or any(
+                    not isinstance(c, list) or not c or not all(isinstance(x, str) for x in c)
+                    or (not container and not shutil.which(c[0])) for c in listed_):
+                return False, (f"commands.{name}: supply available OpenFOAM "
+                               f"executable argument arrays, the coupled solver last")
+        if not options.get("precice_config"):
+            return False, "name the case's preCICE configuration: \"precice_config\""
         for quantity, per_body in (options.get("outputs") or {}).items():
             for body, entry in (per_body or {}).items():
-                if not isinstance(entry, dict) or not entry.get("patch"):
+                if not isinstance(entry, dict):
+                    continue
+                if entry.get("balance"):
+                    if quantity != "interface_balance":
+                        return False, (f"outputs.{quantity}.{body}: only "
+                                       f"interface_balance is read as the balance")
+                    sides = (options.get("interface") or {})
+                    if not sides.get("solid") or not sides.get("fluid"):
+                        return False, ("interface_balance needs the interface's two "
+                                       "sides: \"interface\": {\"exports\", \"solid\", "
+                                       "\"fluid\"}")
+                    continue
+                if entry.get("participant") not in where:
+                    return False, (f"outputs.{quantity}.{body}: say which participant "
+                                   f"it is read from - one of {', '.join(sorted(where))}")
+                if entry.get("cells") and not entry.get("field"):
+                    return False, f"outputs.{quantity}.{body} reads cells and names no field"
+        return True, ""
+
+    def check(self, options, container):
+        """OpenFOAM runs a list of its own utilities, not one executable."""
+        if options.get("participants") is not None:
+            usable, why = self._check_participants(options, container)
+            if not usable:
+                return usable, why
+        else:
+            commands = options.get("commands", [])
+            if not commands or any(not isinstance(c, list) or not c
+                                   or (not container and not shutil.which(c[0]))
+                                   for c in commands):
+                return False, "supply available OpenFOAM executable argument arrays in commands"
+        for quantity, per_body in (options.get("outputs") or {}).items():
+            for body, entry in (per_body or {}).items():
+                if not isinstance(entry, dict) or not self._on_mesh(entry):
+                    continue
+                if entry.get("cells"):
+                    origin = (options.get("origin") or {}).get(body)
+                    if not isinstance(origin, (list, tuple)) or len(origin) != 3:
+                        return False, (
+                            f"say where {body}'s centre is in the case's "
+                            f"coordinates - \"origin\": {{\"{body}\": [x, y, z]}} in "
+                            f"metres - so its cells come back in the body's own frame")
                     continue
                 if entry.get("kind") not in ("total", "local"):
                     return False, (
@@ -1325,33 +1409,42 @@ class OpenFOAMAdapter(NativeAdapter):
         return tuple(sorted({
             quantity for quantity, per_body in outputs.items()
             if isinstance(per_body, dict)
-            and any(isinstance(e, dict) and e.get("patch") for e in per_body.values())}))
+            and any(self._on_mesh(e) for e in per_body.values())}))
 
     FIELD_WHEN = {quantity: ("a connection whose output reads a patch of the "
-                             "body - values on a face of it")
+                             "body - values on a face of it - or, for two "
+                             "participants, every cell of one")
                   for quantity in PRODUCES}
 
     def sends_mesh(self, quantity, region):
-        """Where the connection reads a patch for that body."""
+        """Where the connection reads a patch, or a participant's cells, for
+        that body."""
         try:
             entry = ((self.options().get("outputs") or {}).get(quantity)
                      or {}).get(region)
         except Exception:
             return False
-        return isinstance(entry, dict) and bool(entry.get("patch"))
+        return self._on_mesh(entry)
 
-    def mesh_support(self, quantity):
-        """A patch is a surface of the body, not the body."""
-        return "face"
+    def mesh_support(self, quantity, region=None):
+        """A patch is a surface of the body, not the body; a participant's
+        cells fill it."""
+        try:
+            entry = ((self.options().get("outputs") or {}).get(quantity)
+                     or {}).get(region) if region is not None else None
+        except Exception:
+            entry = None
+        return "body" if isinstance(entry, dict) and entry.get("cells") else "face"
 
     def mesh_kind(self, quantity):
-        """What the connection says each face holds, for that quantity."""
+        """What the connection says each face holds, for that quantity - a
+        cell field read off a participant holds a value ("local")."""
         try:
             per_body = (self.options().get("outputs") or {}).get(quantity) or {}
         except Exception:
             return None
-        kinds = {e.get("kind") for e in per_body.values()
-                 if isinstance(e, dict) and e.get("patch")}
+        kinds = {("local" if e.get("cells") else e.get("kind")) for e in per_body.values()
+                 if self._on_mesh(e)}
         return kinds.pop() if len(kinds) == 1 else None
 
 
@@ -3851,6 +3944,21 @@ def face_geometry(points, ids):
     return [x / weight for x in centre], math.sqrt(math.fsum(x * x for x in vector))
 
 
+def _face_normal(corners, area):
+    """A face's unit normal, turning with its corners - out of its owner."""
+    n = len(corners)
+    middle = [math.fsum(p[a] for p in corners) / n for a in range(3)]
+    vector = [0.0, 0.0, 0.0]
+    for i in range(n):
+        a, b = corners[i], corners[(i + 1) % n]
+        u = [b[k] - a[k] for k in range(3)]
+        v = [middle[k] - a[k] for k in range(3)]
+        vector[0] += 0.5 * (u[1] * v[2] - u[2] * v[1])
+        vector[1] += 0.5 * (u[2] * v[0] - u[0] * v[2])
+        vector[2] += 0.5 * (u[0] * v[1] - u[1] * v[0])
+    return [x / area for x in vector]
+
+
 def _braced(text, name):
     """What is inside `name { ... }`, counting nested braces, or None."""
     match = re.search(rf"(?<![\w.:-]){re.escape(name)}\s*\{{", text)
@@ -3913,7 +4021,7 @@ def read_foam_patch(case, time, field, patch, foam):
     if value:
         return _foam_values(block[value.end():], size, f"{field} on {patch}")
     kind = re.search(r"\btype\s+(\w+)", block)
-    if kind and kind.group(1) == "zeroGradient":
+    if kind and kind.group(1) in ("zeroGradient", "fixedGradient"):
         head = text[:text.index("boundaryField")]
         internal = re.search(r"\binternalField\b", head)
         if internal is None:
@@ -3921,7 +4029,40 @@ def read_foam_patch(case, time, field, patch, foam):
         cells = max(foam["owner"]) + 1
         inside_values = _foam_values(head[internal.end():], cells,
                                      f"{field} inside the domain")
-        return [inside_values[foam["owner"][face]] for face in range(start, start + size)]
+        owners = [foam["owner"][face] for face in range(start, start + size)]
+        if kind.group(1) == "zeroGradient":
+            return [inside_values[cell] for cell in owners]
+        # fixedGradient writes its gradient and no value (OpenFOAM v2506): a
+        # face holds its cell's value plus the gradient over the distance
+        # OpenFOAM itself uses, the face normal's share of the way from the
+        # cell's centre to the face's (fvPatch::deltaCoeffs) - the centres as
+        # OpenFOAM computes them (`writeCellCentres`), never estimated here.
+        gradient = re.search(r"\bgradient\b", block)
+        centres_file = Path(case) / time / "C"
+        if gradient is None or not centres_file.is_file():
+            raise ValueError(
+                f"patch {patch} of {field} is fixedGradient and wrote no value at "
+                f"its faces; its value is read only with the cell centres OpenFOAM "
+                f"computes (postProcess -func writeCellCentres)")
+        gradients = _foam_values(block[gradient.end():], size, f"{field}'s gradient on {patch}")
+        centres_text = foam_text(centres_file)
+        centres_head = centres_text[:centres_text.index("boundaryField")]
+        centre_at = re.search(r"\binternalField\b", centres_head)
+        centres = _foam_values(centres_head[centre_at.end():], cells, "the cell centres")
+        if any(isinstance(v, tuple) for v in inside_values):
+            raise ValueError(f"{field} is a vector on a fixedGradient patch; only a "
+                             f"scalar's value is read there")
+        out = []
+        for index, face in enumerate(range(start, start + size)):
+            corners = [foam["points"][i] for i in foam["faces"][face]]
+            centre, area = face_geometry(foam["points"], foam["faces"][face])
+            normal = _face_normal(corners, area)
+            cell = owners[index]
+            reach = math.fsum(normal[k] * (centre[k] - centres[cell][k]) for k in range(3))
+            if not reach > 0:
+                raise ValueError(f"face {face} of {patch} is not ahead of its cell's centre")
+            out.append(inside_values[cell] + gradients[index] * reach)
+        return out
     raise ValueError(
         f"patch {patch} of {field} is {kind.group(1) if kind else 'untyped'} and "
         f"wrote no value at its faces; a value there is not something to guess")
@@ -3942,6 +4083,606 @@ def _final_time(folder, end_time):
                      f"it wrote no fields at t = {end_time:g}")
 
 
+def _case_at_end(case, end_time, read, notes):
+    """(final time, mesh) of one case, read once per solve and kept in `read`."""
+    key = str(case)
+    if key not in read:
+        final = _final_time(case, end_time)
+        foam = read_foam_mesh(case, final)
+        moved = {k: v for k, v in foam["instance"].items() if v != "constant"}
+        if moved:
+            notes.append("the mesh at t = " + final + " is not constant's: "
+                         + ", ".join(f"{k} from {v}/polyMesh"
+                                     for k, v in sorted(moved.items())))
+        read[key] = (final, foam)
+    return read[key]
+
+
+def _component(value, component, field, q):
+    """One number from a value OpenFOAM wrote: a scalar, or the part of a
+    vector the connection names. Never guessed."""
+    if isinstance(value, tuple):
+        if component in ("x", "y", "z"):
+            return value["xyz".index(component)]
+        if component == "magnitude":
+            return math.sqrt(math.fsum(v * v for v in value))
+        raise ValueError(f"{field} is a vector; say which component "
+                         f"of it {q} is - x, y, z or magnitude")
+    if component is not None:
+        raise ValueError(f"{field} is a scalar and has no component {component}")
+    return value
+
+
+def _patch_output(case, end_time, read, q, r, entry, options, built, meshes,
+                  mesh_fields, notes):
+    """One output that names a field and a patch: its value at every face."""
+    from g4meshfield import Mesh, MeshField
+    final, foam = _case_at_end(case, end_time, read, notes)
+    patch, field = str(entry["patch"]), str(entry.get("field") or "")
+    if not field:
+        raise ValueError(f"outputs.{q}.{r} names patch {patch} and no field")
+    kind = entry.get("kind")
+    if kind not in ("total", "local"):
+        raise ValueError(f"outputs.{q}.{r}: kind must be 'total' or 'local'")
+    if patch not in foam["patches"]:
+        raise ValueError(f"the case has no patch {patch}; it has "
+                         f"{', '.join(sorted(foam['patches']))}")
+    start, size = foam["patches"][patch]
+    key = f"{r}:{patch}"
+    if key not in built:
+        origin = [finite(c) for c in options["origin"][r]]
+        centres, areas = [], []
+        for face in range(start, start + size):
+            centre, area = face_geometry(foam["points"], foam["faces"][face])
+            centres.append([centre[k] - origin[k] for k in range(3)])
+            areas.append(area)
+        built[key] = Mesh(r, "body", centres, "vertex", measures=areas,
+                          support="face",
+                          name=f"OpenFOAM patch {patch}, {size} faces, "
+                               f"mesh of t = {final}")
+        trouble = built[key].problems(f"patch {patch}")
+        if trouble:
+            raise ValueError("; ".join(trouble))
+        meshes[key] = built[key].to_dict()
+    scale = finite(entry.get("scale", 1.0))
+    offset = finite(entry.get("offset", 0.0))
+    if offset and kind == "total":
+        raise ValueError(f"outputs.{q}.{r}: an amount at each face takes no "
+                         f"offset, which would add it once per face")
+    component = entry.get("component")
+    per_face = [_component(value, component, field, q) * scale + offset
+                for value in read_foam_patch(case, final, field, patch, foam)]
+    answer_field = MeshField(built[key], per_face, kind, "cell", body=r)
+    trouble = answer_field.problems(f"{q} on {patch}")
+    if trouble:
+        raise ValueError("; ".join(trouble))
+    mesh_fields.setdefault(q, {})[r] = {
+        "mesh": key, "values": list(answer_field.values), "kind": kind,
+        "location": "cell", "body": r}
+    notes.append(f"{q} in {r}: {field} at the {size} faces of patch "
+                 f"{patch}, t = {final}")
+
+
+# -- two OpenFOAM participants coupled by preCICE (stage 7b, M2) -------------
+
+def read_foam_neighbour(case, time=None):
+    """Each internal face's neighbour cell, from the same instance as its faces."""
+    poly = mesh_instance(case, time, "faces")
+    count, body = _counted(foam_text(poly / "neighbour"), "neighbour")
+    neighbour = [int(v) for v in re.findall(r"\d+", body.split(")", 1)[0])]
+    if len(neighbour) != count:
+        raise ValueError(f"neighbour reads as {len(neighbour)} of {count} cells")
+    return neighbour
+
+
+def foam_hexahedra(foam, neighbour):
+    """
+    Every cell of an OpenFOAM mesh as a hexahedron's eight corners, in VTK's
+    order - or a refusal naming the first cell that is not one.
+
+    A cell is a hexahedron here when it has six faces of four corners each.
+    One of them, turned to face into the cell, is the bottom (corners 0-3);
+    each bottom corner's top partner is the corner it shares an edge with that
+    the bottom does not hold. blockMesh makes nothing else; a mesh with any
+    other cell is refused, not read in part.
+    """
+    cells = max(foam["owner"]) + 1
+    if neighbour:
+        cells = max(cells, max(neighbour) + 1)
+    faces_of = [[] for _ in range(cells)]
+    for face, owner in enumerate(foam["owner"]):
+        # A face's corners turn about the normal that points out of its owner.
+        faces_of[owner].append((face, False))
+    for face, cell in enumerate(neighbour):
+        faces_of[cell].append((face, True))
+    hexes = []
+    for cell, held in enumerate(faces_of):
+        corners = [foam["faces"][face] for face, _ in held]
+        if len(held) != 6 or any(len(c) != 4 for c in corners):
+            raise ValueError(
+                f"cell {cell} has {len(held)} faces of "
+                f"{sorted({len(c) for c in corners})} corners; only a mesh of "
+                f"hexahedra (six faces of four corners) is read as cells")
+        face, flipped = held[0]
+        outward = list(foam["faces"][face])
+        if flipped:
+            outward.reverse()
+        bottom = list(reversed(outward))       # VTK: 0-3 turn towards the top
+        edges = set()
+        for c in corners:
+            for i in range(4):
+                a, b = c[i], c[(i + 1) % 4]
+                edges.add((a, b))
+                edges.add((b, a))
+        top = []
+        for corner in bottom:
+            partner = [b for a, b in edges if a == corner and b not in bottom]
+            if len(partner) != 1:
+                raise ValueError(f"cell {cell}: corner {corner} has "
+                                 f"{len(partner)} edges out of its bottom face")
+            top.append(partner[0])
+        if len(set(bottom + top)) != 8:
+            raise ValueError(f"cell {cell} does not have eight corners")
+        hexes.append(bottom + top)
+    return hexes
+
+
+def read_foam_cells(case, time, field, cells):
+    """A field's value in each cell, as OpenFOAM wrote its internalField."""
+    text = foam_text(Path(case) / time / field)
+    head = text[:text.index("boundaryField")] if "boundaryField" in text else text
+    internal = re.search(r"\binternalField\b", head)
+    if internal is None:
+        raise ValueError(f"{field} at t = {time} has no internalField")
+    return _foam_values(head[internal.end():], cells, f"{field} inside the domain")
+
+
+def _hexahedron_volume(points, corners):
+    """A hexahedron's volume, from its six faces (the divergence theorem)."""
+    p = [points[i] for i in corners]
+    faces = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6),
+             (3, 0, 4, 7))
+    middle = [math.fsum(q[k] for q in p) / 8 for k in range(3)]
+    volume = 0.0
+    for face in faces:
+        corner = [p[i] for i in face]
+        centre = [math.fsum(q[k] for q in corner) / 4 for k in range(3)]
+        for i in range(4):
+            a, b = corner[i], corner[(i + 1) % 4]
+            # The tetrahedron (middle, centre, a, b), signed.
+            u = [centre[k] - middle[k] for k in range(3)]
+            v = [a[k] - middle[k] for k in range(3)]
+            w = [b[k] - middle[k] for k in range(3)]
+            volume += (u[0] * (v[1] * w[2] - v[2] * w[1])
+                       - u[1] * (v[0] * w[2] - v[2] * w[0])
+                       + u[2] * (v[0] * w[1] - v[1] * w[0])) / 6.0
+    return volume
+
+
+def read_precice_iterations(path):
+    """preCICE's iterations log: one row per time window, by its own header."""
+    path = Path(path)
+    if not path.is_file():
+        raise ValueError(f"preCICE wrote no {path.name}")
+    rows, header = [], None
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        if header is None:
+            header = parts
+            continue
+        if len(parts) != len(header):
+            raise ValueError(f"{path.name}: a row of {len(parts)} columns under "
+                             f"a header of {len(header)}")
+        rows.append({name: finite(value) for name, value in zip(header, parts)})
+    for needed in ("TimeWindow", "Iterations", "Convergence"):
+        if header is None or needed not in header:
+            raise ValueError(f"{path.name} has no column {needed}")
+    return rows
+
+
+def read_precice_convergence(path):
+    """preCICE's convergence log: {window: [(measure, value) per iteration]}."""
+    path = Path(path)
+    if not path.is_file():
+        raise ValueError(f"preCICE wrote no {path.name}")
+    out, header = {}, None
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        if header is None:
+            header = parts
+            if header[:2] != ["TimeWindow", "Iteration"]:
+                raise ValueError(f"{path.name}: its header is {' '.join(header)}")
+            continue
+        window = int(float(parts[0]))
+        out.setdefault(window, []).append(
+            {name: finite(value) for name, value in zip(header[2:], parts[2:])})
+    return out
+
+
+def read_vtk_export(path):
+    """A preCICE export (legacy ASCII VTK): its points, and each data array on them."""
+    words = Path(path).read_text(encoding="utf-8", errors="replace").split()
+    if "POINTS" not in words:
+        raise ValueError(f"{Path(path).name} holds no POINTS")
+    at = words.index("POINTS")
+    count = int(words[at + 1])
+    numbers = words[at + 3: at + 3 + 3 * count]
+    points = [tuple(float(v) for v in numbers[3 * i: 3 * i + 3]) for i in range(count)]
+    data = {}
+    i = at + 3 + 3 * count
+    while i < len(words):
+        if words[i] == "SCALARS":
+            name = words[i + 1]
+            j = i + 3
+            if j < len(words) and words[j] == "LOOKUP_TABLE":
+                j += 2
+            data[name] = [float(v) for v in words[j: j + count]]
+            i = j + count
+        elif words[i] == "VECTORS":
+            name = words[i + 1]
+            j = i + 3
+            flat = [float(v) for v in words[j: j + 3 * count]]
+            data[name] = [tuple(flat[3 * k: 3 * k + 3]) for k in range(count)]
+            i = j + 3 * count
+        else:
+            i += 1
+    return points, data
+
+
+def _function_rows(path, column):
+    """{time: value} of one column of a surfaceFieldValue file - the last row
+    written at each time, because an implicit coupling repeats a window and
+    the function object writes each attempt."""
+    path = Path(path)
+    if not path.is_file():
+        raise ValueError(f"OpenFOAM wrote no {path.parent.parent.name}/{path.name}")
+    header, rows = None, {}
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith("#"):
+            names = line.lstrip("#").split()
+            if names[:1] == ["Time"]:
+                header = names
+            continue
+        parts = line.split()
+        if not parts:
+            continue
+        if header is None or len(parts) != len(header):
+            raise ValueError(f"{path.name}: a row that is not under its header")
+        rows[float(parts[0])] = finite(parts[header.index(column)]) if column in header \
+            else None
+        if rows[float(parts[0])] is None:
+            raise ValueError(f"{path.name} has no column {column}; it has "
+                             f"{', '.join(header[1:])}")
+    if not rows:
+        raise ValueError(f"{path.name} holds no row")
+    return rows
+
+
+def _export_series(folder, mesh_name):
+    """{window: path} of one mesh's preCICE exports in `folder`."""
+    out = {}
+    for path in Path(folder).glob(f"{mesh_name}.dt*.vtk"):
+        match = re.fullmatch(re.escape(mesh_name) + r"\.dt(\d+)\.vtk", path.name)
+        if match:
+            out[int(match.group(1))] = path
+    return out
+
+
+def _side_areas(case, final, patch, read, notes, export_points):
+    """A participant's patch-face areas, in the order preCICE's export holds
+    its points - checked point by point against the faces' centres in the
+    coupling's plane, not assumed."""
+    _final, foam = _case_at_end(case, final, read, notes)
+    start, size = foam["patches"][patch]
+    centres, areas = [], []
+    for face in range(start, start + size):
+        centre, area = face_geometry(foam["points"], foam["faces"][face])
+        centres.append(centre)
+        areas.append(area)
+    if len(export_points) != size:
+        raise ValueError(f"preCICE exported {len(export_points)} points of patch "
+                         f"{patch}, which has {size} faces")
+    for index, (point, centre) in enumerate(zip(export_points, centres)):
+        if max(abs(point[0] - centre[0]), abs(point[1] - centre[1])) > 1e-9 * max(
+                1.0, abs(centre[0]), abs(centre[1])):
+            raise ValueError(f"preCICE's point {index} of patch {patch} is not "
+                             f"the face centre in that place")
+    return areas
+
+
+def precice_window(config):
+    """The coupling's time-window size, as its precice-config.xml states it."""
+    text = Path(config).read_text(encoding="utf-8")
+    found = re.findall(r'<time-window-size\s+value="([^"]+)"', text)
+    if len(found) != 1:
+        raise ValueError(f"{Path(config).name} states {len(found)} time-window sizes; one is read")
+    return positive(float(found[0]))
+
+
+def coupling_history(options, run, read, notes):
+    """
+    One row per coupling window, from preCICE's and the solvers' own files:
+    its time, the iterations it took, whether it converged, the convergence
+    measure at each iteration, and the heat across the interface as each side
+    computed it - the solid's own written flux on its own faces, the fluid's
+    own wall heat flux on its own - with the relative difference of the two.
+    Every `sample_every`-th window, and the last, also holds each side's
+    interface temperature and heat flux at its places. Aitken's relaxation
+    factor is in no log preCICE writes at its default level, and is not
+    recorded (said).
+    """
+    where = options["participants"]
+    interface = options.get("interface") or {}
+    first = options.get("first") or sorted(where)[0]
+    rows = read_precice_iterations(
+        Path(run) / where[first] / f"precice-{first}-iterations.log")
+    convergence = {}
+    for participant in where:
+        path = Path(run) / where[participant] / f"precice-{participant}-convergence.log"
+        if path.is_file():
+            convergence.update(read_precice_convergence(path))
+    window_size = precice_window(Path(run) / Path(options["precice_config"]).name)
+    every = int(interface.get("sample_every", 100))
+    solid, fluid = interface.get("solid"), interface.get("fluid")
+    end_time = finite(options["end_time"])
+    exports = Path(run) / interface["exports"] if interface.get("exports") else None
+    solid_files = _export_series(exports, solid["export"]) if solid else {}
+    fluid_files = _export_series(exports, fluid["export"]) if fluid and fluid.get("export") else {}
+    into_fluid = (_function_rows(Path(run) / where[fluid["participant"]] / fluid["heat_file"],
+                                 fluid["heat_column"]) if fluid else {})
+    solid_areas = None
+    history = []
+    for row in rows:
+        window = int(row["TimeWindow"])
+        t = window * window_size
+        entry = {"window": window, "t": t, "iterations": int(row["Iterations"]),
+                 "converged": bool(row["Convergence"]),
+                 "residuals": [list(it.values()) for it in convergence.get(window, [])]}
+        if solid:
+            path = solid_files.get(window)
+            if path is None:
+                raise ValueError(f"preCICE exported nothing of {solid['export']} "
+                                 f"at window {window}; the balance is asked of every window")
+            points, data = read_vtk_export(path)
+            if solid_areas is None:
+                solid_areas = _side_areas(Path(run) / where[solid["participant"]],
+                                          end_time, solid["patch"], read, notes, points)
+            flux = data[solid["heat_flux"]]
+            out_of_solid = math.fsum(q * a for q, a in zip(flux, solid_areas))
+            nearest = min(into_fluid, key=lambda time_: abs(time_ - t)) if into_fluid else None
+            if nearest is None or abs(nearest - t) > 1e-6 * max(1.0, t):
+                raise ValueError(f"the fluid's wall heat flux has no row at t = {t:g}")
+            entering = HEAT_INTO_FLUID * into_fluid[nearest]
+            entry["heat_out_of_solid"] = out_of_solid
+            entry["heat_into_fluid"] = entering
+            scale = max(abs(out_of_solid), abs(entering))
+            entry["balance"] = 0.0 if scale == 0 else (out_of_solid - entering) / scale
+            if window % every == 0 or window == len(rows):
+                entry["interface"] = {
+                    "solid": {"temperature": data[solid["temperature"]], "heat_flux": flux}}
+                if fluid_files.get(window) is not None:
+                    _points, fluid_data = read_vtk_export(fluid_files[window])
+                    entry["interface"]["fluid"] = {
+                        "temperature": fluid_data[fluid["temperature"]]}
+        history.append(entry)
+    if not history:
+        raise ValueError("preCICE logged no time window")
+    return history
+
+
+# The sign of OpenFOAM's wallHeatFlux integrated over the fluid's side of the
+# interface, against heat entering the fluid: measured, not assumed. A plate
+# held at 310 K under a 300 K stream integrates to +5,620 W at 0.1 s (stage
+# 7b, M2 step 0, table1_h2's heatIntegral.dat); preCICE's adapter writes the
+# solid's Heat-Flux positive leaving the solid (+3,673 W/m2 at the leading
+# edge, steady_h2_001's last export, the solid at 304-310 K under the stream).
+HEAT_INTO_FLUID = 1.0
+
+
+def run_participants(options, run):
+    """
+    Each participant's preparing commands in turn, then the coupled solvers
+    together - each the last command of its list - until both end.
+
+    preCICE couples them, so neither can finish alone: one that fails leaves
+    the other waiting at its next exchange, and is stopped after a grace. Each
+    writes its own solver.log. The preCICE library the adapter was built
+    against is put first on the loader's path, for these runs only.
+    """
+    env = dict(os.environ)
+    library = options.get("precice_library")
+    if library:
+        env["LD_LIBRARY_PATH"] = str(library) + (
+            ":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+    where, commands = options["participants"], options["commands"]
+    banner = ""
+    for participant in sorted(where):
+        for argv in commands[participant][:-1]:
+            banner += run_command(argv, Path(run) / where[participant],
+                                  options.get("solver_timeout", 540), env) or ""
+    budget = positive(options.get("coupled_timeout", 86400))
+    if _deadline is not None:
+        budget = min(budget, _deadline - time.monotonic())
+        if budget <= 0:
+            raise TimeoutError("solver invocation exhausted the worker time budget")
+    running, killed = {}, []
+    failed = None
+    try:
+        for participant in sorted(where):
+            argv = commands[participant][-1]
+            log = (Path(run) / where[participant] / "solver.log").open("a", encoding="utf-8")
+            running[participant] = (subprocess.Popen(argv, cwd=Path(run) / where[participant],
+                                              stdout=log, stderr=subprocess.STDOUT,
+                                              env=env), log)
+        ends = time.monotonic() + budget
+        while any(p.poll() is None for p, _ in running.values()):
+            for participant, (process, _log) in running.items():
+                if process.poll() not in (None, 0) and failed is None:
+                    failed = participant
+                    ends = min(ends, time.monotonic()
+                               + positive(options.get("grace", 30.0)))
+            if time.monotonic() > ends:
+                break
+            time.sleep(0.5)
+    finally:
+        for participant, (process, log) in running.items():
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+                killed.append(participant)
+            log.close()
+    if failed is None:
+        # Both may have ended between two looks.
+        failed = next((participant for participant, (p, _) in running.items()
+                       if participant not in killed and p.returncode != 0), None)
+    if failed is None and killed:
+        raise TimeoutError(f"the coupled run did not end within {budget:g} s; "
+                           f"{', '.join(killed)} stopped")
+    if failed is not None or killed:
+        first = failed or killed[0]
+        tail = (Path(run) / where[first] / "solver.log").read_text(
+            encoding="utf-8", errors="replace")[-1000:]
+        raise RuntimeError(
+            f"participant {first} ({commands[first][-1][0]}) exited "
+            f"{running[first][0].returncode}"
+            + (f"; {', '.join(killed)} stopped with it" if killed else "")
+            + f": {tail}")
+    return banner
+
+
+def solve_participants(request, options, folder):
+    """
+    Two OpenFOAM participants coupled implicitly by preCICE, run to the end
+    once: the precompute a steady conjugate case is (stage 7b, M2). What each
+    output names is read off the participant it names - a patch's faces as
+    before, or a field in every cell on that participant's own hexahedra,
+    each cell holding the volume OpenFOAM itself computes - and the coupling's
+    own history, window by window, comes back beside the answer.
+
+    A window preCICE has converged cannot be undone, so a study step that may
+    be rejected cannot carry one: the compile refuses this mode anywhere but
+    precompute.
+    """
+    from g4meshfield import Mesh, MeshField
+    source = Path(options["case"])
+    where = options["participants"]
+    run = Path(folder)
+    if options.get("run_dir"):
+        # The solvers' many small writes are slow through WSL's view of a
+        # Windows folder, so the case runs in the distribution's own file
+        # system and only what is read comes back (stage 7b, M2 step 0).
+        run = Path(options["run_dir"]) / Path(folder).name
+        if run.exists():
+            raise ValueError(f"{run} exists already; a run starts in a folder of its own")
+        run.mkdir(parents=True)
+    try:
+        shutil.copy2(inside(source, options["precice_config"]),
+                     run / Path(options["precice_config"]).name)
+        for participant, sub in where.items():
+            for part in ("0", "constant", "system"):
+                shutil.copytree(inside(source, sub) / part, run / sub / part)
+        for relative in options.get("templates", []):
+            path = inside(run, relative)
+            path.write_text(render(path.read_text(), request), encoding="utf-8")
+        banner = run_participants(options, run)
+        values, meshes, built, mesh_fields, notes, read = {}, {}, {}, {}, [], {}
+        end_time = finite(options["end_time"])
+        history = coupling_history(options, run, read, notes)
+        # The cells' centres and volumes as OpenFOAM computes them, at the end,
+        # in each participant something is read off: a cell's measure, and a
+        # fixedGradient face's value (read_foam_patch).
+        for participant in sorted({options["outputs"][w["quantity"]][w["region"]].get("participant")
+                            for w in request["wants"]} - {None}):
+            case = run / where[participant]
+            final, _foam = _case_at_end(case, end_time, read, notes)
+            run_command(["postProcess", "-funcs", "(writeCellCentres writeCellVolumes)",
+                         "-time", final], case, options.get("solver_timeout", 540))
+        for wanted in request["wants"]:
+            q, r = wanted["quantity"], wanted["region"]
+            entry = options["outputs"][q][r]
+            if entry.get("balance"):
+                values.setdefault(q, {})[r] = history[-1]["balance"]
+                notes.append(f"{q} in {r}: the heat out of the solid and into the "
+                             f"fluid at the last window, each as its solver "
+                             f"computed it: {history[-1]['balance']:.3g} of the larger")
+                continue
+            case = run / where[entry["participant"]]
+            if entry.get("patch"):
+                _patch_output(case, end_time, read, q, r, entry, options, built,
+                              meshes, mesh_fields, notes)
+                continue
+            final, foam = _case_at_end(case, end_time, read, notes)
+            key = f"{r}:cells"
+            if key not in built:
+                hexes = foam_hexahedra(foam, read_foam_neighbour(case, final))
+                volumes = read_foam_cells(case, final, "V", len(hexes))
+                origin = [finite(c) for c in options["origin"][r]]
+                points = [[p[k] - origin[k] for k in range(3)] for p in foam["points"]]
+                for index in (0, len(hexes) - 1):
+                    enclosed = _hexahedron_volume(foam["points"], hexes[index])
+                    if abs(enclosed - volumes[index]) > 1e-6 * volumes[index]:
+                        raise ValueError(
+                            f"cell {index}'s corners enclose {enclosed:.9g} and "
+                            f"OpenFOAM says it holds {volumes[index]:.9g}: the "
+                            f"corners are not read in the order OpenFOAM keeps")
+                built[key] = Mesh(r, "body", points, "hexahedron", hexes,
+                                  measures=volumes,
+                                  name=f"OpenFOAM {where[entry['participant']]}, "
+                                       f"{len(hexes)} hexahedra, mesh of t = {final}")
+                trouble = built[key].problems(f"{r}'s cells")
+                if trouble:
+                    raise ValueError("; ".join(trouble))
+                meshes[key] = built[key].to_dict()
+            field = str(entry["field"])
+            scale = finite(entry.get("scale", 1.0))
+            offset = finite(entry.get("offset", 0.0))
+            per_cell = [_component(v, entry.get("component"), field, q) * scale + offset
+                        for v in read_foam_cells(case, final, field, len(built[key].cells))]
+            answer_field = MeshField(built[key], per_cell, "local", "cell", body=r)
+            trouble = answer_field.problems(f"{q} in {r}")
+            if trouble:
+                raise ValueError("; ".join(trouble))
+            mesh_fields.setdefault(q, {})[r] = {
+                "mesh": key, "values": list(answer_field.values), "kind": "local",
+                "location": "cell", "body": r}
+            notes.append(f"{q} in {r}: {field} in the {len(per_cell)} cells of "
+                         f"{where[entry['participant']]}, t = {final}")
+        worst = max(abs(h.get("balance", 0.0)) for h in history)
+        unconverged = sum(1 for h in history if not h["converged"])
+        notes.append(f"{len(history)} coupling windows, {unconverged} ended at "
+                     f"max-iterations; the interface's balance at worst "
+                     f"{worst:.3g} of the heat across it")
+        answer = {"values": values,
+                  "provenance": {"solver": openfoam_version(banner),
+                                 "case": source.name,
+                                 "participants": ", ".join(
+                                     f"{participant} ({' '.join(options['commands'][participant][-1])})"
+                                     for participant in sorted(where)),
+                                 "precice-config sha256": hashlib.sha256(
+                                     (run / Path(options["precice_config"]).name)
+                                     .read_bytes()).hexdigest()},
+                  "log": ["OpenFOAM participants coupled by preCICE"] + notes,
+                  "windows": history}
+        if mesh_fields:
+            answer["meshes"] = meshes
+            answer["mesh_fields"] = mesh_fields
+        return answer
+    finally:
+        if run != Path(folder):
+            for participant, sub in where.items():
+                for log in [run / sub / "solver.log",
+                            *(run / sub).glob("precice-*.log")]:
+                    if log.is_file():
+                        (Path(folder) / sub).mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(log, Path(folder) / sub / log.name)
+            if not options.get("keep_run_dir"):
+                shutil.rmtree(run, ignore_errors=True)
+
+
 @solver(OpenFOAMAdapter)
 def solve_openfoam(request, options, folder):
     """
@@ -3960,7 +4701,8 @@ def solve_openfoam(request, options, folder):
     to compute. What the bridge no longer does is pick one number out of a
     field itself.
     """
-    from g4meshfield import Mesh, MeshField
+    if options.get("participants"):
+        return solve_participants(request, options, folder)
     source = Path(options["case"])
     # Copy only the reference initial state; no old post-processing can be accepted.
     for name in ("0", "constant", "system"):
@@ -3973,74 +4715,14 @@ def solve_openfoam(request, options, folder):
         banner += run_command(argv, folder,
                               options.get("solver_timeout", 540)) or ""
     values, meshes, built, mesh_fields, notes = {}, {}, {}, {}, []
-    foam, final = None, None
+    read = {}
     end_time = finite(options["end_time"])
     for wanted in request["wants"]:
         q, r = wanted["quantity"], wanted["region"]
         entry = options["outputs"][q][r]
         if entry.get("patch"):
-            if foam is None:
-                final = _final_time(folder, end_time)
-                foam = read_foam_mesh(folder, final)
-                moved = {k: v for k, v in foam["instance"].items() if v != "constant"}
-                if moved:
-                    notes.append("the mesh at t = " + final + " is not constant's: "
-                                 + ", ".join(f"{k} from {v}/polyMesh"
-                                             for k, v in sorted(moved.items())))
-            patch, field = str(entry["patch"]), str(entry.get("field") or "")
-            if not field:
-                raise ValueError(f"outputs.{q}.{r} names patch {patch} and no field")
-            kind = entry.get("kind")
-            if kind not in ("total", "local"):
-                raise ValueError(f"outputs.{q}.{r}: kind must be 'total' or 'local'")
-            if patch not in foam["patches"]:
-                raise ValueError(f"the case has no patch {patch}; it has "
-                                 f"{', '.join(sorted(foam['patches']))}")
-            start, size = foam["patches"][patch]
-            key = f"{r}:{patch}"
-            if key not in built:
-                origin = [finite(c) for c in options["origin"][r]]
-                centres, areas = [], []
-                for face in range(start, start + size):
-                    centre, area = face_geometry(foam["points"], foam["faces"][face])
-                    centres.append([centre[k] - origin[k] for k in range(3)])
-                    areas.append(area)
-                built[key] = Mesh(r, "body", centres, "vertex", measures=areas,
-                                  support="face",
-                                  name=f"OpenFOAM patch {patch}, {size} faces, "
-                                       f"mesh of t = {final}")
-                trouble = built[key].problems(f"patch {patch}")
-                if trouble:
-                    raise ValueError("; ".join(trouble))
-                meshes[key] = built[key].to_dict()
-            scale = finite(entry.get("scale", 1.0))
-            offset = finite(entry.get("offset", 0.0))
-            if offset and kind == "total":
-                raise ValueError(f"outputs.{q}.{r}: an amount at each face takes no "
-                                 f"offset, which would add it once per face")
-            component = entry.get("component")
-            per_face = []
-            for value in read_foam_patch(folder, final, field, patch, foam):
-                if isinstance(value, tuple):
-                    if component in ("x", "y", "z"):
-                        value = value["xyz".index(component)]
-                    elif component == "magnitude":
-                        value = math.sqrt(math.fsum(v * v for v in value))
-                    else:
-                        raise ValueError(f"{field} is a vector; say which component "
-                                         f"of it {q} is - x, y, z or magnitude")
-                elif component is not None:
-                    raise ValueError(f"{field} is a scalar and has no component {component}")
-                per_face.append(value * scale + offset)
-            answer_field = MeshField(built[key], per_face, kind, "cell", body=r)
-            trouble = answer_field.problems(f"{q} on {patch}")
-            if trouble:
-                raise ValueError("; ".join(trouble))
-            mesh_fields.setdefault(q, {})[r] = {
-                "mesh": key, "values": list(answer_field.values), "kind": kind,
-                "location": "cell", "body": r}
-            notes.append(f"{q} in {r}: {field} at the {size} faces of patch "
-                         f"{patch}, t = {final}")
+            _patch_output(folder, end_time, read, q, r, entry, options, built,
+                          meshes, mesh_fields, notes)
             continue
         path = inside(folder, entry["file"])
         if not path.is_relative_to(folder / "postProcessing"):

@@ -96,6 +96,11 @@ CHECKS = [
      [("connection", "cfd", "examples/engines/couette.json")], [], 3),
     ("coupled_openfoam", "OpenFOAM", "engines",
      [("connection", "cfd", "examples/engines/couette.json")], [], 3),
+    # Stage 7b, M2: two OpenFOAM participants coupled by preCICE, the saved
+    # study run through the app to its steady end and the fluid alone, each
+    # against Vynnycky et al. 1998 (Fig. 8(a), Table 1, Fig. 12(a), eq. 91).
+    ("cht_published", "OpenFOAM", "app",
+     [("connection", "cfd", "examples/engines/cht.json")], [], 65),
     ("openmc_api", "OpenMC", "engines",
      [("module", "openmc")], [], 1),
     ("openmc_transport", "OpenMC", "engines",
@@ -332,6 +337,11 @@ def by_bridge(outcomes):
 def main(argv=()):
     argv = list(argv)
     quick, listing = "--quick" in argv, "--list" in argv
+    # A flag it does not take is refused by name, never ignored (stage 7b, M2).
+    flags = sorted({a for a in argv if a.startswith("--")} - {"--quick", "--list"})
+    if flags:
+        print("run_engines.py takes --quick and --list, and not " + ", ".join(flags))
+        return 2
     wanted = [a for a in argv if not a.startswith("--")]
     known = {entry[0] for entry in CHECKS}
     unknown = sorted(set(wanted) - known)

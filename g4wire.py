@@ -60,7 +60,9 @@ class ReadMesh(dict):
     (M1b's review: a changed mesh kept the key of the one read, and a hit then
     handed back the old content's measures). A change INSIDE an item - a
     point moved in its list - is not seen here: make a plain copy (`dict`,
-    with its lists copied) to change a mesh read back.
+    with its lists copied) to change a mesh read back. And the rule that
+    holds that gap (HANDOFF gap 21, stage 7b M2): nothing reads one before
+    `g4meshfield.Mesh.from_dict` consumes it - tests/readmesh_spy.py watches.
     """
     verdict_key = None
 

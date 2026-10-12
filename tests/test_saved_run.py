@@ -787,7 +787,25 @@ def rewritten(key, change):
 
 def as_version_1(record):
     record.pop("limits")
+    record["result"].pop("windows")
     record["version"] = 1
+
+
+def as_version_2(record):
+    record["result"].pop("windows")
+    record["version"] = 2
+
+
+WINDOWS = [{"window": 1, "t": 0.01, "iterations": 4, "converged": True,
+            "residuals": [[1.0], [2.4e-3], [1.8e-3], [8.2e-6]],
+            "heat_out_of_solid": 412.5, "heat_into_fluid": 412.4,
+            "balance": 2.4e-4,
+            "interface": {"solid": {"temperature": [304.0, 304.4],
+                                    "heat_flux": [3672.7, 2451.0]},
+                          "fluid": {"temperature": [303.9, 304.2, 304.5]}}},
+           {"window": 2, "t": 0.02, "iterations": 1, "converged": False,
+            "residuals": [[2.0e-3]], "heat_out_of_solid": 410.0,
+            "heat_into_fluid": 409.0, "balance": 2.4e-3}]
 
 
 def goal_g3(saved):
@@ -806,7 +824,7 @@ class EachGoalsLimitIsRecorded(unittest.TestCase):
             with self.subTest(key=key):
                 study, plan, _result, folder = run(key)
                 record = record_of(folder)
-                self.assertEqual(record["version"], 2)
+                self.assertEqual(record["version"], 3)
                 self.assertEqual(record["limits"],
                                  json.loads(json.dumps(g4runfile.limits_of(plan.study))))
                 self.assertEqual([e["goal"] for e in record["limits"]],
@@ -901,6 +919,56 @@ class AVersionOneRecordIsReadNotJudged(unittest.TestCase):
         with self.assertRaises(g4runfile.SavedRunError) as caught:
             g4runfile.load(folder)
         self.assertIn("has no limits", str(caught.exception))
+
+
+class ACoupledSolvesWindowsAreRecorded(unittest.TestCase):
+    """Stage 7b, M2: version 3 of the record keeps the result's `windows` - a
+    coupled solve's own windows, by engine - and versions 1 and 2, written
+    before any engine ran one, are read with none."""
+
+    def test_a_run_writes_version_3_with_its_windows(self):
+        _study, _plan, result, folder = run("slab")
+        record = record_of(folder)
+        self.assertEqual(record["version"], g4runfile.VERSION)
+        self.assertEqual(g4runfile.VERSION, 3)
+        self.assertEqual(record["result"]["windows"], {})
+        self.assertEqual(result.windows, {})
+        self.assertEqual(g4runfile.load(folder).windows, {})
+
+    def test_windows_are_read_back_as_written(self):
+        folder = rewritten("slab", lambda r: r["result"].update(
+            windows={"engine_cfd_precompute": WINDOWS}))
+        saved = g4runfile.load(folder)
+        self.assertEqual(saved.windows, {"engine_cfd_precompute": WINDOWS})
+
+    def test_versions_1_and_2_read_with_none(self):
+        for change in (as_version_1, as_version_2):
+            with self.subTest(change=change.__name__):
+                saved = g4runfile.load(rewritten("slab", change))
+                self.assertEqual(saved.windows, {})
+
+    def test_a_record_holding_the_wrong_windows_is_refused_by_name(self):
+        cases = [
+            (lambda r: r["result"].pop("windows"),
+             "does not hold the attributes a version-3 run writes: windows differ"),
+            (lambda r: r.update(version=2),
+             "does not hold the attributes a version-2 run writes: windows differ"),
+            (lambda r: r["result"].update(windows=[WINDOWS]),
+             "result windows are not keyed by engine"),
+            (lambda r: r["result"].update(windows={"e": [dict(WINDOWS[1], speed=1.0)]}),
+             "windows[0] holds speed, which nothing reads"),
+            (lambda r: r["result"].update(windows={"e": [dict(WINDOWS[1], iterations=0)]}),
+             "at least one iteration"),
+            (lambda r: r["result"].update(windows={"e": [{"window": 1, "iterations": 1,
+                                                          "converged": True}]}),
+             "windows[0] has no time"),
+        ]
+        for change, words in cases:
+            with self.subTest(words=words):
+                folder = rewritten("slab", change)
+                with self.assertRaises(g4runfile.SavedRunError) as caught:
+                    g4runfile.load(folder)
+                self.assertIn(words, str(caught.exception))
 
     def test_a_limits_entry_of_another_shape_is_refused_by_where_it_is(self):
         cases = (

@@ -187,8 +187,9 @@ class EveryEngineExampleKeepsItsSolvers(unittest.TestCase):
         # Sixteen when stage 5c measured them; stage 6 added the two studies
         # of a CAD part and the two-body wall, stage 6b's milestone 3b the
         # wall placed from two files, and its 3c the tube bank - all held to
-        # the same rule; stage 7 the slab too hot and the pellet converged.
-        self.assertEqual(len(files), 23)
+        # the same rule; stage 7 the slab too hot and the pellet converged;
+        # stage 7b's M2 the heated plate in a stream (two participants).
+        self.assertEqual(len(files), 24)
         for path in files:
             with self.subTest(example=os.path.basename(path)):
                 as_saved = g4study.Study.load(path)

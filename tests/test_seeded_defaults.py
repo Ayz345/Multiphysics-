@@ -415,8 +415,9 @@ class ASetpointOrALimitIsGiven(unittest.TestCase):
                         f"What moves {body}?"), (path, body))
                     asked += 1
         # 259 since stage 7's two examples: the slab and the converged
-        # pellet, one body each, asked position and position_demand.
-        self.assertEqual(asked, 259)
+        # pellet, one body each, asked position and position_demand; 263
+        # since stage 7b's M2, the heated plate's two bodies, the same two.
+        self.assertEqual(asked, 263)
 
 
 if __name__ == "__main__":

@@ -4054,6 +4054,69 @@ here.)*
   stated limit can change which methods the resolver adopts; a stale
   material limit on an open study with no model reaches the reopen's words
   and not its verdict; two readers match a field's quantity differently.
+- **Conjugate heat transfer, the published case (M2, 11 October; Gate's
+  rulings on its plan line, step 0 and settlements).** Two OpenFOAM
+  participants - buoyantPimpleFoam in a channel, laplacianFoam in the plate
+  under it - coupled implicitly by preCICE window by window, through the
+  OpenFOAM bridge's participants mode, in precompute only (`per_step` is
+  refused by name: a window preCICE has converged cannot be undone). The case
+  is preCICE's flow-over-heated-plate tutorial at Vynnycky et al. 1998's
+  Fig. 8(a) conditions (Pr = 1e-2, lambda = 0.25, Re = 500, k = 1), on the
+  comparison domain step 0 measured, with one change to the tutorial's meshes:
+  the solid's interface cells made the fluid's 161, so the two conform (Gate:
+  an example that fails its own conservation check every window is not
+  shipped). `examples/engines/cht_study.json` runs it through the app, and
+  `tests/check_cht_published.py` compares it with the paper. **Checked
+  against** the paper, every comparison made (the measured budget sums to at
+  most 0.0128 at every x, under the 0.016 set on 10 October) and read as it
+  falls (11 October 2026, 20:32-21:28, through the app, saved as version 3 and
+  read back - 4.06 MB of `run.json` with its 10,000 windows, 5.80 MB of
+  `fields.vtkhdf`):
+  - theta_b against Fig. 8(a)'s k = 1 curve: 17 of 41 x inside 0.016 - all of
+    x = -0.025 to 0.3, and -0.175, -0.125 and -0.075 - the run below the curve
+    by 0.010 to 0.016 there. DISAGREEMENTS: the leading edge -0.098 at its
+    first face (0.3666 against 0.4646), -0.062 to -0.016 from x = -0.475 to
+    -0.05, -0.0165 to -0.030 from 0.325 to 0.475, the trailing edge -0.041.
+    Steady: 5.8e-6 over the last 10 s.
+  - The balance - the heat out of the solid against the heat into the fluid,
+    each its solver's own: -1.5e-7 at the end (624.58 W each); as set, every
+    window: 717 start-up windows above 1e-4, the last at 10.6 s - a
+    DISAGREEMENT, inside it after.
+  - Table 1, the fluid alone: C_d Re^1/2 1.642 against 1.482 (+10.8 %),
+    Nu-bar/(Re Pr)^1/2 1.133 against 1.035 (+9.5 %) - DISAGREEMENTS (with
+    the paper's far-field inlet +10.0 % / +9.2 %: not the cause). Ours, not
+    the paper's: its non-conjugate plate is isothermal, and its Theoretical
+    row's 1.128 is the isothermal Pr -> 0 value, beside which 1.133 sits.
+  - Fig. 12(a): Nu-bar 1.561 against 1.498 +- 0.143 - a coarse pass, inside
+    its digitising error. Eq. (91), the thin-slab limit, shown beside: no
+    tolerance, the slab is not thin.
+  - The bridge reads a participant's cells as hexahedra holding OpenFOAM's
+    own volumes, a fixedGradient patch's value as OpenFOAM evaluates it (the
+    fluid's interface temperature, equal to what it sent preCICE to 5e-10 K),
+    and the coupling's own history; `run.json` version 3 keeps it by engine
+    (`Result.windows`), and versions 1 and 2 read with none.
+  - Measured before the check was read (step 0; the settlements on Gate's
+    rulings): the window 0.01 s (0.1 diverges); the domain 2 b (5 b moves
+    theta_b 0.0015); the fluid's mesh band 0.0024; the paper's far-field
+    inlet moves theta_b <= 0.0008 and Table 1 by -0.8 % / -0.2 %; the fluid's
+    cells at the leading edge halved move its theta_b 0.003; the balance
+    closes to -1.5e-7 on conforming interfaces, against -1.75e-3 every window
+    on the tutorial's own 161 and 32 faces mapped nearest-neighbour and
+    consistently (the cause, by measurement - and why the shipped case
+    conforms); the tutorial's solid made to conform moves theta_b 0.0165 at
+    the first face; the conforming solid refined again - its depth doubled,
+    and its interface cells doubled with the fluid's - moves it <= 0.0004
+    inside and 0.0038 at the ends: the solid's band (counted beside step 0's
+    fluid band, so the fluid twice - conservative). A 322-against-161
+    refinement was non-conforming (+3.05e-2) and is not the band. Aitken's
+    relaxation factor is in no log preCICE writes at its default level: not
+    recorded.
+  - Gap 21 is held by a rule, not closed: nothing reads a mesh read back
+    before `Mesh.from_dict` consumes it, a spy over every reader (the
+    structural close measured and rejected on its cost). And the runners
+    refuse an argument they do not take.
+  - Not in this commit: g4fem as the solid (its installs are Casper's word);
+    k = 5 and k = 20 are the check's `--beside`.
 
 ### Stage 8 — The flagship scenario
 

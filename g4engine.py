@@ -535,6 +535,60 @@ def _kind_matches_quantity(quantity, field, label):
     return []
 
 
+WINDOW_NUMBERS = ("t", "heat_out_of_solid", "heat_into_fluid", "balance")
+
+
+def _windows_from(rows):
+    """
+    A coupled solve's windows as the wire carries them, checked: each a window
+    number and time, its iterations, whether it converged, the convergence
+    measure at each iteration, and - where the solve read the interface - the
+    heat each side computed and the interface's places. Anything else is
+    refused by name, not carried (stage 7b, M2).
+    """
+    if not isinstance(rows, list):
+        raise ValueError("windows must be a list, one entry per coupling window")
+    out = []
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise ValueError(f"windows[{index}] is not an object")
+        unknown = set(row) - {"window", "iterations", "converged", "residuals",
+                              "interface"} - set(WINDOW_NUMBERS)
+        if unknown:
+            raise ValueError(f"windows[{index}] holds {', '.join(sorted(unknown))}, "
+                             f"which nothing reads")
+        entry = {"window": int(row["window"]), "iterations": int(row["iterations"]),
+                 "converged": bool(row["converged"])}
+        if entry["window"] < 1 or entry["iterations"] < 1:
+            raise ValueError(f"windows[{index}]: a window counts from 1 and takes "
+                             f"at least one iteration")
+        for name in WINDOW_NUMBERS:
+            if name in row:
+                value = float(row[name])
+                if not math.isfinite(value):
+                    raise ValueError(f"windows[{index}].{name} is not a number")
+                entry[name] = value
+        if "t" not in entry:
+            raise ValueError(f"windows[{index}] has no time")
+        entry["residuals"] = [[float(v) for v in it] for it in row.get("residuals") or []]
+        if any(not math.isfinite(v) for it in entry["residuals"] for v in it):
+            raise ValueError(f"windows[{index}]: a residual that is not a number")
+        if "interface" in row:
+            sides = row["interface"]
+            if not isinstance(sides, dict):
+                raise ValueError(f"windows[{index}].interface is not an object")
+            entry["interface"] = {
+                str(side): {str(name): [float(v) for v in values]
+                            for name, values in (data or {}).items()}
+                for side, data in sides.items()}
+            if any(not math.isfinite(v) for data in entry["interface"].values()
+                   for values in data.values() for v in values):
+                raise ValueError(f"windows[{index}].interface holds a value that "
+                                 f"is not a number")
+        out.append(entry)
+    return out
+
+
 class Response:
     """
     What came back. Values are keyed (quantity, region); region None is global.
@@ -578,6 +632,11 @@ class Response:
         # where the mesh is made - here only for a mesh the worker made; one
         # the app sent is measured in the app.
         self.mesh_deficits = {}
+        # One entry per coupling window of a coupled solve the engine ran
+        # itself - two participants preCICE couples (stage 7b, M2): its time,
+        # iterations, whether it converged, the convergence measure at each
+        # iteration, and the interface's heat on each side. [] for any other.
+        self.windows = []
 
     def get(self, quantity, region=None, default=0.0):
         return self.values.get((quantity, region), default)
@@ -739,6 +798,7 @@ class Response:
                            data.get("coefficients"), fields, data.get("state"),
                            provenance)
             response.mesh_fields = mesh_fields
+            response.windows = _windows_from(data.get("windows") or [])
             deficits = data.get("mesh_deficits") or {}
             if not isinstance(deficits, dict):
                 raise ValueError("mesh_deficits must be keyed by body")
@@ -935,6 +995,13 @@ class Adapter:
     # stage 7, review 1, F3). Empty here: every answer is one number.
     FIELD_WHEN = {}
 
+    def answers(self, quantity, region):
+        """Whether a call answers `quantity` in `region` at all: every quantity
+        it is asked for in every body it acts in, here. A bridge whose
+        connection names what it reads body by body - two participants, a
+        fluid's cells and a solid's face (stage 7b, M2) - answers only those."""
+        return True
+
     def profile_outputs(self):
         """
         Quantities a call sends a shape for, beside the number. None here.
@@ -1007,9 +1074,11 @@ class Adapter:
         """
         return ""
 
-    def mesh_support(self, quantity):
+    def mesh_support(self, quantity, region=None):
         """Where a quantity it answers on a mesh lives: 'body', or 'face' for a
-        boundary patch. The port says so, and the field is held to it."""
+        boundary patch. The port says so, and the field is held to it. Asked
+        with the body, where a bridge answers one quantity in the cells of one
+        body and on a face of another (stage 7b, M2)."""
         return "body"
 
     def mesh_kind(self, quantity):
@@ -1935,6 +2004,9 @@ class EngineBlock(Block):
         # number without the version of the code that made it is not a
         # reproducible result, whatever else it is.
         self.provenance = {}
+        # The coupling windows of the last answer that ran a coupled solve of
+        # its own (`Response.windows`) - carried out on the result's `windows`.
+        self.windows = []
         # The stand-in the coupled model reads between calls. Given to it by
         # the compiler; without one this block behaves exactly as before.
         self.surrogate = None
@@ -1952,7 +2024,7 @@ class EngineBlock(Block):
                 if region and quantity in self._mesh_quantities()[1]:
                     ports.append(Port(mesh_port_name(quantity, region), quantity,
                                       _unit_of(quantity), rank="mesh_field",
-                                      support=self._mesh_support(quantity),
+                                      support=self._mesh_support(quantity, region),
                                       frame="body"))
                 continue
             ports.append(Port(_port_name(quantity, region), quantity,
@@ -1970,13 +2042,14 @@ class EngineBlock(Block):
                 if quantity in self._mesh_quantities()[1]:
                     ports.append(Port(mesh_port_name(quantity, region), quantity,
                                       _unit_of(quantity), rank="mesh_field",
-                                      support=self._mesh_support(quantity),
+                                      support=self._mesh_support(quantity, region),
                                       frame="body"))
         return ports
 
-    def _mesh_support(self, quantity):
+    def _mesh_support(self, quantity, region=None):
         """Where an answer on a mesh lives: in the body, or on a face of it."""
-        return self.adapter.mesh_support(quantity) if self.adapter is not None else "body"
+        return (self.adapter.mesh_support(quantity, region)
+                if self.adapter is not None else "body")
 
     def sends_field(self, quantity, region, rank):
         """
@@ -2242,6 +2315,7 @@ class EngineBlock(Block):
             "answered": self._answered,
             "answered_at": self._answered_at,
             "provenance": copy.deepcopy(self.provenance),
+            "windows": copy.deepcopy(self.windows),
             "coefficients": (copy.deepcopy(self.coefficient_sink.coefficients)
                              if self.coefficient_sink is not None else None),
         }
@@ -2277,6 +2351,7 @@ class EngineBlock(Block):
         self._answered_at = snapshot.get("answered_at", self._answered_at)
         # Older restart records have no provenance; retain that as unknown.
         self.provenance = copy.deepcopy(snapshot.get("provenance", {}))
+        self.windows = copy.deepcopy(snapshot.get("windows") or [])
         coefficients = snapshot.get("coefficients")
         if coefficients is not None and self.coefficient_sink is not None:
             self.coefficient_sink.coefficients.clear()
@@ -2596,6 +2671,8 @@ class EngineBlock(Block):
             # Coefficients go straight into the model, where a domain can
             # integrate them at whatever resolution the solver is using.
             self.coefficient_sink.coefficients.update(response.coefficients)
+        if response.windows:
+            self.windows = list(response.windows)
         if response.provenance:
             # Kept per engine and last-write-wins within it. An engine called
             # thirty times reports the same solver every time, and a run that

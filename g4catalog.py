@@ -2903,13 +2903,16 @@ ENGINES = [
            cost="minutes per invocation"),
 
     Engine("cfd", "OpenFOAM - reference-case flow and convection",
-           modes={"precompute": ["htc", "heat_flux", "pressure"],
+           modes={"precompute": ["htc", "heat_flux", "pressure", "temperature",
+                                 "velocity", "interface_balance"],
                   "per_step": ["htc", "mass_flow", "pressure", "temperature",
                                "heat_flux"]},
            needs=["a mesh", "inlet conditions"],
            cost="hours per invocation",
            note="Usually worth running once to fit a heat transfer "
-                "coefficient rather than every step."),
+                "coefficient rather than every step. Two participants "
+                "coupled by preCICE - a fluid and a solid, conjugate heat "
+                "transfer - run in precompute only (stage 7b)."),
 
     Engine("meshfem", "Conduction on a mesh built from the geometry",
            modes={"per_step": ["temperature", "energy_balance"],

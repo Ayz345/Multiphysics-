@@ -1028,6 +1028,14 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
                 "engine can still sit in a coupling loop or an implicit step - "
                 "it is put back to the start of the step between sweeps, so "
                 "the sweeps that are thrown away burn nothing.")
+        if (adapter.ID == "openfoam" and options.get("participants")
+                and use.usage != "precompute"):
+            return None, (
+                f"two OpenFOAM participants coupled by preCICE run in "
+                f"precompute only, not {use.usage}: a window preCICE has "
+                f"converged cannot be undone; a study step that may be "
+                f"rejected cannot carry one. Use precompute - the coupled "
+                f"case runs to its end once, before the study's clock.")
         selected = options.get("where")
         if selected:
             if not isinstance(selected, list) or set(selected) - set(regions):
@@ -1042,7 +1050,8 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
         if scope is not None and scope.scope == "global":
             wants.append((quantity, None))
         else:
-            wants.extend((quantity, name) for name in regions)
+            wants.extend((quantity, name) for name in regions
+                         if adapter.answers(quantity, name))
 
     block = g4engine.EngineBlock(_ident(use.id), adapter, use.usage,
                                  regions=regions, wants=wants,

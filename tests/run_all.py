@@ -159,6 +159,10 @@ CHECKS = [
      "A MESH'S VERDICT, KEPT BY ITS CONTENT IN ONE PROCESS"),
     ("goal_limit", "a goal is judged by your limit, else its material's, else the catalogue's - one reader",
      "THE LIMIT A GOAL IS JUDGED BY: YOURS, THE MATERIAL'S, THE CATALOGUE'S"),
+    ("cht_participants", "two OpenFOAM participants: what they write is read as written, a failure named",
+     "TWO PARTICIPANTS: WHAT THEY WRITE IS READ AS WRITTEN, AND A FAILURE IS NAMED"),
+    ("read_meshes", "a mesh read back is consumed by Mesh.from_dict before anything else reads it",
+     "A MESH READ BACK IS CONSUMED BY Mesh.from_dict BEFORE ANYTHING ELSE READS IT"),
     ("geant4_settings", "what Multiphysics hands Geant4 is set where the system is",
      "WHAT GEANT4 IS HANDED IS SET WHERE THE SYSTEM IS"),
     ("multiphysics_notes", "what the System flow says is kept where it can be read",
@@ -230,6 +234,16 @@ def main(argv=()):
     """`--jobs=N` runs N groups at a time, the ones in `ALONE` after, one at a
     time; what is printed is the same, in the same order, either way."""
     argv = list(argv)
+    # An argument it does not take is refused by name, never ignored: an
+    # ignored "--only <group>" ran every group, beside a hard line (stage 7b,
+    # M2; Gate's ruling of 11 October 2026). With --engines the rest is the
+    # solver tier's to read.
+    unknown = [a for a in argv if not a.startswith("--jobs=") and a != "--engines"]
+    if unknown and "--engines" not in argv:
+        print("run_all.py takes --jobs=N and --engines, and not "
+              + ", ".join(repr(a) for a in unknown)
+              + ": run one group as python tests/test_<group>.py")
+        return 2
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
     jobs = next((int(a.split("=", 1)[1]) for a in argv

@@ -1814,11 +1814,13 @@ SAVED_BREAKAGES = (("fields file changed", _fields_changed,
 
 
 def _as_version_1(folder):
-    """The record in `folder` rewritten as a version-1 record: no limits."""
+    """The record in `folder` rewritten as a version-1 record: no limits, and
+    no coupled solve's windows (version 3's, stage 7b M2)."""
     record_path = os.path.join(folder, g4runfile.RUN_FILE)
     with open(record_path, encoding="utf-8") as handle:
         record = json.load(handle)
     record.pop("limits")
+    record["result"].pop("windows")
     record["version"] = 1
     with open(record_path, "w", encoding="utf-8") as handle:
         json.dump(record, handle, indent=1)

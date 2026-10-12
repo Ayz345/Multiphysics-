@@ -1,0 +1,24 @@
+{
+ "conform": 1,
+ "downstream": 5.0,
+ "edge": 1.0,
+ "fluid_cells": 37393,
+ "fluid_only": 0,
+ "from": "precice/tutorials 98a78fe2dc2f6c5d84b2b30d35d00352782236f8, flow-over-heated-plate",
+ "gradings": [
+  0.2,
+  5.0
+ ],
+ "height": 2.0,
+ "inlet": "uniform",
+ "k_solid": 100.0,
+ "max_time": 100.0,
+ "ny_top": 20,
+ "plate_nx": 0,
+ "refine": 1.0,
+ "solid_nx": 0,
+ "solid_ny": 16,
+ "upstream": 2.0,
+ "window": 0.01,
+ "windows": 10000
+}

@@ -106,6 +106,13 @@ try:
         if bridge is None or bridge.SOLVE is None:
             not_replayed.append(f"{where}: no worker for {engine!r}")
             continue
+        if options.get("participants"):
+            # Two participants coupled to their end are the run itself - tens
+            # of minutes - and read no body: what they read is the case's
+            # own files (the static scan holds solve_participants to that).
+            not_replayed.append(f"{where}: two coupled participants are not run "
+                                f"twice; they read no body")
+            continue
         dst = scratch / f"{n:02d}"
         dst.mkdir()
         for name in ("request.json", "request.vtkhdf"):
@@ -145,10 +152,12 @@ try:
         undeclared = sorted(read - declared)
         reads_by_engine.setdefault(engine, set()).update(read)
         cases_replayed.add((engine, local(case)))
-        ok = not undeclared and not record["iterated"]
+        early = record.get("early_mesh_reads", [])
+        ok = not undeclared and not record["iterated"] and not early
         print(("   ok    " if ok else "   FAIL  ") + f"{where}: read {sorted(read) or 'nothing'}"
               + (f"; NOT DECLARED: {undeclared}" if undeclared else "")
-              + (f"; iterated a body whole {record['iterated']} time(s)" if record["iterated"] else ""))
+              + (f"; iterated a body whole {record['iterated']} time(s)" if record["iterated"] else "")
+              + (f"; READ A MESH READ BACK BEFORE Mesh.from_dict: {early[:3]}" if early else ""))
         if not ok:
             failures.append(where)
 finally:
@@ -175,8 +184,10 @@ print(f"   said  OpenMC cases the tier names: {len(tier_cases)}; replayed here: 
       + (", ".join(Path(c).name for c in uncovered) or "none"))
 print()
 if failures:
-    print(f"FAILED: {len(failures)} replay(s) read a body key no adapter declares")
+    print(f"FAILED: {len(failures)} replay(s) read a body key no adapter declares, "
+          f"or a mesh read back before Mesh.from_dict consumed it")
     sys.exit(1)
 print(f"EVERY READ OF A BODY IS DECLARED: {len(groups) - len(not_replayed)} requests "
-      f"replayed through the real solve, {len(reads_by_engine)} engine(s)")
+      f"replayed through the real solve, {len(reads_by_engine)} engine(s); no mesh "
+      f"read back was read before Mesh.from_dict")
 sys.exit(0)

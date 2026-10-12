@@ -1604,6 +1604,13 @@ class Result:
         # One entry per coupling boundary: (t, sweeps, residual left). A
         # coupled answer without its residual is an assertion, not a result.
         self.coupling = []
+        # block name -> one entry per coupling window of a coupled solve an
+        # engine ran itself (two participants preCICE couples, stage 7b, M2):
+        # its time, iterations, whether it converged, the convergence measure
+        # at each iteration, and the interface's heat on each side - with each
+        # side's temperature and heat flux at its places every so many windows.
+        # `coupling` above is this model's own loop; this is the engine's.
+        self.windows = {}
         # Every answer of a conservation residual an engine gave, in the
         # order it was given: (t, n, signal, value), n counting that
         # residual's answers within the step. A residual is not an iterate -
@@ -4165,6 +4172,17 @@ class System:
             recorded = getattr(self.blocks[name], "provenance", None)
             if recorded:
                 result.provenance[name] = dict(recorded)
+            windows = getattr(self.blocks[name], "windows", None)
+            if windows:
+                result.windows[name] = [dict(w) for w in windows]
+                missed = sum(1 for w in windows if not w["converged"])
+                balances = [abs(w["balance"]) for w in windows if "balance" in w]
+                result.messages.append(
+                    f"{name} ran a coupled solve of {len(windows)} windows: "
+                    f"{missed} ended at its iteration limit unconverged"
+                    + (f"; the heat its two sides computed across the interface "
+                       f"differed by at worst {max(balances):.3g} of the larger"
+                       if balances else "") + ".")
         # And where a block's last samples hold an answer from before the
         # last sample - a per_step engine's last step - said by the block,
         # not guessed from two equal numbers (stage 7, Gate on milestone 2).

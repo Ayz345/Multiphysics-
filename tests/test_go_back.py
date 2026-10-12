@@ -407,7 +407,8 @@ class AContactAsksWhetherItFitsFirst(unittest.TestCase):
                 self.assertIn("asperities", then.words)
         self.assertEqual({k: sorted(v) for k, v in asked.items()},
                          self.STILL_ASKED)
-        self.assertEqual(gone, 50)
+        # 50 until stage 7b's M2 added the heated plate's two bodies
+        self.assertEqual(gone, 52)
 
 
 class WhatTheResolverExtendsIsItsOwn(RodCase):
@@ -705,6 +706,10 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
                              "source_rate, which it must",
         "pincell_study.json": "its connection names no model, regions, "
                               "source_rate, which it must",
+        # stage 7b, M2: the heated plate, its two participants cleared - the
+        # resolver's own convection over the plate asks which face it is
+        "cht_study.json": "a stream flowing over it has to be told which face "
+                          "it flows over",
     }
 
     def test_thirteen_are_refused_each_for_what_it_asks(self):
@@ -715,8 +720,9 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
                                           "*_study.json")))
         # 47 until stage 6b's milestone 3b added the wall placed from two
         # files; 49 since its 3c added the tube bank; 51 since stage 7 added
-        # the slab too hot and the pellet converged
-        self.assertEqual(len(files), 51)
+        # the slab too hot and the pellet converged; 52 since stage 7b's M2
+        # added the heated plate in a stream (two participants)
+        self.assertEqual(len(files), 52)
         for path in files:
             study, spec, view = loaded(path)
             cleared(study).resolve(view)
@@ -902,7 +908,7 @@ class TheMachineIsNotTheStudy(RodCase):
         if os.path.exists(engines):
             runs["engines' Python"] = [engines, ""]
         got = {label: self._resolved(*run) for label, run in runs.items()}
-        self.assertEqual(len(got["here"]), 51)      # + stage 7's two examples
+        self.assertEqual(len(got["here"]), 52)      # + stage 7's two, 7b's M2's one
         for label, resolved in got.items():
             self.assertEqual(self._domains(resolved), self._domains(got["here"]),
                              f"with {label} a file resolved otherwise")

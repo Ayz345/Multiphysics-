@@ -8,7 +8,9 @@ copy of the request's folder.
     <worker python> replay_body_reads.py <repository root> <copied folder>/request.json
 
 Writes body_reads.json beside the request: {"engine", "reads": {key: count},
-"iterated": count, "errors": [...]}.
+"iterated": count, "errors": [...], "early_mesh_reads": [[what, where]]} -
+the last, every read of a mesh read back off the wire before Mesh.from_dict
+consumed it (gap 21's rule, stage 7b M2: `readmesh_spy.py`).
 """
 import json
 import sys
@@ -19,6 +21,7 @@ root, request_path = sys.argv[1], sys.argv[2]
 sys.path.insert(0, root)
 import g4native  # noqa: E402
 import g4wire  # noqa: E402
+from readmesh_spy import ReadMeshSpy  # noqa: E402
 
 READS = {}
 ITERATED = [0]
@@ -74,16 +77,19 @@ from pathlib import Path  # noqa: E402
 path = Path(request_path)
 payload = json.loads(path.read_text(encoding="utf-8"))
 errors = []
+spy = ReadMeshSpy()
 try:
     g4native._deadline = time.monotonic() + 3000
     bridge = g4native.NATIVE[payload["engine"]]
-    request = g4wire.hydrate(payload["request"], path.parent, "the request")
-    request["regions"] = [Recording(r) for r in request.get("regions", [])]
-    result = bridge.SOLVE(request, payload["options"], path.parent)
+    with spy:
+        request = g4wire.hydrate(payload["request"], path.parent, "the request")
+        request["regions"] = [Recording(r) for r in request.get("regions", [])]
+        result = bridge.SOLVE(request, payload["options"], path.parent)
     errors = list(result.get("errors") or [])
 except Exception as error:
     errors = [f"{type(error).__name__}: {error}", traceback.format_exc()[-1500:]]
 (path.parent / "body_reads.json").write_text(json.dumps(
-    {"engine": payload["engine"], "reads": READS, "iterated": ITERATED[0], "errors": errors}),
+    {"engine": payload["engine"], "reads": READS, "iterated": ITERATED[0], "errors": errors,
+     "early_mesh_reads": [list(e) for e in spy.early]}),
     encoding="utf-8")
 print("replayed", payload["engine"], sorted(READS), "iterated", ITERATED[0], "errors", len(errors))

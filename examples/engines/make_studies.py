@@ -280,6 +280,54 @@ def couette():
     return "couette_study.json", study, spec
 
 
+def cht():
+    """A plate heated from below in a stream, its heat crossing into the fluid -
+    conjugate heat transfer, two OpenFOAM participants coupled by preCICE
+    (stage 7b, M2): preCICE's flow-over-heated-plate tutorial at Vynnycky et
+    al. 1998's Fig. 8(a) conditions, checked against the paper by
+    tests/check_cht_published.py.
+
+    Two boxes where the case's two meshes stand, in metres: the channel the
+    fluid fills (2 b high, from 2 b before the plate to 5 b after it, 0.4 m
+    deep) and the plate under it (1 b long, 0.25 b thick). The case states its
+    own fluid and solid; the bodies' matter is what the study's own pages show.
+    """
+    config = g4gen.default_config()
+    config["world"] = dict(config["world"], half_x=8.0, half_y=3.0, half_z=1.0,
+                           unit="m")
+    config["volumes"] = [
+        {"name": name, "shape": "box", "mother": "World", "unit": "m",
+         "params": dict(zip(("half_x", "half_y", "half_z"), half)),
+         "pos": dict(zip("xyz", centre)), "pos_unit": "m",
+         "material": "G4_WATER", "sensitive": True}
+        for name, half, centre in (("Channel", (4.0, 1.0, 0.2), (2.0, 1.0, 0.2)),
+                                   ("Plate", (0.5, 0.125, 0.2), (0.5, -0.125, 0.2)))]
+    spec = g4regions.SystemSpec.from_config(config)
+    spec.regions["Channel"].mixture = water()
+    spec.regions["Channel"].temperature = 300.0
+    spec.regions["Plate"].mixture = g4molecule.Mixture([(g4molecule.lookup("Al"), 1)],
+                                                       density=2.7)
+    spec.regions["Plate"].temperature = 310.0
+    study = g4study.Study("A heated plate in a stream: conjugate heat transfer "
+                          "(two OpenFOAM participants, preCICE)")
+    study.goals = [g4study.Goal(quantity="temperature", where=["Plate"], reduce="max"),
+                   g4study.Goal(quantity="interface_balance", where=["Plate"])]
+    study.engine_uses = [g4study.EngineUse(
+        "cfd", usage="precompute",
+        produces=["temperature", "heat_flux", "velocity", "interface_balance"],
+        params={"config": "examples/engines/cht.json",
+                "workdir": "tests/cht_validation"},
+        why="buoyantPimpleFoam in the channel and laplacianFoam in the plate, "
+            "coupled implicitly by preCICE window by window, run once to its "
+            "steady end before the study's clock. The plate's surface "
+            "temperature is the paper's conjugate boundary temperature. The "
+            "case is preCICE's tutorial with one change to its meshes: the "
+            "solid's interface cells are the fluid's, so the heat each side "
+            "computes across it agrees.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "cht_study.json", study, spec
+
+
 def coupled():
     """Two engines that each need the other's answer, solved by iteration.
 
@@ -825,7 +873,7 @@ def pellet_converged():
 BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
             pellet, fuel_rod, meshed_pellet, meshed_pellet_in_process,
             cad_bracket, cad_tube, cad_wall, cad_wall_placed, cad_tube_bank,
-            slab_too_hot, pellet_converged)
+            slab_too_hot, pellet_converged, cht)
 
 
 def volume_disagreement(study, region, volume_m3):

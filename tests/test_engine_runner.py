@@ -110,6 +110,31 @@ class TheBridgeSummary(unittest.TestCase):
         self.assertNotIn("cantera_integration", long_ones)
 
 
+class AnArgumentNotTakenIsRefused(unittest.TestCase):
+    """Stage 7b, M2 (Gate's ruling of 11 October 2026): run_all.py ignored
+    "--only example_studies" and ran every group, beside a hard line. Both
+    runners refuse what they do not take, by name, and run nothing."""
+
+    def test_the_regression_tier(self):
+        import contextlib
+        import io
+        import run_all
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            self.assertEqual(run_all.main(["--only", "example_studies"]), 2)
+        self.assertIn("takes --jobs=N and --engines, and not '--only', 'example_studies'",
+                      said.getvalue())
+        self.assertNotIn("passed", said.getvalue())
+
+    def test_the_solver_tier(self):
+        import contextlib
+        import io
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            self.assertEqual(run_engines.main(["--only", "cantera_integration"]), 2)
+        self.assertIn("takes --quick and --list, and not --only", said.getvalue())
+
+
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     outcome = unittest.TextTestRunner(verbosity=2).run(suite)

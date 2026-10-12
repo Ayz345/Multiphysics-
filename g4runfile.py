@@ -61,6 +61,14 @@ derived today; where the study open now would judge it by another, both are
 said. Version 2 of the record; a version-1 record is read, and its goals are
 said as not judged (`g4study.NOT_RECORDED`).
 
+A coupled solve's own windows (stage 7b, M2): an engine that runs two
+participants preCICE couples answers with one entry per coupling window - its
+time, the iterations it took, whether it converged, the convergence measure at
+each iteration, the heat each side computed across the interface - and every
+so many windows each side's interface values at its places. The result's
+`windows` keeps them by engine. Version 3 of the record; a version-1 or -2
+record is read with none, as no engine ran such a solve before it.
+
 Two runs compared (C4, `compare`): one quantity in one body, the finals or a
 time both recorded, on one mesh - the second's values minus the first's, place
 by place, as a field on that mesh, which stage 7's questions are asked of. Two
@@ -91,10 +99,11 @@ import g4props
 import g4system
 
 SCHEMA = "geant4app.saved_run"
-VERSION = 2
+VERSION = 3
 # What each version this reader reads holds beyond the first's (version 2:
-# `limits`, stage 7b's M1c).
-VERSIONS = (1, 2)
+# `limits`, stage 7b's M1c; version 3: the result's `windows`, a coupled
+# solve's own windows, stage 7b's M2).
+VERSIONS = (1, 2, 3)
 RUN_FILE = "run.json"
 FIELDS_FILE = "fields.vtkhdf"
 RUNS_VARIABLE = "GEANT4APP_RUNS"
@@ -105,7 +114,12 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 WRITTEN = ("names", "t", "data", "messages", "wall_time", "steps", "rejected",
            "cancelled", "stiff_warning", "invalid_signals", "waiting",
            "withheld", "held", "read_from", "solver_settings", "provenance",
-           "noise", "balances", "coupling", "sweep_balances", "jacobian")
+           "noise", "balances", "coupling", "sweep_balances", "jacobian",
+           "windows")
+# What a record of each version holds in its result section. Before version 3
+# no engine ran a coupled solve of its own, so a run read from one had none:
+# its `windows` is read as {} - what the run held, not a guess.
+WRITTEN_OF = {1: WRITTEN[:-1], 2: WRITTEN[:-1], 3: WRITTEN}
 NOT_WRITTEN = {"restart": "where the run got to, which a saved run does not keep"}
 RESUME_REFUSED = ("this is a saved run, and a saved run cannot be resumed: it "
                   "keeps what the run gave, not where it got to - the state "
@@ -116,7 +130,7 @@ RESUME_REFUSED = ("this is a saved run, and a saved run cannot be resumed: it "
 KEYS = ("schema", "version", "app", "saved_at", "study", "study_digest",
         "fields_file", "result", "fields", "materials", "account", "resume",
         "limits")
-KEYS_OF = {1: KEYS[:-1], 2: KEYS}
+KEYS_OF = {1: KEYS[:-1], 2: KEYS, 3: KEYS}
 
 Saved = namedtuple("Saved", "folder said")
 
@@ -1126,10 +1140,12 @@ def _check_sections(record, path):
         _check_limit_entry(entry, f"{path}'s limits[{index}]")
 
 
-def _check_result(stored, folder):
+def _check_result(stored, folder, version=VERSION):
     """
     The result section read against itself, as a run writes it (Reviewer's
-    I4 on M1a): every written attribute there and no other; `names` distinct
+    I4 on M1a): every attribute its version writes there and no other (a
+    version-3 run's `windows` too, each window as `g4engine` reads it off
+    the wire); `names` distinct
     strings; `t` numbers; `data` one series per name, in the names' order,
     each as long as `t`. A record that cannot be the run it claims is refused
     by what is wrong; a hand-edited value of the right shape is not caught -
@@ -1138,10 +1154,18 @@ def _check_result(stored, folder):
     where = f"{folder}'s {RUN_FILE}"
     if not isinstance(stored, dict):
         raise SavedRunError(f"{where} holds no result section")
-    wrong = sorted(set(stored) ^ set(WRITTEN))
+    wrong = sorted(set(stored) ^ set(WRITTEN_OF[version]))
     if wrong:
         raise SavedRunError(f"{where}'s result section does not hold the attributes "
-                            f"a run writes: {', '.join(wrong)} differ")
+                            f"a version-{version} run writes: {', '.join(wrong)} differ")
+    windows = stored.get("windows", {})
+    if not isinstance(windows, dict):
+        raise SavedRunError(f"{where}'s result windows are not keyed by engine")
+    for name, rows in windows.items():
+        try:
+            g4engine._windows_from(rows)
+        except (TypeError, ValueError, KeyError) as error:
+            raise SavedRunError(f"{where}'s result windows[{name!r}]: {error}") from None
     names, t, data = stored["names"], stored["t"], stored["data"]
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
         raise SavedRunError(f"{where}'s result names are not a list of signal names")
@@ -1199,10 +1223,10 @@ def load(folder, study=None, spec=None):
                             f"not the one it records ({record['study_digest'][:12]}...): "
                             f"the record was changed after it was written")
     stored = record["result"]
-    _check_result(stored, folder)
+    _check_result(stored, folder, record["version"])
     saved = SavedRun(stored["names"])
     for name in WRITTEN:
-        setattr(saved, name, stored[name])
+        setattr(saved, name, stored[name] if name in stored else {})
     saved.restart = None
     for name, entries in record["fields"]["series"].items():
         samples = []

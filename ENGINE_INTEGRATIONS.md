@@ -1800,7 +1800,13 @@ value, which averages by area - a pressure on it - and is required, never
 guessed. A vector field needs a `component`: `x`, `y`, `z` or `magnitude`. A
 patch that writes a value is read as written; a zeroGradient patch writes
 none, and its faces hold their cells' values, which is what zeroGradient says;
-any other patch without a value is refused. Fields must be written in ASCII.
+a fixedGradient patch writes its gradient and no value (OpenFOAM 2506), and its
+faces hold their cells' values plus the gradient over the distance OpenFOAM
+itself uses - the face normal's share of the way from the cell's centre to the
+face's, the centres as OpenFOAM writes them (`writeCellCentres`; the two
+participants' solve writes them; read that way, the fluid's interface
+temperature is what it sent preCICE to 5e-10 K); any other patch without a
+value is refused. Fields must be written in ASCII.
 
 An output may instead name a column of a function object's own file under
 `postProcessing` - zero-based, column 0 is time and cannot be selected - read
@@ -1855,8 +1861,98 @@ the bridge's, and all of them worth knowing before writing your own:
 Each invocation solves a fresh **reference case**. It does not continue a CFD
 checkpoint across global time steps. Use it for independent response solves or
 precomputation; do not interpret repeated runs as a continuous transient CFD
-trajectory. This bridge reads patch fields, not the fields in the cells, and
-does not transfer a moving interface.
+trajectory. One case is read on its patches; two participants (below) on their
+patches and in their cells. It does not transfer a moving interface.
+
+### Two participants coupled by preCICE (stage 7b)
+
+A fluid and a solid, each its own OpenFOAM case, coupled implicitly window by
+window by preCICE's OpenFOAM adapter - conjugate heat transfer. The connection
+names each participant's folder and commands, keyed by participant, the coupled
+solver last; the case folder holds the two and the preCICE configuration:
+
+```json
+"participants": {"Fluid": "fluid-openfoam", "Solid": "solid-openfoam"},
+"commands": {"Fluid": [["blockMesh"], ["buoyantPimpleFoam"]],
+             "Solid": [["blockMesh"], ["laplacianFoam"]]},
+"precice_config": "precice-config.xml",
+"precice_library": "/opt/precice-3.4.0/lib",
+"run_dir": "/root/g4cht"
+```
+
+Each participant's commands but the last run in turn; then the two solvers run
+together until both end. One that fails stops the other after a grace and is
+named, with its log's tail; a run past its budget is stopped and said. The
+preCICE library the adapter was built against goes first on the loader's path,
+for these runs only (preCICE 3.4.0 built from source against the system Open
+MPI: conda's library beside OpenFOAM's Open MPI crashed both participants,
+stage 7b's plan line). `run_dir` runs the case in the distribution's own file
+system - the solvers write thousands of small files, slow through WSL's view of
+a Windows folder - and only what is read comes back, with the logs.
+
+**An output names its participant.** A patch is read as above; `"cells": true`
+reads a field in every cell of that participant, each cell a hexahedron whose
+corners are read from OpenFOAM's faces, owners and neighbours and whose measure
+is the volume OpenFOAM computes (`writeCellVolumes`, checked against the
+corners); a mesh with any other cell is refused. A participants connection
+answers only what its outputs name for each body - the fluid's cells are not
+the solid's face - and the compile asks it nothing else.
+
+**The coupling's own history comes back**, one entry per window, on the
+result's `windows` (a saved run's record, version 3): its time, the iterations
+it took, whether it converged or stopped at the iteration limit, the
+convergence measure at each iteration (preCICE's iterations and convergence
+logs), and the heat across the interface as each side computed it - the
+solid's own written Heat-Flux on its own faces, against the fluid's own wall
+heat flux integrated on its own (a `surfaceFieldValue` of `wallHeatFlux` every
+step, the last row of each time, since a repeated window writes each attempt).
+`interface_balance` is their difference over the larger, at the last window.
+Every `sample_every`-th window, and the last, also keeps each side's interface
+values at its places. Aitken's relaxation factor is in no log preCICE writes
+at its default level, and is not recorded.
+
+**precompute only.** A window preCICE has converged cannot be undone; a study
+step that may be rejected cannot carry one. The compile refuses the mode
+anywhere else, by name.
+
+`examples/engines/cht/` is preCICE's flow-over-heated-plate tutorial (tutorials
+98a78fe2) at the conditions of Vynnycky et al. 1998, Fig. 8(a) - Pr = 1e-2,
+lambda = 0.25, Re = 500, k = 1 - made by `make_cht_case.py` from the tutorial:
+g = 0, constant density 1, a slip floor downstream too, the channel grown to
+2 b high from 2 b before the plate to 5 b after it (37,393 cells), window
+0.01 s to 100 s - and one change to the tutorial's meshes: the solid's
+interface cells made the fluid's 161 (the plate block's grading), so the two
+interface meshes conform. `cht_study.json` runs it through the app;
+`tests/check_cht_published.py` compares it with the paper:
+
+```powershell
+python tests/check_cht_published.py
+```
+
+On this machine (11 October 2026; ~56 min: the coupled study ~32 min, then
+the fluid alone ~24): every comparison made - the measured budget of each x
+sums to at most 0.0128, under the 0.016 set before any run - and each read as
+it falls. theta_b, the plate's surface temperature: 17 of Fig. 8(a)'s 41 x
+inside 0.016 (from x = -0.025 to 0.3 the run is 0.010-0.016 below the curve);
+below it by more at the leading edge (-0.098 at the first face), over
+x = -0.475 to -0.05 (-0.016 to -0.062), x = 0.325 to 0.475 (-0.017 to -0.030)
+and the trailing edge (-0.041) - DISAGREEMENTS, named. The balance -1.5e-7 at
+the end, inside 1e-4 from 10.6 s - its 717 start-up windows above it named as
+set. Table 1, the fluid alone: C_d Re^1/2 1.642 (+10.8 % on 1.482) and
+Nu-bar/(Re Pr)^1/2 1.133 (+9.5 % on 1.035) - DISAGREEMENTS; the paper's own
+far-field inlet moves them by under 1 %. Fig. 12(a)'s Nu-bar 1.561 against
+1.498 +- 0.143, a coarse pass. The saved run: 4.06 MB of `run.json` (10,000
+windows), 5.80 MB of `fields.vtkhdf`. `--beside` adds k = 5 and k = 20.
+
+What was measured before the comparison was made (M2's step 0): the window
+0.1 s diverges on every grown domain (the fluid solver runs PISO there, at
+Courant 4-5), so 0.01 s; steady by ~60 s; the domain stops moving the profile
+at 2 b (5 b moved it 0.0015) and the fluid's mesh band refined 1.5 is 0.0024.
+The tutorial's own interface meshes do not conform - 161 fluid faces, 32 solid
+- and preCICE maps nearest-neighbour, consistently, both ways, so what crosses
+is not conserved by construction: the balance stayed at -1.75e-3 there, every
+window. Matched, it closes to -1.5e-7; that is why the shipped case changes
+them.
 
 ## CALPHAD equilibrium (`thermo`)
 

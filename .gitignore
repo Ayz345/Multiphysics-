@@ -45,6 +45,7 @@ tests/calculix_validation/
 tests/native_validation/
 tests/calphad_validation/
 tests/openfoam_validation/
+tests/cht_validation/
 tests/openmc_wsl/
 tests/meshfem_runs/
 
