@@ -1158,6 +1158,100 @@ check("C3 another sentence: not read where the draft has two goals on that "
       all(g.limit is None for g in draft.goals) and len(draft.goals) == 2,
       [(g.quantity, g.reduce, g.limit) for g in draft.goals])
 
+# C3 REVIEW 1 (Reviewer's review 18 on 8db1366, Gate's rulings, 11 October).
+# Y1: a negation turned the direction wherever it stood in the clause - "The
+# part that is not insulated must stay below 400 K" was drafted not_below, and
+# a wall at 500 K passed it. Now only the requirement's own negation (must not,
+# may not, cannot, never let) or one directly before the motion or comparison
+# (not go above, never drop below, not exceed) turns it; any other negation in
+# the clause leaves the sense not stated, named; "not only" is no negation.
+NEGATION = "the clause holds a negation the rule cannot place"
+for sentence in ("The part that is not insulated must stay below 400 K.",
+                 "A wall that has never been tested must stay below 400 K.",
+                 "If the pump does not run the wall must stay below 400 K.",
+                 "The wall that can't be cooled must stay below 400 K."):
+    found = g4autofill.own_limit(sentence, sentence, "temperature")
+    check(f"C3 R1 Y1: {sentence!r} - a negation the rule cannot place: no "
+          "sense, named",
+          isinstance(found, dict) and found.get("sense") is None
+          and NEGATION in (found.get("why") or ""), found)
+found = g4autofill.own_limit("The wall must not only stay below 400 K but also "
+                             "stay dry.", "The wall must not only stay below "
+                             "400 K but also stay dry.", "temperature")
+check("C3 R1 Y1: 'must not only stay below 400 K but also' is a cap - not_above",
+      isinstance(found, dict) and found.get("sense") == "not_above"
+      and not found.get("why"), found)
+for sentence, sense in (("The wall may not go above 480 K.", "not_above"),
+                        ("The wall must never drop below 350 K.", "not_below"),
+                        ("Never let the wall go above 500 K.", "not_above"),
+                        ("The wall must not exceed 500 K.", "not_above"),
+                        ("The wall mustn't exceed 500 K.", "not_above"),
+                        ("The wall cannot exceed 500 K.", "not_above"),
+                        ("The wall should not be above 500 K.", "not_above"),
+                        ("Keep the wall from going above 500 K.", "not_above")):
+    found = g4autofill.own_limit(sentence, sentence, "temperature")
+    check(f"C3 R1 Y1: the requirement's own denial still turns it - "
+          f"{sentence!r} -> {sense}",
+          isinstance(found, dict) and found.get("sense") == sense
+          and not found.get("why"), found)
+found = g4autofill.own_limit("Soğutulmuş değil olan duvar 400 K'nin altında "
+                             "kalmalı.", "Soğutulmuş değil olan duvar 400 K'nin "
+                             "altında kalmalı", "temperature")
+check("C3 R1 Y1: Turkish stays verb-bound - a 'değil' elsewhere does not turn "
+      "'altında kalmalı' (not_above)",
+      isinstance(found, dict) and found.get("sense") == "not_above", found)
+text = "The part of the wall that is not insulated must stay below 400 K."
+draft, goal = drafted(text, "temperature", text.rstrip("."))
+check("C3 R1 Y1: through the planner nothing is drafted, and it is named",
+      goal is not None and goal.limit is None
+      and named_not_applied(draft, "400 K", NEGATION),
+      (goal and goal.limit, [w[:200] for w in draft.warnings if "400" in w]))
+
+# Y2: the second-sentence rule took another body's requirement - "The coolant
+# next to the wall must stay above 300 K." was drafted onto the Wall. A
+# sentence that names another body of the system is not read for this goal,
+# named; H20's sentence names the wall only and is still drafted (above).
+for text in ("The coolant next to the wall must stay above 300 K. How hot does "
+             "the wall get?",
+             "Keep the coolant under 360 K so the wall survives. How hot does "
+             "the wall get?"):
+    draft, goal = drafted(text, "temperature", "How hot does the wall get")
+    check(f"C3 R1 Y2: {text[:48]!r}... - another body's requirement is not the "
+          "wall's, named",
+          goal is not None and goal.limit is None
+          and named_not_applied(draft, "names another body (Coolant)"),
+          (goal and goal.limit, [w[:200] for w in draft.warnings
+                                 if "Not applied: your limit" in w]))
+
+# Y3: a relative "which / where / when" was read as a question - a false
+# reason, and a plain requirement not read. A wh-word asks at a sentence's
+# start or with a "?"; after a comma or a noun it is a relative. ("how long",
+# "how much", "what" ask wherever they stand: J21's "tell me how long".)
+found = g4autofill.own_limit("The wall, which is not cooled must stay below "
+                             "400 K.", "The wall, which is not cooled must stay "
+                             "below 400 K", "temperature")
+check("C3 R1 Y3: 'The wall, which is not cooled must stay below 400 K' - its "
+      "reason is the negation, not 'a question'",
+      isinstance(found, dict) and found.get("sense") is None
+      and NEGATION in (found.get("why") or "")
+      and "question" not in (found.get("why") or ""), found)
+found = g4autofill.own_limit("The wall where it meets the pipe must stay below "
+                             "400 K.", "The wall where it meets the pipe must "
+                             "stay below 400 K", "temperature")
+check("C3 R1 Y3: a relative 'where' after a noun is no question - 'must stay "
+      "below 400 K' is read, not_above",
+      isinstance(found, dict) and found.get("sense") == "not_above"
+      and not found.get("why"), found)
+
+# Y4: "200 ºC" with the ordinal sign (U+00BA) was neither read nor named.
+found = g4autofill.own_limit("Keep the wall under 200 ºC.", "Keep the wall under "
+                             "200 ºC", "temperature")
+check("C3 R1 Y4: '200 ºC' (U+00BA) is named like °C - in a unit no table "
+      "converts",
+      isinstance(found, dict) and found.get("value") is None
+      and "no table converts" in (found.get("why") or "")
+      and "200 ºC" in (found.get("written") or ""), found)
+
 # Shares: a bare share takes your not_above limit as its level; not_below on a
 # share is refused by limit_problems' own reason; an equal level is the level.
 draft, goal = drafted("Keep the bracket under 320 K. What share of it is over?",
