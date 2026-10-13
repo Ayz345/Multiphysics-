@@ -248,6 +248,19 @@ SAID (review of the merge, round 2, M2) "Power density is 5 kW/m3": a W/m3
     a compound unit, and a new reader would widen a guard to mend a
     sentence). The sentence now says what the quote states and that it is
     not converted: for an answer, and for a setting in such a unit.
+
+PRINT (Coder's run_all of 13 October; Gate's ruling) One check failed under
+    the eight jobs, and printing its detail - a Turkish Windows message,
+    "bağlantı" - raised on the cp1252 console: the failing check's name was
+    lost and the group read "it raised". The report replaces what the
+    console cannot encode, so a failing check is always named.
+
+HARNESS (the same run) A stand-in server's connection reset under load
+    (WinError 10054/10053) is the harness's flake, not the rule's: that one
+    request is asked once more, the retry counted and printed; a reset that
+    comes again fails the check as before, its detail saying "the stand-in
+    server reset the connection - the harness, not the check". No check's
+    verdict changes otherwise.
 """
 
 import copy
@@ -263,8 +276,22 @@ import g4study
 
 CHECKS = []
 
+# A stand-in server's connection reset under load (WinError 10054/10053) is
+# a flake of the harness, not of the rule: twice() below asks that request
+# once more and counts it here; a reset that comes again is said by name in
+# the check's detail.
+HARNESS = "the stand-in server reset the connection - the harness, not the check"
+RETRIED = []                # (what was asked, the reset's words), per retry
+reset_twice = [False]       # the last request through twice() reset again
+
+
+def harness_reset(said):
+    return any(f"WinError {code}" in said for code in (10054, 10053))
+
 
 def check(claim, ok, detail=""):
+    if not ok and reset_twice[0] and harness_reset(str(detail)):
+        detail = (HARNESS, detail)
     CHECKS.append((claim, bool(ok), detail))
     return ok
 
@@ -1252,6 +1279,60 @@ check("C3 R1 Y4: '200 ºC' (U+00BA) is named like °C - in a unit no table "
       and "no table converts" in (found.get("why") or "")
       and "200 ºC" in (found.get("written") or ""), found)
 
+# C3 REVIEW 2 (Reviewer's review 19 on 9f4ba89, Gate's rulings, 13 October).
+# Y5: a negation by the subject or an adverbial - "no part", "nothing",
+# "none", "neither", "under no circumstances", "at no point" - was no negation
+# to the rule: "No part of the wall should exceed 400 K" read not_below, and a
+# wall at 500 K passed. They are negations the rule cannot place: no sense,
+# named, as Y1's unplaced "not". Unread is safe; turned is not.
+for sentence in ("No part of the wall should exceed 400 K.",
+                 "Nothing in the wall should go above 400 K.",
+                 "None of the wall should exceed 400 K.",
+                 "Under no circumstances should the wall exceed 400 K.",
+                 "Neither face should exceed 400 K.",
+                 "At no point should the wall drop below 300 K."):
+    found = g4autofill.own_limit(sentence, sentence, "temperature")
+    check(f"C3 R2 Y5: {sentence!r} - a negation the rule cannot place: no "
+          "sense, named",
+          isinstance(found, dict) and found.get("sense") is None
+          and NEGATION in (found.get("why") or ""), found)
+# Read right before the mend (c3r2/probe_no_more_9f4ba89.log) and kept so:
+# "no more / less / higher / lower than" is a cap or a floor, not a negation.
+for sentence, sense, value in (
+        ("The wall must be no more than 400 K.", "not_above", 400.0),
+        ("The wall must be no less than 300 K.", "not_below", 300.0),
+        ("The wall should stay no higher than 400 K.", "not_above", 400.0),
+        ("The wall should be no lower than 300 K.", "not_below", 300.0),
+        ("Keep the wall at no more than 400 K.", "not_above", 400.0)):
+    found = g4autofill.own_limit(sentence, sentence, "temperature")
+    check(f"C3 R2 Y5: {sentence!r} is a cap or a floor, not a negation - "
+          f"{sense} {value:g}",
+          isinstance(found, dict) and found.get("sense") == sense
+          and found.get("value") == value and not found.get("why"), found)
+text = "No part of the wall should exceed 400 K."
+draft, goal = drafted(text, "temperature", text.rstrip("."))
+check("C3 R2 Y5: through the planner nothing is drafted, and it is named",
+      goal is not None and goal.limit is None
+      and named_not_applied(draft, "400 K", NEGATION),
+      (goal and goal.limit, [w[:200] for w in draft.warnings if "400" in w]))
+
+# Y6: a sentence-initial "When ...," / "Where ...," was called a question. A
+# when/where/which clause closed by a comma before a clause holding a modal is
+# a condition, read as the requirement it introduces.
+for sentence in ("When the pump stops, the wall must stay below 400 K.",
+                 "Where the coolant enters, the wall must stay below 400 K."):
+    found = g4autofill.own_limit(sentence, sentence, "temperature")
+    check(f"C3 R2 Y6: {sentence!r} - a condition, not a question: not_above "
+          "400",
+          isinstance(found, dict) and found.get("sense") == "not_above"
+          and found.get("value") == 400.0 and not found.get("why"), found)
+found = g4autofill.own_limit("When the pump stops, must the wall stay below "
+                             "400 K?", "When the pump stops, must the wall stay "
+                             "below 400 K", "temperature")
+check("C3 R2 Y6: ...the same opening with a '?' still asks",
+      isinstance(found, dict) and found.get("sense") is None
+      and "a question" in (found.get("why") or ""), found)
+
 # Shares: a bare share takes your not_above limit as its level; not_below on a
 # share is refused by limit_problems' own reason; an equal level is the level.
 draft, goal = drafted("Keep the bracket under 320 K. What share of it is over?",
@@ -1602,6 +1683,30 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 
+def twice(attempt, what, said=str):
+    """attempt(), asked once more if a stand-in server reset its connection -
+    raised, or in the words said(what attempt() returned). The retry is
+    counted in RETRIED; a second reset is left as it came, and named."""
+    reset_twice[0] = False
+    for last in (False, True):
+        try:
+            got, raised = attempt(), False
+            words = said(got)
+        except (g4llm.LLMError, OSError) as e:
+            got, raised, words = e, True, f"{type(e).__name__}: {e}"
+        if not harness_reset(words):
+            break
+        if last:
+            reset_twice[0] = True
+            if raised:
+                raise g4llm.LLMError(f"{got} ({HARNESS})") from None
+            break
+        RETRIED.append((what, words))
+    if raised:
+        raise got
+    return got
+
+
 class Status(BaseHTTPRequestHandler):
     code, seen = 400, []
 
@@ -1621,19 +1726,24 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{server.server_address[1]}"
 
 
-def asks(code, cancel=None):
-    Status.code, Status.seen = code, []
-    client = g4llm.Client(g4llm.Settings(provider="ollama", base_url=BASE,
-                                         model="stand-in", timeout=5.0))
-    try:
-        client.chat_json([{"role": "user", "content": "x"}],
-                         schema={"type": "object"}, cancel=cancel)
-        outcome = "answered"
-    except g4llm.Cancelled:
-        outcome = "cancelled"
-    except g4llm.LLMError as e:
-        outcome = f"error {getattr(e, 'status', None)}: {e}"
-    return len(Status.seen), outcome
+def asks(code, cancel=None, fresh=None):
+    def ask():
+        Status.code, Status.seen = code, []
+        if fresh:
+            fresh()
+        client = g4llm.Client(g4llm.Settings(provider="ollama", base_url=BASE,
+                                             model="stand-in", timeout=5.0))
+        try:
+            client.chat_json([{"role": "user", "content": "x"}],
+                             schema={"type": "object"}, cancel=cancel)
+            outcome = "answered"
+        except g4llm.Cancelled:
+            outcome = "cancelled"
+        except g4llm.LLMError as e:
+            outcome = f"error {getattr(e, 'status', None)}: {e}"
+        return len(Status.seen), outcome
+
+    return twice(ask, f"F9 a {code}", said=lambda got: got[1])
 
 
 for code in (401, 403, 404, 429):
@@ -1653,7 +1763,8 @@ def stop_after_first():
     return flag["calls"] > 1
 
 
-sent, outcome = asks(400, cancel=stop_after_first)
+sent, outcome = asks(400, cancel=stop_after_first,
+                     fresh=lambda: flag.update(calls=0))
 check("F9 Stop is looked at between the ladder's steps",
       sent == 1 and outcome == "cancelled", (sent, outcome))
 server.shutdown()
@@ -1714,14 +1825,21 @@ threading.Thread(target=slow.serve_forever, daemon=True).start()
 client = g4llm.Client(g4llm.Settings(
     provider="ollama", base_url=f"http://127.0.0.1:{slow.server_address[1]}",
     model="stand-in", timeout=10.0))
-asked_at = time.perf_counter()
-stop = lambda: time.perf_counter() - asked_at > 0.15
-try:
-    client.chat([{"role": "user", "content": "x"}], cancel=stop)
-    outcome = "answered"
-except g4llm.Cancelled as e:
-    outcome = f"cancelled: {e}"
-took = time.perf_counter() - asked_at
+
+
+def stop_slow():
+    asked_at = time.perf_counter()
+    stop = lambda: time.perf_counter() - asked_at > 0.15
+    try:
+        client.chat([{"role": "user", "content": "x"}], cancel=stop)
+        outcome = "answered"
+    except g4llm.Cancelled as e:
+        outcome = f"cancelled: {e}"
+    return outcome, time.perf_counter() - asked_at
+
+
+outcome, took = twice(stop_slow, "F8 Stop during an answer",
+                      said=lambda got: got[0])
 check("F8 Stop during an answer is answered within half a second",
       outcome.startswith("cancelled") and took < 0.6, (outcome, round(took, 2)))
 time.sleep(1.6)
@@ -2329,6 +2447,7 @@ def generator(answers=('{"ok": true}',), pieces=8, step=0.0, fault=None,
     Generator.step, Generator.fault = step, fault
     Generator.refuse_schema = refuse_schema
     Generator.asked, Generator.ended, Generator.dropped = [], None, False
+    reset_twice[0] = False
 
 
 def gen_client(provider="ollama", timeout=10.0):
@@ -2356,12 +2475,16 @@ def outcome_of(call):
 
 # -- Stop ends the generating (the failing-first check) ---------------------
 for provider in ("ollama", "openai"):
-    generator(answers=[LONG], pieces=60, step=0.05)
-    asked_at = time.perf_counter()
-    said = outcome_of(lambda: gen_client(provider).chat(
-        SAY, cancel=lambda: time.perf_counter() - asked_at > 0.3))
-    stopped = time.perf_counter()
-    went_on = went_on_after(stopped)
+    def stop_stream():
+        generator(answers=[LONG], pieces=60, step=0.05)
+        asked_at = time.perf_counter()
+        said = outcome_of(lambda: gen_client(provider).chat(
+            SAY, cancel=lambda: time.perf_counter() - asked_at > 0.3))
+        stopped = time.perf_counter()
+        return said, asked_at, stopped, went_on_after(stopped)
+
+    said, asked_at, stopped, went_on = twice(
+        stop_stream, f"STREAM {provider}: Stop", said=lambda got: got[0])
     check(f"STREAM {provider}: after Stop the server stops generating within "
           f"half a second, not at the end of its answer",
           said.startswith("cancelled") and went_on < 0.5,
@@ -2374,14 +2497,17 @@ TEXT = ('{"note": "Çekirdek sıcaklığı – 600 K\\n\\"alıntı\\" ✓ \\\\ s
         '"n": [1, 2.5], "empty": ""}')
 for provider in ("ollama", "openai"):
     for pieces in (1, 7, len(TEXT) + 5):
-        generator(answers=[TEXT], pieces=pieces)
-        url = GEN + ("/v1/chat/completions" if provider == "openai"
-                     else "/api/chat")
-        whole = g4llm._request(url, {"model": "stand-in", "messages": SAY,
-                                     "stream": False}, timeout=10)
-        plain = (whole["choices"][0]["message"]["content"]
-                 if provider == "openai" else whole["message"]["content"])
-        streamed = gen_client(provider).chat(SAY)
+        def chunks():
+            generator(answers=[TEXT], pieces=pieces)
+            url = GEN + ("/v1/chat/completions" if provider == "openai"
+                         else "/api/chat")
+            whole = g4llm._request(url, {"model": "stand-in", "messages": SAY,
+                                         "stream": False}, timeout=10)
+            plain = (whole["choices"][0]["message"]["content"]
+                     if provider == "openai" else whole["message"]["content"])
+            return plain, gen_client(provider).chat(SAY)
+
+        plain, streamed = twice(chunks, f"STREAM {provider}: {pieces} chunk(s)")
         check(f"STREAM {provider}: {pieces} chunk(s) put together are exactly "
               f"the text the plain request returned",
               streamed == plain == TEXT and Generator.asked[-1][1] is True,
@@ -2394,8 +2520,14 @@ FAULTS = (("no_final", "ends without its last chunk", "last chunk"),
           ("error", "carries the server's error", "ran out of memory"))
 for provider in ("ollama", "openai"):
     for fault, what, named in FAULTS:
-        generator(answers=['{"answers": []}'], pieces=6, fault=fault)
-        said = outcome_of(lambda: gen_client(provider).chat(SAY))
+        def faulty():
+            generator(answers=['{"answers": []}'], pieces=6, fault=fault)
+            return outcome_of(lambda: gen_client(provider).chat(SAY))
+
+        # the cut is the stream's own fault: a reset there is the scripted
+        # one, never asked again
+        said = (faulty() if fault == "cut"
+                else twice(faulty, f"STREAM {provider}: {fault}"))
         check(f"STREAM {provider}: a stream that {what} is refused by name, "
               f"never taken as a whole answer",
               said.startswith("refused") and named in said
@@ -2423,10 +2555,16 @@ stress_c = {"loads": [{"load": "applied_stress", "where": ["Wall"],
                        "value": 5e7, "note": "50 MPa of applied stress"}],
             "t_end_seconds": 3600, "t_end_note": "for an hour"}
 for fault, what, named in FAULTS:              # STRESS asks a method question
-    generator(answers=['{"answers": []}'], pieces=6, fault=fault)
-    draft = g4autofill.Planner(HalfScripted(Scripted(stress_q, stress_c, None)),
-                               vessel()).run(STRESS)
-    stage = str(draft.stages.get("methods", ""))
+    def method_pass():
+        generator(answers=['{"answers": []}'], pieces=6, fault=fault)
+        draft = g4autofill.Planner(
+            HalfScripted(Scripted(stress_q, stress_c, None)),
+            vessel()).run(STRESS)
+        return draft, str(draft.stages.get("methods", ""))
+
+    draft, stage = (method_pass() if fault == "cut"
+                    else twice(method_pass, f"STREAM a method pass: {fault}",
+                               said=lambda got: got[1]))
     check(f"STREAM a method pass whose stream {what} ends 'failed' in "
           f"Draft.stages, naming it, with no answer taken",
           stage.startswith("failed") and named in stage and not draft.answers
@@ -2434,27 +2572,39 @@ for fault, what, named in FAULTS:              # STRESS asks a method question
           (stage[:160], len(draft.answers), Generator.asked))
 
 # -- F5, F9 and the per-call timeout hold on the streamed path ----------------
-generator(answers=['{"goals": "wrong type"}',
-                   '{"goals": [{"quantity": "temperature"}]}'], pieces=5)
-got = gen_client().chat_json(SAY, schema=SHAPE)
+def wrong_shape():
+    generator(answers=['{"goals": "wrong type"}',
+                       '{"goals": [{"quantity": "temperature"}]}'], pieces=5)
+    return gen_client().chat_json(SAY, schema=SHAPE)
+
+
+got = twice(wrong_shape, "STREAM F5 a wrong shape")
 check("STREAM F5 a wrong shape that came streamed is asked again once, and "
       "the second answer is the one used",
       got == {"goals": [{"quantity": "temperature"}]}
       and [streamed for _p, streamed, _s in Generator.asked] == [True, True],
       (got, Generator.asked))
 for provider in ("ollama", "openai"):
-    generator(refuse_schema=True)
-    said = outcome_of(lambda: gen_client(provider).chat_json(
-        SAY, schema={"type": "object"}))
+    def ladder():
+        generator(refuse_schema=True)
+        return outcome_of(lambda: gen_client(provider).chat_json(
+            SAY, schema={"type": "object"}))
+
+    said = twice(ladder, f"STREAM F9 {provider}: a refused schema")
     check(f"STREAM F9 {provider}: a refused schema steps down the ladder once "
           f"and the next shape is asked as a stream",
           said == "answered: {'ok': True}" and len(Generator.asked) == 2
           and Generator.asked[1][1] is True, (said, Generator.asked))
-generator(fault="endless", step=0.05)
-asked_at = time.perf_counter()
-said = outcome_of(lambda: gen_client(timeout=1.0).chat(SAY))
-took = time.perf_counter() - asked_at
-went_on = went_on_after(asked_at + took)
+def endless():
+    generator(fault="endless", step=0.05)
+    asked_at = time.perf_counter()
+    said = outcome_of(lambda: gen_client(timeout=1.0).chat(SAY))
+    took = time.perf_counter() - asked_at
+    return said, took, went_on_after(asked_at + took)
+
+
+said, took, went_on = twice(endless, "STREAM the per-call timeout",
+                            said=lambda got: got[0])
 check("STREAM the per-call timeout holds on a stream that never ends: refused "
       "at the limit, and the server stops generating",
       said.startswith("refused") and "1 s" in said and 0.9 < took < 1.7
@@ -2463,10 +2613,14 @@ check("STREAM the per-call timeout holds on a stream that never ends: refused "
 # -- what a recording stores is unchanged: the whole answer per exchange ------
 import eval_autofill
 
-generator(answers=[TEXT], pieces=9)
-tape = eval_autofill.Recording("real")
-recorder = eval_autofill.RecordingClient(gen_client().settings, tape)
-got = recorder.chat_json(SAY, schema={"type": "object"})
+def record():
+    generator(answers=[TEXT], pieces=9)
+    tape = eval_autofill.Recording("real")
+    recorder = eval_autofill.RecordingClient(gen_client().settings, tape)
+    return tape, recorder.chat_json(SAY, schema={"type": "object"})
+
+
+tape, got = twice(record, "STREAM a recorded exchange")
 again = eval_autofill.ReplayClient({"calls": tape.calls},
                                    eval_autofill.Recording("replay"))
 check("STREAM a recorded exchange stores the whole answer, and replays",
@@ -2475,6 +2629,95 @@ check("STREAM a recorded exchange stores the whole answer, and replays",
       and again.chat_json(SAY, schema={"type": "object"}) == got
       and Generator.asked[-1][1] is True, (tape.calls, Generator.asked))
 gen.shutdown()
+
+# -- a stand-in server's reset is the harness's (Gate, 13 October 2026) -------
+# Coder's run_all of 13 October: under the eight jobs a stand-in server's
+# connection was reset - WinError 10054, said in Turkish - and a check failed
+# on it. The request is asked once more and the retry counted; a reset that
+# comes again fails the check as before, its detail naming the harness.
+import struct
+
+
+class Reset(BaseHTTPRequestHandler):
+    """Resets the first `resets` connections (SO_LINGER 0, so the client
+    reads WinError 10054), then answers."""
+
+    resets, seen = 0, 0
+
+    def log_message(self, *_a):
+        pass
+
+    def do_POST(self):
+        Reset.seen += 1
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if Reset.resets > 0:
+            Reset.resets -= 1
+            self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                                       struct.pack("ii", 1, 0))
+            self.connection.close()
+            self.close_connection = True
+            return
+        body = _json.dumps({"message": {"role": "assistant",
+                                        "content": '{"ok": true}'},
+                            "done": True}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+resetting = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Reset)
+resetting.daemon_threads = True
+threading.Thread(target=resetting.serve_forever, daemon=True).start()
+reset_client = g4llm.Client(g4llm.Settings(
+    provider="ollama", base_url=f"http://127.0.0.1:{resetting.server_address[1]}",
+    model="stand-in", timeout=5.0))
+
+
+def reset_once_more(resets, raised=False):
+    """twice() on a server that resets `resets` connections: what it said,
+    the requests seen, the retries counted, and a probe check's detail.
+    The probe check and the counted retries are taken back out: they are
+    this pin's own, not the harness's."""
+    Reset.resets, Reset.seen, before = resets, 0, len(RETRIED)
+    if raised:
+        try:
+            said = f"answered: {twice(lambda: reset_client.chat(SAY), 'probe')!r}"
+        except g4llm.LLMError as e:
+            said = f"raised: {e}"
+    else:
+        said = twice(lambda: outcome_of(lambda: reset_client.chat(SAY)), "probe")
+    check("probe", False, said)
+    detail = CHECKS.pop()[2]
+    counted = RETRIED[before:]
+    del RETRIED[before:]
+    reset_twice[0] = False
+    return said, Reset.seen, counted, detail
+
+
+said, seen, counted, detail = reset_once_more(1)
+check("HARNESS a stand-in server's reset (WinError 10054) is asked once more: "
+      "the check sees the answer, and the retry is counted with its words",
+      said == "answered: '{\"ok\": true}'" and seen == 2 and len(counted) == 1
+      and "WinError 10054" in counted[0][1] and detail == said,
+      (said, seen, counted))
+said, seen, counted, detail = reset_once_more(2)
+check("HARNESS ...a reset that comes again is refused as before, asked no "
+      "third time, and the failing check's detail names the harness",
+      said.startswith("refused") and "WinError 10054" in said and seen == 2
+      and len(counted) == 1 and detail == (HARNESS, said),
+      (said, seen, counted, detail))
+said, seen, counted, detail = reset_once_more(2, raised=True)
+check("HARNESS ...and where the request's error is raised, not caught, it is "
+      "raised as before with the harness named in its words",
+      said.startswith("raised") and "WinError 10054" in said
+      and said.endswith(f"({HARNESS})") and seen == 2 and len(counted) == 1,
+      (said, seen, counted))
+said, seen, counted, detail = reset_once_more(0)
+check("HARNESS ...and a request with no reset is asked once, nothing counted",
+      said == "answered: '{\"ok\": true}'" and seen == 1 and counted == []
+      and detail == said, (said, seen, counted))
+resetting.shutdown()
 
 
 # ===========================================================================
@@ -3974,11 +4217,60 @@ check("the evaluation harness's selftest passes", failed == 0,
       [line for line in said.getvalue().splitlines() if line.startswith("FAIL")])
 
 
+# ===========================================================================
+# THE REPORT never dies on what the console cannot print (Gate, 13 October
+# 2026). Coder's run_all of 13 October: a check failed under the eight jobs,
+# its detail holding a Turkish Windows message ("bağlantı", U+0131); the
+# cp1252 console raised on printing it, so the failing check's name was lost
+# and the whole group read "it raised". What the stream cannot encode is
+# replaced; the check is always named.
+# ===========================================================================
+
+import sys
+
+
+def printable(text, out):
+    encoding = getattr(out, "encoding", None) or "utf-8"
+    return text.encode(encoding, "replace").decode(encoding)
+
+
+def report(checks, out=None, retried=None):
+    """Each check, the retries after a stand-in server's reset, and the
+    count, printed to `out`; returns how many checks failed."""
+    out = out or sys.stdout
+    retried = RETRIED if retried is None else retried
+    width = max(len(c) for c, _o, _d in checks)
+    for claim, ok, detail in checks:
+        print(printable(f"{'OK  ' if ok else 'FAIL'} {claim.ljust(width)}"
+                        + ("" if ok else f"\n     {detail}"), out), file=out)
+    for what, words in retried:
+        print(printable(f"RETRIED {what}: {words} - {HARNESS}", out), file=out)
+    failed = sum(1 for _c, ok, _d in checks if not ok)
+    print(f"\n{len(retried)} request(s) asked once more after a stand-in "
+          f"server's reset", file=out)
+    print(f"{len(checks)} checks, {failed} failed", file=out)
+    return failed
+
+
+TURKISH = ("could not reach http://127.0.0.1:1/api/chat: [WinError 10054] "
+           "Varolan bir bağlantı uzaktaki bir ana bilgisayar tarafından zorla "
+           "kapatıldı")
+console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="\n")
+try:
+    report([("a check that held", True, ""),
+            ("a check that failed", False, (HARNESS, TURKISH))], console,
+           retried=[("a request", TURKISH)])
+    console.flush()
+    printed = console.buffer.getvalue().decode("cp1252")
+except UnicodeEncodeError as e:
+    printed = f"raised {type(e).__name__}: {e}"
+check("PRINT a failing check whose detail holds U+0131 is printed on a cp1252 "
+      "console - named, its detail and the retry shown, never raised",
+      "FAIL a check that failed" in printed and "WinError 10054" in printed
+      and HARNESS in printed and "RETRIED a request" in printed
+      and "1 request(s) asked once more" in printed
+      and printed.rstrip().endswith("2 checks, 1 failed"), printed)
+
+
 if __name__ == "__main__":
-    width = max(len(c) for c, _o, _d in CHECKS)
-    for claim, ok, detail in CHECKS:
-        print(f"{'OK  ' if ok else 'FAIL'} {claim.ljust(width)}"
-              + ("" if ok else f"\n     {detail}"))
-    failed = sum(1 for _c, ok, _d in CHECKS if not ok)
-    print(f"\n{len(CHECKS)} checks, {failed} failed")
-    raise SystemExit(1 if failed else 0)
+    raise SystemExit(1 if report(CHECKS) else 0)
