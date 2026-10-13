@@ -1697,7 +1697,7 @@ class SystemFlow:
                 return None
         try:
             saved = g4runfile.load(folder, study=self.study, spec=self.spec())
-        except g4runfile.SavedRunError as error:
+        except (g4runfile.SavedRunError, OverflowError) as error:
             messagebox.showerror("Open a saved run", str(error), parent=self.app)
             return None
         return SavedRunDialog(self.app, saved)
@@ -3862,8 +3862,24 @@ class RunDialog(tk.Toplevel):
 
         self._say("\nWhat you asked, from %s:"
                   % ("the run" if len(outcome.runs) == 1 else best.label), "ok")
-        for goal in self.plan.study.goals:
-            for line in _goal_answer(self.plan, self.result, goal):
+        # The run reported ran on its own copy of the study, its assignments
+        # applied: its own plan judges it here, and a save records it - never
+        # the plan this window was opened with (M1d's review 1, AA1). Of a
+        # single run that plan is the run's; of several, a run whose own plan
+        # is refused or not held is not judged here, and that is said
+        # (Frontend's read, F1).
+        ran = self.plan if len(outcome.runs) == 1 else None
+        try:
+            ran = getattr(best, "plan", None) or ran
+        except g4studytypes.RunPlanError as error:
+            ran = None
+            self._say("   " + str(error), "bad")
+        if ran is None:
+            self._say("   Not judged here: the run reported does not hold the plan it "
+                      "ran on.", "bad")
+            return
+        for goal in ran.study.goals:
+            for line in _goal_answer(ran, self.result, goal):
                 self._say("   " + line)
 
     def _stop_ui(self):
@@ -3893,8 +3909,16 @@ class RunDialog(tk.Toplevel):
 
     def _save_to(self, folder):
         try:
-            saved = g4runfile.save(self.plan, self.result, folder)
-        except (g4runfile.SavedRunError, OSError) as error:
+            run = g4studytypes.run_of(self.result)
+            ran = None if run is None else run.plan
+            if ran is None:
+                raise g4runfile.SavedRunError(
+                    "the run reported does not hold the plan it ran on, and a saved "
+                    "run is recorded as the run it was, never as another: it is not saved")
+            within = (g4runfile.within_of(run.label, run.assignments, self.plan)
+                      if self._saved_label else None)
+            saved = g4runfile.save(ran, self.result, folder, within)
+        except (g4runfile.SavedRunError, g4studytypes.RunPlanError, OSError) as error:
             self._say(str(error), "bad")
             messagebox.showerror("Save this run", str(error), parent=self)
             return False
@@ -4029,6 +4053,11 @@ class SavedRunDialog(tk.Toplevel):
         if said:
             lines.append(("Said on opening:", "ok"))
             lines.extend(("   " + sentence, "dim") for sentence in said)
+        if getattr(self.saved, "within", None) is None:
+            # A run of a study of several runs says where it sat among the
+            # sentences above (M1d's review 1, AA1); one that does not:
+            lines.append(("Within its study: " + g4runfile.within_none(
+                self.saved.record.get("version")), "dim"))
         lines.append(("\nWhat you asked, as this run was judged:", "ok"))
         bodies = sorted((study.get("model") or {}).get("regions") or {})
         for data in study.get("goals") or []:

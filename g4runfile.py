@@ -99,11 +99,12 @@ import g4props
 import g4system
 
 SCHEMA = "geant4app.saved_run"
-VERSION = 3
+VERSION = 4
 # What each version this reader reads holds beyond the first's (version 2:
 # `limits`, stage 7b's M1c; version 3: the result's `windows`, a coupled
-# solve's own windows, stage 7b's M2).
-VERSIONS = (1, 2, 3)
+# solve's own windows, stage 7b's M2; version 4: `within`, where the run sits
+# in a study of several runs, M1d's review 1).
+VERSIONS = (1, 2, 3, 4)
 RUN_FILE = "run.json"
 FIELDS_FILE = "fields.vtkhdf"
 RUNS_VARIABLE = "GEANT4APP_RUNS"
@@ -119,7 +120,7 @@ WRITTEN = ("names", "t", "data", "messages", "wall_time", "steps", "rejected",
 # What a record of each version holds in its result section. Before version 3
 # no engine ran a coupled solve of its own, so a run read from one had none:
 # its `windows` is read as {} - what the run held, not a guess.
-WRITTEN_OF = {1: WRITTEN[:-1], 2: WRITTEN[:-1], 3: WRITTEN}
+WRITTEN_OF = {1: WRITTEN[:-1], 2: WRITTEN[:-1], 3: WRITTEN, 4: WRITTEN}
 NOT_WRITTEN = {"restart": "where the run got to, which a saved run does not keep"}
 RESUME_REFUSED = ("this is a saved run, and a saved run cannot be resumed: it "
                   "keeps what the run gave, not where it got to - the state "
@@ -129,8 +130,15 @@ RESUME_REFUSED = ("this is a saved run, and a saved run cannot be resumed: it "
 # study's (a new kind of record is classed in the commit that adds it).
 KEYS = ("schema", "version", "app", "saved_at", "study", "study_digest",
         "fields_file", "result", "fields", "materials", "account", "resume",
-        "limits")
-KEYS_OF = {1: KEYS[:-1], 2: KEYS, 3: KEYS}
+        "limits", "within")
+KEYS_OF = {1: KEYS[:-2], 2: KEYS[:-1], 3: KEYS[:-1], 4: KEYS}
+# A run of a study of several runs (a map, a sample, a fit's try) ran on its
+# own copy of the study: its record's study is that copy, and `within` says
+# where it sat - its label, what was set and to what, and the digest of the
+# study it was varied from (Gate's ruling on M1d's review 1, AA1). A single
+# run's is null; a record before version 4 holds none.
+WITHIN_KEYS = ("label", "assignments", "base_study_digest")
+WITHIN_NOT_RECORDED = "a single run, or saved before version 4 - not recorded"
 
 Saved = namedtuple("Saved", "folder said")
 
@@ -794,16 +802,20 @@ def recorded_limit(recorded, goal):
 
 def recorded_level(recorded, goal, region):
     """
-    The level the run's own goal of `goal`'s bare share in `region` was judged
-    at, as the record holds it (`limits`, a version-2 record): the criterion
-    of the first entry whose goal is of the same quantity, the same share
-    (operator, no level written) and names the body - or None where the
-    record holds no limits (version 1) or no such goal. For a goal read
-    against the run that is not one of the run's: its number is the run's
-    share over this level, said as the run's own (M1c's review 2, X1).
+    The level the run's own goal of `goal`'s bare share in `region` was made
+    at, as the record holds it (`limits`, a version-2 record or later): from
+    the first entry whose goal is of the same quantity, the same share (the
+    operator alone) and names the body - the level its reduction writes where
+    it writes one ("fraction_above(1500 K)": its signal was made at 1500 K,
+    whatever criterion judged it; M1d's review 1, AA2), else the criterion it
+    was judged at - or None where the record holds no limits (version 1) or
+    no such goal. For a goal read against the run that is not one of the
+    run's: its number is the run's share over this level, said as the run's
+    own (M1c's review 2, X1).
     """
     if not recorded:
         return None
+    import g4catalog
     import g4reduce
     try:
         how = g4reduce.parse(goal.reduce) if goal.reduce else None
@@ -813,16 +825,21 @@ def recorded_level(recorded, goal, region):
         return None
     for entry in recorded:
         written = entry["goal"]
-        if written.get("quantity") != goal.quantity or entry["judged"] is None:
+        if written.get("quantity") != goal.quantity:
             continue
         try:
             theirs = g4reduce.parse(written.get("reduce") or "")
         except g4reduce.ReductionError:
             continue
-        if theirs.operator != how.operator or theirs.limit is not None:
+        if theirs.operator != how.operator:
             continue
         where = written.get("where") or []
         if where and region not in where:
+            continue
+        if theirs.limit is not None:
+            return g4catalog.Criterion("written", "the level its reduction writes",
+                                       goal.quantity, "max", theirs.limit, theirs.unit)
+        if entry["judged"] is None:
             continue
         return _criterion_in(entry["judged"])
     return None
@@ -994,11 +1011,30 @@ def compare(first, second, quantity, body, when="final"):
 # Writing
 # ---------------------------------------------------------------------------
 
-def save(plan, result, folder=None):
+def within_of(label, assignments, base_plan):
+    """Where a run sits in a study of several runs, as a record's `within`
+    holds it: its label, what was set and to what, and the digest of the
+    study it was varied from (`base_plan`'s - the plan the study was run
+    from)."""
+    return {"label": label, "assignments": dict(assignments),
+            "base_study_digest": study_digest(base_plan.study, base_plan.spec)}
+
+
+def save(plan, result, folder=None, within=None):
     """
     Write `result`, a run of `plan`, to `folder` - or to a new folder in the
     app's runs folder - and say where. Returns Saved(folder, said).
+
+    `plan` is the plan the run ran - for a run of a study of several runs,
+    that run's own (`Run.plan`), never the study it was varied from - and
+    `within` says where it sat (`within_of`); None for a single run.
+
+    A result a study's run made knows that run (`g4studytypes.run_of`); one
+    handed with a plan that is not its run's is refused, nothing written
+    (Gate's ruling on M1d's review 1). A result no run marked is saved under
+    the plan handed.
     """
+    _check_plan_is_the_runs(plan, result)
     chosen = folder is not None
     if chosen:
         folder = os.path.abspath(folder)
@@ -1011,7 +1047,7 @@ def save(plan, result, folder=None):
         base = os.path.abspath(runs_folder())
         folder, made = _new_folder(base, _folder_name(plan.study)), True
     try:
-        _write(plan, result, folder)
+        _write(plan, result, folder, within)
     except BaseException:
         if made:
             shutil.rmtree(folder, ignore_errors=True)
@@ -1027,7 +1063,26 @@ def save(plan, result, folder=None):
     return Saved(folder, said)
 
 
-def _write(plan, result, folder):
+def _check_plan_is_the_runs(plan, result):
+    import g4studytypes
+    run = g4studytypes.run_of(result)
+    if run is None:
+        return
+    try:
+        ran = run.plan
+    except g4studytypes.RunPlanError as error:
+        raise SavedRunError(str(error)) from None
+    if ran is None:
+        return
+    own, handed = study_digest(ran.study, ran.spec), study_digest(plan.study, plan.spec)
+    if own != handed:
+        raise SavedRunError(f"this result was made by run {run.label} on its own copy of the "
+                            f"study (digest {own[:12]}...), and the plan handed with it is "
+                            f"another study's ({handed[:12]}...): a saved run is recorded as "
+                            f"the run it was, so it is not saved under another's")
+
+
+def _write(plan, result, folder, within=None):
     import g4wire
     ran = study_as_run(plan.study, plan.spec)
     series, mesh_fields, meshes = {}, {}, {}
@@ -1073,6 +1128,7 @@ def _write(plan, result, folder):
                     "unavailable": list(plan.unavailable)},
         "resume": RESUME_REFUSED,
         "limits": encode(limits_of(plan.study), "limits"),
+        "within": None if within is None else encode(within, "within"),
     }
     text = json.dumps(record, allow_nan=False, indent=1)
     part = os.path.join(folder, RUN_FILE + ".part")
@@ -1142,7 +1198,7 @@ def read_record(folder):
 SECTIONS = {"schema": str, "version": int, "app": dict, "saved_at": str,
             "study": dict, "study_digest": str, "fields_file": (dict, type(None)),
             "result": dict, "fields": dict, "materials": dict, "account": dict,
-            "resume": str, "limits": list}
+            "resume": str, "limits": list, "within": (dict, type(None))}
 SECTION_KEYS = {"fields": {"series": dict, "wire": (dict, type(None))},
                 "materials": {"bodies": dict},
                 "account": {"notes": list, "problems": list, "unavailable": list}}
@@ -1174,6 +1230,23 @@ def _check_sections(record, path):
         raise SavedRunError(f"{path}'s study_digest is not a sha256 (64 hex digits)")
     for index, entry in enumerate(record.get("limits", ())):
         _check_limit_entry(entry, f"{path}'s limits[{index}]")
+    if record.get("within") is not None:
+        _check_within(record["within"], f"{path}'s within")
+
+
+def _check_within(within, where):
+    """A record's `within` of the shape `within_of` writes, else refused by
+    where it is."""
+    if sorted(within) != sorted(WITHIN_KEYS):
+        raise SavedRunError(f"{where} holds {', '.join(sorted(within)) or 'nothing'}, "
+                            f"and a saved run writes {', '.join(WITHIN_KEYS)}")
+    if not isinstance(within["label"], str) or not within["label"]:
+        raise SavedRunError(f"{where}'s label is not the run's label, a sentence")
+    if not isinstance(within["assignments"], dict):
+        raise SavedRunError(f"{where}'s assignments are not what was set, by where")
+    digest = within["base_study_digest"]
+    if not isinstance(digest, str) or len(digest) != 64:
+        raise SavedRunError(f"{where}'s base_study_digest is not a sha256 (64 hex digits)")
 
 
 def _check_result(stored, folder, version=VERSION):
@@ -1200,7 +1273,7 @@ def _check_result(stored, folder, version=VERSION):
     for name, rows in windows.items():
         try:
             g4engine._windows_from(rows)
-        except (TypeError, ValueError, KeyError) as error:
+        except (TypeError, ValueError, KeyError, OverflowError) as error:
             raise SavedRunError(f"{where}'s result windows[{name!r}]: {error}") from None
     names, t, data = stored["names"], stored["t"], stored["data"]
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
@@ -1291,11 +1364,15 @@ def load(folder, study=None, spec=None):
     # What judged each goal when the run was saved: None for a version-1
     # record, whose goals are then said as not judged (stage 7b, M1c).
     saved.recorded_limits = record.get("limits")
+    # Where the run sat in a study of several runs: None for a single run and
+    # for a record before version 4, which did not say (M1d's review 1, AA1).
+    saved.within = record.get("within")
     saved.said = []
     if saved.recorded_limits is None:
         saved.said.append(f"this run was saved as version {record['version']} of "
                           f"the record: {g4study_not_recorded()}, so its goals are "
                           f"not judged here")
+    now = None
     if study is not None:
         open_now = study_as_run(study, spec)
         now = _digest(open_now)
@@ -1316,5 +1393,32 @@ def load(folder, study=None, spec=None):
                     + _said_differences(record["study"], open_now, "the study open now",
                                         found))
         saved.said.extend(_limits_today(saved.recorded_limits, study, spec))
+    if saved.within is not None:
+        saved.said.append(within_said(saved.within, now))
     saved.said.extend(_today(saved.materials))
     return saved
+
+
+def within_none(version):
+    """What a record with no `within` says of where its run sat: a version-4
+    record writes null for a single run; one before version 4 did not say."""
+    if type(version) is int and version >= 4:
+        return "a single run, not one of a study of several runs"
+    return WITHIN_NOT_RECORDED
+
+
+def within_said(within, now=None):
+    """Where a run sat in its study of several runs, in one sentence - said,
+    never applied: its label, what was set, and the study it was varied from,
+    with whether that is the study open now (digest `now`) where one is."""
+    import g4reduce
+    sets = "; ".join(
+        f"{target} = {g4reduce._number(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else _absent(value)}"
+        for target, value in within["assignments"].items()) or "nothing set"
+    base = within["base_study_digest"]
+    said = (f"this run is {within['label']} of a study of several runs ({sets}), each "
+            f"run on its own copy of the study it was varied from, digest {base[:12]}...")
+    if now is not None:
+        said += (" - the study open now" if now == base else
+                 " - not the study open now")
+    return said

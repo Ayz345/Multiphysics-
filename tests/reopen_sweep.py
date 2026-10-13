@@ -1814,13 +1814,15 @@ SAVED_BREAKAGES = (("fields file changed", _fields_changed,
 
 
 def _as_version_1(folder):
-    """The record in `folder` rewritten as a version-1 record: no limits, and
-    no coupled solve's windows (version 3's, stage 7b M2)."""
+    """The record in `folder` rewritten as a version-1 record: no limits, no
+    coupled solve's windows (version 3's, stage 7b M2), and no `within`
+    (version 4's, M1d's review 1)."""
     record_path = os.path.join(folder, g4runfile.RUN_FILE)
     with open(record_path, encoding="utf-8") as handle:
         record = json.load(handle)
     record.pop("limits")
     record["result"].pop("windows")
+    record.pop("within")
     record["version"] = 1
     with open(record_path, "w", encoding="utf-8") as handle:
         json.dump(record, handle, indent=1)
@@ -1917,6 +1919,9 @@ def measure_saved_run(path, where, breakage=None):
                     found.append("the version-1 fixture is not a version-1 record")
             elif record["version"] != g4runfile.VERSION:
                 found.append(f"written as version {record['version']}")
+            elif record["within"] is not None:
+                found.append("a single run records where it sat in a study of "
+                             "several runs")
             elif record["limits"] != json.loads(json.dumps(
                     g4runfile.limits_of(plan.study))):
                 found.append("the limits recorded are not goal_limit's at save")

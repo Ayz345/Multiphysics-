@@ -52,11 +52,24 @@ import g4studytypes   # noqa: E402
 import multiphysics   # noqa: E402
 
 SLAB = os.path.join(ROOT, "examples", "engines", "slab_too_hot_study.json")
+MAP = os.path.join(ROOT, "studies", "22_map_wind.json")
 HYPERSONIC = os.path.join(ROOT, "studies", "18_hypersonic.json")
 FIELD = "engine_meshfem_per_step.temperature.mesh@Slab"
 KINDS = ("showerror", "showinfo", "showwarning", "askyesno", "askokcancel",
          "askyesnocancel", "askretrycancel", "askquestion")
 OUTCOME = {}
+
+
+def map_outcome(plan):
+    """Study 22 run once in this process (its runs one at a time, set on a
+    copy - the study open in the window stays the shipped 22), as RunDialog
+    runs it."""
+    if "map" not in OUTCOME:
+        study = g4studytypes._copy(plan.study)
+        study.schedule["workers"] = 1
+        OUTCOME["map"] = g4studytypes.run_study(study, plan.spec,
+                                                runtime=plan.runtime_config)
+    return OUTCOME["map"]
 
 
 def slab_outcome():
@@ -181,14 +194,84 @@ class SaveThisRun(Window):
         self.assertIn(error[2], self.log(run))
 
     def test_a_study_of_several_runs_saves_the_one_reported_and_says_so(self):
-        self.open()
-        real = slab_outcome()
-        best = SimpleNamespace(result=real.best().result, label="run 2 of 2")
-        several = SimpleNamespace(study_type=real.study_type, runs=[best, best],
-                                  best=lambda: best, describe=real.describe)
-        run = self.run_window(several)
+        # A real map (study 22, the wind speed 7 to 12 m/s; the study states
+        # 9): the run reported, "wind_speed=7", ran on its own copy of the
+        # study, and that copy is what its record holds - with where it sat
+        # (M1d's review 1, AA1; the stand-in this test held before reused the
+        # base run's result under another label, and could not see it).
+        self.open(MAP)
+        outcome = map_outcome(self.flow.plan(rebuild=True))
+        self.assertGreater(len(outcome.runs), 1)
+        best = outcome.best()
+        self.assertEqual(best.label, "wind_speed=7")
+        run = self.run_window(outcome)
         self.assertTrue(run.save_run())
-        self.assertIn("the run saved is run 2 of 2, the one reported above", self.log(run))
+        self.assertIn("the run saved is wind_speed=7, the one reported above", self.log(run))
+        (made,) = os.listdir(self.runs)
+        folder = os.path.join(self.runs, made)
+        saved = g4runfile.load(folder, study=self.flow.study, spec=self.flow.spec())
+        self.assertEqual(saved.record["study_digest"],
+                         g4runfile.study_digest(best.plan.study, best.plan.spec))
+        self.assertEqual(saved.within["label"], "wind_speed=7")
+        self.assertEqual(saved.within["base_study_digest"],
+                         g4runfile.study_digest(self.flow.study, self.flow.spec()))
+        differs = [s for s in saved.said if s.startswith("this run was made from a study")]
+        self.assertEqual(len(differs), 1, saved.said)
+        self.assertIn("wind_speed: 7.0 in the run, 9.0 in the study open now", differs[0])
+        window = self.saved_window(folder)
+        for sentence in saved.said:
+            self.assertIn(sentence, self.log(window))
+        self.assertIn("this run is wind_speed=7 of a study of several runs", self.log(window))
+        self.assertNotIn("Within its study:", self.log(window))
+        self.assertEqual(self.errors(), [])
+
+    def asked(self, run, label):
+        """The report's lines after "What you asked, from <label>:"."""
+        tail = self.log(run).split(f"What you asked, from {label}:\n", 1)[1]
+        return [line.strip() for line in tail.strip().splitlines()]
+
+    def test_one_of_several_runs_whose_plan_is_refused_is_said_not_judged(self):
+        # Frontend's read, F1: Run.plan raised RunPlanError up through
+        # _finished, and the report stopped after its heading with no word.
+        self.open(MAP)
+        base = self.flow.plan(rebuild=True)
+        outcome = map_outcome(base)
+        best = outcome.best()
+        kept = g4studytypes._as_assigned(g4studytypes._copy(best.plan.study), {})
+        refused = g4studytypes.Run(best.label, best.assignments, result=copy.copy(best.result),
+                                   study=kept, spec=base.spec, runtime=base.runtime_config,
+                                   ran_digest="0" * 64)
+        several = g4studytypes.StudyResult(outcome.study_type, [refused] + outcome.runs[1:])
+        run = self.run_window(several)
+        lines = self.asked(run, "wind_speed=7")
+        self.assertEqual(len(lines), 2, lines)
+        self.assertIn("the study it ran in its worker had 000000000000...", lines[0])
+        self.assertEqual(lines[1], "Not judged here: the run reported does not hold the plan "
+                                   "it ran on.")
+        self.assertFalse(run.save_run())
+        (error,) = self.errors()
+        self.assertIn("is not the plan it ran", error[2])
+        self.assertFalse(os.path.exists(self.runs) and os.listdir(self.runs))
+
+    def test_one_of_several_runs_without_its_plan_is_not_judged_by_the_base_plan(self):
+        # F1's second half: the base plan stood in for a run of several that
+        # held none - AA1 again, in the report.
+        self.open(MAP)
+        outcome = map_outcome(self.flow.plan(rebuild=True))
+        best = outcome.best()
+        bare = g4studytypes.Run(best.label, best.assignments, result=copy.copy(best.result))
+        several = g4studytypes.StudyResult(outcome.study_type, [bare] + outcome.runs[1:])
+        run = self.run_window(several)
+        self.assertEqual(self.asked(run, "wind_speed=7"),
+                         ["Not judged here: the run reported does not hold the plan it ran on."])
+        self.assertFalse(run.save_run())
+        (error,) = self.errors()
+        self.assertIn("does not hold the plan it ran on", error[2])
+
+    def test_a_single_run_says_it_is_one(self):
+        folder = self.saved_folder()
+        self.assertIn("Within its study: a single run, not one of a study of several runs",
+                      self.log(self.saved_window(folder)))
 
     def test_a_run_stopped_before_the_end_is_saved_and_said_stopped_when_opened(self):
         stopped = copy.copy(slab_outcome().best().result)
@@ -249,6 +332,7 @@ class OpenASavedRun(Window):
             record = json.load(handle)
         record.pop("limits")
         record["result"].pop("windows")         # version 3's (M2): no version-1 result holds it
+        record.pop("within")                    # version 4's (M1d's review 1)
         record["version"] = 1
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(record, handle)

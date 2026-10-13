@@ -4079,6 +4079,21 @@ here.)*
   a share read against a goal not the run's is said over the run's own level
   where the record holds it, over a level not recorded only for a version-1
   record.
+
+  Review 1 (Reviewer's review 21, 13 October) did not hold: a study of
+  several runs saved the reported run's fields under the base study's record
+  (22_map_wind's "wind_speed=7" recorded as 9 m/s, and reopening said nothing
+  differed). Mended on Gate's rulings: each run keeps the plan it ran
+  (`Run.plan`, a trial in another process compiled here and held to the
+  digest it sent), the window saves that run's own plan, and run.json is
+  version 4 - `within` says where the run sat (its label, what was set, the
+  study it was varied from), null for a single run; reopened, what differs is
+  said by key and value, never applied. A level the run's own goal writes is
+  the level said (AA2). Frontend read its two files before the line and found
+  F1: the report had stopped without a word where a run's plan was refused,
+  and judged one of several runs by the base plan; each is now said not
+  judged. Review 22's two items on M2's window rows ride here: a number too
+  large for a float, and residuals written as no list, refused by name.
 - **Conjugate heat transfer, the published case (M2, 11 October; Gate's
   rulings on its plan line, step 0 and settlements).** Two OpenFOAM
   participants - buoyantPimpleFoam in a channel, laplacianFoam in the plate

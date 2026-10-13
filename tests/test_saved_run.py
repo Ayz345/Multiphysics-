@@ -788,12 +788,19 @@ def rewritten(key, change):
 def as_version_1(record):
     record.pop("limits")
     record["result"].pop("windows")
+    record.pop("within")
     record["version"] = 1
 
 
 def as_version_2(record):
     record["result"].pop("windows")
+    record.pop("within")
     record["version"] = 2
+
+
+def as_version_3(record):
+    record.pop("within")
+    record["version"] = 3
 
 
 WINDOWS = [{"window": 1, "t": 0.01, "iterations": 4, "converged": True,
@@ -824,7 +831,7 @@ class EachGoalsLimitIsRecorded(unittest.TestCase):
             with self.subTest(key=key):
                 study, plan, _result, folder = run(key)
                 record = record_of(folder)
-                self.assertEqual(record["version"], 3)
+                self.assertEqual(record["version"], 4)
                 self.assertEqual(record["limits"],
                                  json.loads(json.dumps(g4runfile.limits_of(plan.study))))
                 self.assertEqual([e["goal"] for e in record["limits"]],
@@ -909,6 +916,7 @@ class AVersionOneRecordIsReadNotJudged(unittest.TestCase):
 
     def test_a_version_1_record_holding_limits_and_a_version_2_without(self):
         def v1_with_limits(record):
+            record.pop("within")
             record["version"] = 1
         folder = rewritten("18", v1_with_limits)
         with self.assertRaises(g4runfile.SavedRunError) as caught:
@@ -926,11 +934,11 @@ class ACoupledSolvesWindowsAreRecorded(unittest.TestCase):
     coupled solve's own windows, by engine - and versions 1 and 2, written
     before any engine ran one, are read with none."""
 
-    def test_a_run_writes_version_3_with_its_windows(self):
+    def test_a_run_writes_its_windows(self):
         _study, _plan, result, folder = run("slab")
         record = record_of(folder)
         self.assertEqual(record["version"], g4runfile.VERSION)
-        self.assertEqual(g4runfile.VERSION, 3)
+        self.assertEqual(g4runfile.VERSION, 4)          # 3 holds them too
         self.assertEqual(record["result"]["windows"], {})
         self.assertEqual(result.windows, {})
         self.assertEqual(g4runfile.load(folder).windows, {})
@@ -950,8 +958,8 @@ class ACoupledSolvesWindowsAreRecorded(unittest.TestCase):
     def test_a_record_holding_the_wrong_windows_is_refused_by_name(self):
         cases = [
             (lambda r: r["result"].pop("windows"),
-             "does not hold the attributes a version-3 run writes: windows differ"),
-            (lambda r: r.update(version=2),
+             "does not hold the attributes a version-4 run writes: windows differ"),
+            (lambda r: (r.pop("within"), r.update(version=2)),
              "does not hold the attributes a version-2 run writes: windows differ"),
             (lambda r: r["result"].update(windows=[WINDOWS]),
              "result windows are not keyed by engine"),
@@ -1084,26 +1092,28 @@ class TwoRunsAreComparedOnOneMesh(unittest.TestCase):
                       str(caught.exception))
 
 
-def run_share():
+def run_share(reduce="fraction_above"):
     """The slab with its goal made a bare share (`fraction_above`, its level
-    the catalogue's 1,700 K at the compile), run and saved once as the record
-    is written today: (study, plan, result, folder). Cached under "slab_share"
-    so `rewritten` can copy it."""
-    if "slab_share" not in RUNS:
+    the catalogue's 1,700 K at the compile) - or the share `reduce` names -
+    run and saved once as the record is written today: (study, plan, result,
+    folder). The bare share's is cached under "slab_share" so `rewritten` can
+    copy it."""
+    key = "slab_share" if reduce == "fraction_above" else "slab_share_written"
+    if key not in RUNS:
         with open(STUDIES["slab"], encoding="utf-8") as handle:
             data = json.load(handle)
-        next(goal for goal in data["goals"] if goal.get("against"))["reduce"] = "fraction_above"
-        path = os.path.join(temp(), "slab_share_study.json")
+        next(goal for goal in data["goals"] if goal.get("against"))["reduce"] = reduce
+        path = os.path.join(temp(), f"{key}_study.json")
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(data, handle)
         study = g4study.Study.load(path)
         plan = g4compile.compile_study(study, study.spec())
         assert not plan.problems, plan.problems
         result = plan.run()
-        folder = os.path.join(temp(), "slab_share")
+        folder = os.path.join(temp(), key)
         g4runfile.save(plan, result, folder)
-        RUNS["slab_share"] = (study, plan, result, folder)
-    return RUNS["slab_share"]
+        RUNS[key] = (study, plan, result, folder)
+    return RUNS[key]
 
 
 def share_goal(saved):
@@ -1226,6 +1236,195 @@ class AShareSavedWithoutItsLevelKeepsItsNumber(unittest.TestCase):
                          g4studytypes.goal_signal(result, goal, "Slab"))
         account = g4studytypes.goal_account(saved, back, "Slab")
         self.assertEqual(account[0][0], "over a level this run did not record")
+
+    def test_a_level_the_runs_own_goal_writes_is_the_level_said(self):
+        # M1d's review 1, AA2: the run's goal writes its level in its own
+        # reduction - its signal was made at 1500 K, whatever criterion
+        # judged it - so a goal read against the run says 1500 K, never "not
+        # recorded" and never the criterion's 1700 K.
+        study, _plan, result, folder = run_share("fraction_above(1500 K)")
+        goal = next(g for g in study.goals if g.against)
+        saved = g4runfile.load(folder)
+        back = share_goal(saved)
+        self.assertEqual(g4studytypes.goal_account(saved, back, "Slab")[0][0], "over 1500 K")
+        edited = g4study.Goal.from_dict(dict(back.to_dict(), reduce="fraction_above",
+                                             limit={"sense": "not_above", "value": 400.0}))
+        self.assertEqual(g4studytypes.goal_signal(saved, edited, "Slab"),
+                         g4studytypes.goal_signal(result, goal, "Slab"))
+        account = g4studytypes.goal_account(saved, edited, "Slab")
+        self.assertEqual(account[0][0], "over 1500 K - the run's own level, not your goal's")
+        self.assertEqual(account[0][1], g4studytypes.goal_account(result, goal, "Slab")[0][1])
+        level = g4runfile.recorded_level(saved.recorded_limits, edited, "Slab")
+        self.assertEqual((level.value, level.unit), (1500.0, "K"))
+        # matched on the share alone: another share or another body finds none
+        other = g4study.Goal.from_dict(dict(edited.to_dict(), reduce="volume_above"))
+        self.assertIsNone(g4runfile.recorded_level(saved.recorded_limits, other, "Slab"))
+        self.assertIsNone(g4runfile.recorded_level(saved.recorded_limits, edited, "Other"))
+
+
+def run_map():
+    """Study 22 (a map of the wind speed, 7 to 12 m/s; the study states 9),
+    run in this process, its first good run - "wind_speed=7" - saved as the
+    run window saves it: its own plan, and where it sat. (study, plan, the
+    run, folder), cached under "map" so `rewritten` can copy it."""
+    if "map" not in RUNS:
+        study = g4study.Study.load(os.path.join(ROOT, "studies", "22_map_wind.json"))
+        study.schedule["workers"] = 1
+        plan = g4compile.compile_study(study, study.spec())
+        assert not plan.problems, plan.problems
+        outcome = g4studytypes.run_study(plan.study, plan.spec, runtime=plan.runtime_config)
+        best = outcome.best()
+        folder = os.path.join(temp(), "map")
+        g4runfile.save(best.plan, best.result, folder,
+                       g4runfile.within_of(best.label, best.assignments, plan))
+        RUNS["map"] = (study, plan, best, folder)
+    return RUNS["map"]
+
+
+WIND = "domains.wake_field.params.wind_speed"
+
+
+def wind_in(study):
+    """The wind speed a study as a dict states."""
+    return next(d for d in study["domains"] if d["capability"] == "wake_field")["params"]["wind_speed"]
+
+
+class ARunOfSeveralIsSavedAsItRan(unittest.TestCase):
+    """M1d's review 1, AA1 (Gate's ruling): a run of a study of several runs
+    is saved with the study it ran - its own copy, its assignments applied -
+    and version 4's `within` says where it sat: its label, what was set, and
+    the study it was varied from. Reopened, what differs is said by key and
+    value, and where it sat - said, never applied."""
+
+    def test_the_record_is_the_runs_own_study(self):
+        study, plan, best, folder = run_map()
+        self.assertEqual((best.label, best.assignments), ("wind_speed=7", {WIND: 7.0}))
+        record = record_of(folder)
+        self.assertEqual(record["version"], 4)
+        base = g4runfile.study_digest(plan.study, plan.spec)
+        own = g4runfile.study_digest(best.plan.study, best.plan.spec)
+        self.assertNotEqual(own, base)
+        self.assertEqual(record["study_digest"], own)
+        self.assertEqual(record["within"], {"label": "wind_speed=7",
+                                            "assignments": {WIND: 7.0},
+                                            "base_study_digest": base})
+        self.assertEqual(wind_in(record["study"]), 7.0)
+
+    def test_reopened_against_the_study_it_was_varied_from(self):
+        study, plan, best, folder = run_map()
+        saved = g4runfile.load(folder, study=study)
+        self.assertEqual(saved.within["label"], "wind_speed=7")
+        differs = [s for s in saved.said if s.startswith("this run was made from a study")]
+        self.assertEqual(len(differs), 1, saved.said)
+        self.assertIn("wind_speed: 7.0 in the run, 9.0 in the study open now", differs[0])
+        self.assertIn(g4runfile.within_said(saved.within, g4runfile.study_digest(study)),
+                      saved.said)
+        said = g4runfile.within_said(saved.within, g4runfile.study_digest(study))
+        self.assertEqual(said, f"this run is wind_speed=7 of a study of several runs "
+                               f"({WIND} = 7), each run on its own copy of the study it "
+                               f"was varied from, digest "
+                               f"{g4runfile.study_digest(study)[:12]}... - the study open now")
+        # said, never applied: the open study still states 9 m/s
+        self.assertEqual(wind_in(study.to_dict()), 9.0)
+
+    def test_reopened_against_its_own_study(self):
+        _study, _plan, best, folder = run_map()
+        saved = g4runfile.load(folder, study=best.plan.study, spec=best.plan.spec)
+        self.assertFalse([s for s in saved.said if s.startswith("this run was made from")])
+        own = g4runfile.study_digest(best.plan.study, best.plan.spec)
+        said = g4runfile.within_said(saved.within, own)
+        self.assertTrue(said.endswith(" - not the study open now"), said)
+        self.assertIn(said, saved.said)
+
+    def test_a_single_run_and_a_record_before_version_4_hold_no_within(self):
+        _study, _plan, _result, folder = run("slab")
+        self.assertIsNone(record_of(folder)["within"])
+        saved = g4runfile.load(folder)
+        self.assertIsNone(saved.within)
+        self.assertEqual(g4runfile.within_none(saved.record["version"]),
+                         "a single run, not one of a study of several runs")
+        for change in (as_version_1, as_version_2, as_version_3):
+            with self.subTest(change=change.__name__):
+                back = g4runfile.load(rewritten("slab", change))
+                self.assertIsNone(back.within)
+                self.assertEqual(g4runfile.within_none(back.record["version"]),
+                                 "a single run, or saved before version 4 - not recorded")
+
+    def test_a_within_of_another_shape_is_refused_by_name(self):
+        run_map()
+        cases = (
+            (lambda r: r.update(version=3), "holds within, which a geant4app.saved_run "
+                                            "version 3 record does not have"),
+            (lambda r: r.pop("within"), "has no within"),
+            (lambda r: r.update(within=[]), "within is of kind list"),
+            (lambda r: r.update(within={}), "within holds nothing"),
+            (lambda r: r["within"].pop("label"), "within holds assignments, base_study_digest"),
+            (lambda r: r["within"].update(label=7), "within's label is not the run's label"),
+            (lambda r: r["within"].update(assignments=[7.0]), "within's assignments are not"),
+            (lambda r: r["within"].update(base_study_digest="abc"),
+             "within's base_study_digest is not a sha256"),
+        )
+        for change, words in cases:
+            with self.subTest(words=words):
+                with self.assertRaises(g4runfile.SavedRunError) as caught:
+                    g4runfile.load(rewritten("map", change))
+                self.assertIn(words, str(caught.exception))
+
+    def test_a_trial_run_in_another_process_compiles_the_study_it_ran(self):
+        # Runner.trials' side-by-side path sends a copy to a worker and gets no
+        # plan back: the run keeps its study, its assignments applied as the
+        # worker applied them, and compiles it when its plan is asked for.
+        study, plan, best, _folder = run_map()
+        own = g4runfile.study_digest(best.plan.study, best.plan.spec)
+        kept = g4studytypes._as_assigned(g4studytypes._copy(plan.study), {WIND: 7.0})
+        result = copy.copy(best.result)
+        run = g4studytypes.Run("wind_speed=7", {WIND: 7.0}, result=result,
+                               study=kept, spec=plan.spec, runtime=plan.runtime_config,
+                               ran_digest=own)
+        self.assertIs(g4studytypes.run_of(result), run)
+        self.assertIs(g4studytypes.run_of(best.result), best)
+        self.assertEqual(g4runfile.study_digest(run.plan.study, run.plan.spec), own)
+
+    def test_a_plan_compiled_here_that_is_not_the_one_run_is_refused(self):
+        # Planted: the worker said it ran another study than the one compiled
+        # here from base + assignments - the plan is refused by name, and a
+        # save of that run's result with it.
+        _study, plan, best, _folder = run_map()
+        kept = g4studytypes._as_assigned(g4studytypes._copy(plan.study), {WIND: 7.0})
+        result = copy.copy(best.result)
+        run = g4studytypes.Run("wind_speed=7", {WIND: 7.0}, result=result,
+                               study=kept, spec=plan.spec, runtime=plan.runtime_config,
+                               ran_digest="0" * 64)
+        with self.assertRaises(g4studytypes.RunPlanError) as caught:
+            run.plan
+        self.assertIn("run wind_speed=7's study, compiled here", str(caught.exception))
+        self.assertIn("the study it ran in its worker had 000000000000...", str(caught.exception))
+        target = os.path.join(temp(), "not_the_plan_run")
+        with self.assertRaises(g4runfile.SavedRunError) as caught:
+            g4runfile.save(best.plan, result, target)
+        self.assertIn("is not the plan it ran", str(caught.exception))
+        self.assertFalse(os.path.exists(target))
+
+    def test_a_varied_result_handed_with_the_base_plan_is_refused(self):
+        # Planted: the window's old door - the run's result under the plan the
+        # study was varied from. Refused by name; nothing written.
+        _study, plan, best, _folder = run_map()
+        target = os.path.join(temp(), "base_plan_run")
+        with self.assertRaises(g4runfile.SavedRunError) as caught:
+            g4runfile.save(plan, best.result, target)
+        self.assertIn("this result was made by run wind_speed=7 on its own copy of the study",
+                      str(caught.exception))
+        self.assertIn("so it is not saved under another's", str(caught.exception))
+        self.assertFalse(os.path.exists(target))
+
+    def test_a_result_no_run_marked_is_saved_under_the_plan_handed(self):
+        _study, plan, result, folder = run("slab")      # plan.run(): no study's run
+        self.assertIsNone(g4studytypes.run_of(result))
+        record = record_of(folder)
+        self.assertEqual(record["study_digest"], g4runfile.study_digest(plan.study, plan.spec))
+        self.assertIsNone(record["within"])
+        self.assertIsNone(g4studytypes._as_assigned(g4studytypes._copy(plan.study),
+                                                    {"domains.nowhere.params.x": 1.0}))
 
 
 def tearDownModule():

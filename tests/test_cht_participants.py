@@ -310,12 +310,29 @@ class TheHistoryWindowByWindow(unittest.TestCase):
                  ({"residuals": [1e-3]}, "residuals is not a list of lists"),
                  ({"interface": {"solid": {"temperature": ["300"]}}},
                   "interface holds '300', which is not a number"),
-                 ({"interface": {"solid": [300.0]}}, "interface is not sides of named lists")]
+                 ({"interface": {"solid": [300.0]}}, "interface is not sides of named lists"),
+                 # M2's review 2: AB1, an integer too large for a float raised a
+                 # bare OverflowError; AB2, residuals written falsy read as none
+                 ({"t": 10 ** 400}, "windows[0].t holds an integer of 401 digits, too large"),
+                 ({"balance": -10 ** 400}, "balance holds an integer of 401 digits"),
+                 ({"residuals": [[10 ** 400]]}, "residuals holds an integer of 401 digits"),
+                 ({"residuals": False}, "residuals is not a list of lists"),
+                 ({"residuals": {}}, "residuals is not a list of lists"),
+                 ({"residuals": 0}, "residuals is not a list of lists"),
+                 ({"residuals": ""}, "residuals is not a list of lists"),
+                 ({"residuals": None}, "residuals is not a list of lists")]
         for change, words in cases:
             with self.subTest(words=words):
                 with self.assertRaises(ValueError) as caught:
                     g4engine._windows_from([dict(base, **change)])
                 self.assertIn(words, str(caught.exception))
+        no_residuals = dict(base)
+        no_residuals.pop("residuals")
+        self.assertEqual(g4engine._windows_from([no_residuals])[0]["residuals"], [])
+        response = g4engine.Response.from_dict({"values": {},
+                                                "windows": [dict(base, t=10 ** 400)]})
+        self.assertTrue(any("too large for a number" in e for e in response.errors),
+                        response.errors)
 
     def test_a_window_preCICE_did_not_export_is_said(self):
         run, options = coupled_run("missing")

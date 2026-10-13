@@ -57,18 +57,65 @@ MODULE_VERSION = 5
 # What a study produces
 # ===========================================================================
 
-class Run:
-    """One trial: what was changed, and what came out."""
+class RunPlanError(ValueError):
+    """A run's plan compiled here is not the plan it ran (said by name)."""
 
-    def __init__(self, label, assignments, result=None, error=""):
+
+class Run:
+    """
+    One trial: what was changed, what it ran on, and what came out.
+
+    `plan` is the trial's own compiled plan - the study as this run ran it,
+    its assignments applied - so a run saved is recorded as the run it was,
+    never as the study it was varied from (stage 7b, M1d's review 1, AA1). A
+    trial run in another process sends back no plan; its study is kept
+    instead and compiled here the first time the plan is asked for, and that
+    plan's digest is held to the digest the worker sent of the study it ran
+    (`ran_digest`) - a plan that is not the one run is refused, never kept
+    (Gate's ruling on M1d's review 1).
+    """
+
+    def __init__(self, label, assignments, result=None, error="", plan=None,
+                 study=None, spec=None, runtime=None, ran_digest=None):
         self.label = label
         self.assignments = dict(assignments)
         self.result = result
         self.error = error or ("run was cancelled before completion"
                                if getattr(result, "cancelled", False) else "")
+        self._plan = plan
+        self._source = None if plan is not None or study is None else (study, spec, runtime)
+        self.ran_digest = ran_digest
+        if result is not None:
+            # So whoever holds only the result finds the run that made it -
+            # its label, its assignments and its plan (`run_of`).
+            result._ran_by = self
+
+    @property
+    def plan(self):
+        if self._plan is None and self._source is not None:
+            study, spec, runtime = self._source
+            plan = g4compile.compile_study(study, spec, runtime)
+            if self.ran_digest is not None:
+                import g4runfile
+                here = g4runfile.study_digest(plan.study, plan.spec)
+                if here != self.ran_digest:
+                    raise RunPlanError(
+                        f"run {self.label}'s study, compiled here from the study it was "
+                        f"varied from with its assignments applied, has digest "
+                        f"{here[:12]}..., and the study it ran in its worker had "
+                        f"{self.ran_digest[:12]}...: this is not the plan it ran, and "
+                        f"it is not taken for it")
+            self._plan = plan
+            self._source = None
+        return self._plan
 
     def ok(self):
         return self.result is not None and not self.error
+
+
+def run_of(result):
+    """The `Run` that made `result`, or None for a result no trial made."""
+    return getattr(result, "_ran_by", None)
 
 
 class StudyResult:
@@ -950,16 +997,34 @@ def _run_job(payload):
             try:
                 if not apply_assignment(study, target, value):
                     return (label, assignments,
-                            f"nothing to set at {target!r}", None)
+                            f"nothing to set at {target!r}", None, None)
             except AssignmentError as error:
-                return label, assignments, str(error), None
+                return label, assignments, str(error), None, None
         plan = g4compile.compile_study(study, spec, runtime)
         if not plan.ready():
             return (label, assignments,
-                    "; ".join(plan.problems + plan.unavailable), None)
-        return label, assignments, "", plan.run(log=None, cancel=None)
+                    "; ".join(plan.problems + plan.unavailable), None, None)
+        # The digest of the study this run ran, so the parent's plan of it,
+        # compiled when asked for, is held to it (M1d's review 1).
+        import g4runfile
+        ran = g4runfile.study_digest(plan.study, plan.spec)
+        return label, assignments, "", plan.run(log=None, cancel=None), ran
     except Exception as e:
-        return label, assignments, f"{type(e).__name__}: {e}", None
+        return label, assignments, f"{type(e).__name__}: {e}", None, None
+
+
+def _as_assigned(study, assignments):
+    """`study` - the parent's copy of a trial sent to another process - with
+    the trial's assignments applied as the worker applied them: the study
+    that run ran, from which its plan is compiled when it is asked for. A copy
+    the worker could not assign is kept as None (that run is an error)."""
+    try:
+        for target, value in assignments.items():
+            if not apply_assignment(study, target, value):
+                return None
+    except AssignmentError:
+        return None
+    return study
 
 
 class Runner:
@@ -1011,7 +1076,7 @@ class Runner:
             run = Run(label, assignments, error=f"{type(e).__name__}: {e}")
             self.runs.append(run)
             return run
-        run = Run(label, assignments, result=result)
+        run = Run(label, assignments, result=result, plan=plan)
         self.runs.append(run)
         return run
 
@@ -1070,9 +1135,12 @@ class Runner:
                 finished = 0
                 for future in concurrent.futures.as_completed(pending):
                     index = pending[future]
-                    label, assignments, error, result = future.result()
+                    label, assignments, error, result, ran = future.result()
                     done[index] = Run(label, assignments, result=result,
-                                      error=error)
+                                      error=error,
+                                      study=_as_assigned(payloads[index][0], assignments),
+                                      spec=self.spec, runtime=self.runtime,
+                                      ran_digest=ran)
                     finished += 1
                     if finished % max(len(jobs) // 10, 1) == 0:
                         self.say(f"  {finished} of {len(jobs)}")

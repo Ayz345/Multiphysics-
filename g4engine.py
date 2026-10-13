@@ -577,7 +577,9 @@ def _windows_from(rows):
                 entry[name] = _window_number(row[name], f"windows[{index}].{name}")
         if "t" not in entry:
             raise ValueError(f"windows[{index}] has no time")
-        residuals = row.get("residuals") or []
+        # Absent, none were written; written, they are a list of lists - a
+        # false, {}, 0 or "" is not read as none (M2's review 2, AB2).
+        residuals = row.get("residuals", [])
         if not isinstance(residuals, list) or not all(isinstance(it, list) for it in residuals):
             raise ValueError(f"windows[{index}].residuals is not a list of lists")
         entry["residuals"] = [[_window_number(v, f"windows[{index}].residuals")
@@ -599,10 +601,18 @@ def _windows_from(rows):
 
 def _window_number(value, where):
     """A number as written - an int or a float, finite; text, true/false or
-    none is refused by name."""
-    if type(value) not in (int, float) or not math.isfinite(value):
+    none is refused by name, and so is an integer too large for a float (M2's
+    review 2, AB1: it raised a bare OverflowError)."""
+    if type(value) not in (int, float):
         raise ValueError(f"{where} holds {value!r}, which is not a number")
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        raise ValueError(f"{where} holds an integer of {len(str(abs(value)))} digits, "
+                         f"too large for a number") from None
+    if not math.isfinite(number):
+        raise ValueError(f"{where} holds {value!r}, which is not a number")
+    return number
 
 
 class Response:
@@ -824,7 +834,7 @@ class Response:
                     raise ValueError(f"mesh_deficits.{region} is not a number")
                 response.mesh_deficits[str(region)] = (str(entry["mesh"]),
                                                        deficit)
-        except (TypeError, ValueError, AttributeError) as e:
+        except (TypeError, ValueError, AttributeError, OverflowError) as e:
             return cls(errors=[f"malformed engine response: {e}"])
         response.errors = response.validate()
         if not response.errors:
