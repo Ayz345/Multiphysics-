@@ -292,6 +292,31 @@ class TheHistoryWindowByWindow(unittest.TestCase):
         self.assertEqual(history[1]["interface"]["fluid"], {"temperature": [304.9, 305.1]})
         self.assertEqual(g4engine._windows_from(json.loads(json.dumps(history))), history)
 
+    def test_a_row_is_read_as_written_never_converted(self):
+        # M2's review 1, Z2: "false" had read as converged, 1.7 as window 1,
+        # "3" as three iterations.
+        base = {"window": 1, "t": 0.01, "iterations": 2, "converged": True,
+                "residuals": [[1e-3]], "balance": 0.0,
+                "interface": {"solid": {"temperature": [300.0]}}}
+        self.assertEqual(len(g4engine._windows_from([base])), 1)
+        cases = [({"converged": "false"}, "converged is 'false', not true or false"),
+                 ({"converged": 0}, "converged is 0, not true or false"),
+                 ({"window": 1.7}, "window is 1.7, not a whole number"),
+                 ({"window": True}, "window is True, not a whole number"),
+                 ({"iterations": "3"}, "iterations is '3', not a whole number"),
+                 ({"t": "0.01"}, "windows[0].t holds '0.01', which is not a number"),
+                 ({"balance": True}, "windows[0].balance holds True, which is not a number"),
+                 ({"residuals": [["1e-3"]]}, "residuals holds '1e-3', which is not a number"),
+                 ({"residuals": [1e-3]}, "residuals is not a list of lists"),
+                 ({"interface": {"solid": {"temperature": ["300"]}}},
+                  "interface holds '300', which is not a number"),
+                 ({"interface": {"solid": [300.0]}}, "interface is not sides of named lists")]
+        for change, words in cases:
+            with self.subTest(words=words):
+                with self.assertRaises(ValueError) as caught:
+                    g4engine._windows_from([dict(base, **change)])
+                self.assertIn(words, str(caught.exception))
+
     def test_a_window_preCICE_did_not_export_is_said(self):
         run, options = coupled_run("missing")
         os.remove(run / "solid-openfoam" / "precice-exports" / "Solid-Mesh-Solid.dt2.vtk")

@@ -246,6 +246,16 @@ def main(argv=()):
               + ", ".join(repr(a) for a in unknown)
               + ": run one group as python tests/test_<group>.py")
         return 2
+    if "--engines" in argv:
+        # What is handed on is asked of the tier before any group runs: a
+        # refusal after the whole regression tier would be the same slip
+        # (M2's review 1, Z1).
+        import run_engines
+        why = run_engines.refused(unknown)
+        if why:
+            print("run_all.py --engines hands the solver tier " + ", ".join(
+                repr(a) for a in unknown) + ", which it refuses: " + why)
+            return 2
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
     jobs = next((int(a.split("=", 1)[1]) for a in argv

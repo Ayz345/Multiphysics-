@@ -557,36 +557,52 @@ def _windows_from(rows):
         if unknown:
             raise ValueError(f"windows[{index}] holds {', '.join(sorted(unknown))}, "
                              f"which nothing reads")
-        entry = {"window": int(row["window"]), "iterations": int(row["iterations"]),
-                 "converged": bool(row["converged"])}
+        # Read as written, never converted: a count that is no whole number, a
+        # "converged" that is no true/false, a number written as text, is not
+        # the run's (M2's review 1, Z2).
+        for name in ("window", "iterations"):
+            if type(row.get(name)) is not int:
+                raise ValueError(f"windows[{index}].{name} is {row.get(name)!r}, not a "
+                                 f"whole number")
+        if type(row.get("converged")) is not bool:
+            raise ValueError(f"windows[{index}].converged is {row.get('converged')!r}, "
+                             f"not true or false")
+        entry = {"window": row["window"], "iterations": row["iterations"],
+                 "converged": row["converged"]}
         if entry["window"] < 1 or entry["iterations"] < 1:
             raise ValueError(f"windows[{index}]: a window counts from 1 and takes "
                              f"at least one iteration")
         for name in WINDOW_NUMBERS:
             if name in row:
-                value = float(row[name])
-                if not math.isfinite(value):
-                    raise ValueError(f"windows[{index}].{name} is not a number")
-                entry[name] = value
+                entry[name] = _window_number(row[name], f"windows[{index}].{name}")
         if "t" not in entry:
             raise ValueError(f"windows[{index}] has no time")
-        entry["residuals"] = [[float(v) for v in it] for it in row.get("residuals") or []]
-        if any(not math.isfinite(v) for it in entry["residuals"] for v in it):
-            raise ValueError(f"windows[{index}]: a residual that is not a number")
+        residuals = row.get("residuals") or []
+        if not isinstance(residuals, list) or not all(isinstance(it, list) for it in residuals):
+            raise ValueError(f"windows[{index}].residuals is not a list of lists")
+        entry["residuals"] = [[_window_number(v, f"windows[{index}].residuals")
+                               for v in it] for it in residuals]
         if "interface" in row:
             sides = row["interface"]
-            if not isinstance(sides, dict):
-                raise ValueError(f"windows[{index}].interface is not an object")
+            if not isinstance(sides, dict) or not all(
+                    isinstance(data, dict) and all(isinstance(v, list) for v in data.values())
+                    for data in sides.values()):
+                raise ValueError(f"windows[{index}].interface is not sides of named lists")
             entry["interface"] = {
-                str(side): {str(name): [float(v) for v in values]
-                            for name, values in (data or {}).items()}
+                str(side): {str(name): [_window_number(v, f"windows[{index}].interface")
+                                        for v in values]
+                            for name, values in data.items()}
                 for side, data in sides.items()}
-            if any(not math.isfinite(v) for data in entry["interface"].values()
-                   for values in data.values() for v in values):
-                raise ValueError(f"windows[{index}].interface holds a value that "
-                                 f"is not a number")
         out.append(entry)
     return out
+
+
+def _window_number(value, where):
+    """A number as written - an int or a float, finite; text, true/false or
+    none is refused by name."""
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise ValueError(f"{where} holds {value!r}, which is not a number")
+    return float(value)
 
 
 class Response:

@@ -4054,6 +4054,13 @@ here.)*
   stated limit can change which methods the resolver adopts; a stale
   material limit on an open study with no model reaches the reopen's words
   and not its verdict; two readers match a field's quantity differently.
+
+  Review 2 (Reviewer's review 17, 10 October, the last) held the milestone
+  and found one wording: a version-2 run read against a goal that is not
+  the run's said its share was over "a level this run did not record" where
+  the record's limits held the run's own goal's level. The account now says
+  that level as the run's own, and "not recorded" only for a version-1
+  record (`g4runfile.recorded_level`). M1c's review closes with this.
 - **The window's doors to a saved run and to your limit (M1d, Frontend's;
   merged 13 October on Gate's word).** The run window saves a run - "Save this
   run" into the runs folder, "Save this run in..." into a folder the person
@@ -4136,12 +4143,16 @@ here.)*
   - Not in this commit: g4fem as the solid (its installs are Casper's word);
     k = 5 and k = 20 are the check's `--beside`.
 
-  Review 2 (Reviewer's review 17, 10 October, the last) held the milestone
-  and found one wording: a version-2 run read against a goal that is not
-  the run's said its share was over "a level this run did not record" where
-  the record's limits held the run's own goal's level. The account now says
-  that level as the run's own, and "not recorded" only for a version-1
-  record (`g4runfile.recorded_level`). M1c's review closes with this.
+  Review 1 (Reviewer's review 20, 13 October) held the milestone and found
+  three items, mended on Gate's ruling. Z1: `run_all.py --engines` handed
+  the tier an argument it refuses only after every group had run; the
+  tier's refusal (`run_engines.refused`) is now asked first and nothing
+  runs. Z2: a saved run's coupling windows were carried as read - text,
+  true/false or a fraction where a whole number or a number stands; each
+  window is now read as written, never converted, and a row not so is
+  refused by name. Z3: HANDOFF's gap 25 says which column sits on the
+  paper's Theoretical row (Nu 1.133 by 1.128; C_d's 1.642 against 1.328
+  does not).
 
 ### Stage 8 — The flagship scenario
 

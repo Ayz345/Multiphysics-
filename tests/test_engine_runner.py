@@ -126,6 +126,29 @@ class AnArgumentNotTakenIsRefused(unittest.TestCase):
                       said.getvalue())
         self.assertNotIn("passed", said.getvalue())
 
+    def test_what_engines_would_be_handed_is_asked_first(self):
+        # M2's review 1, Z1: "--engines --only x" ran all 91 groups, then the
+        # tier refused "--only". Nothing runs now - the runners stubbed.
+        import contextlib
+        import io
+        import run_all
+        called = []
+        real_run, real_main = run_all._run, run_engines.main
+        run_all._run = lambda name, env: called.append(name)
+        run_engines.main = lambda argv: called.append(("engines", tuple(argv))) or 0
+        said = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(said):
+                self.assertEqual(run_all.main(["--engines", "--only", "x"]), 2)
+                self.assertEqual(run_all.main(["--engines", "no_such_check"]), 2)
+        finally:
+            run_all._run, run_engines.main = real_run, real_main
+        self.assertEqual(called, [])
+        self.assertIn("which it refuses: run_engines.py takes --quick and --list, and not "
+                      "--only", said.getvalue())
+        self.assertIn("no such check: no_such_check", said.getvalue())
+        self.assertEqual(run_engines.refused(["--quick", "cantera_integration"]), "")
+
     def test_the_solver_tier(self):
         import contextlib
         import io

@@ -2317,8 +2317,10 @@ Two areas have evidence worth knowing before touching them.
    x and 0.098 at the leading edge (the domain, the inlet, the fluid's and the
    solid's meshes each measured and none the cause; the paper's curve starts
    at 0.46 where the slab meets the stream, ours at its first face 0.0012 b
-   in). Table 1's fluid alone sits 9-11 % above the paper's Re = 500 row and
-   on its Theoretical (Pr -> 0) row. And the balance's start-up windows (the
+   in). Table 1's fluid alone sits 9-11 % above the paper's Re = 500 row in
+   both columns; its Nu-bar/(Re Pr)^1/2 (1.133) sits on the Theoretical Pr -> 0
+   value (1.128), its C_d Re^1/2 (1.642) does not (1.328) - M2's review 1, Z3,
+   which found the first wording true of Nu only. And the balance's start-up windows (the
    first 10.6 s) are above 1e-4 as set. What would say more: the paper's own
    mesh and far-field top (y = 5 b with its formulas, ours a slip wall), a
    second published code on this case, or the authors' Table 1 at finer

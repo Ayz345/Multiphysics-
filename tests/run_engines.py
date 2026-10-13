@@ -334,21 +334,30 @@ def by_bridge(outcomes):
     return states
 
 
+def refused(argv):
+    """Why these arguments are not run, or "": a flag it does not take, or a
+    check it does not have - refused by name, never ignored (stage 7b, M2).
+    Asked by run_all.py before its own groups run, where it hands the rest on
+    (M2's review 1, Z1)."""
+    argv = list(argv)
+    flags = sorted({a for a in argv if a.startswith("--")} - {"--quick", "--list"})
+    if flags:
+        return "run_engines.py takes --quick and --list, and not " + ", ".join(flags)
+    known = {entry[0] for entry in CHECKS}
+    unknown = sorted({a for a in argv if not a.startswith("--")} - known)
+    if unknown:
+        return "no such check: " + ", ".join(unknown) + ". Known: " + ", ".join(sorted(known))
+    return ""
+
+
 def main(argv=()):
     argv = list(argv)
     quick, listing = "--quick" in argv, "--list" in argv
-    # A flag it does not take is refused by name, never ignored (stage 7b, M2).
-    flags = sorted({a for a in argv if a.startswith("--")} - {"--quick", "--list"})
-    if flags:
-        print("run_engines.py takes --quick and --list, and not " + ", ".join(flags))
+    why = refused(argv)
+    if why:
+        print(why)
         return 2
     wanted = [a for a in argv if not a.startswith("--")]
-    known = {entry[0] for entry in CHECKS}
-    unknown = sorted(set(wanted) - known)
-    if unknown:
-        print("no such check: " + ", ".join(unknown) +
-              ". Known: " + ", ".join(sorted(known)))
-        return 2
     chosen = [entry for entry in CHECKS
               if (not wanted or entry[0] in wanted)
               and not (quick and not wanted and entry[5] > QUICK_MINUTES)]
