@@ -1205,22 +1205,55 @@ _CAP_TR = (r"aşmamalı|aşmasın|asmamali|asmasin|geçmemeli|geçmesin|gecmemel
 _COMPARE_TR = "(?:" + "|".join((_DOWN_TR, _UP_TR, _CAP_TR)) + r")\w*"
 _NUMBER = (r"(?<![\d." + GROUPING + r"])"
            r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)(?![\d" + GROUPING + r"])")
-# A clause's requirement: what it must do, and a modal that denies it.
-_REQUIRE_EN = re.compile(
-    r"\b(?:keep|keeps|kept|keeping|stay|stays|stayed|staying|remain|remains|"
-    r"remained|remaining|must|should|shall|has\s+to|have\s+to|needs?\s+to|"
-    r"ought\s+to|required\s+to)\b"
-    r"|\b(?:may|might|can|could|will|would|must|should|shall)\s+(?:not|never)\b"
-    r"|\b(?:cannot|never|mustn't|shouldn't|shan't|can't|won't|wouldn't)(?!\w)",
-    re.IGNORECASE)
-_DENY_EN = re.compile(r"\b(?:not|never|cannot)\b|n't\b|\bkeep\w*\b.*\bfrom\b",
-                      re.IGNORECASE)
-# A clause that asks how long, how much, what or when measures by the number,
+# A clause's requirement: what it must do ("pos"), or a modal that denies it
+# ("neg": must not, may not, cannot, never let). Matched as one scan, the
+# denial first, so "must not" is one cue and not "must" (C3 review 1, Y1).
+_CUE_EN = re.compile(
+    r"(?P<neg>\b(?:may|might|can|could|will|would|must|should|shall)\s+"
+    r"(?:not|never)\b|\b(?:cannot|mustn't|shouldn't|shan't|can't|won't|"
+    r"wouldn't)(?!\w)|\b(?:never|do\s+not|don't)\s+let\b)"
+    r"|(?P<pos>\b(?:keep|keeps|kept|keeping|stay|stays|stayed|staying|remain|"
+    r"remains|remained|remaining|must|should|shall|has\s+to|have\s+to|"
+    r"needs?\s+to|ought\s+to|required\s+to)\b)", re.IGNORECASE)
+# A negation turns the direction only where it is the requirement's own (the
+# last cue before the comparison is a "neg" one) or stands directly before the
+# motion or the comparison ("not go above", "never drop below", "not exceed",
+# "keep ... from going above"). Any other negation in the clause ("the part
+# that is not insulated must stay below") leaves the sense not stated, named -
+# never a turned sense (Reviewer's Y1: it was drafted not_below, and a wall at
+# 500 K passed "must stay below 400 K"). "Not only" is no negation.
+_NEGATION_EN = re.compile(r"\b(?:not|never|cannot)\b|n't\b", re.IGNORECASE)
+_DENY_RIGHT_BEFORE = re.compile(
+    r"(?:\b(?:not|never|cannot)|n't)\s+(?:\w+\s+)?$"
+    r"|\bkeep\w*\b.*\bfrom\s+(?:\w+\s+)?$", re.IGNORECASE)
+NEGATION_UNPLACED = ("the sense is not stated: the clause holds a negation the "
+                     "rule cannot place")
+# A clause that asks how long, how much or what measures by the number,
 # whatever verb it has: "how long the open face stays above 400 K" asks a time
-# over a level (held-out 2, J21), and requires nothing.
-_ASKS = re.compile(r"\b(?:how\s+(?:long|much|many|far|often)|what|when|where|"
-                   r"which)\b|\b(?:ne\s+kadar|ne\s+zaman|ne\s+süre|kaç|hangi|"
-                   r"nerede)", re.IGNORECASE)
+# over a level (held-out 2, J21), and requires nothing. "Which / where / when"
+# ask only at a sentence's start or with a "?": after a comma or a noun they
+# begin a relative clause ("The wall, which is not cooled, ...", "the wall
+# where it meets the pipe") - Reviewer's Y3.
+_ASKS_ALWAYS = re.compile(r"\b(?:how\s+(?:long|much|many|far|often)|what)\b"
+                          r"|\b(?:ne\s+kadar|ne\s+zaman|ne\s+süre|kaç|hangi|"
+                          r"nerede)", re.IGNORECASE)
+_ASKS_RELATIVE = re.compile(r"\b(?:which|where|when)\b", re.IGNORECASE)
+
+
+def _asks_before(text, at):
+    """Whether the words of `text` before `at`, back to the last semicolon,
+    colon or dash, ask rather than require."""
+    start = 0
+    for match in re.finditer(r"[;:]\s*|\s[-–—]\s", text[:at]):
+        start = match.end()
+    part = text[start:at]
+    if _ASKS_ALWAYS.search(part):
+        return True
+    relative = _ASKS_RELATIVE.search(part)
+    return bool(relative) and (
+        text.rstrip().endswith("?")
+        or re.fullmatch(r"\s*(?:(?:and|or|but|so)\s+)?", part[:relative.start()])
+        is not None)
 # A Turkish requirement is the verb after the comparison: "-malı/-meli" (must)
 # and the stems "kal" (stay) and "tut" (keep); "-mamalı/-memeli/-masın/-mesin"
 # denies it ("üzerine çıkmamalı", "altına düşmemeli").
@@ -1230,7 +1263,10 @@ _REQUIRE_TR = re.compile(r"(?:\w*(?:mal[ıi]|meli)\w*|(?:kal|tut)\w*)$",
 # The units a limit is written in that no table here converts into the
 # quantity's catalogue unit - named, never read (°C is an offset, not a factor).
 _NOT_CONVERTED = {
-    "K": (r"°\s?C", r"°\s?F", "℃", "℉", r"deg(?:rees?)?\s*C(?:elsius)?",
+    # º (U+00BA, the ordinal sign) is what Turkish and Spanish keyboards and
+    # many pasted texts give for a degree (Reviewer's Y4).
+    "K": (r"°\s?C", r"°\s?F", r"º\s?C", r"º\s?F", "℃", "℉",
+          r"deg(?:rees?)?\s*C(?:elsius)?",
           r"deg(?:rees?)?\s*F(?:ahrenheit)?", "Celsius", "Fahrenheit"),
     "Pa": ("psi", "ksi", "atm", "Torr", "torr", "mmHg"),
     "m": (r"inch(?:es)?", "ft", "feet", "foot"),
@@ -1323,32 +1359,55 @@ def own_limit(description, evidence, quantity, reduce_=""):
     for sentence in sentences:
         text = _decimal_commas(sentence, turkish)
         # "Tell me how long it stays above 400 K." asks, without a "?".
-        question = text.rstrip().endswith("?") or bool(_ASKS.search(text))
+        question = text.rstrip().endswith("?") or _asks_before(text, len(text))
         found = []
 
         def english(match, number, written, factor, compare):
             start = _clause_start(text, match.start())
-            clause = text[start:match.start()]
-            cue = None if _ASKS.search(clause) else _REQUIRE_EN.search(clause)
-            sense = _limit_sense(_comparison_kind(compare), cue is not None,
-                                 bool(_DENY_EN.search(clause)))
-            begin = start + cue.start() if (cue and sense) else match.start()
+            # "Not only" denies nothing; the same length keeps the spans.
+            clause = re.sub(r"\bnot(\s+)only\b",
+                            lambda m: "   " + m.group(1) + "only",
+                            text[start:match.start()], flags=re.IGNORECASE)
+            asks = _asks_before(text, match.start())
+            cues = [] if asks else list(_CUE_EN.finditer(clause))
+            last = cues[-1] if cues else None
+            spans = []                  # the negations the rule places
+            if last is not None and last.group("neg"):
+                spans.append(last.span())
+            right = _DENY_RIGHT_BEFORE.search(clause)
+            if right:
+                spans.append(right.span())
+            unplaced = [n for n in _NEGATION_EN.finditer(clause)
+                        if not any(a <= n.start() and n.end() <= b
+                                   for a, b in spans)]
+            why = ""
+            if unplaced and not asks:
+                sense, why = None, NEGATION_UNPLACED
+            else:
+                sense = _limit_sense(_comparison_kind(compare), last is not None,
+                                     bool(spans))
+            # The words quoted run from the first cue - or, where a negation
+            # the rule cannot place stands in the clause, from the clause's
+            # start, so the words that left it unread are shown.
+            begin = (start if why else
+                     start + cues[0].start() if (cues and sense)
+                     else match.start())
             found.append((match.start(), number, written, factor, sense,
-                          text[begin:match.end()].strip()))
+                          text[begin:match.end()].strip(), why))
 
         def turkish_(match, number, written, factor, group, verb):
             compare = match.group(group)
             kind = _comparison_kind(compare)
             verb = verb or ""
-            asks = _ASKS.search(text[_clause_start(text, match.start()):
-                                     match.start()])
+            asks = _ASKS_ALWAYS.search(text[_clause_start(text, match.start()):
+                                            match.start()])
             denied = bool(_DENY_TR.match(verb)) and not asks
             required = not asks and (denied or bool(_REQUIRE_TR.match(verb)))
             sense = _limit_sense(kind, required, denied)
             end = match.end() if (required and kind != "cap") \
                 else match.end(group)
             found.append((match.start(), number, written, factor, sense,
-                          text[match.start():end].strip()))
+                          text[match.start():end].strip(), ""))
 
         if unit in LIMIT_UNITS:
             aliases = sorted(LIMIT_UNITS[unit], key=lambda pair: -len(pair[0]))
@@ -1371,7 +1430,7 @@ def own_limit(description, evidence, quantity, reduce_=""):
                     else "not_above"
                 found.append((match.start(), match.group(2), match.group(3),
                               factors.get(match.group(3)), sense,
-                              match.group(0).strip()))
+                              match.group(0).strip(), ""))
         elif not unit:
             for match in re.finditer(
                     r"\b(" + _COMPARE_EN + r")\s+" + _NUMBER
@@ -1396,7 +1455,7 @@ def own_limit(description, evidence, quantity, reduce_=""):
                          match.group(4))
 
         limits = []
-        for _at, number, written, factor, sense, phrase in sorted(found):
+        for _at, number, written, factor, sense, phrase, hint in sorted(found):
             said = f"{number} {written}".strip()
             if factor is None:
                 # Written in a unit no table converts - or, in a unit the
@@ -1414,7 +1473,7 @@ def own_limit(description, evidence, quantity, reduce_=""):
             value = float(number) * factor
             if taken is not None and _close(value, taken):
                 continue
-            why = "" if sense else (
+            why = "" if sense else hint or (
                 "the sense is not stated: a question, not a requirement"
                 if question else
                 "the sense is not stated: the words do not say it must stay "
@@ -2540,10 +2599,17 @@ Rules for this pass:
             for sentence in sentences:
                 if own and quoted_in(own, sentence):
                     continue
-                if sentence.endswith("?") or _ASKS.search(sentence):
+                if sentence.endswith("?") or _asks_before(sentence, len(sentence)):
                     continue
                 if body_relevance(sentence, region) <= 0:
                     continue
+                # A sentence that also names another body of the system is
+                # that body's as much as this goal's: not read for it, named
+                # (Reviewer's Y2: "The coolant next to the wall must stay above
+                # 300 K" was drafted onto the Wall).
+                others = [name for name, other in regions.items()
+                          if other is not region
+                          and body_relevance(sentence, other) > 0]
                 named = stated_goal_quantity(sentence)
                 says_quantity = bool(named) and (
                     named == goal.quantity
@@ -2554,6 +2620,11 @@ Rules for this pass:
                 if not says_quantity and not (unit_says_it
                                               and limit["value"] is not None):
                     continue
+                if others:
+                    limit = dict(limit, sense=None,
+                                 why=f"the sentence names another body "
+                                     f"({', '.join(others)}) - its limit is not "
+                                     "this goal's")
                 found.append((sentence, limit))
             if not found:
                 continue
