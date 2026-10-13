@@ -1252,6 +1252,60 @@ check("C3 R1 Y4: '200 ºC' (U+00BA) is named like °C - in a unit no table "
       and "no table converts" in (found.get("why") or "")
       and "200 ºC" in (found.get("written") or ""), found)
 
+# C3 REVIEW 2 (Reviewer's review 19 on 9f4ba89, Gate's rulings, 13 October).
+# Y5: a negation by the subject or an adverbial - "no part", "nothing",
+# "none", "neither", "under no circumstances", "at no point" - was no negation
+# to the rule: "No part of the wall should exceed 400 K" read not_below, and a
+# wall at 500 K passed. They are negations the rule cannot place: no sense,
+# named, as Y1's unplaced "not". Unread is safe; turned is not.
+for sentence in ("No part of the wall should exceed 400 K.",
+                 "Nothing in the wall should go above 400 K.",
+                 "None of the wall should exceed 400 K.",
+                 "Under no circumstances should the wall exceed 400 K.",
+                 "Neither face should exceed 400 K.",
+                 "At no point should the wall drop below 300 K."):
+    found = g4autofill.own_limit(sentence, sentence, "temperature")
+    check(f"C3 R2 Y5: {sentence!r} - a negation the rule cannot place: no "
+          "sense, named",
+          isinstance(found, dict) and found.get("sense") is None
+          and NEGATION in (found.get("why") or ""), found)
+# Read right before the mend (c3r2/probe_no_more_9f4ba89.log) and kept so:
+# "no more / less / higher / lower than" is a cap or a floor, not a negation.
+for sentence, sense, value in (
+        ("The wall must be no more than 400 K.", "not_above", 400.0),
+        ("The wall must be no less than 300 K.", "not_below", 300.0),
+        ("The wall should stay no higher than 400 K.", "not_above", 400.0),
+        ("The wall should be no lower than 300 K.", "not_below", 300.0),
+        ("Keep the wall at no more than 400 K.", "not_above", 400.0)):
+    found = g4autofill.own_limit(sentence, sentence, "temperature")
+    check(f"C3 R2 Y5: {sentence!r} is a cap or a floor, not a negation - "
+          f"{sense} {value:g}",
+          isinstance(found, dict) and found.get("sense") == sense
+          and found.get("value") == value and not found.get("why"), found)
+text = "No part of the wall should exceed 400 K."
+draft, goal = drafted(text, "temperature", text.rstrip("."))
+check("C3 R2 Y5: through the planner nothing is drafted, and it is named",
+      goal is not None and goal.limit is None
+      and named_not_applied(draft, "400 K", NEGATION),
+      (goal and goal.limit, [w[:200] for w in draft.warnings if "400" in w]))
+
+# Y6: a sentence-initial "When ...," / "Where ...," was called a question. A
+# when/where/which clause closed by a comma before a clause holding a modal is
+# a condition, read as the requirement it introduces.
+for sentence in ("When the pump stops, the wall must stay below 400 K.",
+                 "Where the coolant enters, the wall must stay below 400 K."):
+    found = g4autofill.own_limit(sentence, sentence, "temperature")
+    check(f"C3 R2 Y6: {sentence!r} - a condition, not a question: not_above "
+          "400",
+          isinstance(found, dict) and found.get("sense") == "not_above"
+          and found.get("value") == 400.0 and not found.get("why"), found)
+found = g4autofill.own_limit("When the pump stops, must the wall stay below "
+                             "400 K?", "When the pump stops, must the wall stay "
+                             "below 400 K", "temperature")
+check("C3 R2 Y6: ...the same opening with a '?' still asks",
+      isinstance(found, dict) and found.get("sense") is None
+      and "a question" in (found.get("why") or ""), found)
+
 # Shares: a bare share takes your not_above limit as its level; not_below on a
 # share is refused by limit_problems' own reason; an equal level is the level.
 draft, goal = drafted("Keep the bracket under 320 K. What share of it is over?",

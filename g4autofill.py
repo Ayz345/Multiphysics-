@@ -1222,7 +1222,15 @@ _CUE_EN = re.compile(
 # that is not insulated must stay below") leaves the sense not stated, named -
 # never a turned sense (Reviewer's Y1: it was drafted not_below, and a wall at
 # 500 K passed "must stay below 400 K"). "Not only" is no negation.
-_NEGATION_EN = re.compile(r"\b(?:not|never|cannot)\b|n't\b", re.IGNORECASE)
+# A negation by the subject or an adverbial - "no part", "nothing", "none",
+# "neither", "nor", "nobody", "nowhere", "at no point", "under no
+# circumstances" - is never placed: the sense is not stated, named (Reviewer's
+# Y5: "No part of the wall should exceed 400 K" read not_below 400 K). "No
+# more / less / higher / lower / greater than" is a cap or a floor, not one.
+_NEGATION_EN = re.compile(
+    r"\b(?:not|never|cannot|nothing|none|neither|nor|nobody|nowhere)\b|n't\b"
+    r"|\bno\b(?!\s+(?:more|less|higher|lower|greater|fewer)\s+than\b)",
+    re.IGNORECASE)
 _DENY_RIGHT_BEFORE = re.compile(
     r"(?:\b(?:not|never|cannot)|n't)\s+(?:\w+\s+)?$"
     r"|\bkeep\w*\b.*\bfrom\s+(?:\w+\s+)?$", re.IGNORECASE)
@@ -1250,10 +1258,24 @@ def _asks_before(text, at):
     if _ASKS_ALWAYS.search(part):
         return True
     relative = _ASKS_RELATIVE.search(part)
-    return bool(relative) and (
-        text.rstrip().endswith("?")
-        or re.fullmatch(r"\s*(?:(?:and|or|but|so)\s+)?", part[:relative.start()])
-        is not None)
+    if not relative:
+        return False
+    if text.rstrip().endswith("?"):
+        return True
+    if re.fullmatch(r"\s*(?:(?:and|or|but|so)\s+)?",
+                    part[:relative.start()]) is None:
+        return False
+    # "When the pump stops, the wall must stay below 400 K": a when / where /
+    # which clause closed by a comma before a clause that holds a modal is a
+    # condition on the requirement it introduces, not a question (Reviewer's
+    # Y6). The modal is looked for in the whole sentence after the comma.
+    comma = part.find(",", relative.end())
+    return not (comma >= 0 and _MODAL_EN.search(text[start + comma + 1:]))
+
+
+_MODAL_EN = re.compile(r"\b(?:must|should|shall|may|might|can|cannot|could|will|"
+                       r"would|has\s+to|have\s+to|needs?\s+to|ought\s+to)\b"
+                       r"|n't\b", re.IGNORECASE)
 # A Turkish requirement is the verb after the comparison: "-malı/-meli" (must)
 # and the stems "kal" (stay) and "tut" (keep); "-mamalı/-memeli/-masın/-mesin"
 # denies it ("üzerine çıkmamalı", "altına düşmemeli").
