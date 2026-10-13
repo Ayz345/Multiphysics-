@@ -398,8 +398,17 @@ def goal_account(result, goal, region):
             level = how.describe().split(" over ", 1)[-1]
         else:
             # Found by `g4reduce.recorded_share`: the record's one share of
-            # this quantity on this body, its level unread (W1).
-            level = "a level this run did not record"
+            # this quantity on this body (W1). Its level is the one the run's
+            # own goal of that share was judged at, where the record holds it
+            # (a version-2 record; M1c's review 2, X1) - the number is the
+            # share over that level, not over the goal read now - and unread
+            # for a record that holds none.
+            import g4runfile
+            own = g4runfile.recorded_level(getattr(result, "recorded_limits", None),
+                                           goal, region)
+            level = ("a level this run did not record" if own is None else
+                     f"{g4reduce._number(own.value)}{' ' + own.unit if own.unit else ''}"
+                     f" - the run's own level, not your goal's")
         said.append((f"over {level}",
                      f"{series[-1]:.4g}{unit} at the end - between {low:.4g} and "
                      f"{high:.4g}: the cells wholly over and the cells partly "

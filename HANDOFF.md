@@ -720,8 +720,11 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   (the catalogue's, as every run before M1c was wired), confirmed by the
   record holding that very signal, and where even that misses the record's
   one share of that quantity on that body is the answer, its level said as
-  not recorded (M1c's review 1, W1: a version-1 run's share read as a bare
-  rule named a signal the record did not hold, and its number was lost).
+  the run's own where a version-2 record holds it ("the run's own level, not
+  your goal's" - the number is the share over that level; M1c's review 2,
+  X1) and as not recorded for a version-1 record (M1c's review 1, W1: a
+  version-1 run's share read as a bare rule named a signal the record did
+  not hold, and its number was lost).
   Nothing is judged by a level so found. Two things follow from one reader
   that are consequences, not defects: with your limit stated, a criterion on
   another quantity is shown and not judged, so its quantity is no longer
@@ -1172,7 +1175,7 @@ the thing can do, and the place a defect in new physics surfaces first.
 | `g4shell.py` | The window shell both programs subclass: header, rail, page host, status bar, logs, the module-version check, `run()` |
 | `g4dialogs.py` | The isotope, element, material, volume and layer dialogs both programs edit bodies with |
 | `launcher.py` | What both double-click launchers do: no console, errors in a dialog and in error_log.txt |
-| `g4interview.py` | The System flow: one question per screen, the results view. `MethodDialog` picks a method **and sets its constants** through `ParamEditor` |
+| `g4interview.py` | The System flow: one question per screen, the results view. `MethodDialog` picks a method **and sets its constants** through `ParamEditor`. Since stage 7b's M1d, the doors to `g4runfile`: the run window's "Save this run" (into the runs folder) and "Save this run in..." (a folder the person picks), a stopped run offered too; the run step's "Open a saved run..." (`SavedRunDialog`: the run as it ran, its goals judged by the limits it recorded, "Compare with another saved run" on one mesh); `GoalDialog`'s "Your limit" (`Goal.limit`), with `goal_limit`'s account of what judges and what is shown beside |
 | `g4llmui.py` | "Describe it in words": the paragraph, the proposal, and the button that applies it. Nothing is changed until that button |
 | `g4autofill.py` | Prose → a `Draft`, through focused goal, condition, method, parameter, and audit stages, **every field checked against the catalog and source text**. Answers the interview and only the interview: it reads `SystemSpec` for body names and **never writes to it**. `Draft.repairs` is what was corrected or dropped, and it is shown, not swallowed. `apply()` is the only thing here that mutates anything, and it mutates only the `Study` |
 | `g4llm.py` | The pipe to a local model (Ollama / OpenAI-shaped). Stdlib only. Knows no physics; its contract stops at "well-formed JSON came back" |

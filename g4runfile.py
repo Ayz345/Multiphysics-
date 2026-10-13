@@ -792,6 +792,42 @@ def recorded_limit(recorded, goal):
                              "run recorded no limit for it")
 
 
+def recorded_level(recorded, goal, region):
+    """
+    The level the run's own goal of `goal`'s bare share in `region` was judged
+    at, as the record holds it (`limits`, a version-2 record): the criterion
+    of the first entry whose goal is of the same quantity, the same share
+    (operator, no level written) and names the body - or None where the
+    record holds no limits (version 1) or no such goal. For a goal read
+    against the run that is not one of the run's: its number is the run's
+    share over this level, said as the run's own (M1c's review 2, X1).
+    """
+    if not recorded:
+        return None
+    import g4reduce
+    try:
+        how = g4reduce.parse(goal.reduce) if goal.reduce else None
+    except g4reduce.ReductionError:
+        return None
+    if how is None or how.operator not in g4reduce.OVER or how.limit is not None:
+        return None
+    for entry in recorded:
+        written = entry["goal"]
+        if written.get("quantity") != goal.quantity or entry["judged"] is None:
+            continue
+        try:
+            theirs = g4reduce.parse(written.get("reduce") or "")
+        except g4reduce.ReductionError:
+            continue
+        if theirs.operator != how.operator or theirs.limit is not None:
+            continue
+        where = written.get("where") or []
+        if where and region not in where:
+            continue
+        return _criterion_in(entry["judged"])
+    return None
+
+
 def _limit_words(limit):
     if limit.judged is None:
         return "no limit"

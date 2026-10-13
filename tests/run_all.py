@@ -177,6 +177,8 @@ CHECKS = [
      "THE WINDOW HOLDS ITS WIDEST STEP"),
     ("body_panel", "a body is edited beside the 3-D view, and what fills it says where its numbers come from",
      "A BODY IS EDITED WHERE IT IS SEEN"),
+    ("m1d_doors", "a run is saved, opened and compared from the window, and a goal states its limit",
+     "A RUN IS SAVED, OPENED AND COMPARED, AND A GOAL STATES ITS LIMIT, FROM THE WINDOW"),
     ("substance_editor", "the substance editor shows what a formula was read as before Save",
      "WHAT A FORMULA READS AS IS SHOWN BEFORE IT IS SAVED"),
     ("outside", "the outside says what it sets for Geant4 and what it does not set for heat",

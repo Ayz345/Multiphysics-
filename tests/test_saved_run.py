@@ -1202,6 +1202,29 @@ class AShareSavedWithoutItsLevelKeepsItsNumber(unittest.TestCase):
         self.assertEqual(g4reduce.of_goal(back, saved), "fraction_above(400 K)")
         self.assertEqual(g4studytypes.goal_signal(saved, back, "Slab"), live)
         account = g4studytypes.goal_account(saved, back, "Slab")
+        # X1 (M1c's review 2): the record holds the level its own goal of this
+        # share was judged at - the number is the share over THAT level.
+        self.assertEqual(account[0][0], "over 1700 K - the run's own level, not your goal's")
+        self.assertEqual(account[0][1], g4studytypes.goal_account(result, goal, "Slab")[0][1])
+        self.assertEqual(g4runfile.recorded_level(saved.recorded_limits, back, "Slab").value, 1700.0)
+        # the same goal on a body the run's goal does not name, or another share, or a level written: none
+        self.assertIsNone(g4runfile.recorded_level(saved.recorded_limits, back, "Other"))
+        other = g4study.Goal.from_dict(dict(back.to_dict(), reduce="volume_above"))
+        self.assertIsNone(g4runfile.recorded_level(saved.recorded_limits, other, "Slab"))
+        written = g4study.Goal.from_dict(dict(back.to_dict(), reduce="fraction_above(1700 K)"))
+        self.assertIsNone(g4runfile.recorded_level(saved.recorded_limits, written, "Slab"))
+        self.assertIsNone(g4runfile.recorded_level(None, back, "Slab"))
+
+    def test_a_version_1_record_says_the_level_was_not_recorded(self):
+        study, _plan, result, _folder = run_share()
+        goal = next(g for g in study.goals if g.against)
+        saved = g4runfile.load(rewritten("slab_share", as_version_1))
+        back = share_goal(saved)
+        back.limit = {"sense": "not_above", "value": 400.0}
+        self.assertIsNone(saved.recorded_limits)
+        self.assertEqual(g4studytypes.goal_signal(saved, back, "Slab"),
+                         g4studytypes.goal_signal(result, goal, "Slab"))
+        account = g4studytypes.goal_account(saved, back, "Slab")
         self.assertEqual(account[0][0], "over a level this run did not record")
 
 

@@ -44,6 +44,7 @@ import g4placement
 import g4studytypes
 import g4preview
 import g4props
+import g4runfile
 import g4study
 import g4sysui
 import g4viewui
@@ -667,7 +668,7 @@ class SystemFlow:
         return self.study.goals[index] if index < len(self.study.goals) else None
 
     def _add_goal(self):
-        dialog = GoalDialog(self.app, self.view(), None)
+        dialog = GoalDialog(self.app, self.view(), None, spec=self.spec())
         self.app.wait_window(dialog)
         if dialog.result:
             dialog.result.id = self.study.next_goal_id()
@@ -678,7 +679,7 @@ class SystemFlow:
         goal = self._selected_goal()
         if goal is None:
             return
-        dialog = GoalDialog(self.app, self.view(), goal)
+        dialog = GoalDialog(self.app, self.view(), goal, spec=self.spec())
         self.app.wait_window(dialog)
         if dialog.result:
             dialog.result.id = goal.id
@@ -1229,6 +1230,11 @@ class SystemFlow:
         self.run_button.pack(side="left")
         ttk.Button(actions, text="Save study", style="Small.TButton",
                    command=self._save_study).pack(side="right")
+        # A run saved earlier, read back as the run it was (stage 7b, M1d).
+        self.open_saved_button = ttk.Button(actions, text="Open a saved run...",
+                                            style="Small.TButton",
+                                            command=self._open_saved_run)
+        self.open_saved_button.pack(side="right", padx=(0, 6))
         settings = tk.Frame(right, bg=theme.PANEL)
         settings.pack(fill="both", expand=True)
         self.clock_canvas = tk.Canvas(settings, bg=theme.PANEL,
@@ -1675,6 +1681,26 @@ class SystemFlow:
             self._panels.pop("results", None)
             self.current = "results"
             self._render()
+
+    def _open_saved_run(self, folder=None):
+        """
+        A saved run, read back by g4runfile.load with the study open now, so
+        that where the two differ is said both ways; the open study is not
+        changed. What load refuses is shown in its own words and nothing
+        opens. Returns the window, or None (stage 7b, M1d).
+        """
+        if folder is None:
+            folder = filedialog.askdirectory(parent=self.app, title="Open a saved run",
+                                             initialdir=g4runfile.runs_folder(),
+                                             mustexist=True)
+            if not folder:
+                return None
+        try:
+            saved = g4runfile.load(folder, study=self.study, spec=self.spec())
+        except g4runfile.SavedRunError as error:
+            messagebox.showerror("Open a saved run", str(error), parent=self.app)
+            return None
+        return SavedRunDialog(self.app, saved)
 
 
     # ==================================================================
@@ -2410,14 +2436,19 @@ def goal_quantities():
 
 
 class GoalDialog(tk.Toplevel):
-    """One thing the user wants to know, and what would count as bad."""
+    """One thing the user wants to know, and what would count as bad - by the
+    catalogue's criterion, the body's material's limit, or a limit of your own
+    (stage 7b, M1d), with the account of which judges it."""
 
-    def __init__(self, parent, view, goal=None):
+    SENSES = {"(none)": None, "not above": "not_above", "not below": "not_below"}
+
+    def __init__(self, parent, view, goal=None, spec=None):
         super().__init__(parent)
         self.title("Edit goal" if goal else "What do you want to know?")
         self.resizable(False, False)
         theme.style_dialog(self)
         self.view = view
+        self.spec = spec
         self.result = None
         self.grab_set()
 
@@ -2465,35 +2496,63 @@ class GoalDialog(tk.Toplevel):
                                       wraplength=380, justify="left")
         self.against_hint.grid(row=5, column=1, sticky="w", padx=8)
 
-        ttk.Label(self, text="At time (s)").grid(row=6, column=0, sticky="e",
+        # Your limit (stage 7b, M1d; C3): it judges the goal where stated, in
+        # the quantity's catalogue unit, and the account says what else is
+        # shown beside it. What is not a limit is said in g4study's words.
+        ttk.Label(self, text="Your limit").grid(row=6, column=0, sticky="e",
+                                                padx=8, pady=4)
+        limit_row = ttk.Frame(self)
+        limit_row.grid(row=6, column=1, sticky="w", padx=8, pady=4)
+        stated = getattr(goal, "limit", None) or {}
+        sense = next((label for label, value in self.SENSES.items()
+                      if value is not None and value == stated.get("sense")), "(none)")
+        self.sense_var = tk.StringVar(value=sense)
+        self.sense_combo = ttk.Combobox(limit_row, textvariable=self.sense_var,
+                                        values=list(self.SENSES), state="readonly",
+                                        width=12)
+        self.sense_combo.pack(side="left")
+        self.limit_var = tk.StringVar(value=self._number_text(stated.get("value")))
+        ttk.Entry(limit_row, textvariable=self.limit_var, width=14,
+                  style="Data.TEntry").pack(side="left", padx=(6, 0))
+        self.unit_label = ttk.Label(limit_row, text="", style="Muted.TLabel")
+        self.unit_label.pack(side="left", padx=(6, 0))
+        self.account = ttk.Label(self, text="", style="Muted.TLabel",
+                                 wraplength=380, justify="left")
+        self.account.grid(row=7, column=1, sticky="w", padx=8)
+        self.limit_message = ttk.Label(self, text="", style="Muted.TLabel",
+                                       foreground=theme.DANGER, wraplength=380,
+                                       justify="left")
+        self.limit_message.grid(row=8, column=1, sticky="w", padx=8)
+
+        ttk.Label(self, text="At time (s)").grid(row=9, column=0, sticky="e",
                                                  padx=8, pady=4)
         self.at_var = tk.StringVar(value="" if not goal or goal.at is None
                                    else str(goal.at))
         ttk.Entry(self, textvariable=self.at_var, width=16,
-                  style="Data.TEntry").grid(row=6, column=1, sticky="w", padx=8)
+                  style="Data.TEntry").grid(row=9, column=1, sticky="w", padx=8)
         ttk.Label(self, text="Blank means 'at any point during the run'",
-                  style="Muted.TLabel").grid(row=7, column=1, sticky="w", padx=8)
+                  style="Muted.TLabel").grid(row=10, column=1, sticky="w", padx=8)
 
         # Which number of a field the goal is. A solver that hands back a
         # field holds more than one answer to "the stress in this part", and
         # the study says which - it is saved with the goal, where it can be
         # read, rather than chosen inside a bridge.
-        ttk.Label(self, text="Which number").grid(row=8, column=0, sticky="e",
+        ttk.Label(self, text="Which number").grid(row=11, column=0, sticky="e",
                                                   padx=8, pady=4)
         self.reduce_var = tk.StringVar(value=goal.reduce if goal else "")
         ttk.Combobox(self, textvariable=self.reduce_var, width=44,
                      values=["", "max", "min", "volume_mean",
                              "surface_mean(face)", "probe(x, y, z)", "sum"]).grid(
-            row=8, column=1, sticky="w", padx=8, pady=4)
+            row=11, column=1, sticky="w", padx=8, pady=4)
         ttk.Label(self, text="Blank means the body's own number: a total's sum, "
                              "a value's mean. A field also has its largest "
                              "value, its mean over a face, and its value at a "
                              "place, in metres.",
                   style="Muted.TLabel", wraplength=380, justify="left").grid(
-            row=9, column=1, sticky="w", padx=8)
+            row=12, column=1, sticky="w", padx=8)
 
         buttons = ttk.Frame(self)
-        buttons.grid(row=10, column=0, columnspan=2, pady=12)
+        buttons.grid(row=13, column=0, columnspan=2, pady=12)
         ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left",
                                                                      padx=6)
         ttk.Button(buttons, text="Save", style="Accent.TButton",
@@ -2507,6 +2566,74 @@ class GoalDialog(tk.Toplevel):
                 if region.name in goal.where:
                     self.where_list.selection_set(index)
         self._quantity_changed(goal.against if goal else "")
+        # Every field the account reads, followed from here on.
+        for var in (self.sense_var, self.limit_var, self.reduce_var, self.at_var,
+                    self.ask_var):
+            var.trace_add("write", lambda *a: self._limit_changed())
+        self.where_list.bind("<<ListboxSelect>>", lambda e: self._limit_changed())
+        self._limit_changed()
+
+    @staticmethod
+    def _number_text(value):
+        """A stated number as it reads back exactly: 250.0 as 250, 0.1 as 0.1."""
+        if value is None:
+            return ""
+        text = repr(value) if isinstance(value, float) else str(value)
+        return text[:-2] if text.endswith(".0") else text
+
+    def _limit_entered(self):
+        """The limit as typed - None where nothing is - handed over as it is,
+        so that what is not a limit is refused in g4study's words."""
+        sense = self.SENSES.get(self.sense_var.get())
+        text = self.limit_var.get().strip()
+        if sense is None and not text:
+            return None
+        limit = {}
+        if sense is not None:
+            limit["sense"] = sense
+        if text:
+            try:
+                limit["value"] = float(text)
+            except ValueError:
+                limit["value"] = text
+        return limit
+
+    def _draft(self):
+        """The goal as the dialog holds it now, for the account and the check."""
+        try:
+            at = float(self.at_var.get()) if self.at_var.get().strip() else None
+        except ValueError:
+            at = None
+        return g4study.Goal(
+            ask=self.ask_var.get().strip(),
+            quantity=self._q_map.get(self.quantity_var.get(), ""),
+            where=[self.view.regions[i].name for i in self.where_list.curselection()],
+            at=at, against=self._c_map.get(self.against_var.get(), ""),
+            reduce=self.reduce_var.get().strip(), limit=self._limit_entered())
+
+    def _account(self, draft):
+        """Which limit judges the goal and what is shown beside it, as
+        g4study.goal_limit says it - the material's limit followed as the
+        compile follows it, on the draft alone, never the open study's goals."""
+        if self.spec is not None:
+            from types import SimpleNamespace
+            g4compile.follow_material_limits(SimpleNamespace(goals=[draft]), self.spec)
+        limit = g4study.goal_limit(draft)
+        if limit.said:
+            return limit.said
+        if limit.judged is None:
+            return "nothing judges it - it reports a number"
+        return (g4study.limit_said(limit.source, limit.judged, limit.shown)
+                or f"judged by {g4study.SOURCE_WORDS[limit.source]}: "
+                   f"{limit.judged.describe()}")
+
+    def _limit_changed(self):
+        name = self._q_map.get(self.quantity_var.get(), "")
+        entry = g4catalog.quantity(name) if name else None
+        self.unit_label.configure(text=entry.unit if entry is not None else "")
+        draft = self._draft()
+        self.limit_message.configure(text="\n".join(g4study.limit_problems(draft)))
+        self.account.configure(text=self._account(draft))
 
     def _quantity_changed(self, preselect=""):
         name = self._q_map.get(self.quantity_var.get(), "")
@@ -2524,15 +2651,19 @@ class GoalDialog(tk.Toplevel):
                                 lambda e: self._against_hint())
 
     def _against_hint(self):
+        """The criterion picked, as the catalogue describes it; which limit
+        then judges the goal is the account's (`_limit_changed`, through
+        g4study.goal_limit - M1c left this dropdown to M1d)."""
         crit = g4catalog.criterion(self._c_map.get(self.against_var.get(), ""))
         if crit is None:
             self.against_hint.configure(
                 text="A goal with a limit becomes pass/fail with a margin.")
-            return
-        bits = [f"Applies to: {crit.applies_to}." if crit.applies_to else "",
-                f"Source: {crit.source}." if crit.source else "",
-                f"Stops applying: {crit.validity}." if crit.validity else ""]
-        self.against_hint.configure(text=" ".join(b for b in bits if b))
+        else:
+            bits = [f"Applies to: {crit.applies_to}." if crit.applies_to else "",
+                    f"Source: {crit.source}." if crit.source else "",
+                    f"Stops applying: {crit.validity}." if crit.validity else ""]
+            self.against_hint.configure(text=" ".join(b for b in bits if b))
+        self._limit_changed()
 
     def _save(self):
         name = self._q_map.get(self.quantity_var.get(), "")
@@ -2561,12 +2692,17 @@ class GoalDialog(tk.Toplevel):
             except g4reduce.ReductionError as error:
                 messagebox.showerror("Which number?", str(error), parent=self)
                 return
-        self.result = g4study.Goal(
+        goal = g4study.Goal(
             ask=self.ask_var.get().strip(), quantity=name,
             where=[self.view.regions[i].name
                    for i in self.where_list.curselection()],
             at=at, against=self._c_map.get(self.against_var.get(), ""),
-            reduce=reduce)
+            reduce=reduce, limit=self._limit_entered())
+        problems = g4study.limit_problems(goal)
+        if problems:
+            messagebox.showerror("Your limit", "\n".join(problems), parent=self)
+            return
+        self.result = goal
         self.destroy()
 
 
@@ -3637,6 +3773,13 @@ class RunDialog(tk.Toplevel):
                                       command=self._cancel)
         self.stop_button.pack(side="right")
         self.close_button = ttk.Button(bar, text="Close", command=self.destroy)
+        # Once it has finished: the run written to disk (stage 7b, M1d) - to a
+        # new folder in the runs folder, or to an empty one picked.
+        self.save_in_button = ttk.Button(bar, text="Save this run in...",
+                                         style="Small.TButton", command=self.save_run_in)
+        self.save_button = ttk.Button(bar, text="Save this run", style="Small.TButton",
+                                      command=self.save_run)
+        self._saved_label = None
 
         self._say("Starting.", "dim")
         for line in said:              # what the plan runs with, e.g. Geant4's particle
@@ -3701,6 +3844,11 @@ class RunDialog(tk.Toplevel):
         if self.result is None:
             self._say("\nNo run produced an answer.", "bad")
             return
+        # The run this window reports is the one a save writes - stopped or
+        # not, its record keeps `cancelled` (Gate's answers to M1d's plan).
+        self._saved_label = best.label if len(outcome.runs) > 1 else None
+        self.save_button.pack(side="right", padx=(0, 6))
+        self.save_in_button.pack(side="right", padx=(0, 6))
         if self.result.cancelled:
             self._say("\nStopped before the end. The numbers below are where "
                       "it got to, not an answer.", "bad")
@@ -3728,6 +3876,34 @@ class RunDialog(tk.Toplevel):
         self._cancelled = True
         self._say("Stopping after the current step...", "bad")
 
+    # -- saving it (stage 7b, M1d) -------------------------------------------
+    def save_run(self):
+        """The run, to a new folder in the runs folder. True if written."""
+        return self._save_to(None)
+
+    def save_run_in(self, folder=None):
+        """The run, to an empty folder picked. True if written."""
+        if folder is None:
+            folder = filedialog.askdirectory(
+                parent=self, title="Save this run in - an empty folder",
+                initialdir=g4runfile.runs_folder(), mustexist=False)
+            if not folder:
+                return False
+        return self._save_to(folder)
+
+    def _save_to(self, folder):
+        try:
+            saved = g4runfile.save(self.plan, self.result, folder)
+        except (g4runfile.SavedRunError, OSError) as error:
+            self._say(str(error), "bad")
+            messagebox.showerror("Save this run", str(error), parent=self)
+            return False
+        self._say(saved.said, "ok")
+        if self._saved_label:
+            self._say(f"Of this study's runs, the run saved is {self._saved_label}, "
+                      f"the one reported above.", "dim")
+        return True
+
     def _say(self, text, tag="dim"):
         self.log.configure(state="normal")
         self.log.insert("end", text + "\n", tag)
@@ -3735,15 +3911,264 @@ class RunDialog(tk.Toplevel):
         self.log.configure(state="disabled")
 
 
-def _goal_answer(plan, result, goal):
-    """What the run says about one goal, in the words the goal was asked in."""
+class SavedRunDialog(tk.Toplevel):
+    """
+    A saved run, read back (stage 7b, M1d): what it was, what is said of it
+    now, and its goals judged by the limits it recorded - never by a limit
+    derived today. From here it is compared with another saved run on the
+    one mesh both hold. Every sentence is g4runfile's, g4study's or
+    g4meshfield's own.
+    """
+
+    STOPPED = ("Stopped before the end. The numbers below are where it got to, "
+               "not an answer.")
+    FINALS = "the finals"
+
+    def __init__(self, parent, saved):
+        super().__init__(parent)
+        self.title("A saved run")
+        self.geometry("820x680")
+        theme.style_dialog(self)
+        self.saved = saved
+        self.second = None
+        self.busy = False
+        self._choices, self._times = {}, {}
+        self._queue = queue.Queue()
+
+        study = saved.study or {}
+        record = saved.record
+        ttk.Label(self, text=study.get("title") or "(an untitled study)",
+                  style="Heading.TLabel").pack(anchor="w", padx=12, pady=(12, 0))
+        # The record's app is {"commit", "changed", "said"} (g4runfile.app_commit):
+        # its commit is shown here, its sentence with the others below.
+        app = record.get("app")
+        app = app if isinstance(app, dict) else {"commit": app}
+        commit = str(app.get("commit") or "not recorded")
+        self._app_said = str(app.get("said") or "")
+        self.saved_line = ttk.Label(
+            self, text=f"Saved {record.get('saved_at')}, app "
+                       f"{commit[:12] if len(commit) == 40 else commit}, "
+                       f"from {record.get('folder')}",
+            style="Muted.TLabel", wraplength=780, justify="left")
+        self.saved_line.pack(anchor="w", padx=12, pady=(2, 8))
+
+        self.log = self._text(height=16)
+        self._fill(study)
+
+        box = ttk.Frame(self)
+        box.pack(fill="x", padx=12, pady=(8, 0))
+        top = ttk.Frame(box)
+        top.pack(fill="x")
+        ttk.Button(top, text="Compare with another saved run...", style="Small.TButton",
+                   command=self.compare_with).pack(side="left")
+        self.compared_with = ttk.Label(top, text="", style="Muted.TLabel")
+        self.compared_with.pack(side="left", padx=(8, 0))
+        pick = ttk.Frame(box)
+        pick.pack(fill="x", pady=(6, 0))
+        ttk.Label(pick, text="What").pack(side="left")
+        self.what_var = tk.StringVar()
+        self.what_combo = ttk.Combobox(pick, textvariable=self.what_var, state="readonly",
+                                       width=26, values=[])
+        self.what_combo.pack(side="left", padx=(6, 12))
+        self.what_combo.bind("<<ComboboxSelected>>", lambda e: self._what_changed())
+        ttk.Label(pick, text="When").pack(side="left")
+        self.when_var = tk.StringVar()
+        self.when_combo = ttk.Combobox(pick, textvariable=self.when_var, state="readonly",
+                                       width=16, values=[])
+        self.when_combo.pack(side="left", padx=(6, 0))
+        share = ttk.Frame(box)
+        share.pack(fill="x", pady=(6, 0))
+        ttk.Label(share, text="Share where the second is above the first by more "
+                              "than").pack(side="left")
+        self.share_var = tk.StringVar()
+        ttk.Entry(share, textvariable=self.share_var, width=10,
+                  style="Data.TEntry").pack(side="left", padx=(6, 0))
+        self.share_unit = ttk.Label(share, text="", style="Muted.TLabel")
+        self.share_unit.pack(side="left", padx=(6, 0))
+        ttk.Label(share, text="blank: not asked", style="Muted.TLabel").pack(
+            side="left", padx=(6, 0))
+        self.compare_button = ttk.Button(share, text="Compare", style="Accent.TButton",
+                                         command=self.compare)
+        self.compare_button.pack(side="right")
+        self.compare_button.state(["disabled"])
+        self.message = ttk.Label(box, text="", style="Muted.TLabel",
+                                 foreground=theme.DANGER, wraplength=780, justify="left")
+        self.message.pack(anchor="w", pady=(4, 0))
+        self.compare_text = self._text(height=7)
+
+        ttk.Button(self, text="Close", command=self.destroy).pack(
+            side="right", padx=12, pady=10)
+
+    def _text(self, height):
+        holder = ttk.Frame(self)
+        holder.pack(fill="both", expand=True, padx=(12, 0))
+        text = tk.Text(holder, height=height, wrap="word")
+        theme.style_text(text, self.master.fonts)
+        scroll = ttk.Scrollbar(holder, orient="vertical", command=text.yview)
+        text.configure(yscrollcommand=scroll.set, state="disabled")
+        scroll.pack(side="right", fill="y")
+        text.pack(side="left", fill="both", expand=True)
+        for tag, colour in (("ok", theme.NEUTRAL), ("bad", theme.DANGER),
+                            ("dim", theme.TEXT_MUTED)):
+            text.tag_configure(tag, foreground=colour)
+        return text
+
+    @staticmethod
+    def _write(widget, lines):
+        widget.configure(state="normal")
+        widget.delete("1.0", "end")
+        for line, tag in lines:
+            widget.insert("end", line + "\n", tag)
+        widget.configure(state="disabled")
+
+    def _fill(self, study):
+        lines = []
+        if self.saved.cancelled:
+            lines.append((self.STOPPED, "bad"))
+        said = list(self.saved.said) + ([self._app_said] if self._app_said else [])
+        if said:
+            lines.append(("Said on opening:", "ok"))
+            lines.extend(("   " + sentence, "dim") for sentence in said)
+        lines.append(("\nWhat you asked, as this run was judged:", "ok"))
+        bodies = sorted((study.get("model") or {}).get("regions") or {})
+        for data in study.get("goals") or []:
+            goal = g4study.Goal.from_dict(data)
+            lines.extend(("   " + line, "") for line in
+                         _goal_answer(None, self.saved, goal, bodies=bodies))
+        self._write(self.log, lines)
+
+    # -- comparing --------------------------------------------------------
+    @staticmethod
+    def _held(run):
+        held = sorted({f"{q} in {b}" for q, b, _n in g4runfile.comparable(run, run)})
+        return ", ".join(held) or "none"
+
+    def compare_with(self, folder=None):
+        """Read another saved run and offer what both hold. True if there is
+        something to compare."""
+        if folder is None:
+            folder = filedialog.askdirectory(parent=self, title="Compare with another "
+                                             "saved run", initialdir=g4runfile.runs_folder(),
+                                             mustexist=True)
+            if not folder:
+                return False
+        self.message.configure(text="")
+        try:
+            second = g4runfile.load(folder)
+        except g4runfile.SavedRunError as error:
+            self.message.configure(text=str(error))
+            return False
+        pairs = g4runfile.comparable(self.saved, second)
+        self.second = second if pairs else None
+        self.compared_with.configure(text=f"with {second.record.get('folder')}")
+        if not pairs:
+            self.what_combo.configure(values=[])
+            self.compare_button.state(["disabled"])
+            self.message.configure(
+                text=f"The two runs hold no field on a mesh under one name: this run "
+                     f"holds {self._held(self.saved)}; the other {self._held(second)}.")
+            return False
+        self._choices = {f"{q} in {b}": (q, b, name) for q, b, name in pairs}
+        self.what_combo.configure(values=list(self._choices))
+        self.what_var.set(next(iter(self._choices)))
+        self._what_changed()
+        self.compare_button.state(["!disabled"])
+        return True
+
+    def _what_changed(self):
+        quantity, _body, name = self._choices[self.what_var.get()]
+        theirs = {t for t, _f in self.second.fields.get(name, [])}
+        self._times = {self.FINALS: "final"}
+        for t, _f in self.saved.fields.get(name, []):
+            if t in theirs:
+                label = f"t = {t:g} s"
+                if self._times.get(label, t) != t:
+                    label = f"t = {t!r} s"
+                self._times[label] = t
+        self.when_combo.configure(values=list(self._times))
+        self.when_var.set(self.FINALS)
+        entry = g4catalog.quantity(quantity)
+        self.share_unit.configure(text=entry.unit if entry is not None else "")
+
+    def compare(self):
+        """The second run minus this one, on a worker thread: the first call
+        reads both meshes' fingerprints, seconds at a million points."""
+        if self.second is None or self.busy:
+            return
+        choice = self._choices.get(self.what_var.get())
+        if choice is None:
+            self.message.configure(text="Pick what to compare.")
+            return
+        quantity, body, _name = choice
+        when = self._times.get(self.when_var.get(), "final")
+        text = self.share_var.get().strip()
+        level = None
+        if text:
+            try:
+                level = float(text)
+            except ValueError:
+                level = None
+            if level is None or not math.isfinite(level):
+                self.message.configure(text=f"{text!r} is not a number")
+                return
+        entry = g4catalog.quantity(quantity)
+        unit = entry.unit if entry is not None else ""
+        self.message.configure(text="")
+        self._write(self.compare_text, [("Comparing...", "dim")])
+        self.busy = True
+        self.compare_button.state(["disabled"])
+        threading.Thread(target=self._compare_work, daemon=True,
+                         args=(quantity, body, when, level, unit)).start()
+        self.after(50, self._poll)
+
+    def _compare_work(self, quantity, body, when, level, unit):
+        import g4meshfield
+        try:
+            found = g4runfile.compare(self.saved, self.second, quantity, body, when)
+            lines = [found.said + "."]
+            for which, word in (("max", "largest"), ("min", "smallest")):
+                place = g4meshfield.extreme(found.difference, which)
+                lines.append(f"The {word} difference: {place.describe(unit)}")
+            if level is not None:
+                measure, low, high, whole = g4meshfield.over(found.difference, level)
+                share = f" ({measure / whole * 100:.3g} %)" if whole else ""
+                lines.append(
+                    f"Where the second is above the first by more than {level:g}"
+                    f"{(' ' + unit) if unit else ''}: {measure:.6g} of {whole:.6g}{share}, "
+                    f"between {low:.6g} and {high:.6g}, in the mesh's own measure")
+            self._queue.put(("done", lines))
+        except (g4runfile.SavedRunError, g4meshfield.MeshFieldError) as error:
+            self._queue.put(("refused", str(error)))
+        except Exception as error:          # said, never a window left waiting
+            self._queue.put(("refused", f"{type(error).__name__}: {error}"))
+
+    def _poll(self):
+        try:
+            kind, payload = self._queue.get_nowait()
+        except queue.Empty:
+            self.after(50, self._poll)
+            return
+        self.busy = False
+        self.compare_button.state(["!disabled"])
+        if kind == "done":
+            self._write(self.compare_text, [(line, "") for line in payload])
+        else:
+            self._write(self.compare_text, [])
+            self.message.configure(text=payload)
+
+
+def _goal_answer(plan, result, goal, bodies=None):
+    """What the run says about one goal, in the words the goal was asked in.
+    A goal that names no body asks every body: the plan's, or `bodies` - a
+    saved run's own study's (stage 7b, M1d), where there is no plan."""
     lines = [goal.ask or goal.describe()]
     # A share over a limit is a fraction, a volume over one is in the mesh's
     # measure (stage 7); and the criterion such a goal names is its limit, not
     # a verdict on the share.
     unit = g4studytypes.goal_unit(goal)
     unit = f" {unit}" if unit else ""
-    where = goal.where or [r.name for r in plan.coupled.regions]
+    where = goal.where or (list(bodies) if bodies is not None
+                           else [r.name for r in plan.coupled.regions])
     # The limit the run was judged by: yours, else the body's own where it
     # follows the material (stage 7b, M0b), else the criterion - for a saved
     # run, the one it recorded (M1c, g4study.goal_limit); and which were shown

@@ -4054,6 +4054,24 @@ here.)*
   stated limit can change which methods the resolver adopts; a stale
   material limit on an open study with no model reaches the reopen's words
   and not its verdict; two readers match a field's quantity differently.
+- **The window's doors to a saved run and to your limit (M1d, Frontend's;
+  merged 13 October on Gate's word).** The run window saves a run - "Save this
+  run" into the runs folder, "Save this run in..." into a folder the person
+  picks, a stopped run offered too; the run step opens one ("Open a saved
+  run...": the run as it ran, its goals judged by the limits it recorded, and
+  "Compare with another saved run" on one mesh); a goal states its own limit
+  ("Your limit", `Goal.limit`), with what judges and what is shown beside.
+  Built on M1c's commit (failing first 23070bf, the doors ae9b6d1), driven in
+  the real window on Casper's screen word (13 October 02:16), and mended from
+  what it showed (failing first cf8fca9, bf0a77c: the saved run's header said
+  the record's app as a dict, a share lacked its percent). 19 tests, a GUI
+  group run without a window. Its first run on M2's version 3 found one test
+  forging a version-1 record from a version-3 one with `windows` left in the
+  result, which load rightly refuses; the forgery now drops it, as
+  test_saved_run's does. M1c's round-2 words (X1) ride in the merge:
+  a share read against a goal not the run's is said over the run's own level
+  where the record holds it, over a level not recorded only for a version-1
+  record.
 - **Conjugate heat transfer, the published case (M2, 11 October; Gate's
   rulings on its plan line, step 0 and settlements).** Two OpenFOAM
   participants - buoyantPimpleFoam in a channel, laplacianFoam in the plate
@@ -4117,6 +4135,13 @@ here.)*
     refuse an argument they do not take.
   - Not in this commit: g4fem as the solid (its installs are Casper's word);
     k = 5 and k = 20 are the check's `--beside`.
+
+  Review 2 (Reviewer's review 17, 10 October, the last) held the milestone
+  and found one wording: a version-2 run read against a goal that is not
+  the run's said its share was over "a level this run did not record" where
+  the record's limits held the run's own goal's level. The account now says
+  that level as the run's own, and "not recorded" only for a version-1
+  record (`g4runfile.recorded_level`). M1c's review closes with this.
 
 ### Stage 8 — The flagship scenario
 
