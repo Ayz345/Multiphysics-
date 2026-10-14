@@ -4168,6 +4168,23 @@ here.)*
   refused by name. Z3: HANDOFF's gap 25 says which column sits on the
   paper's Theoretical row (Nu 1.133 by 1.128; C_d's 1.642 against 1.328
   does not).
+- **Your own materials, defined once (M5a, the catalog's backend; 14
+  October, on Gate's rulings on M5's plan and his four conditions).** A
+  material is kept in the person's catalog on this computer
+  (`g4materials`: "Geant4app materials/catalog.json" in the home folder,
+  proven the one view the app and Casper's own shell share - his shell
+  listed Frontend's marker, 13 October) and named by the studies that use
+  it. A study keeps its own copy of each material it names - one table,
+  `model.materials`, each body's matter `{"material": name}` resolved at
+  load - and runs on it: the catalog never changes a study, and where it
+  holds a material otherwise, or not at all, that is said and not applied.
+  Two copies differ exactly when their digests do, by a rule written down
+  (canonical JSON of name, mixture and molecules). Two writers never
+  overwrite each other unseen. A file naming no material is written as
+  before, and the 28 studies, the 56 engine examples and the export are
+  byte-identical. The window - the catalog's page, the badges, "Keep it in
+  my catalog" and "take the catalog's version" with Undo - is M5b's,
+  Frontend's, branching from this commit.
 
 ### Stage 8 — The flagship scenario
 

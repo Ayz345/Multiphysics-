@@ -552,6 +552,15 @@ class Region:
         self.inherits_from = None
         self.cut = []                   # [(child, m3)] its children take of it
         self.stated_keys = None
+        # The material of the study's table its matter is (stage 7b, M5a):
+        # its mixture IS that entry's, resolved at load; None where the body
+        # holds a mixture of its own. `_material_as_read` is that mixture as
+        # read, so a save sees an edit made beside the name.
+        self.material_name = None
+        self._material_as_read = None
+        # A mixture naming a material that was refused on reading, kept as
+        # the file states it so a save writes it back unchanged.
+        self._mixture_refused = None
 
     # -- derived from the geometry and the mixture --------------------------
     def volume_m3(self):
@@ -598,7 +607,7 @@ class Region:
     def to_dict(self, measured=True):
         return {
             "name": self.name,
-            "mixture": self.mixture.to_dict(measured) if self.mixture else None,
+            "mixture": self._mixture_written(measured),
             "temperature": self.temperature,
             "fixed_temperature": self.fixed_temperature,
             "chemistry": self.chemistry,
@@ -610,6 +619,25 @@ class Region:
             "motions": [m.to_dict() for m in self.motions],
             "notes": self.notes,
         }
+
+    def _mixture_written(self, measured):
+        """The mixture as a file holds it: {"material": name} for a body whose
+        matter is a material of the study's table - never a mixture of its own
+        beside the name. An edit of that matter made here is refused by name:
+        a named material is defined once, in the table (stage 7b, M5a; Gate's
+        condition 3)."""
+        if self._mixture_refused is not None:
+            return self._mixture_refused
+        if not self.material_name:
+            return self.mixture.to_dict(measured) if self.mixture else None
+        now = self.mixture.to_dict(True) if self.mixture else None
+        if now != self._material_as_read:
+            raise SystemError(
+                f"{self.name}'s matter was changed here, and it is the material "
+                f"{self.material_name!r} of the study's table: change that material, "
+                f"which every body naming it shares, or give {self.name} a mixture "
+                f"of its own")
+        return {"material": self.material_name}
 
     def load_dict(self, data, library=None):
         mixture = data.get("mixture")
@@ -1006,6 +1034,12 @@ class SystemSpec:
         # states it: its instances take their matter from it, and a save
         # writes it back as read (stage 6b, review 9, D1).
         self.described = {}
+        # The study's own copy of each material its bodies name, {name: entry}
+        # as g4materials writes an entry (stage 7b, M5a), and what reading
+        # the table or a body's name refused - each refused at compile, by name.
+        self.materials = {}
+        self.material_refusals = []
+        self._materials_as_read = None      # the table as the file held it
         self.beam = {
             "mode": "off",            # off | constant | geant4
             "dose_rate": 0.0,         # Gy/s, applied to every region
@@ -1392,6 +1426,7 @@ class SystemSpec:
             "beam": dict(self.beam),
             "solver": dict(self.solver),
             "molecules": {n: m.to_dict(counts=measured) for n, m in self.molecules.items()},
+            **self._materials_written(),
         }
 
     def save(self, path):
@@ -1401,6 +1436,71 @@ class SystemSpec:
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(g4cad.written(self.to_dict(), folder), fh, indent=2)
         return path
+
+    def _materials_written(self):
+        """{"materials": table} where the study has one: each entry read as
+        the table's, and one refused on reading as the file held it - nothing
+        the app could not read is dropped by a save."""
+        raw = self._materials_as_read
+        if raw is not None and not isinstance(raw, dict):
+            return {"materials": raw}
+        names = list(raw or {}) + [n for n in self.materials if n not in (raw or {})]
+        if not names:
+            return {}
+        return {"materials": {name: self.materials[name] if name in self.materials
+                              else raw[name] for name in names}}
+
+    def _read_materials(self, table):
+        """The study's materials table, each entry of the shape g4materials
+        writes and its digest its definition's; one that is not is refused by
+        name (at compile) and not used."""
+        import g4materials
+        self.materials, self.material_refusals = {}, []
+        self._materials_as_read = copy.deepcopy(table)
+        if table is None:
+            return
+        if not isinstance(table, dict):
+            self.material_refusals.append(
+                f"the study's materials table is of kind {type(table).__name__}, and "
+                f"it is a table of materials by name")
+            return
+        for name, entry in table.items():
+            try:
+                g4materials.check_entry(entry, f"the study's material {name!r}")
+                if entry["name"] != name:
+                    raise g4materials.CatalogError(
+                        f"the study's material {name!r} is named {entry['name']!r} "
+                        f"inside: a material is kept under its own name")
+            except g4materials.CatalogError as error:
+                self.material_refusals.append(str(error))
+                continue
+            self.materials[name] = entry
+
+    def _named_material(self, body, entry, library):
+        """`entry` with a named material's mixture in place of its name, the
+        name, and the molecule library to read it with. A body holding both a
+        name and a mixture of its own, or naming a material the table does not
+        hold, is refused by name (at compile) and holds no matter."""
+        mixture = entry.get("mixture") if isinstance(entry, dict) else None
+        if not isinstance(mixture, dict) or "material" not in mixture:
+            return entry, None, library
+        named = mixture["material"]
+        if set(mixture) != {"material"}:
+            self.material_refusals.append(
+                f"{body} names the material {named!r} and holds a mixture of its own "
+                f"beside it ({', '.join(sorted(set(mixture) - {'material'}))}): a body "
+                f"takes its matter from one place")
+            return dict(entry, mixture=None), None, library
+        if named not in self.materials:
+            self.material_refusals.append(
+                f"{body} names the material {named!r}, which the study's materials "
+                f"table does not hold")
+            return dict(entry, mixture=None), None, library
+        material = self.materials[named]
+        own = dict(library)
+        for key, data in material["molecules"].items():
+            own[key] = g4molecule.Molecule.from_dict(data)
+        return dict(entry, mixture=material["mixture"]), named, own
 
     @classmethod
     def from_dict(cls, data):
@@ -1414,6 +1514,7 @@ class SystemSpec:
             spec.molecules[name] = molecule
             library[name] = molecule
         spec.sync_regions()
+        spec._read_materials(data.get("materials"))
         saved = data.get("regions") or {}
         table = g4placement.instance_table(spec.config)
         spec.described = {
@@ -1437,7 +1538,14 @@ class SystemSpec:
                 entry = dict(inherited, **(entry if isinstance(entry, dict)
                                            else {}))
             if entry is not None:
-                region.load_dict(entry, library)
+                stated, (entry, named, own) = entry, spec._named_material(name, entry, library)
+                region.load_dict(entry, own)
+                if entry is not stated and not named:
+                    region._mixture_refused = copy.deepcopy(stated["mixture"])
+                if named:
+                    region.material_name = named
+                    region._material_as_read = (region.mixture.to_dict(True)
+                                                if region.mixture else None)
         spec.reactions = data.get("reactions", DEFAULT_REACTIONS)
         spec.g_values = dict(data.get("g_values", {}))
         spec.diffusivity = dict(data.get("diffusivity", {}))

@@ -1074,6 +1074,10 @@ class Study:
         self.notes = []                     # resolver commentary, not saved as truth
         self.unknown = {}                   # keys from a newer catalog, preserved
         self.path = None
+        # What its named materials are beside this computer's catalog, said
+        # when the file is opened and never saved (stage 7b, M5a): a material
+        # the catalog lacks, or one it holds otherwise - never applied.
+        self.said = []
         # The system this study is about, as a `g4regions.SystemSpec` dict.
         #
         # A study on its own is a question with nothing to ask it of: the
@@ -2920,4 +2924,6 @@ class Study:
             # held in memory as the file it means.
             import g4cad
             g4cad.resolved(study.model, os.path.dirname(os.path.abspath(path)))
+            import g4materials
+            study.said = g4materials.said_on_load(study.model)
         return study

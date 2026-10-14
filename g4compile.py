@@ -161,6 +161,13 @@ def _build(plan, runtime_config):
     model = g4system.System(study.title or "Study")
     model.solver.update(_solver_from(study))
     plan.model = model
+    # A materials table entry, or a body's named material, the model refused
+    # on reading: the study does not run on matter it could not read (stage
+    # 7b, M5a; each said by name).
+    refused = list(getattr(spec, "material_refusals", ()) or ())
+    if refused:
+        plan.problems.extend(refused)
+        return
     # The limit that follows a body's material, set before the wiring step:
     # a bare share's level is read from the goal's limit there (stage 7b,
     # M1c, Gate's Q2 - the share followed the catalogue while its goal was
