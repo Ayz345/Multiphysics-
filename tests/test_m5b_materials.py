@@ -494,10 +494,10 @@ class DefinedOnce(Window):
     def test_a_library_pick_leaves_the_name(self):
         self.select("Jacket")
         self.panel._paint_fill("library")
-        self.panel.lib_query.set("Water")
+        self.panel.lib_query.set("Light water")
         names = [getattr(e, "name", None) for e in self.panel._lib_entries]
         self.panel.lib_list.selection_clear(0, "end")
-        self.panel.lib_list.selection_set(names.index("Water"))
+        self.panel.lib_list.selection_set(names.index("Light water"))
         self.panel._show_library_entry()
         self.assertTrue(self.panel.fill_with_selected())
         self.assertIsNone(self.ws.spec.regions["Jacket"].material_name)
