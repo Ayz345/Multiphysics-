@@ -278,6 +278,18 @@ REFUSED_BY_DESIGN = {
         "goal is an open question, and a study with one is refused",
         "the goal asks for the largest value on face x+ of temperature in "
         "Slab, which is an open question"),
+    # The three ways a study's materials table or a body's name is not read
+    # (stage 7b, M5a; Gate's condition 3 on M5's plan, planted here).
+    "material_and_mixture_study.json": (
+        "a body naming a material of the study's table and holding a mixture of "
+        "its own beside it",
+        "Slab names the material 'Slab steel' and holds a mixture of its own beside it"),
+    "material_not_in_table_study.json": (
+        "a body naming a material the study's table does not hold",
+        "Slab names the material 'Copper', which the study's materials table does not hold"),
+    "material_entry_shape_study.json": (
+        "a table entry not of an entry's shape (its colour dropped)",
+        "the study's material 'Slab steel' holds changed, digest, made, mixture, molecules, name"),
 }
 # The columns that compile the study.
 COMPILING = ("saved", "open", "resolve", "reopen", "api")
@@ -813,6 +825,15 @@ class Compiled(str):
         return made
 
 
+def refused_by_its_design(name, problems):
+    """Whether a row refused by design (REFUSED_BY_DESIGN) is refused, after
+    an edit, by exactly its own words - the edit columns that classify an
+    outcome of their own read it so, and nothing else is excused (stage 7b,
+    M5a: the planted material rows)."""
+    design = REFUSED_BY_DESIGN.get(name)
+    return design is not None and any(p.startswith(design[1]) for p in problems)
+
+
 def judged(what, said, notes, compile_said, column="", name=""):
     if notes is None:
         return "error", Said([what, compile_said])
@@ -949,9 +970,13 @@ def edit_add_deficit_goal(path, name):
         came = "refused"
     elif claimed and compile_said == "compile: wired":
         came = "owned"
+    elif refused_by_its_design(name, problems):
+        came = "refused by design"
     else:
         came = f"nothing it should be ({compile_said})"
-    if came != due:
+    if came == "refused by design":
+        pass
+    elif came != due:
         said.insert(0, f"mesh_deficit@{body} came to {came}, where {count} "
                        f"engine(s) mesh {body}: {due} was due")
     else:
@@ -1092,11 +1117,14 @@ def edit_add_field_goal(path, name):
         came = "mended"
     elif wired:
         came = "wired"
+    elif refused_by_its_design(name, g4compile.compile_study(flow.study,
+                                                             flow.spec()).problems):
+        came = "refused by design"
     else:
         came = f"nothing it should be ({short(str(compile_said), 120)})"
         said.insert(0, f"max {quantity}@{where} is neither wired, mended, "
                        f"unavailable nor asked")
-    if due is not None and came != due:
+    if due is not None and came != due and came != "refused by design":
         said.insert(0, f"max {quantity}@{where} came to {came}, where {due} "
                        f"was due")
     if came in FIELD_SHOWN and not said:
@@ -1762,7 +1790,42 @@ def built_cases():
     with open(fifth, "w", encoding="utf-8") as handle:
         json.dump(data, handle, indent=1)
     BUILT[fifth] = "built/your_limit_study.json"
-    return [path, second, third, fourth, fifth]
+    return [path, second, third, fourth, fifth] + named_material_cases(folder)
+
+
+def named_material_cases(folder):
+    """The slab with its body's matter a material of the study's own table
+    (stage 7b, M5a): no shipped file names one, and a named material must
+    reopen, resolve and save as named, every column the same. Beside it, the
+    three ways a table or a name is not read, each refused by its words
+    (REFUSED_BY_DESIGN)."""
+    import g4materials
+    with open(os.path.join(ROOT, "examples", "engines", "slab_too_hot_study.json"),
+              encoding="utf-8") as handle:
+        plain = json.load(handle)
+    mixture = plain["model"]["regions"]["Slab"]["mixture"]
+    entry = g4materials.entry_of("Slab steel", mixture, {},
+                                 made="2026-10-14T00:00:00+03:00")
+    cases = []
+    for shown, change in (
+            ("named_material_study.json", None),
+            ("material_and_mixture_study.json",
+             lambda model: model["regions"]["Slab"]["mixture"].update(density=1.0)),
+            ("material_not_in_table_study.json",
+             lambda model: model["regions"]["Slab"]["mixture"].update(material="Copper")),
+            ("material_entry_shape_study.json",
+             lambda model: model["materials"]["Slab steel"].pop("colour"))):
+        data = json.loads(json.dumps(plain))
+        data["model"]["regions"]["Slab"]["mixture"] = {"material": "Slab steel"}
+        data["model"]["materials"] = {"Slab steel": json.loads(json.dumps(entry))}
+        if change is not None:
+            change(data["model"])
+        path = os.path.join(folder, "built_" + shown)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=1)
+        BUILT[path] = "built/" + shown
+        cases.append(path)
+    return cases
 
 
 # ---------------------------------------------------------------------------

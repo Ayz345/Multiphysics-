@@ -1427,6 +1427,57 @@ class ARunOfSeveralIsSavedAsItRan(unittest.TestCase):
                                                     {"domains.nowhere.params.x": 1.0}))
 
 
+class ANamedMaterialIsRecordedAsItsCopy(unittest.TestCase):
+    """Stage 7b, M5a (Gate's ruling 3 on M5's plan): a run of a study whose
+    body names a material of the study's table records that table and the
+    name - the copy it ran on - and study_as_run's digest moves only where a
+    study names one."""
+
+    def test_the_record_holds_the_table_and_the_digest_moves_only_where_named(self):
+        import g4materials
+        with open(STUDIES["slab"], encoding="utf-8") as handle:
+            data = json.load(handle)
+        mixture = data["model"]["regions"]["Slab"]["mixture"]
+        entry = g4materials.entry_of("Slab steel", mixture, {},
+                                     made="2026-10-14T00:00:00+03:00")
+        data["model"]["regions"]["Slab"]["mixture"] = {"material": "Slab steel"}
+        data["model"]["materials"] = {"Slab steel": entry}
+        path = os.path.join(temp(), "named_material_study.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        with patch.dict(os.environ, {g4materials.CATALOG_VARIABLE:
+                                     os.path.join(temp(), "no_catalog.json")}):
+            study = g4study.Study.load(path)
+        plan = g4compile.compile_study(study, study.spec())
+        folder = os.path.join(temp(), "named_material_run")
+        result = plan.run()
+        g4runfile.save(plan, result, folder)
+        # Kept for the module, as every run here is: its mesh is the slab's,
+        # so it holds the slab's remembered verdict (M1b: the latest mesh to
+        # hold one owns it), and a run let go would take it with it.
+        RUNS["slab_named"] = (study, plan, result, folder)
+        record = record_of(folder)
+        self.assertEqual(record["study"]["model"]["materials"], {"Slab steel": entry})
+        self.assertEqual(record["study"]["model"]["regions"]["Slab"]["mixture"],
+                         {"material": "Slab steel"})
+        back = g4runfile.load(folder, study=study)
+        self.assertFalse([s for s in back.said if s.startswith("this run was made from")],
+                         back.said)
+        # The slab naming none writes no table: its record's study is as before.
+        plain_study, plain_plan, _result, plain_folder = run("slab")
+        self.assertNotIn("materials", record_of(plain_folder)["study"]["model"])
+        self.assertEqual(record_of(plain_folder)["study_digest"],
+                         g4runfile.study_digest(plain_plan.study, plain_plan.spec))
+        self.assertNotEqual(record["study_digest"], record_of(plain_folder)["study_digest"])
+        # Moved by the table and the name alone: the same study with the
+        # mixture written back in place of the name is the slab's.
+        unnamed = copy.deepcopy(record["study"])
+        unnamed["model"].pop("materials")
+        unnamed["model"]["regions"]["Slab"]["mixture"] = record_of(plain_folder)[
+            "study"]["model"]["regions"]["Slab"]["mixture"]
+        self.assertEqual(g4runfile._digest(unnamed), record_of(plain_folder)["study_digest"])
+
+
 def tearDownModule():
     for folder in TEMPS:
         shutil.rmtree(folder, ignore_errors=True)
