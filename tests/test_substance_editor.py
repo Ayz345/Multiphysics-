@@ -21,6 +21,7 @@ withdrawn windows:
 
 import os
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -32,6 +33,7 @@ if ROOT not in sys.path:
 from tkinter import ttk  # noqa: E402
 
 import g4interview  # noqa: E402
+import g4materials  # noqa: E402
 import g4molecule  # noqa: E402
 import g4spatialpage  # noqa: E402
 import multiphysics  # noqa: E402
@@ -48,6 +50,13 @@ REFUSED = ("CuSO4 5H2O", "CuSO4\t5H2O", "NaCl.2HCl", "H2.O", "Sr.5", "H2O.",
 class Editor(unittest.TestCase):
 
     def setUp(self):
+        # no test reads or writes the person's own catalog (M5b): a temporary one
+        holder = tempfile.TemporaryDirectory(prefix="catalog_")
+        self.addCleanup(holder.cleanup)
+        env = patch.dict(os.environ, {g4materials.CATALOG_VARIABLE:
+                                      os.path.join(holder.name, "catalog.json")})
+        env.start()
+        self.addCleanup(env.stop)
         self.app = multiphysics.MultiphysicsApp()
         self.app.withdraw()
         self.addCleanup(self.app.destroy)

@@ -48,6 +48,7 @@ if ROOT not in sys.path:
 import g4domain
 import g4gen
 import g4interview
+import g4materials
 import g4molecule
 import g4props
 import g4study
@@ -75,6 +76,13 @@ def model_files():
 class Window(unittest.TestCase):
 
     def setUp(self):
+        # no test reads or writes the person's own catalog (M5b): a temporary one
+        holder = tempfile.TemporaryDirectory(prefix="catalog_")
+        self.addCleanup(holder.cleanup)
+        env = patch.dict(os.environ, {g4materials.CATALOG_VARIABLE:
+                                      os.path.join(holder.name, "catalog.json")})
+        env.start()
+        self.addCleanup(env.stop)
         self.app = multiphysics.MultiphysicsApp()
         self.app.withdraw()
         self.addCleanup(self.app.destroy)

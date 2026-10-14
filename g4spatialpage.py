@@ -1539,8 +1539,8 @@ class BodyPanel(ttk.Frame):
             self._paint_fill("summary")
             return bool(kept)
         self.undo_stack.append(self._snapshot())
-        self._leave_name(region)
-        self._put_named(name, entry, also=region)
+        if not self._put_named(name, entry, also=region, say="mix"):
+            return False
         self._notes[placed] = " ".join(s for s in (note, said, kept) if s) or None
         self._origins[placed] = None
         self.ws._refresh_regions()
@@ -1618,37 +1618,23 @@ class BodyPanel(ttk.Frame):
             colour if colour is not None else (was or {}).get("colour"),
             made=(was or {}).get("made") or now, changed=now)
 
-    def _put_named(self, name, entry, also=None):
-        """`entry` as the study's copy of `name`, and every body naming it -
-        and `also` - filled with it, as g4regions resolves a name at load."""
-        self.ws.spec.materials[name] = entry
-        library = self.ws.library()
-        bodies = self._bodies_naming(name)
-        if also is not None and also not in bodies:
-            bodies.append(also)
-        for region in bodies:
-            region.mixture = g4materialui.entry_mixture(entry, library)
-            region.material_name = name
-            region._material_as_read = region.mixture.to_dict(True)
-            region._mixture_refused = None
-        self._prune_materials()
-
-    @staticmethod
-    def _leave_name(region):
-        """`region` holds a mixture of its own from here on."""
-        region.material_name = None
-        region._material_as_read = None
-        region._mixture_refused = None
-
-    def _prune_materials(self):
-        """A material no body names any more is not written - unless the file
-        held it, which a save writes back as read (M5a)."""
+    def _put_named(self, name, entry, also=None, say="fill"):
+        """`entry` as the study's copy of `name` - every body naming it
+        resolved again from it - and `also` named by it, through the
+        backend's doors alone (SystemSpec.put_material and name_material,
+        Gate's ruling 8; a material no body names is not written, M5a's
+        rule). Refused: said by name under `say`, nothing changed, and the
+        Undo step the caller took taken back; False."""
         spec = self.ws.spec
-        used = {getattr(region, "material_name", None) for region in spec.regions.values()}
-        read = getattr(spec, "_materials_as_read", None)
-        read = read if isinstance(read, dict) else {}
-        for name in [n for n in spec.materials if n not in used and n not in read]:
-            del spec.materials[name]
+        try:
+            spec.put_material(name, entry)
+        except g4materials.CatalogError as e:
+            self.undo_stack.pop()
+            self._say(say, str(e))
+            return False
+        if also is not None:
+            spec.name_material(also, name)
+        return True
 
     def _edit_named(self, region, mixture, note=None):
         """`mixture` as the material `region` names, for every body naming
@@ -1662,7 +1648,8 @@ class BodyPanel(ttk.Frame):
             self._paint_fill("summary")
             return False
         self.undo_stack.append(self._snapshot())
-        self._put_named(name, entry)
+        if not self._put_named(name, entry, say="mix"):
+            return False
         self._notes[placed] = note
         self.ws._refresh_regions()
         self._paint_fill("summary")
@@ -1689,8 +1676,8 @@ class BodyPanel(ttk.Frame):
             return False
         said = self._carry_stated(region.mixture, None, placed, drop_for=name)
         self.undo_stack.append(self._snapshot())
-        self._leave_name(region)
-        self._put_named(name, entry, also=region)
+        if not self._put_named(name, entry, also=region, say="pick"):
+            return False
         self._notes[placed] = said
         self._origins[placed] = None
         self.ws._refresh_regions()
@@ -1760,7 +1747,8 @@ class BodyPanel(ttk.Frame):
         if theirs["digest"] == self.ws.spec.materials[name]["digest"]:
             return False
         self.undo_stack.append(self._snapshot())
-        self._put_named(name, theirs)
+        if not self._put_named(name, theirs):
+            return False
         self.ws._refresh_regions()
         self._paint_fill("summary")
         self._paint_undo()
