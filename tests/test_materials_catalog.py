@@ -846,6 +846,94 @@ class TheDoorsNameAndPutAMaterial(Catalog):
         self.assertEqual(list(read(out)["model"]["materials"]), ["Slab steel"])   # file-held kept
 
 
+class ARepeatKeepsWhatItsBodyNamed(Catalog):
+    """M5a's review 2, AE1: a repeat put on a body - the window's geometry
+    edit, then `sync_regions` - leaves each instance naming the material its
+    body named, so the table still reaches it, and a name refused on reading
+    still said of each instance and written back, never dropped."""
+
+    saved = ABodyGivenAMixtureHoldsItsOwn.saved
+    water = ABodyGivenAMixtureHoldsItsOwn.water
+    refused_copper = ABodyGivenAMixtureHoldsItsOwn.refused_copper
+    water_entry = TheDoorsNameAndPutAMaterial.water_entry
+
+    def repeated(self, spec):
+        for volume in spec.config["volumes"]:
+            if volume["name"] == "Slab":
+                volume["repeat"] = {"kind": "grid", "counts": [2, 1, 1],
+                                    "pitch": [2.0, 0.0, 0.0]}
+        spec.sync_regions()
+        self.assertEqual(sorted(spec.regions), ["Slab#1", "Slab#2"])
+        return ["Slab#1", "Slab#2"]
+
+    def test_each_instance_names_the_material_and_the_table_reaches_it(self):
+        path, _data = named(SLAB, ["Slab"], "Slab steel")
+        study = g4study.Study.load(path)
+        spec = study.spec()
+        as_loaded = spec.regions["Slab"].mixture.to_dict()
+        bodies = self.repeated(spec)
+        for body in bodies:
+            self.assertEqual(spec.regions[body].material_name, "Slab steel")
+            self.assertEqual(spec.regions[body].mixture.to_dict(), as_loaded)
+        out, _written = self.saved(study, spec, "Slab#1")
+        model = read(out)["model"]
+        self.assertEqual([model["regions"][b]["mixture"] for b in bodies],
+                         [{"material": "Slab steel"}] * 2)
+        back = g4study.Study.load(out).spec()
+        self.assertEqual([back.regions[b].material_name for b in bodies], ["Slab steel"] * 2)
+        spec.put_material("Slab steel", self.water_entry("Slab steel"))
+        for body in bodies:
+            self.assertEqual(spec.regions[body].mixture.to_dict(), self.water().to_dict())
+
+    def test_a_name_refused_on_reading_is_said_of_each_instance_and_kept(self):
+        study, spec = self.refused_copper()
+        bodies = self.repeated(spec)
+        self.assertEqual(spec.material_refusals, [
+            f"{body} names the material 'Copper', which the study's materials table "
+            "does not hold" for body in bodies])
+        out, _written = self.saved(study, spec, "Slab#1")
+        model = read(out)["model"]
+        self.assertEqual([model["regions"][b]["mixture"] for b in bodies],
+                         [{"material": "Copper"}] * 2)
+        spec.put_material("Copper", self.water_entry("Copper"))
+        self.assertEqual(spec.material_refusals, [])
+        self.assertEqual([spec.regions[b].material_name for b in bodies], ["Copper"] * 2)
+
+    def test_a_saved_repeat_writes_the_name_once_and_nothing_of_each_instance(self):
+        for name, held in (("Slab steel", True), ("Copper", False)):
+            with self.subTest(name):
+                path, data = named(SLAB, ["Slab"], "Slab steel")
+                model = data["model"]
+                for volume in model["geometry"]["volumes"]:
+                    if volume["name"] == "Slab":
+                        volume["repeat"] = {"kind": "grid", "counts": [2, 1, 1],
+                                            "pitch": [2.0, 0.0, 0.0]}
+                entry = {key: value for key, value in model["regions"]["Slab"].items()
+                         if key in g4regions.INHERITED}
+                entry["mixture"] = {"material": name}
+                model["regions"] = {"Slab": entry}
+                with open(path, "w", encoding="utf-8") as handle:
+                    json.dump(data, handle)
+                study = g4study.Study.load(path)
+                spec = study.spec()
+                self.assertEqual([spec.regions[b].material_name for b in ("Slab#1", "Slab#2")],
+                                 [name if held else None] * 2)
+                self.assertEqual(len(spec.material_refusals), 0 if held else 2)
+                out, written = self.saved(study, spec, "Slab")
+                self.assertEqual(written, {"material": name})
+                self.assertEqual(sorted(read(out)["model"]["regions"]), ["Slab"])
+
+    def test_matter_changed_beside_the_name_is_still_refused_on_each_instance(self):
+        path, _data = named(SLAB, ["Slab"], "Slab steel")
+        spec = g4study.Study.load(path).spec()
+        spec.regions["Slab"].mixture.density = 1.0                     # edited in place
+        self.repeated(spec)
+        with self.assertRaises(g4regions.SystemError) as caught:
+            spec.to_dict()
+        self.assertIn("matter was changed here, and it is the material 'Slab steel'",
+                      str(caught.exception))
+
+
 class Tiers(unittest.TestCase):
 
     def test_each_tier_in_its_group_with_its_word_beside(self):

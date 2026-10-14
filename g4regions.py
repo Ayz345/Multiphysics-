@@ -1132,12 +1132,27 @@ class SystemSpec:
             if described is not None:
                 for key in INHERITED:
                     setattr(region, key, copy.deepcopy(getattr(described, key)))
+                self._name_as_described(region, described)
             self.regions[name] = region
         for name in list(self.regions):
             if name not in names:
                 del self.regions[name]
         self._cut_children()
         return self.regions
+
+    def _name_as_described(self, region, described):
+        """An instance's matter named as its description's was: the material
+        it names and its matter as read, or the name refused on reading, kept
+        as the file states it, with the refusal said of the instance - so a
+        repeat put on a body neither turns its material into a mixture of
+        each instance's own nor drops a refused name (M5a's review 2, AE1)."""
+        region.material_name = described.material_name
+        region._material_as_read = copy.deepcopy(described._material_as_read)
+        if described._mixture_refused is not None:
+            region._mixture_refused = copy.deepcopy(described._mixture_refused)
+            region._material_refusal = self._named_material(
+                region.name, {"mixture": region._mixture_refused},
+                self._library())[3] or described._material_refusal
 
     def _cut_children(self):
         """Each region's `cut`: the space the bodies placed inside it take of
@@ -1440,10 +1455,20 @@ class SystemSpec:
                 written[name] = full
                 continue
             if source not in bases:
+                # the description's matter read as loading reads it: a name
+                # it states resolved by the one resolver, or kept as refused,
+                # so an instance naming it as its description does writes
+                # nothing of its own (M5a's review 2, AE1)
                 base = Region(name, region.volume)
-                base.load_dict({key: value for key, value
-                                in self.described[source].items()
-                                if key in INHERITED}, self._library())
+                stated = {key: value for key, value
+                          in self.described[source].items() if key in INHERITED}
+                entry, named, own, refused = self._named_material(
+                    name, stated, self._library())
+                base.load_dict(entry, own)
+                if refused:
+                    base._mixture_refused = copy.deepcopy(stated["mixture"])
+                if named:
+                    base.named_as(named)
                 bases[source] = base.to_dict(measured)
             stated = region.stated_keys or set()
             own = {key: value for key, value in full.items()
