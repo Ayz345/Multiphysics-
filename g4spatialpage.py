@@ -1115,7 +1115,7 @@ class BodyPanel(ttk.Frame):
             self._paint_fill("summary")
             return False
         self.undo_stack.append(self._snapshot())
-        region.mixture = mixture
+        region.set_matter(mixture)
         self._notes[placed] = note
         self._origins[placed] = origin
         self.ws._refresh_regions()
@@ -1358,7 +1358,7 @@ class BodyPanel(ttk.Frame):
                                        or placed != volume["name"]):
             return False
         self.undo_stack.append(self._snapshot())
-        region.mixture = None
+        region.set_matter(None)
         self._notes.pop(placed, None)
         self._origins.pop(placed, None)
         if volume.get("material") != self.EMPTY and placed == volume["name"]:

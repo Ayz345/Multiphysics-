@@ -424,6 +424,14 @@ class CompareWithAnotherSavedRun(Window):
             self.assertFalse(window.compare_with(second))
         self.assertIn("hold no field on a mesh under one name", window.message.cget("text"))
 
+    def test_a_number_too_large_in_the_other_run_is_said_not_raised(self):
+        # Review 24, AC1: compare's door catches what the open door catches.
+        window, _first, second = self.two()
+        too_large = OverflowError("int too large to convert to float")
+        with patch.object(g4interview.g4runfile, "load", side_effect=too_large):
+            self.assertFalse(window.compare_with(second))
+        self.assertEqual(window.message.cget("text"), "int too large to convert to float")
+
 
 class YourLimit(Window):
 

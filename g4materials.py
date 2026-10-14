@@ -35,18 +35,36 @@ applied.
 Writing is whole-file: the catalog is re-read before every write, written to a
 temporary file beside it and put in its place (`os.replace`), and an entry
 that changed on disk since it was read is said (`CatalogConflict`, naming the
-entry and both digests) and not overwritten.
+entry and both digests) and not overwritten. One writer at a time: each holds
+the operating system's lock on `catalog.json.lock` across its re-read, check
+and replace, and writes a temporary file of its own (M5a's review 1, AD1); a
+writer, a replace or a read that cannot go ahead is refused by name, nothing
+written.
 """
 
+import contextlib
 import datetime
 import hashlib
 import json
 import os
+import tempfile
+import time
+
+try:
+    import msvcrt
+except ImportError:             # off Windows
+    msvcrt = None
+    import fcntl
 
 SCHEMA = "geant4app.materials"
 VERSION = 1
 CATALOG_VARIABLE = "GEANT4APP_CATALOG"
 CATALOG_FILE = "catalog.json"
+LOCK_SUFFIX = ".lock"
+LOCK_AT = 1 << 20               # the byte the operating system's lock holds
+LOCK_WAIT = 10.0                # s a writer waits for another writer's lock
+REPLACE_WAIT = 2.0              # s a replace waits for a reader to let the file go
+OPEN_WAIT = 2.0                 # s a read waits for a writer's replace
 FOLDER = "Geant4app materials"
 KEYS = ("schema", "version", "entries")
 ENTRY_KEYS = ("name", "mixture", "molecules", "colour", "made", "changed", "digest")
@@ -113,10 +131,19 @@ def catalog_said(path):
 
 def canonical(name, mixture, molecules):
     """The bytes the digest is taken over - the rule in this module's
-    docstring."""
-    return json.dumps({"name": name, "mixture": mixture, "molecules": molecules},
-                      sort_keys=True, separators=(",", ":"),
-                      ensure_ascii=False).encode("utf-8")
+    docstring. A definition those bytes cannot be made of - text that is not
+    UTF-8 (a lone surrogate), nesting deeper than the writer recurses - is
+    refused by name (M5a's review 1, AD3: it was a bare error)."""
+    try:
+        return json.dumps({"name": name, "mixture": mixture, "molecules": molecules},
+                          sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        raise CatalogError(f"the material {name!r} holds text that is not UTF-8 (a "
+                           f"lone surrogate), so it has no digest") from None
+    except RecursionError:
+        raise CatalogError(f"the material {name!r} nests deeper than a material is "
+                           f"read, so it has no digest") from None
 
 
 def digest(name, mixture, molecules):
@@ -163,7 +190,11 @@ def check_entry(data, where):
     stored = data["digest"]
     if not isinstance(stored, str) or len(stored) != 64:
         raise CatalogError(f"{where}'s digest is not a sha256 (64 hex digits)")
-    if stored != digest(data["name"], mixture, data["molecules"]):
+    try:
+        own = digest(data["name"], mixture, data["molecules"])
+    except CatalogError as error:
+        raise CatalogError(f"{where}: {error}") from None
+    if stored != own:
         raise CatalogError(f"{where}'s digest is not its definition's: the entry was "
                            f"changed after it was made")
     return data
@@ -173,18 +204,42 @@ def check_entry(data, where):
 # The file
 # ---------------------------------------------------------------------------
 
+def _where(path):
+    return os.path.abspath(path or catalog_path())
+
+
+def _patiently(action, wait):
+    """`action()`, tried again for up to `wait` seconds while Windows says
+    another program has the file open (PermissionError) - a writer's replace
+    and a reader's open meet only for that long."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.02)
+
+
+def _text(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
 def read_catalog(path=None):
     """The catalog at `path` (default `catalog_path()`), checked; a missing
     file is an empty catalog, `found` False."""
-    path = os.path.abspath(path or catalog_path())
+    path = _where(path)
     if not os.path.exists(path):
         return Catalog(path, {}, False)
     try:
-        with open(path, encoding="utf-8") as handle:
-            raw = json.load(handle)
-    except (OSError, ValueError) as error:
+        raw = _patiently(lambda: _text(path), OPEN_WAIT)
+    except (OSError, ValueError, RecursionError) as error:
+        what = ("it nests deeper than a catalog is read" if isinstance(error, RecursionError)
+                else f"{type(error).__name__}: {error}")
         raise CatalogError(f"{path} cannot be read as a materials catalog: "
-                           f"{type(error).__name__}: {error}") from None
+                           f"{what}") from None
     if not isinstance(raw, dict):
         raise CatalogError(f"{path} is not a materials catalog: it is no JSON object")
     if raw.get("schema") != SCHEMA:
@@ -208,15 +263,95 @@ def read_catalog(path=None):
     return Catalog(path, dict(entries), True)
 
 
+def _lock(handle):
+    """The operating system's lock on one byte at LOCK_AT, far past the
+    holder's line, so the line can be read while the byte is held."""
+    handle.seek(LOCK_AT)
+    if msvcrt:
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _unlock(handle):
+    handle.seek(LOCK_AT)
+    if msvcrt:
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _holder(lock):
+    """Who holds the lock, as its holder wrote it ("process N since T")."""
+    try:
+        with open(lock, encoding="utf-8") as handle:
+            line = handle.readline().strip()
+    except (OSError, ValueError):
+        line = ""
+    return line or "a writer that has not said who it is"
+
+
+@contextlib.contextmanager
+def _held(path):
+    """
+    The catalog's lock, held by one writer across its re-read, its check and
+    its replace (M5a's review 1, AD1: two writers at once each wrote back a
+    whole file without the other's entry). The lock is the operating
+    system's, on `<catalog>.lock` beside the catalog, and its holder writes
+    its line there ("process N since T"), emptied when it lets go. A writer
+    that dies lets go with it - the operating system's lock goes with the
+    process - so no lock is left behind by a holder that is gone. Held by
+    another writer for LOCK_WAIT seconds: refused by name - who holds it,
+    since when, where the file is - and nothing written. Reading takes no
+    lock: `os.replace` puts a whole file in place.
+    """
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    lock = path + LOCK_SUFFIX
+    number = os.open(lock, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o644)
+    with os.fdopen(number, "r+b") as handle:
+        end = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                _lock(handle)
+                break
+            except OSError:
+                if time.monotonic() >= end:
+                    raise CatalogError(
+                        f"the materials catalog is being written by {_holder(lock)}, "
+                        f"which has held its lock {lock} for {LOCK_WAIT:g} s or more: "
+                        f"nothing was written here - try again") from None
+                time.sleep(0.02)
+        try:
+            handle.seek(0)
+            handle.truncate()
+            handle.write(f"process {os.getpid()} since {_now()}\n".encode("utf-8"))
+            handle.flush()
+            yield
+        finally:
+            handle.seek(0)
+            handle.truncate()
+            handle.flush()
+            _unlock(handle)
+
+
 def _write(path, entries):
-    folder = os.path.dirname(path)
-    os.makedirs(folder, exist_ok=True)
+    """The whole catalog written to a temporary file of this writer's own
+    beside it, then put in its place; called with the lock held."""
     text = json.dumps({"schema": SCHEMA, "version": VERSION, "entries": entries},
                       indent=1, ensure_ascii=False)
-    part = path + ".part"
-    with open(part, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text + "\n")
-    os.replace(part, path)
+    number, part = tempfile.mkstemp(dir=os.path.dirname(path),
+                                    prefix=os.path.basename(path) + ".", suffix=".part")
+    try:
+        with os.fdopen(number, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text + "\n")
+        try:
+            _patiently(lambda: os.replace(part, path), REPLACE_WAIT)
+        except PermissionError:
+            raise CatalogError(f"{path} is held open by another program, so it could "
+                               f"not be replaced: nothing was written - try again") from None
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
 
 
 def _unchanged(catalog, name, read_digests):
@@ -232,41 +367,52 @@ def keep(entry, read_digests, path=None):
     absent there was absent when read). Returns the catalog as written."""
     check_entry(entry, f"the entry {entry.get('name')!r}" if isinstance(entry, dict)
                 else "the entry")
-    catalog = read_catalog(path)
-    _unchanged(catalog, entry["name"], read_digests)
-    entries = dict(catalog.entries)
-    entries[entry["name"]] = entry
-    _write(catalog.path, entries)
-    return Catalog(catalog.path, entries, True)
+    path = _where(path)
+    with _held(path):
+        catalog = read_catalog(path)
+        _unchanged(catalog, entry["name"], read_digests)
+        entries = dict(catalog.entries)
+        entries[entry["name"]] = entry
+        _write(path, entries)
+    return Catalog(path, entries, True)
 
 
 def remove(name, read_digests, path=None):
     """Remove `name` from the catalog, as it was read. Studies that name it
     keep their own copy."""
-    catalog = read_catalog(path)
-    if name not in catalog.entries:
-        raise CatalogError(f"{name!r} is not in {catalog.path}")
-    _unchanged(catalog, name, read_digests)
-    entries = {n: e for n, e in catalog.entries.items() if n != name}
-    _write(catalog.path, entries)
-    return Catalog(catalog.path, entries, True)
+    path = _where(path)
+    with _held(path):
+        catalog = read_catalog(path)
+        if name not in catalog.entries:
+            raise CatalogError(f"{name!r} is not in {path}")
+        _unchanged(catalog, name, read_digests)
+        entries = {n: e for n, e in catalog.entries.items() if n != name}
+        _write(path, entries)
+    return Catalog(path, entries, True)
 
 
 def rename(old, new, read_digests, path=None):
     """`old` kept as `new` - its name is in its digest, so it is a new digest;
-    studies that name `old` keep their own copy under that name."""
-    catalog = read_catalog(path)
-    if old not in catalog.entries:
-        raise CatalogError(f"{old!r} is not in {catalog.path}")
-    _unchanged(catalog, old, read_digests)
-    if new in catalog.entries:
-        raise CatalogError(f"{new!r} is already in {catalog.path}: a name is one material")
-    was = catalog.entries[old]
-    entries = {n: e for n, e in catalog.entries.items() if n != old}
-    entries[new] = entry_of(new, was["mixture"], was["molecules"], was["colour"],
-                            made=was["made"], changed=_now())
-    _write(catalog.path, entries)
-    return Catalog(catalog.path, entries, True)
+    studies that name `old` keep their own copy under that name. A new name
+    that `keep` would refuse is refused here, before anything is read (M5a's
+    review 1, AD2: one was written, and the catalog then read as nothing)."""
+    if not isinstance(new, str) or not new.strip():
+        raise CatalogError(f"{new!r} is not a name: a material is named by text")
+    path = _where(path)
+    with _held(path):
+        catalog = read_catalog(path)
+        if old not in catalog.entries:
+            raise CatalogError(f"{old!r} is not in {path}")
+        _unchanged(catalog, old, read_digests)
+        if new in catalog.entries:
+            raise CatalogError(f"{new!r} is already in {path}: a name is one material")
+        was = catalog.entries[old]
+        entries = {n: e for n, e in catalog.entries.items() if n != old}
+        entries[new] = check_entry(
+            entry_of(new, was["mixture"], was["molecules"], was["colour"],
+                     made=was["made"], changed=_now()), f"the entry {new!r}")
+        _write(path, entries)
+    return Catalog(path, entries, True)
 
 
 # ---------------------------------------------------------------------------

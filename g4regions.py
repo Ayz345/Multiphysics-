@@ -559,8 +559,40 @@ class Region:
         self.material_name = None
         self._material_as_read = None
         # A mixture naming a material that was refused on reading, kept as
-        # the file states it so a save writes it back unchanged.
+        # the file states it so a save writes it back unchanged, and the
+        # sentence that refused it (at compile) - until a door names the body
+        # or gives it a mixture of its own.
         self._mixture_refused = None
+        self._material_refusal = None
+
+    @staticmethod
+    def mixture_from(data, library=None):
+        """A mixture as a file writes it, read with `library`; None for none."""
+        return g4molecule.Mixture.from_dict(data, library) if data else None
+
+    def named_as(self, name):
+        """This body's matter, just resolved from the study's material `name`,
+        kept as that material's: the name, the matter as read, and nothing
+        refused about it. Called by loading and by `SystemSpec.name_material`."""
+        self.material_name = name
+        self._material_as_read = self.mixture.to_dict(True) if self.mixture else None
+        self._mixture_refused = None
+        self._material_refusal = None
+
+    def set_matter(self, mixture):
+        """
+        The one door that gives this body a mixture of its own - `mixture`, or
+        None for a body emptied: the material it named, or the name refused on
+        reading, is no longer its matter, and a save writes what was set here
+        (M5a's review 1, AD4; Gate's ruling 8). The body panel's fill and
+        Empty and the drafter's edit of a body's contents come through it; a
+        mixture assigned beside a name by any other path is refused at save.
+        """
+        self.mixture = mixture
+        self.material_name = None
+        self._material_as_read = None
+        self._mixture_refused = None
+        self._material_refusal = None
 
     # -- derived from the geometry and the mixture --------------------------
     def volume_m3(self):
@@ -625,9 +657,22 @@ class Region:
         matter is a material of the study's table - never a mixture of its own
         beside the name. An edit of that matter made here is refused by name:
         a named material is defined once, in the table (stage 7b, M5a; Gate's
-        condition 3)."""
+        condition 3). A body given a mixture of its own came through
+        `set_matter`, which clears the name.
+
+        A body whose name was refused on reading is written back as the file
+        stated it while it holds no matter; a mixture put in it by any path
+        but `set_matter` is refused, never dropped for the refused name (M5a's
+        review 1, AD4: the fill was gone, with no word)."""
+        door = (f"give {self.name} a mixture of its own (Region.set_matter: the body "
+                f"panel's fill or Empty)")
         if self._mixture_refused is not None:
-            return self._mixture_refused
+            if self.mixture is None:
+                return self._mixture_refused
+            raise SystemError(
+                f"{self.name} was given matter here beside the material "
+                f"{self._mixture_refused.get('material')!r} its file names, which was "
+                f"refused on reading: {door}")
         if not self.material_name:
             return self.mixture.to_dict(measured) if self.mixture else None
         now = self.mixture.to_dict(True) if self.mixture else None
@@ -635,14 +680,11 @@ class Region:
             raise SystemError(
                 f"{self.name}'s matter was changed here, and it is the material "
                 f"{self.material_name!r} of the study's table: change that material, "
-                f"which every body naming it shares, or give {self.name} a mixture "
-                f"of its own")
+                f"which every body naming it shares, or {door}")
         return {"material": self.material_name}
 
     def load_dict(self, data, library=None):
-        mixture = data.get("mixture")
-        self.mixture = (g4molecule.Mixture.from_dict(mixture, library)
-                        if mixture else None)
+        self.mixture = self.mixture_from(data.get("mixture"), library)
         self.temperature = data.get("temperature", 293.15)
         self.fixed_temperature = data.get("fixed_temperature", False)
         self.chemistry = data.get("chemistry", True)
@@ -1036,9 +1078,12 @@ class SystemSpec:
         self.described = {}
         # The study's own copy of each material its bodies name, {name: entry}
         # as g4materials writes an entry (stage 7b, M5a), and what reading
-        # the table or a body's name refused - each refused at compile, by name.
+        # the table or a body's name refused - each refused at compile, by name
+        # (`material_refusals`): the table's kept here by name, a body's on the
+        # body, so a door that names or fills it clears its own (M5a's review
+        # 1, Gate's ruling 8).
         self.materials = {}
-        self.material_refusals = []
+        self._table_refusals = {}
         self._materials_as_read = None      # the table as the file held it
         self.beam = {
             "mode": "off",            # off | constant | geant4
@@ -1444,63 +1489,127 @@ class SystemSpec:
         raw = self._materials_as_read
         if raw is not None and not isinstance(raw, dict):
             return {"materials": raw}
-        names = list(raw or {}) + [n for n in self.materials if n not in (raw or {})]
+        # An entry the file held is written back as read (or as refused); one
+        # put here is written only while some body names it (Gate's ruling 8).
+        named_now = {region.material_name for region in self.regions.values()}
+        names = list(raw or {}) + [n for n in self.materials
+                                   if n not in (raw or {}) and n in named_now]
         if not names:
             return {}
         return {"materials": {name: self.materials[name] if name in self.materials
                               else raw[name] for name in names}}
+
+    @property
+    def material_refusals(self):
+        """What reading the table or a body's name refused, each a sentence -
+        the table's first, then each body's - refused at compile, by name."""
+        return list(self._table_refusals.values()) + [
+            region._material_refusal for region in self.regions.values()
+            if getattr(region, "_material_refusal", None)]
 
     def _read_materials(self, table):
         """The study's materials table, each entry of the shape g4materials
         writes and its digest its definition's; one that is not is refused by
         name (at compile) and not used."""
         import g4materials
-        self.materials, self.material_refusals = {}, []
+        self.materials, self._table_refusals = {}, {}
         self._materials_as_read = copy.deepcopy(table)
         if table is None:
             return
         if not isinstance(table, dict):
-            self.material_refusals.append(
+            self._table_refusals[None] = (
                 f"the study's materials table is of kind {type(table).__name__}, and "
                 f"it is a table of materials by name")
             return
         for name, entry in table.items():
             try:
-                g4materials.check_entry(entry, f"the study's material {name!r}")
-                if entry["name"] != name:
-                    raise g4materials.CatalogError(
-                        f"the study's material {name!r} is named {entry['name']!r} "
-                        f"inside: a material is kept under its own name")
+                self._checked_material(name, entry, "the study's material")
             except g4materials.CatalogError as error:
-                self.material_refusals.append(str(error))
+                self._table_refusals[name] = str(error)
                 continue
             self.materials[name] = entry
 
+    @staticmethod
+    def _checked_material(name, entry, what):
+        """`entry` as the study's table holds one under `name` - of an entry's
+        shape, its digest its definition's, kept under its own name - else a
+        CatalogError by name."""
+        import g4materials
+        g4materials.check_entry(entry, f"{what} {name!r}")
+        if entry["name"] != name:
+            raise g4materials.CatalogError(
+                f"{what} {name!r} is named {entry['name']!r} inside: a material is "
+                f"kept under its own name")
+        return entry
+
+    def _library(self):
+        """The molecules a mixture is read with: the shipped ones and the
+        study's own."""
+        library = dict(g4molecule.MOLECULES)
+        library.update(self.molecules)
+        return library
+
     def _named_material(self, body, entry, library):
         """`entry` with a named material's mixture in place of its name, the
-        name, and the molecule library to read it with. A body holding both a
-        name and a mixture of its own, or naming a material the table does not
-        hold, is refused by name (at compile) and holds no matter."""
+        name, the molecule library to read it with, and what was refused. A
+        body holding both a name and a mixture of its own, or naming a
+        material the table does not hold, is refused by name (at compile) and
+        holds no matter. The one resolver: loading and `name_material` both
+        come through it."""
         mixture = entry.get("mixture") if isinstance(entry, dict) else None
         if not isinstance(mixture, dict) or "material" not in mixture:
-            return entry, None, library
+            return entry, None, library, None
         named = mixture["material"]
         if set(mixture) != {"material"}:
-            self.material_refusals.append(
+            return dict(entry, mixture=None), None, library, (
                 f"{body} names the material {named!r} and holds a mixture of its own "
                 f"beside it ({', '.join(sorted(set(mixture) - {'material'}))}): a body "
                 f"takes its matter from one place")
-            return dict(entry, mixture=None), None, library
         if named not in self.materials:
-            self.material_refusals.append(
+            return dict(entry, mixture=None), None, library, (
                 f"{body} names the material {named!r}, which the study's materials "
                 f"table does not hold")
-            return dict(entry, mixture=None), None, library
         material = self.materials[named]
         own = dict(library)
         for key, data in material["molecules"].items():
             own[key] = g4molecule.Molecule.from_dict(data)
-        return dict(entry, mixture=material["mixture"]), named, own
+        return dict(entry, mixture=material["mixture"]), named, own, None
+
+    def name_material(self, region, name):
+        """
+        The door that makes a body's matter the study's material `name`
+        (Gate's ruling 8): resolved by the one resolver loading uses, the
+        name kept, anything refused on reading about the body gone; a save
+        writes {"material": name}. A name the study's table does not hold is
+        refused by name, the body unchanged. `region` is a Region or a body's
+        name.
+        """
+        import g4materials
+        region = self.regions[region] if isinstance(region, str) else region
+        entry, named, own, refused = self._named_material(
+            region.name, {"mixture": {"material": name}}, self._library())
+        if refused:
+            raise g4materials.CatalogError(refused)
+        region.mixture = Region.mixture_from(entry["mixture"], own)
+        region.named_as(named)
+        return region
+
+    def put_material(self, name, entry):
+        """
+        The door that puts a material in the study's table (Gate's ruling 8):
+        `entry` checked first - refused by name as the catalog's `keep` and
+        the table's reading refuse, nothing changed - then kept under `name`,
+        and every body naming it, or whose reading was refused for want of
+        it, resolved again from it: defined once, the table wins.
+        """
+        self._checked_material(name, entry, "the material")
+        self.materials[name] = entry
+        self._table_refusals.pop(name, None)
+        for region in self.regions.values():
+            if region.material_name == name or \
+                    region._mixture_refused == {"material": name}:
+                self.name_material(region, name)
+        return entry
 
     @classmethod
     def from_dict(cls, data):
@@ -1508,11 +1617,9 @@ class SystemSpec:
             raise SystemError("that file is not a spatial system model.")
         spec = cls(data.get("geometry", {}))
         spec.molecules = {}
-        library = dict(g4molecule.MOLECULES)
         for name, entry in (data.get("molecules") or {}).items():
-            molecule = g4molecule.Molecule.from_dict(entry)
-            spec.molecules[name] = molecule
-            library[name] = molecule
+            spec.molecules[name] = g4molecule.Molecule.from_dict(entry)
+        library = spec._library()
         spec.sync_regions()
         spec._read_materials(data.get("materials"))
         saved = data.get("regions") or {}
@@ -1538,14 +1645,14 @@ class SystemSpec:
                 entry = dict(inherited, **(entry if isinstance(entry, dict)
                                            else {}))
             if entry is not None:
-                stated, (entry, named, own) = entry, spec._named_material(name, entry, library)
+                stated, (entry, named, own, refused) = entry, spec._named_material(
+                    name, entry, library)
                 region.load_dict(entry, own)
-                if entry is not stated and not named:
+                if refused:
                     region._mixture_refused = copy.deepcopy(stated["mixture"])
+                    region._material_refusal = refused
                 if named:
-                    region.material_name = named
-                    region._material_as_read = (region.mixture.to_dict(True)
-                                                if region.mixture else None)
+                    region.named_as(named)
         spec.reactions = data.get("reactions", DEFAULT_REACTIONS)
         spec.g_values = dict(data.get("g_values", {}))
         spec.diffusivity = dict(data.get("diffusivity", {}))

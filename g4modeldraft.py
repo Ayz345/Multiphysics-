@@ -624,7 +624,7 @@ def _add_or_edit(preview, raw, target, op, _original_names):
         basis = str(contents.get("basis", "mole")).lower()
         if basis not in ("mole", "mass"):
             raise ModelDraftError("basis must be mole or mass")
-        region.mixture = g4molecule.Mixture(parts, density, basis)
+        region.set_matter(g4molecule.Mixture(parts, density, basis))
         # Mixture.material_config() creates a custom material under this exact
         # name.  Prefixing it with G4_ would refer to a different, nonexistent
         # NIST material and makes otherwise valid proposals fail validation.
@@ -636,7 +636,7 @@ def _add_or_edit(preview, raw, target, op, _original_names):
     elif op == "add":
         raise ModelDraftError("a new body needs contents explicitly")
     elif contents_was_given:
-        region.mixture = None
+        region.set_matter(None)
         region.volume["material"] = "G4_AIR"
 
     for field in ("fixed_temperature", "chemistry", "damage", "defect_kinetics"):

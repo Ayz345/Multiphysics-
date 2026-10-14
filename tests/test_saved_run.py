@@ -1478,6 +1478,89 @@ class ANamedMaterialIsRecordedAsItsCopy(unittest.TestCase):
         self.assertEqual(g4runfile._digest(unnamed), record_of(plain_folder)["study_digest"])
 
 
+BIG = 10 ** 400
+
+
+def first_series(record):
+    return record["result"]["names"][0]
+
+
+class ANumberARecordHoldsIsANumber(unittest.TestCase):
+    """Review 24, AC1 and AC2 (Gate's ruling: they ride in M5a's review-1
+    resolution): every number `load` reads - what a run of several was set
+    to, the result's times, wall time, steps and series, a recorded limit -
+    is held to the rule a window's numbers are, an int or a float that a
+    float holds, finite; else refused by where it is, never a bare
+    OverflowError and never read as a 401-digit time. A series keeps the
+    NaN or infinity a run gave, written by name."""
+
+    def test_an_integer_too_large_for_a_float_is_refused_by_where_it_is(self):
+        run_map()
+        too_large = "holds an integer of 401 digits, too large for a number"
+        cases = (
+            ("map", lambda r: r["within"]["assignments"].update({WIND: BIG}),
+             f"within's assignments[{WIND!r}] {too_large}"),
+            ("map", lambda r: r["result"]["t"].__setitem__(0, BIG),
+             f"result t[0] {too_large}"),
+            ("map", lambda r: r["result"].update(wall_time=BIG),
+             f"result wall_time {too_large}"),
+            ("map", lambda r: r["result"].update(steps=BIG), f"result steps {too_large}"),
+            ("map", lambda r: r["result"].update(rejected=BIG),
+             f"result rejected {too_large}"),
+            ("map", lambda r: r["result"]["data"][first_series(r)].__setitem__(0, BIG),
+             f"[0] {too_large}"),
+            ("18", lambda r: r["limits"][2]["judged"].update(value=BIG),
+             f"limits[2]'s limit value {too_large}"),
+        )
+        for key, change, words in cases:
+            with self.subTest(words=words):
+                with self.assertRaises(g4runfile.SavedRunError) as caught:
+                    g4runfile.load(rewritten(key, change))
+                self.assertIn(words, str(caught.exception))
+
+    def test_a_time_or_a_limit_that_is_not_finite_is_refused(self):
+        run_map()
+        cases = (
+            ("map", lambda r: r["result"]["t"].__setitem__(0, {"$float": "inf"}),
+             "result t[0] holds inf, which is not a number"),
+            ("map", lambda r: r["result"].update(wall_time={"$float": "nan"}),
+             "result wall_time holds nan, which is not a number"),
+            ("map", lambda r: r["within"]["assignments"].update({WIND: {"$float": "nan"}}),
+             f"within's assignments[{WIND!r}] holds nan, which is not a number"),
+            ("18", lambda r: r["limits"][2]["judged"].update(value={"$float": "-inf"}),
+             "limits[2]'s limit value holds -inf, which is not a number"),
+        )
+        for key, change, words in cases:
+            with self.subTest(words=words):
+                with self.assertRaises(g4runfile.SavedRunError) as caught:
+                    g4runfile.load(rewritten(key, change))
+                self.assertIn(words, str(caught.exception))
+
+    def test_a_series_keeps_the_nan_its_run_gave_by_name(self):
+        run_map()
+        name = first_series(record_of(run_map()[3]))
+        folder = rewritten("map", lambda r: r["result"]["data"][name].__setitem__(
+            0, {"$float": "nan"}))
+        saved = g4runfile.load(folder)
+        self.assertTrue(math.isnan(saved.data[name][0]))
+
+    def test_a_setting_that_is_not_a_number_is_read_as_written(self):
+        run_map()
+        folder = rewritten("map", lambda r: r["within"]["assignments"].update(
+            {WIND: "seven"}))
+        self.assertEqual(g4runfile.load(folder).within["assignments"], {WIND: "seven"})
+
+    def test_reviewer_24s_records_are_refused_by_name(self):
+        sys.path.insert(0, HERE)
+        import repro_stage7b_review24 as repro
+        for test in ("test_ac1_an_assignment_too_large_is_refused_by_name",
+                     "test_ac2_a_time_too_large_is_refused_by_name"):
+            with self.subTest(test=test):
+                outcome = unittest.TestResult()
+                repro.AsWritten(test).run(outcome)
+                self.assertTrue(outcome.wasSuccessful(), outcome.errors + outcome.failures)
+
+
 def tearDownModule():
     for folder in TEMPS:
         shutil.rmtree(folder, ignore_errors=True)

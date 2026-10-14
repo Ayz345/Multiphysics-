@@ -4084,7 +4084,7 @@ class SavedRunDialog(tk.Toplevel):
         self.message.configure(text="")
         try:
             second = g4runfile.load(folder)
-        except g4runfile.SavedRunError as error:
+        except (g4runfile.SavedRunError, OverflowError) as error:
             self.message.configure(text=str(error))
             return False
         pairs = g4runfile.comparable(self.saved, second)

@@ -4185,6 +4185,19 @@ here.)*
   byte-identical. The window - the catalog's page, the badges, "Keep it in
   my catalog" and "take the catalog's version" with Undo - is M5b's,
   Frontend's, branching from this commit.
+  Its first review (25) found that two writers at the very same moment
+  could still lose one's entry, or meet a bare error: now one writer at a
+  time holds the operating system's lock, each writes a file of its own,
+  and what cannot go ahead is said, nothing written - two processes are
+  measured keeping at once. A rename to a blank name, a catalog holding text
+  that is not UTF-8 or nested beyond reading, are refused by name, and a
+  study naming a material still opens on its copy. A body's matter changes
+  only through doors - a mixture of its own (`Region.set_matter`, which the
+  body panel and the drafter use), a material of the study's table
+  (`name_material`), a material put in the table (`put_material`) - so a
+  fill is never lost to a name, and M5b's window calls them without
+  knowing the fields. With it, a saved run's numbers are held to one rule
+  (review 24).
 
 ### Stage 8 — The flagship scenario
 

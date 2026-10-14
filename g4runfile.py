@@ -772,6 +772,7 @@ def _check_limit_entry(entry, where):
             raise SavedRunError(f"{where} holds a limit compared as {crit['compare']!r} "
                                 f"with the value {_absent(value)}: a limit is a "
                                 f"number, kept as a maximum or a minimum")
+        _record_number(value, f"{where}'s limit value")
     if not isinstance(entry["said"], str):
         raise SavedRunError(f"{where}'s said is not a sentence")
 
@@ -1244,9 +1245,32 @@ def _check_within(within, where):
         raise SavedRunError(f"{where}'s label is not the run's label, a sentence")
     if not isinstance(within["assignments"], dict):
         raise SavedRunError(f"{where}'s assignments are not what was set, by where")
+    for target, value in within["assignments"].items():
+        if type(value) in (int, float):
+            _record_number(value, f"{where}'s assignments[{target!r}]")
     digest = within["base_study_digest"]
     if not isinstance(digest, str) or len(digest) != 64:
         raise SavedRunError(f"{where}'s base_study_digest is not a sha256 (64 hex digits)")
+
+
+def _record_number(value, where, finite=True):
+    """
+    A number a record holds, held to the rule a window's numbers are
+    (`g4engine._window_number`): an int or a float that a float holds, and
+    finite - else refused by where it is (M2's review 2, AB1; review 24, AC1
+    and AC2: a 400-digit integer raised a bare OverflowError out of `load`,
+    or was read as it is). `finite` False is a result's series, where a NaN
+    or an infinity the run gave is written by name and read as it was.
+    """
+    try:
+        if finite:
+            return g4engine._window_number(value, where)
+        return float(value)
+    except OverflowError:
+        raise SavedRunError(f"{where} holds an integer of {len(str(abs(value)))} "
+                            f"digits, too large for a number") from None
+    except ValueError as error:
+        raise SavedRunError(str(error)) from None
 
 
 def _check_result(stored, folder, version=VERSION):
@@ -1285,6 +1309,11 @@ def _check_result(stored, folder, version=VERSION):
     if not isinstance(t, list) or not all(
             type(x) in (int, float) for x in t):
         raise SavedRunError(f"{where}'s result t is not a list of times")
+    for index, x in enumerate(t):
+        _record_number(x, f"{where}'s result t[{index}]")
+    for name in ("wall_time", "steps", "rejected"):
+        if type(stored[name]) in (int, float):
+            _record_number(stored[name], f"{where}'s result {name}")
     if not isinstance(data, dict) or list(data) != names:
         found = sorted(data) if isinstance(data, dict) else type(data).__name__
         raise SavedRunError(f"{where}'s result data holds {_absent(found)}, and its "
@@ -1295,6 +1324,10 @@ def _check_result(stored, folder, version=VERSION):
             raise SavedRunError(f"{where}'s result data[{name!r}] holds "
                                 f"{len(series) if isinstance(series, list) else type(series).__name__}"
                                 f" samples, and t holds {len(t)}")
+        for index, x in enumerate(series):
+            if type(x) in (int, float):
+                _record_number(x, f"{where}'s result data[{name!r}][{index}]",
+                               finite=False)
 
 
 def load(folder, study=None, spec=None):
