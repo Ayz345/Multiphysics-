@@ -37,6 +37,11 @@ temporary file (no test reads or writes the person's own catalog):
      a body no question reads; every colour from theme.py.
   7. No number moves: a study naming no material, opened, its catalog page
      browsed with a catalog full of entries, saves byte-identical.
+  8. Through the doors (Gate's ruling 8): a body named, a material put and a
+     body filled only by SystemSpec.name_material / put_material and
+     Region.set_matter - a name or a table entry refused on reading, filled
+     again from the catalog, is refused no more; the window's files hold
+     none of the fields those doors keep.
 """
 
 import json
@@ -655,6 +660,71 @@ class NoNumberMoves(Window):
         self.assertEqual(self.panel.undo_stack, [])
         self.assertEqual(self.save("browsed.json"), plain)
         self.assertNotIn(b'"materials"', plain)
+
+
+# ---------------------------------------------------------------------------
+# 8. Through the doors (Gate's ruling 8, on M5a's review 1): the window names,
+#    puts and fills a body only by SystemSpec.name_material / put_material and
+#    Region.set_matter - never by the fields those doors keep
+# ---------------------------------------------------------------------------
+
+WINDOW_FILES = ("g4spatialpage.py", "g4materialui.py")
+PRIVATE = ("_material_as_read", "_mixture_refused", "_materials_as_read",
+           "_material_refusal", "_table_refusals")
+
+
+class ThroughTheDoors(Window):
+
+    def named_study(self, change):
+        """A study whose Jacket names Fuel salt, saved, `change`d as a file
+        another hand wrote could be, and opened again; the catalog holds the
+        material as it was."""
+        entry = fuel_salt()
+        self.keep(entry)
+        self.open()
+        self.select("Jacket")
+        self.assertTrue(self.panel.fill_with_named("Fuel salt"))
+        path = os.path.join(self.folder, "named.json")
+        self.save("named.json")
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        change(data["model"])
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+        self.open(path)
+        return entry
+
+    def filled_again(self, entry):
+        self.assertTrue(self.ws.spec.material_refusals)
+        self.select("Jacket")
+        self.assertTrue(self.panel.fill_with_named("Fuel salt"))
+        self.assertEqual(self.ws.spec.material_refusals, [])
+        region = self.ws.spec.regions["Jacket"]
+        self.assertEqual(region.material_name, "Fuel salt")
+        self.assertEqual(region.mixture.to_dict(True), entry["mixture"])
+        model = self.saved_model("named_again.json")
+        self.assertEqual(model["regions"]["Jacket"]["mixture"], {"material": "Fuel salt"})
+        self.assertEqual(model["materials"]["Fuel salt"]["digest"], entry["digest"])
+
+    def test_a_body_whose_name_was_refused_on_reading_filled_with_it_is_refused_no_more(self):
+        entry = self.named_study(lambda model: model.pop("materials"))
+        self.filled_again(entry)
+
+    def test_a_table_entry_refused_on_reading_put_again_is_refused_no_more(self):
+        def spoil(model):
+            model["materials"]["Fuel salt"]["digest"] = "0" * 64
+        entry = self.named_study(spoil)
+        self.filled_again(entry)
+
+    def test_the_window_writes_none_of_the_fields_the_doors_keep(self):
+        for name in WINDOW_FILES:
+            with open(os.path.join(ROOT, name), encoding="utf-8") as fh:
+                source = fh.read()
+            for field in PRIVATE:
+                self.assertFalse(field in source, f"{name} holds {field}")
+            self.assertNotRegex(source, r"\.material_name\s*=[^=]", name)
+            self.assertNotRegex(source, r"materials\[[^\]]*\]\s*=[^=]", name)
+            self.assertNotRegex(source, r"del\s+[\w.]*materials\[", name)
 
 
 if __name__ == "__main__":
