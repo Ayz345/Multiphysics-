@@ -42,6 +42,11 @@ temporary file (no test reads or writes the person's own catalog):
      Region.set_matter - a name or a table entry refused on reading, filled
      again from the catalog, is refused no more; the window's files hold
      none of the fields those doors keep.
+  9. What the real window showed (the drive of 15 Oct; ruling 12): at the
+     window's own size, after Next, Define it yourself and a catalog pick,
+     FILLED WITH is in the panel's view; the body list names the material a
+     body names; step 3's words say what holds now; the status bar counts
+     "Geant4 custom materials", never read as your catalog.
 """
 
 import json
@@ -725,6 +730,89 @@ class ThroughTheDoors(Window):
             self.assertNotRegex(source, r"\.material_name\s*=[^=]", name)
             self.assertNotRegex(source, r"materials\[[^\]]*\]\s*=[^=]", name)
             self.assertNotRegex(source, r"del\s+[\w.]*materials\[", name)
+
+
+# ---------------------------------------------------------------------------
+# 9. What the real window showed (the drive of 15 Oct, m5b/drive/; Gate's
+#    ruling 12): at the window's own size what fills a body is in the panel's
+#    view when it is asked for; the body list names the material a body
+#    names; the step's words say what holds now; the status bar's count is
+#    of Geant4's custom materials, not of your catalog
+# ---------------------------------------------------------------------------
+
+DRIVEN_SIZE = "1216x939"          # the window's own size, as the drive saw it
+
+
+class WhatTheDriveShowed(Window):
+
+    def setUp(self):
+        super().setUp()
+        self.app.geometry(DRIVEN_SIZE)
+        self.app.update()
+
+    def fill_in_view(self):
+        """The FILLED WITH heading, and the first lines under it, inside the
+        panel's view."""
+        self.app.update()
+        (heading,) = [w for w in self.panel.inner.winfo_children()
+                      if isinstance(w, ttk.Label) and w.cget("text") == "FILLED WITH"]
+        height = self.panel.inner.winfo_reqheight()
+        top, bottom = self.panel.canvas.yview()
+        place = heading.winfo_y() / height
+        below = (heading.winfo_y() + 120) / height
+        self.assertTrue(top <= place and below <= bottom,
+                        f"FILLED WITH at {place:.3f} of the panel; the view shows "
+                        f"{top:.3f}-{bottom:.3f}")
+
+    def test_next_shows_what_fills_the_new_part(self):
+        self.open()
+        self.panel.start_new_part("tube")
+        self.panel.new_name.set("Pipe")
+        self.assertEqual(self.panel.next_part(), "Pipe")
+        self.fill_in_view()
+
+    def test_define_it_yourself_is_shown(self):
+        self.open()
+        self.select("Jacket")
+        self.app.update()
+        self.panel.canvas.yview_moveto(0)
+        self.panel.start_mix(fresh=True)
+        self.fill_in_view()
+
+    def test_the_catalog_is_shown(self):
+        self.keep(fuel_salt())
+        self.open()
+        self.select("Jacket")
+        self.app.update()
+        self.panel.canvas.yview_moveto(0)
+        self.panel._paint_fill("library")
+        self.panel.pick_mine("Fuel salt")
+        self.fill_in_view()
+
+    def test_the_body_list_names_the_material(self):
+        self.keep(fuel_salt())
+        self.open()
+        self.select("Jacket")
+        self.assertTrue(self.panel.fill_with_named("Fuel salt"))
+        tree = self.ws.geo_tree
+        rows = {tree.item(i, "text"): tree.set(i, "contents") for i in tree.get_children()}
+        self.assertTrue(rows["Jacket"].startswith("Fuel salt"), rows["Jacket"])
+        self.assertFalse(rows["Broth"].startswith("Fuel salt"), rows["Broth"])
+
+    def test_the_step_says_what_holds_now(self):
+        self.open()
+        hint = self.flow._step("geometry").hint
+        self.assertNotIn("rather than a material name", hint)
+        self.assertIn("your materials", hint)
+
+    def test_the_status_bar_counts_geant4s_custom_materials(self):
+        self.keep(fuel_salt())
+        self.open()
+        self.select("Jacket")
+        self.assertTrue(self.panel.fill_with_named("Fuel salt"))
+        self.app._refresh_status()
+        status = " ".join(self.app.status_left.cget("text").split())
+        self.assertTrue(status.endswith("0 Geant4 custom materials"), status)
 
 
 if __name__ == "__main__":
