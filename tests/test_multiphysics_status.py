@@ -52,7 +52,7 @@ class TheStatusSaysWhatIsThere(unittest.TestCase):
     def test_a_study_opened_is_counted(self):
         # The wall's two parts, Lower and Upper, are both marked sensitive in the file.
         self.open_study("examples", "engines", "wall_placed_study.json")
-        self.assertEqual(self.status(), "2 volumes 2 sensitive 0 custom materials")
+        self.assertEqual(self.status(), "2 volumes 2 sensitive 0 Geant4 custom materials")
 
     def test_a_material_added_in_the_list_is_counted(self):
         listing = []
@@ -64,14 +64,14 @@ class TheStatusSaysWhatIsThere(unittest.TestCase):
                           side_effect=lambda d: (setattr(d, "result", dict(MATERIAL)),
                                                  d.destroy())):
             dialog._add()
-        self.assertTrue(self.status().endswith("1 custom material"), self.status())
+        self.assertTrue(self.status().endswith("1 Geant4 custom material"), self.status())
 
     def test_the_geant4_settings_saved_refresh_it(self):
         self.app.config_data.setdefault("custom_materials", []).append(dict(MATERIAL))
         with patch.object(self.app, "wait_window",
                           side_effect=lambda d: d._on_save()):
             self.app.interview._geant4_settings()
-        self.assertTrue(self.status().endswith("1 custom material"), self.status())
+        self.assertTrue(self.status().endswith("1 Geant4 custom material"), self.status())
 
 
 if __name__ == "__main__":

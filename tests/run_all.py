@@ -183,6 +183,8 @@ CHECKS = [
      "A RUN IS SAVED, OPENED AND COMPARED, AND A GOAL STATES ITS LIMIT, FROM THE WINDOW"),
     ("substance_editor", "the substance editor shows what a formula was read as before Save",
      "WHAT A FORMULA READS AS IS SHOWN BEFORE IT IS SAVED"),
+    ("m5b_materials", "a part is named first, and a material is defined once in your catalog",
+     "A PART IS NAMED FIRST, AND A MATERIAL IS DEFINED ONCE"),
     ("outside", "the outside says what it sets for Geant4 and what it does not set for heat",
      "THE OUTSIDE SAYS WHAT IT SETS AND WHAT IT DOES NOT"),
     ("built_withdrawn", "a window is built withdrawn and only run() shows it",

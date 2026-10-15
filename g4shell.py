@@ -293,13 +293,17 @@ class Shell(tk.Tk):
     def _volume_names(self):
         return [v["name"] for v in g4placement.described(self.config_data)]
 
+    # what the status bar counts: the configuration's Geant4 custom materials
+    CUSTOM_MATERIALS_WORD = "custom material"
+
     def _refresh_status(self):
         n_vol = len(g4placement.described(self.config_data))
         n_mat = len(self.config_data.get("custom_materials", []))
         sens = sum(1 for v in g4placement.described(self.config_data) if v.get("sensitive"))
         self.status_left.configure(
             text=f"{n_vol} volume{'s' if n_vol != 1 else ''}   "
-                 f"{sens} sensitive   {n_mat} custom material{'s' if n_mat != 1 else ''}")
+                 f"{sens} sensitive   {n_mat} {self.CUSTOM_MATERIALS_WORD}"
+                 f"{'s' if n_mat != 1 else ''}")
         if hasattr(self, "g4dir_var"):
             g4 = self.g4dir_var.get().strip()
             self.status_right.configure(
