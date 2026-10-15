@@ -735,6 +735,38 @@ class ThroughTheDoors(Window):
             self.assertNotRegex(source, r"materials\[[^\]]*\]\s*=[^=]", name)
             self.assertNotRegex(source, r"del\s+[\w.]*materials\[", name)
 
+    def test_undo_goes_back_through_the_door(self):
+        """Ruling 10: Undo restores the bodies and the table through
+        SystemSpec.restore_matter, and writes neither itself."""
+        import inspect
+        import g4spatialpage
+        source = inspect.getsource(g4spatialpage.BodyPanel.undo)
+        self.assertIn("spec.restore_matter(", source)
+        self.assertNotRegex(source, r"spec\.(materials|regions)\s*=[^=]")
+        self.keep(fuel_salt())
+        self.open()
+        self.select("Jacket")
+        self.assertTrue(self.panel.fill_with_named("Fuel salt"))
+        with patch.object(self.ws.spec, "restore_matter",
+                          wraps=self.ws.spec.restore_matter) as door:
+            self.panel.undo()
+        self.assertEqual(door.call_count, 1)
+
+    def test_an_undo_of_a_cure_says_again_what_reading_refused(self):
+        """Ruling 10's gap, from the window: a table entry refused on reading,
+        cured by a fill from your catalog, and the fill undone - every
+        refusal reading made is said again, the table's among them."""
+        def spoil(model):
+            model["materials"]["Fuel salt"]["digest"] = "0" * 64
+        self.named_study(spoil)
+        before = sorted(self.ws.spec.material_refusals)
+        self.assertEqual(len(before), 2)
+        self.select("Jacket")
+        self.assertTrue(self.panel.fill_with_named("Fuel salt"))
+        self.assertEqual(self.ws.spec.material_refusals, [])
+        self.panel.undo()
+        self.assertEqual(sorted(self.ws.spec.material_refusals), before)
+
 
 # ---------------------------------------------------------------------------
 # 9. What the real window showed (the drive of 15 Oct, m5b/drive/; Gate's

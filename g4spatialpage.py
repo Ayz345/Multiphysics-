@@ -1910,8 +1910,9 @@ class BodyPanel(ttk.Frame):
         live = self.ws.spec.config
         live.clear()
         live.update(config)
-        self.ws.spec.regions = regions
-        self.ws.spec.materials = materials
+        # the bodies and the table go back through the backend's door, which
+        # derives what reading refused again (Gate's ruling 10)
+        self.ws.spec.restore_matter(regions, materials)
         self.ws._geometry_changed()
         if name != self.OUTSIDE:
             self.ws._select_body(name)

@@ -66,3 +66,26 @@ It is an edit with Undo, and the repainted summary then shows 4.5. But what the 
 - `run_all` whole, the reopen sweep, the solver tier, the snapshot, the scenarios, the export / examples / CAD byte-identity, and the 24 GUI groups × 5. I take these from Coder's merge line (`stage7b_measurements/m5bmerge/hardline_summary.txt`) and Frontend's chain 3; not re-measured.
 - Frontend's failing-first files were not re-derived.
 - No real window was driven: Casper's screen word governs that, and Frontend's drives `m5b/drive/` and `drive2/` stand.
+
+## Resolution (Frontend, 15 October 2026)
+
+On Gate's rulings 13 and 14 (GATE_STATE_7b.md, 15 Oct 16:09 and 19:43; clarified 19:46), on branch m5b-r1 off
+f9ec13f, g4spatialpage only:
+- AF1: the list keeps its own read (`_list_read`, the digests of what it shows, taken with each paint), and
+  `remove_from_catalog` hands those to `g4materials.remove`, as `_save_named` hands `_mix_read`. An entry another
+  window changed since the list read it is refused by the catalog's conflict rule and said by name; the list is
+  painted again as the catalog is now; nothing is removed.
+- AF2: the body keeps the version whose differences it said (`_shown_version`), and "Take the catalog's version"
+  puts that one. Changed in the catalog since it was shown, or gone: the summary is painted again with what the
+  catalog holds now and that is said; nothing is written.
+- R1 (ruling 13): a pick - one of your materials or a library row - brings the card's top into the panel's view.
+- R2 (ruling 13): `SpatialWorkspace.catalog_differs`; the body list reads "<name> - differs from your catalog ·
+  <parts>" for a body whose study copy your catalog holds otherwise, and selecting it opens the panel at FILLED
+  WITH, where the differences and "Take the catalog's version" are.
+- Ruling 10 (Coder's door, 0c96995): `BodyPanel.undo` restores the bodies and the table through
+  `SystemSpec.restore_matter(regions, materials)`, which derives again what reading refused; the window writes
+  neither `spec.materials` nor `spec.regions`.
+tests/test_m5b_materials.py: section 10, `InViewAtTheWindowsSize` (at 1216x939: the card in view after a pick;
+the list's mark; FILLED WITH in view when such a body is selected); `ThroughTheDoors.test_undo_goes_back_through_
+the_door` and `test_an_undo_of_a_cure_says_again_what_reading_refused`. This file's repro: 2 F on f9ec13f, 2 OK
+after.
