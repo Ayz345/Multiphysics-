@@ -39,6 +39,8 @@ class MultiphysicsApp(Shell):
     ]
     TOOLS = ()
     HEADER = "Multiphysics System Simulator"
+    # never read as your materials catalog (M5b's drive, Gate's ruling 12)
+    CUSTOM_MATERIALS_WORD = "Geant4 custom material"
     CHECKS_CATALOGUE = True
 
     def __init__(self):

@@ -282,8 +282,9 @@ class SystemFlow:
                  "metals, oxides, gases and the usual radiolysis products.",
                  build=self._build_molecules, wide=True, cache=True),
             Step("geometry", "system", "What shape is it, and what fills it?",
-                 "Give each one a mixture rather than a material name, and "
-                 "both the transport and the chemistry are generated from it.",
+                 "Name each part, then fill it from your materials or the "
+                 "library, or define one yourself - the transport and the "
+                 "chemistry are both generated from what fills it.",
                  build=self._build_geometry, wide=True, cache=True,
                  ready=self._has_matter),
             Step("study_type", "question", "What kind of question is this?",

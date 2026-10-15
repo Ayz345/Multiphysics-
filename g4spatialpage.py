@@ -409,8 +409,9 @@ class BodyPanel(ttk.Frame):
 
     # -- building --------------------------------------------------------------
     def _heading(self, text):
-        ttk.Label(self.inner, text=text, style="Field.TLabel").pack(
-            anchor="w", padx=4, pady=(14, 4))
+        label = ttk.Label(self.inner, text=text, style="Field.TLabel")
+        label.pack(anchor="w", padx=4, pady=(14, 4))
+        return label
 
     def _message(self, key, parent=None):
         label = ttk.Label(parent or self.inner, text="", style="Muted.TLabel",
@@ -556,7 +557,7 @@ class BodyPanel(ttk.Frame):
         self._message("place")
 
     def _section_fill(self):
-        self._heading("FILLED WITH")
+        self.fill_heading = self._heading("FILLED WITH")
         self.fill_box = ttk.Frame(self.inner, style="Page.TFrame")
         self.fill_box.pack(anchor="w", fill="x", padx=4)
         self.fill_mode = "summary"
@@ -606,6 +607,22 @@ class BodyPanel(ttk.Frame):
         self.shown_properties = {}
         {"summary": self._fill_summary, "library": self._fill_library,
          "mix": self._fill_mix}[self.fill_mode](box)
+        if mode in ("library", "mix"):
+            self._bring_fill_into_view()
+
+    def _bring_fill_into_view(self):
+        """The panel's view starts at FILLED WITH: what fills the body is
+        what was asked for, after Next, Choose / Define it yourself and a pick
+        (M5b's drive, 15 Oct: at the window's own size it stayed below the
+        fold)."""
+        heading = getattr(self, "fill_heading", None)
+        if heading is None or not heading.winfo_exists():
+            return
+        self.inner.update_idletasks()
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        height = self.inner.winfo_reqheight()
+        if height > 0:
+            self.canvas.yview_moveto(heading.winfo_y() / height)
 
     def _paint_summary(self):
         if getattr(self, "fill_mode", "summary") == "summary":
@@ -3305,6 +3322,9 @@ class SpatialWorkspace:
             tags = []
             if region.mixture:
                 contents = region.mixture.describe()
+                if getattr(region, "material_name", None):
+                    # the material a body names, by its name (M5b's drive)
+                    contents = f"{region.material_name} · {contents}"
                 mass = f"{region.mass_kg() * 1000:.4g}"
                 evolves = []
                 if region.chemistry:
