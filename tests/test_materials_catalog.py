@@ -934,6 +934,72 @@ class ARepeatKeepsWhatItsBodyNamed(Catalog):
                       str(caught.exception))
 
 
+class UndoRestoresThroughADoor(Catalog):
+    """Gate's rulings 10 (extended) and 14 (M5b's review 1): the door Undo is
+    to put the bodies and the study's table back through,
+    `SystemSpec.restore_matter`, derives what reading refused again from the
+    table restored and resolves every body's name again by the one resolver;
+    and an instance of a description refused on reading whose name the table
+    holds now (a table written past put_material - the Reviewer's fallback
+    probe, case B) is named, never left with its description's words. The
+    window's Undo is switched to the door on Frontend's branch."""
+
+    saved = ABodyGivenAMixtureHoldsItsOwn.saved
+    water = ABodyGivenAMixtureHoldsItsOwn.water
+    refused_copper = ABodyGivenAMixtureHoldsItsOwn.refused_copper
+    water_entry = TheDoorsNameAndPutAMaterial.water_entry
+    repeated = ARepeatKeepsWhatItsBodyNamed.repeated
+
+    def refused_entry(self):
+        """Slab names 'Slab steel', whose table entry the file holds with a
+        digest not its definition's: the table's refusal and the body's."""
+        path, data = named(SLAB, ["Slab"], "Slab steel")
+        good = copy.deepcopy(data["model"]["materials"]["Slab steel"])
+        data["model"]["materials"]["Slab steel"]["digest"] = "0" * 64
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        study = g4study.Study.load(path)
+        return study, study.spec(), good
+
+    def test_an_undo_of_a_fill_that_cured_a_refused_entry_refuses_it_again(self):
+        study, spec, good = self.refused_entry()
+        before = list(spec.material_refusals)
+        self.assertEqual(len(before), 2, before)
+        step = (copy.deepcopy(spec.regions), copy.deepcopy(spec.materials))
+        spec.put_material("Slab steel", good)
+        self.assertEqual(spec.material_refusals, [])
+        spec.restore_matter(*step)
+        self.assertEqual(spec.material_refusals, before)
+        _out, written = self.saved(study, spec)
+        self.assertEqual(written, {"material": "Slab steel"})
+
+    def test_a_body_refused_for_want_of_an_entry_the_restored_table_holds_is_cured(self):
+        study, spec, good = self.refused_entry()
+        refused_regions = copy.deepcopy(spec.regions)
+        spec.put_material("Slab steel", good)
+        spec.restore_matter(refused_regions, copy.deepcopy(spec.materials))
+        self.assertEqual(spec.material_refusals, [])
+        self.assertEqual(spec.regions["Slab"].material_name, "Slab steel")
+        self.assertEqual(g4compile.compile_study(study, spec).problems, [])
+
+    def test_a_named_body_whose_entry_the_restored_table_lacks_is_refused_by_name(self):
+        path, _data = named(SLAB, ["Slab"], "Slab steel")
+        spec = g4study.Study.load(path).spec()
+        spec._materials_as_read = None                 # a table the file never held
+        spec.restore_matter(copy.deepcopy(spec.regions), {})
+        self.assertEqual(spec.material_refusals, [
+            "Slab names the material 'Slab steel', which the study's materials table "
+            "does not hold"])
+        self.assertIsNone(spec.regions["Slab"].mixture)
+
+    def test_an_instance_of_a_refused_description_the_table_holds_now_is_named(self):
+        study, spec = self.refused_copper()
+        spec.materials["Copper"] = self.water_entry("Copper")      # past the door
+        bodies = self.repeated(spec)
+        self.assertEqual(spec.material_refusals, [])
+        self.assertEqual([spec.regions[b].material_name for b in bodies], ["Copper"] * 2)
+
+
 class Tiers(unittest.TestCase):
 
     def test_each_tier_in_its_group_with_its_word_beside(self):

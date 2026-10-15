@@ -1149,10 +1149,17 @@ class SystemSpec:
         region.material_name = described.material_name
         region._material_as_read = copy.deepcopy(described._material_as_read)
         if described._mixture_refused is not None:
-            region._mixture_refused = copy.deepcopy(described._mixture_refused)
-            region._material_refusal = self._named_material(
-                region.name, {"mixture": region._mixture_refused},
-                self._library())[3] or described._material_refusal
+            stated = copy.deepcopy(described._mixture_refused)
+            refused = self._named_material(
+                region.name, {"mixture": stated}, self._library())[3]
+            if refused:
+                region._mixture_refused = stated
+                region._material_refusal = refused
+            else:
+                # the table holds the name now: the instance is named by the
+                # one resolver, never left with its description's old words
+                # (Gate's ruling 10, extended)
+                self.name_material(region, stated["material"])
 
     def _cut_children(self):
         """Each region's `cut`: the space the bodies placed inside it take of
@@ -1536,9 +1543,18 @@ class SystemSpec:
         """The study's materials table, each entry of the shape g4materials
         writes and its digest its definition's; one that is not is refused by
         name (at compile) and not used."""
-        import g4materials
-        self.materials, self._table_refusals = {}, {}
+        self.materials = {}
         self._materials_as_read = copy.deepcopy(table)
+        self._table_refused_again()
+
+    def _table_refused_again(self):
+        """What reading the table refuses, derived from what the file held
+        and what the table holds now: an entry the file held that the table
+        does not hold is checked as reading checks it - taken if it holds,
+        refused by name if not. Reading and Undo's restore both come here."""
+        import g4materials
+        self._table_refusals = {}
+        table = self._materials_as_read
         if table is None:
             return
         if not isinstance(table, dict):
@@ -1547,12 +1563,40 @@ class SystemSpec:
                 f"it is a table of materials by name")
             return
         for name, entry in table.items():
+            if name in self.materials:
+                continue
             try:
                 self._checked_material(name, entry, "the study's material")
             except g4materials.CatalogError as error:
                 self._table_refusals[name] = str(error)
                 continue
             self.materials[name] = entry
+
+    def restore_matter(self, regions, materials):
+        """
+        The door Undo takes a step back through (Gate's ruling 10, extended):
+        the bodies and the study's table put back as a step took them, then
+        what reading refuses derived again from the table restored, and every
+        body's name resolved again by the one resolver - a name refused for
+        want of an entry the restored table holds is cured, a name whose entry
+        it no longer holds is refused by name. Nothing the window keeps is
+        trusted for what was refused.
+        """
+        self.regions = regions
+        self.materials = materials
+        self._table_refused_again()
+        for region in self.regions.values():
+            refused = region._mixture_refused
+            if region.material_name and region.material_name not in self.materials:
+                stated = {"material": region.material_name}
+                region.set_matter(None)
+                region._mixture_refused = stated
+                region._material_refusal = self._named_material(
+                    region.name, {"mixture": stated}, self._library())[3]
+            elif isinstance(refused, dict) and set(refused) == {"material"} \
+                    and refused["material"] in self.materials:
+                self.name_material(region, refused["material"])
+        return self.regions
 
     @staticmethod
     def _checked_material(name, entry, what):
