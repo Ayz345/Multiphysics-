@@ -405,7 +405,12 @@ class BodyPanel(ttk.Frame):
         self._section_place(volume)
         self._section_fill()
         self._section_behaviour()
-        self.canvas.yview_moveto(0)
+        if self.ws.catalog_differs(self.ws.spec.regions.get(placed)):
+            # what your catalog holds otherwise is said where it is seen
+            # (M5b's review 1, ruling 13's R2)
+            self._bring_fill_into_view()
+        else:
+            self.canvas.yview_moveto(0)
 
     # -- building --------------------------------------------------------------
     def _heading(self, text):
@@ -615,14 +620,19 @@ class BodyPanel(ttk.Frame):
         what was asked for, after Next, Choose / Define it yourself and a pick
         (M5b's drive, 15 Oct: at the window's own size it stayed below the
         fold)."""
-        heading = getattr(self, "fill_heading", None)
-        if heading is None or not heading.winfo_exists():
+        self._bring_into_view(getattr(self, "fill_heading", None))
+
+    def _bring_into_view(self, widget):
+        """`widget`'s top at the top of the panel's view - wherever it sits
+        in the panel (M5b's review 1: the card, R1)."""
+        if widget is None or not widget.winfo_exists():
             return
         self.inner.update_idletasks()
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
         height = self.inner.winfo_reqheight()
         if height > 0:
-            self.canvas.yview_moveto(heading.winfo_y() / height)
+            y = widget.winfo_rooty() - self.inner.winfo_rooty()
+            self.canvas.yview_moveto(y / height)
 
     def _paint_summary(self):
         if getattr(self, "fill_mode", "summary") == "summary":
@@ -975,6 +985,10 @@ class BodyPanel(ttk.Frame):
         is what fills its bodies; `where` is "catalog", "study" or "both"."""
         catalog, self._catalog_problem = self._read_catalog()
         held = catalog.entries if catalog is not None else {}
+        # what the list shows, as read: Remove hands these digests to the
+        # catalog, so an entry changed since is said, not removed (review 27,
+        # AF1; as _save_named hands _mix_read)
+        self._list_read = catalog.digests() if catalog is not None else {}
         study = self.ws.spec.materials
         out = []
         for name in sorted(set(held) | set(study)):
@@ -1068,6 +1082,7 @@ class BodyPanel(ttk.Frame):
         self.lib_list.selection_clear(0, "end")
         self._paint_mine()
         self._show_library_entry(picked=False)
+        self._bring_into_view(getattr(self, "pick_box", None))
 
     def _library_selected(self):
         chosen = self.lib_list.curselection() if hasattr(self, "lib_list") else ()
@@ -1112,6 +1127,8 @@ class BodyPanel(ttk.Frame):
                          "says so where it is used.")
             self.lib_detail.configure(text="\n".join(lines))
         self._show_picked()
+        if picked and entry is not None:
+            self._bring_into_view(getattr(self, "pick_box", None))
 
     def _show_picked(self):
         """The card of what is picked: its swatch and phase, the bar, the
@@ -1714,6 +1731,7 @@ class BodyPanel(ttk.Frame):
         copy_ = self.ws.spec.materials.get(name)
         catalog, problem = self._read_catalog()
         act = None
+        self._shown_version = None
         if catalog is None:
             text = f"{problem}: this study runs on its own copy of {name}."
         elif name not in catalog.entries:
@@ -1723,6 +1741,9 @@ class BodyPanel(ttk.Frame):
         elif copy_ is not None and catalog.entries[name]["digest"] != copy_["digest"]:
             text = g4materials.differences_said(name, copy_, catalog.entries[name]) + "."
             act = ("Take the catalog's version", self.take_catalog_version)
+            # the version whose differences are said: Take puts this one
+            # (review 27, AF2)
+            self._shown_version = (name, catalog.entries[name])
         else:
             text = f"{name} is in your materials catalog as this study holds it."
         ttk.Label(box, text=text, style="Muted.TLabel", wraplength=290,
@@ -1751,16 +1772,25 @@ class BodyPanel(ttk.Frame):
         return True
 
     def take_catalog_version(self):
-        """Your catalog's version of the material this body names, as the
-        study's copy, for every body naming it: an edit, with Undo."""
+        """Your catalog's version of the material this body names - the one
+        whose differences the body showed - as the study's copy, for every
+        body naming it: an edit, with Undo. Changed in the catalog since it
+        was shown: said, shown again, nothing taken (review 27, AF2)."""
         region = self._region()
         name = getattr(region, "material_name", None)
-        catalog, problem = self._read_catalog()
-        if not name or catalog is None or name not in catalog.entries:
-            if problem:
-                self._say("fill", problem)
+        shown = getattr(self, "_shown_version", None)
+        if not name or shown is None or shown[0] != name:
             return False
-        theirs = catalog.entries[name]
+        theirs = shown[1]
+        catalog, problem = self._read_catalog()
+        now = catalog.entries.get(name) if catalog is not None else None
+        if now is None or now["digest"] != theirs["digest"]:
+            self._paint_fill("summary")
+            self._say("fill", problem or (
+                f"{name} is not in your catalog now: nothing was taken." if now is None
+                else f"{name} changed in your catalog since it was shown here: nothing "
+                     "was taken - what it holds now is shown above."))
+            return False
         if theirs["digest"] == self.ws.spec.materials[name]["digest"]:
             return False
         self.undo_stack.append(self._snapshot())
@@ -1779,13 +1809,14 @@ class BodyPanel(ttk.Frame):
                 f"Remove {name} from your materials catalog on this computer? Every "
                 "study that uses it keeps its own copy.", parent=self):
             return False
-        catalog, problem = self._read_catalog()
-        if catalog is None or name not in catalog.entries:
-            self._say("pick", problem or f"{name} is not in your catalog now.")
+        read = getattr(self, "_list_read", None) or {}
+        if name not in read:
+            self._say("pick", f"{name} is not in your catalog as this list read it.")
             return False
         try:
-            g4materials.remove(name, catalog.digests())
+            g4materials.remove(name, read)
         except g4materials.CatalogError as e:
+            self._refresh_library()          # the list as the catalog is now
             self._say("pick", str(e))
             return False
         self._picked = None
@@ -3306,6 +3337,23 @@ class SpatialWorkspace:
         self.spec.sync_regions()
         self._refresh_regions()
 
+    def catalog_differs(self, region, catalog=None):
+        """True where the material `region` names is held in your catalog
+        otherwise than the study's copy - said where it is seen, never
+        applied (M5b's review 1, ruling 13's R2). `catalog` as read, or
+        read here; one that cannot be read is no difference said."""
+        name = getattr(region, "material_name", None) if region is not None else None
+        copy_ = self.spec.materials.get(name) if name else None
+        if copy_ is None:
+            return False
+        if catalog is None:
+            try:
+                catalog = g4materials.read_catalog()
+            except g4materials.CatalogError:
+                return False
+        theirs = catalog.entries.get(name)
+        return theirs is not None and theirs.get("digest") != copy_.get("digest")
+
     def _refresh_regions(self):
         if not hasattr(self, "geo_tree"):
             return
@@ -3317,14 +3365,23 @@ class SpatialWorkspace:
         keep = tree.item(selection[0], "text") if selection else None
         tree.delete(*tree.get_children())
 
+        try:
+            catalog = g4materials.read_catalog()
+        except g4materials.CatalogError:
+            catalog = None
         for region in self.spec.region_list():
             volume = region.volume
             tags = []
             if region.mixture:
                 contents = region.mixture.describe()
                 if getattr(region, "material_name", None):
-                    # the material a body names, by its name (M5b's drive)
-                    contents = f"{region.material_name} · {contents}"
+                    # the material a body names, by its name (M5b's drive),
+                    # and whether your catalog holds it otherwise (review 1, R2)
+                    differs = (catalog is not None
+                               and self.catalog_differs(region, catalog))
+                    contents = (f"{region.material_name}"
+                                f"{' - differs from your catalog' if differs else ''}"
+                                f" · {contents}")
                 mass = f"{region.mass_kg() * 1000:.4g}"
                 evolves = []
                 if region.chemistry:

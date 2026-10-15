@@ -790,8 +790,8 @@ class WhatTheDriveShowed(Window):
         self.app.update()
         self.panel.canvas.yview_moveto(0)
         self.panel._paint_fill("library")
-        self.panel.pick_mine("Fuel salt")
         self.fill_in_view()
+        # a pick then brings the card into view (review 1, R1: InViewAtTheWindowsSize)
 
     def test_the_body_list_names_the_material(self):
         self.keep(fuel_salt())
