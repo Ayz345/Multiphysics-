@@ -144,6 +144,9 @@ CHECKS = [
      [("connection", "openmc", "examples/engines/pin_loop.json"),
       ("connection", "meshfem", "examples/engines/pin_loop_meshfem.json"),
       ("module", "gmsh"), ("module", "skfem"), ("module", "h5py"), ("mapper",)], [], 4),
+    # Stage 7b, M3: a loop that circulates because one leg is hot, from an FMU (FMPy in the engines' venv):
+    # closed form (B), rollback, purity, in-process against the worker, the IF97 water case refused.
+    ("natural_loop", "FMPy", "engines", [("module", "fmpy")], [], 4),
     ("geant4_transport", "Geant4", "app",
      [("geant4",)], ["tests/transport_validation"], 10),
     ("cooled_component", "app numerics", "app", [], [], 1),

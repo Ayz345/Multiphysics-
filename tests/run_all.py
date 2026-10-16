@@ -145,6 +145,8 @@ CHECKS = [
      "A FORMULA READS AS RULED, AND A STORED ONE SAYS WHEN IT MOVED"),
     ("saved_substance", "a saved substance keeps what was measured, and what runs on estimates is said",
      "A SAVED SUBSTANCE KEEPS WHAT WAS MEASURED"),
+    ("fmu", "a network model from another tool is admitted, or refused by name, and its worker lives for a run",
+     "A NETWORK MODEL FROM ANOTHER TOOL IS ADMITTED, OR REFUSED BY NAME"),
     ("materials_catalog", "a material is defined once, kept in the person's catalog, and a study runs on its own copy",
      "A MATERIAL IS DEFINED ONCE, AND A STUDY RUNS ON ITS OWN COPY"),
     ("property_reads", "a property a method needs is known, stated, or refused at compile, and a default it computes on is said",

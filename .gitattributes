@@ -2,6 +2,8 @@
 *.png binary
 *.ico binary
 *.zip binary
+# An FMU is a zip holding compiled binaries; its identity is its SHA-256 (stage 7b, M3).
+*.fmu binary
 *.exe binary
 # CAD parts: a study keeps the SHA-256 of its part's bytes, so a checkout
 # that rewrote their line endings would hand it a changed part.
