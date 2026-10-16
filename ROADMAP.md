@@ -4238,7 +4238,9 @@ here.)*
   derivative depends on its history, as the loop's own first export did until
   its steady mass dynamics were chosen by measurement. FMPy lives in the
   engines' environment; the app reaches it through a worker that lives for a
-  run and no longer, held equal to the in-process path.
+  run and no longer, held equal to the in-process path. **Done: 472cfa5 and
+  1ec3f3e; review-1 resolution 6b7877d and ee569dc; review closed 17
+  October.**
 
 ### Stage 8 — The flagship scenario
 
