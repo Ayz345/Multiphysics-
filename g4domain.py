@@ -4667,7 +4667,7 @@ def _register():
 # it as not built.
 # ===========================================================================
 
-EXTENSIONS = ("g4mech", "g4matter", "g4flow", "g4elec", "g4life", "g4nuc")
+EXTENSIONS = ("g4mech", "g4matter", "g4flow", "g4elec", "g4life", "g4nuc", "g4fmu")
 
 # Any extension that failed to load, and why. Reported rather than swallowed:
 # a domain that vanished because of a typo three modules away is exactly the
@@ -4877,6 +4877,13 @@ class CoupledModel(Block):
         self._check_stack_contacts()
         self._source_domains = self._order_sources()
         self._prepared = True
+
+    def finish(self, ctx):
+        """Each domain told the run is over, so one holding a process (a network FMU's worker) lets it go."""
+        for domain in self.domains:
+            done = getattr(domain, "finish", None)
+            if done is not None:
+                done(ctx)
 
     def withheld_signals(self):
         """{signal: why} for each number a method names but does not write

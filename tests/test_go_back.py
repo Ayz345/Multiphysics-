@@ -721,8 +721,9 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
         # 47 until stage 6b's milestone 3b added the wall placed from two
         # files; 49 since its 3c added the tube bank; 51 since stage 7 added
         # the slab too hot and the pellet converged; 52 since stage 7b's M2
-        # added the heated plate in a stream (two participants)
-        self.assertEqual(len(files), 52)
+        # added the heated plate in a stream (two participants); 53 since its
+        # M3 added the natural loop (a network FMU)
+        self.assertEqual(len(files), 53)
         for path in files:
             study, spec, view = loaded(path)
             cleared(study).resolve(view)
@@ -908,7 +909,7 @@ class TheMachineIsNotTheStudy(RodCase):
         if os.path.exists(engines):
             runs["engines' Python"] = [engines, ""]
         got = {label: self._resolved(*run) for label, run in runs.items()}
-        self.assertEqual(len(got["here"]), 52)      # + stage 7's two, 7b's M2's one
+        self.assertEqual(len(got["here"]), 53)      # + stage 7's two, 7b's M2's one, M3's one
         for label, resolved in got.items():
             self.assertEqual(self._domains(resolved), self._domains(got["here"]),
                              f"with {label} a file resolved otherwise")

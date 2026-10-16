@@ -1,0 +1,186 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "A loop that circulates because one leg is hot (FMI)",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "",
+      "ask": "",
+      "quantity": "mass_flow",
+      "where": [
+        "Loop"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [
+    {
+      "capability": "heat_load",
+      "method": "profile",
+      "where": [
+        "Loop"
+      ],
+      "params": {
+        "shape": "ramp",
+        "value": 100.0,
+        "baseline": 0.0,
+        "start": 0.0,
+        "width": 500.0
+      },
+      "why": "",
+      "pinned": false
+    },
+    {
+      "capability": "flow_network",
+      "method": "fmu",
+      "where": [
+        "Loop"
+      ],
+      "params": {
+        "fmu": "examples/engines/natural_loop/natural_loop.fmu",
+        "heat_input": "Q_heat",
+        "mass_flow_output": "m_flow",
+        "heat_in_output": "Q_in",
+        "heat_out_output": "Q_out",
+        "stored_output": "U",
+        "boundary_output": "H_ref"
+      },
+      "why": "",
+      "pinned": false
+    }
+  ],
+  "engines": [],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 4000.0,
+    "dt": 10.0,
+    "output_every": 60.0,
+    "phases": []
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 1.0,
+        "half_y": 1.0,
+        "half_z": 1.0,
+        "unit": "m",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Loop",
+          "shape": "box",
+          "mother": "World",
+          "unit": "cm",
+          "params": {
+            "half_x": 50,
+            "half_y": 0.5,
+            "half_z": 50
+          },
+          "pos": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Loop": {
+        "name": "Loop",
+        "mixture": {
+          "components": [
+            [
+              "Water",
+              1.0
+            ]
+          ],
+          "density": 0.998,
+          "conductivity": null,
+          "specific_heat": null,
+          "label": "Light water"
+        },
+        "temperature": 293.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

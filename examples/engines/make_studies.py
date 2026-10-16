@@ -870,10 +870,35 @@ def pellet_converged():
     return "meshfem_converge_study.json", study, spec
 
 
+def natural_loop():
+    """A loop that circulates because one leg is hot, from a model nobody here wrote the equations of (stage 7b, M3).
+
+    The loop is a Modelica.Fluid model exported by OpenModelica as an FMI 2.0 Model Exchange FMU
+    (natural_loop/NaturalLoop.mo, natural_loop/PROVENANCE.md): four pipes, the library's laminar friction, a liquid
+    whose density falls linearly with temperature. Its 40 continuous states are the model's, stepped by the app's
+    integrator. Its heater power is not a constant inside it: a heat load on the same body ramps it from 0 to 100 W
+    over 500 s, and the loop's flow follows - on the steady stretch it is the circulation rate that buoyancy against
+    the library's own friction law gives (tests/check_natural_loop.py)."""
+    spec = spec_for("Loop", "box", {"half_x": 50, "half_y": 0.5, "half_z": 50}, water(), 293.15)
+    study = g4study.Study("A loop that circulates because one leg is hot (FMI)")
+    study.goals = [g4study.Goal(quantity="mass_flow", where=["Loop"])]
+    study.domains = [
+        g4study.Domain("heat_load", "profile", where=["Loop"],
+                       params={"shape": "ramp", "value": 100.0, "baseline": 0.0, "start": 0.0,
+                               "width": 500.0}),
+        g4study.Domain("flow_network", "fmu", where=["Loop"],
+                       params={"fmu": "examples/engines/natural_loop/natural_loop.fmu",
+                               "heat_input": "Q_heat", "mass_flow_output": "m_flow",
+                               "heat_in_output": "Q_in", "heat_out_output": "Q_out",
+                               "stored_output": "U", "boundary_output": "H_ref"})]
+    study.schedule.update(t_start=0.0, t_end=4000.0, dt=10.0, integrator="ros2")
+    return "natural_loop_study.json", study, spec
+
+
 BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
             pellet, fuel_rod, meshed_pellet, meshed_pellet_in_process,
             cad_bracket, cad_tube, cad_wall, cad_wall_placed, cad_tube_bank,
-            slab_too_hot, pellet_converged, cht)
+            slab_too_hot, pellet_converged, cht, natural_loop)
 
 
 def volume_disagreement(study, region, volume_m3):

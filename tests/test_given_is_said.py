@@ -100,7 +100,9 @@ class FlowNetworkRequiresWhatItsMethodsDo(unittest.TestCase):
         cap = g4catalog.capability("flow_network")
         self.assertEqual(cap.requires, [])
         self.assertEqual({m.id: m.requires for m in cap.methods},
-                         {"resistance": [], "natural_circulation": ["temperature"]})
+                         {"resistance": [], "natural_circulation": ["temperature"],
+                          # stage 7b, M3: the FMU reads the heat put into its body
+                          "fmu": ["heat_source"]})
 
 
 if __name__ == "__main__":

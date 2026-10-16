@@ -958,6 +958,11 @@ CAPABILITIES = [
             Method("natural_circulation", "Buoyancy-driven loop",
                    "working", "free", requires=["temperature"],
                    limits="Single phase. Loses validity once voiding starts."),
+            Method("fmu", "A network model from another tool (FMI 2.0 Model Exchange)",
+                   "working", "seconds", requires=["heat_source"],
+                   limits="Its equations are the exporting tool's library's, and only what it publishes reaches "
+                          "the model. Refused: anything but Model Exchange, an FMU with events and no FMU state, "
+                          "one whose derivative depends on its history. Needs FMPy, here or in .venv-engines."),
         ]),
 
     Capability(
@@ -2087,6 +2092,26 @@ METHOD_PARAMS = {
            help="What is flowing, not what it flows past. Zero uses the "
                 "body's own, which is right only for a body made of its own "
                 "coolant - and wrong by a thousand when the coolant is air."),
+    ],
+    "flow_network.fmu": [
+        _P("fmu", "FMU file", "", kind="text",
+           help="An FMI 2.0 Model Exchange FMU; a path from the app's folder or absolute."),
+        _P("heat_input", "Its heat input", "", kind="text",
+           help="The FMU input, in W, fed with the heat put into this body by the model. Blank feeds none."),
+        _P("mass_flow_output", "Its flow output", "", kind="text",
+           help="The FMU output, in kg/s, published as this body's mass flow."),
+        _P("heat_in_output", "Its heat in", "", kind="text",
+           help="The FMU output, in W, of the heat it takes in - for the energy balance."),
+        _P("heat_out_output", "Its heat out", "", kind="text",
+           help="The FMU output, in W, of the heat it gives off - for the energy balance."),
+        _P("stored_output", "Its energy held", "", kind="text",
+           help="The FMU output, in J, of the energy it holds - for the energy balance."),
+        _P("boundary_output", "Its boundary enthalpy", "", kind="text",
+           help="The FMU output, in W, of enthalpy carried in across its boundary - for the energy balance."),
+        _P("where", "Runs", "auto", kind="choice", choices=["auto", "process", "worker"],
+           help="In this process when its Python has FMPy (auto), or in a worker under .venv-engines."),
+        _P("timeout", "Worker timeout", 60.0, "s", minimum=1.0,
+           help="How long one answer from the worker may take before the FMU is refused."),
     ],
     "flow_network.natural_circulation": [
         _P("hot", "Hot body", "", kind="text",

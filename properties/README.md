@@ -41,3 +41,19 @@ Handbooks and datasheets for the ordinary properties; a fuel performance code
 or a materials database for the temperature curves; your own measurements where
 the answer turns on one. For cross sections nothing is needed - the app sums
 them from the isotopic composition it already knows.
+
+## Fluid properties inside a network FMU (stage 7b, M3)
+
+A network model adopted through FMI (`flow_network.fmu`) carries its own fluid properties: they are the exporting
+tool's medium model, compiled into the FMU, and nothing in this folder or in `g4props.py` reaches them.
+
+- The shipped loop (`examples/engines/natural_loop/`) uses its own `LinearWater`: a liquid whose density falls
+  linearly with temperature (1000 kg/m3 at 0 C, 970 at 100 C), cp 4180 J/kg/K and viscosity 1.0e-3 Pa s constant -
+  **a linear fit, not water**, chosen so the loop's circulation rate has an exact closed form. Against CoolProp 8.0.0's
+  water at 293-313 K (measured, stage7b_measurements/m3/P7): density -0.42 to -0.46 %, cp within 0.1 %, viscosity
+  up to +53 %, the density's slope 0.3 against water's 0.21-0.38 kg/m3/K.
+- The same loop with the library's IF97 water (`Modelica.Media.Water.StandardWater`) is **refused by the app**: the
+  library will not build it with steady mass, and built with its mass dynamics it has 41 event indicators and 218
+  discrete variables (the medium's phase) and no FMU state, so a rejected step could not be taken back. Its
+  comparison against CoolProp therefore does not run. CoolProp is installed in the engines' environment and used by
+  no domain.

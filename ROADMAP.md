@@ -4218,6 +4218,24 @@ here.)*
   refreshed, so a catalog changed by another window while this one stands
   open is marked at the next refresh; the panel says it when the body is
   selected.
+- **The network scale: a loop that circulates because one leg is hot, from a
+  model nobody here wrote (M3, 16 October).** The loop is a Modelica.Fluid
+  model exported by OpenModelica as an FMI 2.0 Model Exchange FMU, adopted
+  through FMPy as a domain of its own (`flow_network.fmu`): its 40 states are
+  the model's, stepped by the app's integrator, so a rejected step is taken
+  back as any state is - measured to re-take within 1.3e-13 of never having
+  been taken. Its heater power comes from another domain of the study (a heat
+  load ramping 0 to 100 W), and on the steady stretch the flow is the
+  circulation rate that buoyancy against the library's own laminar friction
+  gives, to 6.5e-6. What could not be adopted is refused by name: a
+  co-simulation FMU (none exported here can restore its state), an FMU with
+  events and no state to set back - so the IF97 water case, whose medium
+  carries phase variables, is refused rather than forced (the reach limit's
+  first real case) - and one whose
+  derivative depends on its history, as the loop's own first export did until
+  its steady mass dynamics were chosen by measurement. FMPy lives in the
+  engines' environment; the app reaches it through a worker that lives for a
+  run and no longer, held equal to the in-process path.
 
 ### Stage 8 — The flagship scenario
 
