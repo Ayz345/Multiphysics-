@@ -4197,7 +4197,27 @@ here.)*
   (`name_material`), a material put in the table (`put_material`) - so a
   fill is never lost to a name, and M5b's window calls them without
   knowing the fields. With it, a saved run's numbers are held to one rule
-  (review 24).
+  (review 24). Its second review (26) found a repeat put on a body named by
+  a material leaving each instance a mixture of its own: each instance now
+  names what its body named, or carries its refusal. **Done: b7672ee, its
+  resolutions d2d2bd2 and d525041; review closed 15 October.**
+- **The materials window (M5b, Frontend's; 15-16 October).** A part is named
+  first, and what fills it comes from the person's catalog, the library, or
+  is defined by the person and kept in the catalog for every study - drawn
+  with its bar, its lit periodic table and its numbers, each number's tier
+  beside it. The window changes a study only through the backend's doors,
+  and what the real window showed at its own size was driven, mended and
+  driven again. Its first review (27) held; its known edges were resolved
+  in a second commit: a pick brings its card into view, a body whose
+  catalog copy differs is marked in the list and opens where that is said,
+  a catalog changed elsewhere is said rather than overwritten, and Undo
+  goes back through a backend door that says again what reading refused.
+  **Done: merged f9ec13f; review-1 resolution 0c96995 (the door) and
+  bb40e9a; review closed 16 October.** Known edge, not mended (Gate's
+  ruling 16): the list's "differs" mark is drawn when the list is
+  refreshed, so a catalog changed by another window while this one stands
+  open is marked at the next refresh; the panel says it when the body is
+  selected.
 
 ### Stage 8 — The flagship scenario
 
