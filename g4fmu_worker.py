@@ -66,12 +66,17 @@ class Core:
                                "rolled back; export it for Model Exchange")
             raise FMUError(f"{label} is not a Model Exchange FMU; only Model Exchange is read")
         me = md.modelExchange
+        # Nothing here reads event indicators, stops at a crossing, iterates discrete states after initialisation or
+        # calls completedIntegratorStep: an FMU with events would run as if it had none, its switches never firing.
+        # So it is refused whatever it declares - canGetAndSetFMUstate does not change that (review 29, AG1).
         discrete = [v.name for v in md.modelVariables if v.variability == "discrete"]
-        if (md.numberOfEventIndicators or discrete) and not me.canGetAndSetFMUstate:
+        if md.numberOfEventIndicators or discrete:
+            named = f" ({', '.join(discrete[:4])}{'...' if len(discrete) > 4 else ''})" if discrete else ""
             raise FMUError(
-                f"{label} cannot restore a rejected step: {md.numberOfEventIndicators} event indicator(s) and "
-                f"{len(discrete)} discrete variable(s) ({', '.join(discrete[:4])}{'...' if len(discrete) > 4 else ''}) "
-                "and no FMU state to set them back with (canGetAndSetFMUstate is false)")
+                f"{label} has events this importer does not handle: {md.numberOfEventIndicators} event indicator(s) "
+                f"and {len(discrete)} discrete variable(s){named}; their switches would never fire under the app's "
+                "integrator, so its answer would be wrong - only an FMU of continuous states is read (declaring "
+                "canGetAndSetFMUstate does not change that)")
         self.unzipped = fmpy.extract(self.path)
         self.fmu = FMU2Model(guid=md.guid, unzipDirectory=self.unzipped, modelIdentifier=me.modelIdentifier,
                              instanceName="g4fmu")
@@ -87,8 +92,17 @@ class Core:
         self.fmu.setupExperiment(startTime=0.0)
         self.fmu.enterInitializationMode()
         self.fmu.exitInitializationMode()
-        while self.fmu.newDiscreteStates()[0]:
-            pass
+        while True:
+            needed, _, _, _, timed, at = self.fmu.newDiscreteStates()
+            if not needed:
+                break
+        if timed:
+            self.fmu.terminate()
+            self.fmu.freeInstance()
+            import shutil
+            shutil.rmtree(self.unzipped, ignore_errors=True)
+            raise FMUError(f"{label} schedules a time event at {at:g} s, which this importer does not handle; it "
+                           "would run past it as if it were not there - only an FMU of continuous states is read")
         self.fmu.enterContinuousTimeMode()
         self.x0 = np.zeros(self.nx)
         self.fmu.getContinuousStates(self._ptr(self.x0), self.nx)

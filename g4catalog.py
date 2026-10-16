@@ -961,7 +961,8 @@ CAPABILITIES = [
             Method("fmu", "A network model from another tool (FMI 2.0 Model Exchange)",
                    "working", "seconds", requires=["heat_source"],
                    limits="Its equations are the exporting tool's library's, and only what it publishes reaches "
-                          "the model. Refused: anything but Model Exchange, an FMU with events and no FMU state, "
+                          "the model. Refused: anything but Model Exchange, an FMU with events (the block handles "
+                          "none, whatever the FMU declares), "
                           "one whose derivative depends on its history. Needs FMPy, here or in .venv-engines."),
         ]),
 

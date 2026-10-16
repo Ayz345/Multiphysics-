@@ -17,9 +17,11 @@ largest derivative.
 equal by a test.
 
 **What is refused, by name, before anything runs:** a file FMPy cannot validate; anything but FMI 2.0 Model
-Exchange (a co-simulation FMU without get/set FMU state cannot be rolled back); an FMU with event indicators or
-discrete variables and no FMU state (the importer cannot set those back - with OpenModelica 1.27.1's exports, no FMU
-with events is carried); an FMU whose derivative depends on its history past the limit; an input or output the
+Exchange (a co-simulation FMU without get/set FMU state cannot be rolled back); an FMU with events - event
+indicators, discrete variables or a time event scheduled at initialisation - whatever it declares of its FMU state:
+the block handles no events (nothing here locates a crossing or iterates discrete states after initialisation, so
+its switches would never fire - review 29); event handling is a build of its own with its own sealed check, not in
+7b; an FMU whose derivative depends on its history past the limit; an input or output the
 connection names that the FMU lacks, or whose unit is not the one the quantity is kept in; a worker that stops or
 does not answer within its timeout.
 

@@ -28,7 +28,8 @@ steady state is the same. It is the model's choice, never set by the app for a p
 library refuses steady mass with dynamic energy for a medium that is not single-state ("Bad combination of dynamics
 options and Medium not conserving mass if fluidVolumes are fixed", Modelica.Fluid.Interfaces, at translation), so it
 keeps its mass dynamics - and exported so it has 41 event indicators and 218 discrete variables (the medium's phase
-variables) and no FMU state. **The app refuses it by name** ("cannot restore a rejected step"); it is kept here as that
+variables). **The app refuses it by name** ("has events this importer does not handle"; the block handles no events,
+whatever an FMU declares - review 29); it is kept here as that
 refusal's evidence, and its comparison against CoolProp does not run.
 
 What the loop is checked against: tests/check_natural_loop.py (closed form (B) of the library's own laws at the

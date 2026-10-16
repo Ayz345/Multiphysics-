@@ -4229,9 +4229,12 @@ here.)*
   circulation rate that buoyancy against the library's own laminar friction
   gives, to 6.5e-6. What could not be adopted is refused by name: a
   co-simulation FMU (none exported here can restore its state), an FMU with
-  events and no state to set back - so the IF97 water case, whose medium
-  carries phase variables, is refused rather than forced (the reach limit's
-  first real case) - and one whose
+  events, whatever it declares - the block handles no events, so a valve that
+  closes or a heater that trips would never switch (review 29 found an FMU
+  declaring its state admitted and its heater never tripped); event handling
+  is a build of its own with its own sealed check, not in 7b. So the IF97
+  water case, whose medium carries phase variables, is refused rather than
+  forced (the reach limit's first real case) - and so is one whose
   derivative depends on its history, as the loop's own first export did until
   its steady mass dynamics were chosen by measurement. FMPy lives in the
   engines' environment; the app reaches it through a worker that lives for a

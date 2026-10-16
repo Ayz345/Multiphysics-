@@ -54,6 +54,7 @@ tool's medium model, compiled into the FMU, and nothing in this folder or in `g4
   up to +53 %, the density's slope 0.3 against water's 0.21-0.38 kg/m3/K.
 - The same loop with the library's IF97 water (`Modelica.Media.Water.StandardWater`) is **refused by the app**: the
   library will not build it with steady mass, and built with its mass dynamics it has 41 event indicators and 218
-  discrete variables (the medium's phase) and no FMU state, so a rejected step could not be taken back. Its
+  discrete variables (the medium's phase), and the block handles no events, whatever an FMU declares - event
+  handling is a build of its own with its own sealed check, not in 7b. Its
   comparison against CoolProp therefore does not run. CoolProp is installed in the engines' environment and used by
   no domain.
