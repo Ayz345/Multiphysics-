@@ -113,7 +113,7 @@ def run_study(where):
     plan = g4compile.compile_study(opened, opened.spec())
     assert plan.ready(), plan.problems
     result = plan.run()
-    return result.data["time"] if "time" in result.data else None, result
+    return list(result.t), result
 
 
 def main():
@@ -180,7 +180,7 @@ def main():
     backend.close()
 
     # 6-7: the saved study, in this process and through the worker
-    _t, here = run_study("process")
+    times, here = run_study("process")
     _t, there = run_study("worker")
     flow_here = np.asarray(here.data["model.mass_flow@Loop"], dtype=float)
     flow_there = np.asarray(there.data["model.mass_flow@Loop"], dtype=float)
@@ -188,7 +188,6 @@ def main():
     check("6 in this process against the worker", len(flow_here) == len(flow_there) and diff <= 1e-10,
           f"{len(flow_here)} and {len(flow_there)} samples of mass_flow, worst {diff:.3e} relative (tolerance 1e-10)")
     heat = here.data["model.heat_source@Loop"]
-    times = here.data.get("time") or [None] * len(heat)
     print("     the loop's response (t, heat load W, mass_flow kg/s):")
     for i in (0, 10, 25, 50, 100, 200, 300, len(heat) - 1):
         if i < len(heat):
@@ -202,7 +201,8 @@ def main():
         g4fmu.open_fmu(WATER, "the water loop", {"where": "process"}).close()
         check("8 the IF97 water case refused by name", False, "it was admitted")
     except g4fmu.FMURefused as error:
-        check("8 the IF97 water case refused by name", "cannot restore a rejected step" in str(error), str(error))
+        check("8 the IF97 water case refused by name", "has events this importer does not handle" in str(error),
+              str(error))
 
     if failures:
         print(f"\nFAIL: {len(failures)} check(s): {', '.join(failures)}")

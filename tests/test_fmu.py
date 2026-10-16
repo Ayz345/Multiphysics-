@@ -11,10 +11,12 @@ in-process against worker - is checked by tests/check_natural_loop.py in the sol
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -68,6 +70,65 @@ def loop_study(t_end=None, **params):
 CONNECTION = {"heat_input": "Q_heat", "mass_flow_output": "m_flow", "heat_in_output": "Q_in",
               "heat_out_output": "Q_out", "stored_output": "U", "boundary_output": "H_ref"}
 
+# The trip heater's refusal, whatever it declares of its FMU state (review 29, AG1).
+EVENTS_REFUSED = ("the test FMU has events this importer does not handle: 1 event indicator(s) and 2 discrete "
+                  "variable(s) (tooHot.y, power.u); their switches would never fire under the app's integrator, so "
+                  "its answer would be wrong - only an FMU of continuous states is read (declaring "
+                  "canGetAndSetFMUstate does not change that)")
+
+
+def flag_true_copy(fmu, folder):
+    """The FMU with its modelDescription.xml declaring canGetAndSetFMUstate="true" - nothing else changed, as
+    Dymola and other exporters declare it for such a model (review 29's repro makes the same copy)."""
+    out = os.path.join(folder, Path(fmu).stem + "_flag_true.fmu")
+    with zipfile.ZipFile(fmu) as zin, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "modelDescription.xml":
+                assert data.count(b'canGetAndSetFMUstate="false"') == 1
+                data = data.replace(b'canGetAndSetFMUstate="false"', b'canGetAndSetFMUstate="true"')
+            zout.writestr(item, data)
+    return out
+
+
+def in_engines(script, *args):
+    """Run `script` under .venv-engines' Python, where FMPy is and g4fmu_worker.Core runs in-process."""
+    done = subprocess.run([str(ENGINES), "-I", "-c", script, str(ROOT), *map(str, args)],
+                          capture_output=True, text=True, timeout=120)
+    return done.returncode, done.stdout.strip(), done.stderr.strip()
+
+
+# Core in this process, the FMU's refusal printed: the worker path's words are these words (one `Core`).
+CORE_REFUSAL = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import g4fmu_worker
+try:
+    g4fmu_worker.Core(sys.argv[2], "the test FMU").close()
+    print("ADMITTED")
+except g4fmu_worker.FMUError as error:
+    print(error)
+"""
+
+# The same, with the FMU's event iteration answering that a time event is scheduled at 7 s: no FMU exported here
+# schedules one alone (OpenModelica counts a Step as an event indicator), so the answer is put in FMPy's place.
+CORE_TIME_EVENT = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from fmpy.fmi2 import FMU2Model
+real = FMU2Model.newDiscreteStates
+def timed(self):
+    needed, stop, nominals, values, _, _ = real(self)
+    return needed, stop, nominals, values, True, 7.0
+FMU2Model.newDiscreteStates = timed
+import g4fmu_worker
+try:
+    g4fmu_worker.Core(sys.argv[2], "the test FMU").close()
+    print("ADMITTED")
+except g4fmu_worker.FMUError as error:
+    print(error)
+"""
+
 
 @unittest.skipUnless(HAVE, WHY)
 class AGoalOnTheLoopsFlowReachesIt(unittest.TestCase):
@@ -108,14 +169,46 @@ class WhatIsRefusedByName(unittest.TestCase):
 
     def test_events_without_an_fmu_state(self):
         words = self.refused(FMUS / "trip_heater_me.fmu")
-        self.assertEqual(words, "the test FMU cannot restore a rejected step: 1 event indicator(s) and 2 discrete "
-                                "variable(s) (tooHot.y, power.u) and no FMU state to set them back with "
-                                "(canGetAndSetFMUstate is false)")
+        self.assertEqual(words, EVENTS_REFUSED)
+
+    def test_events_with_a_declared_fmu_state(self):
+        # Review 29, AG1: the trip heater declaring canGetAndSetFMUstate="true", nothing else changed, was admitted
+        # and its heater never tripped - 342.2 K at 400 s where its own model holds 303-313 K. Nothing here handles
+        # events, so declaring an FMU state is no reason to carry one.
+        folder = tempfile.mkdtemp(prefix="test_fmu_")
+        self.addCleanup(shutil.rmtree, folder, True)
+        words = self.refused(flag_true_copy(FMUS / "trip_heater_me.fmu", folder))
+        self.assertEqual(words, EVENTS_REFUSED)
+
+    def test_events_with_a_declared_fmu_state_in_process(self):
+        # The same copy held by Core in .venv-engines' own process, as the app holds it where its Python has FMPy.
+        folder = tempfile.mkdtemp(prefix="test_fmu_")
+        self.addCleanup(shutil.rmtree, folder, True)
+        code, out, err = in_engines(CORE_REFUSAL, flag_true_copy(FMUS / "trip_heater_me.fmu", folder))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, EVENTS_REFUSED)
+
+    def test_a_heater_stepped_on_at_a_time(self):
+        # Review 29's TimeStepHeater.mo (the library's Step at 100 s), exported here: OpenModelica 1.27.1 makes the
+        # step an event indicator, so it is refused by its count - no export here reaches the time-event branch.
+        words = self.refused(FMUS / "time_step_heater_me.fmu")
+        self.assertEqual(words, "the test FMU has events this importer does not handle: 1 event indicator(s) and 0 "
+                                "discrete variable(s); their switches would never fire under the app's integrator, "
+                                "so its answer would be wrong - only an FMU of continuous states is read (declaring "
+                                "canGetAndSetFMUstate does not change that)")
+
+    def test_a_time_event_scheduled(self):
+        # The loop itself, its event iteration made to answer a time event at 7 s: refused, not run past.
+        code, out, err = in_engines(CORE_TIME_EVENT, LOOP)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "the test FMU schedules a time event at 7 s, which this importer does not handle; it "
+                              "would run past it as if it were not there - only an FMU of continuous states is read")
 
     def test_the_water_case_with_its_phase_variables(self):
         # Gate's ruling 19 (3): the IF97 water loop is put through the same admission, and refused, not forced.
         words = self.refused(WATER)
-        self.assertIn("cannot restore a rejected step: 41 event indicator(s) and 218 discrete variable(s)", words)
+        self.assertIn("has events this importer does not handle: 41 event indicator(s) and 218 discrete "
+                      "variable(s)", words)
 
     def test_co_simulation_without_get_and_set_state(self):
         words = self.refused(FMUS / "trip_heater_cs.fmu")
