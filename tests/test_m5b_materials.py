@@ -47,6 +47,10 @@ temporary file (no test reads or writes the person's own catalog):
      FILLED WITH is in the panel's view; the body list names the material a
      body names; step 3's words say what holds now; the status bar counts
      "Geant4 custom materials", never read as your catalog.
+ 10. Review 1 of the merge (rulings 13, 14): at the window's own size a pick
+     brings the card into view; a body whose catalog copy differs is marked
+     in the body list and opens at FILLED WITH, the differences and "Take
+     the catalog's version" in view.
 """
 
 import json
@@ -731,6 +735,38 @@ class ThroughTheDoors(Window):
             self.assertNotRegex(source, r"materials\[[^\]]*\]\s*=[^=]", name)
             self.assertNotRegex(source, r"del\s+[\w.]*materials\[", name)
 
+    def test_undo_goes_back_through_the_door(self):
+        """Ruling 10: Undo restores the bodies and the table through
+        SystemSpec.restore_matter, and writes neither itself."""
+        import inspect
+        import g4spatialpage
+        source = inspect.getsource(g4spatialpage.BodyPanel.undo)
+        self.assertIn("spec.restore_matter(", source)
+        self.assertNotRegex(source, r"spec\.(materials|regions)\s*=[^=]")
+        self.keep(fuel_salt())
+        self.open()
+        self.select("Jacket")
+        self.assertTrue(self.panel.fill_with_named("Fuel salt"))
+        with patch.object(self.ws.spec, "restore_matter",
+                          wraps=self.ws.spec.restore_matter) as door:
+            self.panel.undo()
+        self.assertEqual(door.call_count, 1)
+
+    def test_an_undo_of_a_cure_says_again_what_reading_refused(self):
+        """Ruling 10's gap, from the window: a table entry refused on reading,
+        cured by a fill from your catalog, and the fill undone - every
+        refusal reading made is said again, the table's among them."""
+        def spoil(model):
+            model["materials"]["Fuel salt"]["digest"] = "0" * 64
+        self.named_study(spoil)
+        before = sorted(self.ws.spec.material_refusals)
+        self.assertEqual(len(before), 2)
+        self.select("Jacket")
+        self.assertTrue(self.panel.fill_with_named("Fuel salt"))
+        self.assertEqual(self.ws.spec.material_refusals, [])
+        self.panel.undo()
+        self.assertEqual(sorted(self.ws.spec.material_refusals), before)
+
 
 # ---------------------------------------------------------------------------
 # 9. What the real window showed (the drive of 15 Oct, m5b/drive/; Gate's
@@ -786,8 +822,8 @@ class WhatTheDriveShowed(Window):
         self.app.update()
         self.panel.canvas.yview_moveto(0)
         self.panel._paint_fill("library")
-        self.panel.pick_mine("Fuel salt")
         self.fill_in_view()
+        # a pick then brings the card into view (review 1, R1: InViewAtTheWindowsSize)
 
     def test_the_body_list_names_the_material(self):
         self.keep(fuel_salt())
@@ -813,6 +849,82 @@ class WhatTheDriveShowed(Window):
         self.app._refresh_status()
         status = " ".join(self.app.status_left.cget("text").split())
         self.assertTrue(status.endswith("0 Geant4 custom materials"), status)
+
+
+# ---------------------------------------------------------------------------
+# 10. Review 1 of the merge (Gate's rulings 13 and 14): at the window's own
+#     size a pick brings the card into view; a body whose catalog copy
+#     differs is marked in the body list and opens at FILLED WITH
+# ---------------------------------------------------------------------------
+
+class InViewAtTheWindowsSize(Window):
+
+    def setUp(self):
+        super().setUp()
+        self.app.geometry(DRIVEN_SIZE)
+        self.app.update()
+
+    def in_view(self, widget, below=60):
+        """`widget`'s top, and `below` px under it, inside the panel's view."""
+        self.app.update()
+        inner = self.panel.inner
+        height = inner.winfo_reqheight()
+        y = widget.winfo_rooty() - inner.winfo_rooty()
+        top, bottom = self.panel.canvas.yview()
+        self.assertTrue(top <= y / height and (y + below) / height <= bottom,
+                        f"{widget.winfo_class()} at {y / height:.3f} of the panel; the "
+                        f"view shows {top:.3f}-{bottom:.3f}")
+
+    def heading(self):
+        (heading,) = [w for w in self.panel.inner.winfo_children()
+                      if isinstance(w, ttk.Label) and w.cget("text") == "FILLED WITH"]
+        return heading
+
+    def rows(self):
+        tree = self.ws.geo_tree
+        return {tree.item(i, "text"): tree.set(i, "contents") for i in tree.get_children()}
+
+    def test_a_pick_brings_the_card_into_view(self):
+        self.keep(fuel_salt())
+        self.open()
+        self.select("Jacket")
+        self.panel._paint_fill("library")
+        self.panel.pick_mine("Fuel salt")
+        self.in_view(self.panel.pick_box, below=120)
+
+    def differing_study(self):
+        """A study whose Jacket names Fuel salt, opened again after another
+        window changed your catalog's Fuel salt (density 3.0)."""
+        entry = fuel_salt()
+        self.keep(entry)
+        self.open()
+        self.select("Jacket")
+        self.assertTrue(self.panel.fill_with_named("Fuel salt"))
+        self.assertNotIn("differs from your catalog", self.rows()["Jacket"])
+        path = os.path.join(self.folder, "named.json")
+        self.save("named.json")
+        changed = g4molecule.Mixture([("LiF", 66), ("BeF2", 31), ("UO2", 3)], density=3.0)
+        changed.state_phase("liquid")
+        g4materials.keep(g4materials.entry_of("Fuel salt", changed.to_dict(True), {}),
+                         {"Fuel salt": entry["digest"]})
+        self.open(path)
+
+    def test_a_body_whose_catalog_copy_differs_is_marked_in_the_list(self):
+        self.differing_study()
+        rows = self.rows()
+        self.assertTrue(rows["Jacket"].startswith("Fuel salt - differs from your catalog"),
+                        rows["Jacket"])
+        self.assertNotIn("differs", rows["Broth"])
+
+    def test_selecting_it_opens_at_what_fills_it(self):
+        self.differing_study()
+        self.select("Broth")
+        self.select("Jacket")
+        self.in_view(self.heading(), below=120)
+        texts = " ".join(self.texts(self.panel.fill_box))
+        self.assertIn("3.0 in your catalog", texts)
+        self.assertIn("Take the catalog's version",
+                      self.texts(self.panel.fill_box, (ttk.Button,)))
 
 
 if __name__ == "__main__":
