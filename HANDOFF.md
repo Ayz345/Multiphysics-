@@ -278,6 +278,12 @@ that runs off a figure.
 
 ### What is next
 
+**Stage 7b is closed, pending Gate's audit** (17 October 2026, `8d65ff3` and
+M6's records; `ROADMAP.md` "Stage 7b" marks its "Done when" met by name: the
+field half by M2, the network half by M3). Stage 8's planner reads first what
+it hands on, beside the gaps below ("Stage 7b's close"). Study 29 is not
+shipped; whether a 7b example becomes it waits on Casper.
+
 **Stage 7 is done** (4 October 2026, `37fa4ba`; `ROADMAP.md` "Stage 7" has
 its measured table; Gate's audit holds, `GATE_AUDIT_7.md` in
 `C:\dev\stage7_measurements`, and Casper closed it). The next is **stage 7b -
@@ -309,6 +315,15 @@ in the roadmap:
   maximum" inside one bridge's worker (`g4native.py:2771`), outside a goal's
   path; and 7b's start tier log is taken on a clean export, where
   `openmc_profile` prints 1.78e-15 W (0 W in the tree).
+
+What 7b did with each (17 October): a saved run's fields - done (M1a, with
+M1c's limits and M1d's doors); the mesh classes - Way 1 done (M1b), Way 2 out
+(C1), the parent's own and pickled meshes still checked whole; `series_for`
+keyed - not needed in 7b (M6: 0 of 119 / 0 of 899), stage 8's by name;
+DOLFINx's trigger - unchanged, not pulled; two runs compared - done on one
+mesh (M1c), two meshes stage 9's; a limit the user states - done (M1c, track
+L's C3, M1d); `g4volmesh.extremes` - not due in 7b (ruling 28), the first
+stage-8 commit touching `solve_meshfem`; the start tier log - taken.
 
 And beyond 7b: comparing two runs at a place is stage 9's on two meshes (a
 mapping); a NeedsInput refusal and a field question are two doors, side by
@@ -2332,6 +2347,40 @@ Two areas have evidence worth knowing before touching them.
    mesh and far-field top (y = 5 b with its formulas, ours a slip wall), a
    second published code on this case, or the authors' Table 1 at finer
    Pr. Not widened; not mended by choosing a mesh.
+
+**Stage 7b's close (M6, 17 October 2026; Gate's rulings 24-29) - stage 8's
+planner reads these first.** Each is decided, or carried to stage 8 by name
+(`ROADMAP.md` stage 7b, M6's entry):
+- Decided, two ways to ask a maximum: carried as stage 8's plan question.
+  Today a scalar `temperature_max` beside an engine's published field brings
+  a 1-D method; each answer says what it is. Should a scalar maximum be
+  answered from the field first?
+- Decided, the model's beam: a study's source is its engine use's.
+  `SystemSpec.beam` is the spatial page's, read only by `build()`, and on in
+  none of 53 study files. **Stage 8's first commit**: a compile refusal of a
+  beam that is on.
+- Decided, a dialog under a withdrawn window: the desktop window watch judges.
+  A guard for a Toplevel mapped under a withdrawn master, and a test opening
+  each named dialog under it, go with the next GUI milestone (Frontend's).
+- The OpenFOAM cell reader, checked late against two adopted readers (C5):
+  it agrees with both to float32's rounding and stays. Reading through either
+  would add a .venv-vtk process after the participants end - VTK's reader
+  5.1 / 0.8 s, foamToVTK and its read 0.35 + 1.8 / 0.05 + 0.24 s, fluid /
+  solid - and bring float32 where the bridge reads doubles. That hop is
+  stage 8's plan question.
+- `series_for` as a keyed lookup (quantity, body, source): stage 8's, by
+  name. 0 of 119 goal questions and 0 of 899 recorded signals need it today;
+  stage 8 brings it when two producers answer one quantity in one body.
+- The fold of `g4volmesh.extremes` into `g4meshfield.extreme`: the first
+  stage-8 commit that touches `solve_meshfem`. On a tie the note will name
+  the first node by mesh order and the tie's box, where it names the last
+  tag today; `extremes` and its two tests go then, in the open.
+- The hard lines (ruling 29): from the next line, the solver tier and the
+  scenarios may run side by side, as m6/B ran them, or in series - the line's
+  record names which. Identity is judged as before. A seconds figure enters a
+  record only from a run alone. A row that fails or times out only side by
+  side is run alone before it is read; if it recurs, it runs alone from then
+  on.
 
 ### Real solvers, and what "verified" means here
 

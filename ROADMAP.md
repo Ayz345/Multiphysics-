@@ -3646,6 +3646,10 @@ tree. What Casper placed at the close is written where stage 7b takes it over.
 
 ### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*
 
+**Status (17 October 2026): CLOSED, pending Gate's audit.** Every milestone
+is done and reviewed - M0a-M0c, M1a-M1d, M2, M3, M5a, M5b, and M6, the close's
+debts - and its "Done when" is met by name below.
+
 Stage 8 says "a coolant channel" and does not say who computes it. Asked the
 question that decides everything in this file - *a user asks for the flow and
 the heat it carries; who computes it?* - the honest answer today is a film
@@ -3756,6 +3760,11 @@ interface itself is already a named geometry: `geometry["interfaces"]`, and
 > friction gives in closed form, from a model nobody here wrote the equations
 > of, with a rejected step rolled back through the adopted block.
 
+**Met, both halves, each reviewed** (17 October 2026): the field half by M2
+(`d18701e` with its review-1 resolution `6c8052a`; review 22), the network
+half by M3 (`1ec3f3e` with its review-1 resolution `ee569dc`, records
+`8d65ff3`; review 30). Each is below, with what it was checked against.
+
 This stage is an exception to the bridge freeze below, decided on purpose: the
 freeze was there to deepen six bridges before adding a seventh, stages 4 to 5b
 did the deepening, and stage 8 cannot be built honestly without this.
@@ -3769,14 +3778,25 @@ here.)*
   field. Should a scalar maximum be answered from a published field of the same
   quantity before a second method is brought? (Track L's real-window drive on
   the slab, `C:/dev/llm_measurements/merge/required_probe.log`; seen again on
-  screen on 5 October - HANDOFF's autofill gaps, item 18.)
+  screen on 5 October - HANDOFF's autofill gaps, item 18.) **Carried to stage
+  8 by name** (M6, Gate's ruling 25): today's two answers each say what they
+  are, and M6 found no (quantity, body) two producers answer in 53 study
+  files; whether a scalar maximum is answered from a published field of the
+  same quantity, before a second method is brought, is stage 8's plan
+  question.
 - **The model's beam.** It reaches an engine only through `SystemSpec.build`,
   which `g4compile` never calls; the review step no longer names it (track S,
   review 2, T1). Whether a model's beam should reach the engines at all is this
-  stage's question to decide, not a change made.
+  stage's question to decide, not a change made. **Decided** (M6, ruling 25):
+  a study's source is its engine use's; `SystemSpec.beam` is the spatial
+  page's, read only by `build()`; none of 53 study files turns it on. A
+  compile refusal of a beam that is on is named for stage 8's first commit.
 - **A dialog maps when events run under a withdrawn window** (track S, review
   2): no test processes events with a dialog up today, and the GUI guard cannot
-  see such a mapping.
+  see such a mapping. **Decided** (M6, ruling 25): the desktop window watch
+  judges a GUI change; a guard that sees a Toplevel mapped under a withdrawn
+  master, and a test opening each named dialog under it, are carried by name
+  to the next GUI milestone (Frontend's).
 - **A saved substance loses what was measured.** `Mixture.to_dict` drops a
   recipe's label and measured properties, so a study built from a recipe runs on
   measured values until it is saved and reopened, then on mixing-rule
@@ -4168,6 +4188,24 @@ here.)*
   refused by name. Z3: HANDOFF's gap 25 says which column sits on the
   paper's Theoretical row (Nu 1.133 by 1.128; C_d's 1.642 against 1.328
   does not).
+
+  C5, measured late (M6, 17 October; Gate's ruling 27): the bridge's own
+  cell reader (`read_foam_neighbour`, `foam_hexahedra`), written in M2
+  without the adopted readers measured first, was checked on the shipped
+  case against two adopted readers, VTK 9.7.1's `vtkOpenFOAMReader` and
+  OpenFOAM's `foamToVTK`. Both agree with it on every cell's corners, every
+  interface face and every field value, to float32's rounding (39,969
+  cells, 322 faces). Neither hands back doubles as configured: VTK's reader
+  returns float32 for this ASCII case with its 64-bit option on, and
+  `foamToVTK` writes Float32. So each fails the sealed volume term, at
+  1.3e-5, and the reader stays, with its check against OpenFOAM's own cell
+  volumes. Reading through either would be a second process after the
+  participants end (a .venv-vtk process; 5.1 / 0.8 s for VTK's reader,
+  0.35 + 1.8 / 0.05 + 0.24 s for foamToVTK and its read, fluid / solid),
+  bringing float32 where the bridge reads doubles - stage 8's plan
+  question. Said and not used: the sealed 1e-12 was tighter than OpenFOAM's
+  12 printed digits of a volume, and 1e-6 too tight for float32 points
+  (`C:/dev/stage7b_measurements/m6/A/A_RESULT.md`).
 - **Your own materials, defined once (M5a, the catalog's backend; 14
   October, on Gate's rulings on M5's plan and his four conditions).** A
   material is kept in the person's catalog on this computer
@@ -4241,6 +4279,45 @@ here.)*
   run and no longer, held equal to the in-process path. **Done: 472cfa5 and
   1ec3f3e; review-1 resolution 6b7877d and ee569dc; review closed 17
   October.**
+- **The close's debts (M6, 17 October; Gate's rulings 24-29).** What the plan
+  and Gate's conditions still owed after the milestones, each measured or
+  decided, every measured condition sealed before its run
+  (`C:/dev/stage7b_measurements/m6/`):
+  - C5, the OpenFOAM cell reader measured late: in M2's entry above.
+  - Plan 2(d), `series_for` as a keyed lookup: counted by a rule sealed
+    first, compile only, over 53 study files - no (quantity, body) that two
+    producers answer, 0 of 119 goal questions and 0 of 899 recorded. M2
+    needed none: its two participants are one engine use. Carried to stage
+    8 by name.
+  - Section 9, `g4volmesh.extremes` (ruling 28): it stays a log note in the
+    CalculiX worker (`g4native.py:2959`). 7b touched that adapter only on its
+    record side (M1a's body reads), never the worker's field path, so "when
+    this stage touches that bridge" never came due. The fold into
+    `g4meshfield.extreme` is named for the first stage-8 commit that touches
+    `solve_meshfem`. On a tie the note will then name the first node by
+    mesh order and the tie's box, where today it names the last tag;
+    `extremes` and test_volmesh's two tests go then, in the open.
+  - C9 measured (M6, 17 October; Gate's ruling 29): the tier and the
+    scenarios ran side by side on 8d65ff3, 37 of 37 rows and all 22
+    scenarios identical to the serial reference; from the next hard line
+    either form is valid, timed rows from a run alone; the one visible
+    window was the desktop screenlock, named, not the run's.
+  - The three questions placed at the stage's start are each closed where
+    they were placed, above (ruling 25).
+  - What 7b hands on, by name: HANDOFF's gaps 18, 19, 21, 22, 23, 24 and 25
+    (open); FMU event handling (ruling 22: a build of its own); per_step
+    windows for a fixed-step study (stage 8's plan question); M5b's
+    "differs" mark drawn at a list refresh (ruling 16); the census of every
+    worker runtime's NumPy (moot while Way 2 stays out); the parent's own
+    meshes and pickled ones checked whole (M1b); the million-point check's
+    bimodal timing, still unexplained.
+  - Dropped by measurement: MOOSE (FMI held, M3). Evaluated and used by no
+    domain: CoolProp (`properties/README.md`).
+  - For Casper (Gate carries): study 29 is NOT shipped - whether M2's
+    `cht_study.json` or M3's `natural_loop_study.json` becomes shipped study
+    29 waits on his answer; g4fem as the CHT solid and the check's k = 5 /
+    k = 20 runs are undone pending it too; and the window's "Network model
+    (FMU)" door.
 
 ### Stage 8 — The flagship scenario
 
