@@ -153,6 +153,8 @@ CHECKS = [
      "A PROPERTY A METHOD NEEDS IS KNOWN, STATED, OR REFUSED AT COMPILE"),
     ("given_is_said", "what a study gives and the app does not use is said, never dropped",
      "WHAT IS GIVEN AND NOT USED IS SAID"),
+    ("model_beam", "a model's beam that is on is refused: a study's source is its engine use's",
+     "A MODEL'S BEAM THAT IS ON IS REFUSED"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
      "A RUN IS SAVED AS IT RAN, AND WHAT IT RAN ON IS SAID"),
     ("engine_reads", "what an engine reads of a body is declared where it reads it",
