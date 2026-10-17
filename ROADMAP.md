@@ -4354,6 +4354,46 @@ with whatever data happens to exist, at conditions it was not built for. Which
 measured dataset this scenario will be plotted against, and that we can obtain
 it, is settled first, and the scenario is built to its geometry and conditions.
 
+**The experiment chosen, and with it the flagship** *(17 October 2026; stage
+8's plan and Gate's answer, condition C8; Casper may overturn it)*: **the
+KRUSTY heat-pipe microreactor's warm-critical experiments** (NCERC, 2017-18),
+the heat-pipe microreactor named at stage 6's audit. A UMo core cooled by
+sodium heat pipes in a BeO reflector; reactivity is set by lifting the radial
+reflector; in the 15-cent "free run" a measured insertion is made and nothing
+is moved after it, and the fission power and the fuel's thermocouples are
+recorded as the fuel heats, expands and turns the power over. Its two papers
+were obtained on 17 October 2026, open access: Poston, Gibson, McClure and
+Sanchez, "Results of the KRUSTY Warm Critical Experiments", Nucl. Technol. 206
+(2020), doi 10.1080/00295450.2020.1727287 (the measured data); and Poston,
+Gibson, Godfroy and McClure, "KRUSTY Reactor Design", same issue, doi
+10.1080/00295450.2020.1725382 (the geometry, and the design's own feedback
+calculation). The design paper puts fuel heating at about 95 % of the net
+feedback, and thermal expansion at about 90 % of that, so the piece this stage
+opens with is the experiment's main physics. The ICSBEP evaluation
+HEU-MET-FAST-101 (NEA) would replace this stage's assumptions list with its
+own; it is optional, and Casper's to reach.
+
+What this flagship does not exercise, said plainly: **no coolant channel** -
+the warm criticals lose their heat passively, and the heat-pipe loop (7b's
+network scale) is named for the nuclear system test, stage 9's second half or
+stage 10's opening, decided at stage 9's plan; **no chemistry and no
+depletion** - they stay with study 28 and the breadth track. A fuel pin against
+FUMEX was considered and set aside, for the access its data needs and because
+its main feedback is not the displacement piece. The "Done when" below is
+unchanged.
+
+How it grows out of stage 5c's study: it reuses study 28's OpenMC carry - each
+cell's temperature from a mesh field by volume, the two-way loop of OpenMC with
+the finite-element backend - and PointKinetics fed by OpenMC's own
+coefficients, as the criticality check does. What it replaces is the fixed
+transport geometry: pin_loop's model "does not expand as it heats". Here the
+transport geometry is described from the app's own and follows the
+displacement. Its milestones: M0 the model-beam refusal and the baselines; M1
+the geometry following the displacement; M2 the KRUSTY core from the open
+papers, untuned; M3 the 15-cent free run on one clock. The comparison against
+the measured curves is stage 9's opening, run on the parameters frozen at
+stage 8's close.
+
 **The transport geometry follows a displacement field** *(moved here from
 stage 6's sixth bullet on 20 September 2026, and this stage opens with it)*.
 Stage 6 records the relationship between a body's two descriptions - the
@@ -4393,6 +4433,22 @@ benchmarks; ICSBEP (Godiva is already in `check_openmc_criticality.py`); NIST
 thermophysical property data; the Sandia validation challenge problems. Pick the
 one that matches stage 8 and report against it in ASME V&V 20 language, with the
 four error sources kept apart the way `g4qualify` already keeps them.
+
+**The dataset, chosen at stage 8's plan** *(17 October 2026, condition C8)*:
+KRUSTY's warm criticals (Poston et al. 2020, doi 10.1080/00295450.2020.1727287,
+open access) - the 15-cent free run's fission power, the normalised neutron
+detector's reading, and its fuel thermocouples against time, then the 30-cent
+and 60-cent runs. The paper's own caveats go into the validation uncertainty,
+not into a fit: the thermocouples lag, and in the 15-cent run only one was
+well bonded; the experiment "was not specifically designed to be a highly
+precise benchmarking experiment"; and the power axis is normalised by an
+adiabatic-heatup argument, which is re-derived here from the model's own heat
+capacity. **This stage opens with the comparison** (stage 8's M4 as planned):
+the figures digitised with a stated digitising uncertainty into a measurement
+file outside the tree, and the model run on the parameters frozen at stage
+8's close hash, so nothing is tuned to the curve. The heat-pipe loop for the
+nuclear system test is this stage's second half or stage 10's opening,
+decided at this stage's plan.
 
 **Do not write reference values from memory.** This has bitten before.
 

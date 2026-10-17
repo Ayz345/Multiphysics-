@@ -278,11 +278,23 @@ that runs off a figure.
 
 ### What is next
 
-**Stage 7b is closed, pending Gate's audit** (17 October 2026, `8d65ff3` and
-M6's records; `ROADMAP.md` "Stage 7b" marks its "Done when" met by name: the
-field half by M2, the network half by M3). Stage 8's planner reads first what
-it hands on, beside the gaps below ("Stage 7b's close"). Study 29 is not
-shipped; whether a 7b example becomes it waits on Casper.
+**Stage 8 is open** (17 October 2026, on Casper's go): the flagship is the
+KRUSTY heat-pipe microreactor's warm-critical experiments, chosen first as
+stage 9's measured data (`ROADMAP.md` "Stage 8" and "Stage 9"). The plan and
+Gate's answer, conditions C1-C10, are in `C:\dev\stage8_measurements`
+(`STAGE8_PLAN_LINE.md`, `GATE_PLAN_ANSWER_8.md`; the state in
+`GATE_STATE_8.md`). Its milestones: M0 the model-beam refusal and the
+baselines; M1 the transport geometry following a displacement field; M2 the
+KRUSTY core from the open papers, untuned; M3 the 15-cent free run on one
+clock. The comparison against the measured curves opens stage 9. The papers'
+text stays outside the tree (CC BY-NC-ND).
+
+**Stage 7b is closed** (17 October 2026, `15fa1dd`; `ROADMAP.md` "Stage 7b"
+marks its "Done when" met by name: the field half by M2, the network half by
+M3; Gate's audit holds, `GATE_AUDIT_7b.md` in `C:\dev\stage7b_measurements`,
+and Casper closed it). Stage 8's planner reads first what it hands on, beside
+the gaps below ("Stage 7b's close"). Study 29 is not shipped; whether a 7b
+example becomes it waits on Casper.
 
 **Stage 7 is done** (4 October 2026, `37fa4ba`; `ROADMAP.md` "Stage 7" has
 its measured table; Gate's audit holds, `GATE_AUDIT_7.md` in
