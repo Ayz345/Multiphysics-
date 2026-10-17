@@ -3646,9 +3646,13 @@ tree. What Casper placed at the close is written where stage 7b takes it over.
 
 ### Stage 7b — Fluids that are a field, and fluids that are a network *(added 19 September 2026)*
 
-**Status (17 October 2026): CLOSED, pending Gate's audit.** Every milestone
-is done and reviewed - M0a-M0c, M1a-M1d, M2, M3, M5a, M5b, and M6, the close's
-debts - and its "Done when" is met by name below.
+**Closed (17 October 2026).** Every milestone is done and reviewed - M0a-M0c,
+M1a-M1d, M2, M3, M5a, M5b, and M6, the close's debts - and its "Done when" is
+met by name below. Gate's audit holds, on a clean export of `2b4aa7d`: the
+solver tier 37 of 37 and the scenarios 22 of 22 identical to the last line,
+run_all 95 of 95, the sweep 0 of 1075, the exports and makers byte-identical,
+and C1-C9 each met (`C:\dev\stage7b_measurements\GATE_AUDIT_7b.md`). Casper
+closed it the same day, and gave the go on stage 8.
 
 Stage 8 says "a coolant channel" and does not say who computes it. Asked the
 question that decides everything in this file - *a user asks for the flow and
@@ -3705,7 +3709,11 @@ and unchanged by it, still answers "where is the maximum" on a CalculiX body's
 nodes inside one bridge's worker (`g4native.py:2771`), outside a goal's path -
 worth a line when this stage touches that bridge. And take this stage's start
 tier log on a clean export: `openmc_profile` prints its preserved total's
-residual as 1.78e-15 W there and 0 W in the tree, passing in both.
+residual as 1.78e-15 W or 0 W, passing in both. Which one is run to run, on an
+export and in the tree alike, not a property of either (7b's start export and
+M3's r1 tree read 1.78e-15 W; M3's second line, M6's side-by-side run and
+Gate's audit export read 0 W). The comparer's residual rule reads both as
+"below 1e-12 W".
 
 **The field scale: conjugate heat transfer, coupled properly.** A solid and the
 flow over it, each on its own mesh, exchanging temperature and heat flux at the
@@ -4302,6 +4310,14 @@ here.)*
     scenarios identical to the serial reference; from the next hard line
     either form is valid, timed rows from a run alone; the one visible
     window was the desktop screenlock, named, not the run's.
+  - The sweep and its self-test grew at M3's row: the sweep from about 7
+    to 16 minutes, its self-test from 31-46 to 94-101 minutes, with the same
+    56 caught, in one step at the commit that added
+    `examples/engines/natural_loop_study.json`. A hypothesis, not measured:
+    that row runs its 4000 s study through the FMU worker, one call per
+    derivative, in several columns, and the self-test pays for it again for
+    each planted breakage. Measuring the row alone is stage 8's, if the wait
+    matters.
   - The three questions placed at the stage's start are each closed where
     they were placed, above (ruling 25).
   - What 7b hands on, by name: HANDOFF's gaps 18, 19, 21, 22, 23, 24 and 25

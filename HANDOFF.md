@@ -314,7 +314,9 @@ in the roadmap:
 - From Gate's audit: `g4volmesh.extremes` still answers "where is the
   maximum" inside one bridge's worker (`g4native.py:2771`), outside a goal's
   path; and 7b's start tier log is taken on a clean export, where
-  `openmc_profile` prints 1.78e-15 W (0 W in the tree).
+  `openmc_profile` prints 1.78e-15 W. It prints that or 0 W run to run, on an
+  export and in the tree alike; the comparer's residual rule reads both as
+  "below 1e-12 W".
 
 What 7b did with each (17 October): a saved run's fields - done (M1a, with
 M1c's limits and M1d's doors); the mesh classes - Way 1 done (M1b), Way 2 out
@@ -2366,7 +2368,9 @@ planner reads these first.** Each is decided, or carried to stage 8 by name
   it agrees with both to float32's rounding and stays. Reading through either
   would add a .venv-vtk process after the participants end - VTK's reader
   5.1 / 0.8 s, foamToVTK and its read 0.35 + 1.8 / 0.05 + 0.24 s, fluid /
-  solid - and bring float32 where the bridge reads doubles. That hop is
+  solid, each by its own clock as `C:/dev/stage7b_measurements/m6/A/A_RESULT.md`
+  records it (time.perf_counter around each read; date stamps around
+  foamToVTK) - and bring float32 where the bridge reads doubles. That hop is
   stage 8's plan question.
 - `series_for` as a keyed lookup (quantity, body, source): stage 8's, by
   name. 0 of 119 goal questions and 0 of 899 recorded signals need it today;
