@@ -168,6 +168,16 @@ def _build(plan, runtime_config):
     if refused:
         plan.problems.extend(refused)
         return
+    # The model's beam acts only in SystemSpec.build, the spatial page's model,
+    # which a study's compile never calls: one that is on would be run without,
+    # in silence. A study's source is its engine use's (stage 7b's close, Gate's
+    # ruling 25; stage 8, M0).
+    mode = str((getattr(spec, "beam", None) or {}).get("mode", "off") or "off")
+    if mode != "off":
+        plan.problems.append(
+            f"the model's beam is on ({mode}), and a study does not fire it: a "
+            f"study's source is its engine use's. Give the source to a Geant4 or "
+            f"OpenMC engine use, and set the model's beam off.")
     # The limit that follows a body's material, set before the wiring step:
     # a bare share's level is read from the goal's limit there (stage 7b,
     # M1c, Gate's Q2 - the share followed the catalogue while its goal was
