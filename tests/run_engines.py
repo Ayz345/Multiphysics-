@@ -56,6 +56,12 @@ CHECKS = [
     ("meshed_heat", "meshfem", "app",
      [("module", "gmsh"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 1),
+    # Stage 8, M1a: CalculiX's displacement as three components - two readers of one answer - and a free thermal
+    # expansion of a body the app meshes itself, against u = alpha dT (x - x_A) at every node.
+    ("free_expansion", "CalculiX", "app",
+     [("module", "gmsh"),
+      ("connection", "fem", "examples/engines/calculix.json"),
+      ("connection", "meshfem", "examples/engines/meshfem.json")], [], 3),
     ("fem_calculix", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 1),

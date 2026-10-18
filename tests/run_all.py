@@ -155,6 +155,8 @@ CHECKS = [
      "WHAT IS GIVEN AND NOT USED IS SAID"),
     ("model_beam", "a model's beam that is on is refused: a study's source is its engine use's",
      "A MODEL'S BEAM THAT IS ON IS REFUSED"),
+    ("displacement_vector", "a displacement has three components, and a free expansion is held against rigid motion only",
+     "A DISPLACEMENT HAS THREE COMPONENTS"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
      "A RUN IS SAVED AS IT RAN, AND WHAT IT RAN ON IS SAID"),
     ("engine_reads", "what an engine reads of a body is declared where it reads it",
