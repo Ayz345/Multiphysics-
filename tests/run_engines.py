@@ -114,6 +114,9 @@ CHECKS = [
     ("openmc_criticality", "OpenMC", "engines",
      [("connection", "openmc", "examples/engines/godiva.json"),
       ("connection", "openmc", "examples/engines/pincell.json")], [], 10),
+    # Stage 8, M1b: Godiva built from the app's own sphere against its hand-written model, k within n sigma.
+    ("openmc_app", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/godiva.json")], [], 6),
     ("openmc_depletion", "OpenMC", "engines",
      [("connection", "openmc", "examples/engines/decay.json"),
       ("connection", "openmc", "examples/engines/pincell_burn.json")], [], 10),

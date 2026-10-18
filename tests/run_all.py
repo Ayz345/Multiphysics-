@@ -157,6 +157,8 @@ CHECKS = [
      "A MODEL'S BEAM THAT IS ON IS REFUSED"),
     ("displacement_vector", "a displacement has three components, and a free expansion is held against rigid motion only",
      "A DISPLACEMENT HAS THREE COMPONENTS"),
+    ("openmc_app", "an OpenMC model is built from the app's own bodies, or refused by name",
+     "AN OPENMC MODEL IS BUILT FROM THE APP'S OWN BODIES"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
      "A RUN IS SAVED AS IT RAN, AND WHAT IT RAN ON IS SAID"),
     ("engine_reads", "what an engine reads of a body is declared where it reads it",
