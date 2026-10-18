@@ -165,19 +165,26 @@ def _build(plan, runtime_config):
     # on reading: the study does not run on matter it could not read (stage
     # 7b, M5a; each said by name).
     refused = list(getattr(spec, "material_refusals", ()) or ())
-    if refused:
-        plan.problems.extend(refused)
-        return
+    plan.problems.extend(refused)
     # The model's beam acts only in SystemSpec.build, the spatial page's model,
     # which a study's compile never calls: one that is on would be run without,
     # in silence. A study's source is its engine use's (stage 7b's close, Gate's
-    # ruling 25; stage 8, M0).
+    # ruling 25; stage 8, M0). Said beside a material refused, and a mode the
+    # build does not know said as that, not as on (M0's review 31, AH1, AH2).
     mode = str((getattr(spec, "beam", None) or {}).get("mode", "off") or "off")
-    if mode != "off":
+    if mode in ("constant", "geant4"):
         plan.problems.append(
             f"the model's beam is on ({mode}), and a study does not fire it: a "
             f"study's source is its engine use's. Give the source to a Geant4 or "
             f"OpenMC engine use, and set the model's beam off.")
+    elif mode != "off":
+        plan.problems.append(
+            f"the model's beam mode is {mode!r}, which is none of the app's (off, "
+            f"constant or geant4), and a study does not fire a beam: a study's "
+            f"source is its engine use's. Set the model's beam off, and give the "
+            f"source to a Geant4 or OpenMC engine use.")
+    if refused:
+        return
     # The limit that follows a body's material, set before the wiring step:
     # a bare share's level is read from the goal's limit there (stage 7b,
     # M1c, Gate's Q2 - the share followed the catalogue while its goal was

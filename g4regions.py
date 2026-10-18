@@ -1728,7 +1728,14 @@ class SystemSpec:
         spec.transients = list(data.get("transients", []))
         spec.conduction = data.get("conduction", True)
         spec.diffusion = data.get("diffusion", True)
-        spec.beam.update(data.get("beam", {}))
+        beam = data.get("beam", {})
+        if not isinstance(beam, dict):
+            # A beam of another shape was a bare TypeError or ValueError out of
+            # update (stage 8, M0's review 31, AH3).
+            raise SystemError(
+                f"the model's beam is {json.dumps(beam)[:60]}, not its settings: "
+                f'write it as an object - {{"mode": "off"}} - or leave it out.')
+        spec.beam.update(beam)
         spec.solver.update(data.get("solver", {}))
         return spec
 
