@@ -117,6 +117,11 @@ CHECKS = [
     # Stage 8, M1b: Godiva built from the app's own sphere against its hand-written model, k within n sigma.
     ("openmc_app", "OpenMC", "engines",
      [("connection", "openmc", "examples/engines/godiva.json")], [], 6),
+    # Stage 8, M1c: Godiva expanded freely by CalculiX, its radius and density followed with its mass kept, and OpenMC's k
+    # on the followed sphere against the closed form's - with the unexpanded sphere as the negative control.
+    ("follow", "OpenMC", "engines",
+     [("module", "gmsh"), ("connection", "openmc", "examples/engines/godiva.json"),
+      ("connection", "meshfem", "examples/engines/meshfem.json")], [], 8),
     ("openmc_depletion", "OpenMC", "engines",
      [("connection", "openmc", "examples/engines/decay.json"),
       ("connection", "openmc", "examples/engines/pincell_burn.json")], [], 10),
