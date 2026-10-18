@@ -155,6 +155,12 @@ _q("strain", "", "region", "state", "Total strain, all mechanisms summed")
 _q("strain_rate", "1/s", "region", "source", "Contributions to strain add",
    question="What is straining it{where}")
 _q("displacement", "m", "region", "derived", "Deflection")
+# The same answer at each place as three components, x y z in the mesh's own
+# frame, where `displacement` keeps its magnitude for every reader it has; asked
+# where something moves by it - the transport geometry following the body
+# (stage 8, M1; Gate's ruling 3).
+_q("displacement_vector", "m", "region", "derived",
+   "Displacement at each place, x y z in the mesh's own frame", components=3)
 _q("pressure", "Pa", "region", "state", "Internal or ambient pressure",
    question="What sets the pressure{where}")
 _q("crack_length", "m", "region", "state", "Representative crack size")
@@ -2923,8 +2929,9 @@ ENGINES = [
 
     Engine("fem", "CalculiX - stress and heat on a reference mesh",
            modes={"per_step": ["stress_vm", "stress", "strain", "displacement",
-                               "temperature"],
-                  "post": ["stress_vm", "stress", "displacement"]},
+                               "displacement_vector", "temperature"],
+                  "post": ["stress_vm", "stress", "displacement",
+                           "displacement_vector"]},
            needs=["a mesh", "boundary conditions"],
            cost="minutes per invocation"),
 
@@ -2941,8 +2948,10 @@ ENGINES = [
                 "transfer - run in precompute only (stage 7b)."),
 
     Engine("meshfem", "Conduction on a mesh built from the geometry",
-           modes={"per_step": ["temperature", "energy_balance"],
-                  "precompute": ["temperature", "energy_balance"]},
+           modes={"per_step": ["temperature", "energy_balance",
+                               "displacement_vector"],
+                  "precompute": ["temperature", "energy_balance",
+                                 "displacement_vector"]},
            needs=["a body the geometry describes exactly", "gmsh",
                   "CalculiX, or scikit-fem for the in-process backend"],
            cost="seconds to minutes per invocation",

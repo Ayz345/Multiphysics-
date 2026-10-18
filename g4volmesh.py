@@ -801,6 +801,116 @@ class Body:
                 f"faces " + ", ".join(sorted(self.face_nodes)))
 
     # -- writing -------------------------------------------------------------
+    def rigid_holds(self, tolerance=1e-9):
+        """
+        Three nodes that hold a free body against rigid motion and nothing else
+        (stage 8, M1a): A in x, y and z; B in x and y; C in y. B shares A's x
+        and y, and C shares A's y, each to `tolerance` of the body's size - so
+        a uniform dilatation about A meets every hold exactly, and the six
+        rigid motions are gone. B is the node farthest from A along z among
+        those, and C the one farthest from the line through A and B. A body
+        whose mesh has no such nodes is refused by name: a hold that bends it
+        would be a load.
+        """
+        nodes = self.nodes
+        order = sorted(nodes)
+        span = max(max(nodes[n][k] for n in order) - min(nodes[n][k] for n in order)
+                   for k in range(3))
+        if not span > 0:
+            raise MeshError(f"{self.name}: a mesh of no extent has nothing to hold")
+        q = tolerance * span
+        best = None
+        by_xy = {}
+        for n in order:
+            x, y, _z = nodes[n]
+            by_xy.setdefault((round(x / q), round(y / q)), []).append(n)
+        for members in by_xy.values():
+            if len(members) < 2:
+                continue
+            low = min(members, key=lambda n: (nodes[n][2], n))
+            high = max(members, key=lambda n: (nodes[n][2], -n))
+            gap = nodes[high][2] - nodes[low][2]
+            if gap > 0 and (best is None or gap > best[0]):
+                best = (gap, low, high)
+        if best is None:
+            raise MeshError(
+                f"{self.name}: no two nodes of its mesh share an x and a y, so "
+                f"no three nodes hold it against rigid motion without bending it")
+        _gap, a, b = best
+        ax, ay, az = nodes[a]
+        c, reach = None, 0.0
+        for n in order:
+            x, y, z = nodes[n]
+            if abs(y - ay) <= q:
+                d = math.hypot(x - ax, 0.0)
+                if d > reach:
+                    c, reach = n, d
+        if c is None or not reach > q:
+            raise MeshError(
+                f"{self.name}: no node shares A's y away from the line through A "
+                f"and B, so its rotation about that line is not held")
+        return a, b, c
+
+    def mechanical_deck(self, temperature, expansion, youngs_modulus,
+                        poisson_ratio, reference):
+        """
+        A self-contained CalculiX deck for a free thermal expansion of this one
+        body (stage 8, M1a; Gate's ruling 3, M1-3): linear elasticity, the
+        thermal strain alpha (T - reference), held only against rigid motion by
+        `rigid_holds`, loaded by `temperature` ({node: K}, the solved field) and
+        nothing else. Both the initial temperature and *EXPANSION's ZERO are
+        `reference`, so the strain is zero where T equals it. Its displacement
+        comes back in the .frd (*NODE FILE, U).
+        """
+        if self.element_sets:
+            raise MeshError(f"{self.name}: a thermal expansion is solved for one "
+                            f"body at a time here, not for {len(self.element_sets)} "
+                            f"joined")
+        for label, value in (("expansion", expansion),
+                             ("youngs_modulus", youngs_modulus),
+                             ("poisson_ratio", poisson_ratio),
+                             ("expansion_reference", reference)):
+            if not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise MeshError(f"{self.name}: {label} must be a number, not {value!r}")
+        if not youngs_modulus > 0 or not -1.0 < poisson_ratio < 0.5 or not reference > 0:
+            raise MeshError(f"{self.name}: Young's modulus above zero, a Poisson "
+                            f"ratio between -1 and 0.5 and a reference above 0 K")
+        missing = sorted(set(self.nodes) - set(temperature))
+        if missing:
+            raise MeshError(f"{self.name}: no temperature at {len(missing)} nodes "
+                            f"of its mesh")
+        a, b, c = self.rigid_holds()
+        kind = "C3D4" if len(self.elements[0][1]) == 4 else "C3D10"
+        # Numbers at 12 significant digits: CalculiX reads a field of at most 20
+        # characters, and a coordinate of -7.49830360911069e-34 at 15 digits is
+        # 21 - read short, it moved its node and inverted the elements around it
+        # (measured, stage 8 M1a's first check run).
+        out = [f"** {self.name!r}", "*HEADING",
+               " a free thermal expansion of a body meshed from the app geometry",
+               "*NODE"]
+        for ident in sorted(self.nodes):
+            x, y, z = self.nodes[ident]
+            out.append(f"{ident}, {x:.12g}, {y:.12g}, {z:.12g}")
+        out.append(f"*ELEMENT, TYPE={kind}, ELSET=EALL")
+        for ident, connectivity in self.elements:
+            out.append(f"{ident}, " + ", ".join(str(n) for n in connectivity))
+        out.append("*NSET, NSET=NALL, GENERATE")
+        out.append(f"{min(self.nodes)}, {max(self.nodes)}, 1")
+        out += ["*MATERIAL, NAME=BODY", "*ELASTIC",
+                f"{float(youngs_modulus):.12g}, {float(poisson_ratio):.12g}",
+                f"*EXPANSION, ZERO={float(reference):.12g}",
+                f"{float(expansion):.12g}",
+                "*SOLID SECTION, ELSET=EALL, MATERIAL=BODY",
+                "*INITIAL CONDITIONS, TYPE=TEMPERATURE",
+                f"NALL, {float(reference):.12g}",
+                "** held against rigid motion only: A in x y z, B in x y, C in y",
+                "*BOUNDARY", f"{a}, 1, 3", f"{b}, 1, 2", f"{c}, 2, 2",
+                "*STEP", "*STATIC", "*TEMPERATURE"]
+        for ident in sorted(self.nodes):
+            out.append(f"{ident}, {float(temperature[ident]):.12g}")
+        out += ["*NODE FILE", "U", "*END STEP"]
+        return "\n".join(out) + "\n"
+
     def heat_deck(self, conductivity, boundary, source=0.0, initial=293.15,
                   film=None, loads=None, reactions=False, precedence=()):
         """

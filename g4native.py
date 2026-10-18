@@ -905,7 +905,8 @@ class CalculixAdapter(NativeAdapter):
 
     ID, LABEL = "calculix", "CalculiX reference mesh"
     ALIASES = ("fem",)
-    PRODUCES = ("stress_vm", "stress", "strain", "displacement", "temperature")
+    PRODUCES = ("stress_vm", "stress", "strain", "displacement",
+                "displacement_vector", "temperature")
     NEEDS = ("temperature",)
     REQUIRED = ("case", "outputs")
     REFERENCE = ("case",)
@@ -1035,7 +1036,7 @@ class MeshedHeatAdapter(NativeAdapter):
 
     ID, LABEL = "meshfem", "conduction on a mesh built from the geometry"
     BACKENDS = ("calculix", "g4fem")
-    PRODUCES = ("temperature", "energy_balance")
+    PRODUCES = ("temperature", "energy_balance", "displacement_vector")
     NEEDS = ("heat_source",)
     REQUIRED = ("mesh_size", "conductivity", "boundary")
     EXECUTABLE = "ccx"
@@ -1043,11 +1044,17 @@ class MeshedHeatAdapter(NativeAdapter):
     # face keeps an edge (`_precedence_for`), and the conductivity
     # (`_conductivity_for`) - each a map by body or one statement for all.
     BY_BODY = dict(NativeAdapter.BY_BODY, boundary=_boundary_bodies,
-                   edge_precedence=keyed, conductivity=keyed)
+                   edge_precedence=keyed, conductivity=keyed,
+                   expansion=keyed, youngs_modulus=keyed, poisson_ratio=keyed,
+                   expansion_reference=keyed)
     BODY_READS = {"temperature": "the body's starting temperature on the mesh, "
                                  "where no input carries one"}
     NAMED_READS = {"_boundary_value": "a held face's {\"input\": quantity}"}
-    STATES = {"conductivity": "conductivity"}
+    # A free thermal expansion's constants are stated here as the conductivity
+    # is - no engine reads a material property of a body (stage 7b, M1a) - and
+    # only where a study asks for displacement_vector (stage 8, M1a).
+    STATES = {"conductivity": "conductivity", "expansion": "expansion",
+              "youngs_modulus": "youngs_modulus", "poisson_ratio": "poisson_ratio"}
 
     def named_body_reads(self, options=None):
         options = self.options() if options is None else options
@@ -1200,11 +1207,17 @@ class MeshedHeatAdapter(NativeAdapter):
         return ("heat_source",)
 
     FIELD_WHEN = {"temperature": ("a connection that names its mesh size, "
-                                   "conductivity and boundary")}
+                                   "conductivity and boundary"),
+                  "displacement_vector": ("a connection that also states the "
+                                          "body's expansion, youngs_modulus, "
+                                          "poisson_ratio and "
+                                          "expansion_reference, on the CalculiX "
+                                          "backend")}
 
     def mesh_outputs(self):
-        """Temperature at those nodes: what was solved, before any reduction."""
-        return ("temperature",)
+        """Temperature at those nodes: what was solved, before any reduction;
+        and, where asked, the displacement of a free thermal expansion."""
+        return ("temperature", "displacement_vector")
 
     def profile_outputs(self):
         """And the same temperature binned along the body, with it - the
@@ -2688,9 +2701,17 @@ def solve_meshfem(request, options, folder):
 
     wanted = [(w["quantity"], w["region"]) for w in request["wants"]]
     for quantity, _region in wanted:
-        if quantity not in ("temperature", "energy_balance"):
+        if quantity not in ("temperature", "energy_balance", "displacement_vector"):
             raise ValueError(f"meshfem answers for temperature and its energy "
-                             f"balance, not {quantity}")
+                             f"balance, and a free thermal expansion's "
+                             f"displacement_vector, not {quantity}")
+    if any(q == "displacement_vector" for q, _r in wanted):
+        backend = str(options.get("backend", "calculix")).lower()
+        if backend != "calculix":
+            raise ValueError(
+                f"displacement_vector is a free thermal expansion CalculiX "
+                f"solves on the body's mesh; the {backend} backend solves "
+                f"conduction only")
     volumes = {v["name"]: v for v in g4placement.volumes(request["geometry"])}
     values, fields, mesh_fields, notes = {}, {}, {}, []
     records = {}           # each body's mesh, against its geometry
@@ -2709,6 +2730,12 @@ def solve_meshfem(request, options, folder):
         raise ValueError(apart)
     interfaces = request["geometry"].get("interfaces") or []
     for group in _groups(regions, volumes, request["geometry"]):
+        asked = sorted(b for q, b in wanted if q == "displacement_vector" and b in group)
+        if asked:
+            raise ValueError(
+                f"displacement_vector for {', '.join(asked)}: a free thermal "
+                f"expansion is solved one body at a time here, and "
+                f"{', '.join(sorted(group))} are solved together (stage 8, M1)")
         solved = _solve_together(group, request, options, folder, volumes,
                                  wanted)
         output = solved.pop("output") or output
@@ -2950,6 +2977,45 @@ def solve_meshfem(request, options, folder):
                 body, field, axis=str(options.get("axis", "r")),
                 cells=int(options.get("cells", 8)))
             fields.setdefault("temperature", {})[region] = profile.to_dict()
+        if ("displacement_vector", region) in wanted:
+            # The free thermal expansion of this body under the temperature just
+            # solved, on the same mesh (stage 8, M1a; Gate's ruling 3).
+            constants = _mechanics_for(options, region)
+            try:
+                deck = body.mechanical_deck(field, *constants)
+            except g4volmesh.MeshError as error:
+                raise ValueError(str(error)) from None
+            mech = folder / "mech"
+            mech.mkdir(exist_ok=True)
+            (mech / "job.inp").write_text(deck, encoding="utf-8")
+            said = run_command([options.get("executable", "ccx"), "-i", "job"],
+                               mech, options.get("solver_timeout", 540))
+            if "*ERROR" in said.upper():
+                raise ValueError("CalculiX reported *ERROR in the thermal "
+                                 "expansion; see mech/solver.log")
+            disp = read_frd((mech / "job.frd").read_text()).get("DISP")
+            if not disp:
+                raise ValueError(f"CalculiX wrote no displacement for {region}")
+            order = sorted(body.nodes)
+            missing = [n for n in order if n not in disp]
+            if missing:
+                raise ValueError(f"CalculiX wrote no displacement at {len(missing)} "
+                                 f"nodes of {region}")
+            solved_on = mesh if mesh is not None else body.to_mesh()
+            moved = MeshField(solved_on,
+                              [v for n in order
+                               for v in _ccx_values("displacement_vector", disp[n],
+                                                    f"displacement at node {n}")],
+                              "local", "point", 3, body=region)
+            trouble = moved.problems(f"displacement_vector in {region}")
+            if trouble:
+                raise ValueError("; ".join(trouble))
+            mesh_fields.setdefault("displacement_vector", {})[region] = moved.to_dict()
+            a, b, c = body.rigid_holds()
+            notes.append(
+                f"{region}: free thermal expansion, alpha {constants[0]:.6g}/K "
+                f"from {constants[3]:.6g} K, held against rigid motion only at "
+                f"nodes {a} (x y z), {b} (x y) and {c} (y)")
         # The profile is a summary for the coupling to carry. The nodal field
         # is what was actually solved, and it is kept beside the deck rather
         # than thrown away with the folder - a peak between two cells of the
@@ -3065,6 +3131,25 @@ def _groups(regions, volumes, geometry):
             seen |= group
             groups.append([body for body in regions if body in group])
     return groups
+
+
+def _mechanics_for(options, region):
+    """The four constants of a free thermal expansion for one body - stated on
+    the connection, one for all or a map by body, as the conductivity is
+    (stage 8, M1a); a body asked for one without them is refused by name."""
+    out = []
+    for key in ("expansion", "youngs_modulus", "poisson_ratio",
+                "expansion_reference"):
+        stated = options.get(key)
+        if isinstance(stated, dict):
+            stated = stated.get(region)
+        if stated is None:
+            raise ValueError(
+                f"displacement_vector for {region} is a free thermal expansion, "
+                f"and the connection states no {key} for it: state expansion, "
+                f"youngs_modulus, poisson_ratio and expansion_reference")
+        out.append(finite(stated))
+    return tuple(out)
 
 
 def _conductivity_for(options, region):
@@ -3425,6 +3510,7 @@ CCX_FIELDS = {"stress_vm": ("*EL FILE", "S", "STRESS"),
               "stress": ("*EL FILE", "S", "STRESS"),
               "strain": ("*EL FILE", "E", "TOSTRAIN"),
               "displacement": ("*NODE FILE", "U", "DISP"),
+              "displacement_vector": ("*NODE FILE", "U", "DISP"),
               "temperature": ("*NODE FILE", "NT", "NDTEMP")}
 
 
@@ -3655,6 +3741,13 @@ def _ccx_values(quantity, row, where):
         return [row[0]]
     if quantity == "displacement":
         return [math.sqrt(math.fsum(x * x for x in row[:3]))]
+    if quantity == "displacement_vector":
+        # The three components as CalculiX wrote them, in the deck's frame
+        # (stage 8, M1a): the magnitude above is the same answer, read once more.
+        if len(row) < 3:
+            raise ValueError(f"{where}: CalculiX wrote {len(row)} components "
+                             f"where a displacement has three")
+        return list(row[:3])
     if len(row) < 6:
         raise ValueError(f"{where}: CalculiX wrote {len(row)} components where "
                          f"a symmetric tensor has six")
@@ -3789,7 +3882,7 @@ def solve_calculix(request, options, folder):
                                  f"of {region}")
             values.extend(v * scale + offset
                           for v in _ccx_values(quantity, row, f"{quantity} at node {node}"))
-        components = 6 if quantity == "stress" else 1
+        components = {"stress": 6, "displacement_vector": 3}.get(quantity, 1)
         field = MeshField(mesh, values, "local", "point", components, body=region)
         trouble = field.problems(f"{quantity} in {region}")
         if trouble:
