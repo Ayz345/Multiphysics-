@@ -20,8 +20,10 @@ os.chdir(ROOT)
 
 import g4compile  # noqa: E402
 import g4study  # noqa: E402
+from g4system import SystemError  # noqa: E402
 
 REFUSED = "the model's beam is on"
+UNKNOWN = "the model's beam mode is"
 
 
 def every_json():
@@ -39,10 +41,15 @@ def beam_of(study_file):
 
 def with_beam(name, mode):
     """A shipped study saved again with its model's beam in `mode`, reopened from the file."""
+    return saved(name, lambda model: model["beam"].update(mode=mode))
+
+
+def saved(name, change):
+    """A shipped study saved again with `change` made to its model, reopened from the file."""
     source = os.path.join(ROOT, "studies", name)
     with open(source, encoding="utf-8") as handle:
         data = json.load(handle)
-    data["model"]["beam"]["mode"] = mode
+    change(data["model"])
     folder = tempfile.mkdtemp(prefix="test_model_beam_")
     path = os.path.join(folder, name)
     with open(path, "w", encoding="utf-8") as handle:
@@ -94,6 +101,46 @@ class ABeamThatIsOnIsRefused(unittest.TestCase):
         plan = g4compile.compile_study(study, study.spec())
         self.assertEqual([p for p in plan.problems if p.startswith(REFUSED)], [])
         self.assertTrue(plan.ready(), plan.problems)
+
+
+class WhatReview31Found(unittest.TestCase):
+    """The Reviewer's round 1 on M0 (problems_stage8_review31.md): AH1 and AH2 are the refusal's words, AH3 is older."""
+
+    def test_ah1_the_beam_is_said_beside_a_material_refused(self):
+        def both(model):
+            model["regions"][next(iter(model["regions"]))]["mixture"] = {"material": "Not in the table"}
+            model["beam"]["mode"] = "constant"
+        study = saved("01_msr.json", both)
+        plan = g4compile.compile_study(study, study.spec())
+        self.assertTrue(any("Not in the table" in p for p in plan.problems), plan.problems)
+        self.assertEqual(len([p for p in plan.problems if p.startswith(REFUSED)]), 1, plan.problems)
+
+    def test_ah2_a_mode_the_app_does_not_know_is_refused_as_that_not_as_on(self):
+        for mode in ("OFF", "Off", "none", "Constant", "on"):
+            with self.subTest(mode=mode):
+                study = with_beam("01_msr.json", mode)
+                plan = g4compile.compile_study(study, study.spec())
+                self.assertEqual([p for p in plan.problems if p.startswith(REFUSED)], [], plan.problems)
+                said = [p for p in plan.problems if p.startswith(UNKNOWN)]
+                self.assertEqual(len(said), 1, plan.problems)
+                self.assertIn(repr(mode), said[0])
+                self.assertIn("off, constant or geant4", said[0])
+                self.assertFalse(plan.ready())
+
+    def test_ah2_off_by_absence_still_compiles(self):
+        for mode in (None, "", 0, False):
+            with self.subTest(mode=mode):
+                study = with_beam("01_msr.json", mode)
+                plan = g4compile.compile_study(study, study.spec())
+                self.assertTrue(plan.ready(), plan.problems)
+
+    def test_ah3_a_beam_of_another_shape_is_refused_by_name(self):
+        for value, shown in ((None, "null"), ("constant", '"constant"'), (["constant"], '["constant"]'), (3, "3")):
+            with self.subTest(beam=value):
+                study = saved("01_msr.json", lambda model, value=value: model.update(beam=value))
+                with self.assertRaises(SystemError) as caught:
+                    study.spec()
+                self.assertIn(f"the model's beam is {shown}, not its settings", str(caught.exception))
 
 
 if __name__ == "__main__":
