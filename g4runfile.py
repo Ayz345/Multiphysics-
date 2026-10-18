@@ -634,7 +634,7 @@ def engine_rows(plan):
                 rows.append({"property": key, "how": f"read by {use}", "by": use,
                              "named": True, "value": getattr(snapshot, key, None),
                              "said": f"{key}: {why}"})
-            for prop, option in adapter.STATES.items():
+            for prop, option in adapter.states(options).items():
                 rows.append({"property": prop, "how": f"stated on {use}", "by": use,
                              "option": option, "value": _stated(options, option, body),
                              "said": f"{prop} stated on {use} by {option}, not "

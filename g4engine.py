@@ -920,6 +920,12 @@ class Adapter:
     # {property: the connection option that states it in place of the body's}
     STATES = {}
 
+    def states(self, options=None):
+        """{property: option} this connection states in place of the body's:
+        `STATES`, unless a bridge says which of them a connection states (a
+        saved run's rows, g4runfile; stage 8, M1a)."""
+        return self.STATES
+
     def named_body_reads(self, options=None):
         """[(snapshot key, body or None for every body it acts in, why)] -
         the reads the connection's own text names."""

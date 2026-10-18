@@ -1093,9 +1093,18 @@ class MeshedHeatAdapter(NativeAdapter):
     NAMED_READS = {"_boundary_value": "a held face's {\"input\": quantity}"}
     # A free thermal expansion's constants are stated here as the conductivity
     # is - no engine reads a material property of a body (stage 7b, M1a) - and
-    # only where a study asks for displacement_vector (stage 8, M1a).
+    # asked only where a study asks for displacement_vector (stage 8, M1a).
     STATES = {"conductivity": "conductivity", "expansion": "expansion",
               "youngs_modulus": "youngs_modulus", "poisson_ratio": "poisson_ratio"}
+
+    def states(self, options=None):
+        """The conductivity always; a free expansion's constants where the
+        connection states them. A heat solve that states none ran on none, and
+        its saved run does not say they were stated (the scratch run_all before
+        stage 8 M1's line: a slab's record said all three)."""
+        options = options or {}
+        return {prop: option for prop, option in self.STATES.items()
+                if prop == "conductivity" or option in options}
 
     def named_body_reads(self, options=None):
         options = self.options() if options is None else options
