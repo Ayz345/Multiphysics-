@@ -4423,6 +4423,48 @@ use an engine, and one of 14 engine examples uses a domain.
 > **Done when** a single study file drives three external solvers *and* the
 > internal domains simultaneously, and its result is a field you can probe.
 
+- **A study's source is its engine use's (M0, 17 October; Gate's ruling 25,
+  C1).** The compile refuses a model's beam that is on, by name: it acts only
+  in the spatial page's model, which a study's compile never calls, so a study
+  with one ran without it in silence. None of the 53 shipped studies (86 JSON
+  files under studies/ and examples/, the other 33 engine connections) turns
+  one on. M0's line, on a clean export of its tree, gave stage 8's baselines.
+- **The transport geometry follows a displacement field (M1, 17 October;
+  Gate's ruling 3, M1-1 to M1-12).** In three pieces, each failing first and
+  each measured against a statement sealed before its run
+  (`C:\dev\stage8_measurements\m1\`):
+  - **M1a.** CalculiX's displacement as three components
+    (`displacement_vector`, its magnitude still `displacement` for every
+    reader it had - one answer, two readers, equal at every node). A free
+    thermal expansion of a body the app meshes itself: meshfem's CalculiX
+    deck gains the elastic and expansion cards and the solved temperature,
+    and the body is held against rigid motion only, at three nodes chosen so
+    a uniform dilatation meets every hold. Its constants are stated on the
+    connection as the conductivity is (no engine reads a material property
+    of a body). On an app sphere at a uniform rise: the closed form
+    u = alpha dT (x - x_A) at all 1,222 nodes, to 8.3e-7 of the largest -
+    the .frd's own six digits. The small-strain number there 0.025.
+  - **M1b.** The OpenMC model built from the app's own bodies by CSG
+    (`g4openmc_app`), a connection's `"geometry": "app"`: placed bodies are
+    followed, turned ones, parts and meshes refused by name, and a nuclide
+    the library lacks refused before anything runs. Godiva built from an app
+    sphere is the hand-written model's k to every digit (0.999435 +/-
+    0.000465 both); OpenMC's own volume of the built cell agrees with the
+    sphere's (-0.051 %).
+  - **M1c.** The dimensions follow the displacement (`g4follow`): face pairs'
+    mean displacement for half-lengths, the radial change fitted with the
+    rigid translation for radii; the centre not followed in M1; density =
+    mass / followed volume, the mass kept. Godiva expanded freely by 1 %
+    under CalculiX: its radius followed to 3.3e-7 of the change, its density
+    to 1e-8, and OpenMC's k on the followed sphere is the k of the sphere
+    written out at the closed-form dimensions (0.983339 both), while the
+    unexpanded sphere's k (0.999435) stands 26.9 sigma apart - the negative
+    control. Found on the way: taking the body's mean displacement as its
+    translation was 1.8e-3 short, because a gmsh sphere's nodes crowd to one
+    side - the translation is fitted out now. Carried to M2 by name: the
+    face mean's approximation on KRUSTY's non-uniform field, measured as a
+    number.
+
 ### Stage 9 — Validation against measured data
 
 Verification is saturated; validation is at zero. The old roadmap called this
