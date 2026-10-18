@@ -334,6 +334,17 @@ class NativeAdapter(Adapter):
     REFERENCE_CASE = False      # tied to a supplied mesh/model, so geometry is frozen
     TRACKS_DENSITY = False      # updates its materials from density rather than refusing
 
+    def required_keys(self, options):
+        """The keys this connection must set: `REQUIRED`, unless a bridge says
+        otherwise for what this connection is (OpenMC's app geometry, stage 8)."""
+        return self.REQUIRED
+
+    def is_reference_case(self, options):
+        """Whether this connection is tied to a case somebody wrote, whose
+        geometry may not change between calls: `REFERENCE_CASE`, unless a
+        bridge says otherwise for what this connection is."""
+        return self.REFERENCE_CASE
+
     def checks_unchanged(self):
         """What `evaluate` fingerprints between calls and refuses to see
         change, for a bridge tied to a reference case (stage 7b, M1a)."""
@@ -572,7 +583,7 @@ class NativeAdapter(Adapter):
                 usable, why = self.wsl_available(options)
                 if not usable:
                     return False, why
-            for key in self.REQUIRED:
+            for key in self.required_keys(options):
                 if key not in options or options[key] in (None, "", {}):
                     return False, f"{self.ID} connection is missing {key}"
             python = options.get("python", sys.executable)
@@ -609,7 +620,7 @@ class NativeAdapter(Adapter):
                                        f"{(done.stderr or '')[-300:]}"
                                        + (f" - {g4wire.INSTALL}" if module == "h5py"
                                           else ""))
-            if self.REFERENCE_CASE:
+            if self.is_reference_case(options):
                 if not options.get("fixed_geometry"):
                     return False, "reference-case bridge requires fixed_geometry=true"
                 for key in self.REFERENCE:
@@ -640,7 +651,7 @@ class NativeAdapter(Adapter):
             options = self.options()
         except Exception:
             return []
-        return [key for key in self.REQUIRED
+        return [key for key in self.required_keys(options)
                 if key not in options or options[key] in (None, "", {})]
 
     def needed_modules(self, options):
@@ -672,7 +683,7 @@ class NativeAdapter(Adapter):
         options = {}
         try:
             options = self.options()
-            if self.REFERENCE_CASE:
+            if self.is_reference_case(options):
                 if options.get("fixed_geometry") is not True:
                     raise ValueError("reference-case bridge requires fixed_geometry=true")
                 identity = json.dumps(request.geometry, sort_keys=True, allow_nan=False)
@@ -860,6 +871,27 @@ class OpenMCAdapter(NativeAdapter):
         """
         return self.mesh_inputs()
 
+    def app_geometry(self, options=None):
+        """Whether this connection's transport geometry is the app's own -
+        built from the bodies by g4openmc_app (stage 8, M1b) - not a model file."""
+        try:
+            options = self.options() if options is None else options
+        except Exception:
+            return False
+        return options.get("geometry") == "app"
+
+    def required_keys(self, options):
+        """A model file's connection names its model; one whose geometry is the
+        app's names no file, and states the run's batches instead (stage 8)."""
+        if self.app_geometry(options):
+            return ("regions", "source_rate", "batches", "inactive", "particles")
+        return self.REQUIRED
+
+    def is_reference_case(self, options):
+        """A geometry the app describes may change between calls - it is the
+        app's to change, and the transport follows it (stage 8, M1)."""
+        return False if self.app_geometry(options) else self.REFERENCE_CASE
+
     def refuses(self, regions, geometry):
         """A body it would track that is placed anywhere but its own origin.
         OpenMC's cells are wherever the connection's model file puts them, and
@@ -884,10 +916,19 @@ class OpenMCAdapter(NativeAdapter):
             described, "OpenMC", "tracks the cells its model file describes, "
             "one cell for each body it names")
         volumes = {v.get("name"): v for v in g4placement.volumes(geometry)}
-        placed = g4placement.refuse_placed(
-            [volumes[r] for r in regions if r in volumes and r not in table],
-            volumes, "OpenMC", "tracks the cells its model file describes, "
-            "where that file puts them")
+        if self.app_geometry():
+            # The cells are made from the bodies where the app puts them, so a
+            # moved body is followed; a turned one is not yet (stage 8, M1b).
+            turned = [r for r in regions if r in volumes and r not in table
+                      and g4placement.turned(volumes[r])]
+            placed = (f"OpenMC builds its cells from the app's bodies and holds no "
+                      f"rotation yet: {', '.join(turned)} is turned - state it "
+                      f"unturned" if turned else "")
+        else:
+            placed = g4placement.refuse_placed(
+                [volumes[r] for r in regions if r in volumes and r not in table],
+                volumes, "OpenMC", "tracks the cells its model file describes, "
+                "where that file puts them")
         return " ".join(said for said in (repeated, placed) if said)
 
 
@@ -1652,7 +1693,19 @@ def openmc_model(request, options, folder, warm=None):
     import openmc
     folder.mkdir(parents=True, exist_ok=True)
     del _model_notes[:]
-    model = openmc.Model.from_model_xml(options["model"])
+    app_geometry = options.get("geometry") == "app"
+    if app_geometry:
+        # The cells made from the app's own bodies, where it puts them (stage 8,
+        # M1b; Gate's ruling 3) - not a model file somebody wrote.
+        import g4openmc_app
+        try:
+            model = g4openmc_app.build_model(openmc, request["geometry"], options)
+        except g4openmc_app.AppGeometryError as error:
+            raise ValueError(str(error)) from None
+        _model_notes.append("the transport geometry built from the app's own bodies: "
+                            + ", ".join(c.name for c in model.geometry.get_all_cells().values()))
+    else:
+        model = openmc.Model.from_model_xml(options["model"])
     if options.get("cross_sections"):
         model.materials.cross_sections = options["cross_sections"]
     materials = model.geometry.get_all_materials()
@@ -1700,6 +1753,18 @@ def openmc_model(request, options, folder, warm=None):
                     continue
                 material.add_nuclide(str(name), positive(density))
             material.set_density("sum")
+        elif app_geometry and entry.get("elements"):
+            # Elements at their natural abundances, expanded by OpenMC's own data
+            # (stage 8, M1b; Gate's C2(d)) - the expansion said, nuclide by nuclide.
+            elements = entry["elements"]
+            if abs(sum(finite(v) for v in elements.values()) - 1) > 1e-8:
+                raise ValueError("OpenMC element atom fractions must sum to one")
+            for name, fraction in elements.items():
+                material.add_element(str(name), positive(fraction), "ao")
+            _model_notes.append(
+                f"{body['name']}: elements expanded at natural abundance by OpenMC - "
+                + ", ".join(f"{n} {f:.6g}" for n, f in
+                            sorted(material.get_nuclide_atom_densities().items())))
         else:
             # Explicit nuclear composition is required: molecular names cannot specify enrichment.
             nuclides = entry["nuclides"]
@@ -1707,6 +1772,14 @@ def openmc_model(request, options, folder, warm=None):
                 raise ValueError("OpenMC nuclide atom fractions must sum to one")
             for name, fraction in nuclides.items():
                 material.add_nuclide(name, positive(fraction), "ao")
+        if app_geometry and options.get("cross_sections"):
+            import g4openmc_app
+            short = g4openmc_app.lacking(material.get_nuclides(), options["cross_sections"])
+            if short:
+                raise ValueError(
+                    f"{body['name']} needs {', '.join(short)}, which the nuclear data "
+                    f"library {options['cross_sections']} does not hold; it is "
+                    f"refused rather than approximated by a neighbour")
         # Cell temperatures override material temperatures in OpenMC.
         cells = model.geometry.get_all_cells()
         for cell in cells.values():
@@ -2249,19 +2322,24 @@ VOLUME_RESOLVED = 0.003
 VOLUME_NOTE = 0.01
 
 
-def volume_key(model, cells, samples, low, high):
+def volume_key(model, cells, samples, low, high, identity=None):
     """What a measured volume is kept under: the model file's bytes - so an
-    edited model is measured again - with the cells, the samples and the box."""
+    edited model is measured again - or, for a geometry the app describes,
+    that geometry's own text (stage 8, M1b) - with the cells, the samples and
+    the box."""
     import hashlib
-    with open(model, "rb") as handle:
-        digest = hashlib.sha256(handle.read())
+    if identity is not None:
+        digest = hashlib.sha256(identity.encode())
+    else:
+        with open(model, "rb") as handle:
+            digest = hashlib.sha256(handle.read())
     digest.update(json.dumps([sorted(int(c) for c in cells), int(samples),
                               [float(v) for v in low],
                               [float(v) for v in high]]).encode())
     return digest.hexdigest()
 
 
-def cells_volume(options, cells, folder):
+def cells_volume(options, cells, folder, geometry=None):
     """
     OpenMC's own volume of these cells of the reference model, in cm3:
     (volume, sigma, samples, from the cache) - or None where a cell has no
@@ -2274,7 +2352,13 @@ def cells_volume(options, cells, folder):
     box, so a changed model is measured again and an unchanged one is not.
     """
     import openmc
-    model = openmc.Model.from_model_xml(options["model"])
+    identity = None
+    if options.get("geometry") == "app":
+        import g4openmc_app
+        model = g4openmc_app.build_model(openmc, geometry, options)
+        identity = json.dumps(geometry, sort_keys=True)
+    else:
+        model = openmc.Model.from_model_xml(options["model"])
     if options.get("cross_sections"):
         model.materials.cross_sections = options["cross_sections"]
     every = model.geometry.get_all_cells()
@@ -2290,7 +2374,7 @@ def cells_volume(options, cells, folder):
         return None
     samples = int(options.get("volume_samples", VOLUME_SAMPLES))
     cache = (Path(folder).resolve().parent / "volume_cache"
-             / f"{volume_key(options['model'], cells, samples, low, high)}.json")
+             / f"{volume_key(options.get('model'), cells, samples, low, high, identity)}.json")
     if cache.is_file():
         kept = json.loads(cache.read_text(encoding="utf-8"))
         return kept["volume_cm3"], kept["sigma_cm3"], kept["samples"], True
@@ -2342,7 +2426,7 @@ def described_twice(request, options, folder):
         if not cells or not body.get("volume_m3"):
             continue
         name = body["name"]
-        got = cells_volume(options, cells, folder)
+        got = cells_volume(options, cells, folder, request.get("geometry"))
         if got is None:
             lines[f"cells of {name}"] = (
                 f"OpenMC's cells {cells} were not measured: they have no "
