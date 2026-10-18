@@ -69,6 +69,20 @@ class TheConstantsAreStated(unittest.TestCase):
         for key in ("expansion", "youngs_modulus", "poisson_ratio", "expansion_reference"):
             self.assertIn(key, g4native.MeshedHeatAdapter.BY_BODY)
 
+    def test_a_saved_run_says_them_stated_only_where_the_connection_states_them(self):
+        # The scratch run_all before M1's line (test_saved_run's slab): a heat solve that states no expansion was
+        # recorded as having stated all three, from STATES alone.
+        adapter = g4native.MeshedHeatAdapter.__new__(g4native.MeshedHeatAdapter)
+        self.assertEqual(adapter.states({"conductivity": 1.5, "where": ["Slab"]}), {"conductivity": "conductivity"})
+        stated = adapter.states({"conductivity": 50.0, "expansion": 1e-5, "youngs_modulus": 2e11,
+                                 "poisson_ratio": 0.3, "expansion_reference": 300.0})
+        self.assertEqual(stated, g4native.MeshedHeatAdapter.STATES)
+        self.assertEqual(adapter.states(None), {"conductivity": "conductivity"})
+
+    def test_every_other_bridge_states_its_table(self):
+        adapter = g4native.OpenMCAdapter.__new__(g4native.OpenMCAdapter)
+        self.assertEqual(adapter.states({}), g4native.OpenMCAdapter.STATES)
+
     def test_one_for_all_or_by_body(self):
         options = {"expansion": 1e-5, "youngs_modulus": {"Ball": 2e11}, "poisson_ratio": 0.3,
                    "expansion_reference": 300.0}

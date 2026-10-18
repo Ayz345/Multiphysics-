@@ -1782,7 +1782,11 @@ class EveryMapAnEngineKeysByBodyIsHeldToTheOneRule(unittest.TestCase):
                     for engine in ("meshfem", "openmc", "thermo", "fem", "cfd",
                                    "cantera")}
         self.assertEqual(declared, {
-            "meshfem": ["boundary", "conductivity", "edge_precedence", "where"],
+            # a free expansion's four constants, by body as the conductivity
+            # is (stage 8, M1a)
+            "meshfem": ["boundary", "conductivity", "edge_precedence", "expansion",
+                        "expansion_reference", "poisson_ratio", "where",
+                        "youngs_modulus"],
             "openmc": ["regions", "where"],
             "thermo": ["regions", "where"],
             "fem": ["origin", "outputs", "where"],
