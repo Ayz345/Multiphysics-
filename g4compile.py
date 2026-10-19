@@ -1094,7 +1094,11 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
         needs=adapter.needs(), regions=regions,
         damping=float(use.params.get("damping", 1.0)))
     block.geometry_at = coupled.geometry_at
-    block.snapshot_at = lambda t, u: [r for r in _live_snapshots(coupled, t, u, solver) if r.name in regions]
+    # What it answers for is `where` (wants, the surrogate, its regions); the bodies it is HANDED are the bridge's to
+    # say, since one that builds the app's own geometry transports every body its connection gives matter (stage 8,
+    # M2-14b; Gate's ruling of 22:53).
+    handed = adapter.bodies_handed(regions, [r.name for r in coupled.regions])
+    block.snapshot_at = lambda t, u: [r for r in _live_snapshots(coupled, t, u, solver) if r.name in handed]
     return block, None
 
 

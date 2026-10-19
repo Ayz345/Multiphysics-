@@ -1047,6 +1047,13 @@ class Adapter:
         fluid's cells and a solid's face (stage 7b, M2) - answers only those."""
         return True
 
+    def bodies_handed(self, answering, bodies):
+        """The bodies whose snapshots a call is handed, of `bodies` (every body the model holds, in its order): those
+        it answers for (`answering`, its `where`) here. A bridge that builds more of the app's geometry than it
+        answers for is handed all of that, at each body's own density, so no body it transports stands in (stage 8,
+        M2-14b; Gate's ruling of 22:53: the two jobs of `where` kept apart in g4compile's `_engine_block`)."""
+        return [name for name in bodies if name in answering]
+
     def profile_outputs(self):
         """
         Quantities a call sends a shape for, beside the number. None here.

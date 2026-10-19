@@ -787,6 +787,17 @@ class OpenMCAdapter(NativeAdapter):
                                               f"({source}), where no input carries it")]
         return []
 
+    def bodies_handed(self, answering, bodies):
+        """In the app's own geometry the transport holds every body the connection gives matter (keyed less
+        keyed_void), so each is handed at its own density, beside those it answers for (M2-14b). A reference model
+        file's materials are the file's own, so there only `where` is handed, as before."""
+        options = self.options()
+        if options.get("geometry") != "app":
+            return super().bodies_handed(answering, bodies)
+        regions = options.get("regions") or {}
+        given = set(keyed(regions)) - set(keyed_void(regions))
+        return [name for name in bodies if name in given or name in answering]
+
     def carries_mesh(self):
         """A mesh tally it answers with, or temperature it is sent on a mesh."""
         return bool(self._tallied("meshes") or self.mesh_inputs())
@@ -1720,6 +1731,19 @@ def openmc_model(request, options, folder, warm=None):
     if options.get("cross_sections"):
         model.materials.cross_sections = options["cross_sections"]
     materials = model.geometry.get_all_materials()
+    if app_geometry:
+        # Never silent (stage 8, M2-14b): the builder gives each material a stand-in 1 g/cm3, and only a body the
+        # request hands over is rebuilt at its own density. One it does not hand would be transported at the stand-in.
+        # By body - each body's own cell, named for it - not by material, which is named for the first body that made
+        # it and may fill another.
+        handed = {body["name"] for body in request["regions"]}
+        stood_in = [cell.name for cell in model.geometry.get_all_cells().values()
+                    if isinstance(cell.fill, openmc.Material) and cell.name not in handed]
+        if stood_in:
+            raise ValueError(" ".join(
+                f"{name} holds matter in the transport, and the app handed it no body, so its density would be the "
+                f"builder's stand-in." for name in stood_in) + " Hand every body the connection gives matter (stage 8, "
+                                                               "M2-14b).")
     mapping = options["regions"]
     used = set()
     for body in request["regions"]:
