@@ -77,6 +77,24 @@ def bodies(geometry):
                                        f"touch it")
     sticking = [f"{name} sticks out of {mother}" for name, shape, centre, dims, mother in out
                 if mother is not None and not within(shape, centre, dims, *found[mother][1:4])]
+    # Two bodies in one mother - the top level included - that share space are built as two cells over one region
+    # (stage 8, M2-6 (h): the platen's plate through the can's bottom, found only by OpenMC's plot). A pair a cut joins
+    # is the cut's; a pair whose extents do not meet is apart; otherwise the rule below judges it, or says it cannot.
+    joined = {(v.get("name"), t) for v in volumes for t in g4placement.cuts_of(v)}
+    clashes = []
+    for i, a in enumerate(out):
+        for b in out[i + 1:]:
+            if a[4] != b[4] or (a[0], b[0]) in joined or (b[0], a[0]) in joined:
+                continue
+            met = overlapping(a[1:4], b[1:4])
+            if met:
+                clashes.append(f"{a[0]} and {b[0]} share space")
+            elif met is None:
+                clashes.append(f"{a[0]} and {b[0]} were not checked for sharing space (no exact rule here for a "
+                               f"{a[1]} and a {b[1]} whose extents meet)")
+    if clashes:
+        raise AppGeometryError("; ".join(clashes) + ": each point of the transport geometry is one body's - place them "
+                               "apart, or name a cut")
     if sticking:
         raise AppGeometryError(f"{'; '.join(sticking)}: the transport geometry takes a body wholly inside its mother's "
                                f"outer surface - place it beside, or inside wholly")
@@ -114,6 +132,42 @@ def within(shape, centre, dims, m_shape, m_centre, m_dims, tolerance=1e-9):
         return (d + r <= m_dims[0] + eps and centre[2] - r >= m_centre[2] - m_dims[2] - eps
                 and centre[2] + r <= m_centre[2] + m_dims[2] + eps)
     return math.dist(centre, m_centre) + r <= m_dims[0] + eps
+
+
+def overlapping(a, b, tolerance=1e-9):
+    """Whether two unturned bodies share space of positive volume: True, False, or None where no exact rule exists for
+    the pair and their extents meet. a, b are (shape, centre_cm, dims_cm) as `bodies` gives them. Exact for two vertical
+    tubes (rings: their circles of radius between rmin and rmax meet when |a - b| <= d <= a + b for some such a, b), two
+    spheres (shells, the same in three dimensions), two boxes, and a box with a ring or a shell; touching is not sharing."""
+    (sa, ca, da), (sb, cb, db) = a, b
+    eps = tolerance * max([abs(c) for c in ca + cb] + list(da) + list(db) + [1.0])
+    ea, eb = _extent(sa, ca, da), _extent(sb, cb, db)
+    if any(ea[k][1] <= eb[k][0] + eps or eb[k][1] <= ea[k][0] + eps for k in range(3)):
+        return False
+    if sa == sb == "box":
+        return True                                         # extents are the boxes themselves
+    if sa == sb == "tube":
+        (ra, ia, _ha), (rb, ib, _hb) = da, db
+        d = math.hypot(ca[0] - cb[0], ca[1] - cb[1])
+        return max(0.0, ia - rb, ib - ra) + eps < d < ra + rb - eps or (d <= eps and max(ia, ib) + eps < min(ra, rb))
+    if "box" in (sa, sb) and sa != sb:
+        # a ring (vertical tube) or a shell against a box: it meets the box's solid exactly when the box's nearest
+        # point is inside its outer radius and its farthest corner beyond its inner (a box is connected)
+        (so, co, do), (_sb, cbx, dbx) = (a, b) if sb == "box" else (b, a)
+        if so == "tube":
+            ro, ri = do[0], do[1]
+            near = math.hypot(*[max(abs(co[k] - cbx[k]) - dbx[k], 0.0) for k in (0, 1)])
+            far = math.hypot(*[abs(co[k] - cbx[k]) + dbx[k] for k in (0, 1)])
+        else:
+            ro, ri = do[0], do[1]
+            near = math.sqrt(sum(max(abs(co[k] - cbx[k]) - dbx[k], 0.0) ** 2 for k in range(3)))
+            far = math.sqrt(sum((abs(co[k] - cbx[k]) + dbx[k]) ** 2 for k in range(3)))
+        return near < ro - eps and far > ri + eps
+    if sa == sb == "sphere":
+        (ra, ia), (rb, ib) = da, db
+        d = math.dist(ca, cb)
+        return max(0.0, ia - rb, ib - ra) + eps < d < ra + rb - eps or (d <= eps and max(ia, ib) + eps < min(ra, rb))
+    return None
 
 
 def _inside_point(p, shape, centre, dims, eps):
