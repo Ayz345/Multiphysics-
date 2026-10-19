@@ -5,9 +5,13 @@ judged number derived there (statement_arithmetic.py).
 
   (i)   adiabatic exactness on KRUSTY's fuel mesh, through the bridge: T0 + P t / (m c) at every node;
   (ii)  a slab against its series at dt and dt/2: the first-order ratio, and the error within its a-priori bound;
-  (iii) g4fem against CalculiX's own transient on the same mesh: CalculiX's capacity formulation identified first, by
-        one step; then the KRUSTY fuel with its 30 W loss, a cooling box against its discrete closed form, and a
-        single regular tetrahedron - a body that IS lumped - against the same to 1e-9;
+  (iii) g4fem against CalculiX's own transient on the same mesh: CalculiX's C3D4 step is backward Euler with its
+        capacity and its film each integrated at ONE point (e_c3d_th.f mint3d = mint2d = 1: rho c V/16 and h A/9 in
+        every entry, read in its source and measured on the third launch's twelve saved steps, m3/m3_3/probe_ccx/), so
+        g4fem's operator is given that one-point capacity and film HERE, as a cross-check only - its run-of-record
+        path stays lumped with its consistent film. The builders' two identities first; then CalculiX's one step
+        against it (the identification); then the KRUSTY fuel with its 30 W loss, a cooling box against its discrete
+        closed form, and a single regular tetrahedron - a body that IS lumped - against the same to 1e-9;
   and M3-4's line: the stated loss carries exactly its watts at a uniform 473.15 K on the KRUSTY mesh.
 
     python tests/check_meshfem_transient.py
@@ -19,6 +23,8 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+from scipy import sparse
+from scipy.sparse import linalg as sparse_linalg
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
@@ -51,6 +57,7 @@ CASE2_TOL = STEPS * 0.5e-6 * 400.0
 BIOT_SHARE = 0.005
 TET_TOL = 1e-9
 LOSS_TOL = 1e-9
+IDENTITY_TOL = 1e-12                                          # the builders' identities, of the largest entry
 
 failures = []
 
@@ -117,6 +124,83 @@ def g4fem_steps(mesh, conductivity, capacity, start, mass, steps, dt=DT, held=No
         point[np.array(op.places, dtype=int)] = u
         out.append(point)
     return out, solid, op, places
+
+
+def one_point(mesh, conductivity, capacity, films):
+    """g4fem's operator on `mesh` with CalculiX's C3D4 forms: the conductivity g4fem's own entries; the capacity per
+    element capacity x V_e / 16 in every entry of its 4 x 4 (N_i = 1/4 at one point); the film per face triangle
+    h A / 9 in every entry of its 3 x 3 (N_i = 1/3 at one point), its load h T_out A / 3 per corner. The builders'
+    two identities are judged before anything uses them. Returns a stepper: (values, dt, watts) -> next values, by
+    backward Euler, (M/dt + K + H) u1 = M/dt u0 + f."""
+    solid = g4fem.Solid(mesh)
+    op = solid.operator(exchanging=tuple(films))
+    n = op.states
+    state = {int(point): s for s, point in enumerate(op.places[:n])}
+    rows, cols, pairs, sign = op._matrix_entries
+    data = op.conductances(conductivity)[pairs] * sign
+    free = (rows < n) & (cols < n)
+    stiffness = sparse.csr_matrix((data[free], (rows[free], cols[free])), shape=(n, n))
+    blocks, m_rows, m_cols, m_data = [], [], [], []
+    for e in range(op.elements):
+        corners = [int(i) for i in op.element_nodes[e]]
+        block = np.full((4, 4), capacity * op.element_measures[e] / 16.0)
+        blocks.append(block)
+        for a in range(4):
+            for b in range(4):
+                m_rows.append(corners[a])
+                m_cols.append(corners[b])
+                m_data.append(block[a, b])
+    storing = sparse.csr_matrix((m_data, (m_rows, m_cols)), shape=(n, n))
+    f_blocks, h_rows, h_cols, h_data = [], [], [], []
+    load = np.zeros(n)
+    points = np.asarray(mesh.points, dtype=float)
+    for name, (h, outside) in films.items():
+        for triangle in mesh.face_cells[name]:
+            corners = [state[int(i)] for i in triangle]
+            p = points[[int(i) for i in triangle]]
+            area = 0.5 * float(np.linalg.norm(np.cross(p[1] - p[0], p[2] - p[0])))
+            block = np.full((3, 3), h * area / 9.0)
+            f_blocks.append(block)
+            for a in range(3):
+                load[corners[a]] += h * outside * area / 3.0
+                for b in range(3):
+                    h_rows.append(corners[a])
+                    h_cols.append(corners[b])
+                    h_data.append(block[a, b])
+    exchange = sparse.csr_matrix((h_data, (h_rows, h_cols)), shape=(n, n))
+    lumped = op.capacity_matrix(capacity, "lumped").diagonal()
+    shares = np.zeros(n)
+    for name, (h, _outside) in films.items():
+        f_r, _f_c, f_v = solid.face(name)[2]          # the mesh's own point indices
+        shares += np.bincount([state[int(i)] for i in f_r], weights=h * f_v, minlength=n)
+    sums = (np.asarray(storing.sum(axis=1)).ravel(), np.asarray(exchange.sum(axis=1)).ravel())
+    off = max(float(np.max(np.abs(sums[0] - lumped))) / float(np.max(lumped)),
+              float(np.max(np.abs(sums[1] - shares))) / float(np.max(shares)))
+    check("identity 1: each one-point row sums to the lumped share (V/4 a node, h A/3 a face node)",
+          off <= IDENTITY_TOL, f"largest relative {off:.2e} against {IDENTITY_TOL:g} "
+          f"(capacity against g4fem's lumped diagonal, film against g4fem's consistent film rows)")
+    spread = max(float(np.ptp(b)) / float(np.max(np.abs(b))) for b in blocks + f_blocks)
+    check("identity 2: each element's and each face triangle's one-point block is rank one (every entry equal)",
+          spread <= IDENTITY_TOL, f"largest relative spread {spread:.2e} over {len(blocks)} element and "
+          f"{len(f_blocks)} triangle blocks, against {IDENTITY_TOL:g}")
+    system = (stiffness + exchange).tocsc()
+
+    def step(values, dt, watts=0.0):
+        rhs = storing @ values / dt + load
+        if watts:
+            rhs = rhs + watts / solid.volume * op.measures[:n]
+        return sparse_linalg.spsolve((storing / dt + system).tocsc(), rhs)
+
+    def steps(start, count, dt=DT, watts=0.0):
+        values, out = np.full(n, float(start)), []
+        for _ in range(count):
+            values = step(values, dt, watts)
+            point = np.empty(len(mesh.points))
+            point[np.array(op.places[:n], dtype=int)] = values
+            out.append(point)
+        return out
+
+    return steps
 
 
 def snapshot_of(body, rho, temperature):
@@ -195,25 +279,35 @@ def box_film():
     return {face: [BOX_H, T0] for face in BOX_FACES}
 
 
+def largest(a_steps, b_steps):
+    return max(float(np.max(np.abs(a - b))) for a, b in zip(a_steps, b_steps))
+
+
 def identify():
-    print("(iii) CalculiX's capacity formulation, identified by one step of the cooling box (the manual is silent)")
+    print("(iii) CalculiX's C3D4 step identified: backward Euler, capacity and film at one point (e_c3d_th.f "
+          "mint3d = mint2d = 1, read; measured by m3/m3_3/probe_ccx/); one step of the cooling box")
     ccx, mesh = calculix_steps("identify", BOX, BOX_RHO, BOX_CP, BOX_K, BOX_T0, 0.0, mesh_size=BOX_MESH,
                                film={"Box": box_film()})
     print(f"     mesh: {fingerprint(mesh)}")
     films = {face: (BOX_H, T0) for face in BOX_FACES}
-    found = {}
+    before = len(failures)
+    one = one_point(mesh, BOX_K, BOX_RHO * BOX_CP, films)
+    identities = len(failures) == before
+    matched = float(np.max(np.abs(one(BOX_T0, 1)[0] - ccx[0])))
     for mass in ("lumped", "consistent"):
         out, *_ = g4fem_steps(mesh, BOX_K, BOX_RHO * BOX_CP, BOX_T0, mass, 1, film=films)
-        found[mass] = float(np.max(np.abs(out[0] - ccx[0])))
-        print(f"     one step: g4fem {mass} against CalculiX, largest nodal difference {found[mass]:.3e} K")
-    within = [mass for mass, d in found.items() if d <= IDENTIFY_TOL]
-    check("CalculiX matches one formulation within the .dat's one-step bound", len(within) >= 1,
-          f"within {IDENTIFY_TOL:.1e} K: {', '.join(within) or 'neither - the row stops here (sealed)'}")
-    return (min(within, key=lambda m: found[m]) if within else None), ccx, mesh
+        print(f"     said: one step, g4fem {mass} (its consistent film) against CalculiX, largest nodal difference "
+              f"{float(np.max(np.abs(out[0] - ccx[0]))):.3e} K")
+    check("CalculiX's one step is g4fem's backward Euler with one-point capacity and film, within the .dat's one-step "
+          "bound", matched <= IDENTIFY_TOL,
+          f"largest nodal difference {matched:.3e} K against {IDENTIFY_TOL:.1e} K"
+          + ("" if matched <= IDENTIFY_TOL else " - the row stops here (sealed)"))
+    return identities and matched <= IDENTIFY_TOL, ccx, mesh, one
 
 
-def fuel_case(mass):
-    print(f"(iii) case (1): the KRUSTY fuel with {CASE1_P:g} W and M3-4's stated loss, CalculiX against g4fem {mass}")
+def fuel_case():
+    print(f"(iii) case (1): the KRUSTY fuel with {CASE1_P:g} W and M3-4's stated loss, CalculiX against g4fem's "
+          f"one-point cross-check")
     options = {"mesh_size": FUEL_MESH, "loss": dict(LOSS)}
     ccx, mesh = calculix_steps("fuel", FUEL, RHO1, CP1, K1, T0, CASE1_P, **options)
     print(f"     mesh: {fingerprint(mesh)}")
@@ -221,10 +315,16 @@ def fuel_case(mass):
     films, said = g4native.films_for(options, "Fuel", solid)
     for line in said:
         print(f"     {line}")
-    out, _solid, op, _places = g4fem_steps(mesh, K1, RHO1 * CP1, T0, mass, STEPS, film=films, watts=CASE1_P)
-    worst = max(float(np.max(np.abs(a - b))) for a, b in zip(out, ccx))
-    check("g4fem against CalculiX at every node over the steps", worst <= CASE1_TOL,
+    one = one_point(mesh, K1, RHO1 * CP1, films)(T0, STEPS, watts=CASE1_P)
+    worst = largest(one, ccx)
+    check("g4fem one-point against CalculiX at every node over the steps", worst <= CASE1_TOL,
           f"largest {worst:.3e} K against {CASE1_TOL:.6f} K")
+    for mass in ("lumped", "consistent"):
+        out, _solid, made, _places = g4fem_steps(mesh, K1, RHO1 * CP1, T0, mass, STEPS, film=films, watts=CASE1_P)
+        if mass == "lumped":
+            op = made                                   # the run of record's operator, for M3-4's line below
+        print(f"     said: g4fem {mass} against CalculiX {largest(out, ccx):.3e} K, against g4fem one-point "
+              f"{largest(out, one):.3e} K (the formulation difference{', the run of record' if mass == 'lumped' else ''})")
     flows = op.face_flows(K1, np.full(op.states, LOSS["at"]), film=films)
     h, _around = films["outer"]
     area = sum(float(np.sum(solid.face(f)[1][solid.face(f)[0]])) for f in LOSS["faces"])
@@ -234,8 +334,8 @@ def fuel_case(mass):
           f"face_flows {-sum(flows.values()):.12f} W, h A dT {arithmetic:.12f} W, against {LOSS['watts']:g} W")
 
 
-def box_case(mass, ccx, mesh):
-    print(f"(iii) case (2): the cooling box, against its discrete closed form and CalculiX (g4fem {mass})")
+def box_case(ccx, mesh, one_steps):
+    print("(iii) case (2): the cooling box, against its discrete closed form and CalculiX (g4fem one-point)")
     films = {face: (BOX_H, T0) for face in BOX_FACES}
     out, solid, op, places = g4fem_steps(mesh, BOX_K, BOX_RHO * BOX_CP, BOX_T0, "lumped", STEPS, film=films)
     area = 6 * 0.01 ** 2
@@ -249,10 +349,14 @@ def box_case(mass, ccx, mesh):
           f"worst {100 * worst:.3f} % of (T0 - T_out) against {100 * BIOT_SHARE:g} % (Biot / 3, derived)")
     print(f"     said: after {STEPS} steps the continuous form gives {math.exp(-lam * STEPS * DT):.4f} of the start "
           f"against backward Euler's {(1 + lam * DT) ** -STEPS:.4f}")
-    same, *_ = g4fem_steps(mesh, BOX_K, BOX_RHO * BOX_CP, BOX_T0, mass, STEPS, film=films)
-    worst = max(float(np.max(np.abs(a - b))) for a, b in zip(same, ccx))
-    check("(b) g4fem against CalculiX at every node over the steps", worst <= CASE2_TOL,
+    one = one_steps(BOX_T0, STEPS)
+    worst = largest(one, ccx)
+    check("(b) g4fem one-point against CalculiX at every node over the steps", worst <= CASE2_TOL,
           f"largest {worst:.3e} K against {CASE2_TOL:.6f} K")
+    print(f"     said: g4fem lumped (the run of record) against CalculiX {largest(out, ccx):.3e} K, against g4fem "
+          f"one-point {largest(out, one):.3e} K")
+    consistent, *_ = g4fem_steps(mesh, BOX_K, BOX_RHO * BOX_CP, BOX_T0, "consistent", STEPS, film=films)
+    print(f"     said: g4fem consistent against CalculiX {largest(consistent, ccx):.3e} K")
 
 
 def tetrahedron():
@@ -279,18 +383,19 @@ def tetrahedron():
 def main():
     adiabatic()
     slab()
-    mass, ccx, mesh = identify()
-    if mass is None:
-        print(f"\nFAIL: CalculiX matches neither formulation; the row stops here (sealed). {len(failures)} check(s)")
+    matched, ccx, mesh, one = identify()
+    if not matched:
+        print(f"\nFAIL: CalculiX is not the identified one-point step, or a builder's identity failed; the row stops "
+              f"here (sealed). {len(failures)} check(s): {', '.join(failures)}")
         return 1
-    fuel_case(mass)
-    box_case(mass, ccx, mesh)
+    fuel_case()
+    box_case(ccx, mesh, one)
     tetrahedron()
     if failures:
         print(f"\nFAIL: {len(failures)} check(s): {', '.join(failures)}")
         return 1
-    print(f"\nPASS: a meshed body heats over time on the app's clock - exact where it can be, first order where it "
-          f"must be, and CalculiX's own transient ({mass}) agrees node for node")
+    print("\nPASS: a meshed body heats over time on the app's clock - exact where it can be, first order where it "
+          "must be, and CalculiX's own transient agrees node for node with g4fem given CalculiX's one-point forms")
     return 0
 
 
