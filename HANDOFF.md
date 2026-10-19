@@ -2448,6 +2448,14 @@ know:
     7b code since ee569dc): the fmu group passes and prints an ignored
     "cannot join current thread"; seen in 2 of 5 run_all logs; read, not
     measured.
+  - a builder used outside a study's compile accepts a child crossing its
+    mother's bore wall: `g4openmc_app.within` checks the mother's outer
+    surface only (review 34; the compile's cut refuses it by name, so no
+    study reaches the builder with it);
+  - a cutter that moves: the live copy's cut is the one computed at sync,
+    while the builder cuts by `geometry_at(t)`; no shipped study moves a
+    cutter (review 35). Named for whoever first moves one, with a
+    measurement then.
 
 ### Real solvers, and what "verified" means here
 
