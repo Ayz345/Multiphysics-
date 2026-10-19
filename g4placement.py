@@ -455,6 +455,42 @@ _PLACES = {"grid": _grid, "ring": _ring, "list": _list}
 _UNIT_M = {"mm": 1e-3, "cm": 1e-2, "m": 1.0}
 
 
+def lens_area(r, R, d):
+    """The area two circles of radii r and R, centres d apart, have in common - exact."""
+    if d >= r + R:
+        return 0.0
+    if d <= abs(R - r):
+        return math.pi * min(r, R) ** 2
+    a = r * r * math.acos((d * d + r * r - R * R) / (2.0 * d * r))
+    b = R * R * math.acos((d * d + R * R - r * r) / (2.0 * d * R))
+    return a + b - 0.5 * math.sqrt((-d + r + R) * (d + r - R) * (d - r + R) * (d + r + R))
+
+
+def tube_cut_volume(cutter, target):
+    """
+    The volume of a solid vertical tube that lies in a vertical tube's material (its annulus, the bore left out) -
+    exact: the circle's common area with the outer circle less that with the bore, times the length the two share
+    (stage 8, M2-6 (b): KRUSTY's heat pipes in their slots in the fuel). Each is (x, y, z, rmax, rmin, half_z) in one
+    frame and one unit; the cutter's rmin must be 0.
+    """
+    x, y, z, r, rmin, hz = cutter
+    X, Y, Z, R, Rmin, HZ = target
+    if rmin:
+        raise ValueError("a body that cuts another is a solid tube here")
+    d = math.hypot(x - X, y - Y)
+    area = lens_area(r, R, d) - (lens_area(r, Rmin, d) if Rmin else 0.0)
+    length = max(min(z + hz, Z + HZ) - max(z - hz, Z - HZ), 0.0)
+    return max(area, 0.0) * length
+
+
+def cuts_of(volume):
+    """The names of the bodies `volume` is cut out of, as it states them ("cuts")."""
+    stated = volume.get("cuts") or []
+    if isinstance(stated, str) or not all(isinstance(n, str) and n for n in stated):
+        raise ValueError(f"{volume.get('name')}: cuts is a list of the bodies it is cut out of, by name")
+    return list(stated)
+
+
 def absolute_centre(volume, by_name):
     """Centre in metres, following the mother chain up to the World.
 

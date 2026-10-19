@@ -62,6 +62,19 @@ def bodies(geometry):
         mother = v.get("mother", "World")
         out.append((name, shape, centre, dims, mother if mother in by_name else None))
     found = {b[0]: b for b in out}
+    for v in volumes:
+        for target in g4placement.cuts_of(v):
+            if target not in found:
+                raise AppGeometryError(f"{v.get('name')} names {target} as a body it is cut out of, and there is no "
+                                       f"such body")
+            mine, theirs = found[v.get("name")], found[target]
+            if (mine[1], theirs[1]) != ("tube", "tube") or mine[3][1]:
+                raise AppGeometryError(f"{v.get('name')} names {target} as a body it is cut out of; a cut is built "
+                                       f"here only for a solid tube out of a tube")
+            if g4placement.tube_cut_volume(mine[2] + (mine[3][0], 0.0, mine[3][2]),
+                                           theirs[2] + (theirs[3][0], theirs[3][1], theirs[3][2])) <= 0.0:
+                raise AppGeometryError(f"{v.get('name')} names {target} as a body it is cut out of, and it does not "
+                                       f"touch it")
     sticking = [f"{name} sticks out of {mother}" for name, shape, centre, dims, mother in out
                 if mother is not None and not within(shape, centre, dims, *found[mother][1:4])]
     if sticking:
@@ -152,6 +165,11 @@ def build_model(openmc, geometry, options):
     regions = {}
     for name, shape, centre, dims, _mother in described:
         regions[name] = _region(openmc, shape, centre, dims)
+    # The bodies each body is cut out of beyond its mother (stage 8, M2-6 (b)), by their solid shape.
+    cut_by = {}
+    for v in g4placement.volumes(geometry):
+        for target in g4placement.cuts_of(v):
+            cut_by.setdefault(target, []).append(v.get("name"))
     for name, shape, centre, dims, mother in described:
         entry = mapping[name]
         mid = int(entry["material_id"])
@@ -169,6 +187,8 @@ def build_model(openmc, geometry, options):
         region = regions[name]
         for below in _below(name, described):
             region = region & ~regions[below]
+        for cutter in cut_by.get(name, ()):
+            region = region & ~regions[cutter]
         cell_id = int(entry.get("cell_id", len(cells) + 1))
         if cell_id in by_cell:
             raise AppGeometryError(f"{name} and {by_cell[cell_id]} both name cell {cell_id}")

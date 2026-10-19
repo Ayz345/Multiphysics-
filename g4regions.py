@@ -245,6 +245,26 @@ def _child_space(child, mother):
     return "refused", "it crosses its mother's boundary"
 
 
+def _cut_space(cutter, target, vols):
+    """(space in m3, None) a body takes of another it names as cut out of, or (0, why) - by name."""
+    if target is None:
+        return 0.0, "there is no such body"
+    shapes = (cutter.get("shape"), target.get("shape"))
+    if shapes != ("tube", "tube") or _turned(cutter) or _turned(target):
+        return 0.0, ("a cut has an exact rule here only for an unturned tube out of an unturned tube "
+                     f"(this is a {shapes[0]} and a {shapes[1]})")
+    if float((cutter.get("params") or {}).get("rmin", 0.0)):
+        return 0.0, "a body that cuts another is a solid tube here (its rmin is not 0)"
+    def described(volume):
+        p, s = volume["params"], _scale(volume)
+        x, y, z = g4placement.absolute_centre(volume, vols)
+        return (x, y, z, float(p["rmax"]) * s, float(p.get("rmin", 0.0)) * s, float(p["half_z"]) * s)
+    space = g4placement.tube_cut_volume(described(cutter), described(target))
+    if space <= 0.0:
+        return 0.0, "it does not touch it"
+    return space, None
+
+
 def _moved(solid, origin):
     """A solid as seen from `origin`: its centre less that point."""
     shape, centre, d = solid
@@ -1186,9 +1206,40 @@ class SystemSpec:
                 self.regions[mother].cut.append((name, what))
                 if kind == "crosses":
                     crossing.append((name, mother, what / shape_volume(volume)))
+        # A body that names the bodies it is cut out of (stage 8, M2-6 (b)): its
+        # space in each is taken out of that body's material, exactly - a solid
+        # vertical tube out of a vertical tube - or the cut is refused by name.
+        cutting, pairs = [], set()
+        for name, volume in vols.items():
+            try:
+                targets = g4placement.cuts_of(volume)
+            except ValueError as error:
+                refused.append(str(error) + ".")
+                continue
+            for target in targets:
+                space, why = _cut_space(volume, vols.get(target), vols)
+                if why:
+                    refused.append(f"{name} names {target} as a body it is cut out of, and {why}.")
+                    continue
+                pairs.add((name, target))
+                cutting.append((name, target, space))
+                if target in self.regions:
+                    self.regions[target].cut.append((name, space))
+                # Where both lie in one mother, the mother has given the target's
+                # whole shape: the part the cutter takes of it is the cutter's
+                # already, and is not taken twice.
+                mother = volume.get("mother")
+                if mother == vols[target].get("mother") and mother in self.regions:
+                    held = self.regions[mother].cut
+                    for i, (child, given) in enumerate(held):
+                        if child == target:
+                            held[i] = (child, given - space)
+        self._cutting = cutting
         for mother, children in inside.items():
             for i, a in enumerate(children):
                 for b in children[i + 1:]:
+                    if (a, b) in pairs or (b, a) in pairs:
+                        continue
                     met = _overlap(vols[a], vols[b])
                     if met:
                         refused.append(f"{a} and {b} inside {mother} overlap, so "
@@ -1200,6 +1251,12 @@ class SystemSpec:
                                        "pair here yet.")
         self._nesting_refused = refused
         self._crossing = crossing
+
+    def cutting_bodies(self):
+        """[(cutter, target, space)] for each body cut out of another it names (stage 8, M2-6 (b))."""
+        if not hasattr(self, "_cutting"):
+            self._cut_children()
+        return list(self._cutting)
 
     def crossing_children(self):
         """[(child, mother, share inside)] for each child that sticks out of

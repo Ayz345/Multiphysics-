@@ -276,6 +276,12 @@ def _build(plan, runtime_config):
                 f"{child} sticks out of {mother}, which Geant4 cannot transport "
                 "as written; place it beside, or inside wholly, to use Geant4."
                 for child, mother, _share in spec.crossing_children())
+            # A body cut out of another it overlaps is two solids sharing space,
+            # which Geant4 transports as an overlap (stage 8, M2-6 (b)).
+            plan.problems.extend(
+                f"{cutter} is cut out of {target}, which Geant4 cannot transport "
+                "as written; it is for an OpenMC model built from the app's bodies."
+                for cutter, target, _space in spec.cutting_bodies())
     # A region that is a measured material by its parts, running on estimates.
     if hasattr(spec, "material_notes"):
         plan.notes.extend(spec.material_notes())
