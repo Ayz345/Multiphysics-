@@ -62,6 +62,12 @@ CHECKS = [
      [("module", "gmsh"),
       ("connection", "fem", "examples/engines/calculix.json"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 3),
+    # Stage 8, M3-3/M3-4: heat through a meshed body over time on the app's clock - adiabatic exactness on KRUSTY's fuel,
+    # a slab against its series at dt and dt/2, g4fem against CalculiX's own transient (its capacity identified first),
+    # a lumped tetrahedron to 1e-9, and the stated 30 W loss carried exactly (m3/m3_3/MESHFEM_TRANSIENT_STATEMENT.md).
+    ("meshfem_transient", "meshfem", "app",
+     [("module", "gmsh"), ("module", "skfem"),
+      ("connection", "meshfem", "examples/engines/meshfem.json")], [], 1),
     ("fem_calculix", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 1),
