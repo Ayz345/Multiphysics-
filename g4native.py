@@ -3234,11 +3234,9 @@ def solve_meshfem(request, options, folder):
         held = {}
         for face, setting in _boundary_for(options.get("boundary") or {}, region).items():
             held[face] = _boundary_value(setting, request, region, face)
-        film = {face: tuple(value) for face, value in
-                _boundary_for(options.get("film") or {}, region).items()}
-        if film and not transient:
-            raise ValueError(f"{region}: a film face is stated; the steady meshfem path holds faces, and a film is "
-                             f"asked of a transient connection here")
+        if (options.get("film") or options.get("loss")) and not transient:
+            raise ValueError(f"{region}: a film or a loss is stated; the steady meshfem path holds faces, and a "
+                             f"film is asked of a transient connection here")
         if not held and not transient:
             raise ValueError(
                 f"{region} has no face held at a temperature. Every surface "
@@ -3334,6 +3332,12 @@ def solve_meshfem(request, options, folder):
             rho = region_value(request, "density", region)
             conductivity = _stated_for(options, "conductivity", region)
             specific_heat = _stated_for(options, "specific_heat", region)
+            import g4fem
+            # The films on this mesh's own faces - stated, or stated by their
+            # loss (stage 8, M3-4) - with what was said about them.
+            film, said = films_for(options, region,
+                                   g4fem.Solid(mesh if mesh is not None else body.to_mesh(), label=region))
+            notes.extend(said)
             if backend == "g4fem":
                 field, crossing, on_held, stored, solved_by = fem_transient(
                     body, mesh if mesh is not None else body.to_mesh(), held, loads, power / meshed,
@@ -3668,6 +3672,48 @@ def stated_property(stated, kelvin, what):
         if k0 <= kelvin <= k1:
             return positive(v0 + (v1 - v0) * (kelvin - k0) / (k1 - k0))
     raise ValueError(f"{what}: no interval holds {kelvin:g} K")
+
+
+def films_for(options, region, solid):
+    """({face: (h, surroundings)}, what was said) for this body's faces: the films a connection states, and a film
+    stated by its LOSS (stage 8, M3-4) - {"watts", "at", "surroundings", "faces"} - whose h is watts over (A (at -
+    surroundings)), A the summed area of those faces on THIS mesh (g4fem's own, the ones the step uses), so the film
+    carries exactly the watts at a body uniformly at `at` whatever the faceting. A linearised radiative loss, exact at
+    `at` by construction. No watts is an insulated body, said."""
+    import numpy
+    films = {str(face): (positive(h), finite(outside)) for face, (h, outside) in
+             _boundary_for(options.get("film") or {}, region).items()}
+    said = []
+    loss = options.get("loss")
+    if loss:
+        if "watts" not in loss:
+            loss = loss.get(region)
+    if loss:
+        watts, at, around = finite(loss.get("watts")), finite(loss.get("at")), finite(loss.get("surroundings"))
+        faces = [str(face) for face in loss.get("faces") or ()]
+        if watts < 0:
+            raise ValueError(f"{region}: a loss of {watts:g} watts; a loss is zero or more")
+        if not at > around:
+            raise ValueError(f"{region}: a loss stated at {at:g} K is not above its surroundings at {around:g} K")
+        if not faces:
+            raise ValueError(f"{region}: a loss names the faces it leaves through")
+        area = 0.0
+        for face in faces:
+            if face in films:
+                raise ValueError(f"{region}: {face} is under a stated film and a stated loss; one face, one film")
+            try:
+                nodes, areas, _ = solid.face(face)
+            except Exception:
+                raise ValueError(f"{region}: the loss names {face}, and this mesh has no such face") from None
+            area += float(numpy.sum(areas[nodes]))
+        h = watts / (area * (at - around)) if watts else 0.0
+        for face in faces:
+            films[face] = (h, around)
+        said.append(f"{region}: a film stated by its loss - {watts:g} W at {at:g} K against {around:g} K through "
+                    f"{', '.join(faces)}, {area:.9g} m2 on this mesh, so h = {h:.9g} W/m2/K"
+                    + (" - no watts, an insulated body" if not watts else
+                       "; a linearised radiative loss, exact at the stated temperature by construction"))
+    return films, said
 
 
 def _stated_for(options, key, region):
