@@ -158,6 +158,60 @@ class AFilmIsWrittenAndBalanced(unittest.TestCase):
         self.assertAlmostEqual(mean, outside + power / (h * 0.03 ** 2), places=9)
 
 
+class AFilmIsStatedByItsLoss(unittest.TestCase):
+    """M3-4 (Gate's answer, 01:07): the loss the paper gives - ~30 W at ~200 C - is what the connection carries, and
+    the bridge states the film from it on the mesh's own faces, h = watts / (A (at - surroundings)), so the faceting
+    cannot change the watts. A linearised radiative loss, exact at `at` by construction."""
+
+    LOSS = {"watts": 30.0, "at": 473.15, "surroundings": 293.25, "faces": ["z+", "x-"]}
+
+    def solid(self):
+        return g4fem.Solid(box(3, 3, 3, 0.04, 0.04, 0.01))
+
+    def area(self, solid, faces):
+        total = 0.0
+        for face in faces:
+            nodes, areas, _ = solid.face(face)
+            total += float(np.sum(areas[nodes]))
+        return total
+
+    def test_h_is_the_watts_over_the_mesh_faces_and_the_rise(self):
+        solid = self.solid()
+        films, _said = g4native.films_for({"loss": dict(self.LOSS)}, "Slab", solid)
+        h = 30.0 / (self.area(solid, ["z+", "x-"]) * (473.15 - 293.25))
+        self.assertEqual(sorted(films), ["x-", "z+"])
+        for face in films:
+            self.assertAlmostEqual(films[face][0], h, places=12)
+            self.assertEqual(films[face][1], 293.25)
+
+    def test_a_body_uniformly_at_its_temperature_loses_exactly_the_watts(self):
+        solid = self.solid()
+        films, _said = g4native.films_for({"loss": dict(self.LOSS)}, "Slab", solid)
+        op = solid.operator(exchanging=tuple(films))
+        flows = op.face_flows(K, np.full(op.states, 473.15), film=films)
+        self.assertLess(abs(sum(flows.values()) + 30.0), 1e-9)
+
+    def test_no_watts_is_an_insulated_body(self):
+        solid = self.solid()
+        films, said = g4native.films_for({"loss": dict(self.LOSS, watts=0.0)}, "Slab", solid)
+        self.assertTrue(all(h == 0.0 for h, _out in films.values()))
+        self.assertTrue(any("insulated" in s for s in said), said)
+        op = solid.operator(exchanging=tuple(films))
+        q, dt = 2.0e6, 5.0
+        after = op.step(K, RHO_C, np.full(op.states, 293.25), dt, film=films, source=q * op.measures)[:op.states]
+        expected = 293.25 + q * dt / RHO_C
+        self.assertLess(float(np.max(np.abs(after - expected))) / expected, 1e-9)
+
+    def test_each_refusal_by_name(self):
+        solid = self.solid()
+        for bad, words in ((dict(self.LOSS, at=293.25), "above"), (dict(self.LOSS, watts=-1.0), "watts"),
+                           (dict(self.LOSS, faces=["nowhere"]), "nowhere")):
+            with self.assertRaisesRegex(ValueError, words):
+                g4native.films_for({"loss": bad}, "Slab", solid)
+        with self.assertRaisesRegex(ValueError, "z\\+"):
+            g4native.films_for({"loss": dict(self.LOSS), "film": {"z+": [5.0, 293.25]}}, "Slab", solid)
+
+
 class TheExtremesAreFolded(unittest.TestCase):
 
     def test_g4volmesh_keeps_no_extremes_of_its_own(self):
