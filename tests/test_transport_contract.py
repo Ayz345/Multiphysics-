@@ -175,7 +175,7 @@ class EveryBodyWithMatterIsHandedOrRefused(unittest.TestCase):
     still shields (g4field's _transport_config)."""
 
     def test_a_body_with_a_mixture_left_out_is_refused_by_name(self):
-        with self.assertRaises(SystemError) as refused:
+        with self.assertRaises(s.SystemError) as refused:
             handing(*two_bodies(), ["Core"])
         self.assertEqual(str(refused.exception),
                          "Shell holds matter in the study, and the transport was handed no body for it, so its volume "
