@@ -65,6 +65,40 @@ class OneStepIsTheClosedForm(unittest.TestCase):
             op.step(K, RHO_C, values, 0.0)
 
 
+class TheCapacityLumpedOrConsistent(unittest.TestCase):
+    """M3-3's pair (Gate, 01:14): the step's capacity lumped - the run of record's - or consistent, the linear
+    tetrahedron's own V_e / 20 (1 + delta_ij), so lumped against consistent can be measured. The two hold the same
+    total capacity, so a consistent row sums to the lumped diagonal; a uniform field is exact for both."""
+
+    def op(self):
+        return g4fem.Solid(box(3, 3, 3, 0.03, 0.03, 0.03)).operator()
+
+    def test_each_consistent_row_sums_to_the_lumped_diagonal(self):
+        op = self.op()
+        lumped = op.capacity_matrix(RHO_C, mass="lumped").toarray()
+        consistent = op.capacity_matrix(RHO_C, mass="consistent").toarray()
+        self.assertTrue(np.allclose(np.diag(np.diag(lumped)), lumped, rtol=0.0, atol=0.0))
+        self.assertLess(float(np.max(np.abs(consistent.sum(axis=1) - np.diag(lumped)))) / float(np.max(lumped)),
+                        1e-12)
+        self.assertGreater(float(np.max(np.abs(consistent - np.diag(np.diag(consistent))))), 0.0)
+
+    def test_a_uniform_source_is_exact_for_the_consistent_mass_too(self):
+        op = self.op()
+        q, dt, t0 = 2.0e6, 5.0, 293.25
+        values = np.full(op.states, t0)
+        for _ in range(4):
+            values = op.step(K, RHO_C, values, dt, source=q * op.measures, mass="consistent")[:op.states]
+        expected = t0 + q * 4 * dt / RHO_C
+        self.assertLess(float(np.max(np.abs(values - expected))) / expected, 1e-9)
+
+    def test_a_stack_and_an_unknown_mass_are_refused_by_name(self):
+        stack = g4fem.Stack("planar", [0.0, 0.005, 0.01], 1.0).operator()
+        with self.assertRaisesRegex(g4fem.FemError, "consistent"):
+            stack.step(K, RHO_C, np.full(stack.states, 300.0), 5.0, mass="consistent")
+        with self.assertRaisesRegex(g4fem.FemError, "lumped or consistent"):
+            self.op().step(K, RHO_C, np.full(self.op().states, 300.0), 5.0, mass="diagonal")
+
+
 class AStatedPropertyIsANumberOrATable(unittest.TestCase):
 
     def test_a_number_and_a_table(self):
