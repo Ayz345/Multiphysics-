@@ -58,8 +58,10 @@ def saved(name, change):
 
 
 class NoShippedFileTurnsTheBeamOn(unittest.TestCase):
-    """Gate counts 86 JSON files under studies/ and examples/; stage 7b's E counted 53. Both are true: 86 files, of which
-    53 are studies (Study.load reads them) and 33 are engine connection files, which have no model and no beam."""
+    """Gate counts 92 JSON files under studies/ and examples/; stage 7b's E counted 53 studies, stage 8's M2-14 added
+    KRUSTY's. Both are true: 92 files, of which 54 are studies (Study.load reads them) and 38 are files Study.load
+    refuses - 33 engine connection files, and since M2-14 KRUSTY's connection and the four frozen model files beside it
+    - none of which has a model or a beam."""
 
     def test_the_count_and_every_beam_off(self):
         files = every_json()
@@ -74,7 +76,16 @@ class NoShippedFileTurnsTheBeamOn(unittest.TestCase):
             beam = beam_of(path)
             if beam is not None and str(beam.get("mode", "off") or "off") != "off":
                 on.append(os.path.relpath(path, ROOT))
-        self.assertEqual((len(files), len(studies), len(connections)), (86, 53, 33))
+        # 92, 54 and 38 since stage 8's M2-14: KRUSTY's study, its connection, and the four frozen model files of
+        # examples/engines/krusty, which Study.load refuses as it does a connection - no model and no beam either
+        self.assertEqual((len(files), len(studies), len(connections)), (92, 54, 38))
+        # the five M2-14 added beyond its study, by name, so no file can swap for another under the count
+        added = sorted(os.path.relpath(path, ROOT).replace(os.sep, "/") for path in connections
+                       if "krusty" in os.path.relpath(path, ROOT).replace(os.sep, "/"))
+        self.assertEqual(added, ["examples/engines/krusty.json", "examples/engines/krusty/krusty_bodies.json",
+                                 "examples/engines/krusty/krusty_record.json",
+                                 "examples/engines/krusty/krusty_regions.json",
+                                 "examples/engines/krusty/krusty_volumes.json"])
         self.assertEqual(on, [], f"a shipped file turns the model's beam on: {on}")
 
 
