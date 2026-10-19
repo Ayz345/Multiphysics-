@@ -870,12 +870,13 @@ def keyed(value):
     return list(value) if isinstance(value, dict) else []
 
 
-def keyed_with_matter(value):
-    """The bodies a map by body names as holding matter: its keys, less those whose entry is {"void": true} - the
-    connection's own word that the body holds nothing, so it is no body the engine solves (stage 8, M2-14a: M2-6 (g)'s
-    void body on the study route, which refused the KRUSTY study once per Vapour body)."""
+def keyed_void(value):
+    """The bodies a map by body states hold nothing: the keys whose entry is {"void": true} - the connection's own word
+    that the body is empty, so it is no body the engine solves (stage 8, M2-14a: M2-6 (g)'s void body on the study
+    route, which refused the KRUSTY study once per Vapour body). Each is still a name the geometry must place
+    (r2: `keyed` names it for that)."""
     return [name for name, entry in value.items()
-            if not (isinstance(entry, dict) and entry.get("void"))] if isinstance(value, dict) else []
+            if isinstance(entry, dict) and entry.get("void")] if isinstance(value, dict) else []
 
 
 def keyed_per_quantity(value):
@@ -912,6 +913,10 @@ class Adapter:
     # reads it. Every use claims its bodies by `where`, which the resolver
     # reads of any engine (`g4study.EngineUse.regions`).
     BY_BODY = {"where": listed}
+    # Of those, the bodies a setting itself states hold nothing, each setting with how they are read out of it (stage
+    # 8, M2-14a r2). They are still names held to the geometry, as every key of a BY_BODY setting is; only the check
+    # that an engine is handed matter (`g4study.engine_bodies_without_matter`) leaves them out.
+    STATED_EMPTY = {}
     # What it reads of a body - the keys of the RegionSnapshot it is handed -
     # each with what for, a conditional read saying its condition (stage 7b,
     # M1a; Gate's ruling). Held to the code by tests/test_engine_reads.py (the

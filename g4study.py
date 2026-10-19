@@ -262,9 +262,11 @@ def engine_bodies_without_matter(study, spec):
     refusals = []
     for use in study.engine_uses:
         named = {}
+        # a body the use's own setting states holds nothing is no body it solves (M2-14a r2)
+        empty = use.bodies_stated_empty()
         for key, names in use.bodies_named():
             for name in names:
-                if name not in holding and key not in named.get(name, []):
+                if name not in holding and name not in empty and key not in named.get(name, []):
                     named.setdefault(name, []).append(key)
         for name, keys in named.items():
             settings = (", ".join(keys[:-1]) + " and " + keys[-1]
@@ -784,6 +786,22 @@ class EngineUse:
             if names:
                 found.append((key, names))
         return found
+
+    def bodies_stated_empty(self):
+        """
+        The bodies this use's settings themselves state hold nothing, read as
+        its bridge declares (`g4engine.Adapter.STATED_EMPTY`): an OpenMC
+        connection's {"void": true} entry (stage 8, M2-14a r2). Only the
+        matter check leaves them out; they stay names `bodies_named` holds to
+        the geometry.
+        """
+        import g4engine
+        kind = g4engine.adapter_class(self.engine, self.params) or g4engine.Adapter
+        empty = set()
+        for key, read in kind.STATED_EMPTY.items():
+            known, value = self.setting(key)
+            empty.update(read(value) if known else [])
+        return empty
 
     def _connection(self):
         """The connection file's settings, or {} where there is none to read."""
