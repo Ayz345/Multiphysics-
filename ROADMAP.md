@@ -4450,7 +4450,11 @@ use an engine, and one of 14 engine examples uses a domain.
     the library lacks refused before anything runs. Godiva built from an app
     sphere is the hand-written model's k to every digit (0.999435 +/-
     0.000465 both); OpenMC's own volume of the built cell agrees with the
-    sphere's (-0.051 %).
+    sphere's (-0.051 %). Until review 33 (M2-0), a child in a hollow mother's
+    bore was held by its own cell and the void, and a child sticking out of
+    its mother was built whole: a body's cell is cut by every body below it
+    and the void by every body now, and a child leaving its mother is
+    refused by name.
   - **M1c.** The dimensions follow the displacement (`g4follow`): face pairs'
     mean displacement for half-lengths, the radial change fitted with the
     rigid translation for radii; the centre not followed in M1; density =

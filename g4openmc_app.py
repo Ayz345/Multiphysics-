@@ -8,10 +8,18 @@ a sphere by its spheres - at the place the app puts it (`g4placement.absolute_ce
 out of it, and the whole inside a void box whose faces are vacuum. Nothing here is physics: the materials, their
 nuclides and the transport are the connection's and OpenMC's.
 
+Every built point is one cell's: a body's cell is cut by every body below it (a child in a hollow mother's bore lies in
+no region of the mother, so its grandmother and the void are cut by it too), and the void by every body (M1's review
+33, AI1: the rod in a bore had been held by its cell and the void).
+
 Refused by name: a turned body (no rotation in M1), a shape that is not a box, a tube or a sphere (a mesh or a CAD part
-has no CSG here - that is DAGMC's, on Casper's word), a body of the geometry the connection gives no material, and two
-bodies naming one cell. Standard library and OpenMC only; imported by the OpenMC worker.
+has no CSG here - that is DAGMC's, on Casper's word), a child that sticks out of its mother's outer surface (review 33,
+AI2 - the compile cuts it by its part inside and says so, a Geant4 engine refuses it, and built whole it overlapped the
+void), a body of the geometry the connection gives no material, and two bodies naming one cell. Standard library and
+OpenMC only; imported by the OpenMC worker.
 """
+
+import math
 
 import g4placement
 
@@ -53,7 +61,55 @@ def bodies(geometry):
             dims = (float(p["rmax"]) * s, float(p.get("rmin", 0.0)) * s)
         mother = v.get("mother", "World")
         out.append((name, shape, centre, dims, mother if mother in by_name else None))
+    found = {b[0]: b for b in out}
+    sticking = [f"{name} sticks out of {mother}" for name, shape, centre, dims, mother in out
+                if mother is not None and not within(shape, centre, dims, *found[mother][1:4])]
+    if sticking:
+        raise AppGeometryError(f"{'; '.join(sticking)}: the transport geometry takes a body wholly inside its mother's "
+                               f"outer surface - place it beside, or inside wholly")
     return out
+
+
+def within(shape, centre, dims, m_shape, m_centre, m_dims, tolerance=1e-9):
+    """Whether a body lies wholly inside its mother's OUTER surface (its bore, if any, is the mother's to leave empty
+    or to hold a child): exact for every pair of box, tube and sphere, all unturned with the z axis as the tubes'."""
+    eps = tolerance * max([abs(c) for c in centre + m_centre] + list(dims) + list(m_dims) + [1.0])
+    if shape == "box":
+        hx, hy, hz = dims
+        # A box is convex, and so is every mother's outer surface: its eight corners inside is the box inside.
+        corners = [(centre[0] + sx * hx, centre[1] + sy * hy, centre[2] + sz * hz)
+                   for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+        return all(_inside_point(p, m_shape, m_centre, m_dims, eps) for p in corners)
+    if shape == "tube":
+        r, hz = dims[0], dims[2]
+        z_low, z_high = centre[2] - hz, centre[2] + hz
+        if m_shape == "box":
+            return (all(abs(centre[k] - m_centre[k]) + r <= m_dims[k] + eps for k in (0, 1))
+                    and z_low >= m_centre[2] - m_dims[2] - eps and z_high <= m_centre[2] + m_dims[2] + eps)
+        d = math.hypot(centre[0] - m_centre[0], centre[1] - m_centre[1])
+        if m_shape == "tube":
+            return (d + r <= m_dims[0] + eps and z_low >= m_centre[2] - m_dims[2] - eps
+                    and z_high <= m_centre[2] + m_dims[2] + eps)
+        # sphere: the farthest points are on the end rims, at (d + r) across and the farther end along
+        along = max(abs(z_low - m_centre[2]), abs(z_high - m_centre[2]))
+        return math.hypot(d + r, along) <= m_dims[0] + eps
+    r = dims[0]
+    if m_shape == "box":
+        return all(abs(centre[k] - m_centre[k]) + r <= m_dims[k] + eps for k in range(3))
+    if m_shape == "tube":
+        d = math.hypot(centre[0] - m_centre[0], centre[1] - m_centre[1])
+        return (d + r <= m_dims[0] + eps and centre[2] - r >= m_centre[2] - m_dims[2] - eps
+                and centre[2] + r <= m_centre[2] + m_dims[2] + eps)
+    return math.dist(centre, m_centre) + r <= m_dims[0] + eps
+
+
+def _inside_point(p, shape, centre, dims, eps):
+    if shape == "box":
+        return all(abs(p[k] - centre[k]) <= dims[k] + eps for k in range(3))
+    if shape == "tube":
+        return (math.hypot(p[0] - centre[0], p[1] - centre[1]) <= dims[0] + eps
+                and abs(p[2] - centre[2]) <= dims[2] + eps)
+    return math.dist(p, centre) <= dims[0] + eps
 
 
 def _region(openmc, shape, centre, dims):
@@ -111,9 +167,8 @@ def build_model(openmc, geometry, options):
             material.set_density("g/cm3", 1.0)
             materials[mid] = material
         region = regions[name]
-        for child, _s, _c, _d, its_mother in described:
-            if its_mother == name:
-                region = region & ~regions[child]
+        for below in _below(name, described):
+            region = region & ~regions[below]
         cell_id = int(entry.get("cell_id", len(cells) + 1))
         if cell_id in by_cell:
             raise AppGeometryError(f"{name} and {by_cell[cell_id]} both name cell {cell_id}")
@@ -135,9 +190,9 @@ def build_model(openmc, geometry, options):
            & +openmc.YPlane(lows[1] - margin, boundary_type="vacuum") & -openmc.YPlane(highs[1] + margin, boundary_type="vacuum")
            & +openmc.ZPlane(lows[2] - margin, boundary_type="vacuum") & -openmc.ZPlane(highs[2] + margin, boundary_type="vacuum"))
     void = box
-    for name, _s, _c, _d, mother in described:
-        if mother is None:
-            void = void & ~regions[name]
+    for name in names:
+        # Every body, not the top-level ones alone: a child in a hollow mother's bore lies in no region of its mother.
+        void = void & ~regions[name]
     void_id = max(by_cell) + 1
     universe = openmc.Universe(cells=list(cells.values()) + [openmc.Cell(cell_id=void_id, name="void", region=void)])
     settings = openmc.Settings()
@@ -160,6 +215,20 @@ def build_model(openmc, geometry, options):
             tallies.append(tally)
     return openmc.Model(openmc.Geometry(universe), openmc.Materials(list(materials.values())), settings,
                         openmc.Tallies(tallies))
+
+
+def _below(name, described):
+    """Every body whose chain of mothers passes through `name`, nearest first: the bodies its cell is cut by."""
+    mothers = {b[0]: b[4] for b in described}
+    out = []
+    for other in mothers:
+        up = mothers[other]
+        while up is not None:
+            if up == name:
+                out.append(other)
+                break
+            up = mothers.get(up)
+    return out
 
 
 def lacking(material_nuclides, cross_sections):
