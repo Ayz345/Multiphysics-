@@ -760,7 +760,7 @@ class OpenMCAdapter(NativeAdapter):
     # activity and decay_heat come from a depletion run rather than a
     # statepoint; the connection's `depletion` block is what selects that path.
     PRODUCES = ("k_eff", "neutron_flux", "heat_source", "power_density",
-                "activity", "decay_heat")
+                "activity", "decay_heat", "beta_eff", "generation_time")
     NEEDS = ("temperature",)
     REQUIRED = ("model", "regions", "source_rate")
     REFERENCE = ("model", "cross_sections")
@@ -1902,6 +1902,38 @@ def openmc_model(request, options, folder, warm=None):
     for key in ("batches", "inactive", "particles", "seed"):
         if key in options:
             setattr(model.settings, key, int(options[key]))
+    # The kinetics parameters, computed by OpenMC for this core by the iterated
+    # fission probability method - read back by its own
+    # StatePoint.get_kinetics_parameters (stage 8, M2-6 (d)). Only where asked:
+    # every other run's settings and tallies stay as they were.
+    wanted = {w.get("quantity") for w in request.get("wants") or ()}
+    if wanted & {"beta_eff", "generation_time"}:
+        if not app_geometry:
+            raise ValueError(
+                "beta_eff and the generation time are computed for a connection whose "
+                "geometry is the app's (stage 8, M2-6 (d)); this one names a model file")
+        generations = int(options.get("ifp_generations", 10))
+        inactive = int(model.settings.inactive or 0)
+        if generations < 1 or generations > inactive:
+            raise ValueError(
+                f"the iterated fission probability method looks back {generations} generations, "
+                f"and the connection runs {inactive} inactive batches; state at least as many "
+                f"inactive batches, or fewer ifp_generations")
+        model.settings.ifp_n_generation = generations
+        tally = openmc.Tally(tally_id=max([t.id for t in model.tallies] + [0]) + 1,
+                             name="kinetics parameters (IFP)")
+        tally.scores = ["ifp-time-numerator", "ifp-beta-numerator", "ifp-denominator"]
+        model.tallies.append(tally)
+        _model_notes.append(
+            f"beta_eff and the generation time by OpenMC's iterated fission probability "
+            f"method over {generations} generations (tally {tally.id}; "
+            f"StatePoint.get_kinetics_parameters)")
+    if options.get("delayed_neutrons") is False:
+        # A prompt-only run, on the connection's word: its k beside a full run's
+        # is the second method for beta_eff, 1 - k_prompt / k.
+        model.settings.create_delayed_neutrons = False
+        _model_notes.append("this run transports without delayed neutrons (create_delayed_neutrons "
+                            "False): its k is the prompt k")
     return model
 
 
@@ -2621,9 +2653,21 @@ def solve_openmc(request, options, folder):
         if sp.run_mode == "eigenvalue":
             values["k_eff"] = finite(sp.keff.nominal_value)
             errors["k_eff"] = finite(sp.keff.std_dev)
+        asked = {w["quantity"] for w in request["wants"]}
+        if asked & {"beta_eff", "generation_time"}:
+            # OpenMC's own ratios and their uncertainties (propagated by the
+            # uncertainties package as independent, as OpenMC does).
+            kinetics = sp.get_kinetics_parameters()
+            for quantity, value in (("beta_eff", kinetics.beta_effective),
+                                    ("generation_time", kinetics.generation_time)):
+                if quantity in asked:
+                    if value is None:
+                        raise ValueError(f"OpenMC's statepoint holds no {quantity}")
+                    values[quantity] = finite(value.nominal_value)
+                    errors[quantity] = finite(value.std_dev)
         for wanted in request["wants"]:
             quantity, region = wanted["quantity"], wanted["region"]
-            if quantity == "k_eff":
+            if quantity in ("k_eff", "beta_eff", "generation_time"):
                 continue
             body = next(r for r in request["regions"] if r["name"] == region)
             entry = mapping[region]

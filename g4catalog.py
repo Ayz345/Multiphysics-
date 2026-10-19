@@ -196,6 +196,10 @@ _q("neutron_power", "", "region", "state",
    "Fission power relative to rated, and its delayed precursors",
    question="What sets the neutron power{where}")
 _q("k_eff", "", "global", "state", "Effective multiplication factor")
+# Computed by the transport for the core it transports, by OpenMC's iterated
+# fission probability method - never typed (stage 8, M2-6 (d)).
+_q("beta_eff", "", "global", "derived", "Effective delayed neutron fraction")
+_q("generation_time", "s", "global", "derived", "Neutron generation time")
 _q("reactivity", "pcm", "global", "source", "Reactivity contributions add",
    question="What is changing the reactivity{where}")
 _q("power_density", "W/m3", "region", "derived", "Fission power per volume",
@@ -2910,14 +2914,15 @@ ENGINES = [
 
     Engine("openmc", "OpenMC - reference-model neutron transport",
            modes={
-               "precompute": ["neutron_flux", "k_eff"],
+               "precompute": ["neutron_flux", "k_eff", "beta_eff", "generation_time"],
                "per_step": ["neutron_flux", "power_density", "heat_source", "k_eff"],
                # Activity and decay heat are what a depletion run answers with,
                # asked of this engine rather than of Geant4 because
                # depletion.mc_depletion is the method that wants them. A
                # depletion runs a whole schedule in one invocation and reports
                # its end, so it is a post answer rather than a per-step one.
-               "post": ["neutron_flux", "k_eff", "activity", "decay_heat"],
+               "post": ["neutron_flux", "k_eff", "activity", "decay_heat", "beta_eff",
+                        "generation_time"],
            },
            needs=["geometry", "materials", "cross section data"],
            cost="minutes to hours per invocation",
