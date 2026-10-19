@@ -1171,6 +1171,24 @@ class MeshedHeatAdapter(NativeAdapter):
             return False, str(error)
         if float(options.get("mesh_size", 0) or 0) <= 0:
             return False, "meshfem needs a positive mesh_size in metres"
+        if options.get("transient"):
+            # A transient body stores heat, so it needs no held face: insulated
+            # all round it heats as its source and capacity say (stage 8,
+            # M3-3). It needs its capacity, and the app has to carry its
+            # temperatures from one call to the next.
+            if not options.get("carry_state"):
+                return False, ("a transient meshfem connection carries its temperatures from one macro step to the "
+                               "next: state carry_state true, or each call would start over from the beginning")
+            if options.get("specific_heat") is None:
+                return False, ("a transient meshfem connection needs specific_heat (J/kg/K, one number or a table "
+                               "of [K, value] pairs): the capacity is what makes it transient")
+            # g4fem is the run of record's backend; CalculiX's own transient is
+            # the cross-check (stage 8, M3-3), asked through the same switch.
+            try:
+                _stated_edges_agree(options)
+            except ValueError as error:
+                return False, str(error)
+            return True, ""
         boundary = options.get("boundary")
         if not isinstance(boundary, dict) or not boundary:
             return False, ("meshfem needs at least one boundary face held at a "
@@ -2980,6 +2998,50 @@ def fem_conduction(body, mesh, held, loads, density, conductivity, label,
         "elements": "linear tetrahedra"}
 
 
+def fem_transient(body, mesh, held, loads, density, conductivity, rho, specific_heat, start, dt, film, label,
+                  precedence=()):
+    """
+    One backward-Euler step of conduction on this mesh by g4fem (stage 8, M3-3), from `start` ({node tag: K}) over
+    `dt`: the capacity rho cp lumped on each node, the conductivity and the specific heat read at the STEP'S START
+    temperature - lagged one step, first order like the step, so the step is one linear solve; a stated table is read
+    element by element (conductivity) and node by node (specific heat). Returns the field by tag, what crosses each
+    held or film face, the heat placed on held nodes, the rate the body stored heat at over the step, and who solved.
+    """
+    import numpy
+    import skfem
+    import g4fem
+
+    solid = g4fem.Solid(mesh, label=label)
+    operator = solid.operator(held=tuple(held), exchanging=tuple(film), precedence=tuple(precedence))
+    tags = sorted(body.nodes)
+    places = numpy.array(operator.places[:operator.states], dtype=int)
+    before = numpy.array([float(start[tags[p]]) for p in places])
+    if loads is not None:
+        per_node = numpy.array([float(loads.get(tag, 0.0)) for tag in tags])
+    else:
+        per_node = float(density) * solid.measures
+    if isinstance(conductivity, (list, tuple)):
+        means = operator.element_means(before, held=held)
+        k = numpy.array([stated_property(conductivity, t, "conductivity") for t in means])
+    else:
+        k = positive(conductivity)
+    cp = numpy.array([stated_property(specific_heat, t, "specific_heat") for t in before])
+    capacity = float(rho) * cp
+    films = {face: (float(h), float(outside)) for face, (h, outside) in film.items()}
+    values = operator.step(k, capacity, before, dt, held=held, film=films or None,
+                           source=per_node[places] if places.size else None)
+    after = values[:operator.states]
+    stored = float(numpy.sum(capacity * operator.measures[:operator.states] * (after - before))) / float(dt)
+    crossing = operator.face_flows(k, after, held=held, film=films or None)
+    on_held = float(numpy.sum(per_node)) - float(numpy.sum(per_node[places]) if places.size else 0.0)
+    field = {tags[place]: float(value) for place, value in zip(operator.places, values)}
+    return field, crossing, on_held, stored, {
+        "solver": f"g4fem {g4fem.MODULE_VERSION} on scikit-fem {skfem.__version__}",
+        "elements": "linear tetrahedra",
+        "transient": "one backward-Euler step per call, the capacity lumped, the conductivity and specific heat at "
+                     "the step's start temperature"}
+
+
 def energy_balance(put_in, flows, on_held=0.0):
     """
     (balance, scale) of one account of a body's heat, or of several bodies'.
@@ -3037,6 +3099,7 @@ def solve_meshfem(request, options, folder):
     when this was written - so the load on held nodes is added back. Left out,
     it read as half the power going nowhere.
     """
+    import g4meshfield
     import g4volmesh
     from g4meshfield import Mesh, MeshField
 
@@ -3056,6 +3119,26 @@ def solve_meshfem(request, options, folder):
     volumes = {v["name"]: v for v in g4placement.volumes(request["geometry"])}
     values, fields, mesh_fields, notes = {}, {}, {}, []
     records = {}           # each body's mesh, against its geometry
+    # A transient connection (stage 8, M3-3): one backward-Euler step over the
+    # interval it is asked for, from the temperatures the app carried from the
+    # last call - or, at the first, from each body's start temperature, uniform
+    # - and those it reaches handed back as the state to carry. The clock is
+    # the app's; this keeps nothing.
+    transient = bool(options.get("transient"))
+    leaving = None
+    if transient:
+        if any(q == "displacement_vector" for q, _r in wanted):
+            raise ValueError("a transient meshfem connection answers temperature and its energy balance; the free "
+                             "thermal expansion is asked of a steady one")
+        step = finite(request["t1"]) - finite(request["t0"])
+        if not step > 0:
+            raise ValueError(f"a transient meshfem step from {request['t0']} to {request['t1']} s goes nowhere")
+        was = request.get("state") or {}
+        carried = was.get("regions") or {}
+        leaving = {"regions": {},
+                   "seconds": finite(was.get("seconds", 0.0)) + step,
+                   "since": finite(was.get("since", request["t0"]))}
+        leaving["at"] = leaving["since"] + leaving["seconds"]
     deficits = {}          # each mesh made here: its fingerprint and deficit
     output = ""            # the last solver's own banner, for the record
     solved_by = None       # what answered, where it was not CalculiX
@@ -3071,6 +3154,9 @@ def solve_meshfem(request, options, folder):
         raise ValueError(apart)
     interfaces = request["geometry"].get("interfaces") or []
     for group in _groups(regions, volumes, request["geometry"]):
+        if transient:
+            raise ValueError(f"{', '.join(sorted(group))} touch and are solved together; a transient is solved one "
+                             f"body at a time here (stage 8, M3-3)")
         asked = sorted(b for q, b in wanted if q == "displacement_vector" and b in group)
         if asked:
             raise ValueError(
@@ -3146,9 +3232,14 @@ def solve_meshfem(request, options, folder):
             records.update(body.record_lines())
 
         held = {}
-        for face, setting in _boundary_for(options["boundary"], region).items():
+        for face, setting in _boundary_for(options.get("boundary") or {}, region).items():
             held[face] = _boundary_value(setting, request, region, face)
-        if not held:
+        film = {face: tuple(value) for face, value in
+                _boundary_for(options.get("film") or {}, region).items()}
+        if film and not transient:
+            raise ValueError(f"{region}: a film face is stated; the steady meshfem path holds faces, and a film is "
+                             f"asked of a transient connection here")
+        if not held and not transient:
             raise ValueError(
                 f"{region} has no face held at a temperature. Every surface "
                 f"insulated and a source inside is a body that never reaches "
@@ -3227,7 +3318,62 @@ def solve_meshfem(request, options, folder):
         held_nodes = set()
         for face in held:
             held_nodes.update(body.face_nodes[face])
-        if backend == "g4fem":
+        balanced = True
+        if transient:
+            order = sorted(body.nodes)
+            start = carried.get(region)
+            if start is None:
+                first = region_value(request, "temperature", region)
+                start = {node: first for node in order}
+            else:
+                if len(start) != len(order):
+                    raise ValueError(
+                        f"{region}: the carried temperatures are {len(start)} values and this mesh has "
+                        f"{len(order)} nodes; the body was meshed differently from the last call")
+                start = dict(zip(order, (finite(v) for v in start)))
+            rho = region_value(request, "density", region)
+            conductivity = _stated_for(options, "conductivity", region)
+            specific_heat = _stated_for(options, "specific_heat", region)
+            if backend == "g4fem":
+                field, crossing, on_held, stored, solved_by = fem_transient(
+                    body, mesh if mesh is not None else body.to_mesh(), held, loads, power / meshed,
+                    conductivity, rho, specific_heat, start, step, film, region, precedence=precedence)
+                put_in = math.fsum(loads.values()) if loads is not None else power
+                # What the body stored over the step leaves the account as a
+                # flow out, so a step that only heats a body balances.
+                flows = list(crossing.values()) + [-stored]
+                taken_out = -math.fsum(crossing.values()) + on_held
+                notes.append(
+                    f"{region}: one backward-Euler step of {step:.6g} s by g4fem, from t = {request['t0']:.6g} s; "
+                    f"{stored:.6g} W stored on average over it; what crosses each face "
+                    + (", ".join(f"{face} {value:.6g} W" for face, value in sorted(crossing.items())) or "none")
+                    + "; the conductivity and specific heat read at the step's start temperature")
+            else:
+                # CalculiX's own transient, the cross-check of g4fem's step
+                # (stage 8, M3-3): one DIRECT increment over the step, the same
+                # start, constant properties - it answers the temperature.
+                if isinstance(conductivity, (list, tuple)) or isinstance(specific_heat, (list, tuple)):
+                    raise ValueError(f"{region}: CalculiX's transient cross-check is run with constant properties; "
+                                     f"state conductivity and specific_heat as numbers for it")
+                if ("energy_balance", region) in wanted:
+                    raise ValueError(f"{region}: CalculiX's transient cross-check answers the temperature; its "
+                                     f"energy balance is g4fem's to give")
+                deck = body.heat_deck(
+                    conductivity=positive(conductivity), boundary=held,
+                    source=0.0 if loads is not None else power / meshed,
+                    loads=loads, precedence=precedence, film=film or None,
+                    transient={"dt": step, "density": rho, "specific_heat": positive(specific_heat),
+                               "start": start})
+                (folder / "job.inp").write_text(deck, encoding="utf-8")
+                output = run_command([options.get("executable", "ccx"), "-i", "job"],
+                                     folder, options.get("solver_timeout", 540))
+                if "*ERROR" in output.upper():
+                    raise ValueError("CalculiX reported *ERROR; see solver.log")
+                field = g4volmesh.read_field((folder / "job.dat").read_text(), body.nodes)
+                solved_by = None
+                balanced = False
+            leaving["regions"][region] = [field[node] for node in order]
+        elif backend == "g4fem":
             # The app's own finite-element backend, on the same tetrahedra.
             field, crossing, on_held, solved_by = fem_conduction(
                 body, mesh if mesh is not None else body.to_mesh(), held,
@@ -3291,15 +3437,16 @@ def solve_meshfem(request, options, folder):
             taken_out = -math.fsum(reactions[n] for n in held_nodes) + on_held
             # CalculiX's reactions come per held node, and are counted so.
             flows = [reactions[n] for n in sorted(held_nodes)]
-        balance, _scale = energy_balance(put_in, flows, on_held)
-        if ("energy_balance", region) in wanted:
-            values.setdefault("energy_balance", {})[region] = balance
-        notes.append(
-            f"{region}: {put_in:.9g} W put in, {taken_out:.9g} W out through "
-            f"the held faces by "
-            + ("g4fem's reactions" if backend == "g4fem"
-               else "CalculiX's own reactions")
-            + f"; balance {balance:.3g}")
+        if balanced:
+            balance, _scale = energy_balance(put_in, flows, on_held)
+            if ("energy_balance", region) in wanted:
+                values.setdefault("energy_balance", {})[region] = balance
+            notes.append(
+                f"{region}: {put_in:.9g} W put in, {taken_out:.9g} W out through "
+                f"the held faces by "
+                + ("g4fem's reactions" if backend == "g4fem"
+                   else "CalculiX's own reactions")
+                + f"; balance {balance:.3g}")
 
         if ("temperature", region) in wanted:
             # The field that was solved, on the mesh it was solved on - the
@@ -3363,7 +3510,15 @@ def solve_meshfem(request, options, folder):
         # profile is a peak the profile cannot report.
         mesh_file = g4volmesh.write_vtk(
             body, field, folder / f"{region}_temperature.vtk", name="temperature")
-        peak = g4volmesh.extremes(body, field)
+        # The field's extremes by g4meshfield.extreme, the one reader of where
+        # a field is highest (stage 8, M3-3; 7b's fold). On a tie it names the
+        # first node by mesh order and how many hold the value, where
+        # g4volmesh.extremes named the highest tag for the maximum and the
+        # lowest for the minimum.
+        nodal = MeshField(mesh if mesh is not None else body.to_mesh(),
+                          [field[node] for node in sorted(body.nodes)],
+                          "local", "point", body=region)
+        lowest, highest = g4meshfield.extreme(nodal, "min"), g4meshfield.extreme(nodal, "max")
         worst = ("" if body.quality is None
                  else f", worst element {body.quality:.3f}")
         notes.append(
@@ -3373,11 +3528,12 @@ def solve_meshfem(request, options, folder):
             + ", ".join(sorted(body.faces()))
             + ("; the mesh the app carried heat onto" if mesh is not None else ""))
         notes.append(
-            f"{region}: nodal temperature {peak['min']:.2f} K to "
-            f"{peak['max']:.2f} K, the peak at "
-            f"({peak['max_at'][0]:.4g}, {peak['max_at'][1]:.4g}, "
-            f"{peak['max_at'][2]:.4g}) m; the whole field and its mesh are in "
-            f"{mesh_file.name}")
+            f"{region}: nodal temperature {lowest.value:.2f} K to "
+            f"{highest.value:.2f} K, the peak at "
+            f"({highest.at[0]:.4g}, {highest.at[1]:.4g}, "
+            f"{highest.at[2]:.4g}) m"
+            + (f", held at {highest.ties} nodes" if highest.ties > 1 else "")
+            + f"; the whole field and its mesh are in {mesh_file.name}")
     provenance = {"solver": version_in(
                       output, r"CalculiX Version [\d.]+",
                       fallback="CalculiX, version not reported"),
@@ -3397,6 +3553,8 @@ def solve_meshfem(request, options, folder):
         answer["mesh_fields"] = mesh_fields
     if deficits:
         answer["mesh_deficits"] = deficits
+    if leaving is not None:
+        answer["state"] = leaving
     return answer
 
 
@@ -3491,6 +3649,35 @@ def _mechanics_for(options, region):
                 f"youngs_modulus, poisson_ratio and expansion_reference")
         out.append(finite(stated))
     return tuple(out)
+
+
+def stated_property(stated, kelvin, what):
+    """A property stated on a connection at one temperature (stage 8, M3-3): one number, or a table of [K, value]
+    pairs in rising temperature, linear between them. Outside the table it is refused by name - extrapolating a measured
+    property is a choice the connection did not make."""
+    if not isinstance(stated, (list, tuple)):
+        return positive(stated)
+    pairs = [(float(k), float(v)) for k, v in stated]
+    if len(pairs) < 2 or any(b[0] <= a[0] for a, b in zip(pairs, pairs[1:])):
+        raise ValueError(f"{what} is stated as a table of [K, value] pairs in rising temperature, at least two")
+    kelvin = float(kelvin)
+    if not pairs[0][0] <= kelvin <= pairs[-1][0]:
+        raise ValueError(f"{what} is stated from {pairs[0][0]:g} to {pairs[-1][0]:g} K, and is asked at "
+                         f"{kelvin:.6g} K; state the table over the temperatures the run reaches")
+    for (k0, v0), (k1, v1) in zip(pairs, pairs[1:]):
+        if k0 <= kelvin <= k1:
+            return positive(v0 + (v1 - v0) * (kelvin - k0) / (k1 - k0))
+    raise ValueError(f"{what}: no interval holds {kelvin:g} K")
+
+
+def _stated_for(options, key, region):
+    """A stated property as written, one for all or a body's own from a map by body."""
+    stated = options[key]
+    if isinstance(stated, dict):
+        if region not in stated:
+            raise ValueError(f"{key} is stated by body and {region} has none: {', '.join(sorted(stated))}")
+        stated = stated[region]
+    return stated
 
 
 def _conductivity_for(options, region):

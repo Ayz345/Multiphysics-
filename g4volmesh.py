@@ -851,6 +851,33 @@ class Body:
                 f"and B, so its rotation about that line is not held")
         return a, b, c
 
+    # A linear tetrahedron's faces as CalculiX numbers them, by the element's
+    # own corner positions: F1 = 1-2-3, F2 = 1-4-2, F3 = 2-4-3, F4 = 3-4-1.
+    _TETRA_FACES = ((0, 1, 2), (0, 3, 1), (1, 3, 2), (2, 3, 0))
+
+    def _film_lines(self, film):
+        """*FILM lines - element, face label, surrounding temperature, coefficient - for every element face that lies
+        on a named face under a film."""
+        owner = {}
+        for ident, connectivity in self.elements:
+            corners = connectivity[:4]
+            for number, local in enumerate(self._TETRA_FACES, start=1):
+                owner[frozenset(corners[i] for i in local)] = (ident, number)
+        lines = []
+        for face, (h, outside) in sorted(film.items()):
+            h, outside = float(h), float(outside)
+            if not h > 0:
+                raise MeshError(f"{self.name}: the film on {face} has a coefficient of {h!r}")
+            facets = self.face_facets.get(face) or ()
+            if not facets:
+                raise MeshError(f"{self.name}: the film's face {face!r} has no triangles to write it on")
+            for facet in facets:
+                found = owner.get(frozenset(facet))
+                if found is None:
+                    raise MeshError(f"{self.name}: a triangle of {face} belongs to no element's face")
+                lines.append(f"{found[0]}, F{found[1]}, {outside:.10g}, {h:.10g}")
+        return lines
+
     def mechanical_deck(self, temperature, expansion, youngs_modulus,
                         poisson_ratio, reference):
         """
@@ -912,12 +939,20 @@ class Body:
         return "\n".join(out) + "\n"
 
     def heat_deck(self, conductivity, boundary, source=0.0, initial=293.15,
-                  film=None, loads=None, reactions=False, precedence=()):
+                  film=None, loads=None, reactions=False, precedence=(),
+                  transient=None):
         """
-        A self-contained CalculiX deck for steady conduction in this body.
+        A self-contained CalculiX deck for conduction in this body: steady, or
+        one transient step when `transient` is given (stage 8, M3-3, the
+        cross-check of g4fem's step) - {"dt": s, "density": kg/m3,
+        "specific_heat": J/kg/K, "start": {node: K}}: *DENSITY and *SPECIFIC
+        HEAT on the material, each node's start temperature as its initial
+        condition, and *HEAT TRANSFER, DIRECT over the one step.
 
         `boundary` maps a face name to a held temperature, `film` maps one to
-        (coefficient, surrounding temperature). A face named in neither is
+        (coefficient, surrounding temperature), written as *FILM on the face's
+        element faces - until stage 8, M3-3 a film was checked by its face's
+        name and then not written at all. A face named in neither is
         adiabatic, which is CalculiX's own default and is stated here so that
         nobody has to infer it.
 
@@ -993,10 +1028,30 @@ class Body:
                         f"MATERIAL=BODY_{index}"]
         else:
             out += ["*MATERIAL, NAME=BODY", "*CONDUCTIVITY",
-                    f"{conductivity:.10g}",
-                    "*SOLID SECTION, ELSET=EALL, MATERIAL=BODY"]
-        out += ["*INITIAL CONDITIONS, TYPE=TEMPERATURE", f"NALL, {initial:.10g}",
-                "*STEP", "*HEAT TRANSFER, STEADY STATE"]
+                    f"{conductivity:.10g}"]
+            if transient:
+                out += ["*DENSITY", f"{float(transient['density']):.10g}",
+                        "*SPECIFIC HEAT",
+                        f"{float(transient['specific_heat']):.10g}"]
+            out += ["*SOLID SECTION, ELSET=EALL, MATERIAL=BODY"]
+        if transient and parts:
+            raise MeshError(f"{self.name}: a transient deck is written for one body")
+        if transient:
+            start = transient["start"]
+            missing = [node for node in self.nodes if node not in start]
+            if missing:
+                raise MeshError(f"{self.name}: no start temperature for {len(missing)} nodes")
+            dt = float(transient["dt"])
+            if not dt > 0:
+                raise MeshError(f"{self.name}: a transient step of {dt!r} s")
+            out += ["*INITIAL CONDITIONS, TYPE=TEMPERATURE"]
+            out += [f"{node}, {float(start[node]):.10g}" for node in sorted(self.nodes)]
+            # One increment over the step: the same backward-Euler step g4fem
+            # takes, so the two answer the same question.
+            out += ["*STEP, INC=1", "*HEAT TRANSFER, DIRECT", f"{dt:.10g}, {dt:.10g}"]
+        else:
+            out += ["*INITIAL CONDITIONS, TYPE=TEMPERATURE", f"NALL, {initial:.10g}",
+                    "*STEP", "*HEAT TRANSFER, STEADY STATE"]
         if boundary:
             held = resolve_held(self.face_nodes, boundary, precedence,
                                 label=self.name)
@@ -1020,6 +1075,8 @@ class Body:
                 out += ["*DFLUX"] + lines
         elif source:
             out += ["*DFLUX", f"EALL, BF, {float(source):.10g}"]
+        if film:
+            out += ["*FILM"] + self._film_lines(film)
         if loads:
             # Watts at nodes, the way a mapped heat source arrives: a
             # concentrated flux on degree of freedom 11. CalculiX reads a
@@ -1939,19 +1996,3 @@ def write_vtk(body, field, path, name="temperature"):
     path = pathlib.Path(path)
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
     return path
-
-
-def extremes(body, field):
-    """Where the field is highest and lowest, in metres, and by how much.
-
-    Answers "where did the maximum occur" about the mesh itself rather than
-    about the profile it was reduced to. A peak between two of the profile's
-    cells is a peak the profile does not have.
-    """
-    known = [(v, tag) for tag, v in field.items() if tag in body.nodes]
-    if not known:
-        raise MeshError("the solve reported no nodal values")
-    low, low_tag = min(known)
-    high, high_tag = max(known)
-    return {"min": low, "min_at": tuple(body.nodes[low_tag]),
-            "max": high, "max_at": tuple(body.nodes[high_tag])}

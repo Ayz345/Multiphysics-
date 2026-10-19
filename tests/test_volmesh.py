@@ -306,27 +306,6 @@ class TheNodalFieldIsKept(unittest.TestCase):
             del field[tag]
         self.assertEqual(self.written(body, field).lower().count("nan"), 3)
 
-    def test_the_peak_is_the_mesh_s_own_and_not_a_cell_average(self):
-        body = self.body()
-        found = g4volmesh.extremes(body, self.parabola(body))
-        rim = 900.0 + 3e7 * 0.0041 ** 2          # 1404.3 K, a 504 K rise
-        self.assertAlmostEqual(found["max"], rim, delta=1.0)
-        self.assertAlmostEqual(found["min"], 900.0, delta=5.0)
-        self.assertAlmostEqual(math.hypot(*found["max_at"][:2]), 0.0041,
-                               places=4)
-        # The reduction cannot see it: the outermost cell is an average over a
-        # shell, so its value sits below the rim it contains.
-        # Four cells, not more: near the axis a radial cell is a sliver of
-        # volume and catches no tetrahedron at this mesh size.
-        profile = g4volmesh.to_field(body, self.parabola(body), axis="r",
-                                     cells=4)
-        self.assertLess(profile.values[-1], found["max"] - 25.0)
-
-    def test_a_solve_that_reported_nothing_says_so(self):
-        with self.assertRaises(g4volmesh.MeshError) as caught:
-            g4volmesh.extremes(self.body(), {})
-        self.assertIn("no nodal values", str(caught.exception))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -671,6 +671,81 @@ class Operator:
             self._solved(matrix, u[:n], rhs)
         return u
 
+    def step(self, coefficient, capacity, values, dt, held=None, film=None,
+             flux=None, source=None):
+        """Every node's value one backward-Euler step of `dt` on from `values`.
+
+        (C/dt + K + F) u1 = C/dt u0 + Q + F u_out + stated flux, with C the
+        capacity LUMPED onto the states: `capacity` per unit volume (rho cp
+        for heat) times each state's measure. One linear solve, so the
+        coefficient is what the caller evaluated - for a conductivity that
+        varies with temperature, at the step's start, lagged one step (first
+        order, like the step). Nothing is kept: the clock that asks for the
+        step is the app's (stage 8, M3-3). L-stable and first order; not
+        Crank-Nicolson, whose stiff modes ring.
+        """
+        n = self.states
+        dt = float(dt)
+        if not dt > 0.0 or not math.isfinite(dt):
+            raise FemError(f"{self.label}: a transient step of {dt!r} s; a "
+                           f"step forward in time is positive.")
+        cap = np.broadcast_to(np.asarray(capacity, dtype=float), (n,))
+        if n and not (cap > 0.0).all():
+            raise FemError(
+                f"{self.label}: a transient step with a capacity of zero or "
+                f"less. A body that stores nothing has no transient - ask it "
+                f"as a steady problem.")
+        if self._passed:
+            raise FemError(
+                f"{self.label}: a transient step takes its exchanging faces as "
+                f"unknowns; build the operator for it with on='faces' or from "
+                f"a solid.")
+        u0 = np.asarray(values, dtype=float)[:n]
+        u = self._values(np.zeros(n), held)
+        lumped = cap * self.measures[:n] / dt
+        rows, cols, pairs, sign = self._matrix_entries
+        data = self.conductances(coefficient)[pairs] * sign
+        rhs = lumped * u0
+        if source is not None:
+            rhs = rhs + np.asarray(source, dtype=float)
+        conditions = {"film": film, "flux": flux}
+        for surface in self._exchanging:
+            h, outside, stated = self._exchange(conditions, surface.name)
+            if h:
+                rows = np.concatenate([rows, surface.film_rows])
+                cols = np.concatenate([cols, surface.film_cols])
+                data = np.concatenate([data, h * surface.film_values])
+                keep = surface.film_rows < n
+                rhs += np.bincount(surface.film_rows[keep],
+                                   weights=h * surface.film_values[keep]
+                                   * outside, minlength=n)
+            if stated:
+                keep = surface.nodes < n
+                rhs += np.bincount(surface.nodes[keep],
+                                   weights=stated * surface.areas[keep],
+                                   minlength=n)
+        # The capacity on the diagonal of the free rows.
+        rows = np.concatenate([rows, np.arange(n)])
+        cols = np.concatenate([cols, np.arange(n)])
+        data = np.concatenate([data, lumped])
+        free = (rows < n) & (cols < n)
+        held_part = (rows < n) & (cols >= n)
+        rhs = rhs - np.bincount(rows[held_part],
+                                weights=data[held_part] * u[cols[held_part]],
+                                minlength=n)
+        if n and n <= DENSE_LIMIT:
+            matrix = np.bincount(rows[free] * n + cols[free],
+                                 weights=data[free],
+                                 minlength=n * n).reshape(n, n)
+            u[:n] = np.linalg.solve(matrix, rhs)
+        elif n:
+            matrix = sparse.csc_matrix((data[free], (rows[free], cols[free])),
+                                       shape=(n, n))
+            u[:n] = sparse_linalg.spsolve(matrix, rhs)
+        if n:
+            self._solved(matrix, u[:n], rhs)
+        return u
+
     def _anchored(self, rows, cols, data, free, held_part, film):
         """Refuse a steady problem with no answer, before solving it.
 
