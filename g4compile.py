@@ -1122,6 +1122,8 @@ def _live_snapshots(coupled, t, u, solver=None):
         molecules.update({m.name: m for m in body.mixture.molecules()})
     snapshots = []
     state = coupled.last_state
+    # the first amounts, against which an inventory is asked whether it moved (M2-14e)
+    initial = coupled.initial_state() if state is not None and hasattr(coupled, "initial_state") else None
     for region in coupled.regions:
         live = copy.copy(region)
         live.volume = volumes.get(region.name, region.volume)
@@ -1165,7 +1167,11 @@ def _live_snapshots(coupled, t, u, solver=None):
                 components.append((molecule, amount))
                 mass += amount * molecule.molar_mass / 1000.0
             if components:
-                mixture = g4molecule.Mixture(components, density=mass / volume / 1000.0)
+                # an inventory still at its first amounts has moved no mass (M2-14e)
+                unmoved = initial is not None and [float(a) for a in amounts] == [
+                    float(a) for a in coupled.body_moles(initial, region.name)]
+                mass, density = _held(region, mass, volume, unmoved)
+                mixture = g4molecule.Mixture(components, density=density)
             else:
                 snapshot = g4engine.RegionSnapshot(
                     region.name, volume_m3=volume, mass_kg=0.0, density=0.0,
@@ -1175,15 +1181,30 @@ def _live_snapshots(coupled, t, u, solver=None):
                 continue
         else:
             mixture = copy.copy(mixture)
-            mixture.density = mass / volume / 1000.0
+            mass, mixture.density = _held(region, mass, volume, unmoved=True)
         live.mixture = mixture
         snapshot = g4engine.RegionSnapshot.from_region(
             live, temperature=_live_temperature(coupled, u, region))
-        # This protocol retains its documented g/cm3 density convention.
+        # This protocol retains its documented g/cm3 density convention: the density is the mixture's as handed, both
+        # it and the mass by the one rule `_held`.
         snapshot.mass_kg = mass
-        snapshot.density = mass / volume / 1000.0
+        snapshot.density = mixture.density
         snapshots.append(snapshot)
     return snapshots
+
+
+def _held(region, mass, volume, unmoved):
+    """
+    (mass in kg, density in g/cm3) an engine is handed for a body: where nothing moved its mass (`unmoved`: no
+    inventory, or one still at its first amounts) or its volume (its volume the one stated), the mass and the density
+    its mixture states, as doubles; otherwise `mass` - kept (M1c) or summed from its inventory - over the volume it has
+    now. Dividing the stated mass back by the stated volume does not give the stated density to the last bit, and an
+    engine handed 8.969999999999999 for a stated 8.97 is handed a number nobody said (stage 8, M2-14e: on ea92bff
+    seventeen of KRUSTY's forty-one bodies, and OpenMC's random walk moved with them).
+    """
+    if unmoved and volume == region.volume_m3():
+        return region.mass_kg(), region.mixture.density
+    return mass, mass / volume / 1000.0
 
 
 def _live_temperature(coupled, u, region):
