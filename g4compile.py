@@ -1066,14 +1066,18 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
                 f"converged cannot be undone; a study step that may be "
                 f"rejected cannot carry one. Use precompute - the coupled "
                 f"case runs to its end once, before the study's clock.")
-        selected = options.get("where")
-        if selected:
-            if not isinstance(selected, list) or set(selected) - set(regions):
-                return None, "engine where must list existing region names"
-            regions = [name for name in regions if name in selected]
         unsupported = [q for q in use.produces if not adapter.supplies(q)]
         if unsupported:
             return None, f"{adapter.ID} does not supply {unsupported}; Cantera inventory evolution uses chemistry.cantera"
+    # What the use answers for is its `where`, for EVERY bridge - read by the one rule the resolver reads it by
+    # (g4study.EngineUse.regions), called here rather than copied. It had been read for a bridge with options() alone,
+    # so an analytic, table, command or Geant4 use claimed its where and answered every body that holds matter (stage
+    # 8, M2-14d). An empty or unset where is every body, as it was.
+    known, selected = use.setting("where")
+    if known and selected:
+        if not isinstance(selected, list) or set(selected) - set(regions):
+            return None, "engine where must list existing region names"
+        regions = use.regions(regions)
     wants = []
     for quantity in use.produces:
         scope = g4catalog.quantity(quantity)

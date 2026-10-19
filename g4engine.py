@@ -1617,6 +1617,12 @@ class Geant4Adapter(Adapter):
         self.runtime_config = None
         self._block = None
 
+    def bodies_handed(self, answering, bodies):
+        """Every body that holds matter, whatever it answers for: the transport places every volume, and one whose
+        body it was not handed would be filled with its configured material (g4field refuses that, M2-14c; this
+        hands it, M2-14d)."""
+        return list(bodies)
+
     def repeatable(self):
         """
         Each invocation transports a fresh set of histories.
