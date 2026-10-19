@@ -87,23 +87,48 @@ def run(adapter, wants=("neutron_flux", "heat_source")):
     return answer, Path(answer.log[-1].split("artifacts:")[1].strip())
 
 
-def macroscopic_total(library, energy_ev):
+def library_file(library, nuclide, distribution):
+    """
+    The file holding `nuclide`'s neutron data, where the library's own
+    cross_sections.xml says it is - as OpenMC resolves it: an absolute path as
+    written (inside the distribution), a relative one against the xml's
+    <directory> if it states one, else against the xml's own folder. Not a
+    file-name pattern beside the xml: an extended library names files
+    elsewhere by absolute path (stage 8, Gate's ruling 4 (d)(i), M2-5).
+    """
+    import xml.etree.ElementTree as ET
+    root = ET.parse(str(library)).getroot()
+    stated = root.findtext("directory")
+    for entry in root.iter("library"):
+        if entry.get("type") != "neutron" or nuclide not in (entry.get("materials") or "").split():
+            continue
+        path = entry.get("path")
+        if path.startswith("/"):
+            return from_windows(path, distribution)
+        if stated:
+            base = (from_windows(stated, distribution) if stated.startswith("/")
+                    else Path(library).parent / stated)
+            return base / path
+        return Path(library).parent / path
+    raise LookupError(f"{library} names no neutron data for {nuclide}")
+
+
+def macroscopic_total(library, energy_ev, distribution):
     """Sigma_t of this water at one energy, from the library the run read."""
     import openmc.data
     import shutil
     import tempfile
-    directory = Path(library).parent
     molecules = DENSITY / WATER_MOLAR_MASS * AVOGADRO       # H2O per cm3
     total = 0.0
     with tempfile.TemporaryDirectory() as scratch:
         for nuclide, per_molecule in (("H1", 2.0), ("O16", 1.0)):
-            matches = sorted(directory.glob(f"*{nuclide}.h5"))
-            assert matches, f"no {nuclide} data beside {library}"
+            source = library_file(library, nuclide, distribution)
+            assert source.is_file(), f"{library} names {source} for {nuclide}, and it is not there"
             # HDF5 takes a lock, and a WSL share cannot give it one. The file
             # is read from a local copy rather than in place; it is the same
             # library the solver read either way.
-            local = Path(scratch, matches[0].name)
-            shutil.copyfile(matches[0], local)
+            local = Path(scratch, source.name)
+            shutil.copyfile(source, local)
             data = openmc.data.IncidentNeutron.from_hdf5(str(local))
             temperature = sorted(data.temperatures)[0]
             barns = float(data[1].xs[temperature](energy_ev))  # MT=1 is the total
@@ -146,7 +171,7 @@ def main():
     # -- 3: at least the uncollided flux --------------------------------------
     library = from_windows(connection["cross_sections"], connection["distribution"])
     assert library.is_file(), f"cannot read the run's data library at {library}"
-    sigma = macroscopic_total(library, SOURCE_MEV * 1e6)
+    sigma = macroscopic_total(library, SOURCE_MEV * 1e6, connection["distribution"])
     uncollided = (1 - math.exp(-sigma * RADIUS_CM)) / sigma   # cm per source neutron
     floor = uncollided * source_rate / (VOLUME_M3 * 1e6)
     assert flux > floor, (flux, floor)
