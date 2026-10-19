@@ -197,6 +197,127 @@ class TheModelBuilt(unittest.TestCase):
         self.assertIn("Reflector: a body of the geometry the connection gives no material", out["refused"])
 
 
+MODEL = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+import g4native
+request, options, folder = json.loads(open(sys.argv[2]).read())
+try:
+    model = g4native.openmc_model(request, options, Path(folder))
+except ValueError as error:
+    print(json.dumps({"refused": str(error)})); raise SystemExit
+print(json.dumps({"notes": list(g4native._model_notes), "temperature": model.settings.temperature,
+                  "cells": {c.name: c.temperature for c in model.geometry.get_all_cells().values() if c.fill is not None}}))
+"""
+
+
+def worker_model(volumes, regions, bodies, cross_sections=None, **stated):
+    """g4native.openmc_model for an app geometry, run under .venv-engines (no transport): its notes, its settings'
+    temperature and each filled cell's temperature - or the refusal's words."""
+    folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_model_"))
+    options = dict({"geometry": "app", "regions": regions, "where": [volumes[0]["name"]]}, **stated)
+    if cross_sections:
+        options["cross_sections"] = str(cross_sections)
+    request = {"geometry": {"volumes": volumes}, "regions": bodies}
+    job = folder / "job.json"
+    job.write_text(json.dumps([request, options, str(folder / "run")]))
+    done = subprocess.run([str(ENGINES), "-I", "-c", MODEL, str(ROOT), str(job)], capture_output=True, text=True,
+                          timeout=300)
+    if done.returncode:
+        raise AssertionError(done.stderr[-1200:])
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+LIBRARY = r"""
+import sys, h5py
+from pathlib import Path
+folder = Path(sys.argv[1]); entries = []
+for spec in sys.argv[2:]:
+    nuclide, kelvins = spec.split("=")
+    path = folder / f"{nuclide}.h5"
+    with h5py.File(path, "w") as h:
+        group = h.create_group(nuclide).create_group("kTs")
+        for k in kelvins.split(","):
+            group.create_dataset(f"{k}K", data=float(k) * 8.617333262e-5)
+    entries.append(f'  <library materials="{nuclide}" path="{path.name}" type="neutron"/>')
+(folder / "cross_sections.xml").write_text("<?xml version='1.0'?>\n<cross_sections>\n" + "\n".join(entries)
+                                           + "\n</cross_sections>\n")
+"""
+
+
+def library(*specs):
+    """A cross_sections.xml beside stand-in files that hold only the temperature points named, e.g. U235=294,600."""
+    folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_lib_"))
+    done = subprocess.run([str(ENGINES), "-I", "-c", LIBRARY, str(folder), *specs], capture_output=True, text=True,
+                          timeout=120)
+    if done.returncode:
+        raise AssertionError(done.stderr[-800:])
+    return folder / "cross_sections.xml"
+
+
+def snapshot(name, temperature, density=18.74):
+    return {"name": name, "density": density, "temperature": temperature, "mass_kg": 1.0, "volume_m3": 1.0}
+
+
+@unittest.skipUnless(HAVE, f"OpenMC's Python API is not in {ENGINES}")
+class TheTemperaturesAreTheLibrarysOwn(unittest.TestCase):
+    """M2-6 (c): OpenMC's default takes the NEAREST library point and stops beyond a 10 K tolerance, so a body at
+    1093 K - between the library's 900 and 1200 - needs a connection that states "temperature_method":
+    "interpolation"; the method is named in the record. A temperature outside the points the library holds for a
+    body's nuclides is refused by name, and so is one the stated method cannot serve. A connection that states no
+    method keeps OpenMC's default untouched, as every connection before stage 8's M2 did."""
+
+    def test_a_temperature_between_the_points_is_interpolated_and_said(self):
+        xs = library("U234=294,600,900", "U235=250,294,600,900", "U238=294,600,900")
+        out = worker_model([CORE], REGIONS, [snapshot("Core", 450.0)], cross_sections=xs,
+                           temperature_method="interpolation")
+        self.assertEqual(out["temperature"].get("method"), "interpolation")
+        self.assertEqual(out["cells"]["Core"], 450.0)
+        said = [n for n in out["notes"] if "interpolat" in n]
+        self.assertEqual(len(said), 1, out["notes"])
+        self.assertIn("294-900 K", said[0])
+
+    def test_a_temperature_outside_the_points_is_refused_by_name(self):
+        xs = library("U234=294,600", "U235=294,600,900", "U238=294,600")
+        for kelvin in (1093.0, 200.0):
+            with self.subTest(kelvin=kelvin):
+                out = worker_model([CORE], REGIONS, [snapshot("Core", kelvin)], cross_sections=xs,
+                                   temperature_method="interpolation")
+                self.assertIn("Core", out["refused"])
+                self.assertIn(f"{kelvin:g} K", out["refused"])
+                self.assertIn("294-600 K", out["refused"])
+
+    def test_no_method_stated_keeps_openmcs_nearest_and_refuses_what_it_cannot_serve(self):
+        xs = library("U234=294,600", "U235=294,600", "U238=294,600")
+        near = worker_model([CORE], REGIONS, [snapshot("Core", 293.6)], cross_sections=xs)
+        self.assertEqual(near["temperature"], {})
+        self.assertEqual(near["cells"]["Core"], 293.6)
+        far = worker_model([CORE], REGIONS, [snapshot("Core", 450.0)], cross_sections=xs)
+        self.assertIn("Core is at 450 K", far["refused"])
+        self.assertIn("temperature_method", far["refused"])
+
+    def test_a_method_openmc_does_not_have_is_refused(self):
+        out = worker_model([CORE], REGIONS, [snapshot("Core", 293.6)], temperature_method="cubic")
+        self.assertIn("temperature_method 'cubic'", out["refused"])
+
+
+@unittest.skipUnless(HAVE, f"OpenMC's Python API is not in {ENGINES}")
+class AnElementBodyIsRecordedAsItsNuclides(unittest.TestCase):
+    """M2-6 (e), the M1 word's carry (C2(d)): a material given as elements keeps, in its record, the nuclides OpenMC
+    expanded it into AND their atom fractions, and names the built model beside it."""
+
+    def test_the_nuclides_and_their_fractions_and_the_model(self):
+        regions = {"Core": {"material_id": 1, "elements": {"Mo": 1.0}}}
+        out = worker_model([CORE], regions, [snapshot("Core", 293.6, density=10.2)])
+        (said,) = [n for n in out["notes"] if n.startswith("Core: elements expanded")]
+        pairs = dict((p.split()[0], float(p.split()[1])) for p in said.split(" - ")[1].split(";")[0].split(", "))
+        self.assertEqual(sorted(pairs), ["Mo100", "Mo92", "Mo94", "Mo95", "Mo96", "Mo97", "Mo98"])
+        self.assertAlmostEqual(sum(pairs.values()), 1.0, places=9)
+        self.assertIn("atom fractions", said)
+        self.assertIn("model.xml", said)
+
+
 class AChildMustLieWithinItsMother(unittest.TestCase):
     """Review 33, AI2: a child sticking out of its mother - which the compile cuts by its part inside and says, and a
     Geant4 engine refuses - was built whole, its outside part held by its own cell and the void. Refused by name,
