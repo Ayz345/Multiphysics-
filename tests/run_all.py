@@ -161,6 +161,8 @@ CHECKS = [
      "AN OPENMC MODEL IS BUILT FROM THE APP'S OWN BODIES"),
     ("transport_helper", "the transport check reads each nuclide where the library's xml says it is",
      "THE TRANSPORT CHECK READS EACH NUCLIDE WHERE THE LIBRARY'S XML SAYS"),
+    ("cuts", "a body is cut out of the bodies it names, exactly, or refused by name",
+     "A BODY IS CUT OUT OF THE BODIES IT NAMES"),
     ("follow", "a body's dimensions follow its displacement, and a rigid motion moves none",
      "A BODY'S DIMENSIONS FOLLOW ITS DISPLACEMENT"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",

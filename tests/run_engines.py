@@ -125,6 +125,10 @@ CHECKS = [
     # the iterated fission probability method against 1 - k_prompt / k, within n sigma, each sigma under its bound.
     ("openmc_kinetics", "OpenMC", "engines",
      [("connection", "openmc", "examples/engines/godiva.json")], [], 15),
+    # Stage 8, M2-6 (b): eight pipes cut out of a bored fuel cylinder - OpenMC's own overlap check, and its stochastic
+    # volume of the fuel's cell against the app's exact cut, with the uncut annulus as the negative control.
+    ("openmc_app_cuts", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/openmc_wsl.json")], [], 3),
     # Stage 8, M1c: Godiva expanded freely by CalculiX, its radius and density followed with its mass kept, and OpenMC's k
     # on the followed sphere against the closed form's - with the unexpanded sphere as the negative control.
     ("follow", "OpenMC", "engines",
