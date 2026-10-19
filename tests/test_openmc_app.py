@@ -724,6 +724,98 @@ class AVoidBodyIsNotOneTheEngineSolves(unittest.TestCase):
         self.assertEqual([p for p in void if "Vapor0" in p], named)
 
 
+def handed_study(where):
+    """A Core of uranium inside a Shell of iron, both holding matter, and one OpenMC use in the app's own geometry
+    whose connection's `where` is `where` (M2-14b)."""
+    import g4molecule
+    study, spec = study_with({"material_id": 2, "cell_id": 2, "nuclides": {"Fe56": 1.0}})
+    spec.regions["Shell"].mixture = g4molecule.Mixture([(g4molecule.lookup("Fe"), 1)], density=7.8)
+    path = Path(study.engine_uses[0].params["config"])
+    connection = json.loads(path.read_text())
+    connection.update(where=where, batches=20, inactive=5, particles=1000, seed=1)
+    path.write_text(json.dumps(connection))
+    return study, spec
+
+
+def handed(where):
+    """The snapshots the compiled OpenMC block hands its bridge, and the bodies it answers for."""
+    import g4compile
+    plan = g4compile.compile_study(*handed_study(where))
+    (block,) = plan.engines.values()
+    return [s.to_dict() for s in block.snapshot_at(0.0, {})], list(block.regions)
+
+
+class TheAppsGeometryIsHandedEveryBodyWithMatter(unittest.TestCase):
+    """M2-14b (2), Gate 22:53: under "geometry": "app" the transport is built of every body the connection gives
+    matter, so every one is handed to the bridge at its own density - not only the bodies `where` names, which is
+    what the engine answers for. On 26fc43f the KRUSTY study handed the Fuel alone, and the other forty bodies ran at
+    the builder's 1 g/cm3 stand-in: k 0.72173 against 1.02567."""
+
+    def test_where_naming_one_body_still_hands_both_each_at_its_density(self):
+        snapshots, _answers = handed(["Core"])
+        self.assertEqual([(s["name"], s["density"]) for s in snapshots], [("Core", 18.74), ("Shell", 7.8)])
+
+    def test_what_it_answers_for_stays_where_where_says(self):
+        self.assertEqual(handed(["Core"])[1], ["Core"])
+
+    def test_where_naming_every_body_hands_the_same_request_as_before(self):
+        # the same on 26fc43f and on the mend, byte for byte
+        snapshots, answers = handed(["Core", "Shell"])
+        self.assertEqual(json.dumps(snapshots, sort_keys=True), json.dumps(HANDED_BOTH, sort_keys=True))
+        self.assertEqual(answers, ["Core", "Shell"])
+
+
+HANDED_BOTH = [
+    {"name": "Core", "volume_m3": 0.0005235987755982989, "mass_kg": 9.812241054712121, "density": 18.74,
+     "temperature": 293.15, "composition": {"Uranium": 1.0}, "elements": {"U": 1.0},
+     "material": {"name": "Core", "density": 18.74, "elements": [{"symbol": "U", "natoms": 1, "isotopes": []}]},
+     "phase": "solid"},
+    {"name": "Shell", "volume_m3": 0.00038117990863556126, "mass_kg": 2.9732032873573777, "density": 7.8,
+     "temperature": 293.15, "composition": {"Iron": 1.0}, "elements": {"Fe": 1.0},
+     "material": {"name": "Shell", "density": 7.8, "elements": [{"symbol": "Fe", "natoms": 1, "isotopes": []}]},
+     "phase": "solid"}]
+
+STOOD_IN = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import g4native
+from pathlib import Path
+request, options, folder = json.loads(open(sys.argv[2]).read())
+try:
+    g4native.openmc_model(request, options, Path(folder))
+except ValueError as error:
+    print(json.dumps({"refused": str(error)})); raise SystemExit
+print(json.dumps({"refused": None}))
+"""
+
+
+@unittest.skipUnless(HAVE, f"OpenMC's Python API is not in {ENGINES}")
+class ABodyNotHandedIsRefusedNotStoodIn(unittest.TestCase):
+    """M2-14b (1), Gate 22:53: under "geometry": "app", a body of the built model that holds a material and that the
+    request does not hand over is refused by name - never transported at the builder's 1 g/cm3 stand-in. On 26fc43f it
+    was built, and ran, silently."""
+
+    def test_a_body_with_matter_the_request_leaves_out_is_refused_by_name(self):
+        core = placed("Core", "sphere", {"rmin": 0.0, "rmax": 5.0})
+        shell = placed("Shell", "sphere", {"rmin": 5.0, "rmax": 6.0})
+        regions = {"Core": dict(REGIONS["Core"], cell_id=1),
+                   "Shell": {"material_id": 2, "cell_id": 2, "nuclides": {"Fe56": 1.0}}}
+        request = {"regions": [{"name": "Core", "volume_m3": 5.236e-4, "mass_kg": 9.81, "density": 18.74,
+                                "temperature": 293.15}],
+                   "geometry": {"volumes": [core, shell]}, "inputs": {}}
+        folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_stood_in_"))
+        job = folder / "job.json"
+        job.write_text(json.dumps([request, {"geometry": "app", "regions": regions, "where": ["Core"]},
+                                   str(folder / "model")]))
+        done = subprocess.run([str(ENGINES), "-I", "-c", STOOD_IN, str(ROOT), str(job)], capture_output=True,
+                              text=True, timeout=120)
+        if done.returncode:
+            raise AssertionError(done.stderr[-800:])
+        self.assertEqual(json.loads(done.stdout.strip().splitlines()[-1])["refused"],
+                         "Shell holds matter in the transport, and the app handed it no body, so its density would be "
+                         "the builder's stand-in. Hand every body the connection gives matter (stage 8, M2-14b).")
+
+
 if __name__ == "__main__":
     print("AN OPENMC MODEL IS BUILT FROM THE APP'S OWN BODIES, OR REFUSED BY NAME")
     unittest.main(verbosity=1)
