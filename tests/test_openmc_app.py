@@ -208,7 +208,8 @@ try:
 except ValueError as error:
     print(json.dumps({"refused": str(error)})); raise SystemExit
 print(json.dumps({"notes": list(g4native._model_notes), "temperature": model.settings.temperature,
-                  "cells": {c.name: c.temperature for c in model.geometry.get_all_cells().values() if c.fill is not None}}))
+                  "cells": {c.name: c.temperature for c in model.geometry.get_all_cells().values() if c.fill is not None},
+                  "sab": {m.name: [s[0] for s in m._sab] for m in model.materials}}))
 """
 
 
@@ -244,6 +245,32 @@ for spec in sys.argv[2:]:
 (folder / "cross_sections.xml").write_text("<?xml version='1.0'?>\n<cross_sections>\n" + "\n".join(entries)
                                            + "\n</cross_sections>\n")
 """
+
+
+THERMAL = r"""
+import sys, h5py
+from pathlib import Path
+xml, table, nuclides, kelvins = Path(sys.argv[1]), sys.argv[2], sys.argv[3].split(","), sys.argv[4].split(",")
+path = xml.parent / f"{table}.h5"
+with h5py.File(path, "w") as h:
+    group = h.create_group(table)
+    group.attrs["nuclides"] = [n.encode() for n in nuclides]
+    kts = group.create_group("kTs")
+    for k in kelvins:
+        kts.create_dataset(f"{k}K", data=float(k) * 8.617333262e-5)
+text = xml.read_text()
+entry = f'  <library materials="{table}" path="{path.name}" type="thermal"/>'
+xml.write_text(text.replace("</cross_sections>", entry + "\n</cross_sections>"))
+"""
+
+
+def with_thermal(xml, table, nuclides, kelvins):
+    """Add a stand-in S(alpha,beta) table to a stand-in library: the nuclides it is for, the temperatures it holds."""
+    done = subprocess.run([str(ENGINES), "-I", "-c", THERMAL, str(xml), table, ",".join(nuclides),
+                           ",".join(str(k) for k in kelvins)], capture_output=True, text=True, timeout=120)
+    if done.returncode:
+        raise AssertionError(done.stderr[-800:])
+    return xml
 
 
 def library(*specs):
@@ -393,6 +420,53 @@ class TheIfpTallyIsAskedWhereTheyAre(unittest.TestCase):
         out = kinetics_model(["k_eff"], delayed_neutrons=False)
         self.assertIs(out["delayed"], False)
         self.assertTrue(any("without delayed neutrons" in n for n in out["notes"]), out["notes"])
+
+
+BEO = {"Core": {"material_id": 1, "nuclides": {"Be9": 0.5, "O16": 0.5}}}
+
+
+def beo(**connection):
+    return {"Core": dict(BEO["Core"], **connection)}
+
+
+@unittest.skipUnless(HAVE, f"OpenMC's Python API is not in {ENGINES}")
+class ThermalScatteringIsNamedPerBody(unittest.TestCase):
+    """M2-6 (f) (ruling 5b): S(alpha,beta) is named per body on the connection and put on its material; a table the
+    library lacks, one for no nuclide the body holds, one asked with no library stated, and one on a model-file
+    connection are each refused by name. The table's own temperature points join the body's."""
+
+    def xs(self):
+        xs = library("Be9=294,600,900", "O16=294,600,900")
+        return with_thermal(xs, "c_Be_in_BeO", ["Be9"], [294, 400, 600])
+
+    def test_the_table_is_on_the_material_and_said(self):
+        out = worker_model([CORE], beo(thermal_scattering=["c_Be_in_BeO"]), [snapshot("Core", 293.6, density=2.85)],
+                           cross_sections=self.xs())
+        self.assertEqual(out["sab"], {"Core": ["c_Be_in_BeO"]})
+        said = [n for n in out["notes"] if "S(alpha,beta)" in n]
+        self.assertEqual(len(said), 1, out["notes"])
+        self.assertIn("c_Be_in_BeO for Be9", said[0])
+
+    def test_a_table_the_library_lacks_is_refused(self):
+        out = worker_model([CORE], beo(thermal_scattering=["c_O_in_BeO"]), [snapshot("Core", 293.6, density=2.85)],
+                           cross_sections=self.xs())
+        self.assertIn("c_O_in_BeO", out["refused"])
+        self.assertIn("does not hold", out["refused"])
+
+    def test_a_table_for_no_nuclide_the_body_holds_is_refused(self):
+        regions = {"Core": {"material_id": 1, "nuclides": {"O16": 1.0}, "thermal_scattering": ["c_Be_in_BeO"]}}
+        out = worker_model([CORE], regions, [snapshot("Core", 293.6, density=1.0)], cross_sections=self.xs())
+        self.assertIn("c_Be_in_BeO is for Be9, and Core holds none of it", out["refused"])
+
+    def test_no_library_stated_is_refused(self):
+        out = worker_model([CORE], beo(thermal_scattering=["c_Be_in_BeO"]), [snapshot("Core", 293.6, density=2.85)])
+        self.assertIn("state cross_sections", out["refused"])
+
+    def test_the_tables_temperatures_join_the_bodys(self):
+        out = worker_model([CORE], beo(thermal_scattering=["c_Be_in_BeO"]), [snapshot("Core", 800.0, density=2.85)],
+                           cross_sections=self.xs(), temperature_method="interpolation")
+        self.assertIn("Core is at 800 K", out["refused"])
+        self.assertIn("294-600 K", out["refused"])
 
 
 class AChildMustLieWithinItsMother(unittest.TestCase):
