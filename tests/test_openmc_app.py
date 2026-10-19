@@ -469,6 +469,55 @@ class ThermalScatteringIsNamedPerBody(unittest.TestCase):
         self.assertIn("294-600 K", out["refused"])
 
 
+VOIDED = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import openmc, g4openmc_app
+volumes, regions, points = json.loads(open(sys.argv[2]).read())
+try:
+    model = g4openmc_app.build_model(openmc, {"volumes": volumes}, {"regions": regions, "where": [volumes[0]["name"]]})
+except g4openmc_app.AppGeometryError as error:
+    print(json.dumps({"refused": str(error)})); raise SystemExit
+cells = {c.name: c for c in model.geometry.get_all_cells().values()}
+print(json.dumps({"fill": {n: (c.fill.id if c.fill is not None else None) for n, c in cells.items()},
+                  "materials": sorted(m.id for m in model.materials),
+                  "held": [sorted(n for n, c in cells.items() if tuple(p) in c.region) for p in points]}))
+"""
+
+
+def voided(volumes, regions, points=()):
+    folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_void_"))
+    job = folder / "job.json"
+    job.write_text(json.dumps([volumes, regions, list(points)]))
+    done = subprocess.run([str(ENGINES), "-I", "-c", VOIDED, str(ROOT), str(job)], capture_output=True, text=True,
+                          timeout=120)
+    if done.returncode:
+        raise AssertionError(done.stderr[-800:])
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@unittest.skipUnless(HAVE, f"OpenMC's Python API is not in {ENGINES}")
+class AVoidBodyIsACellWithNoMaterial(unittest.TestCase):
+    """M2-6 (g): a heat pipe's vapour space is a body inside the pipe that holds nothing. The connection states it
+    {"void": true}: its cell has no fill, the model holds no material for it, and it is still cut out of its mother."""
+
+    def test_the_vapour_space_is_its_own_empty_cell(self):
+        pipe = placed("Pipe", "tube", {"rmax": 0.635, "half_z": 10.0})
+        vapour = placed("Vapour", "tube", {"rmax": 0.546, "half_z": 9.9}, "Pipe")
+        regions = {"Pipe": {"material_id": 1, "cell_id": 1, "nuclides": {"U238": 1.0}},
+                   "Vapour": {"void": True, "cell_id": 2}}
+        out = voided([pipe, vapour], regions, [(0, 0, 0), (0.6, 0, 0)])
+        self.assertIsNone(out["fill"]["Vapour"])
+        self.assertEqual(out["fill"]["Pipe"], 1)
+        self.assertEqual(out["materials"], [1])
+        self.assertEqual(out["held"], [["Vapour"], ["Pipe"]])
+
+    def test_void_beside_a_material_is_refused_by_name(self):
+        pipe = placed("Pipe", "tube", {"rmax": 0.635, "half_z": 10.0})
+        regions = {"Pipe": {"void": True, "cell_id": 1, "material_id": 1, "nuclides": {"U238": 1.0}}}
+        self.assertIn("Pipe is stated void and given matter", voided([pipe], regions)["refused"])
+
+
 class AChildMustLieWithinItsMother(unittest.TestCase):
     """Review 33, AI2: a child sticking out of its mother - which the compile cuts by its part inside and says, and a
     Geant4 engine refuses - was built whole, its outside part held by its own cell and the void. Refused by name,
