@@ -186,8 +186,12 @@ class Operator:
 
     def __init__(self, label, ndim, states, size, pairs, elements,
                  element_nodes, measures, surfaces, places=None,
-                 precedence=()):
+                 precedence=(), element_measures=None):
         self.label, self.ndim = label, ndim
+        # Each element's own measure, where the body knows it (a solid's
+        # tetrahedra): what a consistent capacity is built from (M3-3).
+        self.element_measures = (None if element_measures is None
+                                 else np.asarray(element_measures, dtype=float))
         # Which held face keeps a node it shares with another held face at a
         # different value: the first of these that holds it. Stated, and saved
         # with a study, because the alternative is whichever face happened to
@@ -671,8 +675,43 @@ class Operator:
             self._solved(matrix, u[:n], rhs)
         return u
 
+    def capacity_matrix(self, capacity, mass="lumped"):
+        """The states' capacity matrix, n x n: LUMPED - capacity per unit
+        volume times each state's measure, on the diagonal - or CONSISTENT, the
+        linear tetrahedron's own capacity * V_e / 20 * (1 + delta_ij) over each
+        element's states (stage 8, M3-3). The two hold the same total: a
+        consistent row sums to the lumped diagonal."""
+        n = self.states
+        cap = np.broadcast_to(np.asarray(capacity, dtype=float), (n,))
+        if mass == "lumped":
+            return sparse.csr_matrix((cap * self.measures[:n],
+                                      (np.arange(n), np.arange(n))), shape=(n, n))
+        if mass != "consistent":
+            raise FemError(f"{self.label}: a capacity is lumped or consistent, not {mass!r}")
+        if self.element_measures is None or self.ndim != 3:
+            raise FemError(
+                f"{self.label}: a consistent capacity is built from a solid's "
+                f"tetrahedra; this body has none - ask it lumped")
+        nodes = self.element_nodes
+        rows, cols, data = [], [], []
+        for e in range(self.elements):
+            corners = nodes[e]
+            share = self.element_measures[e] / 20.0
+            for i in corners:
+                if i >= n:
+                    continue
+                for j in corners:
+                    if j >= n:
+                        continue
+                    # The capacity is a state's own: a per-state value is read
+                    # at the row, as the lumped matrix reads it.
+                    rows.append(i)
+                    cols.append(j)
+                    data.append(cap[i] * share * (2.0 if i == j else 1.0))
+        return sparse.csr_matrix((data, (rows, cols)), shape=(n, n))
+
     def step(self, coefficient, capacity, values, dt, held=None, film=None,
-             flux=None, source=None):
+             flux=None, source=None, mass="lumped"):
         """Every node's value one backward-Euler step of `dt` on from `values`.
 
         (C/dt + K + F) u1 = C/dt u0 + Q + F u_out + stated flux, with C the
@@ -702,10 +741,12 @@ class Operator:
                 f"a solid.")
         u0 = np.asarray(values, dtype=float)[:n]
         u = self._values(np.zeros(n), held)
-        lumped = cap * self.measures[:n] / dt
+        storing = self.capacity_matrix(cap, mass).tocoo()
         rows, cols, pairs, sign = self._matrix_entries
         data = self.conductances(coefficient)[pairs] * sign
-        rhs = lumped * u0
+        # A held node keeps its value across the step, so its capacity couples
+        # nothing: (u1 - u0) is zero there.
+        rhs = (storing @ u0) / dt
         if source is not None:
             rhs = rhs + np.asarray(source, dtype=float)
         conditions = {"film": film, "flux": flux}
@@ -724,10 +765,10 @@ class Operator:
                 rhs += np.bincount(surface.nodes[keep],
                                    weights=stated * surface.areas[keep],
                                    minlength=n)
-        # The capacity on the diagonal of the free rows.
-        rows = np.concatenate([rows, np.arange(n)])
-        cols = np.concatenate([cols, np.arange(n)])
-        data = np.concatenate([data, lumped])
+        # The capacity over dt in the free rows - on the diagonal when lumped.
+        rows = np.concatenate([rows, storing.row])
+        cols = np.concatenate([cols, storing.col])
+        data = np.concatenate([data, storing.data / dt])
         free = (rows < n) & (cols < n)
         held_part = (rows < n) & (cols >= n)
         rhs = rhs - np.bincount(rows[held_part],
@@ -1210,7 +1251,12 @@ class Solid:
                                      areas[nodes],
                                      film=(number[rows], number[cols], values))
         measures = self.measures[np.array(order[:states], dtype=int)]
+        p = self._skmesh.p
+        edges = [p[:, t[k]] - p[:, t[0]] for k in (1, 2, 3)]
+        volumes = np.abs(np.einsum("ij,ij->j", edges[0],
+                                   np.cross(edges[1].T, edges[2].T).T)) / 6.0
         return Operator(self.label, 3, states, count,
                         (number[a], number[b], unit, element),
                         t.shape[1], number[t.T], measures, surfaces,
-                        places=order, precedence=precedence)
+                        places=order, precedence=precedence,
+                        element_measures=volumes)
