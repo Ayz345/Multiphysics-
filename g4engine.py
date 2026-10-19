@@ -870,6 +870,14 @@ def keyed(value):
     return list(value) if isinstance(value, dict) else []
 
 
+def keyed_with_matter(value):
+    """The bodies a map by body names as holding matter: its keys, less those whose entry is {"void": true} - the
+    connection's own word that the body holds nothing, so it is no body the engine solves (stage 8, M2-14a: M2-6 (g)'s
+    void body on the study route, which refused the KRUSTY study once per Vapour body)."""
+    return [name for name, entry in value.items()
+            if not (isinstance(entry, dict) and entry.get("void"))] if isinstance(value, dict) else []
+
+
 def keyed_per_quantity(value):
     """The bodies a setting names under each quantity it maps -
     {quantity: {body: ...}}, as a reference case's `outputs` does."""

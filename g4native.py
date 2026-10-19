@@ -19,7 +19,7 @@ import uuid
 
 import g4placement
 import g4wire
-from g4engine import Adapter, Response, keyed, keyed_per_quantity
+from g4engine import Adapter, Response, keyed, keyed_per_quantity, keyed_with_matter
 from g4system import Param
 
 _deadline = None
@@ -767,7 +767,8 @@ class OpenMCAdapter(NativeAdapter):
     EXECUTABLE = "openmc"
     REFERENCE_CASE = True
     TRACKS_DENSITY = True   # materials are rebuilt from the live density
-    BY_BODY = dict(NativeAdapter.BY_BODY, regions=keyed)
+    # a {"void": true} entry is the connection's word that the body holds nothing (M2-6 (g), M2-14a)
+    BY_BODY = dict(NativeAdapter.BY_BODY, regions=keyed_with_matter)
     BODY_READS = {
         "density": "the model's material rebuilt at the body's density",
         "nuclides": "the inventory an engine burned it to, where one did",
