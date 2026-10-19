@@ -110,7 +110,8 @@ class TheBodiesAsCsg(unittest.TestCase):
         self.assertEqual(dims, (8.7407, 0.0))
 
     def test_units_and_a_tube_and_a_box(self):
-        tube = {"name": "Pin", "shape": "tube", "unit": "mm", "params": {"rmin": 1.0, "rmax": 5.0, "half_z": 20.0}}
+        tube = {"name": "Pin", "shape": "tube", "unit": "mm", "params": {"rmin": 1.0, "rmax": 5.0, "half_z": 20.0},
+                "pos": {"x": 50.0}, "pos_unit": "cm"}     # beside the box: two bodies of one mother do not share space
         box = {"name": "Can", "shape": "box", "unit": "m", "params": {"half_x": 0.1, "half_y": 0.2, "half_z": 0.3}}
         found = {b[0]: b for b in g4openmc_app.bodies({"volumes": [tube, box]})}
         self.assertEqual(found["Pin"][3], (0.5, 0.1, 2.0))
@@ -516,6 +517,78 @@ class AVoidBodyIsACellWithNoMaterial(unittest.TestCase):
         pipe = placed("Pipe", "tube", {"rmax": 0.635, "half_z": 10.0})
         regions = {"Pipe": {"void": True, "cell_id": 1, "material_id": 1, "nuclides": {"U238": 1.0}}}
         self.assertIn("Pipe is stated void and given matter", voided([pipe], regions)["refused"])
+
+
+class BodiesInOneMotherDoNotShareSpace(unittest.TestCase):
+    """M2-6 (h): two bodies in one mother - the top level included - that overlap were built as two cells over one
+    region; only OpenMC's plot found it (the KRUSTY base raised 2.54 cm: the platen's B4C plate through the can's
+    bottom). Refused by name; exact for rings, shells and boxes; a pair no rule judges whose extents meet is refused as
+    not checked; a pair a cut joins is the cut's."""
+
+    def refused(self, volumes):
+        with self.assertRaises(g4openmc_app.AppGeometryError) as caught:
+            g4openmc_app.bodies({"volumes": volumes})
+        return str(caught.exception)
+
+    def built(self, volumes):
+        self.assertEqual(len(g4openmc_app.bodies({"volumes": volumes})), len(volumes))
+
+    def test_krustys_raised_base_is_refused(self):
+        can = {"name": "CanBottom", "shape": "tube", "unit": "cm", "mother": "World",
+               "params": {"rmin": 0.0, "rmax": 6.65, "half_z": 1.9}, "pos": {"x": 0.0, "y": 0.0, "z": -24.6108},
+               "pos_unit": "cm"}
+        plate = {"name": "PlatenB4C", "shape": "tube", "unit": "cm", "mother": "World",
+                 "params": {"rmin": 0.0, "rmax": 19.85, "half_z": 2.54}, "pos": {"x": 0.0, "y": 0.0, "z": -26.5108},
+                 "pos_unit": "cm"}
+        self.assertIn("CanBottom and PlatenB4C share space", self.refused([can, plate]))
+        # lowered by its 2.54 cm overlap, the plate touches the can's bottom and is built
+        self.built([can, dict(plate, pos={"x": 0.0, "y": 0.0, "z": -29.0508})])
+
+    def test_rings_exactly(self):
+        ring = placed("Ring", "tube", {"rmin": 5.0, "rmax": 6.0, "half_z": 5.0})
+        self.built([ring, placed("InTheBore", "tube", {"rmax": 4.9, "half_z": 5.0})])
+        self.built([ring, placed("Tangent", "tube", {"rmax": 0.5, "half_z": 5.0}, pos=(6.5, 0, 0))])
+        self.built([ring, placed("Beside", "tube", {"rmax": 1.0, "half_z": 5.0}, pos=(0, 0, 10.0))])
+        self.assertIn("Ring and Across share space",
+                      self.refused([ring, placed("Across", "tube", {"rmax": 0.5, "half_z": 5.0}, pos=(5.5, 0, 0))]))
+        self.assertIn("Ring and Coaxial share space",
+                      self.refused([ring, placed("Coaxial", "tube", {"rmin": 5.5, "rmax": 7.0, "half_z": 1.0})]))
+
+    def test_shells_and_boxes(self):
+        shell = placed("Shell", "sphere", {"rmin": 4.0, "rmax": 6.0})
+        self.built([shell, placed("Ball", "sphere", {"rmax": 3.0})])
+        self.assertIn("Shell and Big share space", self.refused([shell, placed("Big", "sphere", {"rmax": 4.5})]))
+        a = placed("A", "box", {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0})
+        self.built([a, placed("B", "box", {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0}, pos=(2.0, 0, 0))])
+        self.assertIn("A and C share space",
+                      self.refused([a, placed("C", "box", {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0}, pos=(1.5, 0, 0))]))
+
+    def test_a_pair_no_rule_judges_is_refused_as_not_checked_unless_apart(self):
+        tube = placed("Tube", "tube", {"rmax": 1.0, "half_z": 1.0})
+        self.assertIn("Tube and Ball were not checked",
+                      self.refused([tube, placed("Ball", "sphere", {"rmax": 0.5}, pos=(1.2, 0, 0))]))
+        self.built([tube, placed("Far", "sphere", {"rmax": 0.5}, pos=(5.0, 0, 0))])
+
+    def test_a_box_with_a_ring_or_a_shell_exactly(self):
+        box = placed("Box", "box", {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0})
+        self.assertIn("Box and Tube share space",
+                      self.refused([box, placed("Tube", "tube", {"rmax": 0.5, "half_z": 1.0}, pos=(1.2, 0, 0))]))
+        self.built([box, placed("Ring", "tube", {"rmin": 1.5, "rmax": 2.0, "half_z": 1.0})])     # the box in its bore
+        self.built([box, placed("Corner", "tube", {"rmax": 0.4, "half_z": 1.0}, pos=(1.4, 1.4, 0))])
+        self.assertIn("Box and Shell share space",
+                      self.refused([box, placed("Shell", "sphere", {"rmin": 1.0, "rmax": 3.0})]))
+        self.built([box, placed("Hollow", "sphere", {"rmin": 1.8, "rmax": 3.0})])           # sqrt(3) < 1.8
+
+    def test_a_cut_pair_is_the_cuts(self):
+        fuel = placed("Fuel", "tube", {"rmin": 2.0, "rmax": 5.5, "half_z": 12.5})
+        pipe = dict(placed("Pipe", "tube", {"rmax": 0.635, "half_z": 12.5}, pos=(5.135, 0, 0)), cuts=["Fuel"])
+        self.built([fuel, pipe])
+
+    def test_children_of_one_mother_too(self):
+        box = placed("Box", "box", {"half_x": 10.0, "half_y": 10.0, "half_z": 10.0})
+        a = placed("A", "tube", {"rmax": 2.0, "half_z": 2.0}, mother="Box")
+        b = placed("B", "tube", {"rmax": 2.0, "half_z": 2.0}, mother="Box", pos=(1.0, 0, 0))
+        self.assertIn("A and B share space", self.refused([box, a, b]))
 
 
 class AChildMustLieWithinItsMother(unittest.TestCase):
