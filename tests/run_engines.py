@@ -131,6 +131,11 @@ CHECKS = [
     # the iterated fission probability method against 1 - k_prompt / k, within n sigma, each sigma under its bound.
     ("openmc_kinetics", "OpenMC", "engines",
      [("connection", "openmc", "examples/engines/godiva.json")], [], 15),
+    # Stage 8, M3-1: the same Godiva asked for its kinetics constants by delayed group - the six beta_i summed against
+    # the ungrouped beta_eff, each decay constant between the library's U-235 and U-238 own, and the inhour pin on them
+    # (m3/m3_1/OPENMC_KINETICS_GROUPS_STATEMENT.md).
+    ("openmc_kinetics_groups", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/godiva.json")], [], 15),
     # Stage 8, M2-6 (b): eight pipes cut out of a bored fuel cylinder - OpenMC's own overlap check, and its stochastic
     # volume of the fuel's cell against the app's exact cut, with the uncut annulus as the negative control.
     ("openmc_app_cuts", "OpenMC", "engines",
