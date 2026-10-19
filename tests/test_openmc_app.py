@@ -664,8 +664,9 @@ class OneCellHoldsEachPoint(unittest.TestCase):
                          [["Rod"], ["Block"], ["Pipe"], ["Block"], ["Block"]])
 
 
-def study_with(shell_entry):
-    """A Core with matter inside a Shell with none, and one OpenMC use whose connection gives the Shell `shell_entry`."""
+def study_with(shell_entry, **more):
+    """A Core with matter inside a Shell with none, and one OpenMC use whose connection gives the Shell `shell_entry`
+    (and any further entries `more` names)."""
     import g4gen
     import g4molecule
     import g4regions
@@ -681,8 +682,8 @@ def study_with(shell_entry):
     spec.regions["Shell"].mixture = None
     folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_void_study_"))
     connection = folder / "connection.json"
-    connection.write_text(json.dumps({"geometry": "app", "regions": {"Core": dict(REGIONS["Core"], cell_id=1),
-                                                                     "Shell": shell_entry},
+    connection.write_text(json.dumps({"geometry": "app", "regions": dict({"Core": dict(REGIONS["Core"], cell_id=1),
+                                                                          "Shell": shell_entry}, **more),
                                       "cross_sections": "cross_sections.xml", "source_rate": 1.0, "where": ["Core"]}))
     study = g4study.Study("a void body in a study")
     study.goals = [g4study.Goal(quantity="k_eff", where=["Core"])]
@@ -708,6 +709,19 @@ class AVoidBodyIsNotOneTheEngineSolves(unittest.TestCase):
                          "Shell is in engine:openmc:precompute's regions, and nothing gives it matter. An engine "
                          "solves only a body that holds some, so Shell would be left out of that solve without a "
                          "word. Give it a mixture - on the Regions page - or take it out of regions.")
+
+    def test_a_void_entry_for_a_name_the_geometry_does_not_place_is_refused_as_any_entry_is(self):
+        # M2-14a r2 (Gate 21:55): the names a study states are every key of regions; only the matter check leaves a
+        # void entry out. On 1814a51 a misspelt "Vapor0" stated void passed the compile and left its body unmapped.
+        import g4compile
+        void = g4compile.compile_study(*study_with({"void": True, "cell_id": 2},
+                                                   Vapor0={"void": True, "cell_id": 3})).problems
+        given = g4compile.compile_study(*study_with({"void": True, "cell_id": 2},
+                                                    Vapor0={"material_id": 3, "cell_id": 3,
+                                                            "nuclides": {"U238": 1.0}})).problems
+        named = [p for p in given if "Vapor0" in p]
+        self.assertTrue(named, given)
+        self.assertEqual([p for p in void if "Vapor0" in p], named)
 
 
 if __name__ == "__main__":
