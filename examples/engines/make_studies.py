@@ -904,9 +904,11 @@ def krusty():
     and cuts them. Each body is made of its connection entry's nuclides, summed by element, at the model's density;
     the eight vapour spaces hold nothing, which their entries say ({"void": true})."""
     import re
+    import g4placement
     folder = HERE / "krusty"
     read = lambda name: json.loads((folder / name).read_text(encoding="utf-8"))  # noqa: E731
-    volumes, bodies = read("krusty_volumes.json")["volumes"], read("krusty_bodies.json")
+    # the volume list as written, read through the one reader of it (tests/test_placement.py)
+    volumes, bodies = g4placement.described(read("krusty_volumes.json")), read("krusty_bodies.json")
     regions = read("krusty_regions.json")
     config = g4gen.default_config()
     config["volumes"] = [dict(v, material="G4_WATER", sensitive=True) for v in volumes]
