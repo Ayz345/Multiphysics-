@@ -165,6 +165,8 @@ CHECKS = [
      "A BODY IS CUT OUT OF THE BODIES IT NAMES"),
     ("follow", "a body's dimensions follow its displacement, and a rigid motion moves none",
      "A BODY'S DIMENSIONS FOLLOW ITS DISPLACEMENT"),
+    ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
+     "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
      "A RUN IS SAVED AS IT RAN, AND WHAT IT RAN ON IS SAID"),
     ("engine_reads", "what an engine reads of a body is declared where it reads it",
