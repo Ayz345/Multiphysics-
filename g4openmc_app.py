@@ -231,6 +231,28 @@ def _below(name, described):
     return out
 
 
+def held_temperatures(material_nuclides, cross_sections):
+    """{nuclide: [kelvin, ...]} - the temperature points the library's own file for each nuclide holds (its kTs
+    group), the file found where the library's cross_sections.xml says it is (stage 8, M2-6 (c))."""
+    import os
+    import xml.etree.ElementTree as ET
+    import h5py
+    root = ET.parse(cross_sections).getroot()
+    stated = root.findtext("directory")
+    base = stated if stated and os.path.isabs(stated) else os.path.join(os.path.dirname(cross_sections), stated or "")
+    paths = {}
+    for entry in root.iter("library"):
+        if entry.get("type") == "neutron":
+            for name in (entry.get("materials") or "").split():
+                path = entry.get("path")
+                paths[name] = path if os.path.isabs(path) else os.path.join(base, path)
+    out = {}
+    for nuclide in material_nuclides:
+        with h5py.File(paths[nuclide], "r") as h:
+            out[nuclide] = sorted(float(k.rstrip("K")) for k in h[nuclide]["kTs"].keys())
+    return out
+
+
 def lacking(material_nuclides, cross_sections):
     """The nuclides a model needs that the library at `cross_sections` does not hold, sorted (C2(d))."""
     import xml.etree.ElementTree as ET

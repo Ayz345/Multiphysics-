@@ -1770,10 +1770,15 @@ def openmc_model(request, options, folder, warm=None):
                 raise ValueError("OpenMC element atom fractions must sum to one")
             for name, fraction in elements.items():
                 material.add_element(str(name), positive(fraction), "ao")
+            # The record keeps the nuclides AND their atom fractions, and names
+            # the built model beside them (stage 8, M2-6 (e): the M1 word's
+            # carry of C2(d)).
+            densities = material.get_nuclide_atom_densities()
+            total = sum(densities.values())
             _model_notes.append(
                 f"{body['name']}: elements expanded at natural abundance by OpenMC - "
-                + ", ".join(f"{n} {f:.6g}" for n, f in
-                            sorted(material.get_nuclide_atom_densities().items())))
+                + ", ".join(f"{n} {d / total:.9g}" for n, d in sorted(densities.items()))
+                + f"; atom fractions, the built model in {folder / 'model.xml'}")
         else:
             # Explicit nuclear composition is required: molecular names cannot specify enrichment.
             nuclides = entry["nuclides"]
@@ -1848,6 +1853,52 @@ def openmc_model(request, options, folder, warm=None):
             if len(per_cell) > 4:
                 notes += ", ..."
             _model_notes.append(notes + " K")
+    if app_geometry:
+        # The temperature method is the connection's statement: OpenMC's own
+        # default (the nearest library point, within 10 K) unless it states
+        # "temperature_method": "interpolation" - what a body at 1093 K, between
+        # the library's 900 and 1200, needs. A temperature the stated method
+        # cannot serve, or outside the points every nuclide of the body holds,
+        # is refused by name rather than left for OpenMC to stop on or to
+        # extrapolate (stage 8, M2-6 (c)).
+        method = options.get("temperature_method")
+        if method not in (None, "nearest", "interpolation"):
+            raise ValueError(f"temperature_method {method!r} is not one OpenMC has: state nearest or interpolation")
+        if method is not None:
+            model.settings.temperature = {"method": method}
+        library = options.get("cross_sections")
+        said = (f"temperatures by OpenMC's {method or 'nearest'} method"
+                + ("" if method else " (its default: the nearest library point within 10 K)"))
+        if library:
+            import g4openmc_app
+            points, ranges = set(), {}
+            for body in request["regions"]:
+                material = materials[int(mapping[body["name"]]["material_id"])]
+                held = g4openmc_app.held_temperatures(material.get_nuclides(), library)
+                low = max(min(k) for k in held.values())
+                high = min(max(k) for k in held.values())
+                points.update(k for ks in held.values() for k in ks)
+                ranges[body["name"]] = f"{low:g}-{high:g} K"
+                for cell in model.geometry.get_all_cells().values():
+                    if cell.fill is not material:
+                        continue
+                    for kelvin in (cell.temperature if isinstance(cell.temperature, list)
+                                   else [cell.temperature]):
+                        if method == "interpolation" and not low <= kelvin <= high:
+                            raise ValueError(
+                                f"{body['name']} is at {kelvin:g} K, outside the temperatures the "
+                                f"library {library} holds for every one of its nuclides, "
+                                f"{low:g}-{high:g} K; OpenMC would extrapolate, so it is refused")
+                        if method != "interpolation" and any(
+                                min(abs(kelvin - k) for k in ks) > 10.0 for ks in held.values()):
+                            raise ValueError(
+                                f"{body['name']} is at {kelvin:g} K, more than 10 K from a point the "
+                                f"library holds for one of its nuclides, which OpenMC's nearest method "
+                                f"refuses; state the connection's temperature_method as interpolation")
+            said += (" between the library's points (" + ", ".join(f"{k:g}" for k in sorted(points))
+                     + " K); the range every nuclide holds: "
+                     + ", ".join(f"{name} {span}" for name, span in sorted(ranges.items())))
+        _model_notes.append(said)
     for key in ("batches", "inactive", "particles", "seed"):
         if key in options:
             setattr(model.settings, key, int(options[key]))
