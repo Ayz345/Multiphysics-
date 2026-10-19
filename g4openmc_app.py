@@ -172,6 +172,21 @@ def build_model(openmc, geometry, options):
             cut_by.setdefault(target, []).append(v.get("name"))
     for name, shape, centre, dims, mother in described:
         entry = mapping[name]
+        if entry.get("void"):
+            # A body that holds nothing - a heat pipe's vapour space (stage 8, M2-6 (g)): its own cell, no material.
+            if any(k in entry for k in ("material_id", "nuclides", "elements")):
+                raise AppGeometryError(f"{name} is stated void and given matter: state one or the other")
+            region = regions[name]
+            for below in _below(name, described):
+                region = region & ~regions[below]
+            for cutter in cut_by.get(name, ()):
+                region = region & ~regions[cutter]
+            cell_id = int(entry.get("cell_id", len(cells) + 1))
+            if cell_id in by_cell:
+                raise AppGeometryError(f"{name} and {by_cell[cell_id]} both name cell {cell_id}")
+            by_cell[cell_id] = name
+            cells[name] = openmc.Cell(cell_id=cell_id, name=name, fill=None, region=region)
+            continue
         mid = int(entry["material_id"])
         if mid not in materials:
             # The connection's own nuclides or elements, and a stated 1 g/cm3, so the model is whole on its own - a
