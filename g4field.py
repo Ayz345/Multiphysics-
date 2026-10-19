@@ -193,6 +193,18 @@ class Geant4Field(Block):
         if repeated:
             raise SystemError(repeated)
         by_name = {v["name"]: v for v in g4placement.described(config)}
+        if self.runtime_regions is not None and self.spec is not None:
+            # Never silent (stage 8, M2-14c): a volume whose body holds matter in the study and that the transport was
+            # handed no snapshot for would keep its configured material - a stand-in for what the study says it is.
+            # A body with no mixture keeps its configured material, as a shield still shields (above).
+            handed = {region.name for region in self.runtime_regions}
+            left_out = [region.name for region in self.spec.regions.values()
+                        if region.mixture and region.name in by_name and region.name not in handed]
+            if left_out:
+                raise SystemError(" ".join(
+                    f"{name} holds matter in the study, and the transport was handed no body for it, so its volume "
+                    f"would be filled with its configured material ({by_name[name].get('material')})."
+                    for name in left_out) + " Hand every body that holds matter (stage 8, M2-14c).")
         for region in self._regions():
             if region.name not in by_name:
                 raise SystemError(f"{region.name}: no matching volume in transport geometry")
