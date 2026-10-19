@@ -318,6 +318,83 @@ class AnElementBodyIsRecordedAsItsNuclides(unittest.TestCase):
         self.assertIn("model.xml", said)
 
 
+KINETICS = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+import g4native
+request, options, folder = json.loads(open(sys.argv[2]).read())
+try:
+    model = g4native.openmc_model(request, options, Path(folder))
+except ValueError as error:
+    print(json.dumps({"refused": str(error)})); raise SystemExit
+print(json.dumps({"notes": list(g4native._model_notes), "ifp": model.settings.ifp_n_generation,
+                  "delayed": model.settings.create_delayed_neutrons,
+                  "tallies": [sorted(t.scores) for t in model.tallies]}))
+"""
+
+
+def kinetics_model(wants, **stated):
+    folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_kin_"))
+    options = dict({"geometry": "app", "regions": REGIONS, "where": ["Core"], "batches": 60, "inactive": 20,
+                    "particles": 1000}, **stated)
+    request = {"geometry": {"volumes": [CORE]}, "regions": [snapshot("Core", 293.6)],
+               "wants": [{"quantity": q, "region": None} for q in wants]}
+    job = folder / "job.json"
+    job.write_text(json.dumps([request, options, str(folder / "run")]))
+    done = subprocess.run([str(ENGINES), "-I", "-c", KINETICS, str(ROOT), str(job)], capture_output=True, text=True,
+                          timeout=300)
+    if done.returncode:
+        raise AssertionError(done.stderr[-1200:])
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+IFP = ["ifp-beta-numerator", "ifp-denominator", "ifp-time-numerator"]
+
+
+class TheKineticsParametersAreQuantities(unittest.TestCase):
+    """M2-6 (d): beta_eff and the generation time, computed by OpenMC for the core it transports - never typed."""
+
+    def test_the_catalogue_has_them_and_openmc_offers_them(self):
+        import g4catalog
+        beta, time = g4catalog.QUANTITIES["beta_eff"], g4catalog.QUANTITIES["generation_time"]
+        self.assertEqual((beta.unit, beta.scope), ("", "global"))
+        self.assertEqual((time.unit, time.scope), ("s", "global"))
+        self.assertIn("beta_eff", g4native.OpenMCAdapter.PRODUCES)
+        self.assertIn("generation_time", g4native.OpenMCAdapter.PRODUCES)
+        openmc = next(e for e in g4catalog.ENGINES if e.id == "openmc")
+        for mode in ("precompute", "post"):
+            self.assertIn("beta_eff", openmc.modes[mode])
+            self.assertIn("generation_time", openmc.modes[mode])
+
+
+@unittest.skipUnless(HAVE, f"OpenMC's Python API is not in {ENGINES}")
+class TheIfpTallyIsAskedWhereTheyAre(unittest.TestCase):
+
+    def test_asked_the_model_carries_the_method_and_its_tally(self):
+        out = kinetics_model(["k_eff", "beta_eff", "generation_time"])
+        self.assertEqual(out["ifp"], 10)
+        self.assertIn(IFP, out["tallies"])
+        self.assertTrue(any("iterated fission probability" in n for n in out["notes"]), out["notes"])
+
+    def test_not_asked_nothing_changes(self):
+        out = kinetics_model(["k_eff"])
+        self.assertIsNone(out["ifp"])
+        self.assertNotIn(IFP, out["tallies"])
+
+    def test_the_generations_stated_and_too_few_inactive_batches_refused(self):
+        self.assertEqual(kinetics_model(["beta_eff"], ifp_generations=5)["ifp"], 5)
+        out = kinetics_model(["beta_eff"], ifp_generations=25)
+        self.assertIn("25 generations", out["refused"])
+        self.assertIn("20 inactive batches", out["refused"])
+
+    def test_delayed_neutrons_off_where_the_connection_says_so(self):
+        # The prompt k of the second method beside IFP (1 - k_prompt / k): stated on the connection, said in the record.
+        out = kinetics_model(["k_eff"], delayed_neutrons=False)
+        self.assertIs(out["delayed"], False)
+        self.assertTrue(any("without delayed neutrons" in n for n in out["notes"]), out["notes"])
+
+
 class AChildMustLieWithinItsMother(unittest.TestCase):
     """Review 33, AI2: a child sticking out of its mother - which the compile cuts by its part inside and says, and a
     Geant4 engine refuses - was built whole, its outside part held by its own cell and the void. Refused by name,

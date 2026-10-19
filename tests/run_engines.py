@@ -121,6 +121,10 @@ CHECKS = [
     # three built models, and an HEU rod nested in a can's bore against the same rod unnested, k within n sigma.
     ("openmc_app_bores", "OpenMC", "engines",
      [("connection", "openmc", "examples/engines/openmc_wsl.json")], [], 3),
+    # Stage 8, M2-6 (d): beta_eff and the generation time computed by OpenMC for Godiva built from the app's sphere -
+    # the iterated fission probability method against 1 - k_prompt / k, within n sigma, each sigma under its bound.
+    ("openmc_kinetics", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/godiva.json")], [], 15),
     # Stage 8, M1c: Godiva expanded freely by CalculiX, its radius and density followed with its mass kept, and OpenMC's k
     # on the followed sphere against the closed form's - with the unexpanded sphere as the negative control.
     ("follow", "OpenMC", "engines",
