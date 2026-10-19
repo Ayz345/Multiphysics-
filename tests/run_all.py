@@ -159,6 +159,8 @@ CHECKS = [
      "A DISPLACEMENT HAS THREE COMPONENTS"),
     ("openmc_app", "an OpenMC model is built from the app's own bodies, or refused by name",
      "AN OPENMC MODEL IS BUILT FROM THE APP'S OWN BODIES"),
+    ("transport_helper", "the transport check reads each nuclide where the library's xml says it is",
+     "THE TRANSPORT CHECK READS EACH NUCLIDE WHERE THE LIBRARY'S XML SAYS"),
     ("follow", "a body's dimensions follow its displacement, and a rigid motion moves none",
      "A BODY'S DIMENSIONS FOLLOW ITS DISPLACEMENT"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
