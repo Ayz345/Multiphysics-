@@ -1,0 +1,198 @@
+{
+ "Fuel": {
+  "density": 17.34,
+  "temperature": 294.0
+ },
+ "HeatPipe0": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Pool0": {
+  "density": 0.971,
+  "temperature": 294.0
+ },
+ "Vapour0": {
+  "density": null,
+  "temperature": 294.0
+ },
+ "HeatPipe1": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Pool1": {
+  "density": 0.971,
+  "temperature": 294.0
+ },
+ "Vapour1": {
+  "density": null,
+  "temperature": 294.0
+ },
+ "HeatPipe2": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Pool2": {
+  "density": 0.971,
+  "temperature": 294.0
+ },
+ "Vapour2": {
+  "density": null,
+  "temperature": 294.0
+ },
+ "HeatPipe3": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Pool3": {
+  "density": 0.971,
+  "temperature": 294.0
+ },
+ "Vapour3": {
+  "density": null,
+  "temperature": 294.0
+ },
+ "HeatPipe4": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Pool4": {
+  "density": 0.971,
+  "temperature": 294.0
+ },
+ "Vapour4": {
+  "density": null,
+  "temperature": 294.0
+ },
+ "HeatPipe5": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Pool5": {
+  "density": 0.971,
+  "temperature": 294.0
+ },
+ "Vapour5": {
+  "density": null,
+  "temperature": 294.0
+ },
+ "HeatPipe6": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Pool6": {
+  "density": 0.971,
+  "temperature": 294.0
+ },
+ "Vapour6": {
+  "density": null,
+  "temperature": 294.0
+ },
+ "HeatPipe7": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Pool7": {
+  "density": 0.971,
+  "temperature": 294.0
+ },
+ "Vapour7": {
+  "density": null,
+  "temperature": 294.0
+ },
+ "Clamp0": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Clamp1": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Clamp2": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Clamp3": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Clamp4": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "Clamp5": {
+  "density": 8.97,
+  "temperature": 294.0
+ },
+ "RadialMLI": {
+  "density": 2.044,
+  "temperature": 294.0
+ },
+ "LowerMLI": {
+  "density": 2.044,
+  "temperature": 294.0
+ },
+ "UpperMLI": {
+  "density": 2.044,
+  "temperature": 294.0
+ },
+ "LowerReflector": {
+  "density": 2.85,
+  "temperature": 294.0
+ },
+ "UpperReflector": {
+  "density": 2.85,
+  "temperature": 294.0
+ },
+ "Plug1": {
+  "density": 8.0,
+  "temperature": 294.0
+ },
+ "Plug2": {
+  "density": 1.8900000000000001,
+  "temperature": 294.0
+ },
+ "Plug3": {
+  "density": 8.0,
+  "temperature": 294.0
+ },
+ "Can": {
+  "density": 8.0,
+  "temperature": 294.0
+ },
+ "CanBottom": {
+  "density": 8.0,
+  "temperature": 294.0
+ },
+ "Sleeve": {
+  "density": 8.0,
+  "temperature": 294.0
+ },
+ "PlatenBeO": {
+  "density": 2.85,
+  "temperature": 294.0
+ },
+ "ShimBeO": {
+  "density": 2.85,
+  "temperature": 294.0
+ },
+ "AnnularPlates": {
+  "density": 8.0,
+  "temperature": 294.0
+ },
+ "PlatenB4C": {
+  "density": 1.8900000000000001,
+  "temperature": 294.0
+ },
+ "PlatenSS": {
+  "density": 8.0,
+  "temperature": 294.0
+ },
+ "Platen": {
+  "density": 2.7,
+  "temperature": 294.0
+ },
+ "RadialShield": {
+  "density": 8.0,
+  "temperature": 294.0
+ }
+}

@@ -1,0 +1,3279 @@
+{
+  "format": "g4study",
+  "version": 2,
+  "title": "KRUSTY cold critical, platen closed (OpenMC, the app's geometry)",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "",
+      "ask": "",
+      "quantity": "k_eff",
+      "where": [
+        "Fuel"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [],
+  "domains": [],
+  "engines": [
+    {
+      "engine": "openmc",
+      "usage": "precompute",
+      "produces": [
+        "k_eff"
+      ],
+      "params": {
+        "config": "examples/engines/krusty.json",
+        "workdir": "tests/openmc_wsl"
+      },
+      "why": "One eigenvalue run on NASA and LANL's KRUSTY core with the platen closed, built untuned from the open papers (doi 10.1080/00295450.2020.1725382, 10.1080/00295450.2020.1727287, 10.1080/00295450.2020.1712950). Its nineteen assumptions are numbered in examples/engines/krusty/PROVENANCE.md."
+    }
+  ],
+  "couplings": [],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 1,
+    "dt": 1,
+    "output_every": 60.0,
+    "phases": []
+  },
+  "outputs": [],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 1.0,
+        "half_y": 1.0,
+        "half_z": 1.0,
+        "unit": "m",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Fuel",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 2.0,
+            "rmax": 5.5,
+            "half_z": 12.5
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "HeatPipe0",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.635,
+            "half_z": 30.3054
+          },
+          "pos": {
+            "x": 5.169258,
+            "y": 0.0,
+            "z": 10.1854
+          },
+          "pos_unit": "cm",
+          "cuts": [
+            "Fuel",
+            "LowerMLI",
+            "LowerReflector",
+            "UpperMLI",
+            "UpperReflector",
+            "Plug1",
+            "Plug2",
+            "Plug3"
+          ],
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Pool0",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe0",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 8.247207
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -21.969193
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Vapour0",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe0",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 21.969193
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 8.247207
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "HeatPipe1",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.635,
+            "half_z": 30.3054
+          },
+          "pos": {
+            "x": 3.655217,
+            "y": 3.655217,
+            "z": 10.1854
+          },
+          "pos_unit": "cm",
+          "cuts": [
+            "Fuel",
+            "LowerMLI",
+            "LowerReflector",
+            "UpperMLI",
+            "UpperReflector",
+            "Plug1",
+            "Plug2",
+            "Plug3"
+          ],
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Pool1",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe1",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 8.247207
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -21.969193
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Vapour1",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe1",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 21.969193
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 8.247207
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "HeatPipe2",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.635,
+            "half_z": 30.3054
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 5.169258,
+            "z": 10.1854
+          },
+          "pos_unit": "cm",
+          "cuts": [
+            "Fuel",
+            "LowerMLI",
+            "LowerReflector",
+            "UpperMLI",
+            "UpperReflector",
+            "Plug1",
+            "Plug2",
+            "Plug3"
+          ],
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Pool2",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe2",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 8.247207
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -21.969193
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Vapour2",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe2",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 21.969193
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 8.247207
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "HeatPipe3",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.635,
+            "half_z": 30.3054
+          },
+          "pos": {
+            "x": -3.655217,
+            "y": 3.655217,
+            "z": 10.1854
+          },
+          "pos_unit": "cm",
+          "cuts": [
+            "Fuel",
+            "LowerMLI",
+            "LowerReflector",
+            "UpperMLI",
+            "UpperReflector",
+            "Plug1",
+            "Plug2",
+            "Plug3"
+          ],
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Pool3",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe3",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 8.247207
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -21.969193
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Vapour3",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe3",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 21.969193
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 8.247207
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "HeatPipe4",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.635,
+            "half_z": 30.3054
+          },
+          "pos": {
+            "x": -5.169258,
+            "y": 0.0,
+            "z": 10.1854
+          },
+          "pos_unit": "cm",
+          "cuts": [
+            "Fuel",
+            "LowerMLI",
+            "LowerReflector",
+            "UpperMLI",
+            "UpperReflector",
+            "Plug1",
+            "Plug2",
+            "Plug3"
+          ],
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Pool4",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe4",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 8.247207
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -21.969193
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Vapour4",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe4",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 21.969193
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 8.247207
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "HeatPipe5",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.635,
+            "half_z": 30.3054
+          },
+          "pos": {
+            "x": -3.655217,
+            "y": -3.655217,
+            "z": 10.1854
+          },
+          "pos_unit": "cm",
+          "cuts": [
+            "Fuel",
+            "LowerMLI",
+            "LowerReflector",
+            "UpperMLI",
+            "UpperReflector",
+            "Plug1",
+            "Plug2",
+            "Plug3"
+          ],
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Pool5",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe5",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 8.247207
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -21.969193
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Vapour5",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe5",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 21.969193
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 8.247207
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "HeatPipe6",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.635,
+            "half_z": 30.3054
+          },
+          "pos": {
+            "x": -0.0,
+            "y": -5.169258,
+            "z": 10.1854
+          },
+          "pos_unit": "cm",
+          "cuts": [
+            "Fuel",
+            "LowerMLI",
+            "LowerReflector",
+            "UpperMLI",
+            "UpperReflector",
+            "Plug1",
+            "Plug2",
+            "Plug3"
+          ],
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Pool6",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe6",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 8.247207
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -21.969193
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Vapour6",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe6",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 21.969193
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 8.247207
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "HeatPipe7",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.635,
+            "half_z": 30.3054
+          },
+          "pos": {
+            "x": 3.655217,
+            "y": -3.655217,
+            "z": 10.1854
+          },
+          "pos_unit": "cm",
+          "cuts": [
+            "Fuel",
+            "LowerMLI",
+            "LowerReflector",
+            "UpperMLI",
+            "UpperReflector",
+            "Plug1",
+            "Plug2",
+            "Plug3"
+          ],
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Pool7",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe7",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 8.247207
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -21.969193
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Vapour7",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "HeatPipe7",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 0.546,
+            "half_z": 21.969193
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 8.247207
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Clamp0",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 5.804258,
+            "rmax": 6.065,
+            "half_z": 1.27
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -10.416667
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Clamp1",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 5.804258,
+            "rmax": 6.065,
+            "half_z": 1.27
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -6.25
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Clamp2",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 5.804258,
+            "rmax": 6.065,
+            "half_z": 1.27
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -2.083333
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Clamp3",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 5.804258,
+            "rmax": 6.065,
+            "half_z": 1.27
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 2.083333
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Clamp4",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 5.804258,
+            "rmax": 6.065,
+            "half_z": 1.27
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 6.25
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Clamp5",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 5.804258,
+            "rmax": 6.065,
+            "half_z": 1.27
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.416667
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "RadialMLI",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 6.065,
+            "rmax": 6.1666,
+            "half_z": 12.5
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "LowerMLI",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 6.345,
+            "half_z": 0.0254
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -12.5254
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "UpperMLI",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 6.345,
+            "half_z": 0.0254
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 12.5254
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "LowerReflector",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 6.345,
+            "half_z": 5.08
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -17.6308
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "UpperReflector",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 6.345,
+            "half_z": 5.08
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 17.6308
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Plug1",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 6.345,
+            "half_z": 1.905
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 24.6158
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Plug2",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 6.345,
+            "half_z": 2.54
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 29.0608
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Plug3",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 6.345,
+            "half_z": 4.445
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 36.0458
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Can",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 6.345,
+            "rmax": 6.65,
+            "half_z": 24.35
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.6392
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "CanBottom",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 6.65,
+            "half_z": 1.9
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -24.6108
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Sleeve",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 7.05,
+            "rmax": 7.139,
+            "half_z": 15.24
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -1.1108
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "PlatenBeO",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 7.25,
+            "rmax": 19.05,
+            "half_z": 15.24
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -1.1108
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "ShimBeO",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 7.25,
+            "rmax": 19.05,
+            "half_z": 2.54
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 16.6692
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "AnnularPlates",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 7.15,
+            "rmax": 19.85,
+            "half_z": 5.08
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -21.4308
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "PlatenB4C",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 19.85,
+            "half_z": 2.54
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -29.0508
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "PlatenSS",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 19.85,
+            "half_z": 3.81
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -35.4008
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "Platen",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 0.0,
+            "rmax": 19.85,
+            "half_z": 1.27
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -40.4808
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        },
+        {
+          "name": "RadialShield",
+          "shape": "tube",
+          "unit": "cm",
+          "mother": "World",
+          "params": {
+            "rmin": 20.5,
+            "rmax": 50.95,
+            "half_z": 31.55
+          },
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -5.9908
+          },
+          "pos_unit": "cm",
+          "material": "G4_WATER",
+          "sensitive": true
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Fuel": {
+        "name": "Fuel",
+        "mixture": {
+          "components": [
+            [
+              "Boron",
+              1.9458130029456965e-05
+            ],
+            [
+              "Graphite",
+              0.0052545802749769865
+            ],
+            [
+              "Iron",
+              0.0003767165457555603
+            ],
+            [
+              "Molybdenum",
+              0.1677343843388336
+            ],
+            [
+              "Nickel",
+              0.0003584356572188497
+            ],
+            [
+              "Np",
+              8.874900600601724e-07
+            ],
+            [
+              "Silicon",
+              0.000749065416325477
+            ],
+            [
+              "Uranium",
+              0.825483585303935
+            ],
+            [
+              "Tungsten",
+              2.2886842865067746e-05
+            ]
+          ],
+          "density": 17.34,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "HeatPipe0": {
+        "name": "HeatPipe0",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Pool0": {
+        "name": "Pool0",
+        "mixture": {
+          "components": [
+            [
+              "Sodium",
+              1.0
+            ]
+          ],
+          "density": 0.971,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Vapour0": {
+        "name": "Vapour0",
+        "mixture": null,
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "HeatPipe1": {
+        "name": "HeatPipe1",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Pool1": {
+        "name": "Pool1",
+        "mixture": {
+          "components": [
+            [
+              "Sodium",
+              1.0
+            ]
+          ],
+          "density": 0.971,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Vapour1": {
+        "name": "Vapour1",
+        "mixture": null,
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "HeatPipe2": {
+        "name": "HeatPipe2",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Pool2": {
+        "name": "Pool2",
+        "mixture": {
+          "components": [
+            [
+              "Sodium",
+              1.0
+            ]
+          ],
+          "density": 0.971,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Vapour2": {
+        "name": "Vapour2",
+        "mixture": null,
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "HeatPipe3": {
+        "name": "HeatPipe3",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Pool3": {
+        "name": "Pool3",
+        "mixture": {
+          "components": [
+            [
+              "Sodium",
+              1.0
+            ]
+          ],
+          "density": 0.971,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Vapour3": {
+        "name": "Vapour3",
+        "mixture": null,
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "HeatPipe4": {
+        "name": "HeatPipe4",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Pool4": {
+        "name": "Pool4",
+        "mixture": {
+          "components": [
+            [
+              "Sodium",
+              1.0
+            ]
+          ],
+          "density": 0.971,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Vapour4": {
+        "name": "Vapour4",
+        "mixture": null,
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "HeatPipe5": {
+        "name": "HeatPipe5",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Pool5": {
+        "name": "Pool5",
+        "mixture": {
+          "components": [
+            [
+              "Sodium",
+              1.0
+            ]
+          ],
+          "density": 0.971,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Vapour5": {
+        "name": "Vapour5",
+        "mixture": null,
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "HeatPipe6": {
+        "name": "HeatPipe6",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Pool6": {
+        "name": "Pool6",
+        "mixture": {
+          "components": [
+            [
+              "Sodium",
+              1.0
+            ]
+          ],
+          "density": 0.971,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Vapour6": {
+        "name": "Vapour6",
+        "mixture": null,
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "HeatPipe7": {
+        "name": "HeatPipe7",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Pool7": {
+        "name": "Pool7",
+        "mixture": {
+          "components": [
+            [
+              "Sodium",
+              1.0
+            ]
+          ],
+          "density": 0.971,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Vapour7": {
+        "name": "Vapour7",
+        "mixture": null,
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Clamp0": {
+        "name": "Clamp0",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Clamp1": {
+        "name": "Clamp1",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Clamp2": {
+        "name": "Clamp2",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Clamp3": {
+        "name": "Clamp3",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Clamp4": {
+        "name": "Clamp4",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Clamp5": {
+        "name": "Clamp5",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.006959961086898044
+            ],
+            [
+              "Boron",
+              0.0008684493965522744
+            ],
+            [
+              "Graphite",
+              0.005211574301711163
+            ],
+            [
+              "Co",
+              0.053108287015378154
+            ],
+            [
+              "Chromium",
+              0.2648524059973514
+            ],
+            [
+              "Iron",
+              0.03362699872365936
+            ],
+            [
+              "La",
+              9.012865605399557e-05
+            ],
+            [
+              "Manganese",
+              0.005697037577633775
+            ],
+            [
+              "Molybdenum",
+              0.013047966016246311
+            ],
+            [
+              "Niobium",
+              0.003368811901287371
+            ],
+            [
+              "Nickel",
+              0.5552764270970285
+            ],
+            [
+              "Silicon",
+              0.008915216522879042
+            ],
+            [
+              "Titanium",
+              0.0013077308867286018
+            ],
+            [
+              "Tungsten",
+              0.04766900482059206
+            ]
+          ],
+          "density": 8.97,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "RadialMLI": {
+        "name": "RadialMLI",
+        "mixture": {
+          "components": [
+            [
+              "Molybdenum",
+              1.0
+            ]
+          ],
+          "density": 2.044,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "LowerMLI": {
+        "name": "LowerMLI",
+        "mixture": {
+          "components": [
+            [
+              "Molybdenum",
+              1.0
+            ]
+          ],
+          "density": 2.044,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "UpperMLI": {
+        "name": "UpperMLI",
+        "mixture": {
+          "components": [
+            [
+              "Molybdenum",
+              1.0
+            ]
+          ],
+          "density": 2.044,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "LowerReflector": {
+        "name": "LowerReflector",
+        "mixture": {
+          "components": [
+            [
+              "Beryllium",
+              0.5
+            ],
+            [
+              "O",
+              0.5
+            ]
+          ],
+          "density": 2.85,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "UpperReflector": {
+        "name": "UpperReflector",
+        "mixture": {
+          "components": [
+            [
+              "Beryllium",
+              0.5
+            ],
+            [
+              "O",
+              0.5
+            ]
+          ],
+          "density": 2.85,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Plug1": {
+        "name": "Plug1",
+        "mixture": {
+          "components": [
+            [
+              "Graphite",
+              0.00182999817000183
+            ],
+            [
+              "Chromium",
+              0.20076179923820078
+            ],
+            [
+              "Iron",
+              0.6903743096256904
+            ],
+            [
+              "Manganese",
+              0.010000989999010002
+            ],
+            [
+              "Nickel",
+              0.0865869134130866
+            ],
+            [
+              "P",
+              0.00040799959200040804
+            ],
+            [
+              "S",
+              0.000256999743000257
+            ],
+            [
+              "Silicon",
+              0.009780990219009782
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Plug2": {
+        "name": "Plug2",
+        "mixture": {
+          "components": [
+            [
+              "Boron",
+              0.799981
+            ],
+            [
+              "Graphite",
+              0.200019
+            ]
+          ],
+          "density": 1.8900000000000001,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Plug3": {
+        "name": "Plug3",
+        "mixture": {
+          "components": [
+            [
+              "Graphite",
+              0.00182999817000183
+            ],
+            [
+              "Chromium",
+              0.20076179923820078
+            ],
+            [
+              "Iron",
+              0.6903743096256904
+            ],
+            [
+              "Manganese",
+              0.010000989999010002
+            ],
+            [
+              "Nickel",
+              0.0865869134130866
+            ],
+            [
+              "P",
+              0.00040799959200040804
+            ],
+            [
+              "S",
+              0.000256999743000257
+            ],
+            [
+              "Silicon",
+              0.009780990219009782
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Can": {
+        "name": "Can",
+        "mixture": {
+          "components": [
+            [
+              "Graphite",
+              0.0019000019000019
+            ],
+            [
+              "Chromium",
+              0.18198618198618197
+            ],
+            [
+              "Iron",
+              0.6668116668116668
+            ],
+            [
+              "Manganese",
+              0.010274010274010273
+            ],
+            [
+              "Molybdenum",
+              0.014504014504014503
+            ],
+            [
+              "Nickel",
+              0.1138031138031138
+            ],
+            [
+              "P",
+              0.00041300041300041296
+            ],
+            [
+              "S",
+              0.00026000026000025996
+            ],
+            [
+              "Silicon",
+              0.010048010048010047
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "CanBottom": {
+        "name": "CanBottom",
+        "mixture": {
+          "components": [
+            [
+              "Graphite",
+              0.0019000019000019
+            ],
+            [
+              "Chromium",
+              0.18198618198618197
+            ],
+            [
+              "Iron",
+              0.6668116668116668
+            ],
+            [
+              "Manganese",
+              0.010274010274010273
+            ],
+            [
+              "Molybdenum",
+              0.014504014504014503
+            ],
+            [
+              "Nickel",
+              0.1138031138031138
+            ],
+            [
+              "P",
+              0.00041300041300041296
+            ],
+            [
+              "S",
+              0.00026000026000025996
+            ],
+            [
+              "Silicon",
+              0.010048010048010047
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Sleeve": {
+        "name": "Sleeve",
+        "mixture": {
+          "components": [
+            [
+              "Graphite",
+              0.00364000364000364
+            ],
+            [
+              "Chromium",
+              0.1891711891711892
+            ],
+            [
+              "Iron",
+              0.6624086624086625
+            ],
+            [
+              "Manganese",
+              0.019893019893019896
+            ],
+            [
+              "Nickel",
+              0.10241310241310242
+            ],
+            [
+              "P",
+              0.000794000794000794
+            ],
+            [
+              "S",
+              0.000511000511000511
+            ],
+            [
+              "Silicon",
+              0.019457019457019456
+            ],
+            [
+              "Titanium",
+              0.001712001712001712
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "PlatenBeO": {
+        "name": "PlatenBeO",
+        "mixture": {
+          "components": [
+            [
+              "Beryllium",
+              0.5
+            ],
+            [
+              "O",
+              0.5
+            ]
+          ],
+          "density": 2.85,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "ShimBeO": {
+        "name": "ShimBeO",
+        "mixture": {
+          "components": [
+            [
+              "Beryllium",
+              0.5
+            ],
+            [
+              "O",
+              0.5
+            ]
+          ],
+          "density": 2.85,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "AnnularPlates": {
+        "name": "AnnularPlates",
+        "mixture": {
+          "components": [
+            [
+              "Graphite",
+              0.00182999817000183
+            ],
+            [
+              "Chromium",
+              0.20076179923820078
+            ],
+            [
+              "Iron",
+              0.6903743096256904
+            ],
+            [
+              "Manganese",
+              0.010000989999010002
+            ],
+            [
+              "Nickel",
+              0.0865869134130866
+            ],
+            [
+              "P",
+              0.00040799959200040804
+            ],
+            [
+              "S",
+              0.000256999743000257
+            ],
+            [
+              "Silicon",
+              0.009780990219009782
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "PlatenB4C": {
+        "name": "PlatenB4C",
+        "mixture": {
+          "components": [
+            [
+              "Boron",
+              0.799981
+            ],
+            [
+              "Graphite",
+              0.200019
+            ]
+          ],
+          "density": 1.8900000000000001,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "PlatenSS": {
+        "name": "PlatenSS",
+        "mixture": {
+          "components": [
+            [
+              "Graphite",
+              0.00182999817000183
+            ],
+            [
+              "Chromium",
+              0.20076179923820078
+            ],
+            [
+              "Iron",
+              0.6903743096256904
+            ],
+            [
+              "Manganese",
+              0.010000989999010002
+            ],
+            [
+              "Nickel",
+              0.0865869134130866
+            ],
+            [
+              "P",
+              0.00040799959200040804
+            ],
+            [
+              "S",
+              0.000256999743000257
+            ],
+            [
+              "Silicon",
+              0.009780990219009782
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "Platen": {
+        "name": "Platen",
+        "mixture": {
+          "components": [
+            [
+              "Aluminium",
+              0.9773240226759774
+            ],
+            [
+              "Chromium",
+              0.001016998983001017
+            ],
+            [
+              "Copper",
+              0.001173998826001174
+            ],
+            [
+              "Iron",
+              0.0019869980130019873
+            ],
+            [
+              "Magnesium",
+              0.011161988838011163
+            ],
+            [
+              "Manganese",
+              0.00043499956500043504
+            ],
+            [
+              "Silicon",
+              0.005795994204005796
+            ],
+            [
+              "Titanium",
+              0.000498999501000499
+            ],
+            [
+              "Zn",
+              0.000605999394000606
+            ]
+          ],
+          "density": 2.7,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      },
+      "RadialShield": {
+        "name": "RadialShield",
+        "mixture": {
+          "components": [
+            [
+              "Graphite",
+              0.00182999817000183
+            ],
+            [
+              "Chromium",
+              0.20076179923820078
+            ],
+            [
+              "Iron",
+              0.6903743096256904
+            ],
+            [
+              "Manganese",
+              0.010000989999010002
+            ],
+            [
+              "Nickel",
+              0.0865869134130866
+            ],
+            [
+              "P",
+              0.00040799959200040804
+            ],
+            [
+              "S",
+              0.000256999743000257
+            ],
+            [
+              "Silicon",
+              0.009780990219009782
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null
+        },
+        "temperature": 294.0,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {}
+  }
+}

@@ -208,6 +208,7 @@ reopens, compiles and describes the same body its connection does:
 | `pincell_study.json` | LEU pin cell eigenvalue and Doppler coefficient | OpenMC + Linux runtime |
 | `pincell_burn_study.json` | Five days of burnup at 250 W, post mode | OpenMC + depletion chain |
 | `decay_study.json` | Caesium-137 over ten years, closed form | OpenMC + depletion chain |
+| `krusty_study.json` | KRUSTY's core, platen closed, eigenvalue in the app's own geometry; built untuned from three open papers (`examples/engines/krusty/PROVENANCE.md`) | OpenMC + Linux runtime + the KRUSTY library (`hdf5_krusty`) |
 | `couette_study.json` | Shear flow against its exact solution | OpenFOAM + Linux runtime |
 | `calphad_study.json` | Al-Zn melt fraction at equilibrium | pycalphad |
 | `calculix_study.json` | Elastic thermal cube | CalculiX |

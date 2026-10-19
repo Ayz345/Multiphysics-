@@ -895,10 +895,54 @@ def natural_loop():
     return "natural_loop_study.json", study, spec
 
 
+def krusty():
+    """KRUSTY's core with the platen closed, run once for its eigenvalue in the app's own geometry (stage 8, M2-14).
+
+    The 49 bodies are stage 8's frozen h14 model (krusty/, byte for byte; krusty/PROVENANCE.md for its three papers
+    and nineteen assumptions), built untuned from the open papers. Unlike the cases above, the geometry is not a
+    reference model: the connection says `"geometry": "app"`, so OpenMC transports these bodies as the app places
+    and cuts them. Each body is made of its connection entry's nuclides, summed by element, at the model's density;
+    the eight vapour spaces hold nothing, which their entries say ({"void": true})."""
+    import re
+    folder = HERE / "krusty"
+    read = lambda name: json.loads((folder / name).read_text(encoding="utf-8"))  # noqa: E731
+    volumes, bodies = read("krusty_volumes.json")["volumes"], read("krusty_bodies.json")
+    regions = read("krusty_regions.json")
+    config = g4gen.default_config()
+    config["volumes"] = [dict(v, material="G4_WATER", sensitive=True) for v in volumes]
+    spec = g4regions.SystemSpec.from_config(config)
+    for name, region in spec.regions.items():
+        entry = regions[name]
+        region.temperature = bodies[name]["temperature"]
+        if entry.get("void"):
+            region.mixture = None
+            continue
+        elements = {}
+        for nuclide, fraction in (entry.get("nuclides") or entry["elements"]).items():
+            symbol = re.match(r"[A-Z][a-z]?", nuclide).group(0)
+            elements[symbol] = elements.get(symbol, 0.0) + fraction
+        region.mixture = g4molecule.Mixture(
+            [(g4molecule.lookup(symbol), x) for symbol, x in sorted(elements.items())],
+            density=bodies[name]["density"])
+    study = g4study.Study("KRUSTY cold critical, platen closed (OpenMC, the app's geometry)")
+    study.goals = [g4study.Goal(quantity="k_eff", where=["Fuel"])]
+    study.engine_uses = [g4study.EngineUse(
+        "openmc", usage="precompute", produces=["k_eff"],
+        params={"config": "examples/engines/krusty.json",
+                "workdir": "tests/openmc_wsl"},
+        why="One eigenvalue run on NASA and LANL's KRUSTY core with the platen "
+            "closed, built untuned from the open papers (doi "
+            "10.1080/00295450.2020.1725382, 10.1080/00295450.2020.1727287, "
+            "10.1080/00295450.2020.1712950). Its nineteen assumptions are "
+            "numbered in examples/engines/krusty/PROVENANCE.md.")]
+    study.schedule.update(t_end=1, dt=1)
+    return "krusty_study.json", study, spec
+
+
 BUILDERS = (godiva, pincell, pincell_burn, decay, couette, coupled, gradient,
             pellet, fuel_rod, meshed_pellet, meshed_pellet_in_process,
             cad_bracket, cad_tube, cad_wall, cad_wall_placed, cad_tube_bank,
-            slab_too_hot, pellet_converged, cht, natural_loop)
+            slab_too_hot, pellet_converged, cht, natural_loop, krusty)
 
 
 def volume_disagreement(study, region, volume_m3):

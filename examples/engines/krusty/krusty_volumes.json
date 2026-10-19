@@ -1,0 +1,917 @@
+{
+ "volumes": [
+  {
+   "name": "Fuel",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 2.0,
+    "rmax": 5.5,
+    "half_z": 12.5
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "HeatPipe0",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.635,
+    "half_z": 30.3054
+   },
+   "pos": {
+    "x": 5.169258,
+    "y": 0.0,
+    "z": 10.1854
+   },
+   "pos_unit": "cm",
+   "cuts": [
+    "Fuel",
+    "LowerMLI",
+    "LowerReflector",
+    "UpperMLI",
+    "UpperReflector",
+    "Plug1",
+    "Plug2",
+    "Plug3"
+   ]
+  },
+  {
+   "name": "Pool0",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe0",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 8.247207
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -21.969193
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Vapour0",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe0",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 21.969193
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 8.247207
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "HeatPipe1",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.635,
+    "half_z": 30.3054
+   },
+   "pos": {
+    "x": 3.655217,
+    "y": 3.655217,
+    "z": 10.1854
+   },
+   "pos_unit": "cm",
+   "cuts": [
+    "Fuel",
+    "LowerMLI",
+    "LowerReflector",
+    "UpperMLI",
+    "UpperReflector",
+    "Plug1",
+    "Plug2",
+    "Plug3"
+   ]
+  },
+  {
+   "name": "Pool1",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe1",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 8.247207
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -21.969193
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Vapour1",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe1",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 21.969193
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 8.247207
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "HeatPipe2",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.635,
+    "half_z": 30.3054
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 5.169258,
+    "z": 10.1854
+   },
+   "pos_unit": "cm",
+   "cuts": [
+    "Fuel",
+    "LowerMLI",
+    "LowerReflector",
+    "UpperMLI",
+    "UpperReflector",
+    "Plug1",
+    "Plug2",
+    "Plug3"
+   ]
+  },
+  {
+   "name": "Pool2",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe2",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 8.247207
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -21.969193
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Vapour2",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe2",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 21.969193
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 8.247207
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "HeatPipe3",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.635,
+    "half_z": 30.3054
+   },
+   "pos": {
+    "x": -3.655217,
+    "y": 3.655217,
+    "z": 10.1854
+   },
+   "pos_unit": "cm",
+   "cuts": [
+    "Fuel",
+    "LowerMLI",
+    "LowerReflector",
+    "UpperMLI",
+    "UpperReflector",
+    "Plug1",
+    "Plug2",
+    "Plug3"
+   ]
+  },
+  {
+   "name": "Pool3",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe3",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 8.247207
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -21.969193
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Vapour3",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe3",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 21.969193
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 8.247207
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "HeatPipe4",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.635,
+    "half_z": 30.3054
+   },
+   "pos": {
+    "x": -5.169258,
+    "y": 0.0,
+    "z": 10.1854
+   },
+   "pos_unit": "cm",
+   "cuts": [
+    "Fuel",
+    "LowerMLI",
+    "LowerReflector",
+    "UpperMLI",
+    "UpperReflector",
+    "Plug1",
+    "Plug2",
+    "Plug3"
+   ]
+  },
+  {
+   "name": "Pool4",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe4",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 8.247207
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -21.969193
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Vapour4",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe4",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 21.969193
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 8.247207
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "HeatPipe5",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.635,
+    "half_z": 30.3054
+   },
+   "pos": {
+    "x": -3.655217,
+    "y": -3.655217,
+    "z": 10.1854
+   },
+   "pos_unit": "cm",
+   "cuts": [
+    "Fuel",
+    "LowerMLI",
+    "LowerReflector",
+    "UpperMLI",
+    "UpperReflector",
+    "Plug1",
+    "Plug2",
+    "Plug3"
+   ]
+  },
+  {
+   "name": "Pool5",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe5",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 8.247207
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -21.969193
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Vapour5",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe5",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 21.969193
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 8.247207
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "HeatPipe6",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.635,
+    "half_z": 30.3054
+   },
+   "pos": {
+    "x": -0.0,
+    "y": -5.169258,
+    "z": 10.1854
+   },
+   "pos_unit": "cm",
+   "cuts": [
+    "Fuel",
+    "LowerMLI",
+    "LowerReflector",
+    "UpperMLI",
+    "UpperReflector",
+    "Plug1",
+    "Plug2",
+    "Plug3"
+   ]
+  },
+  {
+   "name": "Pool6",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe6",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 8.247207
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -21.969193
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Vapour6",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe6",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 21.969193
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 8.247207
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "HeatPipe7",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.635,
+    "half_z": 30.3054
+   },
+   "pos": {
+    "x": 3.655217,
+    "y": -3.655217,
+    "z": 10.1854
+   },
+   "pos_unit": "cm",
+   "cuts": [
+    "Fuel",
+    "LowerMLI",
+    "LowerReflector",
+    "UpperMLI",
+    "UpperReflector",
+    "Plug1",
+    "Plug2",
+    "Plug3"
+   ]
+  },
+  {
+   "name": "Pool7",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe7",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 8.247207
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -21.969193
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Vapour7",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "HeatPipe7",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 0.546,
+    "half_z": 21.969193
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 8.247207
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Clamp0",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 5.804258,
+    "rmax": 6.065,
+    "half_z": 1.27
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -10.416667
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Clamp1",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 5.804258,
+    "rmax": 6.065,
+    "half_z": 1.27
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -6.25
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Clamp2",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 5.804258,
+    "rmax": 6.065,
+    "half_z": 1.27
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -2.083333
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Clamp3",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 5.804258,
+    "rmax": 6.065,
+    "half_z": 1.27
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 2.083333
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Clamp4",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 5.804258,
+    "rmax": 6.065,
+    "half_z": 1.27
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 6.25
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Clamp5",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 5.804258,
+    "rmax": 6.065,
+    "half_z": 1.27
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 10.416667
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "RadialMLI",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 6.065,
+    "rmax": 6.1666,
+    "half_z": 12.5
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "LowerMLI",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 6.345,
+    "half_z": 0.0254
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -12.5254
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "UpperMLI",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 6.345,
+    "half_z": 0.0254
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 12.5254
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "LowerReflector",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 6.345,
+    "half_z": 5.08
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -17.6308
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "UpperReflector",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 6.345,
+    "half_z": 5.08
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 17.6308
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Plug1",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 6.345,
+    "half_z": 1.905
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 24.6158
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Plug2",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 6.345,
+    "half_z": 2.54
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 29.0608
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Plug3",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 6.345,
+    "half_z": 4.445
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 36.0458
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Can",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 6.345,
+    "rmax": 6.65,
+    "half_z": 24.35
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 1.6392
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "CanBottom",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 6.65,
+    "half_z": 1.9
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -24.6108
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Sleeve",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 7.05,
+    "rmax": 7.139,
+    "half_z": 15.24
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -1.1108
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "PlatenBeO",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 7.25,
+    "rmax": 19.05,
+    "half_z": 15.24
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -1.1108
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "ShimBeO",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 7.25,
+    "rmax": 19.05,
+    "half_z": 2.54
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 16.6692
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "AnnularPlates",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 7.15,
+    "rmax": 19.85,
+    "half_z": 5.08
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -21.4308
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "PlatenB4C",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 19.85,
+    "half_z": 2.54
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -29.0508
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "PlatenSS",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 19.85,
+    "half_z": 3.81
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -35.4008
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "Platen",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 0.0,
+    "rmax": 19.85,
+    "half_z": 1.27
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -40.4808
+   },
+   "pos_unit": "cm"
+  },
+  {
+   "name": "RadialShield",
+   "shape": "tube",
+   "unit": "cm",
+   "mother": "World",
+   "params": {
+    "rmin": 20.5,
+    "rmax": 50.95,
+    "half_z": 31.55
+   },
+   "pos": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -5.9908
+   },
+   "pos_unit": "cm"
+  }
+ ]
+}

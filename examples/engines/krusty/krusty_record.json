@@ -1,0 +1,354 @@
+{
+ "numbers": {
+  "fuel_r_in": {
+   "value": 2.0,
+   "source": "design 769-770: ID 4 cm"
+  },
+  "fuel_r_out": {
+   "value": 5.5,
+   "source": "design 767, 669: OD 11 cm"
+  },
+  "fuel_half_z": {
+   "value": 12.5,
+   "source": "design 772: length 25 cm"
+  },
+  "fuel_mass_g": {
+   "value": 32200.0,
+   "source": "design 785-786: 32.20 kg"
+  },
+  "fuel_density": {
+   "value": 17.34,
+   "source": "design 835, 855-856: 17.34 g/cm3, parts at specification, mass conserved"
+  },
+  "pipe_r_out": {
+   "value": 0.635,
+   "source": "design 868: OD 1.27 cm"
+  },
+  "pipe_wall": {
+   "value": 0.089,
+   "source": "design 870: 0.089-cm Haynes 230"
+  },
+  "pipe_bottom_below_core": {
+   "value": 7.62,
+   "source": "design 914-915: 7.62 cm below the core"
+  },
+  "na_mass_per_pipe_g": {
+   "value": 15.0,
+   "source": "design 912-913: 15 g of Na"
+  },
+  "clamp_r_out": {
+   "value": 6.065,
+   "source": "design 935: 12.13-cm OD"
+  },
+  "clamps": {
+   "value": 6,
+   "source": "warm 170-171 (Fig. 2 caption: six rings); design 1507-1509: five peaks between clamps"
+  },
+  "mli_foil_cm": {
+   "value": 0.00254,
+   "source": "design 1002: 25.4 um Mo foil"
+  },
+  "mli_spacer_cm": {
+   "value": 0.01016,
+   "source": "design 1003-1004: 101.6 um fused-quartz weave"
+  },
+  "mli_layers_radial": {
+   "value": 8,
+   "source": "design 1009 (Fig. 4 says 10 wraps: the bound)"
+  },
+  "mli_layers_axial": {
+   "value": 4,
+   "source": "design 1010"
+  },
+  "can_wall": {
+   "value": 0.305,
+   "source": "design 1035 (Fig. 4: 3.05 mm)"
+  },
+  "can_r_out": {
+   "value": 6.65,
+   "source": "design 1036: OD 13.3 cm"
+  },
+  "can_length": {
+   "value": 52.5,
+   "source": "design 1036: 52.5 cm"
+  },
+  "can_bottom": {
+   "value": 3.8,
+   "source": "design 1261-1262: ~3.8 cm of SS316"
+  },
+  "gap_can_sleeve": {
+   "value": 0.4,
+   "source": "design 691 and Fig. 4: 4-mm gap"
+  },
+  "sleeve_t": {
+   "value": 0.089,
+   "source": "Fig. 4: 0.89-mm SS sleeve (design 1079: 0.086 cm SS321)"
+  },
+  "beo_r_in": {
+   "value": 7.25,
+   "source": "design 1068: 14.5-cm ID"
+  },
+  "beo_r_out": {
+   "value": 19.05,
+   "source": "design 1068: 38.1-cm OD"
+  },
+  "beo_ring": {
+   "value": 2.54,
+   "source": "design 1071: 2.54 cm"
+  },
+  "platen_rings_max": {
+   "value": 12,
+   "source": "design 1093-1094"
+  },
+  "shim_rings_max": {
+   "value": 2,
+   "source": "design 1095"
+  },
+  "axial_reflector": {
+   "value": 10.16,
+   "source": "design 1143: 10.16 cm"
+  },
+  "plug_shields": {
+   "value": [
+    [
+     "SS304",
+     3.81
+    ],
+    [
+     "B4C",
+     5.08
+    ],
+    [
+     "SS304",
+     8.89
+    ]
+   ],
+   "source": "design 1276-1280"
+  },
+  "radial_shield_r_in": {
+   "value": 20.5,
+   "source": "design 1212: 41.0-cm ID"
+  },
+  "radial_shield_r_out": {
+   "value": 50.95,
+   "source": "design 1211: 101.9-cm OD"
+  },
+  "radial_shield_h": {
+   "value": 63.1,
+   "source": "design 1211: 63.1 cm"
+  },
+  "platen_plate": {
+   "value": 2.54,
+   "source": "design 1251"
+  },
+  "platen_plate_r_out": {
+   "value": 19.85,
+   "source": "design 1252: 39.7-cm OD"
+  },
+  "annular_plate_r_in": {
+   "value": 7.15,
+   "source": "design 1258: 14.3-cm ID"
+  },
+  "comet_platen": {
+   "value": 2.54,
+   "source": "design 1244: 2.54-cm-thick aluminum"
+  },
+  "ring_shield": {
+   "value": 6.35,
+   "source": "design 1271-1274: 6.35-cm SS304 ring shield above the radial reflector"
+  },
+  "b4c_shield_fraction_td": {
+   "value": 0.75,
+   "source": "design 1236-1237: delivered at ~75% TD (90% specified)"
+  },
+  "uranium_mass_percent": {
+   "value": {
+    "U234": 1.0,
+    "U235": 93.1,
+    "U236": 0.5,
+    "U238": 5.4
+   },
+   "source": "design 816, 826"
+  },
+  "mo_mass_fraction": {
+   "value": 0.0765,
+   "source": "design 666-667, 780-784"
+  }
+ },
+ "assumptions": {
+  "7": {
+   "assumption": "fuel impurities: C 300 ppm in all three castings (design 799-800; the third's ~500 ppm is the bound); '~300 ppm ... mostly Si, Fe, and Ni' (830-831) as 100 ppm each; W 20 ppm (832); B ~1 ppm (834); Np237 ~1 ppm (827-828); Dy, Eu, Gd, Sm (~1 ppm, 833-834) and Pu (<10 ppb) not modelled - the library holds no Dy, Eu, Gd or Sm",
+   "value": {
+    "C": 0.0003,
+    "Si": 0.0001,
+    "Fe": 0.0001,
+    "Ni": 0.0001,
+    "W": 2e-05,
+    "B": 1e-06,
+    "Np237": 1e-06
+   }
+  },
+  "13": {
+   "assumption": "the heat-pipe slots: each pipe's centre at the radius whose cut out of the fuel leaves the stated mass at the stated density (32.20 kg / 17.34 g/cm3); the slot is the pipe's own circle over the fuel's length - set by mass, never by k",
+   "value": 5.169258
+  },
+  "3": {
+   "assumption": "the ring clamps' ID is the pipes' reach (the interference fit, design 932-934); six clamps of 2.54 cm axial width (none stated), evenly placed over the fuel's length",
+   "value": 5.804258
+  },
+  "5": {
+   "assumption": "the MLI as one homogenised layer of its Mo foils at their stated count and thickness, the quartz weave not modelled; 8 layers radially (text; Fig. 4's 10 wraps the bound), 4 axially; the 16 layers around the pipes outside the fuel not modelled",
+   "value": null
+  },
+  "17": {
+   "assumption": "the axial reflectors fill the can's ID (no MLI on their perimeter, design 1161-1163) and sit on the fuel's 4 MLI layers; the can's end cap is a solid 3.8 cm disc below the lower reflector; the can runs 52.5 cm up from its bottom",
+   "value": null
+  },
+  "18": {
+   "assumption": "the plug shields stacked on the upper reflector at the can's ID (design 1275-1280), the B4C plug's step to a larger radius and the vacuum flange not modelled",
+   "value": null
+  },
+  "9": {
+   "assumption": "the heat pipes straight from 7.62 cm below the fuel to the top of the plug shields, the 45-degree bends and the rest above not modelled; the Ni wick not modelled; the 15 g of Na as a pool at the bottom, the vapour space above it void",
+   "value": null
+  },
+  "1": {
+   "assumption": "the configuration: the platen fully closed; the radial BeO stack's base where the platen shield's top solid plate meets the can's bottom - the four SS304 annular plates (design 1257-1260, 4 x 2.54 cm) between - and the stack contiguous upward; heights above 12 in are the shim's (Fig. 8's caption). This is OUR configuration (M2-1 (C)), never chosen by its k; the base's shift is a bound",
+   "value": -16.3508
+  },
+  "2": {
+   "assumption": "the radial reflector: Thermalox 995 BeO at its typical density 2.85 g/cm3 (DS-CP-163, its 0.5 % non-BeO taken as BeO), whole annular rings (the puzzle pieces' gaps and the thermocouple grooves not modelled); the SS321 sleeve over the platen region only (design 1079-1080)",
+   "value": null
+  },
+  "10": {
+   "assumption": "every body at 294 K, the library's own point (cold criticals: room temperature)",
+   "value": 294.0
+  },
+  "19": {
+   "assumption": "Haynes 230 at H-3135F's nominal composition, its maxima (Fe 3, Co 5, Nb 0.5, Ti 0.1, B 0.015) taken as values and Ni as the balance; density 8.97 g/cm3 (the maker's page)",
+   "value": null
+  },
+  "16": {
+   "assumption": "the radial shield's top 6.35 cm (the ring shield, design 1271-1274) above the shim's full height; the leveling plates, the ring shield, the upper vacuum chamber and the room not modelled; the outer boundary vacuum beyond the shield (assumption 12)",
+   "value": 25.5592
+  },
+  "4": {
+   "assumption": "the Cu foils between the pipes and the fuel not modelled (no thickness stated; design 964-965)",
+   "value": null
+  },
+  "6": {
+   "assumption": "BeO puzzle-piece gaps and thermocouple grooves not modelled (see 2)",
+   "value": null
+  },
+  "8": {
+   "assumption": "the fuel's central hole empty: no B4C stack, no heater, no source spindle (the warm criticals' stack height is not stated)",
+   "value": null
+  },
+  "11": {
+   "assumption": "BeO with S(alpha,beta) (c_Be_in_BeO, c_O_in_BeO, our NJOY processing) - free gas is S1's other run",
+   "value": null
+  },
+  "12": {
+   "assumption": "vacuum beyond the radial shield: the room, COMET's table, the upper vacuum chamber not modelled",
+   "value": null
+  },
+  "14": {
+   "assumption": "cuts: each heat pipe is cut out of the fuel, the two MLI discs, the two axial reflectors and the three plug shields it passes through (M2-6 (b))",
+   "value": null
+  },
+  "15": {
+   "assumption": "U-Mo's thermal expansion (S4 only): INL/EXT-10-19373's U-10Mo, not U-7.65Mo",
+   "value": null
+  }
+ },
+ "configuration": {
+  "height_in": 14.0,
+  "platen_cm": 30.48,
+  "shim_cm": 5.080000000000002,
+  "base_cm": -16.3508,
+  "base_shift_cm": 0.0,
+  "thermal": "yes"
+ },
+ "fuel_atom_fractions": {
+  "B10": 3.85660137183837e-06,
+  "B11": 1.5601528657618592e-05,
+  "C12": 0.005196370034690791,
+  "C13": 5.821024028619505e-05,
+  "Fe54": 2.2019082099412494e-05,
+  "Fe56": 0.0003456524993925567,
+  "Fe57": 7.982623604560322e-06,
+  "Fe58": 1.06234065903068e-06,
+  "Mo100": 0.01634403840997594,
+  "Mo92": 0.02457140996179573,
+  "Mo94": 0.015409757889208637,
+  "Mo95": 0.026624478826103058,
+  "Mo96": 0.02796635390081372,
+  "Mo97": 0.016072308707347032,
+  "Mo98": 0.040746036643589445,
+  "Ni58": 0.00024401188392921902,
+  "Ni60": 9.399294082815616e-05,
+  "Ni61": 4.085808056637667e-06,
+  "Ni62": 1.302734396161909e-05,
+  "Ni64": 3.3176804432176726e-06,
+  "Np237": 8.874900600601723e-07,
+  "Si28": 0.000690860636467655,
+  "Si29": 3.50799319511882e-05,
+  "Si30": 2.3124847906633588e-05,
+  "U234": 0.008295690636123527,
+  "U235": 0.7690331221282396,
+  "U236": 0.004112619761666479,
+  "U238": 0.044042152777905276,
+  "W180": 2.746421143808129e-08,
+  "W182": 6.065013359242952e-06,
+  "W183": 3.2751072139911937e-06,
+  "W184": 7.012528653856757e-06,
+  "W186": 6.506729426538758e-06
+ },
+ "haynes_atom_fractions": {
+  "Al27": 0.006959961086898044,
+  "B10": 0.0001721266703966608,
+  "B11": 0.0006963227261556136,
+  "C12": 0.0051538404815968065,
+  "C13": 5.773382011435626e-05,
+  "Co59": 0.053108287015378154,
+  "Cr50": 0.011507837040584916,
+  "Cr52": 0.22191718246112072,
+  "Cr53": 0.02516362709380835,
+  "Cr54": 0.006263759401837359,
+  "Fe54": 0.0019654980753978893,
+  "Fe56": 0.030854116408906406,
+  "Fe57": 0.0007125561029543418,
+  "Fe58": 9.482813640071938e-05,
+  "La138": 8.004325944155347e-08,
+  "La139": 9.004861279455402e-05,
+  "Mn55": 0.005697037577633775,
+  "Mo100": 0.0012713938086230403,
+  "Mo92": 0.0019113965417199223,
+  "Mo94": 0.0011987166379125484,
+  "Mo95": 0.002071103645758777,
+  "Mo96": 0.002175487373888747,
+  "Mo97": 0.0012502561036767214,
+  "Mo98": 0.0031696119046665536,
+  "Nb93": 0.003368811901287371,
+  "Ni58": 0.378014977998417,
+  "Ni60": 0.1456106927540809,
+  "Ni61": 0.006329595992479027,
+  "Ni62": 0.0201815217428415,
+  "Ni64": 0.005139638609210097,
+  "Si28": 0.008222475670358468,
+  "Si29": 0.0004175138541128622,
+  "Si30": 0.0002752269984077127,
+  "Ti46": 0.00010788779815510965,
+  "Ti47": 9.729517797260796e-05,
+  "Ti48": 0.0009640592096963252,
+  "Ti49": 7.074824097201736e-05,
+  "Ti50": 6.774045993254157e-05,
+  "W180": 5.720280578471046e-05,
+  "W182": 0.012632286277456896,
+  "W183": 0.006821434589826723,
+  "W184": 0.014605783077029408,
+  "W186": 0.013552298070494323
+ },
+ "pipe_centre_cm": 5.169258,
+ "pool_height_cm": 16.49441324596689
+}

@@ -11,3 +11,6 @@
 *.stp -text
 *.brep -text
 *.brp -text
+# The KRUSTY example's four model files are stage 8's frozen h14 model, byte for byte (M2-14):
+# a checkout that rewrote their line endings would hand the example a different model's files.
+examples/engines/krusty/*.json -text
