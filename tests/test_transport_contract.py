@@ -143,5 +143,57 @@ class TransportContract(unittest.TestCase):
                     field.advance(0, 1, {}, None)
 
 
+def two_bodies(shell_holds_matter=True):
+    """A uranium Core inside an iron Shell (or a Shell with no mixture), each volume configured G4_WATER, in a
+    Geant4Field with that spec (stage 8, M2-14c)."""
+    import g4molecule
+    import g4regions
+    config = g4gen.default_config()
+    config["volumes"] = [
+        {"name": name, "shape": "sphere", "mother": "World", "unit": "cm", "params": params,
+         "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "cm", "material": "G4_WATER", "sensitive": True}
+        for name, params in (("Core", {"rmin": 0.0, "rmax": 5.0}), ("Shell", {"rmin": 5.0, "rmax": 6.0}))]
+    spec = g4regions.SystemSpec.from_config(config)
+    spec.regions["Core"].mixture = g4molecule.Mixture([(g4molecule.lookup("U"), 1)], density=18.74)
+    spec.regions["Shell"].mixture = (g4molecule.Mixture([(g4molecule.lookup("Fe"), 1)], density=7.8)
+                                     if shell_holds_matter else None)
+    field = f.Geant4Field("field", {})
+    field.spec = spec
+    return field, spec, config
+
+
+def handing(field, spec, config, names):
+    field.set_transport_state({"volumes": config["volumes"]},
+                              [e.RegionSnapshot.from_region(spec.regions[name]) for name in names])
+    return field._transport_config()
+
+
+class EveryBodyWithMatterIsHandedOrRefused(unittest.TestCase):
+    """M2-14c (Gate 23:04): a volume whose body holds matter in the study and that the transport was handed no
+    snapshot for is refused by name - never filled, silently, with its configured material. On ddd71e8 the Shell,
+    iron in the study, was transported as G4_WATER. A body with no mixture keeps its configured material, as a shield
+    still shields (g4field's _transport_config)."""
+
+    def test_a_body_with_a_mixture_left_out_is_refused_by_name(self):
+        with self.assertRaises(SystemError) as refused:
+            handing(*two_bodies(), ["Core"])
+        self.assertEqual(str(refused.exception),
+                         "Shell holds matter in the study, and the transport was handed no body for it, so its volume "
+                         "would be filled with its configured material (G4_WATER). Hand every body that holds matter "
+                         "(stage 8, M2-14c).")
+
+    def test_a_body_without_a_mixture_keeps_its_configured_material(self):
+        config = handing(*two_bodies(shell_holds_matter=False), ["Core"])
+        self.assertEqual({v["name"]: v["material"] for v in config["volumes"]},
+                         {"Core": "mix_Core", "Shell": "G4_WATER"})
+
+    def test_both_handed_each_at_its_own_density(self):
+        config = handing(*two_bodies(), ["Core", "Shell"])
+        self.assertEqual({v["name"]: v["material"] for v in config["volumes"]},
+                         {"Core": "mix_Core", "Shell": "mix_Shell"})
+        self.assertEqual({m["name"]: m["density"] for m in config["custom_materials"]},
+                         {"mix_Core": 18.74, "mix_Shell": 7.8})
+
+
 if __name__ == "__main__":
     unittest.main()
