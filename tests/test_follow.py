@@ -172,6 +172,66 @@ class TheRefusals(unittest.TestCase):
             g4follow.follow({"name": "Core", "shape": "sphere", "unit": "m", "params": {"rmax": 1.0}}, bad)
 
 
+def meshed(points, cells, displace):
+    values = [c for p in points for c in displace(p)]
+    return SimpleNamespace(mesh=SimpleNamespace(points=points, faces={}, cells=cells), values=values, components=3,
+                           location="point")
+
+
+def cube_mesh(h, n=4):
+    """A cube of side 2h on an n x n x n grid of nodes, each small cube split into six tetrahedra."""
+    grid = [i / (n - 1) * 2 * h - h for i in range(n)]
+    index = {}
+    points = []
+    for a in grid:
+        for b in grid:
+            for c in grid:
+                index[(a, b, c)] = len(points)
+                points.append((a, b, c))
+    cells = []
+    step = grid[1] - grid[0]
+    for i in range(n - 1):
+        for j in range(n - 1):
+            for k in range(n - 1):
+                x, y, z = grid[i], grid[j], grid[k]
+                v = [index[(grid[i + di], grid[j + dj], grid[k + dk])] for di in (0, 1) for dj in (0, 1) for dk in (0, 1)]
+                cells += [[v[0], v[1], v[3], v[7]], [v[0], v[1], v[5], v[7]], [v[0], v[2], v[3], v[7]],
+                          [v[0], v[2], v[6], v[7]], [v[0], v[4], v[5], v[7]], [v[0], v[4], v[6], v[7]]]
+    return points, cells, step
+
+
+class TheSmallStrainNumberWithoutRigidMotion(unittest.TestCase):
+    """The M1 word's carry to M2 (Gate, 18 Oct 05:06): M1c's 0.213 counted the holding's rigid motion (a sphere held
+    at a pole moves its far pole by 2 dr). The number is the largest |u - u_rigid| over the smallest element edge, with
+    u_rigid the translation and small rotation fitted to the field by least squares."""
+
+    def test_a_rigid_motion_alone_gives_nothing(self):
+        points, cells, _step = cube_mesh(0.05)
+        w = (2e-4, -1e-4, 3e-4)
+        moved = meshed(points, cells, lambda p: [1e-3 + w[1] * p[2] - w[2] * p[1], -2e-3 + w[2] * p[0] - w[0] * p[2],
+                                                 5e-4 + w[0] * p[1] - w[1] * p[0]])
+        record = g4follow.small_strain(moved)
+        self.assertLess(record["number"], 1e-12)
+
+    def test_a_dilatation_about_a_corner_counts_its_strain_not_its_shift(self):
+        points, cells, step = cube_mesh(0.05)
+        eps = 1e-3
+        held_at_corner = meshed(points, cells, lambda p: [eps * (p[k] + 0.05) for k in range(3)])
+        record = g4follow.small_strain(held_at_corner)
+        # what is left after the rigid part: eps (x - centre); its largest is at a corner, eps * sqrt(3) * 0.05
+        self.assertAlmostEqual(record["largest_m"], eps * math.sqrt(3) * 0.05, places=12)
+        self.assertAlmostEqual(record["edge_m"], step, places=12)
+        self.assertAlmostEqual(record["number"], eps * math.sqrt(3) * 0.05 / step, places=9)
+        # with the rigid shift left in, the far corner moves eps * sqrt(3) * 0.1: twice as much
+        self.assertAlmostEqual(record["largest_with_rigid_m"], eps * math.sqrt(3) * 0.1, places=12)
+
+    def test_a_scalar_field_is_refused(self):
+        bad = SimpleNamespace(mesh=SimpleNamespace(points=[], faces={}, cells=[]), values=[], components=1,
+                              location="point")
+        with self.assertRaises(g4follow.FollowError):
+            g4follow.small_strain(bad)
+
+
 class TheVolumeIsTheAppsFormula(unittest.TestCase):
 
     def test_box_tube_sphere(self):
