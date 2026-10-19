@@ -153,6 +153,40 @@ def follow(volume, field):
     return followed, record
 
 
+def small_strain(field):
+    """
+    The small-strain number of a displacement field with its rigid motion taken out (stage 8, M2-7; the M1 word's
+    carry): the largest |u - u_rigid| over the smallest element edge, u_rigid = t + w x (x - c) fitted to the field by
+    least squares (c the nodes' centroid; a small rotation). A free body's displacement holds a rigid motion its holding
+    chose - M1c's 0.213 counted it - and only what is left strains the elements. The record keeps both numbers, the fitted
+    translation and rotation, and the smallest edge.
+    """
+    u = _vectors(field)
+    points = [tuple(p) for p in field.mesh.points]
+    if len(u) != len(points):
+        raise FollowError(f"{len(u)} displacements on {len(points)} points")
+    c = [math.fsum(p[k] for p in points) / len(points) for k in range(3)]
+    rows, values = [], []
+    for p, w in zip(points, u):
+        d = [p[k] - c[k] for k in range(3)]
+        # u = t + w x d, component by component: unknowns (tx, ty, tz, wx, wy, wz)
+        rows += [[1.0, 0.0, 0.0, 0.0, d[2], -d[1]], [0.0, 1.0, 0.0, -d[2], 0.0, d[0]],
+                 [0.0, 0.0, 1.0, d[1], -d[0], 0.0]]
+        values += list(w)
+    fit = _least_squares(rows, values)
+    t, w = fit[:3], fit[3:]
+    largest = 0.0
+    for p, v in zip(points, u):
+        d = [p[k] - c[k] for k in range(3)]
+        rigid = [t[0] + w[1] * d[2] - w[2] * d[1], t[1] + w[2] * d[0] - w[0] * d[2], t[2] + w[0] * d[1] - w[1] * d[0]]
+        largest = max(largest, math.sqrt(math.fsum((v[k] - rigid[k]) ** 2 for k in range(3))))
+    edge = min(math.dist(points[a], points[b]) for cell in field.mesh.cells
+               for i, a in enumerate(cell) for b in cell[i + 1:])
+    with_rigid = max(math.sqrt(math.fsum(x * x for x in v)) for v in u)
+    return {"number": largest / edge, "largest_m": largest, "edge_m": edge, "translation_m": t, "rotation_rad": w,
+            "number_with_rigid": with_rigid / edge, "largest_with_rigid_m": with_rigid}
+
+
 def volume_of(volume):
     """A box's, a tube's or a sphere's volume in cubic metres, from its stated dimensions (g4regions.shape_volume's
     formulas, here with the standard library alone for a worker)."""
