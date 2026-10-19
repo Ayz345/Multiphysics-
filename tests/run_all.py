@@ -173,6 +173,8 @@ CHECKS = [
      "A STATED DENSITY IS HANDED AS STATED"),
     ("point_kinetics_groups", "point kinetics runs on the constants an engine hands it, balanced on them",
      "POINT KINETICS RUNS ON THE CONSTANTS IT IS HANDED"),
+    ("meshfem_transient", "a meshed body heats over time on the app's clock, one implicit step per macro step",
+     "A MESHED BODY HEATS OVER TIME ON THE APP'S CLOCK"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
