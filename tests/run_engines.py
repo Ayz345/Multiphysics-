@@ -117,6 +117,10 @@ CHECKS = [
     # Stage 8, M1b: Godiva built from the app's own sphere against its hand-written model, k within n sigma.
     ("openmc_app", "OpenMC", "engines",
      [("connection", "openmc", "examples/engines/godiva.json")], [], 6),
+    # Stage 8, M1's review 33 (AI1): a body in its mother's bore is one cell's alone - OpenMC's own overlap check on
+    # three built models, and an HEU rod nested in a can's bore against the same rod unnested, k within n sigma.
+    ("openmc_app_bores", "OpenMC", "engines",
+     [("connection", "openmc", "examples/engines/openmc_wsl.json")], [], 3),
     # Stage 8, M1c: Godiva expanded freely by CalculiX, its radius and density followed with its mass kept, and OpenMC's k
     # on the followed sphere against the closed form's - with the unexpanded sphere as the negative control.
     ("follow", "OpenMC", "engines",

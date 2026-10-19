@@ -58,6 +58,36 @@ print(json.dumps(out))
 """
 
 
+HELD = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import openmc, g4openmc_app
+geometry, options, points = json.loads(open(sys.argv[2]).read())
+model = g4openmc_app.build_model(openmc, geometry, options)
+cells = list(model.geometry.get_all_cells().values())
+print(json.dumps([sorted(c.name for c in cells if c.region is not None and tuple(p) in c.region) for p in points]))
+"""
+
+
+def held(volumes, points):
+    """For each point, the names of the built cells whose region holds it - one, where the geometry is whole."""
+    regions = {v["name"]: {"material_id": i + 1, "cell_id": i + 1, "nuclides": {"U238": 1.0}}
+               for i, v in enumerate(volumes)}
+    folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_held_"))
+    job = folder / "job.json"
+    job.write_text(json.dumps([{"volumes": volumes}, {"regions": regions, "where": [volumes[0]["name"]]}, points]))
+    done = subprocess.run([str(ENGINES), "-I", "-c", HELD, str(ROOT), str(job)], capture_output=True, text=True,
+                          timeout=120)
+    if done.returncode:
+        raise AssertionError(done.stderr[-800:])
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def placed(name, shape, params, mother="World", pos=(0.0, 0.0, 0.0)):
+    return {"name": name, "shape": shape, "mother": mother, "unit": "cm", "params": params,
+            "pos": {"x": pos[0], "y": pos[1], "z": pos[2]}, "pos_unit": "cm"}
+
+
 def built(volumes, regions=REGIONS):
     folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_"))
     job = folder / "job.json"
@@ -165,6 +195,79 @@ class TheModelBuilt(unittest.TestCase):
         other = {"name": "Reflector", "shape": "sphere", "unit": "cm", "params": {"rmin": 9.0, "rmax": 12.0}}
         out = built([CORE, other])
         self.assertIn("Reflector: a body of the geometry the connection gives no material", out["refused"])
+
+
+class AChildMustLieWithinItsMother(unittest.TestCase):
+    """Review 33, AI2: a child sticking out of its mother - which the compile cuts by its part inside and says, and a
+    Geant4 engine refuses - was built whole, its outside part held by its own cell and the void. Refused by name,
+    measured against the mother's outer surface (a child in a bore lies within it)."""
+
+    def refused(self, volumes):
+        with self.assertRaises(g4openmc_app.AppGeometryError) as caught:
+            g4openmc_app.bodies({"volumes": volumes})
+        return str(caught.exception)
+
+    def test_each_shape_sticking_out_of_each_is_refused_by_name(self):
+        box = placed("Mother", "box", {"half_x": 5.0, "half_y": 5.0, "half_z": 5.0})
+        tube = placed("Mother", "tube", {"rmin": 0.0, "rmax": 5.0, "half_z": 5.0})
+        ball = placed("Mother", "sphere", {"rmin": 0.0, "rmax": 5.0})
+        cases = [
+            (box, placed("Sticks", "box", {"half_x": 2.0, "half_y": 2.0, "half_z": 2.0}, "Mother", (4.0, 0, 0))),
+            (box, placed("Sticks", "tube", {"rmax": 1.0, "half_z": 6.0}, "Mother")),
+            (box, placed("Sticks", "sphere", {"rmax": 2.0}, "Mother", (0, 0, 3.5))),
+            # within the tube's bounding box, its corner outside the cylinder
+            (tube, placed("Sticks", "box", {"half_x": 3.8, "half_y": 3.8, "half_z": 1.0}, "Mother")),
+            (tube, placed("Sticks", "tube", {"rmax": 1.0, "half_z": 1.0}, "Mother", (4.5, 0, 0))),
+            (tube, placed("Sticks", "sphere", {"rmax": 1.0}, "Mother", (0, 0, 4.5))),
+            (ball, placed("Sticks", "box", {"half_x": 3.0, "half_y": 3.0, "half_z": 3.0}, "Mother")),
+            # its rim outside the sphere, though its axis and its ends' centres are inside
+            (ball, placed("Sticks", "tube", {"rmax": 3.0, "half_z": 4.5}, "Mother")),
+            (ball, placed("Sticks", "sphere", {"rmax": 2.0}, "Mother", (3.5, 0, 0))),
+        ]
+        for mother, child in cases:
+            with self.subTest(mother=mother["shape"], child=child["shape"]):
+                said = self.refused([mother, child])
+                self.assertIn("Sticks sticks out of Mother", said)
+
+    def test_within_and_flush_and_in_a_bore_are_built(self):
+        box = placed("Mother", "box", {"half_x": 5.0, "half_y": 5.0, "half_z": 5.0})
+        bored = placed("Mother", "tube", {"rmin": 2.0, "rmax": 5.0, "half_z": 5.0})
+        hollow = placed("Mother", "sphere", {"rmin": 3.0, "rmax": 5.0})
+        for mother, child in (
+                (box, placed("Inside", "box", {"half_x": 2.0, "half_y": 2.0, "half_z": 2.0}, "Mother", (3.0, 0, 0))),
+                (box, placed("Inside", "tube", {"rmax": 5.0, "half_z": 5.0}, "Mother")),
+                (bored, placed("Inside", "tube", {"rmax": 1.0, "half_z": 5.0}, "Mother")),
+                (bored, placed("Inside", "box", {"half_x": 1.0, "half_y": 1.0, "half_z": 5.0}, "Mother")),
+                (hollow, placed("Inside", "sphere", {"rmax": 2.5}, "Mother")),
+                (hollow, placed("Inside", "tube", {"rmax": 3.0, "half_z": 4.0}, "Mother"))):
+            with self.subTest(mother=mother["shape"], child=child["shape"]):
+                self.assertEqual(len(g4openmc_app.bodies({"volumes": [mother, child]})), 2)
+
+
+@unittest.skipUnless(HAVE, f"OpenMC's Python API is not in {ENGINES}")
+class OneCellHoldsEachPoint(unittest.TestCase):
+    """Review 33, AI1: a child in its hollow mother's bore was held by its own cell AND the void (the void was cut by
+    the top-level bodies only); OpenMC's overlap check stopped on it, and an HEU rod in a can's bore lost 1933 pcm.
+    Every built point is one cell's: a body's cell is cut by every body below it, the void by every body."""
+
+    def test_a_rod_in_a_tube_bore(self):
+        fuel = placed("Fuel", "tube", {"rmin": 1.0, "rmax": 5.0, "half_z": 10.0})
+        rod = placed("Rod", "tube", {"rmin": 0.0, "rmax": 0.8, "half_z": 10.0}, "Fuel")
+        self.assertEqual(held([fuel, rod], [(0, 0, 0), (0.9, 0, 0), (3, 0, 0), (6.5, 0, 0)]),
+                         [["Rod"], ["void"], ["Fuel"], ["void"]])
+
+    def test_a_ball_in_a_hollow_sphere(self):
+        shell = placed("Shell", "sphere", {"rmin": 4.0, "rmax": 6.0})
+        ball = placed("Ball", "sphere", {"rmin": 0.0, "rmax": 3.0}, "Shell")
+        self.assertEqual(held([shell, ball], [(0, 0, 0), (3.5, 0, 0), (5, 0, 0)]), [["Ball"], ["void"], ["Shell"]])
+
+    def test_a_rod_in_the_bore_of_a_pipe_inside_a_block(self):
+        # The pipe's bore is the block's matter; the rod in it is cut out of the block too, not only out of the pipe.
+        block = placed("Block", "box", {"half_x": 8.0, "half_y": 8.0, "half_z": 12.0})
+        pipe = placed("Pipe", "tube", {"rmin": 2.0, "rmax": 4.0, "half_z": 10.0}, "Block")
+        rod = placed("Rod", "tube", {"rmin": 0.0, "rmax": 1.0, "half_z": 10.0}, "Pipe")
+        self.assertEqual(held([block, pipe, rod], [(0, 0, 0), (1.5, 0, 0), (3, 0, 0), (6, 0, 0), (0, 0, 11)]),
+                         [["Rod"], ["Block"], ["Pipe"], ["Block"], ["Block"]])
 
 
 if __name__ == "__main__":
