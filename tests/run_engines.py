@@ -67,7 +67,7 @@ CHECKS = [
     # a lumped tetrahedron to 1e-9, and the stated 30 W loss carried exactly (m3/m3_3/MESHFEM_TRANSIENT_STATEMENT.md).
     ("meshfem_transient", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
-      ("connection", "meshfem", "examples/engines/meshfem.json")], [], 1),
+      ("connection", "meshfem", "examples/engines/meshfem.json")], [], 20),
     ("fem_calculix", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 1),
