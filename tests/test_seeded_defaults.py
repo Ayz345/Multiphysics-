@@ -417,8 +417,9 @@ class ASetpointOrALimitIsGiven(unittest.TestCase):
         # 259 since stage 7's two examples: the slab and the converged
         # pellet, one body each, asked position and position_demand; 263
         # since stage 7b's M2, the heated plate's two bodies, the same two;
-        # 265 since its M3, the natural loop's one body, the same two.
-        self.assertEqual(asked, 265)
+        # 265 since its M3, the natural loop's one body, the same two; 363
+        # since stage 8's M2-14, KRUSTY's 49 bodies, the same two.
+        self.assertEqual(asked, 363)
 
 
 if __name__ == "__main__":

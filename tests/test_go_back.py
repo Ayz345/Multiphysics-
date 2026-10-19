@@ -283,6 +283,20 @@ class WhatTheUserChoseStaysRefused(RodCase):
         self.assertTrue(found.record.kept())
 
 
+def nested_mother(spec, body, others):
+    """The mother where `body` and its only partner are a body and its own child, as the geometry places them (each
+    volume's `mother`); None for any other pair."""
+    if len(others) != 1:
+        return None
+    mothers = {v["name"]: v.get("mother") for v in (getattr(spec, "config", None) or {}).get("volumes", [])}
+    other = others[0]
+    if mothers.get(other) == body:
+        return body
+    if mothers.get(body) == other:
+        return other
+    return None
+
+
 def partners(view, body):
     """The bodies `body` shares a face with, as the system states them -
     read as `ContactElastic1D.pairs` reads the model's: a face of some area."""
@@ -313,6 +327,8 @@ class AContactAsksWhetherItFitsFirst(unittest.TestCase):
     STILL_ASKED = {
         "11_heart.json": ["Cell1", "Cell2", "Cell3", "Cell4", "Cell5", "Cell6"],
         "fuelrod_study.json": ["Clad", "Fuel"],
+        # stage 8, M2-14: each heat pipe and its own sodium pool
+        "krusty_study.json": [f"HeatPipe{i}" for i in range(8)] + [f"Pool{i}" for i in range(8)],
     }
 
     def test_the_resolvers_contact_on_a_lumped_body_goes_back_unasked(self):
@@ -404,7 +420,17 @@ class AContactAsksWhetherItFitsFirst(unittest.TestCase):
                 study.resolve(view)
                 then = g4compile.refusal(study, spec)
                 self.assertEqual(then.kind, "input", (name, body, then.words))
-                self.assertIn("asperities", then.words)
+                # A body and its own child (stage 8, M2-14: a heat pipe and its
+                # sodium pool) - read from the geometry, by the child's mother:
+                # nothing says which of the mother's faces the child touches,
+                # and that is asked before the asperities. Every other pair
+                # asks for the asperities, as stage 6b's review held.
+                mother = nested_mother(spec, body, partners(view, body))
+                if mother is None:
+                    self.assertIn("asperities", then.words)
+                else:
+                    self.assertIn(f"nothing says which face of {mother}", then.words)
+                    self.assertIn("State contact_face on", then.words)
         self.assertEqual({k: sorted(v) for k, v in asked.items()},
                          self.STILL_ASKED)
         # 50 until stage 7b's M2 added the heated plate's two bodies
@@ -710,6 +736,10 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
         # resolver's own convection over the plate asks which face it is
         "cht_study.json": "a stream flowing over it has to be told which face "
                           "it flows over",
+        # stage 8, M2-14: KRUSTY, its engine cleared - the resolver's own heat
+        # method asks which face of a heat pipe its own child, the sodium
+        # pool, touches
+        "krusty_study.json": "nothing says which face of HeatPipe0 it touches",
     }
 
     def test_thirteen_are_refused_each_for_what_it_asks(self):
@@ -722,8 +752,9 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
         # files; 49 since its 3c added the tube bank; 51 since stage 7 added
         # the slab too hot and the pellet converged; 52 since stage 7b's M2
         # added the heated plate in a stream (two participants); 53 since its
-        # M3 added the natural loop (a network FMU)
-        self.assertEqual(len(files), 53)
+        # M3 added the natural loop (a network FMU); 54 since stage 8's M2-14
+        # added KRUSTY
+        self.assertEqual(len(files), 54)
         for path in files:
             study, spec, view = loaded(path)
             cleared(study).resolve(view)
@@ -909,7 +940,7 @@ class TheMachineIsNotTheStudy(RodCase):
         if os.path.exists(engines):
             runs["engines' Python"] = [engines, ""]
         got = {label: self._resolved(*run) for label, run in runs.items()}
-        self.assertEqual(len(got["here"]), 53)      # + stage 7's two, 7b's M2's one, M3's one
+        self.assertEqual(len(got["here"]), 54)      # + stage 7's two, 7b's M2's one, M3's one, 8's M2-14's one
         for label, resolved in got.items():
             self.assertEqual(self._domains(resolved), self._domains(got["here"]),
                              f"with {label} a file resolved otherwise")
