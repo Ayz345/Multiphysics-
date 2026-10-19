@@ -171,6 +171,8 @@ CHECKS = [
      "A USE ANSWERS ONLY WHERE IT SAYS"),
     ("stated_density", "a stated density is handed as stated; what moved is handed mass over volume",
      "A STATED DENSITY IS HANDED AS STATED"),
+    ("point_kinetics_groups", "point kinetics runs on the constants an engine hands it, balanced on them",
+     "POINT KINETICS RUNS ON THE CONSTANTS IT IS HANDED"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",

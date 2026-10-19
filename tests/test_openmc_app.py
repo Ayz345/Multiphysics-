@@ -826,6 +826,126 @@ def stood_in(shell_entry):
     return json.loads(done.stdout.strip().splitlines()[-1])["refused"]
 
 
+KINETICS_GROUPED = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+import openmc
+import g4native
+request, options, folder = json.loads(open(sys.argv[2]).read())
+try:
+    model = g4native.openmc_model(request, options, Path(folder))
+except ValueError as error:
+    print(json.dumps({"refused": str(error)})); raise SystemExit
+tallies = []
+for t in model.tallies:
+    filters = []
+    for f in t.filters:
+        bins = [int(b) for b in f.bins] if isinstance(f, openmc.DelayedGroupFilter) else [str(b) for b in f.bins]
+        filters.append([type(f).__name__, bins])
+    tallies.append({"name": t.name, "scores": sorted(t.scores), "filters": filters})
+print(json.dumps({"notes": list(g4native._model_notes), "ifp": model.settings.ifp_n_generation,
+                  "tallies": tallies}))
+"""
+
+
+def grouped_model(wants, **stated):
+    folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_kgroups_"))
+    options = dict({"geometry": "app", "regions": REGIONS, "where": ["Core"], "batches": 60, "inactive": 20,
+                    "particles": 1000}, **stated)
+    request = {"geometry": {"volumes": [CORE]}, "regions": [snapshot("Core", 293.6)],
+               "wants": [{"quantity": q, "region": None} for q in wants]}
+    job = folder / "job.json"
+    job.write_text(json.dumps([request, options, str(folder / "run")]))
+    done = subprocess.run([str(ENGINES), "-I", "-c", KINETICS_GROUPED, str(ROOT), str(job)], capture_output=True,
+                          text=True, timeout=300)
+    if done.returncode:
+        raise AssertionError(done.stderr[-1200:])
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+# A statepoint stood in for: the three tallies the grouped switch asks for, read back by g4native.kinetics_groups.
+# No transport runs; the numbers are invented and only their shape is asserted.
+READ_BACK = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import numpy
+from uncertainties import ufloat, unumpy
+from collections import namedtuple
+import g4native
+
+KP = namedtuple("KineticsParameters", ["generation_time", "beta_effective"])
+
+
+class Tally:
+    def __init__(self, means, sds):
+        self.means, self.sds = numpy.array(means), numpy.array(sds)
+
+    def get_values(self, scores=None, value="mean"):
+        return (self.means if value == "mean" else self.sds)[scores[0]]
+
+
+class StatePoint:
+    keff = ufloat(1.0, 0.0005)
+
+    def get_kinetics_parameters(self):
+        return KP(ufloat(6.0e-6, 1.0e-8), unumpy.uarray([2e-4, 1.1e-3, 1.1e-3, 3.1e-3, 9e-4, 2.5e-4], [1e-5] * 6))
+
+    def get_tally(self, name=None, **_):
+        if name != g4native.KINETICS_GROUPS_DECAY:
+            raise LookupError(name)
+        return Tally({"decay-rate": [1.3e-3, 3.3e-2, 1.2e-1, 3.0e-1, 8.5e-1, 2.85],
+                      "delayed-nu-fission": [0.1, 1.0, 1.0, 1.0, 1.0, 1.0]},
+                     {"decay-rate": [1e-5] * 6, "delayed-nu-fission": [1e-3] * 6})
+
+
+print(json.dumps(g4native.kinetics_groups(StatePoint())))
+"""
+
+
+@unittest.skipUnless(HAVE, f"OpenMC's Python API is not in {ENGINES}")
+class TheKineticsConstantsAreHandedByGroup(unittest.TestCase):
+    """M3-1 (Gate's answer, 20 Oct 00:20): on the connection's word `"kinetics": "groups"` the request carries IFP's
+    beta numerator by delayed group (1-6) and, on the fuel, delayed-nu-fission and decay-rate by the same groups; the
+    answer hands beta_groups, lambda_groups and generation_time as COEFFICIENTS PointKinetics reads, each with its
+    sigma under `<name>_std_dev`. Any other value of the switch is refused by name; absent, nothing changes."""
+
+    def test_groups_builds_the_grouped_ifp_and_the_two_fuel_tallies(self):
+        out = grouped_model(["k_eff"], kinetics="groups")
+        self.assertEqual(out["ifp"], 10)
+        groups = [["DelayedGroupFilter", [1, 2, 3, 4, 5, 6]]]
+        ifp = [t for t in out["tallies"] if "ifp-beta-numerator" in t["scores"]]
+        self.assertEqual(len(ifp), 1, out["tallies"])
+        self.assertEqual([f for f in ifp[0]["filters"] if f[0] == "DelayedGroupFilter"], groups)
+        decay = [t for t in out["tallies"] if t["scores"] == ["decay-rate", "delayed-nu-fission"]]
+        self.assertEqual(len(decay), 1, out["tallies"])
+        self.assertEqual([f for f in decay[0]["filters"] if f[0] == "DelayedGroupFilter"], groups)
+        self.assertTrue(any(f[0] == "CellFilter" for f in decay[0]["filters"]), decay[0]["filters"])
+        self.assertTrue(any("delayed group" in n for n in out["notes"]), out["notes"])
+
+    def test_another_value_is_refused_by_name(self):
+        out = grouped_model(["k_eff"], kinetics="all")
+        self.assertIn("kinetics", out["refused"])
+        self.assertIn("groups", out["refused"])
+
+    def test_absent_nothing_changes(self):
+        out = grouped_model(["k_eff"])
+        self.assertIsNone(out["ifp"])
+        self.assertFalse(any("decay-rate" in t["scores"] for t in out["tallies"]))
+
+    def test_the_answer_hands_six_of_each_as_coefficients_with_their_sigmas(self):
+        done = subprocess.run([str(ENGINES), "-I", "-c", READ_BACK, str(ROOT)], capture_output=True, text=True,
+                              timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr[-1200:])
+        got = json.loads(done.stdout.strip().splitlines()[-1])
+        for name in ("beta_groups", "lambda_groups"):
+            self.assertEqual(len(got[name]), 6, got)
+            self.assertEqual(len(got[name + "_std_dev"]), 6, got)
+        self.assertAlmostEqual(got["lambda_groups"][0], 1.3e-2, places=12)
+        self.assertAlmostEqual(got["generation_time"], 6.0e-6, places=15)
+        self.assertGreater(got["generation_time_std_dev"], 0.0)
+
+
 if __name__ == "__main__":
     print("AN OPENMC MODEL IS BUILT FROM THE APP'S OWN BODIES, OR REFUSED BY NAME")
     unittest.main(verbosity=1)
