@@ -1164,6 +1164,15 @@ class MeshedHeatAdapter(NativeAdapter):
             return ""
         return options.get("executable", self.EXECUTABLE)
 
+    def required_keys(self, options):
+        # A transient body stores heat and needs no held face (stage 8, M3-3),
+        # so `boundary` is not asked of it here: check() then judges it by the
+        # narrowed rule. Asked before check() runs, the full list refused the
+        # very case the narrowing was for (M3-3/M3-4's tier row, 20 Oct).
+        if options.get("transient"):
+            return tuple(key for key in self.REQUIRED if key != "boundary")
+        return self.REQUIRED
+
     def check(self, options, container):
         try:
             self.backend(options)
