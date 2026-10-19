@@ -664,6 +664,52 @@ class OneCellHoldsEachPoint(unittest.TestCase):
                          [["Rod"], ["Block"], ["Pipe"], ["Block"], ["Block"]])
 
 
+def study_with(shell_entry):
+    """A Core with matter inside a Shell with none, and one OpenMC use whose connection gives the Shell `shell_entry`."""
+    import g4gen
+    import g4molecule
+    import g4regions
+    import g4study
+    config = g4gen.default_config()
+    config["volumes"] = [
+        {"name": "Core", "shape": "sphere", "mother": "World", "unit": "cm", "params": {"rmin": 0.0, "rmax": 5.0},
+         "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "cm", "material": "G4_WATER", "sensitive": True},
+        {"name": "Shell", "shape": "sphere", "mother": "World", "unit": "cm", "params": {"rmin": 5.0, "rmax": 6.0},
+         "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "cm", "material": "G4_WATER", "sensitive": True}]
+    spec = g4regions.SystemSpec.from_config(config)
+    spec.regions["Core"].mixture = g4molecule.Mixture([(g4molecule.lookup("U"), 1)], density=18.74)
+    spec.regions["Shell"].mixture = None
+    folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_void_study_"))
+    connection = folder / "connection.json"
+    connection.write_text(json.dumps({"geometry": "app", "regions": {"Core": dict(REGIONS["Core"], cell_id=1),
+                                                                     "Shell": shell_entry},
+                                      "cross_sections": "cross_sections.xml", "source_rate": 1.0, "where": ["Core"]}))
+    study = g4study.Study("a void body in a study")
+    study.goals = [g4study.Goal(quantity="k_eff", where=["Core"])]
+    study.engine_uses = [g4study.EngineUse("openmc", usage="precompute", produces=["k_eff"],
+                                           params={"config": str(connection), "workdir": str(folder)})]
+    return study, spec
+
+
+class AVoidBodyIsNotOneTheEngineSolves(unittest.TestCase):
+    """M2-14a: the study route carries M2-6 (g)'s void body. The connection's {"void": true} is its own word that the
+    body holds nothing, so the study is not refused for a body with no matter that the engine was never to solve. On
+    411cafc the KRUSTY study was refused eight times, once per Vapour body."""
+
+    def test_a_void_entry_names_no_body_without_matter(self):
+        import g4study
+        study, spec = study_with({"void": True, "cell_id": 2})
+        self.assertEqual(g4study.engine_bodies_without_matter(study, spec), "")
+
+    def test_a_body_with_no_matter_and_an_entry_not_void_is_still_refused(self):
+        import g4study
+        study, spec = study_with({"material_id": 2, "cell_id": 2, "nuclides": {"U238": 1.0}})
+        self.assertEqual(g4study.engine_bodies_without_matter(study, spec),
+                         "Shell is in engine:openmc:precompute's regions, and nothing gives it matter. An engine "
+                         "solves only a body that holds some, so Shell would be left out of that solve without a "
+                         "word. Give it a mixture - on the Regions page - or take it out of regions.")
+
+
 if __name__ == "__main__":
     print("AN OPENMC MODEL IS BUILT FROM THE APP'S OWN BODIES, OR REFUSED BY NAME")
     unittest.main(verbosity=1)
