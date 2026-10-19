@@ -120,6 +120,26 @@ class AUseAnswersOnlyWhereItSays(unittest.TestCase):
                     f"body called that. The bodies this geometry places are: Core, Shell."])
 
 
+class AnEmptyWhereIsRefused(unittest.TestCase):
+    """M2-14d's mend (Gate 23:59, question 4): `"where": []` had the resolver claim no body (EngineUse.regions keeps
+    none of a list that names none) while the compile answered every body (an empty where read as unset). Measured on
+    60f34b7: an analytic use with where [] put its 7 W on Shell, 318.134 K against 300.288 K - as if where were unset,
+    while the resolver said the use claimed nothing. It is refused, in words, for every bridge."""
+
+    def test_an_empty_where_is_refused_for_every_bridge(self):
+        table = Path(tempfile.mkdtemp(prefix="test_engine_where_")) / "table.json"
+        table.write_text(json.dumps({"values": {"heat_source": {"*": 7.0}}}))
+        for engine, produces, params in (("analytic", ["heat_source"], {"formulas": {"heat_source": "7.0"}}),
+                                         ("table", ["heat_source"], {"path": str(table)}),
+                                         ("geant4", ["dose_rate"], {})):
+            with self.subTest(engine=engine):
+                plan, block = block_of(engine, produces, dict(params, where=[]))
+                self.assertIsNone(block)
+                self.assertEqual(plan.problems, [
+                    f"engine:{engine}:per_step: an empty where answers for no body; leave it out to answer every "
+                    f"body, or name the bodies it answers for."])
+
+
 if __name__ == "__main__":
     print("A USE ANSWERS ONLY WHERE IT SAYS, WHATEVER ITS BRIDGE")
     unittest.main(verbosity=1)
