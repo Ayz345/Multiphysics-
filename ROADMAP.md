@@ -4468,6 +4468,90 @@ use an engine, and one of 14 engine examples uses a domain.
     side - the translation is fitted out now. Carried to M2 by name: the
     face mean's approximation on KRUSTY's non-uniform field, measured as a
     number.
+- **KRUSTY from the open papers, untuned (M2, 18-19 October; Gate's
+  GATE_M2_ANSWER_8, M2-1 to M2-16).** The core built from three open papers
+  and the documents they name (on Casper's grant): 49 bodies, nineteen
+  numbered assumptions (`examples/engines/krusty/PROVENANCE.md`), no number
+  from memory, nothing tuned. Every k ran under a statement sealed before its
+  first run (`C:\dev\stage8_measurements\m2\`). Every comparison with the
+  authors' own calculations is two calculations compared, never validation;
+  cents are under our own IFP beta_eff, 0.006835 +/- 0.000098.
+  - **S1.** The platen closed (14 in): k 1.025669 +/- 0.000225 with BeO's
+    S(alpha,beta), 1.024456 +/- 0.000213 with free gas - the difference
+    +0.001213 +/- 0.000310, within the sealed free-gas bound 0.001833.
+  - **S2.** k against platen height: our model crosses 1 at 11.924 in, beside
+    Fig. 8's 11.892 - the height at which our untuned model crosses 1, not a
+    measurement. Within 2u of Fig. 8 from 6 in up, beyond it at 0-4 in (ours
+    lower; assumption 12, no surroundings). Generation time 5.017e-6 s.
+  - **S2b.** Against measured critical configurations (Grove et al. 2020,
+    Table II rows 1, 2 and 40, +/- 1 cent), the shim pan at the twelve-inch
+    mark: +27.4 +/- 3.6, +26.3 +/- 3.4 and -21.1 +/- 3.3 cents, the measured
+    slope reproduced (0.26u); on the platen +152, +174, +12 cents, the slope
+    missed (4.7u). No document places the shim pan, and fitting k would be
+    tuning.
+  - **S3, S3b.** Eighteen assumptions bounded by what a document says of
+    them: twelve resolved (the largest the B4C stack, -545 cents, and BeO's
+    density, +208), six below our sigma. One against its expectation: the
+    sodium at 0.055 moves k up (+23.9 +/- 4.7 cents), so it bounds the
+    one-pool convention.
+  - **S4.** The fuel's feedback at 1093 K, the expansion followed by
+    `g4follow` at each uniform temperature to the closed form (largest
+    relative 2e-8): -123.9 +/- 4.6 cents with the pipes fixed and -137.8 +/-
+    4.9 with them following, beside Table II's -148.1 (MCNP). Fig. 10 within
+    2u at all four temperatures; the expansion carries 0.93 +/- 0.05 of it.
+    The pipes' part, -14.0 +/- 4.4 cents, is over the sealed threshold, so a
+    code rule follows, as a later piece. The small-strain number has the
+    rigid motion removed now (`g4follow.small_strain`, M2-7).
+  - **The builder** (`g4openmc_app`), each piece failing first on its parent:
+    the transport helper reads each nuclide where the xml says; the
+    temperature method stated and a temperature the library cannot serve
+    refused; an element's nuclides and fractions recorded; beta_eff and the
+    generation time by OpenMC's IFP; a solid tube cut out of a tube; S(alpha,
+    beta) per body; void bodies; overlapping bodies in one mother refused by
+    name. Its negative control found two hairline S3 models (2-3e-7 cm); their
+    k's stand, with the clamp-bore fix.
+  - **M2-14, the example.** `examples/engines/krusty_study.json` is h14, byte
+    for byte. Run the way the app runs a saved study, it found two defects
+    LATENT IN MAIN, each fixed failing first:
+    - the bodies an engine did not answer for were handed to OpenMC at the
+      builder's 1 g/cm3 stand-in density, since M1b (af48690): route 1's k
+      0.72173 with forty bodies stood in;
+    - a use's `where` was ignored by the compile for four bridges (Analytic,
+      Table, Command, Geant4), since the initial commit (28049d6): an
+      analytic use for Core put its 7 W on Shell.
+    Two smaller faults were mended on the way: a stated density handed back
+    an ulp off (seventeen of forty-one bodies), and an empty `where` read as
+    no body by the resolver and as every body by the compile, now refused in
+    words. Route 1 FAILED, route 2 FAILED, and route 3 FAILED on its line 4
+    alone (k as a double). M2-14f shows why: OpenMC 0.16.0 at 32 threads,
+    given S1's own model.xml twice more, does not reproduce its own k as a
+    double (all within 1.0e-13 relative). Route 3's model.xml is S1's to the
+    byte. THE RULE: no seal says "equal as doubles" for an OpenMC k at 32
+    threads - the printed digits, or a bound stated before the run.
+  - **A gap of M2's own.** M2-14's three test files (`test_krusty_example`,
+    `test_engine_where`, `test_stated_density`) were not run_all groups at
+    a3b5d17, so the first whole line (out_a3b5d17) ran them only by hand.
+    They are registered now, with a self-check that every `tests/test_*.py`
+    is a group (`test_run_all_groups`), and the whole line on that tip ran
+    them.
+  - **For Casper:** whether `krusty_study.json` ships.
+  - **Carried by name:**
+    - the pipes-follow rule;
+    - the generator's summary print constant (17.34);
+    - the 'thirteen' test name, and the fifth hard-coded count in
+      test_model_beam;
+    - a mother and its child (the app asks for the touching face);
+    - CommandAdapter is opaque;
+    - HEAT_INCLUDES_DOSE, traced, not measured;
+    - the solver settings read by `spec.solver.update` share review 31's
+      AH3 flaw;
+    - the shim pan's place;
+    - M1c's face mean on a non-uniform field. S4's fields were uniform, so it
+      is still not measured.
+    - g4fmu's finalizer joins the pump thread it runs on (`Worker._release`,
+      7b code since ee569dc): the fmu group passes and prints an ignored
+      "cannot join current thread"; seen in 2 of 5 run_all logs; read, not
+      measured.
 
 ### Stage 9 — Validation against measured data
 

@@ -1240,8 +1240,8 @@ machinery and the nuclear domains. They join the registry through
 | `g4flow.py` | flow networks, boiling margin, dispersion, wakes |
 | `g4fmu.py` | **A network model from another tool** (stage 7b, M3): `flow_network.fmu`, an FMI 2.0 Model Exchange FMU whose continuous states the model holds - `FMUNetwork` claims them as state slots, adds the FMU's derivatives at every evaluation, reads `heat_source` on its body as the FMU's heat input, publishes its flow as the body's `mass_flow` and its own energy terms (heat in, out, held, boundary) on the body's `energy_balance` against `energy_in` integrated alongside; rollback is the app's own checkpoint of the state. The FMU is held in this process where the Python has FMPy (`InProcess`), else by a persistent worker under .venv-engines (`Worker`, g4precice's JSON-lines family, refused by name past its timeout or when it stops) - held equal at 1e-10 by `check_natural_loop`. `claim` opens the FMU only for its admission and lets go at once (a compile holds no process); the run's worker opens at its first evaluation and closes at `finish` (`CoupledModel.finish` passes the end of a run to every domain). `admit`: the connection's names exist with their quantities' units, an output aliasing a state reads as that state, and the purity detour (the derivative at the same (t, x) after a 5 s, 1e-3 detour, within 1e-10 of the largest) |
 | `g4fmu_worker.py` | The FMU's side: `Core` (FMPy) - validation, refusals by name (not FMI 2.0 Model Exchange; co-simulation without get/set FMU state; an FMU with events - event indicators, discrete variables or a time event scheduled at initialisation - whatever it declares of its FMU state: the block handles no events, and event handling is a build of its own with its own sealed check, not in 7b (review 29)), `evaluate` (outputs read BEFORE the derivatives: an OpenModelica export left a state-aliasing output stale after getDerivatives), `purity`; and `serve`, the worker run under .venv-engines. Imports nothing of the app |
-| `g4openmc_app.py` | **An OpenMC model built from the app's own bodies** (stage 8, M1b): `build_model` makes each body of the geometry by CSG - a box by six planes, a tube by its cylinders and two planes, a sphere by its spheres - at the place the app puts it (`g4placement.absolute_centre`), each body's cell cut by every body below it and the vacuum-bounded void box by every body, so a child in a hollow mother's bore is one cell's alone (stage 8, M2-0: review 33's AI1); the connection's materials by `material_id` (its nuclides, or elements expanded at natural abundance by OpenMC), its tallies by id on each body's cell, a point source at the first transported body's centre. Refused by name: a turned body, a part or a mesh, a child sticking out of its mother's outer surface (`within`, exact for every pair of the three shapes; review 33's AI2), a body with no material, two bodies on one cell, and a nuclide the library lacks (`lacking`, before anything runs). Chosen by a connection's `"geometry": "app"`, which names no model file and is no reference case (`OpenMCAdapter.required_keys`, `is_reference_case`); the placed-body refusal is lifted only for it. Godiva built so is the hand model's k to every digit |
-| `g4follow.py` | **A body's dimensions following its displacement** (stage 8, M1c): `follow(volume, displacement_vector)` moves a box's half-lengths by its face pairs' mean displacement, a tube's half_z the same way and its radii, and a sphere's radii, by the radial change fitted together with the rigid translation over the named curved face (least squares; the body's mean displacement is not its centre's translation where a mesh's nodes crowd - 1.8e-3 short on a gmsh sphere). The centre is not followed in M1 (a free body's translation is its holding's choice). Exact for a uniform dilatation; the record gives each face's nodes, extremes and fit residual. `volume_of` is `g4regions.shape_volume`'s formulas, so the caller keeps the mass: density = mass / followed volume |
+| `g4openmc_app.py` | **An OpenMC model built from the app's own bodies** (stage 8, M1b): `build_model` makes each body of the geometry by CSG - a box by six planes, a tube by its cylinders and two planes, a sphere by its spheres - at the place the app puts it (`g4placement.absolute_centre`), each body's cell cut by every body below it and the vacuum-bounded void box by every body, so a child in a hollow mother's bore is one cell's alone (stage 8, M2-0: review 33's AI1); the connection's materials by `material_id` (its nuclides, or elements expanded at natural abundance by OpenMC), its tallies by id on each body's cell, a point source at the first transported body's centre. Refused by name: a turned body, a part or a mesh, a child sticking out of its mother's outer surface (`within`, exact for every pair of the three shapes; review 33's AI2), a body with no material, two bodies on one cell, and a nuclide the library lacks (`lacking`, before anything runs). Chosen by a connection's `"geometry": "app"`, which names no model file and is no reference case (`OpenMCAdapter.required_keys`, `is_reference_case`); the placed-body refusal is lifted only for it. Godiva built so is the hand model's k to every digit. Stage 8, M2 (KRUSTY) adds, each failing first: the connection's `temperature_method`, with a temperature the library cannot serve refused; an element's nuclides and atom fractions recorded beside the built model; beta_eff and the generation time by OpenMC's IFP (`StatePoint.get_kinetics_parameters`) when the connection asks; a solid tube cut out of a tube (`g4placement.tube_cut_volume`; Geant4 refuses a cut); `thermal_scattering` per body into `add_s_alpha_beta`, checked against the library and the body's nuclides; a `{void: true}` body, its own cell with no fill; and bodies in one mother that overlap refused by name |
+| `g4follow.py` | **A body's dimensions following its displacement** (stage 8, M1c): `follow(volume, displacement_vector)` moves a box's half-lengths by its face pairs' mean displacement, a tube's half_z the same way and its radii, and a sphere's radii, by the radial change fitted together with the rigid translation over the named curved face (least squares; the body's mean displacement is not its centre's translation where a mesh's nodes crowd - 1.8e-3 short on a gmsh sphere). The centre is not followed in M1 (a free body's translation is its holding's choice). Exact for a uniform dilatation; the record gives each face's nodes, extremes and fit residual. `volume_of` is `g4regions.shape_volume`'s formulas, so the caller keeps the mass: density = mass / followed volume. `small_strain` (stage 8, M2-7) is the largest |u - u_rigid| over the smallest edge, with the rigid part fitted by least squares; it is recorded, not judged (S4 judged the largest strain-tensor component) |
 | `g4elec.py` | joule heating, battery ageing, reliability |
 | `g4life.py` | dose response, excitable tissue, population growth |
 | `g4nuc.py` | decay heat, dose at a distance, sources with a shape in time |
@@ -2399,6 +2399,55 @@ planner reads these first.** Each is decided, or carried to stage 8 by name
   record only from a run alone. A row that fails or times out only side by
   side is run alone before it is read; if it recurs, it runs alone from then
   on.
+
+**Stage 8, M2 - KRUSTY from the open papers, untuned (19 October 2026).**
+Its numbers are in `ROADMAP.md` stage 8, M2's entry, and its records in
+`C:\dev\stage8_measurements\m2\` (`M2_REPORT.md`). What the next piece has to
+know:
+- Two defects were LATENT IN MAIN, found by running `krusty_study.json` the
+  way the app runs a saved study, and fixed failing first:
+  - under the app's geometry, OpenMC was handed only the bodies an engine
+    answered for, and the rest went at the builder's 1 g/cm3 stand-in
+    density, since M1b (af48690). Now every body the connection gives matter
+    is handed (`Adapter.bodies_handed`), and a cell with matter the request
+    left out is refused by body;
+  - a use's `where` was ignored by the compile for Analytic, Table, Command
+    and Geant4, since the initial commit (28049d6). It is read by
+    `EngineUse.regions` for every bridge now, and an empty `where` is refused
+    in words.
+- A body nothing moved is handed its stated mass and density as doubles
+  (`g4compile._held`); what moved is mass over volume, as before.
+- THE RULE (M2-14f): no seal says "equal as doubles" for an OpenMC k at 32
+  threads. OpenMC 0.16.0 does not reproduce its own k as a double from one
+  input (within 1.0e-13 relative). Seal the printed digits, or a bound stated
+  before the run.
+- M2-14's three test files were not run_all groups at a3b5d17, so the first
+  whole line (out_a3b5d17) ran them only by hand. They are registered now, and
+  `tests/test_run_all_groups.py` holds every `tests/test_*.py` to being a group
+  (hardline_select's whole reads `run_all.CHECKS`, so it cannot see a file no
+  group names). The whole line on that tip ran them.
+- For Casper: whether `krusty_study.json` ships.
+- Carried by name, none of them M2's to answer:
+  - the pipes-follow rule (S4: -14.0 +/- 4.4 cents, over its sealed
+    threshold);
+  - the generator's summary print constant (17.34);
+  - the 'thirteen' test name, and the fifth hard-coded count in
+    test_model_beam;
+  - a mother and its child: the app asks for the touching face, which the
+    geometry states;
+  - CommandAdapter is opaque: what the program builds is not visible to the
+    app;
+  - HEAT_INCLUDES_DOSE: a body inside `where` can carry both watts and Gy/s
+    by surrogate. It is traced, not measured, and predates M2;
+  - the solver settings read by `spec.solver.update(...)` share review 31's
+    AH3 flaw (a setting of another shape is not refused by name);
+  - the shim pan's place: no document places it;
+  - M1c's face mean on a non-uniform field. S4's expansions were each at
+    one temperature, so it is still not measured.
+  - g4fmu's finalizer joins the pump thread it runs on (`Worker._release`,
+    7b code since ee569dc): the fmu group passes and prints an ignored
+    "cannot join current thread"; seen in 2 of 5 run_all logs; read, not
+    measured.
 
 ### Real solvers, and what "verified" means here
 
