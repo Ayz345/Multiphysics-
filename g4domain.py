@@ -1265,17 +1265,49 @@ class PointKinetics(Domain):
             model.claim(self, "neutron_power", region.name, names, initial)
 
     # -- coefficients, from the engine where it gave any ------------------
+    # The state is six groups, claimed before any engine has spoken, so a set of
+    # another length - or a beta and a lambda of different lengths - is refused
+    # by name rather than dropped for the typed six (stage 8, M3-1).
+    def _groups(self, model):
+        beta = model.coefficients.get("beta_groups")
+        lam = model.coefficients.get("lambda_groups")
+        if beta is None and lam is None:
+            return list(self.BETA), list(self.LAMBDA), False
+        if beta is None or lam is None or len(beta) != len(lam):
+            raise SystemError(
+                f"point kinetics was handed beta_groups ({'none' if beta is None else len(beta)}) and "
+                f"lambda_groups ({'none' if lam is None else len(lam)}) of different lengths; an engine hands "
+                f"both, one per delayed group")
+        if len(beta) != len(self.BETA):
+            raise SystemError(
+                f"point kinetics holds six delayed groups, claimed before any engine speaks; beta_groups has "
+                f"{len(beta)} - a core with another count is a piece of its own, its count stated before claim")
+        return [float(b) for b in beta], [float(v) for v in lam], True
+
     def _beta(self, model):
-        given = model.coefficients.get("beta_groups")
-        if given and len(given) == len(self.BETA):
-            return [float(b) for b in given]
-        return list(self.BETA)
+        return self._groups(model)[0]
 
     def _lambda(self, model):
-        given = model.coefficients.get("lambda_groups")
-        if given and len(given) == len(self.LAMBDA):
-            return [float(v) for v in given]
-        return list(self.LAMBDA)
+        return self._groups(model)[1]
+
+    def rebalance_start(self, model, y):
+        """At the start, after the engines' first answer and before the first step: the precursors in equilibrium
+        with the power on the constants then in force - handed, or the typed six - and what those were, said. With
+        the typed six this writes the values claim wrote, so a study no engine feeds starts as it always did."""
+        beta, lam, handed = self._groups(model)
+        gen = self._generation(model)
+        for region in self.regions(model):
+            base = model.find("neutron_power", region.name)
+            if base is None:
+                continue
+            n = y[base]
+            for i, (b, l) in enumerate(zip(beta, lam)):
+                y[base + 1 + i] = b / (gen * l) * n
+        if handed:
+            return (f"point kinetics: the delayed constants handed by the engine (six groups, beta {sum(beta):.6g}, "
+                    f"generation time {gen:.6g} s); the precursors balanced on them at the start")
+        return ("point kinetics: the delayed constants are the conventional, typed six (U-235 thermal); no engine "
+                "handed its own")
 
     def _generation(self, model):
         return max(model.coefficient("generation_time",
@@ -5791,6 +5823,19 @@ class CoupledModel(Block):
 
     def initial_state(self):
         return list(self._initial)
+
+    def rebalance_start(self, t, y):
+        """Each domain's start set again on what the engines' first answer handed it (stage 8, M3-1), before the
+        first step integrates: (the state, what each said). Called once per study, never on a resumed run."""
+        y = list(y)
+        said = []
+        for domain in self.domains:
+            rebalance = getattr(domain, "rebalance_start", None)
+            if rebalance is not None:
+                note = rebalance(self, y)
+                if note:
+                    said.append(note)
+        return y, said
 
     def nonnegative_state_indices(self):
         # Every slot of the group, which for a spatial inventory is every

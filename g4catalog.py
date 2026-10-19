@@ -2930,7 +2930,11 @@ ENGINES = [
                 "build of the transport executable. It can also report a "
                 "Doppler coefficient rather than a value - two eigenvalue "
                 "runs - which point kinetics then integrates at the solver's "
-                "own resolution instead of the macro step's."),
+                "own resolution instead of the macro step's. With the "
+                "connection's \"kinetics\": \"groups\" it hands point kinetics "
+                "its delayed constants as coefficients - beta_groups, "
+                "lambda_groups and generation_time, six groups each, each "
+                "with its _std_dev - computed for this core (stage 8, M3-1)."),
 
     Engine("fem", "CalculiX - stress and heat on a reference mesh",
            modes={"per_step": ["stress_vm", "stress", "strain", "displacement",

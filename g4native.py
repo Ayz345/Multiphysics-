@@ -1604,6 +1604,51 @@ def solve_cantera(request, options, folder):
 # it with.
 _model_notes = []
 
+# The kinetics constants by delayed group (stage 8, M3-1): six, the count
+# PointKinetics claims and the library's U-235 and U-238 carry.
+KINETICS_GROUPS = 6
+KINETICS_GROUPS_BETA = "kinetics constants by group (IFP beta)"
+KINETICS_GROUPS_DECAY = "kinetics constants by group (decay)"
+
+
+def kinetics_groups(sp):
+    """beta_groups, lambda_groups and generation_time, each with `<name>_std_dev`, from a statepoint that carries the
+    grouped tallies: beta_i by IFP (OpenMC's own get_kinetics_parameters, an array when its tally is grouped) and
+    lambda_i = decay-rate_i / delayed-nu-fission_i on the fuel, summed over its cells, the sigmas propagated as
+    independent."""
+    kinetics = sp.get_kinetics_parameters()
+    beta = list(kinetics.beta_effective) if kinetics.beta_effective is not None else []
+    if len(beta) != KINETICS_GROUPS:
+        raise ValueError(f"OpenMC's statepoint holds beta by {len(beta)} delayed groups, not {KINETICS_GROUPS}")
+    if kinetics.generation_time is None:
+        raise ValueError("OpenMC's statepoint holds no generation time")
+    decay = sp.get_tally(name=KINETICS_GROUPS_DECAY)
+
+    def by_group(score, value):
+        values = [float(v) for v in decay.get_values(scores=[score], value=value).flatten()]
+        if len(values) % KINETICS_GROUPS:
+            raise ValueError(f"the {score} tally holds {len(values)} values, not a multiple of {KINETICS_GROUPS}")
+        cells = len(values) // KINETICS_GROUPS
+        # The filters are (cells, groups), so a group's values sit every KINETICS_GROUPS-th place.
+        if value == "mean":
+            return [sum(values[c * KINETICS_GROUPS + g] for c in range(cells)) for g in range(KINETICS_GROUPS)]
+        return [math.sqrt(sum(values[c * KINETICS_GROUPS + g] ** 2 for c in range(cells)))
+                for g in range(KINETICS_GROUPS)]
+
+    rate, rate_sd = by_group("decay-rate", "mean"), by_group("decay-rate", "std_dev")
+    nu, nu_sd = by_group("delayed-nu-fission", "mean"), by_group("delayed-nu-fission", "std_dev")
+    if any(n <= 0.0 for n in nu):
+        raise ValueError("a delayed group has no delayed-nu-fission on the fuel, so its decay constant is undefined")
+    lam = [r / n for r, n in zip(rate, nu)]
+    lam_sd = [abs(l) * math.sqrt((rs / r) ** 2 + (ns / n) ** 2) if r else 0.0
+              for l, r, rs, n, ns in zip(lam, rate, rate_sd, nu, nu_sd)]
+    return {"beta_groups": [finite(b.nominal_value) for b in beta],
+            "beta_groups_std_dev": [finite(b.std_dev) for b in beta],
+            "lambda_groups": [finite(v) for v in lam],
+            "lambda_groups_std_dev": [finite(v) for v in lam_sd],
+            "generation_time": finite(kinetics.generation_time.nominal_value),
+            "generation_time_std_dev": finite(kinetics.generation_time.std_dev)}
+
 
 def incoming_field(request, quantity, region, axis=None):
     """The distribution behind an input, when the model sent one.
@@ -1964,6 +2009,18 @@ def openmc_model(request, options, folder, warm=None):
     # StatePoint.get_kinetics_parameters (stage 8, M2-6 (d)). Only where asked:
     # every other run's settings and tallies stay as they were.
     wanted = {w.get("quantity") for w in request.get("wants") or ()}
+    # The kinetics constants by delayed group (stage 8, M3-1), on the
+    # connection's word: IFP's beta numerator by group, and on the fuel the
+    # delayed-nu-fission and decay-rate by group - the decay constant of a group
+    # is their ratio, the library's constants weighted where this core fissions.
+    kinetics = options.get("kinetics")
+    if kinetics is not None and kinetics != "groups":
+        raise ValueError(
+            f"the connection's kinetics is {kinetics!r}; the one this bridge knows is \"groups\" "
+            f"(beta, the decay constants and the generation time by delayed group), or leave it out")
+    grouped = kinetics == "groups"
+    if grouped:
+        wanted = wanted | {"beta_eff", "generation_time"}
     if wanted & {"beta_eff", "generation_time"}:
         if not app_geometry:
             raise ValueError(
@@ -1979,12 +2036,43 @@ def openmc_model(request, options, folder, warm=None):
         model.settings.ifp_n_generation = generations
         tally = openmc.Tally(tally_id=max([t.id for t in model.tallies] + [0]) + 1,
                              name="kinetics parameters (IFP)")
-        tally.scores = ["ifp-time-numerator", "ifp-beta-numerator", "ifp-denominator"]
+        tally.scores = (["ifp-time-numerator", "ifp-denominator"] if grouped else
+                        ["ifp-time-numerator", "ifp-beta-numerator", "ifp-denominator"])
         model.tallies.append(tally)
         _model_notes.append(
             f"beta_eff and the generation time by OpenMC's iterated fission probability "
             f"method over {generations} generations (tally {tally.id}; "
             f"StatePoint.get_kinetics_parameters)")
+        if grouped:
+            groups = openmc.DelayedGroupFilter(list(range(1, KINETICS_GROUPS + 1)))
+            beta = openmc.Tally(tally_id=tally.id + 1, name=KINETICS_GROUPS_BETA)
+            beta.filters = [groups]
+            beta.scores = ["ifp-beta-numerator"]
+            fuel = [c for c in model.geometry.get_all_cells().values()
+                    if c.name in set(options.get("where") or ())]
+            if not fuel:
+                raise ValueError(
+                    "the kinetics constants by delayed group are tallied on the connection's where, "
+                    "and it names no body of this geometry")
+            decay = openmc.Tally(tally_id=tally.id + 2, name=KINETICS_GROUPS_DECAY)
+            decay.filters = [openmc.CellFilter(fuel), groups]
+            decay.scores = ["delayed-nu-fission", "decay-rate"]
+            model.tallies.extend([beta, decay])
+            _model_notes.append(
+                f"the kinetics constants by delayed group 1-{KINETICS_GROUPS}: IFP's beta numerator by group "
+                f"(tally {beta.id}); on {', '.join(sorted(c.name for c in fuel))} delayed-nu-fission and "
+                f"decay-rate by group (tally {decay.id}), a group's decay constant their ratio")
+            library = options.get("cross_sections") or os.environ.get("OPENMC_CROSS_SECTIONS")
+            if library and os.path.exists(str(library)):
+                import g4openmc_app
+                nuclides = sorted({n for c in fuel if c.fill is not None for n in c.fill.get_nuclides()})
+                carry = g4openmc_app.delayed_groups(nuclides, str(library))
+                with open(str(library), "rb") as handle:
+                    digest = hashlib.sha256(handle.read()).hexdigest()
+                _model_notes.append(
+                    f"the delayed-neutron data: library {library} (sha256 {digest}); in the fuel, "
+                    + ", ".join(f"{n} {k} groups" for n, k in sorted(carry.items()) if k)
+                    + "; no delayed groups in " + (", ".join(n for n, k in sorted(carry.items()) if not k) or "none"))
     if options.get("delayed_neutrons") is False:
         # A prompt-only run, on the connection's word: its k beside a full run's
         # is the second method for beta_eff, 1 - k_prompt / k.
@@ -2715,13 +2803,21 @@ def solve_openmc(request, options, folder):
             # OpenMC's own ratios and their uncertainties (propagated by the
             # uncertainties package as independent, as OpenMC does).
             kinetics = sp.get_kinetics_parameters()
-            for quantity, value in (("beta_eff", kinetics.beta_effective),
+            beta = kinetics.beta_effective
+            if beta is not None and getattr(beta, "size", 1) > 1:
+                beta = sum(beta)        # grouped (M3-1): the total is the groups' sum
+            for quantity, value in (("beta_eff", beta),
                                     ("generation_time", kinetics.generation_time)):
                 if quantity in asked:
                     if value is None:
                         raise ValueError(f"OpenMC's statepoint holds no {quantity}")
                     values[quantity] = finite(value.nominal_value)
                     errors[quantity] = finite(value.std_dev)
+        if options.get("kinetics") == "groups":
+            # The constants PointKinetics reads (stage 8, M3-1): coefficients,
+            # each with its sigma; and the record names the library and the
+            # nuclides that carry delayed data.
+            extra.update(kinetics_groups(sp))
         for wanted in request["wants"]:
             quantity, region = wanted["quantity"], wanted["region"]
             if quantity in ("k_eff", "beta_eff", "generation_time"):

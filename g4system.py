@@ -2977,7 +2977,7 @@ class System:
             f"{tol:g}. Lower coupling_relax to damp it, raise coupling_iters "
             "if it is merely slow, or shorten dt.")
 
-    def _macro_step(self, t, t_next, y, groups, order, loop, held, ctx):
+    def _macro_step(self, t, t_next, y, groups, order, loop, held, ctx, first=False):
         """
         Advance one macro step and say what the coupling cost.
 
@@ -3012,6 +3012,9 @@ class System:
         if self.solver["coupling_time"] != "end":
             sweeps, residual = self._exchange(groups, t, t_next, y, order,
                                               loop, held, ctx)
+            if first:
+                y = self._rebalance_start(t, y)
+                self._start_state = list(y)
             y_next, acc, rej, hit_min = self._integrate(
                 t, t_next, y, order, loop, held, ctx)
             # One pass, so nothing was thrown away and the answer stands. A
@@ -3038,6 +3041,9 @@ class System:
             _sweeps, _residual = self._exchange(
                 groups, t, t_next, start, order, loop, held, ctx,
                 probe=(t_next, guess))
+            if first and sweep == 1:
+                start = self._rebalance_start(t, start)
+                self._start_state = list(start)
             # Always from the beginning of the step: a sweep is a better
             # answer for the same interval, never a further advance through it.
             y_next, acc, rej, hit_min = self._integrate(
@@ -3330,6 +3336,24 @@ class System:
             if y[index] < 0:
                 raise SystemError(f"{self._state_labels[index]}: negative initial state")
         return y
+
+    def _rebalance_start(self, t, y):
+        """After the first exchange and before the first step integrates: each block may set its own start again on
+        what the engines have now handed it (stage 8, M3-1: point kinetics' precursors on the constants an engine
+        hands, which arrive after every domain has claimed). What each says goes to the run's messages."""
+        out = list(y)
+        for name in sorted(self.blocks):
+            rebalance = getattr(self.blocks[name], "rebalance_start", None)
+            lo, hi = self._slices[name]
+            if rebalance is None or hi <= lo:
+                continue
+            values, said = rebalance(t, out[lo:hi])
+            if len(values) != hi - lo:
+                raise SystemError(f"{name}: rebalance_start returned {len(values)} values for {hi - lo}")
+            out[lo:hi] = list(values)
+            self._start_notes.extend(said)
+        _finite(out, "rebalanced initial state")
+        return out
 
     def _rhs(self, t, state, order, loop, held):
         """
@@ -3965,6 +3989,7 @@ class System:
         self._h0 = None
         self._left_endpoint = None
         y = self._initial_state()
+        self._start_state, self._start_notes = None, []
         self._jacobian_structure = self._plan_jacobian()
         self._jacobian_fallback = None
 
@@ -4079,9 +4104,10 @@ class System:
                 stepping = (initial_groups if first else macro_groups)
                 at_entry = self._snapshot_blocks(
                     [name for group in stepping for name in group], held)
+                self._start_state = None
                 try:
                     reached, used, worst, acc, rej, hit_min = self._macro_step(
-                        t, t_next, y, stepping, order, loop, held, ctx)
+                        t, t_next, y, stepping, order, loop, held, ctx, first=first)
                     # Inside the rewind, because a state that came back
                     # non-finite is a step that did not happen. Leaving the
                     # engines at t_next while the last good state is still at
@@ -4092,6 +4118,11 @@ class System:
                     self._restore_blocks(at_entry, held)
                     raise
                 y = reached
+                if first and self._start_state is not None:
+                    # The step began from the start set again on the engines'
+                    # first answer (M3-1): that is the state t0 records.
+                    y_before = self._start_state
+                    result.messages.extend(self._start_notes)
                 result.note_coupling(t, used, worst)
                 # Recorded at the start of the step, from the state the step
                 # started at and the exchange it settled on.

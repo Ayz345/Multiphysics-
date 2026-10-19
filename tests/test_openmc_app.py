@@ -879,10 +879,10 @@ KP = namedtuple("KineticsParameters", ["generation_time", "beta_effective"])
 
 class Tally:
     def __init__(self, means, sds):
-        self.means, self.sds = numpy.array(means), numpy.array(sds)
+        self.means, self.sds = means, sds
 
     def get_values(self, scores=None, value="mean"):
-        return (self.means if value == "mean" else self.sds)[scores[0]]
+        return numpy.array((self.means if value == "mean" else self.sds)[scores[0]])
 
 
 class StatePoint:
