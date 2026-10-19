@@ -796,24 +796,34 @@ class ABodyNotHandedIsRefusedNotStoodIn(unittest.TestCase):
     was built, and ran, silently."""
 
     def test_a_body_with_matter_the_request_leaves_out_is_refused_by_name(self):
-        core = placed("Core", "sphere", {"rmin": 0.0, "rmax": 5.0})
-        shell = placed("Shell", "sphere", {"rmin": 5.0, "rmax": 6.0})
-        regions = {"Core": dict(REGIONS["Core"], cell_id=1),
-                   "Shell": {"material_id": 2, "cell_id": 2, "nuclides": {"Fe56": 1.0}}}
-        request = {"regions": [{"name": "Core", "volume_m3": 5.236e-4, "mass_kg": 9.81, "density": 18.74,
-                                "temperature": 293.15}],
-                   "geometry": {"volumes": [core, shell]}, "inputs": {}}
-        folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_stood_in_"))
-        job = folder / "job.json"
-        job.write_text(json.dumps([request, {"geometry": "app", "regions": regions, "where": ["Core"]},
-                                   str(folder / "model")]))
-        done = subprocess.run([str(ENGINES), "-I", "-c", STOOD_IN, str(ROOT), str(job)], capture_output=True,
-                              text=True, timeout=120)
-        if done.returncode:
-            raise AssertionError(done.stderr[-800:])
-        self.assertEqual(json.loads(done.stdout.strip().splitlines()[-1])["refused"],
+        self.assertEqual(stood_in({"material_id": 2, "cell_id": 2, "nuclides": {"Fe56": 1.0}}),
                          "Shell holds matter in the transport, and the app handed it no body, so its density would be "
                          "the builder's stand-in. Hand every body the connection gives matter (stage 8, M2-14b).")
+
+    def test_a_body_left_out_that_shares_its_material_with_a_handed_one_is_refused_too(self):
+        # the builder names a material after the first body that made it, so the check is by body, not by material
+        self.assertEqual(stood_in({"material_id": 1, "cell_id": 2, "nuclides": {"U238": 1.0}}),
+                         "Shell holds matter in the transport, and the app handed it no body, so its density would be "
+                         "the builder's stand-in. Hand every body the connection gives matter (stage 8, M2-14b).")
+
+
+def stood_in(shell_entry):
+    """openmc_model's answer for a Core it is handed inside a Shell it is not, the Shell's entry `shell_entry`."""
+    core = placed("Core", "sphere", {"rmin": 0.0, "rmax": 5.0})
+    shell = placed("Shell", "sphere", {"rmin": 5.0, "rmax": 6.0})
+    regions = {"Core": dict(REGIONS["Core"], cell_id=1), "Shell": shell_entry}
+    request = {"regions": [{"name": "Core", "volume_m3": 5.236e-4, "mass_kg": 9.81, "density": 18.74,
+                            "temperature": 293.15}],
+               "geometry": {"volumes": [core, shell]}, "inputs": {}}
+    folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_stood_in_"))
+    job = folder / "job.json"
+    job.write_text(json.dumps([request, {"geometry": "app", "regions": regions, "where": ["Core"]},
+                               str(folder / "model")]))
+    done = subprocess.run([str(ENGINES), "-I", "-c", STOOD_IN, str(ROOT), str(job)], capture_output=True,
+                          text=True, timeout=120)
+    if done.returncode:
+        raise AssertionError(done.stderr[-800:])
+    return json.loads(done.stdout.strip().splitlines()[-1])["refused"]
 
 
 if __name__ == "__main__":
