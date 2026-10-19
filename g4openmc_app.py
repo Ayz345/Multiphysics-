@@ -273,6 +273,27 @@ def held_temperatures(material_nuclides, cross_sections):
     return out
 
 
+def thermal_table(table, cross_sections):
+    """{"path", "nuclides", "kelvins"} of an S(alpha,beta) table the library's xml lists (type thermal) - the nuclides
+    it is for and the temperatures it holds, read from its own file (stage 8, M2-6 (f)) - or a refusal by name."""
+    import os
+    import xml.etree.ElementTree as ET
+    import h5py
+    root = ET.parse(cross_sections).getroot()
+    stated = root.findtext("directory")
+    base = stated if stated and os.path.isabs(stated) else os.path.join(os.path.dirname(cross_sections), stated or "")
+    for entry in root.iter("library"):
+        if entry.get("type") == "thermal" and table in (entry.get("materials") or "").split():
+            path = entry.get("path")
+            path = path if os.path.isabs(path) else os.path.join(base, path)
+            with h5py.File(path, "r") as h:
+                group = h[table]
+                nuclides = [n.decode() if isinstance(n, bytes) else str(n) for n in group.attrs["nuclides"]]
+                kelvins = sorted(float(k.rstrip("K")) for k in group["kTs"].keys())
+            return {"path": path, "nuclides": nuclides, "kelvins": kelvins}
+    raise AppGeometryError(f"thermal_scattering names {table}, which the library {cross_sections} does not hold")
+
+
 def lacking(material_nuclides, cross_sections):
     """The nuclides a model needs that the library at `cross_sections` does not hold, sorted (C2(d))."""
     import xml.etree.ElementTree as ET

@@ -1786,6 +1786,35 @@ def openmc_model(request, options, folder, warm=None):
                 raise ValueError("OpenMC nuclide atom fractions must sum to one")
             for name, fraction in nuclides.items():
                 material.add_nuclide(name, positive(fraction), "ao")
+        # S(alpha,beta) named per body on the connection (stage 8, M2-6 (f);
+        # Gate's ruling 5b): put on the body's material, each table checked
+        # against the library and against the nuclides the body holds.
+        tables = entry.get("thermal_scattering") or []
+        if tables:
+            if not app_geometry:
+                raise ValueError(
+                    f"{body['name']}: thermal_scattering is stated on a connection whose geometry "
+                    f"is the app's; a model file states its own")
+            if not options.get("cross_sections"):
+                raise ValueError(
+                    f"{body['name']} names thermal scattering tables, and the connection names "
+                    f"no library to find them in: state cross_sections")
+            import g4openmc_app
+            said = []
+            for table in tables:
+                try:
+                    info = g4openmc_app.thermal_table(str(table), options["cross_sections"])
+                except g4openmc_app.AppGeometryError as error:
+                    raise ValueError(f"{body['name']}: {error}") from None
+                held = sorted(set(info["nuclides"]) & set(material.get_nuclides()))
+                if not held:
+                    raise ValueError(
+                        f"{table} is for {', '.join(info['nuclides'])}, and {body['name']} "
+                        f"holds none of it")
+                material.add_s_alpha_beta(str(table))
+                said.append(f"{table} for {', '.join(held)}")
+            _model_notes.append(f"{body['name']}: S(alpha,beta) " + "; ".join(said)
+                                + f", from {options['cross_sections']}")
         if app_geometry and options.get("cross_sections"):
             import g4openmc_app
             short = g4openmc_app.lacking(material.get_nuclides(), options["cross_sections"])
@@ -1875,6 +1904,8 @@ def openmc_model(request, options, folder, warm=None):
             for body in request["regions"]:
                 material = materials[int(mapping[body["name"]]["material_id"])]
                 held = g4openmc_app.held_temperatures(material.get_nuclides(), library)
+                for table in mapping[body["name"]].get("thermal_scattering") or []:
+                    held[str(table)] = g4openmc_app.thermal_table(str(table), library)["kelvins"]
                 low = max(min(k) for k in held.values())
                 high = min(max(k) for k in held.values())
                 points.update(k for ks in held.values() for k in ks)
@@ -1887,7 +1918,7 @@ def openmc_model(request, options, folder, warm=None):
                         if method == "interpolation" and not low <= kelvin <= high:
                             raise ValueError(
                                 f"{body['name']} is at {kelvin:g} K, outside the temperatures the "
-                                f"library {library} holds for every one of its nuclides, "
+                                f"library {library} holds for every one of its nuclides and tables, "
                                 f"{low:g}-{high:g} K; OpenMC would extrapolate, so it is refused")
                         if method != "interpolation" and any(
                                 min(abs(kelvin - k) for k in ks) > 10.0 for ks in held.values()):
