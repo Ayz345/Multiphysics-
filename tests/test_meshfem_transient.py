@@ -17,6 +17,7 @@ What this holds, none of it running CalculiX:
 
     python tests/test_meshfem_transient.py
 """
+import json
 import math
 import os
 import sys
@@ -147,6 +148,27 @@ class AHeldFaceIsAskedOnlyOfASteadyBody(unittest.TestCase):
         ok, why = adapter.check(options, None)
         self.assertFalse(ok)
         self.assertIn("carry_state", why)
+
+
+class ATransientBodyIsAvailableWithNoHeldFace(unittest.TestCase):
+    """M3-3/M3-4's tier row, its second launch (20 Oct 01:58): check() admitted a transient body with no held face, but
+    available() refused it first - `boundary` stayed among the required keys, asked before check() runs. The narrowing
+    is asked here through available(), the door a study's connection comes in by; a steady body still needs one."""
+
+    def available(self, **options):
+        folder = Path(tempfile.mkdtemp(prefix="meshfem_available_"))
+        config = folder / "meshfem.json"
+        config.write_text(json.dumps(options), encoding="utf-8")
+        return g4engine.make_adapter("meshfem", "meshfem", {"config": str(config), "workdir": str(folder)}).available()
+
+    def test_a_transient_body_with_a_capacity_and_no_boundary_is_available(self):
+        ok, why = self.available(**transient_options())
+        self.assertTrue(ok, why)
+
+    def test_a_steady_body_with_no_boundary_is_still_refused_naming_it(self):
+        ok, why = self.available(mesh_size=0.005, conductivity=K, backend="g4fem")
+        self.assertFalse(ok)
+        self.assertIn("boundary", why)
 
 
 class TheStepCarriesItsTemperatures(unittest.TestCase):
