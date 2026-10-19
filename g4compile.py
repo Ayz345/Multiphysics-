@@ -1072,7 +1072,7 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
     # What the use answers for is its `where`, for EVERY bridge - read by the one rule the resolver reads it by
     # (g4study.EngineUse.regions), called here rather than copied. It had been read for a bridge with options() alone,
     # so an analytic, table, command or Geant4 use claimed its where and answered every body that holds matter (stage
-    # 8, M2-14d). An empty or unset where is every body, as it was.
+    # 8, M2-14d). An unset where is every body, as it was; an empty one is refused below (M2-14d's mend).
     known, selected = use.setting("where")
     if known and isinstance(selected, list) and not selected:
         # The resolver reads an empty list as no body and the compile had read it as every one (M2-14d's mend, Gate
