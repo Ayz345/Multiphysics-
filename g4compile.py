@@ -1074,6 +1074,11 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
     # so an analytic, table, command or Geant4 use claimed its where and answered every body that holds matter (stage
     # 8, M2-14d). An empty or unset where is every body, as it was.
     known, selected = use.setting("where")
+    if known and isinstance(selected, list) and not selected:
+        # The resolver reads an empty list as no body and the compile had read it as every one (M2-14d's mend, Gate
+        # 23:59): which it means is the user's to say.
+        return None, (f"{use.id}: an empty where answers for no body; leave it out to answer every body, or name "
+                      f"the bodies it answers for.")
     if known and selected:
         if not isinstance(selected, list) or set(selected) - set(regions):
             return None, "engine where must list existing region names"
