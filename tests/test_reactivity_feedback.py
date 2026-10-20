@@ -29,6 +29,7 @@ import json
 import os
 import re
 import sys
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -73,6 +74,9 @@ class Model:
     def temperature(self, y, body):
         return self._temperature
 
+    def find(self, what, region):
+        return None
+
     def body_position(self, name, t):
         return None
 
@@ -99,6 +103,9 @@ def rho(params=None, coefficients=None, temperature=None, changes=None, with_dim
     given = dict({"reactivity_external": 0.0015, "reactivity_feedback": block or stated()}, **(params or {}))
     kinetics = g4domain.PointKinetics(where=["Fuel"], params=given)
     model = Model(handed, fb["start"]["temperature"] if temperature is None else temperature)
+    # After the first exchange, where a study's block is read (M3-5, Gate 09:18): before rebalance_start the block
+    # is the start's own zero; these tests are of the block in force.
+    kinetics.rebalance_start(model, [0.0])
     return kinetics, model, kinetics.reactivity(model, [0.0], model.regions[0], 0.0)
 
 
@@ -177,6 +184,7 @@ class TheFollowedDimensionsAreAsked(unittest.TestCase):
     def test_a_block_in_another_unit_is_refused(self):
         other = dict(feedback(), unit="m")
         folder = Path(tempfile.mkdtemp(prefix="feedback_unit_"))
+        self.addCleanup(shutil.rmtree, folder)
         path = folder / "reactivity_feedback_m.json"
         path.write_text(json.dumps(other), encoding="utf-8")
         with self.assertRaisesRegex(Exception, "unit"):

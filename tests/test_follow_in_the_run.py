@@ -283,7 +283,7 @@ class OnTheOneClock(unittest.TestCase):
     def test_at_the_start_the_reactivity_is_the_external(self):
         start = {"rmax": 5.5, "rmin": 2.0, "half_z": 12.5}
         result, _block = self.run_study([start])
-        rho = result.series("model:Fuel:reactivity")
+        rho = result.series("model.reactivity@Fuel")
         self.assertEqual(rho[0], 0.0)
 
     def test_a_dimension_handed_moves_the_reactivity_by_its_sensitivity(self):
@@ -293,7 +293,7 @@ class OnTheOneClock(unittest.TestCase):
         start = {"rmax": 5.5, "rmin": 2.0, "half_z": 12.5}
         grown = dict(start, rmax=5.5 + 0.05)
         result, block = self.run_study([start, grown])
-        rho = result.series("model:Fuel:reactivity")
+        rho = result.series("model.reactivity@Fuel")
         expected = block["sensitivities"]["rmax"][0] * (grown["rmax"] - start["rmax"]) * 1e5
         self.assertLessEqual(abs((rho[-1] - rho[0]) - expected), 2 * 2.220446049250313e-16 * abs(expected),
                              msg=f"{rho}")
