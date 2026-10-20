@@ -416,6 +416,19 @@ class TheHeatShape(unittest.TestCase):
             with self.assertRaisesRegex(Exception, "sha256"):
                 g4native.solve_meshfem(request(0.0, 5.0, 500.0), transient_options(heat_shape=stated), Path(folder))
 
+    def test_the_log_names_the_shape_it_loaded(self):
+        """R5 of the one_clock row: the answer's log names the stated shape the call loaded - its path, its sha256 in
+        full, its count and the mesh's fingerprint - one line, so a run's record says which shape heated it."""
+        mesh, fingerprint = slab_fingerprint_and_points()
+        stated = shape_file(g4native.normalised_shape(mesh.point_measures()), fingerprint)
+        with tempfile.TemporaryDirectory() as folder:
+            answer = g4native.solve_meshfem(request(0.0, 5.0, 500.0), transient_options(heat_shape=stated), Path(folder))
+        said = [line for line in answer["log"] if stated["sha256"] in line]
+        self.assertEqual(len(said), 1, answer["log"])
+        self.assertIn(stated["path"], said[0])
+        self.assertIn(f"{len(mesh.points)} fractions", said[0])
+        self.assertIn(mesh.fingerprint(), said[0])
+
 
 class TheLedgerIsHanded(unittest.TestCase):
     """Gate's ruling (3): the worker HANDS energy_stored@<body> (W averaged over the step) and energy_lost@<body> (W, by
