@@ -3400,7 +3400,11 @@ def solve_meshfem(request, options, folder):
                         f"{region}: the carried temperatures are {len(start)} values and this mesh has "
                         f"{len(order)} nodes; the body was meshed differently from the last call")
                 start = dict(zip(order, (finite(v) for v in start)))
-            rho = region_value(request, "density", region)
+            # The request's density is g/cm3, as every body's is (the mixture's
+            # effective_density; OpenMC sets it so); rho c is in kg/m3 x J/kg/K
+            # (stage 8, M3-6's F8: read unconverted, a compiled study's capacity
+            # was 1000 x too small).
+            rho = 1000.0 * region_value(request, "density", region)
             conductivity = _stated_for(options, "conductivity", region)
             specific_heat = _stated_for(options, "specific_heat", region)
             import g4fem
