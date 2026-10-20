@@ -1103,7 +1103,11 @@ class MeshedHeatAdapter(NativeAdapter):
                    expansion=keyed, youngs_modulus=keyed, poisson_ratio=keyed,
                    expansion_reference=keyed)
     BODY_READS = {"temperature": "the body's starting temperature on the mesh, "
-                                 "where no input carries one"}
+                                 "where no input carries one",
+                  # stage 8, M3-6's G5: read since M3-3 (0cbb9ed), converted since F8 (437c125)
+                  "density": "the body's density in g/cm3, as every body's is (the mixture's "
+                             "effective_density), read on the transient path for rho c and "
+                             "converted to kg/m3"}
     NAMED_READS = {"_boundary_value": "a held face's {\"input\": quantity}"}
     # A free thermal expansion's constants are stated here as the conductivity
     # is - no engine reads a material property of a body (stage 7b, M1a) - and
