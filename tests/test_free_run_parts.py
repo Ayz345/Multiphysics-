@@ -624,6 +624,75 @@ class TheDensityIsTheRequestsUnit(unittest.TestCase):
         self.assertLessEqual(abs(rise - expected) / expected, bound)
 
 
+LID = {"name": "Lid", "shape": "box", "unit": "m", "mother": "World",
+       "params": {"half_x": 0.02, "half_y": 0.02, "half_z": 0.005}, "pos": {"x": 0.0, "y": 0.0, "z": 0.01},
+       "pos_unit": "m"}
+SLAB_LID = {"name": "Lid|Slab", "between": ["Lid", "Slab"],
+            "faces": [{"type": "Plane", "area": 0.0016, "centre": [0.0, 0.0, 0.005],
+                       "box": [-0.0200001, -0.0200001, 0.0049999, 0.0200001, 0.0200001, 0.0050001]}]}
+
+
+class AFaceSharedWithABodyNotSolvedIsSaidAsItIs(unittest.TestCase):
+    """Stage 8, M3-6 (Gate's ruling (A) of 17:48): a primitive's faces are named by its shape, so a stated interface's
+    name is no face of its mesh; a condition on the body's OWN face there applies, and the log says what is true -
+    never "insulated" for a face its own film covers."""
+
+    def solve(self, film, loss=None):
+        import g4engine
+        from test_meshfem_transient import SLAB, SLAB_VOLUME
+        asked = g4engine.Request([("temperature", "Slab"), ("energy_lost", "Slab")],
+                                 [g4engine.RegionSnapshot("Slab", SLAB_VOLUME, 17340.0 * SLAB_VOLUME, 17.34, 293.25)],
+                                 geometry={"volumes": [dict(SLAB), dict(LID)], "interfaces": [SLAB_LID]}).to_dict()
+        asked.update({"t0": 0.0, "t1": 5.0, "state": None, "inputs": {"heat_source": {"Slab": 0.0}}})
+        stated = {"film": {"z+": [film[0], film[1]]}} if film else {}
+        if loss is not None:
+            stated["loss"] = loss
+        options = transient_options(**stated)
+        with tempfile.TemporaryDirectory() as folder:
+            return g4native.solve_meshfem(asked, options, Path(folder))
+
+    def test_a_film_on_its_own_face_there_is_applied_and_said(self):
+        h, outside, start, area = 10.0, 193.25, 293.25, 0.0016
+        answer = self.solve((h, outside))
+        lost = answer["values"]["energy_lost"]["Slab"]
+        field = answer["state"]["regions"]["Slab"]
+        departure = max(abs(v - start) for v in field)
+        entries = 18 * len(field)                   # at most 9 film entries per triangle, at most 2 triangles a node
+        bound = h * area * departure + entries * EPS * h * area * (abs(start - outside) + departure)
+        expected = h * area * (start - outside)
+        print(f"\n     the film on z+: lost {lost!r} W against h A (T0 - T_amb) = {expected!r} W; bound {bound:.3e} W "
+              f"(h A x the field's departure {departure:.3e} K, measured, + the sums' rounding)")
+        self.assertLessEqual(abs(lost - expected), bound)
+        said = [line for line in answer["log"] if "Lid|Slab" in line]
+        self.assertTrue(said, answer["log"])
+        self.assertFalse(any("insulated" in line for line in said), said)
+
+    def test_with_no_film_the_name_is_said_to_be_no_face(self):
+        answer = self.solve(None)
+        self.assertEqual(answer["values"]["energy_lost"]["Slab"], 0.0)
+        said = [line for line in answer["log"] if "Lid|Slab" in line]
+        self.assertTrue(any("is not a named face of Slab's mesh" in line
+                            and "nothing is held or exchanged under that name" in line for line in said),
+                        answer["log"])
+
+    def test_a_mixed_loss_is_refused_on_the_notes_path_in_the_workers_words(self):
+        # one stated key, one reading (Gate's ruling of 23:21, 4(b)): the note reads a loss by loss_by_body, as
+        # films_for does - its refusal of a mixed map is films_for's to the letter, raised on the note's path, which
+        # runs first, so the two readings cannot drift apart
+        import traceback
+        one = {"watts": 1.0, "at": 300.0, "surroundings": 200.0, "faces": ["z+"]}
+        mixed = dict(one, Slab=dict(one))
+        with self.assertRaises(ValueError) as caught:
+            self.solve(None, loss=mixed)
+        with self.assertRaises(ValueError) as worker:
+            g4native.films_for({"loss": mixed}, "Slab", None)
+        self.assertEqual(str(caught.exception), str(worker.exception))
+        frames = [frame.name for frame in traceback.extract_tb(caught.exception.__traceback__)]
+        self.assertIn("solve_meshfem", frames)
+        self.assertIn("loss_by_body", frames)
+        self.assertNotIn("films_for", frames)
+
+
 if __name__ == "__main__":
     print("THE FREE RUN'S PARTS: STATED PROPERTIES, THE VOLUME MEAN, ONE START TEMPERATURE")
     unittest.main(verbosity=1)
