@@ -3118,15 +3118,23 @@ def solve_meshfem(request, options, folder):
             raise ValueError(f"meshfem answers for temperature and its energy "
                              f"balance, and a free thermal expansion's "
                              f"displacement_vector, not {quantity}")
+    # A transient connection that states its expansion (stage 8, M3-5).
+    expanding = transient_expansion(options) if options.get("transient") else None
     if any(q == "displacement_vector" for q, _r in wanted):
         backend = str(options.get("backend", "calculix")).lower()
-        if backend != "calculix":
+        if expanding is not None and expanding["every"] != 1:
+            raise ValueError(
+                f"displacement_vector answered at every step needs an expansion at every "
+                f"step, expand_every 1, not {expanding['every']}; the followed dimensions "
+                f"are the answer of every k-th step")
+        if backend != "calculix" and expanding is None:
             raise ValueError(
                 f"displacement_vector is a free thermal expansion CalculiX "
                 f"solves on the body's mesh; the {backend} backend solves "
                 f"conduction only")
     volumes = {v["name"]: v for v in g4placement.volumes(request["geometry"])}
     values, fields, mesh_fields, notes = {}, {}, {}, []
+    followed = {}          # a transient's followed dimensions, by body (M3-5)
     records = {}           # each body's mesh, against its geometry
     # A transient connection (stage 8, M3-3): one backward-Euler step over the
     # interval it is asked for, from the temperatures the app carried from the
@@ -3136,7 +3144,7 @@ def solve_meshfem(request, options, folder):
     transient = bool(options.get("transient"))
     leaving = None
     if transient:
-        if any(q == "displacement_vector" for q, _r in wanted):
+        if any(q == "displacement_vector" for q, _r in wanted) and expanding is None:
             raise ValueError("a transient meshfem connection answers temperature and its energy balance; the free "
                              "thermal expansion is asked of a steady one")
         step = finite(request["t1"]) - finite(request["t0"])
@@ -3148,6 +3156,9 @@ def solve_meshfem(request, options, folder):
                    "seconds": finite(was.get("seconds", 0.0)) + step,
                    "since": finite(was.get("since", request["t0"]))}
         leaving["at"] = leaving["since"] + leaving["seconds"]
+        # The macro steps taken, so an expansion every k-th step knows which
+        # this is (stage 8, M3-5).
+        leaving["steps"] = int(was.get("steps", 0)) + 1
     deficits = {}          # each mesh made here: its fingerprint and deficit
     output = ""            # the last solver's own banner, for the record
     solved_by = None       # what answered, where it was not CalculiX
@@ -3329,6 +3340,18 @@ def solve_meshfem(request, options, folder):
         if transient:
             order = sorted(body.nodes)
             start = carried.get(region)
+            # The carried temperatures are this mesh's, node for node, or they
+            # would land on other nodes: stamped with the mesh's fingerprint
+            # when written, and a re-made mesh that is not the same refused by
+            # name (stage 8, M3-5; M3-3 checked only the count).
+            stamp = (mesh if mesh is not None else body.to_mesh()).fingerprint()
+            if start is not None and (was.get("fingerprints") or {}).get(region) != stamp:
+                raise ValueError(
+                    f"{region}: the carried temperatures were written on a mesh with "
+                    f"fingerprint {(was.get('fingerprints') or {}).get(region)}, and this "
+                    f"call's mesh is {stamp}: they would land on other nodes, so the "
+                    f"step is refused")
+            leaving.setdefault("fingerprints", {})[region] = stamp
             if start is None:
                 first = region_value(request, "temperature", region)
                 start = {node: first for node in order}
@@ -3478,9 +3501,13 @@ def solve_meshfem(request, options, folder):
                 body, field, axis=str(options.get("axis", "r")),
                 cells=int(options.get("cells", 8)))
             fields.setdefault("temperature", {})[region] = profile.to_dict()
-        if ("displacement_vector", region) in wanted:
+        expand_now = (expanding is not None and region in expanding["follow"]
+                      and leaving["steps"] % expanding["every"] == 0)
+        if ("displacement_vector", region) in wanted or expand_now:
             # The free thermal expansion of this body under the temperature just
-            # solved, on the same mesh (stage 8, M1a; Gate's ruling 3).
+            # solved, on the same mesh (stage 8, M1a; Gate's ruling 3) - for a
+            # transient, the stepped field on the very body the step used
+            # (stage 8, M3-5): one mesh for the heat and its expansion.
             constants = _mechanics_for(options, region)
             try:
                 deck = body.mechanical_deck(field, *constants)
@@ -3511,7 +3538,14 @@ def solve_meshfem(request, options, folder):
             trouble = moved.problems(f"displacement_vector in {region}")
             if trouble:
                 raise ValueError("; ".join(trouble))
-            mesh_fields.setdefault("displacement_vector", {})[region] = moved.to_dict()
+            if ("displacement_vector", region) in wanted:
+                mesh_fields.setdefault("displacement_vector", {})[region] = moved.to_dict()
+            if expand_now:
+                handed, said = followed_coefficients(volumes[region], moved)
+                followed.update(handed["followed_dimensions"])
+                notes.extend(said)
+                notes.append(f"{region}: expanded at macro step {leaving['steps']}, every "
+                             f"{expanding['every']}; the dimensions hold until the next")
             a, b, c = body.rigid_holds()
             notes.append(
                 f"{region}: free thermal expansion, alpha {constants[0]:.6g}/K "
@@ -3568,6 +3602,8 @@ def solve_meshfem(request, options, folder):
         answer["mesh_deficits"] = deficits
     if leaving is not None:
         answer["state"] = leaving
+    if followed:
+        answer["coefficients"] = {"followed_dimensions": followed}
     return answer
 
 
@@ -3643,6 +3679,60 @@ def _groups(regions, volumes, geometry):
             seen |= group
             groups.append([body for body in regions if body in group])
     return groups
+
+
+# What a transient meshfem connection states to expand its body every k-th
+# step (stage 8, M3-5): the following, the cadence, the expansion's own
+# constants and the program that solves it.
+EXPANSION_KEYS = ("follow", "expand_every", "expansion_reference", "expansion",
+                  "youngs_modulus", "poisson_ratio", "executable")
+
+
+def transient_expansion(options):
+    """None where a transient connection asks no expansion (neither follow nor
+    expand_every stated); else {"every": k, "reference": K, "follow":
+    [bodies]} - with every key of EXPANSION_KEYS stated, or refused naming the
+    one that is not (stage 8, M3-5; Gate's ruling of 09:13, condition 2)."""
+    if options.get("follow") is None and options.get("expand_every") is None:
+        return None
+    for key in EXPANSION_KEYS:
+        if options.get(key) in (None, "", [], {}):
+            raise ValueError(
+                f"{key} is not stated: a transient meshfem connection that expands its "
+                f"body every k-th step states it, with the rest of what the expansion needs")
+    every = options["expand_every"]
+    if isinstance(every, bool) or not float(every).is_integer() or int(every) < 1:
+        raise ValueError(f"expand_every is a whole number of macro steps, 1 or more, not {every!r}")
+    follow = options["follow"]
+    follow = [follow] if isinstance(follow, str) else list(follow)
+    reference = options["expansion_reference"]
+    reference = (dict(reference) if isinstance(reference, dict) else finite(reference))
+    return {"every": int(every), "reference": reference, "follow": follow}
+
+
+def followed_coefficients(volume, field):
+    """({"followed_dimensions": {body: {rmax, rmin, half_z}}}, the lines said):
+    the body's dimensions followed from its displacement field, as NUMBERS in
+    g4follow.FOLLOWED_UNIT - an engine's coefficients are numbers (Gate's
+    ruling F1) - and the follow record (each face's mean, extremes and fit
+    residual) and the unit in the lines, never in the coefficient (stage 8,
+    M3-5)."""
+    import g4follow
+    moved, record = g4follow.follow(volume, field)
+    unit = volume.get("unit", "cm")
+    scale = g4follow.UNIT_M[unit] / g4follow.UNIT_M[g4follow.FOLLOWED_UNIT]
+    keys = [key for key in ("rmax", "rmin", "half_z", "half_x", "half_y") if key in record]
+    dims = {key: float(moved["params"][key]) * scale for key in keys}
+    name = volume.get("name")
+    said = [f"{name}: followed dimensions, in {g4follow.FOLLOWED_UNIT}: "
+            + ", ".join(f"{key} {value:.9g}" for key, value in dims.items())]
+    for key in keys:
+        entry = record[key]
+        said.append(f"{name}: {key} from {'/'.join(entry['faces'])} over {sum(entry['nodes'])} nodes: change "
+                    f"{entry['change_m']:.6g} m, extremes {entry['extremes_m']}"
+                    + (f", fit residual {entry['fit_residual_m']}" if "fit_residual_m" in entry else ""))
+    said.append(f"{name}: {record['centre']}")
+    return {"followed_dimensions": {name: dims}}, said
 
 
 def _mechanics_for(options, region):
