@@ -3321,11 +3321,13 @@ def solve_meshfem(request, options, folder):
                     f"heat_source for {region} has to be watts at each node - "
                     f"a total, at points, of one component - not a {heat.kind} "
                     f"at {heat.location}s of {heat.components}")
-            carried = math.fsum(heat.values)
-            if power and abs(carried - power) > 1e-6 * max(abs(carried), abs(power)):
+            # Not `carried`: in a transient call that name holds the carried
+            # temperatures (stage 8, M3-6's F7).
+            field_total = math.fsum(heat.values)
+            if power and abs(field_total - power) > 1e-6 * max(abs(field_total), abs(power)):
                 raise ValueError(
                     f"heat_source for {region}: the mesh field carries "
-                    f"{carried:.9g} W and the number beside it says "
+                    f"{field_total:.9g} W and the number beside it says "
                     f"{power:.9g} W. They are one answer at two ranks, so one "
                     f"of them is wrong.")
             loads = {index + 1: watts for index, watts in enumerate(heat.values)}
