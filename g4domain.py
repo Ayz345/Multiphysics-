@@ -5693,14 +5693,25 @@ class CoupledModel(Block):
             return self.last_state[slot]
 
         total = self._sources.get((quantity, region), 0.0)
+        value = self._outside(u, quantity, region)
+        return total + (0.0 if value is None else value)
+
+    def _outside(self, u, quantity, region):
+        """An outside quantity: a surrogate that speaks for it first - an
+        engine's number reaches the model through its surrogate, and no wire is
+        drawn for it (g4compile) - then the port, then the bare quantity; None
+        where none says anything. The ONE rule input() and temperature() read
+        (stage 8, M3-6's F6: temperature() asked only the port, so in a compiled
+        study an engine's temperature never reached a domain that reads
+        model.temperature - measured 20 Oct 10:16 and 17:04)."""
         for surrogate in self.surrogates:
             value = surrogate.value(quantity, region, self._live_inputs())
             if value is not None:
-                return total + value
+                return value
         value = u.get(port_name(quantity, region))
         if value is None:
-            value = u.get(quantity, 0.0)
-        return total + value
+            value = u.get(quantity)
+        return value
 
     def contribute(self, quantity, region, value):
         """Add to a source this substep. Contributions sum; nothing replaces."""
@@ -5959,7 +5970,7 @@ class CoupledModel(Block):
                 if total > 0:
                     return math.fsum(v * m for v, m in zip(cells, measures)) / total
             return math.fsum(cells) / width
-        external = getattr(self, "_external_inputs", {}).get(port_name("temperature", region))
+        external = self._outside(getattr(self, "_external_inputs", {}) or {}, "temperature", region)
         if external is not None and external != 0:
             if not math.isfinite(external) or external <= 0:
                 raise SystemError(f"invalid external temperature for {region}")
