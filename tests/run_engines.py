@@ -74,6 +74,12 @@ CHECKS = [
     ("follow_cut_fuel", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 20),
+    # Stage 8, M3-6: the cut fuel on ONE clock through the real doors - point kinetics publishing its power into a
+    # transient g4fem engine (the shape of record, the stated loss, k(T) and c(T)), the ledger read twice, the volume
+    # mean its Doppler term reads, one start, one stamp (m3/m3_6/ONE_CLOCK_ROW_STATEMENT.md).
+    ("one_clock_cut_fuel", "meshfem", "app",
+     [("module", "gmsh"), ("module", "skfem"),
+      ("connection", "meshfem", "examples/engines/meshfem.json")], [], 5),
     ("fem_calculix", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 1),
