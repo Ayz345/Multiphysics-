@@ -1783,10 +1783,10 @@ class EveryMapAnEngineKeysByBodyIsHeldToTheOneRule(unittest.TestCase):
                                    "cantera")}
         self.assertEqual(declared, {
             # a free expansion's four constants, by body as the conductivity
-            # is (stage 8, M1a)
+            # is (stage 8, M1a); a transient body's film and loss (M3-6's G3)
             "meshfem": ["boundary", "conductivity", "edge_precedence", "expansion",
-                        "expansion_reference", "poisson_ratio", "where",
-                        "youngs_modulus"],
+                        "expansion_reference", "film", "loss", "poisson_ratio",
+                        "where", "youngs_modulus"],
             "openmc": ["regions", "where"],
             "thermo": ["regions", "where"],
             "fem": ["origin", "outputs", "where"],
@@ -1860,6 +1860,61 @@ class EveryMapAnEngineKeysByBodyIsHeldToTheOneRule(unittest.TestCase):
                    "    table = options.get(\"films\") or {}\n"
                    "    return table.get(body)\n")
         self.assertEqual(self.read_by_body(planted), {"heat_map", "films"})
+
+
+class AFilmAndALossAreHeldToTheOneRule(unittest.TestCase):
+    """Stage 8, M3-6's G3: meshfem reads `film` (through `_boundary_for`) and `loss` by a body's name (`films_for`,
+    M3-3 and M3-4), and no bridge declared either in BY_BODY - the one table `g4study.EngineUse.bodies_named` reads - so
+    a film or a loss kept by a body was held to the one rule by nothing. One stated key, one reading: the rule reads
+    each by the test the worker reads it with."""
+
+    LOSS = {"watts": 30.0, "at": 900.0, "surroundings": 300.0}
+
+    def test_a_film_or_a_loss_naming_a_stranger_is_refused(self):
+        import g4study
+        spec = cells()
+        for key, value in (("film", {"Ghost": {"z+": [10.0, 300.0]}}),
+                           ("loss", {"Ghost": dict(self.LOSS, faces=["z+"])})):
+            with self.subTest(key=key):
+                study = g4study.Study("strangers")
+                study.engine_uses = [g4study.EngineUse(engine="meshfem", params={key: value})]
+                said = g4study.names_refused(study, spec.config)
+                self.assertIn(f"(its study entry's {key}) names Ghost, and there "
+                              f"is no body called that", said)
+
+    def test_one_bodys_film_and_loss_name_no_body(self):
+        # the sealed rows' shape: a film by its faces, a loss by its four keys - the body is the `where`
+        import g4study
+        use = g4study.EngineUse(engine="meshfem", params={
+            "film": {"outer": [10.0, 300.0]},
+            "loss": dict(self.LOSS, faces=["z-", "z+"])})
+        self.assertEqual(use.bodies_named(), [])
+
+    def test_a_film_or_a_loss_kept_by_the_repeated_bodys_own_name_is_refused(self):
+        import g4study
+        for key, value in (("film", {"Tube": {"skin": [10.0, 300.0]}}),
+                           ("loss", {"Tube": dict(self.LOSS, faces=["skin"])})):
+            with self.subTest(key=key):
+                study = g4study.Study.load(os.path.join(
+                    ROOT, "examples", "engines", "tube_bank_study.json"))
+                study.engine_uses[0].params[key] = value
+                (said,) = problems_of(study)
+                self.assertIn(f"the engine engine:meshfem:per_step (its study entry's "
+                              f"{key}) names Tube, which a rule repeats 9 times", said)
+                self.assertIn("Tube#1, Tube#2, Tube#3 .. Tube#9", said)
+
+    def test_a_loss_that_mixes_the_two_is_refused_in_its_words(self):
+        import g4native
+        mixed = dict(self.LOSS, faces=["z+"], Fuel=dict(self.LOSS, faces=["z+"]))
+        with self.assertRaises(ValueError) as caught:
+            g4native.loss_by_body(mixed)
+        self.assertIn("loss mixes per-body entries with one body's watts", str(caught.exception))
+        # the worker asks the same test, before it reads a face
+        with self.assertRaises(ValueError) as worker:
+            g4native.films_for({"loss": mixed}, "Fuel", None)
+        self.assertEqual(str(worker.exception), str(caught.exception))
+        self.assertTrue(g4native.loss_by_body({"Fuel": dict(self.LOSS, faces=["z+"])}))
+        self.assertFalse(g4native.loss_by_body(dict(self.LOSS, faces=["z+"])))
 
 
 class ANameWrittenWithTheMarkIsRefused(unittest.TestCase):

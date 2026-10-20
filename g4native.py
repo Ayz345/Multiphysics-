@@ -1057,6 +1057,36 @@ def _boundary_bodies(boundary):
         return []
 
 
+def loss_by_body(loss):
+    """
+    Whether a `loss` map names bodies: True where it holds no `watts` - each key
+    a body, its value that body's {"watts", "at", "surroundings", "faces"} - and
+    False where it states the one body's loss its `where` names. A map that
+    mixes the two is refused (ValueError), here, in these words.
+
+    The one test, asked by the worker (`films_for`) and by the one rule for a
+    name (`MeshedHeatAdapter.BY_BODY`, through `_loss_bodies`) - one stated key,
+    one reading, as `boundary_by_body` is (stage 8, M3-6's G3).
+    """
+    if "watts" not in loss:
+        return True
+    if any(isinstance(value, dict) for value in loss.values()):
+        raise ValueError(
+            "loss mixes per-body entries with one body's watts; state every "
+            "body's loss, or one loss for the single body this covers")
+    return False
+
+
+def _loss_bodies(loss):
+    """The bodies a `loss` names: its keys where it is kept by body, and none
+    where it states one body's loss - that body is its `where`. A map that
+    mixes the two names none here: the worker refuses it, in its words."""
+    try:
+        return list(loss) if isinstance(loss, dict) and loss_by_body(loss) else []
+    except ValueError:
+        return []
+
+
 class MeshedHeatAdapter(NativeAdapter):
     """Conduction on a mesh built from the app's own geometry.
 
@@ -1098,10 +1128,13 @@ class MeshedHeatAdapter(NativeAdapter):
     # `where`, and three maps that may be kept by body: the held faces, which
     # face keeps an edge (`_precedence_for`), and the conductivity
     # (`_conductivity_for`) - each a map by body or one statement for all.
+    # A transient body's films (`_boundary_for`, as boundary) and its loss
+    # (`loss_by_body`), each read by the worker's own test (stage 8, M3-6's G3).
     BY_BODY = dict(NativeAdapter.BY_BODY, boundary=_boundary_bodies,
                    edge_precedence=keyed, conductivity=keyed,
                    expansion=keyed, youngs_modulus=keyed, poisson_ratio=keyed,
-                   expansion_reference=keyed)
+                   expansion_reference=keyed, film=_boundary_bodies,
+                   loss=_loss_bodies)
     BODY_READS = {"temperature": "the body's starting temperature on the mesh, "
                                  "where no input carries one",
                   # stage 8, M3-6's G5: read since M3-3 (0cbb9ed), converted since F8 (437c125)
@@ -3884,7 +3917,7 @@ def films_for(options, region, solid):
     said = []
     loss = options.get("loss")
     if loss:
-        if "watts" not in loss:
+        if loss_by_body(loss):
             loss = loss.get(region)
     if loss:
         watts, at, around = finite(loss.get("watts")), finite(loss.get("at")), finite(loss.get("surroundings"))
