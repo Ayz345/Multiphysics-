@@ -682,12 +682,16 @@ class AFaceSharedWithABodyNotSolvedIsSaidAsItIs(unittest.TestCase):
         import traceback
         one = {"watts": 1.0, "at": 300.0, "surroundings": 200.0, "faces": ["z+"]}
         mixed = dict(one, Slab=dict(one))
-        with self.assertRaises(ValueError) as caught:
+        # caught by hand: assertRaises keeps the exception WITHOUT its traceback (unittest's _AssertRaisesContext)
+        try:
             self.solve(None, loss=mixed)
+        except ValueError as error:
+            refused, frames = str(error), [frame.name for frame in traceback.extract_tb(error.__traceback__)]
+        else:
+            self.fail("a loss mixing per-body entries with one body's watts was not refused")
         with self.assertRaises(ValueError) as worker:
             g4native.films_for({"loss": mixed}, "Slab", None)
-        self.assertEqual(str(caught.exception), str(worker.exception))
-        frames = [frame.name for frame in traceback.extract_tb(caught.exception.__traceback__)]
+        self.assertEqual(refused, str(worker.exception))
         self.assertIn("solve_meshfem", frames)
         self.assertIn("loss_by_body", frames)
         self.assertNotIn("films_for", frames)
