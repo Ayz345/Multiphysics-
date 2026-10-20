@@ -1246,6 +1246,13 @@ class PointKinetics(Domain):
     CAPABILITY, METHOD = "neutronics", "point_kinetics"
     PROVIDES = ("neutron_power", "heat_source", "reactivity")
     PUBLISHES = ("reactivity",)
+    # The reactivity follows from the fuel's temperature, which arrives from
+    # outside this domain when an engine solves that body - so it is declared,
+    # as ConvectionWallFilm declares the quantities that follow from its wall
+    # temperature. Undeclared, phase one computed it against default inputs:
+    # the recorded reactivity, and every wire reading it, lost the Doppler term
+    # while the derivatives used it (stage 8, M3-6's F5, measured 20 Oct 10:07).
+    FEEDTHROUGH = ("reactivity",)
     REQUIRES = ("temperature",)
 
     # Six-group delayed data for thermal fission in U-235. Conventional values;
@@ -1515,16 +1522,34 @@ class PointKinetics(Domain):
             for i, (b, l) in enumerate(zip(beta, lam)):
                 dy[base + 1 + i] += b / gen * n - l * y[base + 1 + i]
 
+    def _rated(self):
+        """rated_power, the power at n = 1 (P0): a positive number states it;
+        the catalogue's 0.0, which every door writes in, does not."""
+        return float(self.p("rated_power", 0.0) or 0.0)
+
+    def power(self, model, y, region):
+        """A body's fission power, rated_power x max(n, 0) - the ONE formula:
+        sources() contributes it and the heat_source port publishes it (stage 8,
+        M3-6), never two copies. None where the body has no neutron power."""
+        base = model.find("neutron_power", region.name)
+        if base is None:
+            return None
+        return self._rated() * max(y[base], 0.0)
+
+    def publishes(self, model, region):
+        # heat_source only where a power is stated: a port that would publish
+        # zero for an unstated power is a silent nil (Domain.publishes' rule).
+        out = tuple(self.PUBLISHES)
+        return out + ("heat_source",) if self._rated() > 0 else out
+
     def sources(self, model, t, y, u):
         """Fission power, published where the heat balance will read it."""
-        rated = float(self.p("rated_power", 0.0))
-        if rated <= 0:
+        if self._rated() <= 0:
             return
         for region in self.regions(model):
-            base = model.find("neutron_power", region.name)
-            if base is not None:
-                model.contribute("heat_source", region.name,
-                                 rated * max(y[base], 0.0))
+            power = self.power(model, y, region)
+            if power is not None:
+                model.contribute("heat_source", region.name, power)
 
     def publish(self, model, t, y, u, out):
         for region in self.regions(model):
@@ -1534,6 +1559,10 @@ class PointKinetics(Domain):
             out[port_name("neutron_power", region.name)] = y[base]
             out[port_name("reactivity", region.name)] = \
                 self.reactivity(model, y, region, t) * 1e5   # pcm
+            if self._rated() > 0:
+                # The same number sources() contributed: a study wires it to an
+                # engine that solves the body's heat (stage 8, M3-6).
+                out[port_name("heat_source", region.name)] = self.power(model, y, region)
 
 
 # ===========================================================================
