@@ -249,7 +249,7 @@ class OnTheOneClock(unittest.TestCase):
 
     FEEDBACK = "examples/engines/krusty/reactivity_feedback.json"
 
-    def run_study(self, dims_by_call):
+    def run_study(self, dims_by_call, t_end=4.0, resume=None):
         import json
         import g4molecule
         import g4system
@@ -265,7 +265,7 @@ class OnTheOneClock(unittest.TestCase):
         spec.regions["Fuel"].temperature = block["start"]["temperature"]
         spec.regions["Fuel"].fixed_temperature = True        # the Doppler term stays zero: only the dims move rho
         model = g4system.System("follow")
-        model.solver.update({"integrator": "ros2", "t_end": 4.0, "dt": 1.0})
+        model.solver.update({"integrator": "ros2", "t_end": t_end, "dt": 1.0})
         kinetics = g4domain.PointKinetics(where=["Fuel"], params={
             "rated_power": 0.0, "reactivity_external": 0.0,
             "reactivity_feedback": {"path": self.FEEDBACK, "sha256": sha}})
@@ -278,7 +278,7 @@ class OnTheOneClock(unittest.TestCase):
         engine.snapshot_at = lambda t, u: [g4engine.RegionSnapshot.from_region(r) for r in coupled.regions]
         engine.geometry_at = lambda t: spec.config
         model.add(engine)
-        return model.run(), block
+        return (model.run() if resume is None else model.run(resume=resume)), block
 
     def test_at_the_start_the_reactivity_is_the_external(self):
         start = {"rmax": 5.5, "rmin": 2.0, "half_z": 12.5}
@@ -297,6 +297,46 @@ class OnTheOneClock(unittest.TestCase):
         expected = block["sensitivities"]["rmax"][0] * (grown["rmax"] - start["rmax"]) * 1e5
         self.assertLessEqual(abs((rho[-1] - rho[0]) - expected), 2 * 2.220446049250313e-16 * abs(expected),
                              msg=f"{rho}")
+
+
+class AResumedRunReadsItsFeedback(unittest.TestCase):
+    """Gate's F2 (09:31): a run resumed from its restart record rebuilds point kinetics and never calls
+    rebalance_start (first = index == 0 and resume is None, g4system 4103) - the flag must still be set after the
+    resumed sitting's first exchange, or the whole resumed run has no feedback, silently. And the precursors are NOT
+    rebalanced on a resume: M3-1's once per study holds."""
+
+    START = {"rmax": 5.5, "rmin": 2.0, "half_z": 12.5}
+
+    def two_sittings(self):
+        import json
+        grown = dict(self.START, rmax=5.5 + 0.05)
+        first, block = OnTheOneClock().run_study([grown], t_end=2.0)
+        record = json.loads(json.dumps(first.restart))
+        second, _block = OnTheOneClock().run_study([grown], t_end=4.0, resume=record)
+        return first, second, block, grown
+
+    def test_the_resumed_run_carries_its_feedback(self):
+        _first, second, block, grown = self.two_sittings()
+        expected = block["sensitivities"]["rmax"][0] * (grown["rmax"] - self.START["rmax"]) * 1e5
+        rho = second.series("model.reactivity@Fuel")
+        self.assertTrue(rho, rho)
+        for value in rho:
+            self.assertLessEqual(abs(value - expected), 2 * 2.220446049250313e-16 * abs(expected), msg=f"{rho}")
+
+    def test_the_resumed_run_does_not_rebalance_the_precursors(self):
+        first, second, _block, _grown = self.two_sittings()
+        self.assertEqual(second.series("model:Fuel:C1")[0], first.series("model:Fuel:C1")[-1])
+
+
+class TheCadenceExpandsFirst(unittest.TestCase):
+    """Gate's F3 (09:31): with expand_every k > 1 the first step must expand, or the first exchange hands no dims and
+    every run is refused at its first step - expands on step 1 and every k-th after: (steps - 1) % k == 0."""
+
+    def test_every_two(self):
+        self.assertEqual([g4native.expands_at(n, 2) for n in (1, 2, 3, 4, 5)], [True, False, True, False, True])
+
+    def test_every_one(self):
+        self.assertEqual([g4native.expands_at(n, 1) for n in (1, 2, 3)], [True, True, True])
 
 
 class BeforeTheFirstExchange(unittest.TestCase):
