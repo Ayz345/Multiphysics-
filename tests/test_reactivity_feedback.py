@@ -5,25 +5,31 @@ reactivity:
 
     rho_fb = S_R (rmax - rmax0) + S_r (rmin - rmin0) + S_H (half_z - half_z0) + S_T (T_fuel - T0)
 
-from a coefficient `reactivity_feedback` (examples/engines/krusty/reactivity_feedback.json, written by the reader from
-the verified record, never typed) and the followed dimensions a following step hands as `followed_dimensions`.
+from the kinetics domain's STATED input `reactivity_feedback` - a path and its sha256, read once
+(examples/engines/krusty/reactivity_feedback.json, written by the reader from the verified record, never typed; a
+missing file or another sha256 refused by name) - and the followed dimensions a following step hands as the
+coefficient `followed_dimensions`, numbers only, in g4follow.FOLLOWED_UNIT (Gate's ruling F1, 09:05: an engine's
+coefficient is a number - Response.validate - so the block, which has words in it, cannot be one).
 - the start is its exact zero;
 - outside the range it was computed on it is refused by name - no switch;
 - with alpha_fuel in force too, or a reference_temperature STATED in the study (not the catalogue's 293.15 default,
   which every door writes in), it is refused by name: two feedbacks of one fuel would count it twice;
 - with no followed dimensions ever handed it is refused, unless the study says "follow": false - then the Doppler
   term alone, said;
-- a unit other than the followed body's is refused;
+- a block in a unit other than the followed dimensions' (g4follow.FOLLOWED_UNIT) is refused;
+- what an engine hands, followed_dimensions, passes the real Response.validate; the block would not;
 - the JSON's every S and sigma is the record's to its printed digit (two readers of one record).
 Test 2 pins the block to the record's own check: at S4's 1093 K expansion (the range's top) and 1093 K the sum is the
 record's rho_pred(1093) = -0.008860 - two computations of one formula, not a measurement.
 
     python tests/test_reactivity_feedback.py
 """
+import hashlib
 import json
 import os
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -33,8 +39,10 @@ sys.path.insert(0, str(ROOT))
 os.chdir(ROOT)
 
 import g4domain  # noqa: E402
+import g4engine  # noqa: E402
 
-FEEDBACK = ROOT / "examples/engines/krusty/reactivity_feedback.json"
+FEEDBACK_PATH = "examples/engines/krusty/reactivity_feedback.json"
+FEEDBACK = ROOT / FEEDBACK_PATH
 RECORD = ROOT / "examples/engines/krusty/reactivity_feedback_record.txt"    # m3/m3_2c/m3_2c_result.txt, shipped as is
 TERMS = ("rmax", "rmin", "half_z", "temperature")
 
@@ -69,19 +77,27 @@ class Model:
         return None
 
 
-def followed(changes=None, unit="cm"):
+def stated(path=FEEDBACK_PATH, sha256=None):
+    """The study's words for the block: where it is and what it must hash to."""
+    if sha256 is None:
+        sha256 = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+    return {"path": str(path), "sha256": sha256}
+
+
+def followed(changes=None):
+    """What a following step hands: numbers only, in the followed dimensions' unit."""
     start = feedback()["start"]
-    dims = {key: start[key] + (changes or {}).get(key, 0.0) for key in ("rmax", "rmin", "half_z")}
-    return {"Fuel": dict(dims, unit=unit)}
+    return {"Fuel": {key: start[key] + (changes or {}).get(key, 0.0) for key in ("rmax", "rmin", "half_z")}}
 
 
-def rho(params=None, coefficients=None, temperature=None, changes=None, with_dims=True, unit="cm"):
+def rho(params=None, coefficients=None, temperature=None, changes=None, with_dims=True, block=None):
     fb = feedback()
-    handed = {"reactivity_feedback": fb}
+    handed = {}
     if with_dims:
-        handed["followed_dimensions"] = followed(changes, unit)
+        handed["followed_dimensions"] = followed(changes)
     handed.update(coefficients or {})
-    kinetics = g4domain.PointKinetics(where=["Fuel"], params=dict({"reactivity_external": 0.0015}, **(params or {})))
+    given = dict({"reactivity_external": 0.0015, "reactivity_feedback": block or stated()}, **(params or {}))
+    kinetics = g4domain.PointKinetics(where=["Fuel"], params=given)
     model = Model(handed, fb["start"]["temperature"] if temperature is None else temperature)
     return kinetics, model, kinetics.reactivity(model, [0.0], model.regions[0], 0.0)
 
@@ -158,9 +174,45 @@ class TheFollowedDimensionsAreAsked(unittest.TestCase):
         said = kinetics.feedback_terms(model, [0.0], model.regions[0])
         self.assertIn("expansion not followed", said["said"])
 
-    def test_a_unit_other_than_the_bodys_is_refused(self):
+    def test_a_block_in_another_unit_is_refused(self):
+        other = dict(feedback(), unit="m")
+        folder = Path(tempfile.mkdtemp(prefix="feedback_unit_"))
+        path = folder / "reactivity_feedback_m.json"
+        path.write_text(json.dumps(other), encoding="utf-8")
         with self.assertRaisesRegex(Exception, "unit"):
-            rho(unit="m")
+            rho(block=stated(path))
+
+
+class TheBlockIsStatedByPathAndHash(unittest.TestCase):
+
+    def test_another_sha256_is_refused_by_name(self):
+        with self.assertRaisesRegex(Exception, "sha256"):
+            rho(block=stated(sha256="0" * 64))
+
+    def test_a_missing_file_is_refused_by_name(self):
+        with self.assertRaisesRegex(Exception, "no_such_feedback"):
+            rho(block=stated("examples/engines/krusty/no_such_feedback.json", sha256="0" * 64))
+
+    def test_a_block_handed_as_a_coefficient_is_not_read(self):
+        # the old door: the block among the model's coefficients, nothing stated - no feedback, the external alone
+        kinetics = g4domain.PointKinetics(where=["Fuel"], params={"reactivity_external": 0.0015})
+        model = Model({"reactivity_feedback": feedback(), "followed_dimensions": followed({"rmax": 0.05})}, 900.0)
+        self.assertEqual(kinetics.reactivity(model, [0.0], model.regions[0], 0.0), 0.0015)
+
+
+class WhatAnEngineHandsPassesTheRealDoor(unittest.TestCase):
+
+    def test_followed_dimensions_pass_response_validate(self):
+        answer = g4engine.Response(coefficients={"followed_dimensions": followed({"rmax": 0.01})})
+        self.assertEqual(answer.validate(), [])
+
+    def test_the_block_as_a_coefficient_would_not(self):
+        answer = g4engine.Response(coefficients={"reactivity_feedback": feedback()})
+        self.assertTrue(any("non-numeric coefficient" in p for p in answer.validate()))
+
+    def test_the_followed_unit_is_one_constant(self):
+        import g4follow
+        self.assertEqual(g4follow.FOLLOWED_UNIT, feedback()["unit"])
 
 
 class TheTermsAreSaid(unittest.TestCase):
