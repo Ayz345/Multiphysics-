@@ -132,6 +132,37 @@ class ASiblingsCutIsMeshed(unittest.TestCase):
             body.mesh(SIZE)
 
 
+def inside(name, mother, r, half_z, z=0.0):
+    return {"name": name, "shape": "tube", "unit": "cm", "mother": mother, "material": "G4_WATER",
+            "params": {"rmin": 0.0, "rmax": r, "half_z": half_z}, "pos": {"x": 0.0, "y": 0.0, "z": z},
+            "pos_unit": "cm"}
+
+
+class AChildOfACutterIsTheCuttersSpace(unittest.TestCase):
+    """Stage 8, M3-6 (Gate's finding of 17:45; ruling (i) of 17:44): KRUSTY's PoolN and VapourN sit inside HeatPipeN,
+    which cuts the fuel. The touching rule places the UNCUT body, so a cutter's child overlapped it and was refused -
+    though its space is the cutter's, which the cut removes. What is inside a cutter is related as the cutter is."""
+
+    def test_a_cutters_child_and_grandchild_leave_the_mesh_as_it_was(self):
+        pool = inside("Pool0", "Pipe0", 0.546, 3.0)
+        wick = inside("Wick0", "Pool0", 0.3, 2.0)
+        with_them = cut_mesh(VOLUMES + [pool, wick])
+        self.assertEqual(with_them.fingerprint(), cut_mesh().fingerprint())
+
+    def test_an_overlap_in_no_cutter_is_still_refused(self):
+        lump = inside("Lump", "World", 0.5, 1.0)
+        lump["pos"] = {"x": 5.3, "y": 0.0, "z": 0.0}
+        with self.assertRaisesRegex(Exception, "Lump[\\s\\S]*overlap"):
+            cut_mesh(VOLUMES + [lump])
+
+    def test_a_child_reaching_outside_its_cutter_is_refused_where_the_model_is_built(self):
+        wide = inside("Pool0", "Pipe0", 0.7, 3.0)               # wider than its pipe's 0.635 cm
+        cfg = g4gen.default_config()
+        cfg["volumes"] = [dict(v) for v in VOLUMES + [wide]]
+        refused = g4regions.SystemSpec.from_config(cfg).nesting_refusals()
+        self.assertTrue(any("Pool0" in str(r) for r in refused), refused)
+
+
 class FollowOnTheCutTube(unittest.TestCase):
 
     def test_a_uniform_dilatation_is_followed_exactly_and_the_walls_are_not_read(self):
