@@ -68,6 +68,12 @@ CHECKS = [
     ("meshfem_transient", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 20),
+    # Stage 8, M3-5: KRUSTY's fuel meshed with its eight heat-pipe slots cut, against g4regions' exact cut within
+    # the circles' faceting bound, and its dimensions followed in the run - a transient g4fem call expanding with
+    # CalculiX every k-th step (m3/m3_5/FOLLOW_CUT_FUEL_STATEMENT.md).
+    ("follow_cut_fuel", "meshfem", "app",
+     [("module", "gmsh"), ("module", "skfem"),
+      ("connection", "meshfem", "examples/engines/meshfem.json")], [], 20),
     ("fem_calculix", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 1),
