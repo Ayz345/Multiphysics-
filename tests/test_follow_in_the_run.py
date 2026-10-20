@@ -115,8 +115,21 @@ class ASiblingsCutIsMeshed(unittest.TestCase):
         square = {"name": "Key", "shape": "box", "unit": "cm", "mother": "World", "material": "G4_WATER",
                   "params": {"half_x": 0.3, "half_y": 0.3, "half_z": 4.0}, "pos": {"x": 5.5, "y": 0.0, "z": 0.0},
                   "pos_unit": "cm", "cuts": ["Tube"]}
-        with self.assertRaisesRegex(Exception, "Key"):
+        # the CUT refusal, naming the cutter - not the touching rule's overlap, which names it too (Gate, 09:18)
+        with self.assertRaisesRegex(Exception, r"Key[\s\S]*cut|cut[\s\S]*Key"):
             cut_mesh([TUBE, square])
+
+    def test_an_overlap_with_an_interface_stated_and_no_cuts_is_refused_naming_it(self):
+        """The hole Gate's re-read found (g4volmesh 1279-1281): a stated interface dropped the pair before its kind
+        was looked at, so an overlapping sibling with an interface stated was meshed into the body's whole solid. An
+        interface is a face; it never silences a volume."""
+        lump = {"name": "Lump", "shape": "box", "unit": "cm", "mother": "World", "material": "G4_WATER",
+                "params": {"half_x": 0.5, "half_y": 0.5, "half_z": 1.0}, "pos": {"x": 5.3, "y": 0.0, "z": 0.0},
+                "pos_unit": "cm"}
+        interfaces = [{"name": "shared", "between": ["Tube", "Lump"], "faces": []}]
+        with self.assertRaisesRegex(Exception, "overlap"):
+            body = g4volmesh.meshed_alone(dict(TUBE), [TUBE, lump], interfaces)
+            body.mesh(SIZE)
 
 
 class FollowOnTheCutTube(unittest.TestCase):
@@ -186,7 +199,7 @@ class TheExpansionInATransientIsStated(unittest.TestCase):
 
     def test_pin_a_transient_asking_the_expansion_unstated_is_refused_as_today(self):
         with tempfile.TemporaryDirectory() as folder:
-            with self.assertRaisesRegex(Exception, "steady"):
+            with self.assertRaisesRegex(Exception, "conduction only"):     # 3121-3127 refuses first, as today
                 g4native.solve_meshfem(asking_expansion(0.0, 5.0), transient_options(), Path(folder))
 
     def test_pin_a_steady_g4fem_asking_the_expansion_is_refused_as_today(self):
@@ -225,6 +238,8 @@ class HandedDimensions(g4engine.AnalyticAdapter):
     def evaluate(self, request, ctx=None):
         dims = self.dims_by_call[min(self.calls, len(self.dims_by_call) - 1)]
         self.calls += 1
+        if dims is None:                                  # a following step that hands nothing at all
+            return g4engine.Response(values={}, coefficients={}, log=["nothing handed"])
         return g4engine.Response(values={}, coefficients={"followed_dimensions": {"Fuel": dict(dims)}},
                                  log=["dimensions handed"])
 
@@ -282,6 +297,37 @@ class OnTheOneClock(unittest.TestCase):
         expected = block["sensitivities"]["rmax"][0] * (grown["rmax"] - start["rmax"]) * 1e5
         self.assertLessEqual(abs((rho[-1] - rho[0]) - expected), 2 * 2.220446049250313e-16 * abs(expected),
                              msg=f"{rho}")
+
+
+class BeforeTheFirstExchange(unittest.TestCase):
+    """Gate's ruling of 09:18 (3): the kinetics publish runs inside the first exchange, before any engine answers
+    (g4system 3218), and rebalance_start runs after it (3016). Before rebalance_start the block is the start's own -
+    every change zero, the Doppler part too - exactly; after it, no followed_dimensions ever handed is refused."""
+
+    def kinetics_and_model(self, temperature):
+        from test_reactivity_feedback import Model, stated
+
+        class Started(Model):
+            def find(self, what, region):
+                return None
+
+        kinetics = g4domain.PointKinetics(where=["Fuel"], params={"reactivity_external": 0.0015,
+                                                                  "reactivity_feedback": stated()})
+        return kinetics, Started({}, temperature)
+
+    def test_before_rebalance_the_whole_block_is_zero(self):
+        kinetics, model = self.kinetics_and_model(500.0)
+        self.assertEqual(kinetics.reactivity(model, [0.0], model.regions[0], 0.0), 0.0015)
+
+    def test_after_rebalance_nothing_handed_is_refused(self):
+        kinetics, model = self.kinetics_and_model(294.0)
+        kinetics.rebalance_start(model, [0.0])
+        with self.assertRaisesRegex(Exception, "followed_dimensions"):
+            kinetics.reactivity(model, [0.0], model.regions[0], 0.0)
+
+    def test_on_the_clock_nothing_handed_is_refused(self):
+        with self.assertRaisesRegex(Exception, "followed_dimensions"):
+            OnTheOneClock().run_study([None])
 
 
 if __name__ == "__main__":
