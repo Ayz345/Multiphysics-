@@ -1313,10 +1313,98 @@ class PointKinetics(Domain):
         return max(model.coefficient("generation_time",
                                      self.p("generation_time", 2.0e-5)), 1e-9)
 
+    # -- route (C)'s feedback (stage 8, M3-2) -----------------------------
+    # Four sensitivities a transport code computed on the core - per unit
+    # change of each followed dimension of the fuel and per kelvin of its
+    # temperature - handed as one coefficient, `reactivity_feedback`, with the
+    # start state that is its zero and the range it was computed on. Read
+    # against the followed dimensions a following step hands and the fuel's
+    # temperature in the model (stage 8, M3-6 makes that the field's volume
+    # mean). Refused outside its range, beside a second feedback of the same
+    # fuel, and with nothing followed unless the study says so.
+    REFERENCE_DEFAULT = 293.15      # the catalogue's reference_temperature
+    FOLLOWED = ("rmax", "rmin", "half_z")
+
+    def _feedback(self, model, y, region):
+        """(terms in k-units by name, sigma in quadrature, what was in force) of
+        the handed block, or None where none was handed."""
+        block = model.coefficients.get("reactivity_feedback")
+        if not block:
+            return None
+        if model.coefficient("alpha_fuel", self.p("alpha_fuel", 0.0)):
+            raise SystemError(
+                "point kinetics was handed reactivity_feedback and an alpha_fuel "
+                "together: two feedbacks of one fuel count it twice - keep one")
+        stated = self.p("reference_temperature", self.REFERENCE_DEFAULT)
+        # Every door writes the catalogue's 293.15 K in, so a value equal to it
+        # is read as UNSTATED BY VALUE (a study that types 293.15 on purpose is
+        # read the same way - the block never uses it); only another value is
+        # something the study said.
+        if stated is not None and float(stated) != self.REFERENCE_DEFAULT:
+            raise SystemError(
+                f"point kinetics: reference_temperature {float(stated):g} K is "
+                f"stated beside reactivity_feedback, whose zero is its own start "
+                f"({float(block['start']['temperature']):g} K) - take it out")
+        start, sensitivity, span = (block["start"], block["sensitivities"],
+                                    block["range"])
+        body = block.get("body", region.name)
+        temperature = float(model.temperature(y, body))
+        follow = self.p("follow", True)
+        if follow is False or str(follow).strip().lower() == "false":
+            changes = {key: 0.0 for key in self.FOLLOWED}
+            said = ("expansion not followed - the Doppler part alone, as the "
+                    "study says (follow: false)")
+        else:
+            dims = (model.coefficients.get("followed_dimensions") or {}).get(body)
+            if dims is None:
+                raise SystemError(
+                    f"point kinetics reads reactivity_feedback on {body}, and no "
+                    f"followed_dimensions were ever handed for it: the expansion "
+                    f"part would be zero, quietly. Hand them from a following "
+                    f"step, or say follow: false for the Doppler part alone")
+            if dims.get("unit") != block.get("unit"):
+                raise SystemError(
+                    f"point kinetics: {body}'s followed_dimensions are in "
+                    f"{dims.get('unit')!r} and reactivity_feedback's unit is "
+                    f"{block.get('unit')!r}; nothing is converted")
+            changes = {key: float(dims[key]) - float(start[key])
+                       for key in self.FOLLOWED}
+            said = "expansion followed (the last dimensions handed)"
+        state = dict(changes, temperature=temperature)
+        for key, value in state.items():
+            low, high = (float(v) for v in span[key])
+            slack = 1e-9 * max(abs(low), abs(high))
+            if not low - slack <= value <= high + slack:
+                what = "temperature" if key == "temperature" else f"{key} change"
+                raise SystemError(
+                    f"reactivity_feedback is refused outside the range it was "
+                    f"computed on: the {what} {value:.9g} is outside "
+                    f"[{low:.9g}, {high:.9g}] (1e-9 relative slack)")
+        steps = dict(changes,
+                     temperature=temperature - float(start["temperature"]))
+        terms = {key: float(sensitivity[key][0]) * steps[key] for key in steps}
+        sigma = math.sqrt(math.fsum((float(sensitivity[key][1]) * steps[key]) ** 2
+                                    for key in steps))
+        return terms, sigma, (said + "; sigma in quadrature of the four terms, "
+                              "not the measurement's full correlation")
+
+    def feedback_terms(self, model, y, region):
+        """The feedback block's four terms in pcm, its sigma in pcm, and what was
+        in force - said beside the reactivity; None where no block was handed."""
+        found = self._feedback(model, y, region)
+        if found is None:
+            return None
+        terms, sigma, said = found
+        return {"pcm": {key: value * 1e5 for key, value in terms.items()},
+                "sigma_pcm": sigma * 1e5, "said": said}
+
     def reactivity(self, model, y, region, t=0.0):
         """Absolute reactivity now: external, plus every feedback in force."""
         rho = model.coefficient("reactivity_external",
                                 self.p("reactivity_external", 0.0))
+        feedback = self._feedback(model, y, region)
+        if feedback is not None:
+            rho += math.fsum(feedback[0].values())
         reference = float(self.p("reference_temperature", 293.15))
         for name, coefficient in (("fuel", "alpha_fuel"),
                                   ("moderator", "alpha_moderator")):
