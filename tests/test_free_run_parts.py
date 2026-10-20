@@ -125,13 +125,13 @@ class HandsAField(g4engine.AnalyticAdapter):
 class TheKineticsReadsTheVolumeMean(unittest.TestCase):
 
     def field(self):
-        """A non-uniform field whose volume mean is none of its nodes' values: T = 400 + 2000 x (the node's x), on a
-        3 cm box, so 400-460 K, its mean 430 K by symmetry - inside route (C)'s range."""
+        """A non-uniform field whose volume mean is none of its nodes' values: T = 400 + 2000 x (the node's x + 0.015),
+        on a 3 cm box whose x runs 0 to 0.03 m, so 430-490 K, its mean 460 K by symmetry - inside route (C)'s range."""
         mesh = box(3, 3, 3, 0.03, 0.03, 0.03)
         values = [400.0 + 2000.0 * (p[0] + 0.015) for p in mesh.points]
         return MeshField(mesh, values, "local", "point", body="Fuel")
 
-    def run_study(self, field):
+    def run_study(self, field, reader=None):
         import g4molecule
         sha = hashlib.sha256((ROOT / FEEDBACK).read_bytes()).hexdigest()
         cfg = g4gen.default_config()
@@ -153,6 +153,9 @@ class TheKineticsReadsTheVolumeMean(unittest.TestCase):
         model.add(g4engine.EngineBlock("hot", HandsAField(field), "per_step", regions=["Fuel"],
                                        wants=[("temperature", "Fuel")]))
         model.connect("hot", "temperature@Fuel", "model", "temperature@Fuel")
+        if reader is not None:
+            model.add(g4engine.EngineBlock("reader", reader, "per_step", regions=["Fuel"], wants=[]))
+            model.connect("model", "reactivity@Fuel", "reader", "reactivity@Fuel")
         block = json.loads((ROOT / FEEDBACK).read_text(encoding="utf-8"))
         return model.run(), block
 
@@ -167,10 +170,69 @@ class TheKineticsReadsTheVolumeMean(unittest.TestCase):
         rho = result.series("model.reactivity@Fuel")
         expected = block["sensitivities"]["temperature"][0] * (mean - block["start"]["temperature"]) * 1e5
         bound = 5 * EPS * abs(expected) + 3 * EPS * mean * abs(block["sensitivities"]["temperature"][0]) * 1e5
-        self.assertLessEqual(abs(rho[-1] - expected), bound, f"rho {rho}; mean {mean}; expected {expected}")
+        # Every recorded sample after the start's own: at t0 the block is the start's zero, before the first
+        # exchange (M3-5's flag), by definition. F5 (Gate 10:10): the published port is a FEEDTHROUGH, so each later
+        # sample carries the engine's temperature, not the default input's fallback.
+        for value in rho[1:]:
+            self.assertLessEqual(abs(value - expected), bound, f"rho {rho}; mean {mean}; expected {expected}")
         for node in (min(field.values), max(field.values), field.values[0]):
             wrong = block["sensitivities"]["temperature"][0] * (node - block["start"]["temperature"]) * 1e5
             self.assertGreater(abs(rho[-1] - wrong), 1e3 * bound, f"rho reads a node's value {node}")
+
+
+class ReadsTheReactivity(g4engine.AnalyticAdapter):
+    """A block wired to model.reactivity@Fuel, keeping what each call was handed - the wire's value, not the record's."""
+
+    def __init__(self):
+        super().__init__("reader", produces=[], needs=["reactivity"])
+        self.seen = []
+
+    def evaluate(self, request, ctx=None):
+        self.seen.append((request.t0, (request.inputs.get("reactivity") or {}).get("Fuel")))
+        return g4engine.Response(values={}, log=["read"])
+
+
+class TheWireCarriesTheFeedback(unittest.TestCase):
+    """F5 (Gate 10:10): the published reactivity is a FEEDTHROUGH port, so a block wired to it reads the Doppler term
+    of the engine's temperature - every reader of the port, not only the record."""
+
+    def test_a_reader_of_the_port_is_handed_the_engines_doppler_term(self):
+        case = TheKineticsReadsTheVolumeMean()
+        field = case.field()
+        weights = field.mesh.point_measures()
+        mean = math.fsum(v * w for v, w in zip(field.values, weights)) / math.fsum(weights)
+        reader = ReadsTheReactivity()
+        result, block = case.run_study(field, reader=reader)
+        expected = block["sensitivities"]["temperature"][0] * (mean - block["start"]["temperature"]) * 1e5
+        bound = 5 * EPS * abs(expected) + 3 * EPS * mean * abs(block["sensitivities"]["temperature"][0]) * 1e5
+        later = [value for t0, value in reader.seen if t0 and t0 > 0]
+        self.assertTrue(later, reader.seen)
+        for value in later:
+            self.assertLessEqual(abs(value - expected), bound, f"{reader.seen}; expected {expected}")
+
+
+class AModelTemperatureIsReadAsBefore(unittest.TestCase):
+    """F5's pin (Gate 10:10, test 3): with the fuel's temperature the model's OWN state (a lumped heat domain, no
+    engine), the published reactivity carries S_T (T - T0) as it always did - unchanged by the FEEDTHROUGH."""
+
+    def test_the_lumped_temperature_feeds_the_published_reactivity(self):
+        sha = hashlib.sha256((ROOT / FEEDBACK).read_bytes()).hexdigest()
+        block = json.loads((ROOT / FEEDBACK).read_text(encoding="utf-8"))
+        model = g4system.System("model temperature")
+        model.solver.update({"integrator": "ros2", "t_end": 2.0, "dt": 1.0})
+        kinetics = g4domain.PointKinetics(where=["Fuel"], params={
+            "rated_power": 0.0, "reactivity_external": 0.0, "follow": False,
+            "reactivity_feedback": {"path": FEEDBACK, "sha256": sha}})
+        spec = fuel_spec(400.0)
+        spec.regions["Fuel"].fixed_temperature = True
+        coupled = g4domain.CoupledModel("model", spec, [g4domain.HeatLumped(), kinetics])
+        coupled.use_temperature_curves = False
+        model.add(coupled)
+        coupled.configure()
+        rho = model.run().series("model.reactivity@Fuel")
+        expected = block["sensitivities"]["temperature"][0] * (400.0 - block["start"]["temperature"]) * 1e5
+        for value in rho[1:]:
+            self.assertLessEqual(abs(value - expected), 5 * EPS * abs(expected), f"{rho}; expected {expected}")
 
 
 P0 = 3750.0          # W at n = 1 here (a test's own number; M3-7's P0 is sealed from the paper's lines)
@@ -234,7 +296,7 @@ def connection_file(**options):
 def study_of(domains, connection, workdir):
     import g4study
     study = g4study.Study("the free run's parts")
-    study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+    study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"], reduce="volume_mean")]
     study.domains = domains
     study.engine_uses = [g4study.EngineUse("meshfem", usage="per_step", produces=["temperature"],
                                            params={"config": str(connection), "workdir": str(workdir)})]
@@ -265,9 +327,10 @@ class TheCompileWiresThePower(unittest.TestCase):
         heat = g4study.Domain(capability="heat", method="lumped", where=["Fuel"], params={}, why="x")
         plan = g4compile.compile_study(study_of([kinetics_domain(), heat], connection, folder), fuel_spec())
         said = " ".join(str(p) for p in plan.problems)
-        self.assertTrue(plan.problems, "a coupled heat domain and a meshfem engine both solving Fuel's heat compiled")
-        self.assertIn("Fuel", said)
-        self.assertIn("temperature", said)
+        # M6's one-writer rule refuses it, in its own words (read at the failing first, 20 Oct 10:08)
+        self.assertIn("temperature in Fuel would be written by", said, said)
+        self.assertIn("It has one writer; keep one of them", said, said)
+        self.assertIn("Conduction on a mesh", said, said)
 
 
 class OneStartTemperature(unittest.TestCase):
