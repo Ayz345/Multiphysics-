@@ -132,6 +132,12 @@ def carry(field_dict, sigma_dict, target):
     return values, sigma
 
 
+def transfer_said(field):
+    """A carried field's transfer record as JSON. map_field hands it read-only (g4meshfield._frozen: a
+    MappingProxyType), which json.dumps refuses; default=dict thaws each mapping."""
+    return json.dumps(field.transfer, default=dict)
+
+
 def outside_every_tet(points, mesh_points, cells, tolerance=1e-12):
     """The indices of `points` that lie in no tetrahedron of the mesh (barycentric coordinates each >= -tolerance),
     found through a bucket grid of the tetrahedra's bounding boxes."""
@@ -318,7 +324,7 @@ def shape(transport_json, study_path, size, out_path, s1_printed=("1.025669", "0
           f"plain total; the shares tally (J per source particle, mean and sigma): {record['shares']}")
     started = time.time()
     carried, sigma = carry(fuel, fuel_sigma, mesh)
-    print(f"  the map {MAP}: {time.time() - started:.1f} s; transfer {json.dumps(carried.transfer)}")
+    print(f"  the map {MAP}: {time.time() - started:.1f} s; transfer {transfer_said(carried)}")
     values = list(carried.values)
     fractions = g4native.normalised_shape(values)
     for label, ok, said in judged_fractions(fractions, nodes):
