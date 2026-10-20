@@ -1439,7 +1439,27 @@ def _cutters_of(volume, by_name):
                         float(params["rmax"]) * scale,
                         float(params["half_z"]) * scale))
         related.add(other_name)
+        # What lies inside a cutter lies in the space the cut removes, so it
+        # meets this body only as the cutter does (stage 8, M3-6: KRUSTY's
+        # pools and vapours inside the pipes that cut the fuel were refused as
+        # overlapping the UNCUT body the touching rule places - Gate's finding
+        # of 20 Oct 17:45). A child reaching outside its cutter is refused where
+        # the model is built (g4regions' nesting refusal), never here.
+        related.update(_inside(other_name, by_name))
     return cutters, related
+
+
+def _inside(name, by_name):
+    """Every body inside `name`, at any depth - _family's downward half."""
+    down, grew = set(), True
+    while grew:
+        grew = False
+        for other, volume in by_name.items():
+            if other not in down and (volume.get("mother") == name
+                                      or volume.get("mother") in down):
+                down.add(other)
+                grew = True
+    return down
 
 
 def meshed_alone(volume, volumes, interfaces):
