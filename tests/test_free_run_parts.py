@@ -581,13 +581,20 @@ class AMeshFieldHeatSourceSteps(unittest.TestCase):
 class TheDensityIsTheRequestsUnit(unittest.TestCase):
     """F8 (found by the compiled test (c), 20 Oct 17:04; Gate's ruling of 17:06): the request's density is g/cm3 (the
     mixture's effective_density; OpenMC's set_density("g/cm3", ...)), and the transient step's rho c is kg/m3 x J/kg/K.
-    A compiled study's first answer - adiabatic, the kinetics' power P0 at n = 1 over the first second - rises by
-    P0 dt / (rho c V) with rho = 1000 x the mixture's g/cm3. The mesh's volume differs from the tube's by at most its
-    circles' faceting at the mesh size (each circle's 1 - sin(theta)/theta, theta = 2 asin(h / 2R)): that fraction,
-    summed over the two circles, is the bound on the rise's relative error (derived, printed)."""
+
+    A compiled study's first answer - adiabatic, the kinetics' power P0 at n = 1 over the first second dt - rises in
+    its volume mean by P0 dt / (rho c V) with rho = 1000 x the mixture's g/cm3 and V the mesh's own volume (the sum of
+    its point measures, the weights the mean is taken with). DERIVED: backward Euler's rows are C (u1 - u0)/dt + K u1 =
+    F; with no film and no held state K's columns sum to zero and C's (lumped or consistent) to rho c w_j, so summed
+    over the rows rho c sum_j w_j (u1_j - u0_j) = dt (P0 + sum_i r_i), r the solve's residual. g4fem refuses a solve
+    whose residual exceeds RESIDUAL_LIMIT x max|rhs| (_solved), so |sum r| <= n RESIDUAL_LIMIT max|rhs|, and
+    max|rhs| <= rho c max(w) T0 / dt + P0 (no node's load exceeds the whole). The rounding beside it - the right-hand
+    side's (4 eps of rho c V T0 / dt + P0) and the mean's subtraction (4 eps of T_mean / rise) - is added as it is."""
 
     def test_the_first_rise_is_p0_dt_over_rho_c_v(self):
         import g4study
+        import g4wire
+        from g4meshfield import Mesh
         connection, folder = connection_file()
         engine = g4study.EngineUse("meshfem", usage="per_step", produces=["temperature"],
                                    params={"config": str(connection), "workdir": str(folder)})
@@ -599,14 +606,22 @@ class TheDensityIsTheRequestsUnit(unittest.TestCase):
         density = spec.regions["Fuel"].mixture.effective_density()            # g/cm3
         result = run_compiled(study, spec)
         engine_key = next(k for k in result.data if k.endswith("temperature@Fuel") and k.startswith("engine"))
-        rise = result.series(engine_key)[0] - 294.0
-        volume = math.pi * (0.055 ** 2 - 0.02 ** 2) * 0.25
-        expected = P0 * 1.0 / (1000.0 * density * 142.0 * volume)
-        size = 0.01                                                            # connection_file's mesh_size
-        faceting = math.fsum(1 - math.sin(t) / t for t in (2 * math.asin(size / (2 * r)) for r in (0.055, 0.02)))
-        print(f"\n     F8: density {density!r} g/cm3; first rise {rise!r} K against P0 dt / (rho c V) = {expected!r} K; "
-              f"bound {faceting:.3e} relative (the two circles' faceting at {size} m)")
-        self.assertLessEqual(abs(rise - expected) / expected, faceting)
+        first = result.series(engine_key)[0]
+        answered = min(folder.glob("meshfem_*/response.json"), key=lambda p: p.stat().st_mtime)
+        answer = g4wire.hydrate(json.loads(answered.read_text(encoding="utf-8")), answered.parent)
+        field = answer["mesh_fields"]["temperature"]["Fuel"]
+        weights = Mesh.from_dict(field["mesh"]).point_measures()
+        volume = math.fsum(weights)
+        mean = math.fsum(v * w for v, w in zip(field["values"], weights)) / volume
+        self.assertEqual(mean, first, f"{answered}: not the first answer the study recorded")
+        start, dt, rho_c = 294.0, 1.0, 1000.0 * density * 142.0
+        rise, expected = first - start, P0 * dt / (rho_c * volume)
+        rhs_max = rho_c * max(weights) * start / dt + P0
+        bound = (len(weights) * g4fem.RESIDUAL_LIMIT * rhs_max / P0
+                 + 4 * EPS * (1 + rho_c * volume * start / (P0 * dt)) + 4 * EPS * first / abs(expected))
+        print(f"\n     F8: density {density!r} g/cm3, rho c {rho_c!r}; V {volume!r} m3 ({len(weights)} states); first rise "
+              f"{rise!r} K against P0 dt / (rho c V) = {expected!r} K; bound {bound:.3e} relative (derived)")
+        self.assertLessEqual(abs(rise - expected) / expected, bound)
 
 
 if __name__ == "__main__":
