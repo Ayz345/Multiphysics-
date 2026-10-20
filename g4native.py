@@ -3411,6 +3411,8 @@ def solve_meshfem(request, options, folder):
             if len(fractions) != len(order):
                 raise ValueError(f"{region}: the heat_shape has {len(fractions)} fractions for {len(order)} nodes")
             loads = {node: fraction * power for node, fraction in zip(order, fractions)}
+            notes.append(f"{region}: the heat shaped by {stated_shape['path']}, sha256 {str(stated_shape['sha256']).lower()}, "
+                         f"{len(fractions)} fractions on the mesh {fingerprint}")
 
         backend = str(options.get("backend", "calculix")).lower()
         if backend not in ("calculix", "g4fem"):
