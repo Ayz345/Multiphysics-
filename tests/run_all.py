@@ -179,6 +179,8 @@ CHECKS = [
      "POINT KINETICS READS ROUTE (C)'S FEEDBACK"),
     ("follow_in_the_run", "a body's dimensions follow in the run: cut where it is cut, one mesh, numbers on the one clock",
      "A BODY'S DIMENSIONS FOLLOW IN THE RUN"),
+    ("free_run_parts", "the free run's parts: stated properties, the volume mean, the power port, the heat shape, the ledger, one start temperature",
+     "THE FREE RUN'S PARTS"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",

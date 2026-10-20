@@ -1,0 +1,394 @@
+"""
+Stage 8, M3-6 (Gate's rulings of 20 Oct 09:54 and 09:59): the parts of the free run's one clock that are not yet
+measured - the fuel's stated properties, the temperature the kinetics reads, and the start's one temperature.
+
+- A transient meshfem connection without its conductivity or its specific_heat is refused BY NAME at the adapter's door;
+  nothing falls back to the region's null or the volume's placeholder material, and a step heats by the STATED c and
+  the region's density.
+- The kinetics' Doppler term reads the fuel's VOLUME MEAN: the engine hands the nodal field, the app reduces it
+  (Response.from_dict -> MeshField.reduce: fsum(v w) / fsum(w), w the mesh's point measures), and a CoupledModel with
+  no temperature of its own reads that held input - never a node's value.
+- The mesh's point measures are g4fem's own lumped measures, to the rounding of their accumulation.
+
+    python tests/test_free_run_parts.py
+"""
+import hashlib
+import json
+import math
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(HERE))
+os.chdir(ROOT)
+
+import g4domain  # noqa: E402
+import g4engine  # noqa: E402
+import g4fem  # noqa: E402
+import g4gen  # noqa: E402
+import g4native  # noqa: E402
+import g4regions  # noqa: E402
+import g4system  # noqa: E402
+from g4meshfield import MeshField  # noqa: E402
+from test_fem_backend import box  # noqa: E402
+from test_meshfem_transient import request, transient_options, RHO_C, SLAB_VOLUME  # noqa: E402
+
+EPS = 2.220446049250313e-16
+FEEDBACK = "examples/engines/krusty/reactivity_feedback.json"
+
+
+def available(**options):
+    folder = Path(tempfile.mkdtemp(prefix="free_run_parts_"))
+    config = folder / "meshfem.json"
+    config.write_text(json.dumps(options), encoding="utf-8")
+    try:
+        return g4engine.make_adapter("meshfem", "meshfem", {"config": str(config), "workdir": str(folder)}).available()
+    finally:
+        import shutil
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+class ThePropertiesAreStated(unittest.TestCase):
+    """Gate's 09:06 note and 09:54 Q1 (iii): k and c come from the connection, by name, or the connection is refused."""
+
+    def test_no_specific_heat_is_refused_naming_it(self):
+        given = transient_options()
+        given.pop("specific_heat")
+        ok, why = available(**given)
+        self.assertFalse(ok)
+        self.assertIn("specific_heat", why)
+
+    def test_no_conductivity_is_refused_naming_it(self):
+        given = transient_options()
+        given.pop("conductivity")
+        ok, why = available(**given)
+        self.assertFalse(ok)
+        self.assertIn("conductivity", why)
+
+    def test_a_step_heats_by_the_stated_c_and_the_regions_density(self):
+        """One insulated step of the slab at 500 W: T0 + P dt / (rho V c) with c the STATED 142 and rho the region's
+        17,340 - not water's 4,186 and 1,000, which the slab's volume material names. Exact arithmetic of the step
+        (M3-3's (i)): 1e-9 relative."""
+        asked = request(0.0, 5.0, 500.0)
+        for volume in asked["geometry"]["volumes"]:
+            volume["material"] = "G4_WATER"             # the placeholder a study's volume carries; never read here
+        with tempfile.TemporaryDirectory() as folder:
+            answer = g4native.solve_meshfem(asked, transient_options(), Path(folder))
+        expected = 293.25 + 500.0 * 5.0 / (RHO_C * SLAB_VOLUME)
+        worst = max(abs(v - expected) for v in answer["state"]["regions"]["Slab"]) / expected
+        self.assertLessEqual(worst, 1e-9)
+
+
+def cell_counts(mesh):
+    counts = [0] * len(mesh.points)
+    for cell in mesh.cells:
+        for node in cell:
+            counts[node] += 1
+    return counts
+
+
+class TheMeasuresAreG4femsOwn(unittest.TestCase):
+    """Gate's 09:59 ruling 6: mesh.point_measures (the reduction's weights) against g4fem's own lumped measures (the
+    capacity the step conserves). Each is a sum of the same V/4 shares over a node's incident cells, accumulated by +=,
+    so each errs by at most n_incident x eps relative; their difference by twice that - judged at
+    2 x max(n_incident) x eps, the derivation printed."""
+
+    def test_the_two_measures_agree_to_their_accumulation(self):
+        mesh = box(4, 4, 4, 0.03, 0.03, 0.03)
+        op = g4fem.Solid(mesh).operator()
+        point = mesh.point_measures()
+        places = list(op.places[:op.states])
+        mine = {int(p): float(op.measures[s]) for s, p in enumerate(places)}
+        bound = 2 * max(cell_counts(mesh)) * EPS
+        worst = max(abs(point[p] - mine[p]) / mine[p] for p in mine)
+        self.assertLessEqual(worst, bound, f"worst {worst:.2e} against 2 x {max(cell_counts(mesh))} x eps = {bound:.2e}")
+
+
+class HandsAField(g4engine.AnalyticAdapter):
+    """Stands in for the meshfem worker: hands the fuel's temperature as a nodal field and NO number beside it, through
+    Response.from_dict - the real door, where the app reduces the field to its scalar (g4engine 841-847)."""
+
+    def __init__(self, field):
+        super().__init__("hot", produces=["temperature"], needs=[])
+        self.field = field
+
+    def evaluate(self, request, ctx=None):
+        return g4engine.Response.from_dict({"values": {}, "log": ["a field handed"],
+                                            "mesh_fields": {"temperature": {"Fuel": self.field.to_dict()}}})
+
+
+class TheKineticsReadsTheVolumeMean(unittest.TestCase):
+
+    def field(self):
+        """A non-uniform field whose volume mean is none of its nodes' values: T = 400 + 2000 x (the node's x), on a
+        3 cm box, so 400-460 K, its mean 430 K by symmetry - inside route (C)'s range."""
+        mesh = box(3, 3, 3, 0.03, 0.03, 0.03)
+        values = [400.0 + 2000.0 * (p[0] + 0.015) for p in mesh.points]
+        return MeshField(mesh, values, "local", "point", body="Fuel")
+
+    def run_study(self, field):
+        import g4molecule
+        sha = hashlib.sha256((ROOT / FEEDBACK).read_bytes()).hexdigest()
+        cfg = g4gen.default_config()
+        cfg["volumes"] = [{"name": "Fuel", "shape": "tube", "params": {"rmin": 2.0, "rmax": 5.5, "half_z": 12.5},
+                           "unit": "cm", "material": "G4_WATER", "mother": "World",
+                           "pos": {"x": 0, "y": 0, "z": 0}, "pos_unit": "cm", "color": "0.2 0.5 1 0.5",
+                           "sensitive": True}]
+        spec = g4regions.SystemSpec.from_config(cfg)
+        spec.regions["Fuel"].mixture = g4molecule.material("UO2, 4.95% enriched").mixture()
+        spec.regions["Fuel"].temperature = 294.0
+        model = g4system.System("volume mean")
+        model.solver.update({"integrator": "ros2", "t_end": 2.0, "dt": 1.0})
+        kinetics = g4domain.PointKinetics(where=["Fuel"], params={
+            "rated_power": 0.0, "reactivity_external": 0.0, "follow": False,
+            "reactivity_feedback": {"path": FEEDBACK, "sha256": sha}})
+        coupled = g4domain.CoupledModel("model", spec, [kinetics])
+        model.add(coupled)
+        coupled.configure()
+        model.add(g4engine.EngineBlock("hot", HandsAField(field), "per_step", regions=["Fuel"],
+                                       wants=[("temperature", "Fuel")]))
+        model.connect("hot", "temperature@Fuel", "model", "temperature@Fuel")
+        block = json.loads((ROOT / FEEDBACK).read_text(encoding="utf-8"))
+        return model.run(), block
+
+    def test_the_doppler_term_reads_the_volume_mean(self):
+        """The expected mean by the same rule as the app's (fsum of v w over fsum of w, w the point measures): two fsums
+        and a quotient, each exactly rounded, so the scalar the app holds is within about 3 eps x T of it; the block's
+        term S_T (T - T0) x 1e5 then adds two more roundings - judged at 5 eps x |term|, printed."""
+        field = self.field()
+        weights = field.mesh.point_measures()
+        mean = math.fsum(v * w for v, w in zip(field.values, weights)) / math.fsum(weights)
+        result, block = self.run_study(field)
+        rho = result.series("model.reactivity@Fuel")
+        expected = block["sensitivities"]["temperature"][0] * (mean - block["start"]["temperature"]) * 1e5
+        bound = 5 * EPS * abs(expected) + 3 * EPS * mean * abs(block["sensitivities"]["temperature"][0]) * 1e5
+        self.assertLessEqual(abs(rho[-1] - expected), bound, f"rho {rho}; mean {mean}; expected {expected}")
+        for node in (min(field.values), max(field.values), field.values[0]):
+            wrong = block["sensitivities"]["temperature"][0] * (node - block["start"]["temperature"]) * 1e5
+            self.assertGreater(abs(rho[-1] - wrong), 1e3 * bound, f"rho reads a node's value {node}")
+
+
+P0 = 3750.0          # W at n = 1 here (a test's own number; M3-7's P0 is sealed from the paper's lines)
+
+
+def fuel_spec(temperature=294.0):
+    import g4molecule
+    cfg = g4gen.default_config()
+    cfg["volumes"] = [{"name": "Fuel", "shape": "tube", "params": {"rmin": 2.0, "rmax": 5.5, "half_z": 12.5},
+                       "unit": "cm", "material": "G4_WATER", "mother": "World", "pos": {"x": 0, "y": 0, "z": 0},
+                       "pos_unit": "cm", "color": "0.2 0.5 1 0.5", "sensitive": True}]
+    spec = g4regions.SystemSpec.from_config(cfg)
+    spec.regions["Fuel"].mixture = g4molecule.material("UO2, 4.95% enriched").mixture()
+    spec.regions["Fuel"].temperature = temperature
+    return spec
+
+
+class ThePowerIsAPublishedPort(unittest.TestCase):
+    """Gate's ruling (1), amended 10:05: point kinetics PUBLISHES heat_source@<region> = rated_power x max(n, 0) - the
+    one number its sources() contributes - so a study wires it to an engine by name; rated_power is P0, the power at
+    n = 1. Absent, not zero, when no rated_power is stated."""
+
+    def coupled(self, params):
+        kinetics = g4domain.PointKinetics(where=["Fuel"], params=params)
+        coupled = g4domain.CoupledModel("model", fuel_spec(), [kinetics])
+        coupled.configure()
+        return coupled
+
+    def test_the_port_is_there_only_with_a_rated_power(self):
+        stated = {p.name for p in self.coupled({"rated_power": P0}).output_specs()}
+        self.assertIn("heat_source@Fuel", stated)
+        bare = {p.name for p in self.coupled({}).output_specs()}
+        self.assertNotIn("heat_source@Fuel", bare)
+
+    def test_it_publishes_p0_at_the_start_and_p0_n_after(self):
+        model = g4system.System("power port")
+        model.solver.update({"integrator": "ros2", "t_end": 2.0, "dt": 1.0})
+        kinetics = g4domain.PointKinetics(where=["Fuel"], params={"rated_power": P0, "reactivity_external": 0.001})
+        coupled = g4domain.CoupledModel("model", fuel_spec(), [kinetics])
+        coupled.use_temperature_curves = False
+        model.add(coupled)
+        coupled.configure()
+        result = model.run()
+        power, n = result.series("model.heat_source@Fuel"), result.series("model:Fuel:n")
+        self.assertEqual(power[0], P0 * n[0])
+        self.assertEqual(n[0], 1.0)
+        for p, m in zip(power, n):
+            self.assertLessEqual(abs(p - P0 * m), 2 * EPS * P0 * m)
+        self.assertGreater(n[-1], 1.0)
+
+
+def connection_file(**options):
+    folder = Path(tempfile.mkdtemp(prefix="free_run_parts_conn_"))
+    path = folder / "meshfem.json"
+    path.write_text(json.dumps(dict({"mesh_size": 0.01, "conductivity": 11.3, "specific_heat": 142.0,
+                                     "backend": "g4fem", "transient": True, "carry_state": True,
+                                     "where": ["Fuel"]}, **options)), encoding="utf-8")
+    return path, folder
+
+
+def study_of(domains, connection, workdir):
+    import g4study
+    study = g4study.Study("the free run's parts")
+    study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"])]
+    study.domains = domains
+    study.engine_uses = [g4study.EngineUse("meshfem", usage="per_step", produces=["temperature"],
+                                           params={"config": str(connection), "workdir": str(workdir)})]
+    study.schedule.update(t_start=0.0, t_end=10.0, dt=5.0)
+    return study
+
+
+def kinetics_domain(**params):
+    import g4study
+    return g4study.Domain(capability="neutronics", method="point_kinetics", where=["Fuel"],
+                          params=dict({"rated_power": P0}, **params), why="x")
+
+
+class TheCompileWiresThePower(unittest.TestCase):
+
+    def test_model_heat_source_reaches_the_engine(self):
+        import g4compile
+        connection, folder = connection_file()
+        plan = g4compile.compile_study(study_of([kinetics_domain()], connection, folder), fuel_spec())
+        engine = next(iter(plan.engines.values()))
+        into = {(c.src, c.src_port, c.dst_port) for c in plan.model.connections if c.dst == engine.name}
+        self.assertIn(("model", "heat_source@Fuel", "heat_source@Fuel"), into, plan.problems)
+
+    def test_two_solvers_of_one_bodys_heat_are_refused_naming_both(self):
+        import g4compile
+        import g4study
+        connection, folder = connection_file()
+        heat = g4study.Domain(capability="heat", method="lumped", where=["Fuel"], params={}, why="x")
+        plan = g4compile.compile_study(study_of([kinetics_domain(), heat], connection, folder), fuel_spec())
+        said = " ".join(str(p) for p in plan.problems)
+        self.assertTrue(plan.problems, "a coupled heat domain and a meshfem engine both solving Fuel's heat compiled")
+        self.assertIn("Fuel", said)
+        self.assertIn("temperature", said)
+
+
+class OneStartTemperature(unittest.TestCase):
+    """Gate's 09:13 condition 4 and 10:04 ruling (4): the stated block's start, the followed body's
+    expansion_reference and the region's temperature are one number, or the compile refuses naming all three."""
+
+    def plan(self, reference, region_temperature):
+        import g4compile
+        sha = hashlib.sha256((ROOT / FEEDBACK).read_bytes()).hexdigest()
+        connection, folder = connection_file(follow=["Fuel"], expand_every=1, expansion_reference=reference,
+                                             expansion=1.5e-5, youngs_modulus=8.5e10, poisson_ratio=0.35,
+                                             executable="ccx")
+        domain = kinetics_domain(reactivity_feedback={"path": FEEDBACK, "sha256": sha})
+        return g4compile.compile_study(study_of([domain], connection, folder), fuel_spec(region_temperature))
+
+    def test_three_unequal_are_refused_naming_all_three(self):
+        said = " ".join(str(p) for p in self.plan(300.0, 296.0).problems)
+        for word in ("reactivity_feedback", "expansion_reference", "temperature", "294", "300", "296"):
+            self.assertIn(word, said, said)
+
+    def test_three_equal_compile_without_that_refusal(self):
+        said = " ".join(str(p) for p in self.plan(294.0, 294.0).problems)
+        self.assertNotIn("expansion_reference", said, said)
+
+
+def slab_fingerprint_and_points():
+    from g4meshfield import Mesh
+    with tempfile.TemporaryDirectory() as folder:
+        answer = g4native.solve_meshfem(request(0.0, 5.0, 0.0), transient_options(), Path(folder))
+    entry = answer["mesh_fields"]["temperature"]["Slab"]
+    mesh = Mesh.from_dict(entry["mesh"])
+    print_ = mesh.fingerprint()
+    return mesh, [int(print_[i:i + 8], 16) for i in range(0, 24, 8)]
+
+
+def shape_file(fractions, fingerprint):
+    folder = Path(tempfile.mkdtemp(prefix="free_run_parts_shape_"))
+    path = folder / "heat_shape.json"
+    path.write_text(json.dumps({"fractions": list(fractions), "fingerprint": list(fingerprint),
+                                "said": "a test's shape"}), encoding="utf-8")
+    return {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+class TheHeatShape(unittest.TestCase):
+    """Gate's ruling (2): a stated per-node shape (path and sha256, carrying the mesh's fingerprint as three integers);
+    each step node i is loaded with fraction_i x the scalar heat_source; a differing fingerprint or hash refused by
+    name; the shape normalised by fsum of itself to within its derived bound."""
+
+    def test_normalised_by_its_own_sum(self):
+        """fraction_i = v_i / fsum(v): each quotient errs by at most eps/2 of itself, so fsum(fractions) - 1 is at most
+        n x eps/2 x max_i f_i + the final rounding - judged at 2 eps for these few dozen values (printed)."""
+        values = [1.0 + 0.37 * i for i in range(60)]
+        fractions = g4native.normalised_shape(values)
+        self.assertLessEqual(abs(math.fsum(fractions) - 1.0), 2 * EPS)
+
+    def test_each_node_carries_its_fraction_of_the_power(self):
+        mesh, fingerprint = slab_fingerprint_and_points()
+        weights = mesh.point_measures()
+        fractions = g4native.normalised_shape(weights)         # by volume: the uniform shape, by another door
+        options = transient_options(heat_shape=shape_file(fractions, fingerprint))
+        with tempfile.TemporaryDirectory() as folder:
+            answer = g4native.solve_meshfem(request(0.0, 5.0, 500.0), options, Path(folder))
+        expected = 293.25 + 500.0 * 5.0 / (RHO_C * SLAB_VOLUME)
+        worst = max(abs(v - expected) for v in answer["state"]["regions"]["Slab"]) / expected
+        self.assertLessEqual(worst, 1e-9)
+
+    def test_a_shape_of_another_mesh_is_refused_by_name(self):
+        mesh, fingerprint = slab_fingerprint_and_points()
+        fractions = g4native.normalised_shape(mesh.point_measures())
+        options = transient_options(heat_shape=shape_file(fractions, [0, 0, 0]))
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(Exception, "fingerprint"):
+                g4native.solve_meshfem(request(0.0, 5.0, 500.0), options, Path(folder))
+
+    def test_a_shape_of_another_hash_is_refused_by_name(self):
+        mesh, fingerprint = slab_fingerprint_and_points()
+        stated = shape_file(g4native.normalised_shape(mesh.point_measures()), fingerprint)
+        stated["sha256"] = "0" * 64
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(Exception, "sha256"):
+                g4native.solve_meshfem(request(0.0, 5.0, 500.0), transient_options(heat_shape=stated), Path(folder))
+
+
+class TheLedgerIsHanded(unittest.TestCase):
+    """Gate's ruling (3): the worker HANDS energy_stored@<body> (W averaged over the step) and energy_lost@<body> (W, by
+    face_flows under the stated films) as values, through the engine door; and they close against the heat put in.
+    A backward-Euler step's rows of K sum to zero, so the step's residual summed over the nodes IS stored + lost - put
+    in; g4fem's solve refuses a residual above RESIDUAL_LIMIT (1e-6) x the drive per row, so the closure is bounded by
+    n x 1e-6 x max|rhs| - judged there, the actual expected near rounding (printed)."""
+
+    def answer(self):
+        options = transient_options(film={"Slab": {"z+": [50.0, 293.25]}})
+        req = request(0.0, 5.0, 500.0)
+        req["wants"] = list(req["wants"]) + [{"quantity": "energy_stored", "region": "Slab"},
+                                             {"quantity": "energy_lost", "region": "Slab"}]
+        with tempfile.TemporaryDirectory() as folder:
+            return g4native.solve_meshfem(req, options, Path(folder))
+
+    def test_the_two_pass_the_engine_door(self):
+        answer = self.answer()
+        response = g4engine.Response.from_dict(dict(answer))
+        self.assertEqual(response.errors, [], response.errors)
+        for quantity in ("energy_stored", "energy_lost"):
+            self.assertIn((quantity, "Slab"), response.values)
+
+    def test_stored_and_lost_close_against_the_heat_put_in(self):
+        from g4meshfield import Mesh
+        answer = self.answer()
+        stored = answer["values"]["energy_stored"]["Slab"]
+        lost = answer["values"]["energy_lost"]["Slab"]
+        mesh = Mesh.from_dict(answer["mesh_fields"]["temperature"]["Slab"]["mesh"])
+        shares = mesh.point_measures()
+        total = math.fsum(shares)
+        # the largest row of the step's right-hand side: C_i T0 / dt + q_i, C_i = rho c m_i, q_i = P m_i / V
+        largest = max(RHO_C * m * 293.25 / 5.0 + 500.0 * m / total for m in shares)
+        bound = len(shares) * 1e-6 * largest
+        print(f"\n     ledger: stored {stored!r} W + lost {lost!r} W - 500 W = {stored + lost - 500.0:.3e} W against "
+              f"n x 1e-6 x max|rhs| = {len(shares)} x 1e-6 x {largest:.6g} = {bound:.3e} W")
+        self.assertLessEqual(abs(stored + lost - 500.0), bound, f"stored {stored} + lost {lost} vs 500 W")
+
+
+if __name__ == "__main__":
+    print("THE FREE RUN'S PARTS: STATED PROPERTIES, THE VOLUME MEAN, ONE START TEMPERATURE")
+    unittest.main(verbosity=1)
