@@ -1325,12 +1325,59 @@ class PointKinetics(Domain):
     REFERENCE_DEFAULT = 293.15      # the catalogue's reference_temperature
     FOLLOWED = ("rmax", "rmin", "half_z")
 
+    def _stated_feedback(self):
+        """The block the study states under `reactivity_feedback` - a path and
+        its sha256, {"path": ..., "sha256": ...} - read once and checked against
+        its hash; None where none is stated. It is a stated input and not an
+        engine's coefficient: it has words in it, and an engine's coefficients
+        are numbers (Response.validate) - Gate's ruling F1, stage 8."""
+        import hashlib
+        import json
+        from pathlib import Path
+        stated = self.p("reactivity_feedback")
+        if not stated:
+            return None
+        if (not isinstance(stated, dict) or not stated.get("path")
+                or not stated.get("sha256")):
+            raise SystemError(
+                "point kinetics: reactivity_feedback is stated as a path and its "
+                "sha256, {\"path\": ..., \"sha256\": ...}; the block itself is not "
+                "typed into a study")
+        key = (str(stated["path"]), str(stated["sha256"]).lower())
+        read = getattr(self, "_feedback_read", None)
+        if read is not None and read[0] == key:
+            return read[1]
+        path = Path(key[0])
+        if not path.is_absolute():
+            path = Path(__file__).resolve().parent / path
+        if not path.is_file():
+            raise SystemError(
+                f"point kinetics: reactivity_feedback names {key[0]}, and there "
+                f"is no such file ({path})")
+        data = path.read_bytes()
+        found = hashlib.sha256(data).hexdigest()
+        if found != key[1]:
+            raise SystemError(
+                f"point kinetics: reactivity_feedback {key[0]} has sha256 "
+                f"{found}, not the {key[1]} the study states - the file changed "
+                f"or the study names another")
+        block = json.loads(data.decode("utf-8"))
+        self._feedback_read = (key, block)
+        return block
+
     def _feedback(self, model, y, region):
         """(terms in k-units by name, sigma in quadrature, what was in force) of
-        the handed block, or None where none was handed."""
-        block = model.coefficients.get("reactivity_feedback")
-        if not block:
+        the stated block, or None where none is stated."""
+        block = self._stated_feedback()
+        if block is None:
             return None
+        import g4follow
+        if block.get("unit") != g4follow.FOLLOWED_UNIT:
+            raise SystemError(
+                f"point kinetics: reactivity_feedback's unit is "
+                f"{block.get('unit')!r} and the followed dimensions are handed in "
+                f"{g4follow.FOLLOWED_UNIT!r} (g4follow.FOLLOWED_UNIT); nothing is "
+                f"converted")
         if model.coefficient("alpha_fuel", self.p("alpha_fuel", 0.0)):
             raise SystemError(
                 "point kinetics was handed reactivity_feedback and an alpha_fuel "
@@ -1362,11 +1409,6 @@ class PointKinetics(Domain):
                     f"followed_dimensions were ever handed for it: the expansion "
                     f"part would be zero, quietly. Hand them from a following "
                     f"step, or say follow: false for the Doppler part alone")
-            if dims.get("unit") != block.get("unit"):
-                raise SystemError(
-                    f"point kinetics: {body}'s followed_dimensions are in "
-                    f"{dims.get('unit')!r} and reactivity_feedback's unit is "
-                    f"{block.get('unit')!r}; nothing is converted")
             changes = {key: float(dims[key]) - float(start[key])
                        for key in self.FOLLOWED}
             said = "expansion followed (the last dimensions handed)"

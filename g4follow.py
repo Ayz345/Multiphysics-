@@ -26,6 +26,9 @@ import copy
 import math
 
 UNIT_M = {"mm": 1e-3, "cm": 1e-2, "m": 1.0}
+# The unit followed dimensions are handed in, as numbers only (stage 8, M3-2 and M3-5, Gate's ruling F1): one
+# constant names it, the worker converts to it, and a feedback block in another unit is refused by name.
+FOLLOWED_UNIT = "cm"
 
 
 class FollowError(ValueError):
