@@ -155,7 +155,7 @@ class TheKineticsReadsTheVolumeMean(unittest.TestCase):
         model.connect("hot", "temperature@Fuel", "model", "temperature@Fuel")
         if reader is not None:
             model.add(g4engine.EngineBlock("reader", reader, "per_step", regions=["Fuel"], wants=[]))
-            model.connect("model", "reactivity@Fuel", "reader", "reactivity@Fuel")
+            model.connect("model", "reactivity@Fuel", "reader", "reactivity")      # the reader's one input
         block = json.loads((ROOT / FEEDBACK).read_text(encoding="utf-8"))
         return model.run(), block
 
@@ -188,7 +188,10 @@ class ReadsTheReactivity(g4engine.AnalyticAdapter):
         self.seen = []
 
     def evaluate(self, request, ctx=None):
-        self.seen.append((request.t0, (request.inputs.get("reactivity") or {}).get("Fuel")))
+        handed = request.inputs.get("reactivity")
+        if isinstance(handed, dict):                      # keyed by body, or a global value under None
+            handed = handed.get("Fuel", handed.get(None, next(iter(handed.values()), None)))
+        self.seen.append((request.t0, handed))
         return g4engine.Response(values={}, log=["read"])
 
 
