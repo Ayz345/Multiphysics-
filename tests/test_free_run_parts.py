@@ -578,6 +578,37 @@ class AMeshFieldHeatSourceSteps(unittest.TestCase):
         self.assertLessEqual(worst, 1e-9)
 
 
+class TheDensityIsTheRequestsUnit(unittest.TestCase):
+    """F8 (found by the compiled test (c), 20 Oct 17:04; Gate's ruling of 17:06): the request's density is g/cm3 (the
+    mixture's effective_density; OpenMC's set_density("g/cm3", ...)), and the transient step's rho c is kg/m3 x J/kg/K.
+    A compiled study's first answer - adiabatic, the kinetics' power P0 at n = 1 over the first second - rises by
+    P0 dt / (rho c V) with rho = 1000 x the mixture's g/cm3. The mesh's volume differs from the tube's by at most its
+    circles' faceting at the mesh size (each circle's 1 - sin(theta)/theta, theta = 2 asin(h / 2R)): that fraction,
+    summed over the two circles, is the bound on the rise's relative error (derived, printed)."""
+
+    def test_the_first_rise_is_p0_dt_over_rho_c_v(self):
+        import g4study
+        connection, folder = connection_file()
+        engine = g4study.EngineUse("meshfem", usage="per_step", produces=["temperature"],
+                                   params={"config": str(connection), "workdir": str(folder)})
+        case = ACompiledStudyReadsTheEngineTemperature()
+        study = case.kinetics_study(engine, g4study.Goal(quantity="temperature", where=["Fuel"],
+                                                         reduce="volume_mean"))
+        study.domains[0].params["rated_power"] = P0
+        spec = fuel_spec()
+        density = spec.regions["Fuel"].mixture.effective_density()            # g/cm3
+        result = run_compiled(study, spec)
+        engine_key = next(k for k in result.data if k.endswith("temperature@Fuel") and k.startswith("engine"))
+        rise = result.series(engine_key)[0] - 294.0
+        volume = math.pi * (0.055 ** 2 - 0.02 ** 2) * 0.25
+        expected = P0 * 1.0 / (1000.0 * density * 142.0 * volume)
+        size = 0.01                                                            # connection_file's mesh_size
+        faceting = math.fsum(1 - math.sin(t) / t for t in (2 * math.asin(size / (2 * r)) for r in (0.055, 0.02)))
+        print(f"\n     F8: density {density!r} g/cm3; first rise {rise!r} K against P0 dt / (rho c V) = {expected!r} K; "
+              f"bound {faceting:.3e} relative (the two circles' faceting at {size} m)")
+        self.assertLessEqual(abs(rise - expected) / expected, faceting)
+
+
 if __name__ == "__main__":
     print("THE FREE RUN'S PARTS: STATED PROPERTIES, THE VOLUME MEAN, ONE START TEMPERATURE")
     unittest.main(verbosity=1)
