@@ -330,6 +330,59 @@ def _build(plan, runtime_config):
                 block.geometry_at(0.0) if block.geometry_at else {}))
         except Exception:
             continue
+    # One start temperature (stage 8, M3-6): the feedback's zero, the
+    # expansion's reference and the first field are one state, or nothing that
+    # reads them is about the run that was asked for.
+    plan.problems.extend(_start_temperatures_disagree(plan, coupled))
+
+
+def _start_temperatures_disagree(plan, coupled):
+    """For each body a stated reactivity-feedback block reads: its start
+    temperature, the expansion_reference of every engine that follows that
+    body, and the body's own temperature, which seeds the first field - one
+    number, or a refusal naming all three (stage 8, M3-6; Gate's condition 4 of
+    the one-clock answer). A block that cannot be read is said by its own
+    refusal, once."""
+    found = []
+    for domain in getattr(coupled, "domains", ()):
+        stated = getattr(domain, "_stated_feedback", None)
+        if stated is None:
+            continue
+        try:
+            block = stated()
+        except SystemError as error:
+            found.append(str(error))
+            continue
+        if not block:
+            continue
+        start = float(block["start"]["temperature"])
+        bodies = [block["body"]] if block.get("body") else [r.name for r in domain.regions(coupled)]
+        for name in bodies:
+            seen = [("reactivity_feedback's start", start)]
+            region = coupled.region(name)
+            if region is not None:
+                seen.append((f"{name}'s temperature", float(region.temperature)))
+            for engine in plan.engines.values():
+                try:
+                    options = engine.adapter.options()
+                except Exception:
+                    continue
+                follow = options.get("follow")
+                follow = [follow] if isinstance(follow, str) else list(follow or ())
+                if name not in follow:
+                    continue
+                reference = options.get("expansion_reference")
+                if isinstance(reference, dict):
+                    reference = reference.get(name)
+                if reference is not None:
+                    seen.append((f"{engine.name}'s expansion_reference", float(reference)))
+            if len({value for _what, value in seen}) > 1:
+                found.append(
+                    f"{name} starts at more than one temperature: "
+                    + ", ".join(f"{what} {value:g} K" for what, value in seen)
+                    + ". The feedback's zero, the expansion's reference and the first field are one state - "
+                      "state one number in all three.")
+    return found
 
 
 def _wiring_step(plan, runtime_config):
