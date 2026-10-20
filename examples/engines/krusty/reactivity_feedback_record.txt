@@ -1,0 +1,31 @@
+THE RUNS (100,000 x 650, 50 inactive, seed 1729; CONTROL sigma <= 0.00015):
+  m3_ref: k 1.025727 +/- 0.000110  PASS
+  m3_rmax: k 1.022768 +/- 0.000109  PASS
+  m3_rmin: k 1.025614 +/- 0.000112  PASS
+  m3_halfz: k 1.020243 +/- 0.000107  PASS
+  m3_xs: k 1.025001 +/- 0.000109  PASS
+
+THE SENSITIVITIES (secant slopes over S4's 1093 K expansion; drho = 1/k_ref - 1/k):
+  m3_rmax: delta 0.075585; drho -0.002821 +/- 0.000148 (beyond 2 sigma); S -3.732104e-02 +/- 1.958173e-03 per cm
+  m3_rmin: delta 0.027486; drho -0.000107 +/- 0.000149 (below our sigma at this count (kept, not zeroed)); S -3.909230e-03 +/- 5.427655e-03 per cm
+  m3_halfz: delta 0.171785; drho -0.005241 +/- 0.000147 (beyond 2 sigma); S -3.050762e-02 +/- 8.559158e-04 per cm
+  m3_xs: delta 799.000000; drho -0.000691 +/- 0.000147 (beyond 2 sigma); S -8.647770e-07 +/- 1.842795e-07 per K
+
+THE CHECK against S4's both_T (sealed: |pred - S4| <= 2u at all four):
+  both_473 (473.15 K): pred -0.001475 +/- 0.000083; S4 -0.001657 +/- 0.000307; diff +0.000181, u 0.000318, |diff|/u 0.57: within 2u
+  both_573 (573.15 K): pred -0.002515 +/- 0.000139; S4 -0.002142 +/- 0.000308; diff -0.000373, u 0.000338, |diff|/u 1.10: within 2u
+  both_723 (723.15 K): pred -0.004300 +/- 0.000232; S4 -0.004658 +/- 0.000300; diff +0.000358, u 0.000379, |diff|/u 0.94: within 2u
+  both_1093 (1093.0 K): pred -0.008860 +/- 0.000468; S4 -0.008466 +/- 0.000292; diff -0.000394, u 0.000552, |diff|/u 0.71: within 2u
+
+BESIDE, not judged:
+  exp_473 (473.15 K): pred -0.001320 +/- 0.000059; S4 -0.001032 +/- 0.000298; diff -0.000289, u 0.000303, |diff|/u 0.95: within 2u  (beside, not judged)
+  xs_473 (473.15 K): pred -0.000155 +/- 0.000033; S4 +0.000105 +/- 0.000294; diff -0.000260, u 0.000296, |diff|/u 0.88: within 2u  (beside, not judged)
+  exp_573 (573.15 K): pred -0.002273 +/- 0.000101; S4 -0.001847 +/- 0.000293; diff -0.000426, u 0.000310, |diff|/u 1.38: within 2u  (beside, not judged)
+  xs_573 (573.15 K): pred -0.000241 +/- 0.000051; S4 -0.000287 +/- 0.000302; diff +0.000046, u 0.000306, |diff|/u 0.15: within 2u  (beside, not judged)
+  exp_723 (723.15 K): pred -0.003929 +/- 0.000175; S4 -0.003463 +/- 0.000306; diff -0.000466, u 0.000352, |diff|/u 1.32: within 2u  (beside, not judged)
+  xs_723 (723.15 K): pred -0.000371 +/- 0.000079; S4 -0.000210 +/- 0.000294; diff -0.000161, u 0.000304, |diff|/u 0.53: within 2u  (beside, not judged)
+  exp_1093 (1093.0 K): pred -0.008169 +/- 0.000363; S4 -0.007841 +/- 0.000280; diff -0.000328, u 0.000459, |diff|/u 0.71: within 2u  (beside, not judged)
+  xs_1093 (1093.0 K): pred -0.000691 +/- 0.000147; S4 -0.000581 +/- 0.000292; diff -0.000110, u 0.000327, |diff|/u 0.34: within 2u  (beside, not judged)
+  the three dimensions' sum at 1093 K: -0.008169 against S4's exp_1093 -0.007841 +/- 0.000280 (each run's own sigma as listed above)
+
+VERDICT: (C) HOLDS - the linear sum reproduces S4's both_T within 2u at all four temperatures
