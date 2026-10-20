@@ -292,7 +292,7 @@ def main():
           kinds == [("PointKinetics", ["Fuel"])] and not any(k in READERS for k, _r in kinds), f"{kinds}")
     check("(R6) the plan's engines are the meshfem engine alone", list(plan.engines) == ["engine:meshfem:per_step"],
           f"{list(plan.engines)}")
-    print(f"     said: the model's own contacts (g4domain 5031): "
+    print(f"     said: the model's own contacts (g4domain 5031): {len(coupled.interfaces)} in all, Fuel's "
           f"{[(a, b, round(area, 9)) for a, b, area, _d in coupled.interfaces if 'Fuel' in (a, b)]}")
 
     outcome = g4studytypes.run_study(study, spec)
@@ -322,8 +322,11 @@ def main():
     # R3 (b)
     first = calls[0]["request"]
     region = next(r for r in first["regions"] if r["name"] == "Fuel")
-    check("(R3b) call 1 carries no state, its region at 294.0 K and 17.34 g/cm3 exactly",
-          first.get("state") is None and region["temperature"] == T0 and region["density"] == 17.34,
+    # "no state" is no carried temperatures for Fuel - the adapter hands the first call an empty state, {} (the smoke
+    # of 21 Oct 02:08), and the worker starts from the region where none is carried (g4native 3455-3456)
+    check("(R3b) call 1 carries no temperatures, its region at 294.0 K and 17.34 g/cm3 exactly",
+          ((first.get("state") or {}).get("regions") or {}).get("Fuel") is None and region["temperature"] == T0
+          and region["density"] == 17.34,
           f"state {first.get('state')!r}, temperature {region['temperature']!r}, density {region['density']!r}")
 
     # R4 the stamp, R5 the shape's line, R6 the notes
@@ -336,7 +339,7 @@ def main():
         mesh = Mesh.from_dict(answered["mesh_fields"]["temperature"]["Fuel"]["mesh"])
         lines = [line for line in answered["log"] if shape["sha256"] in line]
         check(f"(R5) call {index}: the log names the shape it loaded", len(lines) == 1 and shape["path"] in lines[0]
-              and f"{len(mesh.points)} fractions" in lines[0] and mesh.fingerprint() in lines[0], f"{lines}")
+              and f"{len(shaped['fractions'])} fractions" in lines[0] and mesh.fingerprint() in lines[0], f"{lines}")
         for name in INTERFACES:
             said = [line for line in answered["log"] if name in line]
             check(f"(R6) call {index}: {name} said as no face of the mesh, nothing held or exchanged",
