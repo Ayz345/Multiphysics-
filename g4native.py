@@ -1090,7 +1090,8 @@ class MeshedHeatAdapter(NativeAdapter):
 
     ID, LABEL = "meshfem", "conduction on a mesh built from the geometry"
     BACKENDS = ("calculix", "g4fem")
-    PRODUCES = ("temperature", "energy_balance", "displacement_vector")
+    PRODUCES = ("temperature", "energy_balance", "displacement_vector",
+                "energy_stored", "energy_lost")
     NEEDS = ("heat_source",)
     REQUIRED = ("mesh_size", "conductivity", "boundary")
     EXECUTABLE = "ccx"
@@ -3114,12 +3115,22 @@ def solve_meshfem(request, options, folder):
 
     wanted = [(w["quantity"], w["region"]) for w in request["wants"]]
     for quantity, _region in wanted:
-        if quantity not in ("temperature", "energy_balance", "displacement_vector"):
+        if quantity not in ("temperature", "energy_balance", "displacement_vector",
+                            "energy_stored", "energy_lost"):
             raise ValueError(f"meshfem answers for temperature and its energy "
                              f"balance, and a free thermal expansion's "
                              f"displacement_vector, not {quantity}")
     # A transient connection that states its expansion (stage 8, M3-5).
     expanding = transient_expansion(options) if options.get("transient") else None
+    # The ledger's two flows are a transient g4fem step's own numbers: what it
+    # stored over the step and what left through its faces (stage 8, M3-6).
+    if any(q in ("energy_stored", "energy_lost") for q, _r in wanted) and not (
+            options.get("transient")
+            and str(options.get("backend", "calculix")).lower() == "g4fem"):
+        raise ValueError(
+            "energy_stored and energy_lost are a transient g4fem step's own flows - what it "
+            "stored over the step and what left through its faces; ask them of a transient "
+            "connection with backend g4fem")
     if any(q == "displacement_vector" for q, _r in wanted):
         backend = str(options.get("backend", "calculix")).lower()
         if expanding is not None and expanding["every"] != 1:
@@ -3318,6 +3329,26 @@ def solve_meshfem(request, options, folder):
                     f"{power:.9g} W. They are one answer at two ranks, so one "
                     f"of them is wrong.")
             loads = {index + 1: watts for index, watts in enumerate(heat.values)}
+        stated_shape = options.get("heat_shape")
+        if stated_shape:
+            # The power's shape, made once and stated (stage 8, M3-6): each node
+            # carries its fraction of the scalar heat_source, on the mesh the
+            # shape was made on and no other.
+            if loads is not None:
+                raise ValueError(f"{region}: a heat_shape and a heat_source mesh field both shape the heat; "
+                                 f"state one")
+            fractions, made_on = _stated_shape(stated_shape)
+            shaped = mesh if mesh is not None else body.to_mesh()
+            fingerprint = shaped.fingerprint()
+            if [int(v) for v in made_on] != [int(fingerprint[i:i + 8], 16) for i in range(0, 24, 8)]:
+                raise ValueError(
+                    f"{region}: the heat_shape was made on a mesh with fingerprint "
+                    f"{''.join(f'{int(v):08x}' for v in made_on)}, and this call's mesh is {fingerprint}: "
+                    f"its fractions would land on other nodes, so it is refused")
+            order = sorted(body.nodes)
+            if len(fractions) != len(order):
+                raise ValueError(f"{region}: the heat_shape has {len(fractions)} fractions for {len(order)} nodes")
+            loads = {node: fraction * power for node, fraction in zip(order, fractions)}
 
         backend = str(options.get("backend", "calculix")).lower()
         if backend not in ("calculix", "g4fem"):
@@ -3385,6 +3416,12 @@ def solve_meshfem(request, options, folder):
                 # flow out, so a step that only heats a body balances.
                 flows = list(crossing.values()) + [-stored]
                 taken_out = -math.fsum(crossing.values()) + on_held
+                # The ledger handed as numbers (stage 8, M3-6): what the step
+                # stored, on average over it, and what left through its faces.
+                if ("energy_stored", region) in wanted:
+                    values.setdefault("energy_stored", {})[region] = stored
+                if ("energy_lost", region) in wanted:
+                    values.setdefault("energy_lost", {})[region] = taken_out
                 notes.append(
                     f"{region}: one backward-Euler step of {step:.6g} s by g4fem, from t = {request['t0']:.6g} s; "
                     f"{stored:.6g} W stored on average over it; what crosses each face "
@@ -3699,6 +3736,45 @@ def expands_at(steps, every):
     the FIRST step and every k-th after it, so the first exchange always hands
     the followed dimensions (stage 8, M3-5; Gate's F3)."""
     return (int(steps) - 1) % int(every) == 0
+
+
+def normalised_shape(values):
+    """A power's shape as fractions of 1 (stage 8, M3-6): each value over the
+    exactly rounded sum of all of them, so the fractions sum to 1 within the
+    roundings of the quotients. Every value at least 0, and the sum above 0."""
+    values = [finite(v) for v in values]
+    if any(v < 0 for v in values):
+        raise ValueError("a power's shape has no negative parts")
+    total = math.fsum(values)
+    if not total > 0:
+        raise ValueError("a power's shape sums to nothing")
+    return [v / total for v in values]
+
+
+def _stated_shape(stated):
+    """(fractions, the fingerprint of the mesh they were made on) of a stated
+    heat_shape {"path", "sha256"}: the file's hash checked, its fractions
+    summing to 1 within 1e-12 (normalised_shape's roundings, far inside), or
+    refused by name (stage 8, M3-6)."""
+    import hashlib
+    import json
+    from pathlib import Path
+    if not isinstance(stated, dict) or not stated.get("path") or not stated.get("sha256"):
+        raise ValueError("a heat_shape is stated as a path and its sha256, {\"path\": ..., \"sha256\": ...}")
+    path = Path(str(stated["path"]))
+    if not path.is_absolute():
+        path = Path(__file__).resolve().parent / path
+    if not path.is_file():
+        raise ValueError(f"the heat_shape names {stated['path']}, and there is no such file ({path})")
+    data = path.read_bytes()
+    found = hashlib.sha256(data).hexdigest()
+    if found != str(stated["sha256"]).lower():
+        raise ValueError(f"the heat_shape {stated['path']} has sha256 {found}, not the {stated['sha256']} stated")
+    shape = json.loads(data.decode("utf-8"))
+    fractions = [finite(v) for v in shape["fractions"]]
+    if abs(math.fsum(fractions) - 1.0) > 1e-12:
+        raise ValueError(f"the heat_shape's fractions sum to {math.fsum(fractions)!r}, not 1")
+    return fractions, list(shape["fingerprint"])
 
 
 def transient_expansion(options):
