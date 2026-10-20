@@ -455,6 +455,129 @@ class TheLedgerIsHanded(unittest.TestCase):
         self.assertLessEqual(abs(stored + lost - 500.0), bound, f"stored {stored} + lost {lost} vs 500 W")
 
 
+def run_compiled(study, spec):
+    """A study through the REAL doors: resolved by the catalogue, compiled and run (g4studytypes.run_study)."""
+    import g4catalog
+    import g4studytypes
+    study.resolve(g4catalog.SystemView(spec))
+    outcome = g4studytypes.run_study(study, spec)
+    best = outcome.best()
+    if best is None:
+        raise AssertionError(f"the study did not run: {outcome.describe()}")
+    return best.result
+
+
+class ACompiledStudyReadsTheEngineTemperature(unittest.TestCase):
+    """F6 (the Reviewer's measurement of 20 Oct 10:16; Gate's ruling of 17:02): in a COMPILED study an engine's
+    temperature reaches the model through its surrogate, never a wire (g4compile 1344-1352); model.input asks the
+    surrogates, and model.temperature must too. Each case through compile_study and the run, the doors M3-7 uses.
+    Every sample after the start's is judged (at t0 the first exchange has not answered yet, said)."""
+
+    def kinetics_study(self, engine_use, goal):
+        import g4study
+        sha = hashlib.sha256((ROOT / FEEDBACK).read_bytes()).hexdigest()
+        study = g4study.Study("F6 kinetics")
+        study.goals = [goal]
+        kinetics = g4study.Domain("neutronics", "point_kinetics", ["Fuel"], params={
+            "rated_power": 0.0, "reactivity_external": 0.0, "follow": False,
+            "reactivity_feedback": {"path": FEEDBACK, "sha256": sha}}, pinned=True)
+        study.domains = [kinetics]
+        engine_use.pinned = True
+        study.engine_uses = [engine_use]
+        study.schedule.update(t_start=0.0, t_end=3.0, dt=1.0)
+        return study
+
+    def test_a_an_analytic_engines_temperature_reaches_the_doppler_term(self):
+        """The term is S_T (460 - 294) x 1e5 from the same doubles in the same order: 5 eps of it."""
+        import g4study
+        engine = g4study.EngineUse("analytic", usage="per_step", produces=["temperature"],
+                                   params={"formulas": {"temperature": "460.0"}, "where": ["Fuel"]})
+        study = self.kinetics_study(engine, g4study.Goal(quantity="neutron_power", where=["Fuel"]))
+        result = run_compiled(study, fuel_spec())
+        block = json.loads((ROOT / FEEDBACK).read_text(encoding="utf-8"))
+        expected = block["sensitivities"]["temperature"][0] * (460.0 - block["start"]["temperature"]) * 1e5
+        rho, n = result.series("model.reactivity@Fuel"), result.series("model:Fuel:n")
+        for value in rho[1:]:
+            self.assertLessEqual(abs(value - expected), 5 * EPS * abs(expected), f"{rho}; expected {expected}")
+        self.assertLess(n[-1], n[0], f"n {n}")
+
+    def test_c_a_mesh_field_engines_volume_mean_reaches_the_doppler_term(self):
+        """The door M3-7 uses: the meshfem engine answers its temperature as a FIELD only; the app reduces it to its
+        volume mean (Response.from_dict) into the surrogate. Heated by the kinetics' own power port (P0 x n), so the
+        mean moves; at each sample the published term must be S_T (T_mean - T0) x 1e5 with T_mean the engine's own
+        reduced number, recorded beside it - two readers of one number, 5 eps."""
+        import g4study
+        connection, folder = connection_file()
+        engine = g4study.EngineUse("meshfem", usage="per_step", produces=["temperature"],
+                                   params={"config": str(connection), "workdir": str(folder)})
+        study = self.kinetics_study(engine, g4study.Goal(quantity="temperature", where=["Fuel"],
+                                                         reduce="volume_mean"))
+        study.domains[0].params["rated_power"] = P0
+        result = run_compiled(study, fuel_spec())
+        block = json.loads((ROOT / FEEDBACK).read_text(encoding="utf-8"))
+        engine_key = next(k for k in result.data if k.endswith("temperature@Fuel") and k.startswith("engine"))
+        means, rho = result.series(engine_key), result.series("model.reactivity@Fuel")
+        self.assertGreater(max(means), 294.0 + 1e-6, f"{engine_key} {means}: the engine never heated")
+        for mean, value in list(zip(means, rho))[1:]:
+            expected = block["sensitivities"]["temperature"][0] * (mean - block["start"]["temperature"]) * 1e5
+            self.assertLessEqual(abs(value - expected), 5 * EPS * abs(expected) + 1e-300,
+                                 f"rho {rho}; means {means}")
+
+    def test_b_corrosion_reads_the_engines_temperature(self):
+        """The Reviewer's case in the tree: an iron box, an analytic engine at 800 K, corrosion.parabolic; the rate
+        recorded at each sample against kp / (2x + kp/k_lin) at 800 K with x the recorded state, by the domain's own
+        expression in the same order - 8 eps of it (two exps, two products, two quotients, a sum)."""
+        import g4matter
+        import g4molecule
+        import g4study
+        cfg = g4gen.default_config()
+        cfg["volumes"] = [{"name": "Body", "shape": "box", "mother": "World", "unit": "cm",
+                           "params": {"half_x": 1, "half_y": 1, "half_z": 1}, "pos": {"x": 0, "y": 0, "z": 0},
+                           "pos_unit": "cm", "material": "G4_WATER", "sensitive": True}]
+        spec = g4regions.SystemSpec.from_config(cfg)
+        spec.regions["Body"].mixture = g4molecule.Mixture([(g4molecule.lookup("Fe"), 1)], density=7.8)
+        study = g4study.Study("F6 corrosion")
+        study.goals = [g4study.Goal(quantity="corrosion_rate", where=["Body"])]
+        engine = g4study.EngineUse("analytic", usage="per_step", produces=["temperature"],
+                                   params={"formulas": {"temperature": "800.0"}, "where": ["Body"]})
+        engine.pinned = True
+        study.engine_uses = [engine]
+        study.domains = [g4study.Domain("corrosion", "parabolic", ["Body"], pinned=True)]
+        study.schedule.update(t_end=100, dt=10)
+        result = run_compiled(study, spec)
+        rate = result.series("model.corrosion_rate@Body")
+        x = result.series(next(k for k in result.data if "oxide_thickness" in k and "Body" in k))
+        gas, temperature = g4matter.GAS_CONSTANT, 800.0
+        kp = 1e-6 * math.exp(-140e3 / (gas * temperature))
+        k_linear = 1e-3 * math.exp(-140e3 / (gas * temperature))
+        for i in range(1, len(rate)):
+            expected = kp / (2.0 * max(x[i], 0.0) + kp / k_linear)
+            self.assertLessEqual(abs(rate[i] - expected), 8 * EPS * expected,
+                                 f"sample {i}: {rate[i]!r} vs {expected!r}")
+
+
+class AMeshFieldHeatSourceSteps(unittest.TestCase):
+    """F7 (Gate's reading of 17:02): a transient g4fem call handed its heat as a MESH FIELD on its own mesh steps, its
+    start read from the carried state - the field's sum no longer rebinding the carried regions' name."""
+
+    def test_a_transient_step_takes_a_heat_field(self):
+        from g4meshfield import Mesh
+        with tempfile.TemporaryDirectory() as folder:
+            first = g4native.solve_meshfem(request(0.0, 5.0, 0.0), transient_options(), Path(folder))
+        mesh = Mesh.from_dict(first["mesh_fields"]["temperature"]["Slab"]["mesh"])
+        shares = mesh.point_measures()
+        total = math.fsum(shares)
+        heat = MeshField(mesh, [500.0 * m / total for m in shares], "total", "point", body="Slab")
+        asked = request(0.0, 5.0, 500.0)
+        asked["meshes"] = {"Slab": mesh.to_dict()}
+        asked["mesh_fields"] = {"heat_source": {"Slab": heat.to_dict()}}
+        with tempfile.TemporaryDirectory() as folder:
+            answer = g4native.solve_meshfem(asked, transient_options(), Path(folder))
+        expected = 293.25 + 500.0 * 5.0 / (RHO_C * SLAB_VOLUME)
+        worst = max(abs(v - expected) for v in answer["state"]["regions"]["Slab"]) / expected
+        self.assertLessEqual(worst, 1e-9)
+
+
 if __name__ == "__main__":
     print("THE FREE RUN'S PARTS: STATED PROPERTIES, THE VOLUME MEAN, ONE START TEMPERATURE")
     unittest.main(verbosity=1)
