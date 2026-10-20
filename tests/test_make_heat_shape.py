@@ -149,6 +149,24 @@ class TheSigmaRidesTheSameMap(unittest.TestCase):
         self.assertEqual(list(values.values), [2.0, 3.0, 3.0, 0.0])
         self.assertEqual(list(carried.values), [0.5, 0.125, 0.125, 0.0])
 
+    def test_the_transfer_is_said_as_json(self):
+        """The smoke of 21 Oct 01:03 stopped at shape()'s print of the transfer: map_field hands the record
+        read-only, and json.dumps refuses it. The record is printed through transfer_said."""
+        module = precompute()
+        source = MeshField(Mesh("Fuel", "body", [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], "vertex",
+                                measures=[1.0, 1.0], support="body"), [2.0, 6.0], "total", "cell", body="Fuel")
+        sigma = MeshField(source.mesh, [0.5, 0.25], "total", "cell", body="Fuel")
+        target = Mesh("Fuel", "body", [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], "tetra", cells=[[0, 1, 2, 3]],
+                      support="body")
+        shares = [[1.0, 0.0], [0.0, 0.5], [0.0, 0.5], [0.0, 0.0]]
+        with g4mapping.use_backend(Weighted(shares)):
+            values, _ = module.carry(source.to_dict(), sigma.to_dict(), target)
+        with self.assertRaises(TypeError):
+            json.dumps(values.transfer)
+        said = json.loads(module.transfer_said(values))
+        self.assertEqual((said["constraint"], said["method"]), ("conservative", "linear-cell-interpolation"))
+        self.assertEqual((said["left"], said["arrived"]), (8.0, 8.0))
+
 
 class WhereThePointsAre(unittest.TestCase):
 
