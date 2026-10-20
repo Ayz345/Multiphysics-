@@ -2958,7 +2958,8 @@ ENGINES = [
 
     Engine("meshfem", "Conduction on a mesh built from the geometry",
            modes={"per_step": ["temperature", "energy_balance",
-                               "displacement_vector"],
+                               "displacement_vector", "energy_stored",
+                               "energy_lost"],
                   "precompute": ["temperature", "energy_balance",
                                  "displacement_vector"]},
            needs=["a body the geometry describes exactly", "gmsh",
@@ -2978,7 +2979,11 @@ ENGINES = [
                 "energy_balance is the heat put in against what left through "
                 "the held faces. Each mesh's shortfall against the geometry "
                 "it is a mesh of is recorded as mesh_deficit, which a goal "
-                "may ask for.",
+                "may ask for. energy_stored and energy_lost are a transient "
+                "g4fem step's own flows - what it stored over the step and "
+                "what left through its faces - asked of a transient "
+                "connection with backend g4fem, per step, and refused of any "
+                "other.",
            meshes=True),
 
     Engine("cantera", "Cantera - gas reaction rates and heat",
