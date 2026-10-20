@@ -216,13 +216,21 @@ class TheCarriedTemperaturesKnowTheirMesh(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             return g4native.solve_meshfem(request(0.0, 5.0, 500.0), transient_options(), Path(folder))
 
-    def test_the_state_is_stamped_with_the_meshs_fingerprint(self):
-        stamps = self.first()["state"].get("fingerprints") or {}
-        self.assertEqual(len(stamps.get("Slab", "")), 24, stamps)
+    def test_the_state_is_stamped_with_the_meshs_fingerprint_as_numbers(self):
+        """F4 (the follow_cut_fuel row's first launch, 09:46): the engine door admits a carried state of numbers only,
+        so the 24-hex fingerprint is carried as three 32-bit integers."""
+        stamp = (self.first()["state"].get("fingerprints") or {}).get("Slab")
+        self.assertIsInstance(stamp, list, stamp)
+        self.assertEqual(len(stamp), 3, stamp)
+        self.assertTrue(all(isinstance(v, int) and 0 <= v < 2 ** 32 for v in stamp), stamp)
+
+    def test_a_real_transient_state_passes_the_engine_door(self):
+        answer = self.first()
+        self.assertEqual(g4engine.Response(state=answer["state"]).validate(), [])
 
     def test_a_state_from_another_mesh_is_refused_by_name(self):
         state = self.first()["state"]
-        state["fingerprints"] = {"Slab": "0" * 24}
+        state["fingerprints"] = {"Slab": [0, 0, 0]}
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaisesRegex(Exception, "fingerprint"):
                 g4native.solve_meshfem(request(5.0, 10.0, 500.0, state), transient_options(), Path(folder))

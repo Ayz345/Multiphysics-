@@ -187,6 +187,8 @@ class TheStepCarriesItsTemperatures(unittest.TestCase):
         nodes = second["state"]["regions"]["Slab"]
         self.assertLess(max(abs(v - (293.25 + 2 * rise)) for v in nodes) / (293.25 + 2 * rise), 1e-9)
         self.assertAlmostEqual(second["state"]["at"], 2 * dt, places=12)
+        # The carried state passes the engine door: numbers only (M3-5's F4, Response.validate).
+        self.assertEqual(g4engine.Response(state=second["state"]).validate(), [])
 
 
 class AFilmIsWrittenAndBalanced(unittest.TestCase):
