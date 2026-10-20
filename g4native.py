@@ -3344,13 +3344,19 @@ def solve_meshfem(request, options, folder):
             # would land on other nodes: stamped with the mesh's fingerprint
             # when written, and a re-made mesh that is not the same refused by
             # name (stage 8, M3-5; M3-3 checked only the count).
-            stamp = (mesh if mesh is not None else body.to_mesh()).fingerprint()
-            if start is not None and (was.get("fingerprints") or {}).get(region) != stamp:
+            fingerprint = (mesh if mesh is not None else body.to_mesh()).fingerprint()
+            # A carried state is numbers - the engine door checks it as it
+            # checks coefficients (Response.validate) - so the 24-hex
+            # fingerprint is carried as three 32-bit integers (M3-5's F4).
+            stamp = [int(fingerprint[i:i + 8], 16) for i in range(0, 24, 8)]
+            carried_stamp = (was.get("fingerprints") or {}).get(region)
+            if start is not None and [int(v) for v in (carried_stamp or [])] != stamp:
+                written = ("".join(f"{int(v):08x}" for v in carried_stamp)
+                           if carried_stamp else None)
                 raise ValueError(
                     f"{region}: the carried temperatures were written on a mesh with "
-                    f"fingerprint {(was.get('fingerprints') or {}).get(region)}, and this "
-                    f"call's mesh is {stamp}: they would land on other nodes, so the "
-                    f"step is refused")
+                    f"fingerprint {written}, and this call's mesh is {fingerprint}: they "
+                    f"would land on other nodes, so the step is refused")
             leaving.setdefault("fingerprints", {})[region] = stamp
             if start is None:
                 first = region_value(request, "temperature", region)
