@@ -243,6 +243,10 @@ class Body:
         self.placed = None
         self.placed_how = None   # "placed mesh", or "meshed with <neighbours>"
         self.placed_said = None  # the stated place, as the record gives it
+        # The siblings that name this body in their `cuts`, in its own frame
+        # and in metres: (name, x, y, z, radius, half_z) - solid unturned
+        # tubes, cut out of it as g4regions cuts them (stage 8, M3-5).
+        self.cutters = []
 
     # -- construction --------------------------------------------------------
     @classmethod
@@ -352,18 +356,57 @@ class Body:
             height, half = 2 * d["half_z"], d["half_z"]
             outer = gmsh.model.occ.addCylinder(0, 0, -half, 0, 0, height,
                                                d["outer"])
-            if d["inner"] <= 0:
-                return outer
-            inner = gmsh.model.occ.addCylinder(0, 0, -half, 0, 0, height,
-                                               d["inner"])
-            cut, _ = gmsh.model.occ.cut([(3, outer)], [(3, inner)])
-            return cut[0][1]
+            if d["inner"] > 0:
+                inner = gmsh.model.occ.addCylinder(0, 0, -half, 0, 0, height,
+                                                   d["inner"])
+                cut, _ = gmsh.model.occ.cut([(3, outer)], [(3, inner)])
+                outer = cut[0][1]
+            return self._cut_by_siblings(gmsh, outer)
         outer = gmsh.model.occ.addSphere(0, 0, 0, d["outer"])
         if d["inner"] <= 0:
             return outer
         inner = gmsh.model.occ.addSphere(0, 0, 0, d["inner"])
         cut, _ = gmsh.model.occ.cut([(3, outer)], [(3, inner)])
         return cut[0][1]
+
+    def _cut_by_siblings(self, gmsh, solid):
+        """The solid with every sibling that names it in its `cuts` taken out -
+        the same solids g4regions takes out of its material (stage 8, M3-5).
+        With none, the solid as it was."""
+        for name, x, y, z, radius, half in self.cutters:
+            tool = gmsh.model.occ.addCylinder(x, y, z - half, 0, 0, 2 * half,
+                                              radius)
+            made, _ = gmsh.model.occ.cut([(3, solid)], [(3, tool)])
+            solids = [tag for dim, tag in made if dim == 3]
+            if len(solids) != 1:
+                raise MeshError(
+                    f"{self.name}: cutting {name} out of it leaves {len(solids)} "
+                    f"solids, and a body is one solid - the cut is refused")
+            solid = solids[0]
+        return solid
+
+    def _curved_by_geometry(self, gmsh, tag, d):
+        """Which circle a curved surface lies on, by where its points are: at
+        the body's own radius about its axis (outer or side, inner) or at a
+        cutter's radius about the cutter's axis (cut:<cutter>) - never by the
+        tag gmsh gave it (stage 8, M3-5). Points of the underlying surface,
+        within OpenCASCADE's own confusion distance."""
+        low, high = gmsh.model.getParametrizationBounds(2, tag)
+        points = [gmsh.model.getValue(2, tag, [low[0] + a * (high[0] - low[0]),
+                                               low[1] + b * (high[1] - low[1])])
+                  for a in (0.25, 0.5, 0.75) for b in (0.25, 0.5, 0.75)]
+        circles = [("outer" if d["inner"] > 0 else "side", 0.0, 0.0, d["outer"])]
+        if d["inner"] > 0:
+            circles.append(("inner", 0.0, 0.0, d["inner"]))
+        circles += [(f"cut:{name}", x, y, radius)
+                    for name, x, y, _z, radius, _half in self.cutters]
+        for name, cx, cy, radius in circles:
+            if all(abs(math.hypot(p[0] - cx, p[1] - cy) - radius) <= TOUCH_TOLERANCE
+                   for p in points):
+                return name
+        raise MeshError(
+            f"{self.name}: a curved surface lies on none of its circles - the "
+            f"body's own or a cutter's - so it cannot be named")
 
     def _bring_in(self, gmsh):
         """The part's one solid, read from its file by OpenCASCADE."""
@@ -457,6 +500,14 @@ class Body:
                 axis = "xyz"[flat.index(True)]
                 middle = (low_x, low_y, low_z)["xyz".index(axis)]
                 name = f"{axis}{'-' if middle < 0 else '+'}"
+            elif self.cutters:
+                # A body cut by its siblings: which circle, by geometry
+                # (stage 8, M3-5). The outer skin may now be several pieces.
+                name = self._curved_by_geometry(gmsh, tag, d)
+                if name in named:
+                    named[name] = _tags(named[name]) + [tag]
+                    self.face_area[name] += float(gmsh.model.occ.getMass(dim, tag))
+                    continue
             else:
                 # A curved surface. Which one it is follows from its radius:
                 # the outer skin of a shell reaches further from the axis than
@@ -478,6 +529,8 @@ class Body:
         # geometry disagree, and a boundary condition written against either
         # would be written against the wrong thing.
         expected = set(face_names({"shape": self.shape, "params": self.params}))
+        if expected and self.cutters:
+            expected |= {f"cut:{cutter[0]}" for cutter in self.cutters}
         if expected and set(named) != expected:
             raise MeshError(
                 f"{self.name}: its shape says the faces are "
@@ -1260,7 +1313,7 @@ def what_they_share(volume, other, by_name=None):
         gmsh.finalize()
 
 
-def _refuse_touching_unstated(volume, volumes, interfaces, by_name):
+def _refuse_touching_unstated(volume, volumes, interfaces, by_name, related=()):
     """
     The bodies `volume` shares a stated interface with - or MeshError, by
     name, where OpenCASCADE says it touches one that no stated interface names.
@@ -1279,8 +1332,27 @@ def _refuse_touching_unstated(volume, volumes, interfaces, by_name):
     stated = {other for entry in interfaces or ()
               if name in (entry.get("between") or ())
               for other in entry.get("between") if other != name}
-    touched = [(other, distance) for other, distance in
-               touching(volume, volumes, by_name) if other not in stated]
+    # A body related to this one by `cuts` takes its space out of it, so the
+    # two touch by construction and share no volume once cut (stage 8, M3-5).
+    # A stated interface is a FACE: it says how two bodies meet across one,
+    # and never makes an overlap of their volumes into a meeting - so the kind
+    # is looked at before an interface silences a pair (Gate's re-read of
+    # 1279-1281, measured 20 Oct 09:20).
+    touched, overlapping = [], []
+    for other, distance in touching(volume, volumes, by_name):
+        if other in related:
+            continue
+        if other not in stated:
+            touched.append((other, distance))
+            continue
+        kind, amount = what_they_share(volume, by_name[other], by_name)
+        if kind == "overlap":
+            overlapping.append(f"{other} (they overlap: the fragment makes {amount} solids of the two)")
+    if overlapping:
+        raise MeshError(
+            f"{name}: an interface is stated with {', '.join(overlapping)}. An "
+            f"interface names a face two bodies share, and bodies do not share "
+            f"volume: move one apart, or name the one in the other's cuts.")
     if not touched:
         return stated
     said, kinds = [], set()
@@ -1324,6 +1396,52 @@ def _refuse_shared_when_placed(name, stated,
             f"and the two are meshed as one.")
 
 
+def _cutters_of(volume, by_name):
+    """(this body's cutters in its own frame, metres; every body the cut
+    relation joins it to, either way). A sibling that names it in its `cuts`
+    is cut out of it exactly where g4regions takes its space out of the
+    material - a solid unturned tube out of an unturned tube - or refused
+    naming the cutter and the cut (stage 8, M3-5)."""
+    import g4cad
+    import g4placement
+    name = volume.get("name")
+    cutters, related = [], set()
+    try:
+        mine = set(g4placement.cuts_of(volume))
+    except ValueError as error:
+        raise MeshError(str(error)) from None
+    for other_name, other in by_name.items():
+        if other_name == name:
+            continue
+        if other_name in mine:
+            related.add(other_name)
+        try:
+            theirs = g4placement.cuts_of(other)
+        except ValueError as error:
+            raise MeshError(str(error)) from None
+        if name not in theirs:
+            continue
+        _space, why = g4regions._cut_space(other, volume, by_name)
+        if why:
+            raise MeshError(
+                f"{name}: {other_name} names it in its cuts, and the mesher cuts "
+                f"out only what the model cuts out of its material - {why}; "
+                f"the cut is refused, never meshed whole")
+        try:
+            _r, mine_at = g4cad.placement(volume, by_name, str(name))
+            _r, at = g4cad.placement(other, by_name, str(other_name))
+        except g4cad.CadError as error:
+            raise MeshError(str(error)) from None
+        scale = g4regions._scale(other)
+        params = other.get("params") or {}
+        cutters.append((str(other_name), float(at[0] - mine_at[0]),
+                        float(at[1] - mine_at[1]), float(at[2] - mine_at[2]),
+                        float(params["rmax"]) * scale,
+                        float(params["half_z"]) * scale))
+        related.add(other_name)
+    return cutters, related
+
+
 def meshed_alone(volume, volumes, interfaces):
     """
     The Body for one body meshed by itself, ready to mesh (stage 6b).
@@ -1353,8 +1471,11 @@ def meshed_alone(volume, volumes, interfaces):
             f"{name} has {', '.join(inside)} placed inside it; meshfem meshes "
             f"{name} as its whole solid and does not cut {'them' if len(inside) > 1 else 'it'} "
             "out yet, so it is not cut - refused until the mesh is cut too.")
-    stated = _refuse_touching_unstated(volume, volumes, interfaces, by_name)
+    cutters, related = _cutters_of(volume, by_name)
+    stated = _refuse_touching_unstated(volume, volumes, interfaces, by_name,
+                                       related)
     body = Body.from_volume(with_interfaces(volume, interfaces))
+    body.cutters = cutters
     try:
         rotation, origin = g4cad.placement(volume, by_name, str(name))
     except g4cad.CadError as error:
