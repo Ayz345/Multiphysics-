@@ -2,7 +2,7 @@
 KRUSTY's heat shape: the precompute (stage 8, M3-6; sealed by m3/m3_6/HEAT_SHAPE_PRECOMPUTE_STATEMENT.md).
 
 The fraction of the fuel's heat each node of the cut fuel's FE mesh carries, made ONCE from OpenMC's tally on the h14
-model and shipped beside krusty_study.json as heat_shape.json - the file a meshfem connection states as `heat_shape`
+model and shipped beside krusty_free_run_study.json as heat_shape.json - the file a meshfem connection states as `heat_shape`
 {"path", "sha256"} (g4native._stated_shape). Two steps, split as the app splits its own work:
 
   transport - OpenMC's Python, in WSL as the OpenMC worker runs (krusty.json: Ubuntu-24.04, /opt/conda/envs/omc):
@@ -185,8 +185,9 @@ def shape_file(fractions, fingerprint, said):
 
 
 def judged_fractions(fractions, nodes):
-    """P3 and P4: |fsum - 1| <= eps (each quotient within eps/2 of itself, so the exact errors sum within eps/2; fsum's
-    one rounding adds half an ulp), every fraction >= 0, one per node."""
+    """P3 and P4: |fsum - 1| <= eps - the sum T is fsum's, within eps/2 of itself; each quotient within eps/2 of
+    itself; so the fractions' exact sum is within eps / (1 - eps/2) of 1, and fsum's one rounding to the nearest
+    double lands on 1 - eps, 1 - eps/2, 1 or 1 + eps (the statement's section 1a); every fraction >= 0, one per node."""
     total = math.fsum(fractions)
     return [("P3 fsum(fractions) - 1", abs(total - 1.0) <= EPS, f"{total - 1.0!r} against eps {EPS!r}"),
             ("P4 every fraction >= 0, one per node", min(fractions) >= 0 and len(fractions) == nodes,
