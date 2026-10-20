@@ -1294,6 +1294,15 @@ class PointKinetics(Domain):
         """At the start, after the engines' first answer and before the first step: the precursors in equilibrium
         with the power on the constants then in force - handed, or the typed six - and what those were, said. With
         the typed six this writes the values claim wrote, so a study no engine feeds starts as it always did."""
+        # From here the engines have answered once: a stated feedback block
+        # reads the dimensions they hand, and none ever handed is refused.
+        # Before it - the first exchange, where the kinetics publish runs
+        # before any engine answers (g4system 3218) - the block is the
+        # start's own. Set here and nowhere else (stage 8, M3-5; Gate 09:18).
+        self._exchanged = True
+        said = ("; reactivity_feedback: before this the start's own dimensions and temperature, exactly "
+                "zero - from here the dimensions a following step hands"
+                if self.p("reactivity_feedback") else "")
         beta, lam, handed = self._groups(model)
         gen = self._generation(model)
         for region in self.regions(model):
@@ -1305,9 +1314,9 @@ class PointKinetics(Domain):
                 y[base + 1 + i] = b / (gen * l) * n
         if handed:
             return (f"point kinetics: the delayed constants handed by the engine (six groups, beta {sum(beta):.6g}, "
-                    f"generation time {gen:.6g} s); the precursors balanced on them at the start")
+                    f"generation time {gen:.6g} s); the precursors balanced on them at the start" + said)
         return ("point kinetics: the delayed constants are the conventional, typed six (U-235 thermal); no engine "
-                "handed its own")
+                "handed its own" + said)
 
     def _generation(self, model):
         return max(model.coefficient("generation_time",
@@ -1392,6 +1401,12 @@ class PointKinetics(Domain):
                 f"point kinetics: reference_temperature {float(stated):g} K is "
                 f"stated beside reactivity_feedback, whose zero is its own start "
                 f"({float(block['start']['temperature']):g} K) - take it out")
+        if not getattr(self, "_exchanged", False):
+            # Before the first exchange: the start's own state - every
+            # change zero and the temperature the start's - exactly zero.
+            zero = {key: 0.0 for key in self.FOLLOWED + ("temperature",)}
+            return zero, 0.0, ("feedback at the start: the start's own dimensions, before any "
+                               "following step answered")
         start, sensitivity, span = (block["start"], block["sensitivities"],
                                     block["range"])
         body = block.get("body", region.name)
