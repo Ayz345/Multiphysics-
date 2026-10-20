@@ -120,7 +120,8 @@ def transient_options(**extra):
 
 def request(t0, t1, watts, state=None):
     mass = 17340.0 * SLAB_VOLUME
-    req = g4engine.Request([("temperature", "Slab")], [g4engine.RegionSnapshot("Slab", SLAB_VOLUME, mass, 17340.0,
+    # The request's density is g/cm3 (stage 8, M3-6's F8): 17.34, which the worker reads as 17,340 kg/m3.
+    req = g4engine.Request([("temperature", "Slab")], [g4engine.RegionSnapshot("Slab", SLAB_VOLUME, mass, 17.34,
                                                                                293.25)],
                            geometry={"volumes": [dict(SLAB)]}).to_dict()
     req.update({"t0": t0, "t1": t1, "state": state, "inputs": {"heat_source": {"Slab": watts}}})

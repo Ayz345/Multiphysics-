@@ -91,7 +91,8 @@ def calls(watts, count, volumes, fuel):
     made = adapter(work)
     p = fuel["params"]
     plain = math.pi * (p["rmax"] ** 2 - p["rmin"] ** 2) * 2 * p["half_z"] * 1e-6
-    snapshot = g4engine.RegionSnapshot("Fuel", plain, plain * RHO, RHO, T0)
+    # RHO is kg/m3 (the closed form's rho c); the request's density is g/cm3 (stage 8, M3-6's F8).
+    snapshot = g4engine.RegionSnapshot("Fuel", plain, plain * RHO, RHO / 1000.0, T0)
     state, answers, times = None, [], []
     for step in range(count):
         started = time.perf_counter()

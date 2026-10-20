@@ -204,13 +204,15 @@ def one_point(mesh, conductivity, capacity, films):
 
 
 def snapshot_of(body, rho, temperature):
+    """`rho` in kg/m3, as the closed forms' rho c; the request's density is g/cm3, so it is handed as rho / 1000
+    (stage 8, M3-6's F8 - the first record of this check handed 17,340 in the g/cm3 field)."""
     p = body["params"]
     scale = {"cm": 1e-2, "m": 1.0}[body["unit"]]
     if body["shape"] == "tube":
         volume = math.pi * (p["rmax"] ** 2 - p["rmin"] ** 2) * 2 * p["half_z"] * scale ** 3
     else:
         volume = 8 * p["half_x"] * p["half_y"] * p["half_z"] * scale ** 3
-    return g4engine.RegionSnapshot(body["name"], volume, volume * rho, rho, temperature)
+    return g4engine.RegionSnapshot(body["name"], volume, volume * rho, rho / 1000.0, temperature)
 
 
 def adiabatic():
