@@ -3312,17 +3312,40 @@ def solve_meshfem(request, options, folder):
                 f"a steady state, so there is nothing for a steady solve to "
                 f"answer.")
         # A face it shares with a body that is not solved with it: no heat
-        # crosses it here unless it is held, and that is said, not assumed.
+        # crosses it here unless it is held or under a stated film or loss,
+        # and that is said, not assumed. A primitive's faces are named by its
+        # shape, so an interface's name is no face of its mesh: said as that,
+        # never as an insulated face its own conditions may cover (stage 8,
+        # M3-6: KRUSTY's fuel under its loss on z-/z+ was said insulated).
+        exchanging = set(_boundary_for(options.get("film") or {}, region))
+        stated_loss = options.get("loss") or {}
+        if stated_loss and loss_by_body(stated_loss):
+            stated_loss = stated_loss.get(region) or {}
+        exchanging.update(str(face) for face in stated_loss.get("faces") or ())
         for entry in interfaces:
-            if region in (entry.get("between") or ()) \
-                    and str(entry.get("name")) not in held:
+            name = str(entry.get("name"))
+            if region in (entry.get("between") or ()) and name not in held:
                 other = ", ".join(b for b in entry.get("between") or ()
                                   if b != region)
-                notes.append(
-                    f"{region}: {entry.get('name')}, the face it shares with "
-                    f"{other}, is insulated in this solve - {other} is not "
-                    f"solved with it and nothing is held there. Hold it, or "
-                    f"solve both.")
+                if name not in body.face_nodes:
+                    notes.append(
+                        f"{region}: {name}, the face it shares with {other}, "
+                        f"is not a named face of {region}'s mesh - a "
+                        f"{getattr(body, 'shape', 'body')} is named by its "
+                        f"shape - so nothing is held or exchanged under that "
+                        f"name; the conditions stated on its own faces apply "
+                        f"where it lies.")
+                elif name in exchanging:
+                    notes.append(
+                        f"{region}: {name}, the face it shares with {other}, "
+                        f"exchanges through its stated film or loss - {other} "
+                        f"is not solved with it.")
+                else:
+                    notes.append(
+                        f"{region}: {name}, the face it shares with "
+                        f"{other}, is insulated in this solve - {other} is not "
+                        f"solved with it and nothing is held there. Hold it, or "
+                        f"solve both.")
         # Heat is what the model already computed for this body, spread over
         # the mesh's own volume rather than the geometry's - they differ by
         # the faceting of a curved surface, and using the wrong one would put
