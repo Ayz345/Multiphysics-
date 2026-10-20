@@ -2683,6 +2683,16 @@ class System:
                     f"model does not have.")
             block.restore(snapshot)
         self.materials.restore(_unpacked(record["matter"]))
+        # The engines answered in the sitting that wrote this record, and what
+        # they handed is restored with them: a block that reads it from then on
+        # is told so here, before the resumed sitting's first exchange, so its
+        # first sample reads it too. The precursors are NOT rebalanced - that
+        # is once per study (stage 8, M3-5; Gate's F2).
+        self._restart_said = []
+        for name in sorted(self.blocks):
+            told = getattr(self.blocks[name], "exchanged", None)
+            if told is not None:
+                self._restart_said.extend(told("restart") or [])
         return float(record["t"]), y
 
     def _claim_materials(self):
@@ -4043,6 +4053,8 @@ class System:
             # was: an engine asked every third step must not be re-asked on
             # the first step after a restart merely because nothing was held.
             t0, y = self._apply_restart(resume, held)
+            # What the restored blocks say of the door that told them (M3-5).
+            result.messages.extend(self._restart_said)
             # Their held answers came out of the record, from the run that
             # asked them. An engine asked every third step is not re-asked on
             # the first step after a restart, and its answer still stands.

@@ -1294,12 +1294,7 @@ class PointKinetics(Domain):
         """At the start, after the engines' first answer and before the first step: the precursors in equilibrium
         with the power on the constants then in force - handed, or the typed six - and what those were, said. With
         the typed six this writes the values claim wrote, so a study no engine feeds starts as it always did."""
-        # From here the engines have answered once: a stated feedback block
-        # reads the dimensions they hand, and none ever handed is refused.
-        # Before it - the first exchange, where the kinetics publish runs
-        # before any engine answers (g4system 3218) - the block is the
-        # start's own. Set here and nowhere else (stage 8, M3-5; Gate 09:18).
-        self._exchanged = True
+        self.exchanged("rebalance")
         said = ("; reactivity_feedback: before this the start's own dimensions and temperature, exactly "
                 "zero - from here the dimensions a following step hands"
                 if self.p("reactivity_feedback") else "")
@@ -1317,6 +1312,22 @@ class PointKinetics(Domain):
                     f"generation time {gen:.6g} s); the precursors balanced on them at the start" + said)
         return ("point kinetics: the delayed constants are the conventional, typed six (U-235 thermal); no engine "
                 "handed its own" + said)
+
+    def exchanged(self, door="rebalance"):
+        """The engines have answered at least once in this study: a stated
+        feedback block reads the dimensions they handed, and none ever handed
+        is refused. Before it - the first exchange, where the kinetics publish
+        runs before any engine answers (g4system 3218) - the block is the
+        start's own. Called by rebalance_start on a study's first sitting
+        (door "rebalance", whose own message says so) and by g4system when a
+        restart record has been applied, the dimensions restored with the
+        engines' coefficients (door "restart") - and by nothing else (stage 8,
+        M3-5; Gate's F2). Returns what is said of a resume."""
+        self._exchanged = True
+        if door == "restart" and self.p("reactivity_feedback"):
+            return ("point kinetics: reactivity_feedback reads the restored dimensions from the resumed sitting's "
+                    "first sample (the restart record restored them)")
+        return None
 
     def _generation(self, model):
         return max(model.coefficient("generation_time",
@@ -5981,6 +5992,18 @@ class CoupledModel(Block):
                 if note:
                     said.append(note)
         return y, said
+
+    def exchanged(self, door="rebalance"):
+        """Each domain told that the engines have answered in this study - on a
+        resumed sitting, by the restart record's restored coefficients (stage 8,
+        M3-5; Gate's F2): what they say of it. Nothing is rebalanced here."""
+        said = []
+        for domain in self.domains:
+            told = getattr(domain, "exchanged", None)
+            note = told(door) if told is not None else None
+            if note:
+                said.append(note)
+        return said
 
     def nonnegative_state_indices(self):
         # Every slot of the group, which for a spatial inventory is every
