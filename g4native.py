@@ -3502,7 +3502,7 @@ def solve_meshfem(request, options, folder):
                 cells=int(options.get("cells", 8)))
             fields.setdefault("temperature", {})[region] = profile.to_dict()
         expand_now = (expanding is not None and region in expanding["follow"]
-                      and leaving["steps"] % expanding["every"] == 0)
+                      and expands_at(leaving["steps"], expanding["every"]))
         if ("displacement_vector", region) in wanted or expand_now:
             # The free thermal expansion of this body under the temperature just
             # solved, on the same mesh (stage 8, M1a; Gate's ruling 3) - for a
@@ -3686,6 +3686,13 @@ def _groups(regions, volumes, geometry):
 # constants and the program that solves it.
 EXPANSION_KEYS = ("follow", "expand_every", "expansion_reference", "expansion",
                   "youngs_modulus", "poisson_ratio", "executable")
+
+
+def expands_at(steps, every):
+    """Whether macro step `steps` (1 the first) expands, every `every` steps:
+    the FIRST step and every k-th after it, so the first exchange always hands
+    the followed dimensions (stage 8, M3-5; Gate's F3)."""
+    return (int(steps) - 1) % int(every) == 0
 
 
 def transient_expansion(options):
