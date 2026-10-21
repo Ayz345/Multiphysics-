@@ -181,6 +181,8 @@ CHECKS = [
      "A BODY'S DIMENSIONS FOLLOW IN THE RUN"),
     ("free_run_parts", "the free run's parts: stated properties, the volume mean, the power port, the heat shape, the ledger, one start temperature",
      "THE FREE RUN'S PARTS"),
+    ("krusty_free_run_parts", "the free run's driver and reader: one change a run, a scratch table no typed number, the bound read by the table, the probe by the basis",
+     "THE FREE RUN'S DRIVER AND READER: THEIR PURE PARTS"),
     ("make_heat_shape", "the heat shape's precompute: its bins are the door's, its sigma rides the same map, the file is what the worker reads",
      "THE HEAT SHAPE'S PRECOMPUTE: ITS PURE PARTS"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
