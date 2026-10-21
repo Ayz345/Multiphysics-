@@ -82,12 +82,14 @@ class NoShippedFileTurnsTheBeamOn(unittest.TestCase):
         # Study.load as a connection is (the record .txt beside it is not JSON and is not counted); 94, 55 and 39
         # since M3-6: examples/engines/krusty_free_run_study.json, a study Study.load reads; 97, 55 and 42 since
         # M3-7: heat_shape.json, meshfem_free_run.json and reactivity_feedback_free_run.json beside it in
-        # examples/engines/krusty, each refused by Study.load as a connection is
-        self.assertEqual((len(files), len(studies), len(connections)), (97, 55, 42))
+        # examples/engines/krusty, each refused by Study.load as a connection is; 98, 55 and 43 since M3-7's run 0:
+        # kinetics_groups.json, the table of OpenMC's kinetics the free run reads
+        self.assertEqual((len(files), len(studies), len(connections)), (98, 55, 43))
         # the five M2-14 added beyond its study and M3-2's one, by name, so no file can swap for another under the count
         added = sorted(os.path.relpath(path, ROOT).replace(os.sep, "/") for path in connections
                        if "krusty" in os.path.relpath(path, ROOT).replace(os.sep, "/"))
         self.assertEqual(added, ["examples/engines/krusty.json", "examples/engines/krusty/heat_shape.json",
+                                 "examples/engines/krusty/kinetics_groups.json",
                                  "examples/engines/krusty/krusty_bodies.json",
                                  "examples/engines/krusty/krusty_record.json",
                                  "examples/engines/krusty/krusty_regions.json",
