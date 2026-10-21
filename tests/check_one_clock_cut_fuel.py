@@ -115,6 +115,9 @@ def connection(work, shape):
 def the_study(work, shape):
     study = g4study.Study.load(str(STUDY))
     spec = study.spec()
+    # the row's own start in the region's place too: since M3-7 the shipped file's Fuel starts at the free run's
+    # 293.25 K; this row's case is 294.0 K in its three places (its record ee24a1f4 at 6b4dae8, the file then 294.0)
+    spec.regions["Fuel"].temperature = T0
     study.goals = [g4study.Goal(quantity="temperature", where=["Fuel"], reduce="volume_mean")]
     study.domains = [g4study.Domain("neutronics", "point_kinetics", ["Fuel"], params={
         "rated_power": P0, "reactivity_external": 0.0,
