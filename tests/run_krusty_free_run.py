@@ -93,7 +93,8 @@ def scratch_kinetics(folder):
     lam = [v * 1.01 for v in typed_lambda]
     assert all(a != b for a, b in zip(beta, typed_beta)) and all(a != b for a, b in zip(lam, typed_lambda))
     path = folder / "scratch_kinetics_groups.json"
-    path.write_text(json.dumps({"values": {"beta_eff": {"Fuel": math.fsum(beta)}},
+    # the use names no body, so it is asked for global values (quantity, None): plain numbers, not keyed by body
+    path.write_text(json.dumps({"values": {"k_eff": 1.0, "beta_eff": math.fsum(beta), "generation_time": 5.0e-6},
                                 "coefficients": {"beta_groups": beta, "lambda_groups": lam, "generation_time": 5.0e-6},
                                 "said": "SCRATCH (the smoke): the typed six scaled, lambda x 1.01, Lambda 5e-6"},
                                indent=1), encoding="utf-8")
