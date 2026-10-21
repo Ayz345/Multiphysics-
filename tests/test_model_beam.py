@@ -80,16 +80,21 @@ class NoShippedFileTurnsTheBeamOn(unittest.TestCase):
         # examples/engines/krusty, which Study.load refuses as it does a connection - no model and no beam either;
         # 93, 54 and 39 since M3-2: the feedback block examples/engines/krusty/reactivity_feedback.json, refused by
         # Study.load as a connection is (the record .txt beside it is not JSON and is not counted); 94, 55 and 39
-        # since M3-6: examples/engines/krusty_free_run_study.json, a study Study.load reads
-        self.assertEqual((len(files), len(studies), len(connections)), (94, 55, 39))
+        # since M3-6: examples/engines/krusty_free_run_study.json, a study Study.load reads; 97, 55 and 42 since
+        # M3-7: heat_shape.json, meshfem_free_run.json and reactivity_feedback_free_run.json beside it in
+        # examples/engines/krusty, each refused by Study.load as a connection is
+        self.assertEqual((len(files), len(studies), len(connections)), (97, 55, 42))
         # the five M2-14 added beyond its study and M3-2's one, by name, so no file can swap for another under the count
         added = sorted(os.path.relpath(path, ROOT).replace(os.sep, "/") for path in connections
                        if "krusty" in os.path.relpath(path, ROOT).replace(os.sep, "/"))
-        self.assertEqual(added, ["examples/engines/krusty.json", "examples/engines/krusty/krusty_bodies.json",
+        self.assertEqual(added, ["examples/engines/krusty.json", "examples/engines/krusty/heat_shape.json",
+                                 "examples/engines/krusty/krusty_bodies.json",
                                  "examples/engines/krusty/krusty_record.json",
                                  "examples/engines/krusty/krusty_regions.json",
                                  "examples/engines/krusty/krusty_volumes.json",
-                                 "examples/engines/krusty/reactivity_feedback.json"])
+                                 "examples/engines/krusty/meshfem_free_run.json",
+                                 "examples/engines/krusty/reactivity_feedback.json",
+                                 "examples/engines/krusty/reactivity_feedback_free_run.json"])
         self.assertEqual(on, [], f"a shipped file turns the model's beam on: {on}")
 
 

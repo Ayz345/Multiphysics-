@@ -1,7 +1,7 @@
 {
   "format": "g4study",
   "version": 2,
-  "title": "KRUSTY cold critical, platen closed (OpenMC, the app's geometry)",
+  "title": "KRUSTY's 15-cent free run on one clock: point kinetics, OpenMC's kinetics and shape, transient heat on the cut fuel, CalculiX's expansion (stage 8, M3-7)",
   "study": {
     "type": "transient",
     "rigor": "design",
@@ -11,27 +11,72 @@
     {
       "id": "",
       "ask": "",
-      "quantity": "k_eff",
+      "quantity": "temperature",
       "where": [
         "Fuel"
-      ]
+      ],
+      "reduce": "max"
+    },
+    {
+      "id": "",
+      "ask": "",
+      "quantity": "temperature",
+      "where": [
+        "Fuel"
+      ],
+      "reduce": "volume_mean"
     }
   ],
   "have": [],
   "loads": [],
-  "domains": [],
+  "domains": [
+    {
+      "capability": "neutronics",
+      "method": "point_kinetics",
+      "where": [
+        "Fuel"
+      ],
+      "params": {
+        "rated_power": 1.0,
+        "reactivity_external": 0.0010205,
+        "reactivity_feedback": {
+          "path": "examples/engines/krusty/reactivity_feedback_free_run.json",
+          "sha256": "1f15b0148b9fcbe9e9fdf1f859f0ed5f5ee814d4615f84661cd005907e6106d2"
+        }
+      },
+      "why": "KRUSTY's 15-cent free run (warm criticals, Poston et al. 2020, lines 294-305): 15.7 cents in the experimenters' beta 0.0065, a step at t = 0 from a balanced start at P0 1 W (M3-0's M3-A2); the feedback OpenMC's sensitivities on h14 (M3-2), read against the followed dimensions and the fuel's volume mean.",
+      "pinned": true
+    }
+  ],
   "engines": [
     {
       "engine": "openmc",
       "usage": "precompute",
       "produces": [
-        "k_eff"
+        "k_eff",
+        "beta_eff",
+        "generation_time"
       ],
       "params": {
-        "config": "examples/engines/krusty.json",
-        "workdir": "tests/openmc_wsl"
+        "path": "examples/engines/krusty/kinetics_groups.json"
       },
-      "why": "One eigenvalue run on NASA and LANL's KRUSTY core with the platen closed, built untuned from the open papers (doi 10.1080/00295450.2020.1725382, 10.1080/00295450.2020.1727287, 10.1080/00295450.2020.1712950). Its nineteen assumptions are numbered in examples/engines/krusty/PROVENANCE.md."
+      "why": "KRUSTY's own six delayed groups and generation time, OpenMC's answer on h14 with the kinetics groups (M3-7's run 0), written once as a table and handed as coefficients - never the typed six.",
+      "pinned": true
+    },
+    {
+      "engine": "meshfem",
+      "usage": "per_step",
+      "produces": [
+        "temperature",
+        "energy_stored",
+        "energy_lost"
+      ],
+      "params": {
+        "config": "examples/engines/krusty/meshfem_free_run.json",
+        "workdir": "tests/meshfem_free_run"
+      },
+      "why": "The fuel's transient heat on the cut mesh (g4fem), heated by the kinetics' power in OpenMC's shape, losing M3-4's stated 30 W at 473 K, expanding with CalculiX every second step; its volume mean is the Doppler term's temperature and its followed dimensions the expansion's.",
+      "pinned": true
     }
   ],
   "couplings": [],
@@ -40,9 +85,9 @@
   "schedule": {
     "integrator": "ros2",
     "t_start": 0.0,
-    "t_end": 1,
-    "dt": 1,
-    "output_every": 60.0,
+    "t_end": 3600.0,
+    "dt": 5.0,
+    "output_every": 5.0,
     "phases": []
   },
   "outputs": [],
@@ -1198,7 +1243,7 @@
           "conductivity": null,
           "specific_heat": null
         },
-        "temperature": 294.0,
+        "temperature": 293.25,
         "fixed_temperature": false,
         "chemistry": true,
         "damage": false,

@@ -1,0 +1,131 @@
+{
+  "mesh_size": 0.005,
+  "backend": "g4fem",
+  "transient": true,
+  "carry_state": true,
+  "where": [
+    "Fuel"
+  ],
+  "follow": [
+    "Fuel"
+  ],
+  "expand_every": 2,
+  "expansion_reference": 293.25,
+  "expansion": 1.207e-05,
+  "youngs_modulus": 85000000000.0,
+  "poisson_ratio": 0.35,
+  "specific_heat": [
+    [
+      288.15,
+      137.772477
+    ],
+    [
+      293.15,
+      138.03196
+    ],
+    [
+      323.15,
+      139.60975
+    ],
+    [
+      373.15,
+      142.0
+    ],
+    [
+      473.15,
+      147.0
+    ],
+    [
+      573.15,
+      154.0
+    ],
+    [
+      673.15,
+      161.0
+    ],
+    [
+      773.15,
+      169.0
+    ],
+    [
+      873.15,
+      175.0
+    ],
+    [
+      973.15,
+      181.0
+    ],
+    [
+      1073.15,
+      189.0
+    ],
+    [
+      1173.15,
+      201.0
+    ],
+    [
+      1273.15,
+      208.0
+    ]
+  ],
+  "conductivity": [
+    [
+      288.15,
+      11.18125
+    ],
+    [
+      293.15,
+      11.3
+    ],
+    [
+      373.15,
+      13.2
+    ],
+    [
+      473.15,
+      17.1
+    ],
+    [
+      573.15,
+      20.3
+    ],
+    [
+      673.15,
+      23.7
+    ],
+    [
+      773.15,
+      27.6
+    ],
+    [
+      873.15,
+      31.9
+    ],
+    [
+      973.15,
+      35.4
+    ],
+    [
+      1073.15,
+      37.5
+    ]
+  ],
+  "loss": {
+    "watts": 30.0,
+    "at": 473.15,
+    "surroundings": 293.25,
+    "faces": [
+      "outer",
+      "z-",
+      "z+"
+    ]
+  },
+  "heat_shape": {
+    "path": "examples/engines/krusty/heat_shape.json",
+    "sha256": "ab181cadb4f70e08197868666bd23afa00d19766ca3010e7a090155a9084c454"
+  },
+  "min_quality": 0.05,
+  "executable": "../../../tools/solvers/calculix/ccx_static.exe",
+  "python": "../../../.venv-engines/Scripts/python.exe",
+  "timeout": 900
+}

@@ -698,7 +698,9 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
     since 3c's tube bank: built from its goals alone it has no meshing engine,
     and its goal on Tube#5's mesh_deficit is refused as milestone 2 refuses a
     deficit nothing meshes. Twenty-one in all since stage 8's M3-6: KRUSTY's
-    free-run study is refused in the words KRUSTY's study is."""
+    free-run study is refused in the words KRUSTY's study is. Twenty since its
+    M3-7: the free run is the run of record, its domains and engines pinned,
+    and compiles wired."""
 
     REFUSED = {
         "03_repository.json": "list at least one nuclide",
@@ -743,8 +745,6 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
         # method asks which face of a heat pipe its own child, the sodium
         # pool, touches
         "krusty_study.json": "nothing says which face of HeatPipe0 it touches",
-        # stage 8, M3-6: the free run's study, KRUSTY's with the fuel's MLI contacts stated - the same question
-        "krusty_free_run_study.json": "nothing says which face of HeatPipe0 it touches",
     }
 
     def test_thirteen_are_refused_each_for_what_it_asks(self):

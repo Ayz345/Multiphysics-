@@ -1,0 +1,95 @@
+{
+ "body": "Fuel",
+ "unit": "cm",
+ "start": {
+  "rmax": 5.5,
+  "rmin": 2.0,
+  "half_z": 12.5,
+  "temperature": 293.25
+ },
+ "sensitivities": {
+  "rmax": [
+   -0.03732104372479073,
+   0.001958172519492352
+  ],
+  "rmin": [
+   -0.0039092296462715625,
+   0.005427654989504566
+  ],
+  "half_z": [
+   -0.030507619562076406,
+   0.0008559158041083089
+  ],
+  "temperature": [
+   -8.647769584166864e-07,
+   1.8427948545737306e-07
+  ]
+ },
+ "range": {
+  "rmax": [
+   0.0,
+   0.07558539958805799
+  ],
+  "rmin": [
+   0.0,
+   0.027485599652576465
+  ],
+  "half_z": [
+   0.0,
+   0.1717850000004102
+  ],
+  "temperature": [
+   288.0,
+   1093.0
+  ]
+ },
+ "units": {
+  "rmax": "1/cm",
+  "rmin": "1/cm",
+  "half_z": "1/cm",
+  "temperature": "1/K"
+ },
+ "said": "stage 8 M3-7, the free run's block: the block of record examples/engines/krusty/reactivity_feedback.json (sha256 426dc30d7e67aa0c661595fb9756029a90c815280f61d577de082beddd206862) with its start temperature set to the run's T0, 293.25 K (M3-0's M3-A3, Grove's 20.1 C; Gate's QA (i) of 22 Oct 01:40) and nothing else changed. The re-referencing is exact: the temperature term is S_T (T - start), linear, so only its zero moves; the dimensions' starts are the geometry's (h14, S1's at 294.0 K, taken as the geometry at T0: 0.75 K is 9e-6 in the dimensions by alpha). The parent's words: route (C), stage 8 M3-2: drho = 1/k_ref - 1/k, secant slopes over S4's 1093 K expansion on h14 (M3_2C_STATEMENT.md 970bdb93, verified by Gate 20 Oct 01:55); a dimension's range is its change from the start; rmin's slope is below its sigma at this count, kept with its sigma, not zeroed",
+ "source": [
+  {
+   "path": "C:/dev/stage8_measurements/m3/m3_2c/m3_2c_result.txt",
+   "sha256": "ee05ac5d30fbdff30a540f179e9aaa86ce0901cdcb50a6bc5a554b32a5aab8d1"
+  },
+  {
+   "path": "C:/dev/stage8_measurements/m3/m3_2c/work_m3_ref.json",
+   "sha256": "ac43f34000efdebc6d0a9d25818e95831487cfab28a90350513257ad4b1f3357"
+  },
+  {
+   "path": "C:/dev/stage8_measurements/m2/s4/exp/e1093.json",
+   "sha256": "d2e1f0cbd05294d1b2558312beebdda7fa5d24e31a01465436d25605d0f2a1dd"
+  },
+  {
+   "path": "C:/dev/stage8_measurements/m3/m3_2c/dims/d_rmax.json",
+   "sha256": "61981997aa2ffc451bd38d3f8a86531d1ad926ebd7c9a4f7070e375742c3c765"
+  },
+  {
+   "path": "C:/dev/stage8_measurements/m3/m3_2c/work_m3_rmax.json",
+   "sha256": "140ecd493fc1995949f283023c724cc5f0d8ba40c3a6edb08c560b21916e310a"
+  },
+  {
+   "path": "C:/dev/stage8_measurements/m3/m3_2c/dims/d_rmin.json",
+   "sha256": "1bdb4c8c45f8e56cf8b77885dcc9580311e201984c323b9fd6c6e3779321148c"
+  },
+  {
+   "path": "C:/dev/stage8_measurements/m3/m3_2c/work_m3_rmin.json",
+   "sha256": "58935b8fd4c5161d2b48b292143fb7d20ebbd1d28da3ff73f3dfb67fda6fdf0b"
+  },
+  {
+   "path": "C:/dev/stage8_measurements/m3/m3_2c/dims/d_halfz.json",
+   "sha256": "38a874b6dd6bfe20030b52e7be0d609b96b1e5f3b13f227e4af16b9acac8ff85"
+  },
+  {
+   "path": "C:/dev/stage8_measurements/m3/m3_2c/work_m3_halfz.json",
+   "sha256": "95a0062ed29aa1698b1831ea99e929468b0bed3e5de0500cea67c58d24368025"
+  },
+  {
+   "path": "C:/dev/stage8_measurements/m3/m3_2c/work_m3_xs.json",
+   "sha256": "a3df40b0a521ee8de2ff98db1487dd8177c6fdfb09b4efc7ffdc6e895f3b010d"
+  }
+ ]
+}
