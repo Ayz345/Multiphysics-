@@ -88,13 +88,12 @@ class TheReadersOwnSaidParts(unittest.TestCase):
 
     def test_its_probe_is_the_linear_basis(self):
         mesh = box(3, 3, 3, 0.03, 0.03, 0.03)
-        mesh.face_cells["outer"] = mesh.face_cells["x+"]
         points = np.asarray(mesh.points, dtype=float)
         field = 300.0 + 1000.0 * points[:, 0] - 500.0 * points[:, 1] + 250.0 * points[:, 2]
         nodes, weights, distance = reader.probe_weights(mesh, (0.011, 0.017, 0.023))
         self.assertEqual(distance, 0.0)
         self.assertAlmostEqual(float(np.dot(field[nodes], weights)), 300.0 + 11.0 - 8.5 + 5.75, places=9)
-        nodes, weights, distance = reader.probe_weights(mesh, (0.0305, 0.01, 0.02))
+        nodes, weights, distance = reader.probe_weights(mesh, (0.0305, 0.01, 0.02), face="x+")
         self.assertAlmostEqual(distance, 0.0005, places=12)
         self.assertAlmostEqual(float(np.dot(field[nodes], weights)), 300.0 + 30.0 - 5.0 + 5.0, places=9)
 
