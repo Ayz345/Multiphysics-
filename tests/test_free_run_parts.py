@@ -710,6 +710,109 @@ class AFaceSharedWithABodyNotSolvedIsSaidAsItIs(unittest.TestCase):
         self.assertNotIn("films_for", frames)
 
 
+# -- M3-7: the shipped free run (M3_7_STATEMENT.md section 1; Gate's ruling of 22 Oct 01:40, QA) -----------------------
+FREE_RUN = "examples/engines/krusty_free_run_study.json"
+FREE_RUN_CONNECTION = "examples/engines/krusty/meshfem_free_run.json"
+FREE_RUN_FEEDBACK = "examples/engines/krusty/reactivity_feedback_free_run.json"
+FREE_RUN_KINETICS = "examples/engines/krusty/kinetics_groups.json"
+SHIPPED_SHAPE = "examples/engines/krusty/heat_shape.json"
+SHAPE_OF_RECORD = "ab181cadb4f70e08197868666bd23afa00d19766ca3010e7a090155a9084c454"
+FEEDBACK_OF_RECORD = "426dc30d7e67aa0c661595fb9756029a90c815280f61d577de082beddd206862"
+T0_FREE_RUN = 293.25                                            # M3-0 B, M3-A3 (Grove's 20.1 C)
+# run_arithmetic_m3_7.txt sections 2-4: [K, J/kg/K], [K, W/m/K], /K
+C_RECORD = [[288.15, 137.772477], [293.15, 138.03196], [323.15, 139.60975], [373.15, 142.0], [473.15, 147.0],
+            [573.15, 154.0], [673.15, 161.0], [773.15, 169.0], [873.15, 175.0], [973.15, 181.0], [1073.15, 189.0],
+            [1173.15, 201.0], [1273.15, 208.0]]
+K_RECORD = [[288.15, 11.18125], [293.15, 11.3], [373.15, 13.2], [473.15, 17.1], [573.15, 20.3], [673.15, 23.7],
+            [773.15, 27.6], [873.15, 31.9], [973.15, 35.4], [1073.15, 37.5]]
+ALPHA_RECORD = 12.07e-6
+
+
+def file_sha256(relative):
+    return hashlib.sha256((ROOT / relative).read_bytes()).hexdigest()
+
+
+class TheShippedFreeRun(unittest.TestCase):
+    """M3-7: krusty_free_run_study.json IS the run of record - point kinetics on Fuel (P0 1 W, 15.7 cents in the
+    paper's beta) fed KRUSTY's own six groups by a table of OpenMC's answer, and a transient meshfem engine on the cut
+    fuel; one start at 293.25 K in the three places; the connection's tables the arithmetic's; the shape of record
+    shipped byte for byte; the block of record re-referenced to T0 and nothing else changed."""
+
+    def study(self):
+        import g4study
+        return g4study.Study.load(str(ROOT / FREE_RUN))
+
+    def test_the_shape_of_record_ships_byte_for_byte(self):
+        self.assertEqual(file_sha256(SHIPPED_SHAPE), SHAPE_OF_RECORD)
+
+    def test_the_block_is_the_block_of_record_re_referenced_to_t0(self):
+        self.assertEqual(file_sha256(FEEDBACK), FEEDBACK_OF_RECORD)
+        parent = json.loads((ROOT / FEEDBACK).read_text(encoding="utf-8"))
+        block = json.loads((ROOT / FREE_RUN_FEEDBACK).read_text(encoding="utf-8"))
+        self.assertEqual(block["start"]["temperature"], T0_FREE_RUN)
+        for key in ("rmax", "rmin", "half_z"):
+            self.assertEqual(block["start"][key], parent["start"][key])
+        for key in ("body", "unit", "sensitivities", "range", "units", "source"):
+            self.assertEqual(block[key], parent[key], key)
+        self.assertEqual(sorted(block), sorted(parent))
+        self.assertIn(FEEDBACK_OF_RECORD, block["said"])
+
+    def test_the_connection_states_the_arithmetic(self):
+        stated = json.loads((ROOT / FREE_RUN_CONNECTION).read_text(encoding="utf-8"))
+        expected = {"mesh_size": 0.005, "backend": "g4fem", "transient": True, "carry_state": True,
+                    "where": ["Fuel"], "follow": ["Fuel"], "expand_every": 2, "expansion_reference": T0_FREE_RUN,
+                    "expansion": ALPHA_RECORD, "youngs_modulus": 8.5e10, "poisson_ratio": 0.35,
+                    "specific_heat": C_RECORD, "conductivity": K_RECORD,
+                    "loss": {"watts": 30.0, "at": 473.15, "surroundings": T0_FREE_RUN,
+                             "faces": ["outer", "z-", "z+"]},
+                    "heat_shape": {"path": SHIPPED_SHAPE, "sha256": SHAPE_OF_RECORD}}
+        for key, value in expected.items():
+            self.assertEqual(stated.get(key), value, key)
+
+    def test_the_study_states_the_run_of_record(self):
+        study = self.study()
+        self.assertEqual([(d.method, d.where) for d in study.domains], [("point_kinetics", ["Fuel"])])
+        params = study.domains[0].params
+        self.assertEqual(params["rated_power"], 1.0)
+        self.assertEqual(params["reactivity_external"], 0.157 * 0.0065)
+        self.assertEqual(params["reactivity_feedback"],
+                         {"path": FREE_RUN_FEEDBACK, "sha256": file_sha256(FREE_RUN_FEEDBACK)})
+        uses = {(u.engine, u.usage): u.params for u in study.engine_uses}
+        self.assertEqual(uses[("openmc", "precompute")], {"path": FREE_RUN_KINETICS})
+        self.assertEqual(uses[("meshfem", "per_step")]["config"], FREE_RUN_CONNECTION)
+        self.assertEqual(len(uses), 2)
+        self.assertEqual((study.schedule["t_start"], study.schedule["t_end"], study.schedule["dt"]),
+                         (0.0, 3600.0, 5.0))
+        self.assertEqual(study.spec().regions["Fuel"].temperature, T0_FREE_RUN)
+        self.assertEqual({(g.quantity, tuple(g.where), g.reduce) for g in study.goals},
+                         {("temperature", ("Fuel",), "max"), ("temperature", ("Fuel",), "volume_mean")})
+
+    def test_it_compiles_to_one_kinetics_a_table_and_meshfem(self):
+        import g4catalog
+        import g4compile
+        study = self.study()
+        folder = Path(tempfile.mkdtemp(prefix="free_run_shipped_"))
+        scratch = folder / "kinetics_groups.json"         # run 0's answer does not exist yet: a scratch table
+        scratch.write_text(json.dumps({"values": {"beta_eff": {"Fuel": 0.0068}},
+                                       "coefficients": {"beta_groups": [0.0002, 0.0011, 0.001, 0.0022, 0.001, 0.0003],
+                                                        "lambda_groups": [0.013, 0.032, 0.12, 0.31, 0.86, 2.9],
+                                                        "generation_time": 5.0e-6}}), encoding="utf-8")
+        for use in study.engine_uses:
+            if use.engine == "openmc":
+                use.params["path"] = str(scratch)
+            else:
+                use.params["workdir"] = str(folder)
+        spec = study.spec()
+        study.resolve(g4catalog.SystemView(spec))
+        plan = g4compile.compile_study(study, spec)
+        self.assertEqual(plan.problems, [], plan.problems)
+        coupled = plan.model.blocks["model"]
+        coupled.configure()
+        self.assertEqual([(type(d).__name__, [r.name for r in d.regions(coupled)]) for d in coupled.domains],
+                         [("PointKinetics", ["Fuel"])])
+        self.assertEqual(sorted(plan.engines), ["engine:meshfem:per_step", "engine:openmc:precompute"])
+
+
 if __name__ == "__main__":
     print("THE FREE RUN'S PARTS: STATED PROPERTIES, THE VOLUME MEAN, ONE START TEMPERATURE")
     unittest.main(verbosity=1)
