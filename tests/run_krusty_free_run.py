@@ -130,7 +130,7 @@ def main():
         return 1
     t0 = float(change.get("t0", read_start))
     connection["expansion_reference"] = t0
-    connection["loss"] = dict(shipped["loss"], surroundings=t0, watts=float(change.get("watts", 30.0)))
+    connection["loss"] = dict(shipped["loss"], surroundings=t0, watts=float(change.get("watts", shipped["loss"]["watts"])))
     for key in ("specific_heat", "conductivity", "expansion", "expand_every", "mesh_size"):
         if key in change:
             connection[key] = change[key]
