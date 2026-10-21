@@ -363,7 +363,7 @@ def main():
     hottest = [float(np.max(f)) for f in fields]
     top_call = max(range(len(hottest)), key=lambda i: hottest[i])
     top_node = int(np.argmax(fields[top_call]))
-    print(f"     the fuel's maximum temperature {hottest[top_call]:.4f} K ({hottest[top_call] - 273.15:.2f} C) in call "
+    print(f"     the fuel's maximum temperature {hottest[top_call]:.6f} K ({hottest[top_call] - 273.15:.2f} C) in call "
           f"{top_call + 1} (t {calls[top_call]['request']['t1']:g} s) at {list(np.asarray(mesh.points)[top_node])} m")
     probe_max = {}
     for name, point in PROBES.items():
@@ -371,17 +371,21 @@ def main():
         values = [float(np.dot(f[nodes], weights_p)) for f in fields]
         j = max(range(len(values)), key=lambda i: values[i])
         probe_max[name] = (values[j], calls[j]["request"]["t1"])
-        print(f"     probe {name} {point}: max {values[j]:.4f} K ({values[j] - 273.15:.2f} C) at t "
+        print(f"     probe {name} {point}: max {values[j]:.6f} K ({values[j] - 273.15:.2f} C) at t "
               f"{calls[j]['request']['t1']:g} s; {'inside the mesh' if distance == 0 else f'{distance:.3e} m outside the faceted surface, projected'}")
     ours = inhour_root(ext, kinetics["beta_groups"], kinetics["lambda_groups"], kinetics["generation_time"])
     for at in (60, 120, 180, 240, 300):
+        if at > t[-1]:
+            print(f"     the period at t {at} s: not reached (the run ends at {t[-1]:g} s)")
+            continue
         i = min(range(len(t)), key=lambda j: abs(t[j] - at))
         tau = (t[i] - t[i - 1]) / math.log(power[i] / power[i - 1])
         fb = math.fsum(terms_at[i].values()) * 1e5
         print(f"     the period at t {t[i]:g} s: {tau:.3f} s (the feedback there {fb:+.4f} pcm); the inhour root for "
               f"{ext * 1e5:.4f} pcm on the table's constants: {1 / ours:.3f} s; the paper's '~50 s' (291-292)")
     at10 = min(range(len(t)), key=lambda j: abs(t[j] - 600.0))
-    print(f"     the paper's words in its clock: P at our 10 min {power[at10]:.6g} W against '>1 kW at 6 min' (376); "
+    ten = f"{power[at10]:.6g} W" if t[-1] >= 600.0 else f"not reached (the run ends at {t[-1]:g} s)"
+    print(f"     the paper's words in its clock: P at our 10 min {ten} against '>1 kW at 6 min' (376); "
           f"the peak {power[peak]:.6g} W against '~3.75 kW(thermal)' (349); the mid probe's max "
           f"{probe_max['mid (stage 9' + chr(39) + 's)'][0] - 273.15:.2f} C against '~220 C' (359) - FRINK's ring clamps "
           f"(715-717) said beside it")
@@ -425,9 +429,9 @@ def main():
     for code in ("J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7"):
         ok, bad = verdicts.get(code, [0, 0])
         print(f"  {code}: {'PASS' if not bad and ok else 'FAIL'} ({ok} ok, {bad} FAIL)")
-    print(f"  peak {power[peak]:.6g} W at {t[peak]:g} s (turnover); max fuel {hottest[top_call]:.4f} K at "
+    print(f"  peak {power[peak]:.6g} W at {t[peak]:g} s (turnover); max fuel {hottest[top_call]:.6f} K at "
           f"{calls[top_call]['request']['t1']:g} s; probes max " + "; ".join(
-              f"{k} {v[0]:.4f} K at {v[1]:g} s" for k, v in probe_max.items()))
+              f"{k} {v[0]:.6f} K at {v[1]:g} s" for k, v in probe_max.items()))
     print(f"  m c {mc:.4f} J/K; feedback at the peak (pcm) "
           + ", ".join(f"{k} {v * 1e5:+.4f}" for k, v in terms_at[peak].items()))
     print(f"  walls: expanding {math.fsum(expanding) / max(len(expanding), 1):.2f} s, others "
