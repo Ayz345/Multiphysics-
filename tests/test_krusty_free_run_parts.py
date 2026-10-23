@@ -9,6 +9,8 @@ pure parts - no solver, no run.
   rises": C_HIGH falls from 50 to 100 C.
 - The reader's inhour root is the unit test's, and its probe reproduces a linear field exactly by g4fem's linear basis
   inside the mesh, and projects onto the nearest outer triangle beyond it.
+- The reader's J7 root is the tree that holds the reader, never a named worktree (Gate's SF5): a reader shipped to
+  main judges the worker's code against main's own tree.
 
     python tests/test_krusty_free_run_parts.py
 """
@@ -96,6 +98,13 @@ class TheReadersOwnSaidParts(unittest.TestCase):
         nodes, weights, distance = reader.probe_weights(mesh, (0.0305, 0.01, 0.02), face="x+")
         self.assertAlmostEqual(distance, 0.0005, places=12)
         self.assertAlmostEqual(float(np.dot(field[nodes], weights)), 300.0 + 30.0 - 5.0 + 5.0, places=9)
+
+
+class TheReadersRootIsItsOwnTree(unittest.TestCase):
+
+    def test_j7_judges_the_worker_against_the_tree_holding_the_reader(self):
+        self.assertEqual(Path(reader.WORKTREE).resolve(), Path(reader.__file__).resolve().parents[1],
+                         "the reader names a tree that is not its own")
 
 
 if __name__ == "__main__":
