@@ -31,7 +31,7 @@ EPS = 2.220446049250313e-16
 IDENTITY_TOL = 1e-12
 PROBES = {"z -6.25 cm": (0.050813, 0.021048, -0.0625), "mid (stage 9's)": (0.050813, 0.021048, 0.0),
           "z +6.25 cm": (0.050813, 0.021048, 0.0625)}          # M3-0 E, sealed
-WORKTREE = Path("C:/dev/m8m3_wt")
+WORKTREE = ROOT   # J7's root: the tree holding this reader (Gate's SF5), C:/dev/m8m3_wt in the scratch worktree
 FINGERPRINT_OF_RECORD = [393789563, 2237974375, 1695242470]
 
 failures, verdicts = [], {}
