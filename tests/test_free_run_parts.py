@@ -443,6 +443,19 @@ class TheHeatShape(unittest.TestCase):
             with self.assertRaisesRegex(Exception, "sha256"):
                 g4native.solve_meshfem(request(0.0, 5.0, 500.0), transient_options(heat_shape=stated), Path(folder))
 
+    def test_a_negative_fraction_is_refused_by_name(self):
+        """Review 37's AK5(3): a stated shape was checked for its sum, not its sign; a negative fraction takes heat
+        out of a node (one probe step reached -7245 K)."""
+        mesh, fingerprint = slab_fingerprint_and_points()
+        fractions = list(g4native.normalised_shape(mesh.point_measures()))
+        moved = 2.0 * fractions[0]
+        fractions[0] -= moved
+        fractions[1] += moved
+        options = transient_options(heat_shape=shape_file(fractions, fingerprint))
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(Exception, "negative"):
+                g4native.solve_meshfem(request(0.0, 5.0, 500.0), options, Path(folder))
+
     def test_the_log_names_the_shape_it_loaded(self):
         """R5 of the one_clock row: the answer's log names the stated shape the call loaded - its path, its sha256 in
         full, its count and the mesh's fingerprint - one line, so a run's record says which shape heated it."""
