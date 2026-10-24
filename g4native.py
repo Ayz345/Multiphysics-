@@ -1077,6 +1077,31 @@ def loss_by_body(loss):
     return False
 
 
+def one_loss_one_body(options):
+    """Refuse (ValueError) one body's loss - a `loss` map with `watts` - on a
+    connection whose `where` names more than one body. Watts are a body's and
+    are not shared: read as "one for all" each body would lose all of them
+    (review 37, AK3: 57.65 W lost for a stated 30 W). A loss by body, or a
+    mixed map (the worker refuses that in its own words), passes here. Asked
+    by the worker (`films_for`) and by `check`."""
+    loss = options.get("loss")
+    if not isinstance(loss, dict) or not loss:
+        return
+    try:
+        if loss_by_body(loss):
+            return
+    except ValueError:
+        return
+    where = options.get("where") or ()
+    where = [where] if isinstance(where, str) else [str(body) for body in where]
+    if len(where) > 1:
+        raise ValueError(
+            f"loss states one body's {loss.get('watts')} W, and where names "
+            f"{', '.join(where)}: watts are a body's and are not shared - each "
+            f"would lose all of them. State the loss by body, {{body: {{watts, "
+            f"at, surroundings, faces}}}} for each")
+
+
 def _loss_bodies(loss):
     """The bodies a `loss` names: its keys where it is kept by body, and none
     where it states one body's loss - that body is its `where`. A map that
@@ -1238,6 +1263,7 @@ class MeshedHeatAdapter(NativeAdapter):
             # the cross-check (stage 8, M3-3), asked through the same switch.
             try:
                 _stated_edges_agree(options)
+                one_loss_one_body(options)
             except ValueError as error:
                 return False, str(error)
             return True, ""
@@ -3949,6 +3975,8 @@ def films_for(options, region, solid):
     if loss:
         if loss_by_body(loss):
             loss = loss.get(region)
+        else:
+            one_loss_one_body(options)
     if loss:
         watts, at, around = finite(loss.get("watts")), finite(loss.get("at")), finite(loss.get("surroundings"))
         faces = [str(face) for face in loss.get("faces") or ()]
