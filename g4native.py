@@ -3986,6 +3986,10 @@ def films_for(options, region, solid):
             raise ValueError(f"{region}: a loss stated at {at:g} K is not above its surroundings at {around:g} K")
         if not faces:
             raise ValueError(f"{region}: a loss names the faces it leaves through")
+        twice = sorted({face for face in faces if faces.count(face) > 1})
+        if twice:
+            # Its area would count twice and h halve (review 37, AK5).
+            raise ValueError(f"{region}: the loss lists {', '.join(twice)} twice; name each face once")
         area = 0.0
         for face in faces:
             if face in films:
