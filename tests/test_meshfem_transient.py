@@ -261,6 +261,11 @@ class AFilmIsStatedByItsLoss(unittest.TestCase):
         expected = 293.25 + q * dt / RHO_C
         self.assertLess(float(np.max(np.abs(after - expected))) / expected, 1e-9)
 
+    def test_a_face_listed_twice_is_refused(self):
+        """Review 37's AK5(2): a loss face listed twice counted its area twice and halved h."""
+        with self.assertRaisesRegex(ValueError, "z\\+.*twice"):
+            g4native.films_for({"loss": dict(self.LOSS, faces=["z+", "z+"])}, "Slab", self.solid())
+
     def test_each_refusal_by_name(self):
         solid = self.solid()
         for bad, words in ((dict(self.LOSS, at=293.25), "above"), (dict(self.LOSS, watts=-1.0), "watts"),
