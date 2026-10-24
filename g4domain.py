@@ -1289,7 +1289,21 @@ class PointKinetics(Domain):
             raise SystemError(
                 f"point kinetics holds six delayed groups, claimed before any engine speaks; beta_groups has "
                 f"{len(beta)} - a core with another count is a piece of its own, its count stated before claim")
-        return [float(b) for b in beta], [float(v) for v in lam], True
+        beta, lam = [float(b) for b in beta], [float(v) for v in lam]
+        # Their ranges, as their lengths are (stage 8, M3; review 37, AK5): a
+        # decay constant of zero never decays (the start divides by it), a
+        # negative one grows, and a negative beta starts a negative precursor.
+        low = [i + 1 for i, b in enumerate(beta) if not (math.isfinite(b) and b >= 0.0)]
+        if low:
+            raise SystemError(
+                f"point kinetics was handed beta_groups {beta}: each beta_i is zero or more, and "
+                f"group(s) {', '.join(map(str, low))} are not")
+        low = [i + 1 for i, v in enumerate(lam) if not (math.isfinite(v) and v > 0.0)]
+        if low:
+            raise SystemError(
+                f"point kinetics was handed lambda_groups {lam}: each decay constant is more than zero, "
+                f"and group(s) {', '.join(map(str, low))} are not")
+        return beta, lam, True
 
     def _beta(self, model):
         return self._groups(model)[0]
@@ -1337,8 +1351,15 @@ class PointKinetics(Domain):
         return None
 
     def _generation(self, model):
-        return max(model.coefficient("generation_time",
-                                     self.p("generation_time", 2.0e-5)), 1e-9)
+        generation = model.coefficient("generation_time",
+                                       self.p("generation_time", 2.0e-5))
+        # A generation time of zero or below is refused, not clamped (stage
+        # 8, M3; review 37, AK5); a tiny positive one is floored as before.
+        if not (math.isfinite(generation) and generation > 0.0):
+            raise SystemError(
+                f"point kinetics: generation_time {generation!r} s - the prompt "
+                f"neutron generation time is more than zero")
+        return max(generation, 1e-9)
 
     # -- route (C)'s feedback (stage 8, M3-2) -----------------------------
     # Four sensitivities a transport code computed on the core - per unit
