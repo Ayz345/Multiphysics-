@@ -270,6 +270,26 @@ class AFilmIsStatedByItsLoss(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "z\\+"):
             g4native.films_for({"loss": dict(self.LOSS), "film": {"z+": [5.0, 293.25]}}, "Slab", solid)
 
+    def test_one_bodys_loss_on_two_bodies_is_refused_naming_both(self):
+        """Review 37's AK3: watts are a body's, not shared - one body's loss (a map with `watts`) on a connection
+        whose `where` names two bodies gave each the whole watts (57.65 W lost for 30 W). Refused in the worker and
+        in check(), naming both; a loss stated by body, or one body's loss on one body, stands."""
+        solid = self.solid()
+        with self.assertRaises(ValueError) as refused:
+            g4native.films_for({"loss": dict(self.LOSS), "where": ["A", "B"]}, "A", solid)
+        for word in ("A, B", "by body"):
+            self.assertIn(word, str(refused.exception))
+        options = transient_options(where=["A", "B"], loss=dict(self.LOSS))
+        ok, why = g4engine.make_adapter("meshfem", "two bodies", options).check(options, None)
+        self.assertFalse(ok)
+        for word in ("A, B", "by body"):
+            self.assertIn(word, why)
+        films, _said = g4native.films_for({"loss": {"A": dict(self.LOSS), "B": dict(self.LOSS)},
+                                            "where": ["A", "B"]}, "A", solid)
+        self.assertEqual(sorted(films), ["x-", "z+"])
+        films, _said = g4native.films_for({"loss": dict(self.LOSS), "where": ["A"]}, "A", solid)
+        self.assertEqual(sorted(films), ["x-", "z+"])
+
 
 class TheExtremesAreFolded(unittest.TestCase):
 
