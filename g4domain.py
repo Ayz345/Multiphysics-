@@ -1419,6 +1419,19 @@ class PointKinetics(Domain):
                 f"point kinetics: reference_temperature {float(stated):g} K is "
                 f"stated beside reactivity_feedback, whose zero is its own start "
                 f"({float(block['start']['temperature']):g} K) - take it out")
+        # The block reads ONE body's temperature and dimensions. A body that
+        # is no body of this model would be read at the catalogue's 293.15 K
+        # (CoupledModel.temperature), a wrong number with no error - refused
+        # by name (stage 8, M3; review 37, AK2).
+        body = block.get("body", region.name)
+        bodies = [r.name for r in getattr(model, "regions", ())]
+        if body not in bodies:
+            raise SystemError(
+                f"point kinetics: reactivity_feedback "
+                f"({self.p('reactivity_feedback').get('path')}) reads {body}, "
+                f"which is no body of this model ({', '.join(bodies) or 'none'}): "
+                f"its Doppler term would read a 293.15 K fallback. Name the "
+                f"body the block was computed for, as the model names it")
         if not getattr(self, "_exchanged", False):
             # Before the first exchange: the start's own state - every
             # change zero and the temperature the start's - exactly zero.

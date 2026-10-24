@@ -360,8 +360,17 @@ def _start_temperatures_disagree(plan, coupled):
         for name in bodies:
             seen = [("reactivity_feedback's start", start)]
             region = coupled.region(name)
-            if region is not None:
-                seen.append((f"{name}'s temperature", float(region.temperature)))
+            if region is None:
+                # No start to compare, and a run that would read this
+                # body's temperature at a fallback (stage 8, M3; review
+                # 37, AK2): refused here, by name.
+                found.append(
+                    f"reactivity_feedback ({(domain.p('reactivity_feedback') or {}).get('path')}) reads "
+                    f"{name}, which is no body of the study "
+                    f"({', '.join(r.name for r in coupled.regions) or 'none'}): its Doppler term would read a "
+                    f"293.15 K fallback. Name the body the block was computed for, as the study names it.")
+                continue
+            seen.append((f"{name}'s temperature", float(region.temperature)))
             for engine in plan.engines.values():
                 try:
                     options = engine.adapter.options()
