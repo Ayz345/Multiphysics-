@@ -261,6 +261,17 @@ class AFilmIsStatedByItsLoss(unittest.TestCase):
         expected = 293.25 + q * dt / RHO_C
         self.assertLess(float(np.max(np.abs(after - expected))) / expected, 1e-9)
 
+    def test_the_transient_balance_note_names_the_films(self):
+        """Review 37's AK6(7): the transient step's balance note said '... W out through the held faces by g4fem's
+        reactions' in every call; no face is held there - what leaves is the stated films'."""
+        options = transient_options(loss=dict(self.LOSS, faces=["z+"]))
+        with tempfile.TemporaryDirectory() as folder:
+            answer = g4native.solve_meshfem(request(0.0, 5.0, 500.0), options, Path(folder))
+        said = [line for line in answer["log"] if "W put in" in line]
+        self.assertEqual(len(said), 1, answer["log"])
+        self.assertNotIn("held faces", said[0])
+        self.assertIn("film", said[0])
+
     def test_a_face_listed_twice_is_refused(self):
         """Review 37's AK5(2): a loss face listed twice counted its area twice and halved h."""
         with self.assertRaisesRegex(ValueError, "z\\+.*twice"):
