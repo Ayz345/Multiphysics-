@@ -789,6 +789,7 @@ FREE_RUN_FEEDBACK = "examples/engines/krusty/reactivity_feedback_free_run.json"
 FREE_RUN_KINETICS = "examples/engines/krusty/kinetics_groups.json"
 SHIPPED_SHAPE = "examples/engines/krusty/heat_shape.json"
 SHAPE_OF_RECORD = "ab181cadb4f70e08197868666bd23afa00d19766ca3010e7a090155a9084c454"
+KINETICS_OF_RECORD = "f3e0f9a43225f7d6291ef8b5c7b7ee9e75aa3a360924cde01c1a9f3f107c48d2"   # run 0's table, c1c3c08
 FEEDBACK_OF_RECORD = "426dc30d7e67aa0c661595fb9756029a90c815280f61d577de082beddd206862"
 T0_FREE_RUN = 293.25                                            # M3-0 B, M3-A3 (Grove's 20.1 C)
 # run_arithmetic_m3_7.txt sections 2-4: [K, J/kg/K], [K, W/m/K], /K
@@ -816,6 +817,12 @@ class TheShippedFreeRun(unittest.TestCase):
 
     def test_the_shape_of_record_ships_byte_for_byte(self):
         self.assertEqual(file_sha256(SHIPPED_SHAPE), SHAPE_OF_RECORD)
+
+    def test_the_kinetics_table_of_record_ships_byte_for_byte(self):
+        """Review 37's AK4: the table sets the period, and the study names it by path alone (its use takes no
+        sha256 - the door is carried to stage 9), so the bytes of record are pinned here, as the shape's and the
+        block's are."""
+        self.assertEqual(file_sha256(FREE_RUN_KINETICS), KINETICS_OF_RECORD)
 
     def test_the_block_is_the_block_of_record_re_referenced_to_t0(self):
         self.assertEqual(file_sha256(FEEDBACK), FEEDBACK_OF_RECORD)
