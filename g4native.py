@@ -3871,6 +3871,12 @@ def _stated_shape(stated):
         raise ValueError(f"the heat_shape {stated['path']} has sha256 {found}, not the {stated['sha256']} stated")
     shape = json.loads(data.decode("utf-8"))
     fractions = [finite(v) for v in shape["fractions"]]
+    negative = [i for i, v in enumerate(fractions) if v < 0.0]
+    if negative:
+        # A shape puts heat in; a negative fraction would take it out of a
+        # node (review 37, AK5).
+        raise ValueError(f"the heat_shape {stated['path']} has {len(negative)} negative fraction(s), the "
+                         f"first {fractions[negative[0]]!r} at node {negative[0]}; a fraction is zero or more")
     if abs(math.fsum(fractions) - 1.0) > 1e-12:
         raise ValueError(f"the heat_shape's fractions sum to {math.fsum(fractions)!r}, not 1")
     return fractions, list(shape["fingerprint"])
