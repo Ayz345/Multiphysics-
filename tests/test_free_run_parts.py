@@ -637,6 +637,51 @@ class TheDensityIsTheRequestsUnit(unittest.TestCase):
         self.assertLessEqual(abs(rise - expected) / expected, bound)
 
 
+class TheSavedRunSaysWhenItsTransientSamplesAre(unittest.TestCase):
+    """Review 37's AK1 (Gate's ruling 175aad9f, route (a)): a per_step engine is called over [t, t + dt] and the run
+    records its answer at the step's start (g4system's zero-order hold), which is right for an engine that answers a
+    steady state for the step's inputs. A TRANSIENT engine answers its state at the step's END, so its sample at t
+    holds its state at t + dt, and its last two samples are equal. The saved run says so in its own messages, naming
+    the engine, so a reader of the saved file reads its times one step later. The times are not moved: recording at
+    t1 is route (b), carried to stage 9."""
+
+    def saved(self, coupling_time):
+        import g4catalog
+        import g4runfile
+        import g4study
+        import g4studytypes
+        connection, folder = connection_file()
+        engine = g4study.EngineUse("meshfem", usage="per_step", produces=["temperature"],
+                                   params={"config": str(connection), "workdir": str(folder)})
+        study = ACompiledStudyReadsTheEngineTemperature().kinetics_study(
+            engine, g4study.Goal(quantity="temperature", where=["Fuel"], reduce="volume_mean"))
+        study.domains[0].params["rated_power"] = P0
+        study.schedule.update(coupling_time=coupling_time)
+        spec = fuel_spec()
+        study.resolve(g4catalog.SystemView(spec))
+        run = g4studytypes.run_study(study, spec).best()
+        self.assertIsNotNone(run)
+        key = next(k for k in run.result.data if k.startswith("engine") and k.endswith("temperature@Fuel"))
+        saved = Path(tempfile.mkdtemp(prefix="free_run_parts_saved_")) / "run"
+        g4runfile.save(run.plan, run.result, str(saved))
+        return key, g4runfile.load(str(saved))
+
+    def test_a_saved_transient_run_names_the_offset(self):
+        """Under coupling_time 'start' (the default) and 'end' alike - 'end' re-solves each step until its answer
+        and the state it reaches agree, and still records that answer at the step's start (Gate's condition,
+        probed in m3/review37/probe/PROBE_AK1_COUPLING.txt): the t 0 sample is the state after the first step, not
+        the start's 294 K, the last two samples are equal, and the saved run says so, once."""
+        for coupling_time in ("start", "end"):
+            with self.subTest(coupling_time=coupling_time):
+                key, reopened = self.saved(coupling_time)
+                series = list(reopened.series(key))
+                self.assertGreater(series[0], 294.0)
+                self.assertEqual(series[-1], series[-2])
+                said = [m for m in reopened.messages if key.split(".")[0] in m and "t + dt" in m]
+                self.assertEqual(len(said), 1, reopened.messages)
+                self.assertIn("last two samples", said[0])
+
+
 LID = {"name": "Lid", "shape": "box", "unit": "m", "mother": "World",
        "params": {"half_x": 0.02, "half_y": 0.02, "half_z": 0.005}, "pos": {"x": 0.0, "y": 0.0, "z": 0.01},
        "pos_unit": "m"}
