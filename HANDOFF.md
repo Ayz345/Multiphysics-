@@ -278,7 +278,9 @@ that runs off a figure.
 
 ### What is next
 
-**Stage 8 is open** (17 October 2026, on Casper's go): the flagship is the
+**Stage 8 is open** (17 October 2026, on Casper's go). Its four milestones
+are done (M3, 24 October 2026), and whether its "Done when" is met is
+Casper's open question (`ROADMAP.md` "Stage 8", below M3). The flagship is the
 KRUSTY heat-pipe microreactor's warm-critical experiments, chosen first as
 stage 9's measured data (`ROADMAP.md` "Stage 8" and "Stage 9"). The plan and
 Gate's answer, conditions C1-C10, are in `C:\dev\stage8_measurements`
@@ -2183,8 +2185,15 @@ main problem.
    `joule_heating.spatial_1d` resolve one direction on one finite-element
    backend since stage 5, and that backend is what a second and third direction
    would use.
-4. **The two halves of the app have not met.** No shipped study uses an
-   external solver, and one of fourteen engine examples uses a domain. Stage 8.
+4. **The two halves of the app meet in three engine examples, not yet in a
+   shipped study.** One of 28 shipped studies uses an external solver (study
+   28). Of the 27 engine examples (`examples/engines/*study*.json`, the set
+   `test_coupled_study` counts), three use an engine and an internal domain
+   together: `pellet_study.json`, the one of fourteen at stage 8's opening;
+   `slab_too_hot_study.json`; and stage 8's own, the free run
+   (`krusty_free_run_study.json`), where PointKinetics and the ledger run on
+   one clock with g4fem and CalculiX. Counted by a non-empty "domains" list,
+   whether or not the file names an engine, six of the 27 use a domain.
 5. **Validation is at zero.** Verification is thorough - closed forms,
    manufactured solutions, Godiva - and no study has been compared against a
    measurement. Stage 9, and never with reference values written from memory.
@@ -2456,6 +2465,76 @@ know:
     while the builder cuts by `geometry_at(t)`; no shipped study moves a
     cutter (review 35). Named for whoever first moves one, with a
     measurement then.
+
+**Stage 8, M3 - KRUSTY's 15-cent free run on one clock (24 October 2026).**
+Its numbers are in `ROADMAP.md`, in stage 8's M3 entry. Its records are in
+`C:\dev\stage8_measurements\m3\` (`M3_REPORT.md`). What the next piece has to
+know:
+- **The run.** `examples/engines/krusty_free_run_study.json` runs the free run
+  through `tests/run_krusty_free_run.py`, and `tests/read_krusty_free_run.py`
+  judges the clock's arithmetic in the record (J0-J7). The physics is said,
+  never judged.
+  - R01 is the run of record. The seventeen runs are R01 and sixteen bounds,
+    each R01 but one thing. All were run on c1c3c08 under the sealed
+    statement and seal, and every one is FAIL 0.
+  - Stage 9 opens on these parameters, frozen. Nothing was tuned, and nothing
+    was read off the paper's figures.
+- **OpenMC answers before the run, by three files:**
+  `krusty/kinetics_groups.json` (run 0), `krusty/heat_shape.json` and
+  `krusty/reactivity_feedback_free_run.json`. M3-0 measured OpenMC on the
+  clock out: over the sealed 8 hours. That is why "three external solvers
+  simultaneously" is Casper's question.
+- **The driver's memory, before stage 9's first run of record.**
+  `run_krusty_free_run.py`'s driver keeps about 28 MB a call and about 8 GB
+  more at its end: 24 GB each at 720 calls. Its cause is not read. Two runs at
+  once need about 50 GB of commit on this machine.
+- **A long run inside a Claude Code session needs**
+  `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` in that session. Two attempts
+  of one pair were stopped by the memory-pressure reaper, inferred and not
+  measured (`M3_REPORT.md`).
+- **The rows.** Four tier rows are M3's: `openmc_kinetics_groups` (M3-1),
+  `meshfem_transient`, `follow_cut_fuel` and `one_clock_cut_fuel`.
+  - `one_clock_cut_fuel`'s check pins its own region's T0 (294.0 K) since the
+    shipped file's Fuel moved to 293.25 K (6937274).
+  - Its record of record is unchanged. A rerun runs under its own statement,
+    as the close line's did.
+- **Count pins a new engine example moves.** CL1 is the close line's finding,
+  mended in a7345bb:
+  - `test_coupled_study` counts the `*study*.json` files;
+  - `test_seeded_defaults` counts the position questions, two per body.
+
+  Both moved with the free run's file and were found only by a whole run_all.
+  A new engine example also moves `test_model_beam`'s and `test_go_back`'s
+  counts; M3-6 moved those in its own commit (5123dc1).
+- **G1-G5's lesson:** run test_go_back, test_native_engines, test_repeat,
+  test_model_beam and test_engine_reads on every commit that adds a raise, a
+  produced quantity, a by-body read, a shipped JSON or a body read.
+- **For Casper:**
+  - whether `krusty_free_run_study.json` ships;
+  - the done-when question;
+  - the kept call folders and the stopped and failed attempts (QE);
+  - the pagefile's reset.
+- **Carried by name**, none of them M3's to answer. The whole list is in
+  `M3_REPORT.md`, "Carries":
+  - CalculiX's C3D4 heat step lumps capacity and film at one point. The
+    cross-check builds g4fem that way.
+  - The request's density is g/cm3. `check_free_expansion` still hands
+    7850.0, unread by a static solve.
+  - An interface silences an overlap (M3-5). It was measured, not raised.
+  - The refusal admits an interface's name that a primitive's mesh never has.
+    That is wider than the mesh, but never silent.
+  - KRUSTY's sixteen pools and vapours and two MLIs are refused by the
+    compiled study.
+  - A conduction or contact domain on the MLI, beside an engine solving the
+    fuel, would open a second path. It is a guard named, not built.
+  - preCICE's linear-cell map is not bit-reproducible at the boundary. The
+    shape of record is the two-process repeat's.
+  - The schedule's `output_every` is read by no code of the run.
+    `g4mapping.available()` says True when a backend was set.
+  - Decay heat is not modelled. It is below the handbook's roughly 7 % of the
+    peak, as said.
+  - M2's carries are unchanged, except M1c's face mean, which is measured now:
+    2.78 times the followed change at rmin.
 
 ### Real solvers, and what "verified" means here
 

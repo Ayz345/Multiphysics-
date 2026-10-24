@@ -37,7 +37,7 @@ commands in the appendix rather than trusting this table to stay true.
 | Largest model in the shipped corpus | 6 bodies |
 | Shipped studies that use an external solver | **0 of 27**. *(After stage 5c: **1 of 28**)* |
 | Shipped studies that divide any body into cells | **1 of 27** — the cooled plate; the other 26 are lumped. *(After stage 5c: 2 of 28 - study 28's pin is 7,975 nodes of an engine's mesh)* |
-| Engine examples that also use an internal domain | 1 of 14 (`pellet_study.json`) |
+| Engine examples that also use an internal domain | 1 of 14 (`pellet_study.json`). *(After stage 8: 3 of 27 - pellet, slab_too_hot, the free run)* |
 | Catalog methods with no engine behind them | **72 of 82** |
 | Cost of the in-process core, 1-D slab, 200 s simulated | Before stage 1: 10 cells 0.29 s → 320 cells 24.8 s, the multiplier still climbing. After: 320 cells 0.60 s, 10,000 cells 14.9 s |
 | Automatic 3-D path | steady conduction, temperature only, constant *k*, three primitive shapes, binned onto ~12 cells along one axis |
@@ -4560,6 +4560,132 @@ use an engine, and one of 14 engine examples uses a domain.
       while the builder cuts by `geometry_at(t)`; no shipped study moves a
       cutter (review 35). Named for whoever first moves one, with a
       measurement then.
+
+- **The 15-cent free run on one clock (M3, 19-24 October; Gate's
+  GATE_M3_LINE_ANSWER_8, M3-0 to M3-7).** One study file,
+  `examples/engines/krusty_free_run_study.json`, runs KRUSTY's free run for 60
+  minutes of model time: the paper's 15.7 cents inserted as a step from a
+  balanced start at 1 W, nothing moved after it. Every piece failed first on
+  its parent and every run ran under a statement sealed before it
+  (`C:\dev\stage8_measurements\m3\`). Nothing was read off Figs. 6, 7 or 9.
+  - **M3-0.** OpenMC on the clock - a full eigenvalue every macro step - was
+    measured before it was chosen, and is out: over the sealed 8 hours for the
+    run. OpenMC therefore answers before the run, by files.
+  - **M3-1.** PointKinetics reads OpenMC's own kinetics as coefficients: six
+    delayed groups or refused by name, the start rebalanced on the handed
+    constants after the first exchange. Godiva's inhour period is the inhour
+    root (tier row `openmc_kinetics_groups`).
+  - **M3-2.** The feedback is OpenMC's sensitivities on h14 - per unit change
+    of each followed dimension and per kelvin - summed linearly; the sum
+    reproduces S4's direct k at all four temperatures within 2u. Shipped as a
+    stated input by path and sha256.
+  - **M3-3, M3-4.** g4fem steps the heat transiently - one backward-Euler step
+    a macro step, the nodal temperatures carried - with INL's c and k tables,
+    and the passive loss is a film stated by the paper's ~30 W at 473 K
+    (bounded by 0 and 60 W). The film the CalculiX deck never wrote is written
+    now. Found by measuring: CalculiX's tetrahedral heat step lumps capacity
+    and film at one point each; the cross-check compares g4fem built the same
+    way (tier row `meshfem_transient`).
+  - **M3-5.** CalculiX's free expansion every second step, followed by
+    `g4follow` into the feedback's dimensions with the mass kept, on ONE mesh
+    of the fuel with its eight slots cut, its fingerprint stamped on every
+    call (tier row `follow_cut_fuel`).
+  - **M3-6.** PointKinetics hands the fission power as heat through OpenMC's
+    heating shape on the fuel mesh, precomputed and fingerprinted; the ledger
+    - in = stored + lost - is closed by the worker and read again by the
+    check; the compile refuses three start temperatures that differ. Found on
+    the way, each mended failing first: the published reactivity read the
+    start's inputs while the dynamics read the engine's (F5), a compiled
+    study's Doppler read the start temperature (F6), a carried state was
+    re-bound (F7), the request's density in g/cm3 was read as kg/m3 (F8), and
+    five guards were fed by no hand run (G1-G5). The tier row
+    `one_clock_cut_fuel` runs the whole chain for 12 s.
+  - **M3-7, the run.** Run 0 gave KRUSTY's own six beta_i and lambda_i and the
+    generation time (OpenMC on h14 by IFP; the sum 0.0068346 against S2's
+    0.006835), shipped as `krusty/kinetics_groups.json`. R01, the run of
+    record: the peak 4,331.72 W at 460 s, the fuel's maximum 547.35 K, the mid
+    probe 273.02 C, the period at 60 s 46.83 s against the inhour root's 47.31
+    s - beside the paper's words (~3.75 kW, ~220 C, ~50 s): the peak 15.5 %
+    above, the mid probe 53 C above, the period 6 % under. Untuned; stage 9
+    compares. Sixteen bounds, each R01 but one thing, peak against R01's: the
+    expansion coefficient's two ends -6.78 / +2.78 %, the insertion in our own
+    beta +11.70 %, expanding every call -3.00 %, c +/-2.24 %, half the step
+    -1.61 %, the loss +/-0.24 %, the conductivity +/-0.01 %, the uniform shape
+    -0.19 % (the fuel's maximum -5.44 K), P0 a pure time shift, T0 +/-5 K
+    +/-0.18 % (the temperatures a near-pure shift). M1c's carry is measured:
+    the face mean's largest departure over the run is 2.78 times the followed
+    change, at rmin. Every run's clock arithmetic judged - the wire, the one
+    start, the stamp, the ledger at every call, the reactivity, the kinetics
+    in force, the worker's code - FAIL 0 in all seventeen.
+  - **Found by running it:** the free run's driver keeps about 28 MB a call
+    and 8 GB more at its end (24 GB each at 720 calls); two runs at once need
+    about 50 GB of commit. Not mended here - stage 9's first run of record
+    waits on it. And a long run inside a Claude Code session needs that
+    session's memory-pressure reaper off: two attempts of one pair were stopped
+    by it (said in `M3_REPORT.md`, not among the records).
+  - **For Casper:** whether `krusty_free_run_study.json` ships; the kept
+    call folders (QE); the pagefile's reset.
+  - **Carried by name** (the whole list in `M3_REPORT.md`):
+    - the driver's memory, above - stage 9's first run waits on it;
+    - CalculiX's tetrahedral heat step lumps capacity and film at one point;
+      the request's density is g/cm3 (a static check still hands 7850.0,
+      unread);
+    - an interface silences an overlap (M3-5), measured, not raised;
+    - KRUSTY's sixteen pools and vapours and two MLIs are refused by the
+      compiled study;
+    - the refusal admits an interface's name that a primitive's mesh never
+      has (wider than the mesh, never silent);
+    - a conduction or contact domain on the MLI, beside an engine solving the
+      fuel, would open a second path (a guard named, not built);
+    - G1-G5's lesson: run test_go_back, test_native_engines, test_repeat,
+      test_model_beam and test_engine_reads on every commit that adds a
+      raise, a produced quantity, a by-body read, a shipped JSON or a body
+      read. CL1's lesson, from the close line: a new engine example moves two
+      more counts (test_coupled_study, test_seeded_defaults), found only by a
+      whole run_all;
+    - preCICE's linear-cell map is not bit-reproducible at the boundary; the
+      shape is the repeat's;
+    - the schedule's output_every is read by no code of the run;
+      g4mapping.available() says True when a backend was set;
+    - the one_clock row's check pins its own T0 since the shipped file moved
+      (its record of record unchanged);
+    - M2's carries, unchanged, but M1c's face mean, which is measured now.
+
+**Stage 8's "Done when" - an open question for Casper** *(24 October 2026)*.
+Met, if the audit confirms: a single study file; the internal domains
+(PointKinetics, the ledger); a result that is a field you can probe (every
+sample's mesh field saved, probed at the thermocouples' places); the ledger
+closed to a bound set before the run. **Not met as written: "three external
+solvers ... simultaneously".** On the clock run CalculiX and the
+finite-element backend; OpenMC answers before the run, by three files - the
+kinetics table, the heating shape and the feedback block - because OpenMC on
+the clock was measured out (M3-0). Casper chooses: accept it as met, the words
+amended with M3-0's record; or carry a live OpenMC on the clock, its cost
+measured first, to a named later milestone; or his own. Until he answers the
+stage is not marked closed.
+
+| | Measured |
+|---|---|
+| The run of record (R01) | peak 4,331.72 W at 460 s; the fuel's maximum 547.35 K at 930 s; the mid probe 273.02 C; the period at 60 s 46.83 s (the inhour root's 47.31 s) |
+| The bounds (peak against R01's) | alpha +2.78 / -6.78 %; the insertion in our beta +11.70 %; expanding every call -3.00 %; c +/-2.24 %; dt/2 -1.61 %; the loss +/-0.24 %; the uniform shape -0.19 % (fuel max -5.44 K); P0 a time shift (+/-110 s); the conductivity +/-0.01 %; T0 +/-5 K +/-0.18 % |
+| The clock's arithmetic | R01 2,176 judged, FAIL 0; each bound 1,455 (R11 2,895), FAIL 0 |
+| Suites | the close line on b2d529c: scenarios 22 / 153, the tier 47 / 47, studies 27 / 28 (28's last digits, OpenMC at 32 threads), domains 21 / 21, the sweep 0 of 1,108 checks not `same`, the three rows direct; and run_all on a7345bb 112 / 112 (the guards rerun after CL1's mend) |
+| Indicators | unmoved: 2,502 unknowns solved (study 28; 41 the old way) and 1 of 28 shipped studies with an external solver (`tests/indicators.py` at a7345bb, byte-equal to its output at b2d529c). Engine examples that also use an internal domain: **3 of 27** - `pellet_study.json`, `slab_too_hot_study.json` and the free run (stage 8 opened at 1 of 14, `pellet_study.json`). Counted by a non-empty "domains" list, whether or not the file names an engine: 6 of 27. The set is `examples/engines/*study*.json`, the 27 `test_coupled_study` counts; both engine-example figures by `C:\dev\stage8_measurements\m3\docs\count_engine_examples.py`, a measurement script outside the tree, run at a7345bb |
+
+Corrections to the plan, found by doing it:
+- OpenMC per step was the plan's first route and is out by measure; the
+  sensitivities replaced it.
+- The FE heat was steady only; CalculiX's transient heat lumps capacity and
+  film at one point, so the cross-check builds g4fem that way.
+- The slots are cut in the one mesh both solvers share; my "latent mesher
+  finding" was wrong (the touching rule refuses it).
+- OpenMC's heating shape through preCICE is not bit-reproducible at the
+  boundary; the shape of record is the repeat compared.
+- The driver's memory and the session's reaper, above.
+
+What it does not do: no coolant channel; no chemistry and no depletion; no
+decay heat (below the handbook's ~7 % of the peak, said); no comparison with
+the measured curves - stage 9 opens on these parameters, frozen here.
 
 ### Stage 9 — Validation against measured data
 
