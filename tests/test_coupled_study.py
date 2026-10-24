@@ -189,8 +189,9 @@ class EveryEngineExampleKeepsItsSolvers(unittest.TestCase):
         # wall placed from two files, and its 3c the tube bank - all held to
         # the same rule; stage 7 the slab too hot and the pellet converged;
         # stage 7b's M2 the heated plate in a stream (two participants); its
-        # M3 the natural loop (a network FMU); stage 8's M2-14 KRUSTY.
-        self.assertEqual(len(files), 26)
+        # M3 the natural loop (a network FMU); stage 8's M2-14 KRUSTY, and
+        # its M3-6 KRUSTY's free run, krusty_free_run_study.json.
+        self.assertEqual(len(files), 27)
         for path in files:
             with self.subTest(example=os.path.basename(path)):
                 as_saved = g4study.Study.load(path)
