@@ -190,6 +190,17 @@ class TheFollowedDimensionsAreAsked(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "unit"):
             rho(block=stated(path))
 
+    def test_a_block_naming_no_body_of_the_model_is_refused_by_name(self):
+        """Review 37's AK2: a block written for one model and named in another, whose fuel has another name, would
+        read its Doppler term at the catalogue's 293.15 K fallback (CoupledModel.temperature), a wrong number with
+        no error. Refused, naming the body and the file."""
+        folder = Path(tempfile.mkdtemp(prefix="feedback_body_"))
+        self.addCleanup(shutil.rmtree, folder)
+        path = folder / "reactivity_feedback_clad.json"
+        path.write_text(json.dumps(dict(feedback(), body="Clad")), encoding="utf-8")
+        with self.assertRaisesRegex(Exception, "Clad"):
+            rho(params={"follow": False}, block=stated(path), with_dims=False, temperature=400.0)
+
 
 class TheBlockIsStatedByPathAndHash(unittest.TestCase):
 

@@ -359,6 +359,33 @@ class OneStartTemperature(unittest.TestCase):
         self.assertNotIn("expansion_reference", said, said)
 
 
+class ABlockReadsABodyOfTheStudy(unittest.TestCase):
+    """Review 37's AK2: the one-start check (g4compile) compares nothing for a block's body that is no body of the
+    study, and the run would read that body's temperature at the 293.15 K fallback. The compile refuses it by name,
+    naming the body and the file; a block on the study's own Fuel compiles as before."""
+
+    def plan(self, body):
+        import g4compile
+        folder = Path(tempfile.mkdtemp(prefix="free_run_parts_block_"))
+        path = folder / f"reactivity_feedback_{body}.json"
+        block = json.loads((ROOT / FEEDBACK).read_text(encoding="utf-8"))
+        path.write_text(json.dumps(dict(block, body=body)), encoding="utf-8")
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        connection, work = connection_file()
+        domain = kinetics_domain(follow=False, reactivity_feedback={"path": str(path), "sha256": sha})
+        plan = g4compile.compile_study(study_of([domain], connection, work), fuel_spec())
+        return " ".join(str(p) for p in plan.problems), path
+
+    def test_a_block_naming_another_body_is_refused_at_compile(self):
+        said, path = self.plan("Clad")
+        self.assertIn("Clad", said, said)
+        self.assertIn(path.name, said, said)
+
+    def test_a_block_on_the_fuel_compiles_without_that_refusal(self):
+        said, _path = self.plan("Fuel")
+        self.assertNotIn("no body of", said, said)
+
+
 def slab_fingerprint_and_points():
     from g4meshfield import Mesh
     with tempfile.TemporaryDirectory() as folder:
