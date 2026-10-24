@@ -707,6 +707,15 @@ Stages 0 to 5b established these. Each is an invariant further down, 47 to
   from before its producer first answers are left out (`Result.waiting`), and
   after its last answer are not counted (`answered_span`) - a per_step
   engine's last sample is held from its step's start, and said.
+- **A transient per_step engine's sample at t is its state at t + dt**
+  (stage 8, M3; review 37, AK1). A per_step answer is recorded at its
+  step's start, and a transient engine - meshfem with `transient` -
+  answers its state at the step's end. So its t = 0 sample is not the
+  start, and its last two samples are equal, under coupling_time "end"
+  too. The run says so in its messages, which a saved run keeps
+  (`Adapter.answers_at_step_end`): read its times one step later.
+  Recording at the step's end, or comparing by the calls' times, is
+  stage 9's decision before its first run of record.
 - **A ladder's h is the mesh made** (stage 7, M2's review, H1): from that
   engine's own meshes, h = (volume / cells)^(1/3); a knob whose run recorded
   no mesh has no size and says so. A ladder that is not asymptotic makes no
@@ -2189,8 +2198,9 @@ main problem.
    shipped study.** One of 28 shipped studies uses an external solver (study
    28). Of the 27 engine examples (`examples/engines/*study*.json`, the set
    `test_coupled_study` counts), three use an engine and an internal domain
-   together: `pellet_study.json`, the one of fourteen at stage 8's opening;
-   `slab_too_hot_study.json`; and stage 8's own, the free run
+   together: `pellet_study.json` and `slab_too_hot_study.json`, the two of
+   25 at stage 8's opening (a237812~1; two of 26 at 9e6875a), and stage
+   8's own, the free run
    (`krusty_free_run_study.json`), where PointKinetics and the ledger run on
    one clock with g4fem and CalculiX. Counted by a non-empty "domains" list,
    whether or not the file names an engine, six of the 27 use a domain.
@@ -2506,6 +2516,17 @@ know:
   Both moved with the free run's file and were found only by a whole run_all.
   A new engine example also moves `test_model_beam`'s and `test_go_back`'s
   counts; M3-6 moved those in its own commit (5123dc1).
+- **A raise added is listed.** CL2 is the close line's finding on the
+  mended tip cbc568f, mended in 8d62599. Review 37's AK5(1) added three
+  raises on the model step's path, and `test_go_back`'s
+  `ON_THE_MODEL_STEP` did not list them. Its pair ran its own test file
+  but not test_go_back: G1-G5's lesson, below, still holds.
+- **Review 37 (round 1).** The saved run's transient samples are one step
+  early (the contract above). Mended failing first, each refused by name:
+  a feedback block naming no body of the study, one body's loss on
+  several bodies, the delayed constants out of their ranges, a loss face
+  listed twice, a negative shape fraction. The kinetics table's bytes are
+  pinned by a test.
 - **G1-G5's lesson:** run test_go_back, test_native_engines, test_repeat,
   test_model_beam and test_engine_reads on every commit that adds a raise, a
   produced quantity, a by-body read, a shipped JSON or a body read.
@@ -2533,6 +2554,16 @@ know:
     `g4mapping.available()` says True when a backend was set.
   - Decay heat is not modelled. It is below the handbook's roughly 7 % of the
     peak, as said.
+  - Recording a transient engine at the step's end, or comparing by the
+    calls' times: stage 9's decision before its first run of record
+    (review 37, AK1).
+  - The kinetics table's use takes no sha256, while the block and the
+    shape do; the saved run keeps neither the table's hash nor its groups.
+    Its bytes are pinned by a test; the door is stage 9's (AK4).
+  - `follow` is not in the one rule for a name: a misspelt body is refused
+    late, at PointKinetics' first read, or not followed where nothing
+    reads it. A carried state that kept the mesh's stamp but lost its
+    temperatures restarts from the uniform start (AK5).
   - M2's carries are unchanged, except M1c's face mean, which is measured now:
     2.78 times the followed change at rmin.
 

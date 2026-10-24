@@ -37,7 +37,7 @@ commands in the appendix rather than trusting this table to stay true.
 | Largest model in the shipped corpus | 6 bodies |
 | Shipped studies that use an external solver | **0 of 27**. *(After stage 5c: **1 of 28**)* |
 | Shipped studies that divide any body into cells | **1 of 27** — the cooled plate; the other 26 are lumped. *(After stage 5c: 2 of 28 - study 28's pin is 7,975 nodes of an engine's mesh)* |
-| Engine examples that also use an internal domain | 1 of 14 (`pellet_study.json`). *(After stage 8: 3 of 27 - pellet, slab_too_hot, the free run)* |
+| Engine examples that also use an internal domain | 1 of 14 (`pellet_study.json`). *(At stage 8's opening: 2 of 25 - pellet, slab_too_hot. After stage 8: 3 of 27, the free run added)* |
 | Catalog methods with no engine behind them | **72 of 82** |
 | Cost of the in-process core, 1-D slab, 200 s simulated | Before stage 1: 10 cells 0.29 s → 320 cells 24.8 s, the multiplier still climbing. After: 320 cells 0.60 s, 10,000 cells 14.9 s |
 | Automatic 3-D path | steady conduction, temperature only, constant *k*, three primitive shapes, binned onto ~12 cells along one axis |
@@ -4623,6 +4623,18 @@ use an engine, and one of 14 engine examples uses a domain.
     waits on it. And a long run inside a Claude Code session needs that
     session's memory-pressure reaper off: two attempts of one pair were stopped
     by it (said in `M3_REPORT.md`, not among the records).
+  - **Review 37 (round 1).** The saved run's transient samples are one
+    step early: a per_step answer is recorded at its step's start, and the
+    transient engine answers its state at the step's end, so the sample at
+    t is the state at t + dt - R01's mid probe peaks at 910 s in the saved
+    run and at 915 s in the record, whose reader reads each call at its
+    end. The saved run says so now; recording at the step's end, or
+    comparing by the calls' times, is stage 9's decision before its first
+    run of record. Mended failing first, each refused by name: a feedback
+    block naming no body of the study, one body's loss on several bodies,
+    the delayed constants out of their ranges, a loss face listed twice, a
+    negative shape fraction. The kinetics table's bytes are pinned by a
+    test.
   - **For Casper:** whether `krusty_free_run_study.json` ships; the kept
     call folders (QE); the pagefile's reset.
   - **Carried by name** (the whole list in `M3_REPORT.md`):
@@ -4642,13 +4654,24 @@ use an engine, and one of 14 engine examples uses a domain.
       raise, a produced quantity, a by-body read, a shipped JSON or a body
       read. CL1's lesson, from the close line: a new engine example moves two
       more counts (test_coupled_study, test_seeded_defaults), found only by a
-      whole run_all;
+      whole run_all. CL2's, from the close line again on the mended tip: review
+      37's AK5(1) added three raises that its pair did not list in test_go_back
+      - the lesson above, not run on the pairs;
     - preCICE's linear-cell map is not bit-reproducible at the boundary; the
       shape is the repeat's;
     - the schedule's output_every is read by no code of the run;
       g4mapping.available() says True when a backend was set;
     - the one_clock row's check pins its own T0 since the shipped file moved
       (its record of record unchanged);
+    - the transient samples' time, above - stage 9 decides how it records
+      them;
+    - the kinetics table's use takes no sha256, while the block and the
+      shape do, and the saved run keeps neither the table's hash nor its
+      groups (its bytes pinned by a test; the door is stage 9's);
+    - `follow` is not in the one rule for a name: a misspelt body is refused
+      late, at PointKinetics' first read, or not followed where nothing
+      reads it; a carried state that lost its temperatures restarts from
+      the uniform start;
     - M2's carries, unchanged, but M1c's face mean, which is measured now.
 
 **Stage 8's "Done when" - an open question for Casper** *(24 October 2026)*.
@@ -4669,8 +4692,8 @@ stage is not marked closed.
 | The run of record (R01) | peak 4,331.72 W at 460 s; the fuel's maximum 547.35 K at 930 s; the mid probe 273.02 C; the period at 60 s 46.83 s (the inhour root's 47.31 s) |
 | The bounds (peak against R01's) | alpha +2.78 / -6.78 %; the insertion in our beta +11.70 %; expanding every call -3.00 %; c +/-2.24 %; dt/2 -1.61 %; the loss +/-0.24 %; the uniform shape -0.19 % (fuel max -5.44 K); P0 a time shift (+/-110 s); the conductivity +/-0.01 %; T0 +/-5 K +/-0.18 % |
 | The clock's arithmetic | R01 2,176 judged, FAIL 0; each bound 1,455 (R11 2,895), FAIL 0 |
-| Suites | the close line on b2d529c: scenarios 22 / 153, the tier 47 / 47, studies 27 / 28 (28's last digits, OpenMC at 32 threads), domains 21 / 21, the sweep 0 of 1,108 checks not `same`, the three rows direct; and run_all on a7345bb 112 / 112 (the guards rerun after CL1's mend) |
-| Indicators | unmoved: 2,502 unknowns solved (study 28; 41 the old way) and 1 of 28 shipped studies with an external solver (`tests/indicators.py` at a7345bb, byte-equal to its output at b2d529c). Engine examples that also use an internal domain: **3 of 27** - `pellet_study.json`, `slab_too_hot_study.json` and the free run (stage 8 opened at 1 of 14, `pellet_study.json`). Counted by a non-empty "domains" list, whether or not the file names an engine: 6 of 27. The set is `examples/engines/*study*.json`, the 27 `test_coupled_study` counts; both engine-example figures by `C:\dev\stage8_measurements\m3\docs\count_engine_examples.py`, a measurement script outside the tree, run at a7345bb |
+| Suites | the close line on b2d529c: scenarios 22 / 153, the tier 47 / 47, studies 27 / 28 (28's last digits, OpenMC at 32 threads), domains 21 / 21, the sweep 0 of 1,108 checks not `same`, the three rows direct; and run_all on a7345bb 112 / 112 (the guards rerun after CL1's mend). The close line again on cbc568f (review 37's mends): the same, but run_all's go_back (CL2, mended in 8d62599); and run_all on 8d62599 112 / 112 (the guards rerun after CL2's mend) |
+| Indicators | unmoved: 2,502 unknowns solved (study 28; 41 the old way) and 1 of 28 shipped studies with an external solver (`tests/indicators.py` at a7345bb, byte-equal to its output at b2d529c). Engine examples that also use an internal domain: **3 of 27** - `pellet_study.json`, `slab_too_hot_study.json` and the free run (stage 8 opened at 2 of 25, `pellet_study.json` and `slab_too_hot_study.json`, at a237812~1 - 2 of 26 at 9e6875a; M3 added the free run). Counted by a non-empty "domains" list, whether or not the file names an engine: 6 of 27. The set is `examples/engines/*study*.json`, the 27 `test_coupled_study` counts; both engine-example figures by `C:\dev\stage8_measurements\m3\docs\count_engine_examples.py`, a measurement script outside the tree, run at a7345bb |
 
 Corrections to the plan, found by doing it:
 - OpenMC per step was the plan's first route and is out by measure; the
