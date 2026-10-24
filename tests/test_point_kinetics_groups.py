@@ -114,6 +114,28 @@ class ASetOfAnotherShapeIsRefusedByName(unittest.TestCase):
             run(handed(lam=LAMBDA[:5]))
 
 
+class AConstantOutOfItsRangeIsRefusedByName(unittest.TestCase):
+    """Review 37's AK5(1): the handed delayed constants were checked for their lengths alone - a decay constant of
+    zero divided by zero, a negative beta or lambda started from a negative precursor, and a generation time of zero
+    was clamped to 1e-9 s. Each is refused by name, as the lengths are."""
+
+    def test_a_decay_constant_of_zero_is_refused(self):
+        with self.assertRaisesRegex(Exception, "lambda_groups"):
+            run(handed(lam=[0.0] + LAMBDA[1:]), t_end=2.0)
+
+    def test_a_negative_decay_constant_is_refused(self):
+        with self.assertRaisesRegex(Exception, "lambda_groups"):
+            run(handed(lam=[-LAMBDA[0]] + LAMBDA[1:]), t_end=2.0)
+
+    def test_a_negative_beta_is_refused(self):
+        with self.assertRaisesRegex(Exception, "beta_groups"):
+            run(handed(beta=[-BETA[0]] + BETA[1:]), t_end=2.0)
+
+    def test_a_generation_time_of_zero_is_refused(self):
+        with self.assertRaisesRegex(Exception, "generation_time"):
+            run(handed(generation=0.0), t_end=2.0)
+
+
 class TheSettledPeriodIsTheInhourRoot(unittest.TestCase):
 
     def test_a_step_of_a_tenth_of_beta(self):
