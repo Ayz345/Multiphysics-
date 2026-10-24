@@ -4226,6 +4226,20 @@ class System:
                     + (f"; the heat its two sides computed across the interface "
                        f"differed by at worst {max(balances):.3g} of the larger"
                        if balances else "") + ".")
+        # A transient engine answers its state at the END of each step, and
+        # the run records every per_step answer at the step's start - so its
+        # sample at t holds its state at t + dt. Said in the run's own
+        # messages, which a saved run keeps; the times are not moved (stage 8,
+        # M3; review 37, AK1 - recording at the step's end is stage 9's call).
+        for name in sorted(self.blocks):
+            if getattr(self.blocks[name], "answers_at_step_end",
+                       lambda: False)():
+                result.messages.append(
+                    f"{name} answers each step with its state at the step's "
+                    f"end, and the run records every per_step answer at the "
+                    f"step's start: its sample at t holds its state at t + dt, "
+                    f"and its last two samples are equal - read its times one "
+                    f"step later.")
         # And where a block's last samples hold an answer from before the
         # last sample - a per_step engine's last step - said by the block,
         # not guessed from two equal numbers (stage 7, Gate on milestone 2).

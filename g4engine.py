@@ -948,6 +948,15 @@ class Adapter:
         """The snapshot keys this use refuses to see change between calls."""
         return ()
 
+    def answers_at_step_end(self):
+        """Whether each call answers the state at the END of its step - an
+        engine that steps in time - rather than a steady state for the step's
+        inputs. The run records a per_step answer at its step's start either
+        way (the zero-order hold), so for such an engine the sample at t
+        holds its state at t + dt, and the run says so (stage 8, M3; review
+        37, AK1). False for every bridge that does not step in time."""
+        return False
+
     def __init__(self, name, params=None):
         self.name = name
         self.params = {p.name: p.default for p in self.PARAMS}
@@ -2154,6 +2163,15 @@ class EngineBlock(Block):
             return {}
         return {port.name: self._answered_at for port in self.output_specs()
                 if port.rank == "scalar"}
+
+    def answers_at_step_end(self):
+        """A per_step engine whose bridge answers its state at the end of each
+        step (`Adapter.answers_at_step_end`): its sample at t, recorded at the
+        step's start, holds its state at t + dt (stage 8, M3; review 37,
+        AK1). False for every other usage."""
+        return (self.usage == "per_step"
+                and bool(getattr(self.adapter, "answers_at_step_end",
+                                 lambda: False)()))
 
     def _answers(self):
         """The numbers this engine holds, and the shape behind each one."""

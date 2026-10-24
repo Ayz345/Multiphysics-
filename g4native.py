@@ -1211,6 +1211,11 @@ class MeshedHeatAdapter(NativeAdapter):
             return tuple(key for key in self.REQUIRED if key != "boundary")
         return self.REQUIRED
 
+    def answers_at_step_end(self):
+        # A transient connection answers each call with its backward-Euler
+        # state at the step's end (stage 8, M3-3; review 37, AK1).
+        return bool(self.options().get("transient"))
+
     def check(self, options, container):
         try:
             self.backend(options)
