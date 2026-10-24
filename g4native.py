@@ -3619,12 +3619,15 @@ def solve_meshfem(request, options, folder):
             balance, _scale = energy_balance(put_in, flows, on_held)
             if ("energy_balance", region) in wanted:
                 values.setdefault("energy_balance", {})[region] = balance
+            # A transient step's heat leaves through its stated films (and any
+            # held face), not by reactions alone (review 37, AK6).
+            through = (("its stated films" + (" and held faces" if held else "")
+                        + ", by g4fem's step") if transient else
+                       "the held faces by " + ("g4fem's reactions" if backend == "g4fem"
+                                              else "CalculiX's own reactions"))
             notes.append(
                 f"{region}: {put_in:.9g} W put in, {taken_out:.9g} W out through "
-                f"the held faces by "
-                + ("g4fem's reactions" if backend == "g4fem"
-                   else "CalculiX's own reactions")
-                + f"; balance {balance:.3g}")
+                + through + f"; balance {balance:.3g}")
 
         if ("temperature", region) in wanted:
             # The field that was solved, on the mesh it was solved on - the

@@ -58,10 +58,11 @@ def saved(name, change):
 
 
 class NoShippedFileTurnsTheBeamOn(unittest.TestCase):
-    """Gate counts 94 JSON files under studies/ and examples/; stage 7b's E counted 53 studies, stage 8's M2-14 added
-    KRUSTY's and its M3-6 KRUSTY's free run. Both are true: 94 files, of which 55 are studies (Study.load reads them) and
-    39 are files Study.load refuses - 33 engine connection files, since M2-14 KRUSTY's connection and the four frozen model files beside it,
-    and since M3-2 KRUSTY's reactivity feedback block - none of which has a model or a beam."""
+    """Gate counts 98 JSON files under studies/ and examples/; stage 7b's E counted 53 studies, stage 8's M2-14 added
+    KRUSTY's and its M3-6 KRUSTY's free run. Both are true: 98 files, of which 55 are studies (Study.load reads them) and
+    43 are files Study.load refuses - 33 engine connection files, since M2-14 KRUSTY's connection and the four frozen
+    model files beside it, since M3-2 KRUSTY's reactivity feedback block, and since M3-7 the free run's connection,
+    shape, block and kinetics table - none of which has a model or a beam (the count's history in the test)."""
 
     def test_the_count_and_every_beam_off(self):
         files = every_json()
@@ -85,7 +86,8 @@ class NoShippedFileTurnsTheBeamOn(unittest.TestCase):
         # examples/engines/krusty, each refused by Study.load as a connection is; 98, 55 and 43 since M3-7's run 0:
         # kinetics_groups.json, the table of OpenMC's kinetics the free run reads
         self.assertEqual((len(files), len(studies), len(connections)), (98, 55, 43))
-        # the five M2-14 added beyond its study and M3-2's one, by name, so no file can swap for another under the count
+        # the five M2-14 added beyond its study, M3-2's one and M3-7's four, by name, so no file can swap for another
+        # under the count
         added = sorted(os.path.relpath(path, ROOT).replace(os.sep, "/") for path in connections
                        if "krusty" in os.path.relpath(path, ROOT).replace(os.sep, "/"))
         self.assertEqual(added, ["examples/engines/krusty.json", "examples/engines/krusty/heat_shape.json",
