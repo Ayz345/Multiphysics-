@@ -512,8 +512,11 @@ class AnEngineTakesAnotherEnginesProfile(unittest.TestCase):
     def test_the_compiler_wires_it_from_the_engine_that_has_it(self):
         system, _adapter = self.system(profile_wire=False)
         system.disconnect("sink", "temperature@Wall")
+        # A plan has a study (RunPlan): one with no engine uses, so no lags,
+        # as test_mesh_fields' stand-in carries one (stage 9, M1-F2).
         plan = types.SimpleNamespace(
             model=system, problems=[], constants={},
+            study=types.SimpleNamespace(engine_uses=[]),
             engines={"source": system.blocks["source"],
                      "sink": system.blocks["sink"]},
             coupled=types.SimpleNamespace(output_specs=lambda: [],
