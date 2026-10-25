@@ -185,6 +185,8 @@ CHECKS = [
      "THE FREE RUN'S DRIVER AND READER: THEIR PURE PARTS"),
     ("make_heat_shape", "the heat shape's precompute: its bins are the door's, its sigma rides the same map, the file is what the worker reads",
      "THE HEAT SHAPE'S PRECOMPUTE: ITS PURE PARTS"),
+    ("driver_memory", "a run keeps no copy of a call's mesh for every sample: under half a MiB a call, traced",
+     "A RUN KEEPS NO MESH PER SAMPLE"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
