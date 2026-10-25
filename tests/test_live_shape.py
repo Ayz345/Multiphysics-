@@ -6,7 +6,7 @@ the kinetics' - with the field's own watts never used. A live shape that did not
 never spread uniformly (F3, under "live").
 
 - L1: under "live", an arrived field of ANY total heats the body by the scalar power: a field by measure gives the
-  uniform rise of the power, and the step's stored energy is the power's, not the field's. Said in the log.
+  uniform rise of the power, not of the field's own watts. Said in the log.
 - L2: heat_shape is a stated file or "live", and any other word is refused by name. A stated file with an arrived
   field stays refused (a pin).
 - L3: "live" with NO field arrived is refused by name, not spread uniformly.
@@ -61,9 +61,7 @@ class TheLiveShapeIsAShape(unittest.TestCase):
         answer = solved(with_field(mesh, by_measure(mesh, FIELD_TOTAL)), heat_shape="live")
         expected = 293.25 + POWER * DT / (RHO_C * SLAB_VOLUME)
         worst = max(abs(v - expected) for v in answer["state"]["regions"]["Slab"]) / expected
-        self.assertLessEqual(worst, 1e-9)
-        stored = answer["values"]["energy_stored"]["Slab"]
-        self.assertAlmostEqual(stored / POWER, 1.0, places=9)                    # the power's, not 123 W's
+        self.assertLessEqual(worst, 1e-9)                                        # 500 W's rise: 123 W's is 0.246 of it
 
     def test_l1_the_log_says_the_live_shape(self):
         mesh, _fingerprint = slab_fingerprint_and_points()

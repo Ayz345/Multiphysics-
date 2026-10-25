@@ -3524,8 +3524,20 @@ def solve_meshfem(request, options, folder):
             raise ValueError("the mesh encloses no volume")
 
         loads = None
+        stated_shape = options.get("heat_shape")
+        # "live" (stage 9, M1-2e): the heat_source field an engine hands on this
+        # mesh is the power's SHAPE - its node values normalised, times the
+        # scalar power (the kinetics') - and its own watts are not used.
+        live = stated_shape == "live"
+        if isinstance(stated_shape, str) and not live:
+            raise ValueError(f"{region}: heat_shape is a stated file {{\"path\": ..., \"sha256\": ...}} or \"live\" "
+                             f"(an engine's field on this mesh, as the power's shape), not {stated_shape!r}")
         arrived = ((request.get("mesh_fields") or {}).get("heat_source")
                    or {}).get(region)
+        if live and arrived is None:
+            # Never spread uniformly in its place (F3 under "live"; Gate's ruling).
+            raise ValueError(f"{region}: the live shape did not arrive - no heat_source field on this mesh was handed "
+                             f"this step - so the step stops here rather than spread the power uniformly")
         if arrived is not None:
             heat = MeshField.from_dict(arrived)
             trouble = heat.problems(f"heat_source on {region}")
@@ -3545,15 +3557,21 @@ def solve_meshfem(request, options, folder):
             # Not `carried`: in a transient call that name holds the carried
             # temperatures (stage 8, M3-6's F7).
             field_total = math.fsum(heat.values)
-            if power and abs(field_total - power) > 1e-6 * max(abs(field_total), abs(power)):
+            if live:
+                fractions = normalised_shape(heat.values)
+                loads = {index + 1: fraction * power for index, fraction in enumerate(fractions)}
+                notes.append(f"{region}: the heat shaped live by the heat_source field handed this step ("
+                             f"{field_total:.9g} W of its own, not used), {len(fractions)} fractions on the mesh "
+                             f"{heat.mesh.fingerprint()}, times {power:.9g} W")
+            elif power and abs(field_total - power) > 1e-6 * max(abs(field_total), abs(power)):
                 raise ValueError(
                     f"heat_source for {region}: the mesh field carries "
                     f"{field_total:.9g} W and the number beside it says "
                     f"{power:.9g} W. They are one answer at two ranks, so one "
                     f"of them is wrong.")
-            loads = {index + 1: watts for index, watts in enumerate(heat.values)}
-        stated_shape = options.get("heat_shape")
-        if stated_shape:
+            if not live:
+                loads = {index + 1: watts for index, watts in enumerate(heat.values)}
+        if stated_shape and not live:
             # The power's shape, made once and stated (stage 8, M3-6): each node
             # carries its fraction of the scalar heat_source, on the mesh the
             # shape was made on and no other.
