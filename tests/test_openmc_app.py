@@ -330,6 +330,59 @@ class TheTemperaturesAreTheLibrarysOwn(unittest.TestCase):
         self.assertIn("temperature_method 'cubic'", out["refused"])
 
 
+KRUSTY_GRID = "250,294,600,900,1200,2500"        # every Fuel nuclide of KRUSTY's library (stage 9, M1-2d-2's read)
+
+
+def handed_model(handed, start=293.25, **stated):
+    """openmc_model on KRUSTY's grid, the snapshot at `start` and the temperature HANDED as the body's input, as an
+    engine block hands it (the temperature@Core port)."""
+    folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_handed_"))
+    xs = library(*(f"{n}={KRUSTY_GRID}" for n in ("U234", "U235", "U238")))
+    options = dict({"geometry": "app", "regions": REGIONS, "where": ["Core"], "cross_sections": str(xs)}, **stated)
+    request = {"geometry": {"volumes": [CORE]}, "regions": [snapshot("Core", start)],
+               "inputs": {"temperature": {"Core": handed}}}
+    job = folder / "job.json"
+    job.write_text(json.dumps([request, options, str(folder / "run")]))
+    done = subprocess.run([str(ENGINES), "-I", "-c", MODEL, str(ROOT), str(job)], capture_output=True, text=True,
+                          timeout=300)
+    if done.returncode:
+        raise AssertionError(done.stderr[-1200:])
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@unittest.skipUnless(HAVE, f"OpenMC's Python API is not in {ENGINES}")
+class TheFreeRunsGridIsInterpolated(unittest.TestCase):
+    """Stage 9, M1-2d-2 (Gate's ruling GATE_M1_2D2_PINS_WORD_MSG.txt): PINS. On KRUSTY's own grid (250, 294, 600, 900,
+    1200, 2500 K for every Fuel nuclide) the temperature OpenMC is HANDED - meshfem's volume mean on the clock - is the
+    cell's, interpolation is said with the points, and what the points or the nearest method cannot serve is refused
+    by name. Each held before stage 9 (M2-6 (c) above; region_value reads the input before the snapshot), so these pin
+    it on the free run's grid, with the temperature as an input."""
+
+    def test_the_cell_is_at_the_handed_temperature_not_the_start(self):
+        out = handed_model(421.7, temperature_method="interpolation")
+        self.assertNotIn("refused", out, out)
+        self.assertEqual(out["cells"]["Core"], 421.7)
+
+    def test_interpolation_reaches_the_settings_and_the_points_are_said(self):
+        out = handed_model(421.7, temperature_method="interpolation")
+        self.assertEqual(out["temperature"].get("method"), "interpolation")
+        said = [n for n in out["notes"] if "interpolat" in n]
+        self.assertEqual(len(said), 1, out["notes"])
+        self.assertIn("250-2500 K", said[0])
+
+    def test_outside_the_grids_points_is_refused_by_name(self):
+        for kelvin in (240.0, 2600.0):
+            with self.subTest(kelvin=kelvin):
+                out = handed_model(kelvin, temperature_method="interpolation")
+                self.assertIn(f"{kelvin:g} K", out["refused"])
+                self.assertIn("250-2500 K", out["refused"])
+
+    def test_the_nearest_method_refuses_the_free_runs_548_k(self):
+        out = handed_model(548.0)
+        self.assertIn("548 K", out["refused"])
+        self.assertIn("temperature_method", out["refused"])
+
+
 @unittest.skipUnless(HAVE, f"OpenMC's Python API is not in {ENGINES}")
 class AnElementBodyIsRecordedAsItsNuclides(unittest.TestCase):
     """M2-6 (e), the M1 word's carry (C2(d)): a material given as elements keeps, in its record, the nuclides OpenMC
