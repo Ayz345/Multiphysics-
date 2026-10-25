@@ -80,6 +80,13 @@ CHECKS = [
     ("one_clock_cut_fuel", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 5),
+    # Stage 9, M1-2f: the free run's chain with OpenMC LIVE for 65 s - every 12 steps, its temperature one macro
+    # step late, its Fuel cell at the followed dimensions, restarted from its last source, its mesh tally's shape
+    # taken by meshfem times the kinetics' power; judged on arithmetic, the saved run reopened
+    # (m1/m1_2/m1_2f/OPENMC_LIVE_ROW_STATEMENT.md).
+    ("openmc_live_cut_fuel", "OpenMC", "engines",
+     [("module", "h5py"), ("connection", "openmc", "examples/engines/krusty.json"),
+      ("connection", "meshfem", "examples/engines/krusty/meshfem_free_run.json")], [], 10),
     ("fem_calculix", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 1),
