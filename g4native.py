@@ -1377,6 +1377,15 @@ class MeshedHeatAdapter(NativeAdapter):
         """Heat, as watts at the nodes of the mesh this bridge solves on."""
         return ("heat_source",)
 
+    def shape_alone(self):
+        """Under heat_shape "live" (stage 9, M1-2e), the heat an engine hands
+        on this mesh is the power's shape; its watts are not used, and the
+        number is the scalar heat_source's."""
+        try:
+            return ("heat_source",) if self.options().get("heat_shape") == "live" else ()
+        except Exception:
+            return ()
+
     FIELD_WHEN = {"temperature": ("a connection that names its mesh size, "
                                    "conductivity and boundary"),
                   "displacement_vector": ("a connection that also states the "

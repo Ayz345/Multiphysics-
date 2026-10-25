@@ -20,6 +20,8 @@ is the mesh wire. No run, no transport; nothing is written into the tree.
 - P2 (a pin): two engines each publishing heat_source on a mesh into one live reader are refused.
 - P3 (a pin): beside the live meshfem, an engine that takes heat_source's AMOUNT from the model and OpenMC is refused
   as before.
+- P4 (a guard of the new check, in the mend): with no model writer of heat_source, meshfem's number would come from
+  the engine its shape comes from - refused by name.
 
     python tests/test_live_shape_wired.py
 """
@@ -71,9 +73,11 @@ def meshfem_connection(live):
     return path
 
 
-def compiled(lag=True, live=True, openmc=1, amount_reader=False):
+def compiled(lag=True, live=True, openmc=1, amount_reader=False, kinetics=True):
     """(study, the OpenMC uses, the meshfem use, the reader use or None, plan)."""
     study = g4study.Study.load(str(STUDY))
+    if not kinetics:
+        study.domains = [d for d in study.domains if d.method != "point_kinetics"]
     meshfem = next(u for u in study.engine_uses if u.engine == "meshfem")
     meshfem.params["config"] = str(meshfem_connection(live))
     meshfem.params["map"] = {"heat_source": MAP}
@@ -175,6 +179,16 @@ class WhatIsNotALiveShapeIsRefused(unittest.TestCase):
         said = [p for p in plan.problems if "heat_source in Fuel" in p and "never their sum" in p]
         self.assertEqual(len(said), 1, plan.problems)
         self.assertIn(reader.label(), said[0])
+
+    def test_p4_a_live_shapes_number_from_its_own_engine_is_refused(self):
+        """A guard of the new check (Gate's ruling GATE_M1_2E3_DRAFT_WORD_MSG.txt): with no model writer of
+        heat_source - the kinetics left out - meshfem's number would be wired from OpenMC, whose watts are its tally
+        normalisation, not the power. It has no red apart from the check itself."""
+        _s, (openmc,), _m, _r, plan = compiled(kinetics=False)
+        said = [p for p in plan.problems if "its number from the same engine" in p]
+        self.assertEqual(len(said), 1, plan.problems)
+        self.assertIn("heat_source in Fuel", said[0])
+        self.assertIn(openmc.label(), said[0])
 
 
 if __name__ == "__main__":

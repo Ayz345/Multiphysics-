@@ -463,6 +463,7 @@ def _wiring_step(plan, runtime_config):
     _check_one_mesh_answers(plan)
     _wire(plan)
     _wire_engine_inputs(plan)
+    _check_live_shapes(plan)
     # A postprocessor's held value is zero until the clock ends. It cannot
     # drive a transient domain or an earlier engine exchange.
     for connection in model.connections:
@@ -1715,6 +1716,7 @@ def _check_one_writer(plan):
         for spec in block.input_specs():
             if spec.rank == "scalar":
                 engine_readers.setdefault(spec.name, []).append(block.name)
+    blocks = {block.name: block for block in plan.engines.values()}
     for name in sorted(engine_writers):
         engines = engine_writers[name]
         model = model_writers.get(name, [])
@@ -1740,7 +1742,12 @@ def _check_one_writer(plan):
                 f"model and by {said(engines)[0]}. It has one writer; keep one "
                 f"of them.")
         elif model:
-            readers = [b for b in engine_readers.get(name, []) if b not in engines]
+            # A reader that takes the quantity's shape alone from the one engine
+            # (stage 9, M1-2e) reads no second amount: its number is the
+            # model's, and _check_live_shapes refuses it after the wiring
+            # unless the engine's only wire of it into the reader is the mesh.
+            readers = [b for b in engine_readers.get(name, []) if b not in engines
+                       and not _shape_alone(blocks.get(b), quantity)]
             if readers:
                 plan.problems.append(
                     f"{' and '.join(said(readers))} would read {what} from "
@@ -1748,6 +1755,75 @@ def _check_one_writer(plan):
                     f"{said(engines)[0]}, and an engine reading it is handed "
                     f"one of them, never their sum. Keep one source, or let "
                     f"only the model read it.")
+
+
+def _shape_alone(block, quantity):
+    """Whether this engine block takes `quantity`'s mesh as a shape alone."""
+    adapter = getattr(block, "adapter", None)
+    try:
+        return adapter is not None and quantity in adapter.shape_alone()
+    except Exception:
+        return False
+
+
+def _check_live_shapes(plan):
+    """
+    A reader that takes a quantity's shape alone (stage 9, M1-2e; Gate's
+    ruling on M1-2e-3): after the wiring, for each body it takes the mesh of,
+    the shape comes from ONE engine by the mesh wire alone, and the number
+    from somewhere else - or it is refused by name. Said once each: where the
+    number and the shape come from, and that the shaping engine's own scalar
+    of the quantity is its tally's normalisation, not the power.
+    """
+    model = plan.model
+    uses = {use.id: use for use in plan.study.engine_uses}
+    labels = {block.name: uses[use_id].label()
+              for use_id, block in plan.engines.items() if use_id in uses}
+    for block in plan.engines.values():
+        for quantity in (block.adapter.shape_alone() if block.adapter is not None else ()):
+            reader = labels.get(block.name, block.name)
+            for spec in block.input_specs():
+                if spec.rank != "mesh_field" or g4engine.split_port(spec.name)[0] != f"{quantity}.mesh":
+                    continue
+                region = g4engine.split_port(spec.name)[1]
+                shape = model.connection_into(block.name, spec.name)
+                if shape is None or shape.src == "model":
+                    plan.problems.append(
+                        f"'{reader}' states heat_shape \"live\" for {region}, and no engine publishes {quantity} "
+                        f"on a mesh of {region}: the shape it takes would have no source. Add an engine that "
+                        f"answers {quantity} on a mesh of {region}, or state a shape file.")
+                    continue
+                shaper = labels.get(shape.src, shape.src)
+                port = g4domain.port_name(quantity, region)
+                number = model.connection_into(block.name, port)
+                if number is None or number.src == shape.src:
+                    plan.problems.append(
+                        f"'{reader}' takes {quantity} in {region} as a shape from '{shaper}', and its number "
+                        f"{'from the same engine' if number is not None else 'from nothing'}: the shape's watts are "
+                        f"never the power. Give {quantity} in {region} a source of its own - the model's.")
+                    continue
+                others = [c.dst_port for c in model.connections
+                          if c.src == shape.src and c.dst == block.name and c is not shape
+                          and g4engine.split_port(c.dst_port)[0].split(".")[0] == quantity]
+                if others:
+                    plan.problems.append(
+                        f"'{reader}' takes {quantity} in {region} as a shape from '{shaper}' by its mesh, and "
+                        f"'{shaper}' is wired into it by {', '.join(sorted(others))} too: a shape has one wire.")
+                    continue
+                if number.src == "model":
+                    whose = [d.label() for d in plan.study.domains
+                             if region in (d.where or [region]) and quantity in _provided_by(d)
+                             and not (d.spec() is not None and d.spec().engine)] or ["the model"]
+                    source = f"the model ({', '.join(whose)})"
+                else:
+                    whose = [labels.get(number.src, number.src)]
+                    source = f"'{whose[0]}'"
+                plan.notes.append(
+                    f"'{reader}': {quantity} in {region}, its number from {source}, its shape live from "
+                    f"the mesh of '{shaper}', carried by {shape.map}.")
+                plan.notes.append(
+                    f"{port} of '{shaper}' is its own tally normalisation, not the power; the power is "
+                    f"{', '.join(whose)}.")
 
 
 def _provided_by(domain):
@@ -1788,6 +1864,10 @@ def _wire_engine_inputs(plan):
                 # in the same order the number is looked for - and never to a
                 # constant, which would be a flat shape that nobody computed.
                 lagged = _lagged_quantity(plan, block, port)
+                if _shape_alone(block, g4engine.split_port(port)[0].rsplit(".", 1)[0]):
+                    # Its shape is the mesh's (stage 9, M1-2e): a profile beside
+                    # it would be a second one.
+                    continue
                 if port in outputs:
                     if lagged is None:
                         model.connect("model", port, block.name, port)

@@ -1146,6 +1146,14 @@ class Adapter:
         """'total' or 'local' for what it answers on a mesh, where it knows."""
         return None
 
+    def shape_alone(self):
+        """
+        Quantities whose mesh it takes as a SHAPE alone (stage 9, M1-2e): the
+        values' sum is not used, the number beside them comes from elsewhere.
+        None by default.
+        """
+        return ()
+
     def mesh_as_given(self):
         """
         Quantities it takes on a mesh without holding a mesh of its own.
