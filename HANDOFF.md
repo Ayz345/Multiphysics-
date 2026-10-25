@@ -279,8 +279,10 @@ that runs off a figure.
 ### What is next
 
 **Stage 8 is open** (17 October 2026, on Casper's go). Its four milestones
-are done (M3, 24 October 2026), and whether its "Done when" is met is
-Casper's open question (`ROADMAP.md` "Stage 8", below M3). The flagship is the
+are done (M3, 24 October 2026). Casper answered its "Done when" on 25
+October: it closes with OpenMC answering by files, and a live OpenMC on the
+clock is stage 9's first named milestone, its cost probed first (`ROADMAP.md`
+"Stage 8", below M3). The flagship is the
 KRUSTY heat-pipe microreactor's warm-critical experiments, chosen first as
 stage 9's measured data (`ROADMAP.md` "Stage 8" and "Stage 9"). The plan and
 Gate's answer, conditions C1-C10, are in `C:\dev\stage8_measurements`
@@ -2492,8 +2494,11 @@ know:
 - **OpenMC answers before the run, by three files:**
   `krusty/kinetics_groups.json` (run 0), `krusty/heat_shape.json` and
   `krusty/reactivity_feedback_free_run.json`. M3-0 measured OpenMC on the
-  clock out: over the sealed 8 hours. That is why "three external solvers
-  simultaneously" is Casper's question.
+  clock out: one eigenvalue costs 2,587.8 s, the 720 steps 517.57 h against
+  the sealed 8 hours. Casper's answer (25 October): stage 8 closes so, and a
+  live OpenMC on the clock is stage 9's first named milestone, its cost
+  probed first - the heating shape live every ~60 s, or k checked live at
+  about six times in the run (`ROADMAP.md`).
 - **The driver's memory, before stage 9's first run of record.**
   `run_krusty_free_run.py`'s driver keeps about 28 MB a call and about 8 GB
   more at its end: 24 GB each at 720 calls. Its cause is not read. Two runs at
@@ -2532,7 +2537,6 @@ know:
   produced quantity, a by-body read, a shipped JSON or a body read.
 - **For Casper:**
   - whether `krusty_free_run_study.json` ships;
-  - the done-when question;
   - the kept call folders and the stopped and failed attempts (QE);
   - the pagefile's reset.
 - **Carried by name**, none of them M3's to answer. The whole list is in

@@ -4674,18 +4674,25 @@ use an engine, and one of 14 engine examples uses a domain.
       the uniform start;
     - M2's carries, unchanged, but M1c's face mean, which is measured now.
 
-**Stage 8's "Done when" - an open question for Casper** *(24 October 2026)*.
-Met, if the audit confirms: a single study file; the internal domains
+**Stage 8's "Done when" - Casper's answer** *(25 October 2026)*.
+Met (Gate's audit on 0b8d097, GATE_AUDIT_8.md): a single study file; the internal domains
 (PointKinetics, the ledger); a result that is a field you can probe (every
 sample's mesh field saved, probed at the thermocouples' places); the ledger
 closed to a bound set before the run. **Not met as written: "three external
 solvers ... simultaneously".** On the clock run CalculiX and the
 finite-element backend; OpenMC answers before the run, by three files - the
-kinetics table, the heating shape and the feedback block - because OpenMC on
-the clock was measured out (M3-0). Casper chooses: accept it as met, the words
-amended with M3-0's record; or carry a live OpenMC on the clock, its cost
-measured first, to a named later milestone; or his own. Until he answers the
-stage is not marked closed.
+kinetics table, the heating shape and the feedback block. OpenMC on the clock
+was measured out (M3-0): one eigenvalue at a 5 s step, to 1 cent, costs
+2,587.8 s (1.170 s an inactive batch, 1.407 s an active one), so the run's 720
+steps take 517.57 h against 8 h. **Casper's answer: stage 8 closes so, OpenMC
+answering by files.** Carrying it live now would need new coupling code, and
+reopen the stage's loop of fixes, review and close line. **A live OpenMC on
+the clock is stage 9's first named milestone**, its cost probed first. After
+the probe it chooses between two reduced forms: OpenMC live for the heating
+shape every ~60 s of model time, about 60 calls at about 200 s each, with
+reactivity still on the sensitivities; or live check points, k at about six
+times in the run, to 1 cent (about 43 min each), against the sensitivities'
+prediction.
 
 | | Measured |
 |---|---|
@@ -4730,7 +4737,9 @@ not into a fit: the thermocouples lag, and in the 15-cent run only one was
 well bonded; the experiment "was not specifically designed to be a highly
 precise benchmarking experiment"; and the power axis is normalised by an
 adiabatic-heatup argument, which is re-derived here from the model's own heat
-capacity. **This stage opens with the comparison** (stage 8's M4 as planned):
+capacity. First, stage 8's answer: a live OpenMC on the clock, its cost probed
+first (Stage 8's Done when, Casper's answer); then the comparison. **The
+comparison** (stage 8's M4 as planned):
 the figures digitised with a stated digitising uncertainty into a measurement
 file outside the tree, and the model run on the parameters frozen at stage
 8's close hash, so nothing is tuned to the curve. The heat-pipe loop for the
