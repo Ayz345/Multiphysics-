@@ -2715,8 +2715,21 @@ def openmc_mesh_field(sp, openmc, quantity, region, described, score, strength):
         raise ValueError(
             f"{where}: heat_source, neutron_flux and power_density are "
             f"published on a mesh, not {quantity}")
-    tally = sp.get_tally(id=int(described["tally"]))
-    filters = list(tally.filters)
+    if "cylindrical" in described:
+        # Built over the body's own cell (stage 9, M1-2e): read back by its
+        # name, a mesh filter and that one cell, centred on the body.
+        import g4openmc_app
+        tally = sp.get_tally(name=g4openmc_app.mesh_tally_name(region, quantity))
+        filters = list(tally.filters)
+        if (len(filters) != 2 or not isinstance(filters[0], openmc.MeshFilter)
+                or not isinstance(filters[1], openmc.CellFilter) or len(filters[1].bins) != 1):
+            raise ValueError(f"{where} was built as a mesh filter and the body's one cell, and reads back as "
+                             f"{[type(f).__name__ for f in filters]}")
+        described = dict(described, origin=[float(v) for v in filters[0].mesh.origin])
+        filters = filters[:1]
+    else:
+        tally = sp.get_tally(id=int(described["tally"]))
+        filters = list(tally.filters)
     if len(filters) != 1 or not isinstance(filters[0], openmc.MeshFilter):
         raise ValueError(
             f"{where} must be filtered by one mesh filter and nothing else, so "
@@ -2767,6 +2780,23 @@ def openmc_mesh_field(sp, openmc, quantity, region, described, score, strength):
     if trouble:
         raise ValueError("; ".join(trouble))
     return field.to_dict()
+
+
+def mesh_coverage(field, cell_watts, stated, region):
+    """The share of a body's cell tally of heating that its built mesh tally
+    holds (stage 9, M1-2e; Gate's (h)), said - or refused below the stated
+    `coverage`, so a grid that misses part of the cell is never hidden by the
+    shape's normalising."""
+    held = math.fsum(field["values"])
+    whole = finite(cell_watts)
+    if not whole > 0:
+        raise ValueError(f"heat_source in {region}: the cell's heating is {whole!r} W, so no share of it is held")
+    share, least = held / whole, float(stated["coverage"])
+    said = (f"heat_source in {region}: the mesh tally holds {share:.6g} of the {region} cell's heating "
+            f"({held:.9g} of {whole:.9g} W; stated at least {least:g})")
+    if not share >= least:
+        raise ValueError(f"{said} - below it, so the mesh misses heat the cell holds, and it is refused")
+    return said
 
 
 # OpenMC's own volume of a body's cells (roadmap stage 6b): how many points its
@@ -3084,6 +3114,9 @@ def solve_openmc(request, options, folder):
             if not profile:
                 values.setdefault(quantity, {})[region] = finite(means[0]) * factor
                 errors.setdefault(quantity, {})[region] = finite(stds[0]) * factor
+                if meshed and "cylindrical" in meshed:
+                    notes.append(mesh_coverage(mesh_fields[quantity][region], values[quantity][region],
+                                               meshed, region))
                 continue
             # The tally's bins in order are cells along the body. A watt is a
             # watt wherever it was scored, so heating sums; a flux or a power

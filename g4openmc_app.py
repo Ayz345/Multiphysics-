@@ -302,8 +302,64 @@ def build_model(openmc, geometry, options):
             tally.filters = [openmc.CellFilter(cells[name])]
             tally.scores = [SCORES[quantity]]
             tallies.append(tally)
+    following = max(made, default=0)
+    for name, shape, centre, dims, _mother in described:
+        for quantity, stated in sorted((mapping[name].get("meshes") or {}).items()):
+            if isinstance(stated, dict) and "cylindrical" in stated:
+                following += 1
+                tallies.append(_mesh_tally(openmc, name, quantity, stated, shape, centre, dims, cells[name],
+                                           mapping[name], following))
     return openmc.Model(openmc.Geometry(universe), openmc.Materials(list(materials.values())), settings,
                         openmc.Tallies(tallies))
+
+
+def mesh_tally_name(name, quantity):
+    """The name a built mesh tally is made, and read back, under."""
+    return f"{name}: {quantity} on its own cylindrical mesh"
+
+
+def _mesh_tally(openmc, name, quantity, stated, shape, centre, dims, cell, entry, tally_id):
+    """The heating on a mesh over a tube's own cell (stage 9, M1-2e): a CylindricalMesh from the cell's rmin to rmax,
+    all the way round, and over its length, in the stated numbers of bins - built from the dimensions this call's cell
+    is built with, so under a followed geometry (M1-2c) the grid follows the cell and no heat of it falls in no bin -
+    centred on the body, with a MeshFilter and a CellFilter of the cell, so it is the heat IN the body and not in what
+    crosses its bins. Each call says the share of the cell tally's heating it holds, and below the stated `coverage`
+    refuses it (g4native.mesh_coverage)."""
+    where = f"{name}: the mesh {quantity} is built on"
+    if "tally" in stated:
+        raise AppGeometryError(f"{where} is stated by a grid, and a tally id with it: a built tally is read back by its "
+                               f"name, so state the grid or a model file's tally, not both")
+    if "origin" in stated:
+        raise AppGeometryError(f"{where} is centred on the body itself; an origin stated with a grid is a second "
+                               f"answer to where its centre is, and is refused")
+    if quantity != "heat_source":
+        raise AppGeometryError(f"{where}: a grid is built here for heat_source alone, not {quantity}")
+    if shape != "tube":
+        raise AppGeometryError(f"{where} is a cylindrical grid over a tube's own cell, and {name} is a {shape}")
+    if quantity not in (entry.get("tallies") or {}):
+        raise AppGeometryError(f"{where} is checked against the body's own {quantity} cell tally, and {name} states "
+                               f"none under tallies")
+    grid = stated["cylindrical"] if isinstance(stated["cylindrical"], dict) else {}
+    counts = []
+    for key in ("r_bins", "phi_bins", "z_bins"):
+        n = grid.get(key)
+        if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+            raise AppGeometryError(f"{where}: cylindrical {key} is a whole number of bins, one or more, not {n!r}")
+        counts.append(n)
+    least = stated.get("coverage")
+    if isinstance(least, bool) or not isinstance(least, (int, float)) or not 0.0 < least <= 1.0:
+        raise AppGeometryError(f"{where}: state the coverage, the least share of the cell's heating the mesh must hold, "
+                               f"above 0 and at most 1, not {least!r}")
+    rmax, rmin, half_z = dims
+    nr, nphi, nz = counts
+    mesh = openmc.CylindricalMesh(r_grid=[rmin + (rmax - rmin) * i / nr for i in range(nr + 1)],
+                                  phi_grid=[2.0 * math.pi * k / nphi for k in range(nphi + 1)],
+                                  z_grid=[-half_z + 2.0 * half_z * i / nz for i in range(nz + 1)],
+                                  origin=list(centre), name=mesh_tally_name(name, quantity))
+    tally = openmc.Tally(tally_id=tally_id, name=mesh_tally_name(name, quantity))
+    tally.filters = [openmc.MeshFilter(mesh), openmc.CellFilter([cell])]
+    tally.scores = [SCORES[quantity]]
+    return tally
 
 
 def _below(name, described):
