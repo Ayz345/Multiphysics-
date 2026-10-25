@@ -33,6 +33,7 @@ import g4blocks
 import g4catalog
 import g4domain
 import g4engine
+import g4follow
 import g4motion
 import g4molecule
 import g4placement
@@ -1143,6 +1144,10 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
                 "engine can still sit in a coupling loop or an implicit step - "
                 "it is put back to the start of the step between sweeps, so "
                 "the sweeps that are thrown away burn nothing.")
+        if adapter.ID == "openmc" and options.get("follow") is not None:
+            problem = _follow_refused(use, options, spec)
+            if problem:
+                return None, problem
         if (adapter.ID == "openmc" and options.get("carry_state") and not options.get("depletion")
                 and options.get("restart") is None):
             # A transport carries nothing from one call to the next but the source it restarts from, and only where
@@ -1200,20 +1205,56 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
         needs=adapter.needs(), regions=regions,
         damping=float(use.params.get("damping", 1.0)))
     block.geometry_at = coupled.geometry_at
+    geometry_at = coupled.geometry_at
+    follow = (adapter.options().get("follow") if adapter.ID == "openmc" and hasattr(adapter, "options") else None)
+    if follow is not None:
+        # This block alone is handed the geometry at the dimensions the expansion last handed (the coupled model's
+        # followed_dimensions) - its cells and its snapshots' volumes, so a followed body's density is its mass over
+        # the followed volume (M1c). meshfem and PointKinetics keep the coupled model's geometry, so meshfem's mesh
+        # and its fingerprint do not move (stage 9, M1-2c). Said in the block's log as each call is handed it.
+        def geometry_at(t, said=False):
+            config, words = g4follow.followed_config(coupled.geometry_at(t), coupled.coefficients, list(follow))
+            if said:
+                block.log_lines.extend(f"t {t:g} s: {w}" for w in words)
+            return config
+        block.geometry_at = lambda t: geometry_at(t, said=True)
     # What it answers for is `where` (wants, the surrogate, its regions); the bodies it is HANDED are the bridge's to
     # say, since one that builds the app's own geometry transports every body its connection gives matter (stage 8,
     # M2-14b; Gate's ruling of 22:53).
     handed = adapter.bodies_handed(regions, [r.name for r in coupled.regions])
-    block.snapshot_at = lambda t, u: [r for r in _live_snapshots(coupled, t, u, solver) if r.name in handed]
+    block.snapshot_at = lambda t, u: [r for r in _live_snapshots(coupled, t, u, solver, geometry_at)
+                                      if r.name in handed]
     return block, None
 
 
-def _live_snapshots(coupled, t, u, solver=None):
-    """Describe current inventory and geometry without mutating the study."""
+def _follow_refused(use, options, spec):
+    """Why an OpenMC connection's `follow` cannot be, or None (stage 9, M1-2c): the followed dimensions are a tube's
+    (rmax, rmin, half_z), they move the cells the app builds from its own bodies, and only a body the transport holds
+    matter in."""
+    follow = options.get("follow")
+    if not isinstance(follow, list) or not all(isinstance(n, str) for n in follow):
+        return f"{use.id}: follow is a list of the bodies whose followed dimensions the transport takes, not {follow!r}"
+    if options.get("geometry") != "app":
+        return (f"{use.id}: follow moves the cells OpenMC builds from the app's own bodies (geometry: app); this "
+                f"connection's cells are a model file's, which are not the app's to move")
+    shapes = {v.get("name"): v.get("shape") for v in g4placement.volumes(spec.config)}
+    for name in follow:
+        if name not in (options.get("regions") or {}) or (options["regions"].get(name) or {}).get("void"):
+            return (f"{use.id}: follow names {name}, a body the connection gives no matter; the followed dimensions "
+                    f"are taken for a body the transport holds")
+        if shapes.get(name) != "tube":
+            return (f"{use.id}: follow names {name}, and {name} is a {shapes.get(name)}; the followed dimensions are "
+                    f"a tube's (rmax, rmin, half_z)")
+    return None
+
+
+def _live_snapshots(coupled, t, u, solver=None, geometry_at=None):
+    """Describe current inventory and geometry without mutating the study. `geometry_at`, where given, is the
+    geometry this engine is handed (an OpenMC connection's followed one, stage 9 M1-2c); else the coupled model's."""
     solver = solver or {}
     atol = float(solver.get("atol", 1e-9))
     tolerances = solver.get("atol_by_state", {}) or {}
-    volumes = {v["name"]: v for v in g4placement.volumes(coupled.geometry_at(t))}
+    volumes = {v["name"]: v for v in g4placement.volumes((geometry_at or coupled.geometry_at)(t))}
     molecules = dict(getattr(coupled.spec, "molecules", {}))
     for body in coupled.regions:
         molecules.update({m.name: m for m in body.mixture.molecules()})

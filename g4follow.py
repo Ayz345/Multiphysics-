@@ -202,3 +202,34 @@ def volume_of(volume):
     if shape == "sphere":
         return 4.0 / 3.0 * math.pi * (float(p["rmax"]) ** 3 - float(p.get("rmin", 0.0)) ** 3) * s ** 3
     raise FollowError(f"{volume.get('name')} is a {shape}; no volume formula here")
+
+
+TUBE_FOLLOWED = ("rmax", "rmin", "half_z")
+
+
+def followed_config(config, coefficients, follow):
+    """(a copy of `config` with each body named in `follow` at the dimensions last handed for it, the words said) - the
+    geometry an engine whose connection states `follow` is handed (stage 9, M1-2c: OpenMC's cells take the followed
+    dimensions). `coefficients["followed_dimensions"]` holds, per body, {rmax, rmin, half_z} in FOLLOWED_UNIT, as an
+    expanding call hands them (g4native.followed_coefficients); each is set on the body's params in the body's own
+    unit. Nothing handed yet for a body: it is the placed body, and said. Only the followed bodies' dimensions move -
+    their centres stay (M1c), and the bodies cut out of them stay placed, as meshfem's mesh keeps them (M3-5) - and
+    `config` itself is not changed."""
+    out = copy.deepcopy(config)
+    handed = (coefficients or {}).get("followed_dimensions") or {}
+    said = []
+    for volume in out.get("volumes", []):
+        name = volume.get("name")
+        if name not in follow:
+            continue
+        dims = handed.get(name)
+        if dims is None:
+            said.append(f"{name} built as placed: no followed dimensions handed yet")
+            continue
+        unit = volume.get("unit", "cm")
+        scale = UNIT_M[FOLLOWED_UNIT] / UNIT_M[unit]
+        for key in TUBE_FOLLOWED:
+            volume["params"][key] = float(dims[key]) * scale
+        said.append(f"{name} built at the followed dimensions, in {unit}: "
+                    + ", ".join(f"{key} {volume['params'][key]:.9g}" for key in TUBE_FOLLOWED))
+    return out, said
