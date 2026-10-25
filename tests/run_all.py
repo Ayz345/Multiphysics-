@@ -199,6 +199,8 @@ CHECKS = [
      "MESHFEM'S LIVE SHAPE IS A SHAPE, TIMES THE KINETICS' POWER"),
     ("openmc_mesh_built", "the live OpenMC's heating mesh is built over the body's own cell, its coverage said",
      "THE LIVE OPENMC'S HEATING MESH IS BUILT OVER THE BODY'S OWN CELL, AND ITS COVERAGE SAID"),
+    ("live_shape_wired", "the live shape is wired: its number from the model, its shape from one engine's mesh",
+     "THE LIVE SHAPE IS WIRED: ITS NUMBER FROM THE MODEL, ITS SHAPE FROM ONE ENGINE'S MESH"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
