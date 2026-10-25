@@ -1087,12 +1087,19 @@ def _write(plan, result, folder, within=None):
     import g4wire
     ran = study_as_run(plan.study, plan.spec)
     series, mesh_fields, meshes = {}, {}, {}
+    # One dict a mesh, not one a sample: a run's samples share their mesh, and
+    # a dict for each was every mesh of the run in memory at once (R01's end,
+    # about 8 GB; stage 9, M1-1). The wire still writes one block a content.
+    mesh_dicts = {}             # id(mesh) -> (mesh, its dict); the mesh kept so its id stays its own
     for name, samples in result.fields.items():
         entries = []
         for index, (t, field) in enumerate(samples):
             where = f"fields[{name!r}][{index}]"
             if isinstance(field, g4meshfield.MeshField):
-                mesh_fields.setdefault(name, {})[str(index)] = field.to_dict()
+                made = mesh_dicts.get(id(field.mesh))
+                if made is None:
+                    made = mesh_dicts[id(field.mesh)] = (field.mesh, field.mesh.to_dict())
+                mesh_fields.setdefault(name, {})[str(index)] = field.to_dict(mesh=made[1])
                 meshes[("mesh_fields", name, str(index))] = field.mesh
                 transfer = (None if field.transfer is None
                             else g4meshfield._thawed(field.transfer))

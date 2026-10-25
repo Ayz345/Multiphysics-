@@ -133,6 +133,48 @@ class ARunKeepsNoMeshPerSample(unittest.TestCase):
         self.assertTrue(all(field.mesh.same(self.mesh) for _t, field in series))
 
 
+class AMeshReadBackIsSharedOnlyByItsWholeContent(unittest.TestCase):
+    """The mend's rule (M1-1c): a mesh read back with the content of a mesh this process holds is that mesh - by
+    everything the verdict key reads, and its name and face areas, which the key leaves out - and the table keeps
+    no mesh alive."""
+
+    def read_back(self, mesh, folder, tag):
+        field = MeshField(mesh, [T0] * len(mesh.points), "local", "point", body="Fuel")
+        where = Path(folder) / tag
+        where.mkdir()
+        sent = g4wire.dehydrate({"mesh_fields": {"temperature": {"Fuel": field.to_dict()}}},
+                                str(where / "response.vtkhdf"))
+        back = g4wire.hydrate(json.loads(json.dumps(sent)), where, "the response")
+        return MeshField.from_dict(back["mesh_fields"]["temperature"]["Fuel"]).mesh
+
+    def small(self, name="small", face_areas=None):
+        from g4meshfield import Mesh
+        return Mesh("Fuel", "body", [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)], cells=[(0, 1, 2, 3)],
+                    faces={"outer": (0, 1, 2)}, face_areas=face_areas or {"outer": 0.5}, name=name)
+
+    def test_the_same_content_read_twice_is_one_mesh(self):
+        with tempfile.TemporaryDirectory() as folder:
+            one = self.read_back(self.small(), folder, "a")
+            self.assertIs(self.read_back(self.small(), folder, "b"), one)
+
+    def test_another_name_or_face_area_is_its_own_mesh(self):
+        with tempfile.TemporaryDirectory() as folder:
+            one = self.read_back(self.small(), folder, "a")
+            named = self.read_back(self.small(name="other"), folder, "b")
+            areas = self.read_back(self.small(face_areas={"outer": 0.25}), folder, "c")
+            self.assertIsNot(named, one)
+            self.assertIsNot(areas, one)
+            self.assertEqual((named.name, dict(areas.face_areas)), ("other", {"outer": 0.25}))
+
+    def test_a_mesh_gone_is_not_kept(self):
+        import gc
+        import weakref
+        with tempfile.TemporaryDirectory() as folder:
+            gone = weakref.ref(self.read_back(self.small(), folder, "a"))
+            gc.collect()
+            self.assertIsNone(gone())
+
+
 if __name__ == "__main__":
     print("A RUN KEEPS NO MESH PER SAMPLE")
     unittest.main(verbosity=1)

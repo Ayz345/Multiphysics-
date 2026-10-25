@@ -293,6 +293,32 @@ def _kept_verdict(key):
         return problems, (None if mesh is None else mesh._measures)
 
 
+# A worker hands back the same mesh call after call, and a run keeps every
+# sample's field: read back whole each time, that was one mesh a sample - 3.6
+# MiB a call on the free run's SMOKE, 24 GB at R01's 720 calls (stage 9, M1-1).
+# A mesh is a value, so one read back with the content of a mesh this process
+# still holds IS that mesh: the verdict key (everything the check reads) with
+# the two things it leaves out, `name` and `face_areas`. The table is weak, as
+# the verdicts' is: it keeps no mesh alive, and a mesh gone is a miss.
+_shared = weakref.WeakValueDictionary()
+_shared_lock = threading.Lock()
+
+
+def _share_key(key, data):
+    return (str(key), repr(data.get("name")), repr(sorted((data.get("face_areas") or {}).items())))
+
+
+def _shared_mesh(key, data):
+    """The live mesh of the content `data` (read back under `key`) holds, or None."""
+    with _shared_lock:
+        return _shared.get(_share_key(key, data))
+
+
+def _share_mesh(key, data, mesh):
+    with _shared_lock:
+        _shared[_share_key(key, data)] = mesh
+
+
 def _unchangeable(owner, name):
     raise AttributeError(
         f"a {owner} is a value and does not change, so {name!r} cannot be "
@@ -608,17 +634,23 @@ class Mesh:
         if not isinstance(data, dict):
             raise MeshFieldError("a mesh must be a JSON object")
         _not_on_the_wire(data, "a mesh")
+        # Only a key g4wire made from the arrays it read, held beside the
+        # dict and never in it: nothing read from a file can carry one.
+        key = getattr(data, "verdict_key", None)
+        keyed = isinstance(key, VerdictKey)
+        if keyed:
+            shared = _shared_mesh(key, data)
+            if shared is not None:
+                return shared
         mesh = cls(data.get("geometry"), data.get("frame"),
                    data.get("points") or [], data.get("cell_type", "tetra"),
                    data.get("cells"), data.get("measures"),
                    data.get("support", "body"), data.get("faces"),
                    data.get("face_areas"), data.get("name"),
                    data.get("face_cells"))
-        # Only a key g4wire made from the arrays it read, held beside the
-        # dict and never in it: nothing read from a file can carry one.
-        key = getattr(data, "verdict_key", None)
-        if isinstance(key, VerdictKey):
+        if keyed:
             object.__setattr__(mesh, "_key", key)
+            _share_mesh(key, data, mesh)
         return mesh
 
     # A value copies as itself, and pickles as what it is.
@@ -791,8 +823,11 @@ class MeshField:
         return MeshField(self.mesh, values, self.kind, self.location,
                          self.components, self.body)
 
-    def to_dict(self):
-        out = {"mesh": self.mesh.to_dict(), "values": list(self.values),
+    def to_dict(self, mesh=None):
+        """`mesh`: this field's mesh as a dict already made, where the caller
+        writes many fields on one mesh (a saved run's samples, stage 9 M1-1)."""
+        out = {"mesh": self.mesh.to_dict() if mesh is None else mesh,
+               "values": list(self.values),
                "kind": self.kind, "location": self.location}
         if self.components != 1:
             out["components"] = self.components
