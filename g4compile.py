@@ -1099,6 +1099,29 @@ def _domains_for(study, made=None):
     return domains, missing
 
 
+def _stated_every(use, adapter):
+    """(every, None), or (None, why it is refused) - the use's `every`, read as stated (stage 9, M1-2a). It had been
+    int(...) for every usage and acted on by on_trigger alone: a per_step use's every was ignored, and 0 became 1."""
+    if "every" not in use.params:
+        return 1, None
+    every = use.params["every"]
+    whole = (isinstance(every, int) and not isinstance(every, bool)) or (
+        isinstance(every, float) and every.is_integer())
+    if not whole or every < 1:
+        return None, (f"{use.id}: every {every!r} is not a whole number of steps of at least 1; state how many macro "
+                      f"steps lie between its calls, or leave it out to call it every step.")
+    if use.usage not in ("per_step", "on_trigger"):
+        return None, (f"{use.id}: every is a number of steps between calls, and a {use.usage} use is not called by "
+                      f"step; leave it out.")
+    every = int(every)
+    if use.usage == "per_step" and every > 1 and getattr(adapter, "answers_at_step_end", lambda: False)():
+        # AK1's note says its sample at t holds its state at t + dt; called every N steps, a sample would hold an
+        # older call's end, and the note would be wrong (Gate's (e)).
+        return None, (f"{use.id}: every {every} on an engine that answers its state at its step's end would have its "
+                      f"samples hold an older call's end, and the run's note about them would be wrong; leave it out.")
+    return every, None
+
+
 def _engine_block(use, spec, coupled, runtime_config, solver=None):
     """One engine, with whatever adapter the study pointed it at."""
     adapter, problem = _adapter_for(use, spec, runtime_config)
@@ -1154,13 +1177,18 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
             wants.extend((quantity, name) for name in regions
                          if adapter.answers(quantity, name))
 
+    every, problem = _stated_every(use, adapter)
+    if problem:
+        return None, problem
     block = g4engine.EngineBlock(_ident(use.id), adapter, use.usage,
-                                 regions=regions, wants=wants,
-                                 every=int(use.params.get("every", 1)))
+                                 regions=regions, wants=wants, every=every)
     # Engines are handed the geometry as it stands at that moment, so a body
     # that moves is in the right place for the transport too.
     # The stand-in that lets this engine act between its own calls.
-    block.surrogate = g4engine.Surrogate(
+    # None for a per_step engine called every N > 1 steps: a domain reads its
+    # held answer by a wire, not a slope extrapolated across N steps - the
+    # held answer is what was measured (stage 9, M1-2a; Gate's (b)).
+    block.surrogate = None if block.calls_every() else g4engine.Surrogate(
         block.name, produces=use.produces,
         needs=adapter.needs(), regions=regions,
         damping=float(use.params.get("damping", 1.0)))

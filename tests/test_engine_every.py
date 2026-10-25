@@ -123,7 +123,7 @@ class APerStepEngineIsCalledEveryNSteps(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             g4runfile.save(self.done.plan, self.done.result, folder=folder)
             back = g4runfile.load(folder)
-            self.assertEqual(list(back.result.series(name)), expected)
+            self.assertEqual(list(back.series(name)), expected)
 
 
 class EveryOneIsAsItWas(unittest.TestCase):

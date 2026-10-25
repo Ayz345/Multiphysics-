@@ -2111,7 +2111,17 @@ class EngineBlock(Block):
                                       _unit_of(quantity), rank="mesh_field",
                                       support=self._mesh_support(quantity, region),
                                       frame="body"))
+        if self.calls_every():
+            # Every sample between its calls holds an older answer, so the run
+            # says which, sample by sample (stage 9, M1-2a; Gate's (c)).
+            ports.append(Port("answered_at", "time", "s",
+                              help="the start of the step whose call this engine's answers are"))
         return ports
+
+    def calls_every(self):
+        """Whether this is a per_step engine its use calls every N > 1 steps,
+        holding its answer between (stage 9, M1-2a)."""
+        return self.usage == "per_step" and self.every > 1
 
     def _mesh_support(self, quantity, region=None):
         """Where an answer on a mesh lives: in the body, or on a face of it."""
@@ -2485,6 +2495,11 @@ class EngineBlock(Block):
             self._counted_at = t0
         if self.usage == "on_trigger" and not self._fires(t0, u):
             return self._answers()
+        # A stated every on per_step, read exactly: called at steps 1, 1 + N,
+        # ...; between them its last answer is held, untouched (stage 9, M1-2a:
+        # it had been parsed, and ignored).
+        if self.calls_every() and (self._step - 1) % self.every != 0:
+            return self._answers()
         self._invoke(t0, t1, u, ctx)
         return self._answers()
 
@@ -2725,6 +2740,8 @@ class EngineBlock(Block):
         # not what it has yet to: a goal's number is not read from it.
         self._answered = True
         self._answered_at = t0
+        if "answered_at" in self._held:
+            self._held["answered_at"] = float(t0)
         if self.surrogate is not None:
             self.surrogate.update(self._last_inputs,
                                   {k: float(v) for k, v in response.values.items()})
