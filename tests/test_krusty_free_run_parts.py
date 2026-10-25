@@ -11,14 +11,18 @@ pure parts - no solver, no run.
   inside the mesh, and projects onto the nearest outer triangle beyond it.
 - The reader's J7 root is the tree that holds the reader, never a named worktree (Gate's SF5): a reader shipped to
   main judges the worker's code against main's own tree.
+- The driver's stop is printed whole on whatever stream it has (stage 9, M1-1d): M1-1a's stop held the
+  worker's Turkish "file not found" (U+0131), a cp1252 file raised on printing it, and the cause was lost.
 
     python tests/test_krusty_free_run_parts.py
 """
 import math
 import os
 import sys
+import io
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import numpy as np
@@ -105,6 +109,34 @@ class TheReadersRootIsItsOwnTree(unittest.TestCase):
     def test_j7_judges_the_worker_against_the_tree_holding_the_reader(self):
         self.assertEqual(Path(reader.WORKTREE).resolve(), Path(reader.__file__).resolve().parents[1],
                          "the reader names a tree that is not its own")
+
+
+class AStopIsPrintedWhole(unittest.TestCase):
+    """M1-1d (Gate's ruling on M1-1a's stop): the driver's said() prints a stop holding the OS's own words whole on a
+    cp1252 file - every character of the record's words, none replaced - where it raised and lost the stop's cause."""
+
+    # M1-1a attempt 1's worker error, as its response.json holds it (m1/m1_1/attempt1/out/smoke/work/meshfem_2zn4j3p9)
+    STOP = ("STOPPED: SMOKE did not run: meshfem: FileNotFoundError: [WinError 2] "
+            "Sistem belirtilen dosyay\u0131 bulam\u0131yor")
+
+    def printed(self, *lines):
+        console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="\n")
+        with mock.patch.object(sys, "stdout", console):
+            for line in lines:
+                driver.said(line)
+            console.flush()
+        return console.buffer.getvalue().decode("utf-8")
+
+    def test_a_stop_holding_u0131_is_printed_whole_on_a_cp1252_file(self):
+        self.assertIn(self.STOP + "\n", self.printed("== M3-7 SMOKE: the lines before it", self.STOP))
+
+    def test_the_lines_before_it_are_kept(self):
+        text = self.printed("== M3-7 SMOKE: the lines before it", self.STOP, "   the line after it")
+        self.assertTrue(text.startswith("== M3-7 SMOKE: the lines before it\n"), text)
+        self.assertTrue(text.endswith("   the line after it\n"), text)
+
+    def test_a_line_the_stream_can_write_is_written_as_it_was(self):
+        self.assertEqual(self.printed("   inputs by sha256: plain ASCII"), "   inputs by sha256: plain ASCII\n")
 
 
 if __name__ == "__main__":
