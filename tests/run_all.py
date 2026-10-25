@@ -201,6 +201,8 @@ CHECKS = [
      "THE LIVE OPENMC'S HEATING MESH IS BUILT OVER THE BODY'S OWN CELL, AND ITS COVERAGE SAID"),
     ("live_shape_wired", "the live shape is wired: its number from the model, its shape from one engine's mesh",
      "THE LIVE SHAPE IS WIRED: ITS NUMBER FROM THE MODEL, ITS SHAPE FROM ONE ENGINE'S MESH"),
+    ("composition_owner", "a body's composition is owned only by an engine whose carried state is its inventory",
+     "A BODY'S COMPOSITION IS OWNED ONLY BY AN ENGINE WHOSE CARRIED STATE IS ITS INVENTORY"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
