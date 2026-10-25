@@ -73,7 +73,7 @@ def a_study(lag=None):
 
 
 def ran(study):
-    """The plan, its run, and every call in order: (the engine's use id, t0, its inputs, its answers)."""
+    """The plan, its run, and every call in order: (the engine's use id, t0, its inputs, its answers, its fields)."""
     spec = one_box()
     plan = g4compile.compile_study(study, spec)
     calls = []
@@ -81,7 +81,8 @@ def ran(study):
 
     def counted(self, request, ctx=None):
         response = evaluate(self, request, ctx)
-        calls.append((self.name, float(request.t0), dict(request.inputs), dict(response.values)))
+        calls.append((self.name, float(request.t0), dict(request.inputs), dict(response.values),
+                      dict(request.fields or {})))
         return response
 
     with mock.patch.object(g4engine.AnalyticAdapter, "evaluate", counted):
@@ -111,7 +112,7 @@ class LaggedTheWireCarriesTheLastAnswer(unittest.TestCase):
         return [c for c in self.calls if c[0] == block.adapter.name]
 
     def test_l2_a_is_called_before_b_in_every_step(self):
-        order = [(t0, name) for name, t0, _i, _v in self.calls]
+        order = [(t0, name) for name, t0, _i, _v, _f in self.calls]
         for t0 in sorted({t for t, _n in order}):
             step = [name for t, name in order if t == t0]
             self.assertEqual(step, [self.a.adapter.name, self.b.adapter.name], (t0, step))
@@ -137,6 +138,16 @@ class LaggedTheWireCarriesTheLastAnswer(unittest.TestCase):
         self.assertEqual(len(said), len(self.by(self.a)), self.a.log_lines)
         self.assertIn("the start's, no answer yet", said[0])
         self.assertIn(f"answer of t0 = {self.by(self.b)[0][1]:g} s", said[1])
+
+
+    def test_l5_a_lagged_shape_before_any_answer_is_no_shape_and_said(self):
+        """Gate's added test: a shape has no start; before its source has answered the lagged shape wire carries None,
+        which the consumer takes by its own rule for an absent shape (no field, `_incoming_fields`), and says."""
+        first = self.by(self.a)[0]
+        self.assertNotIn("temperature", first[4])
+        said = [line for line in self.a.log_lines if "no shape yet" in line]
+        self.assertEqual(len(said), 1, self.a.log_lines)
+        self.assertTrue(said[0].startswith("t 0 s: temperature.profile@Core"), said[0])
 
 
 class ABadLagIsRefusedByName(unittest.TestCase):

@@ -1213,11 +1213,16 @@ class Connection:
     # `System._wire_shapes`. Drawn again every time the model is checked and
     # never written into a saved file, so a file reads the same whether it was
     # saved before shapes had wires of their own or after.
+    # And whether it is LAGGED (stage 9, M1-2d): a wire that says so carries the
+    # answer its source last gave, one macro step late, taken once as the step
+    # starts - `start` before the source has answered at all - and the order of
+    # the step's calls does not wait on it. It is how a cycle of two engines is
+    # made sequential by a stated lag, which explicit coupling asks for.
     __slots__ = ("src", "src_port", "dst", "dst_port", "scale", "offset",
-                 "reduce", "map", "derived")
+                 "reduce", "map", "derived", "lag", "start")
 
     def __init__(self, src, src_port, dst, dst_port, scale=1.0, offset=0.0,
-                 reduce=None, map=None, derived=False):
+                 reduce=None, map=None, derived=False, lag=0, start=None):
         if reduce is not None:
             from g4reduce import ReductionError, parse as parse_reduction
             try:
@@ -1239,6 +1244,8 @@ class Connection:
         self.reduce = reduce
         self.map = map
         self.derived = bool(derived)
+        self.lag = int(lag)
+        self.start = start
 
     def apply(self, value):
         return value * self.scale + self.offset
@@ -1254,6 +1261,9 @@ class Connection:
             d["reduce"] = self.reduce
         if self.map is not None:
             d["map"] = self.map
+        if self.lag:
+            d["lag"] = self.lag
+            d["start"] = self.start
         return d
 
     def __repr__(self):
@@ -2085,7 +2095,7 @@ class System:
                 c.dst = new
 
     def connect(self, src, src_port, dst, dst_port, scale=1.0, offset=0.0,
-                reduce=None, map=None):
+                reduce=None, map=None, lag=0, start=None):
         """
         Wire one output to one input.
 
@@ -2112,7 +2122,7 @@ class System:
                 f"{existing.src}.{existing.src_port}. Disconnect it first, or "
                 "combine the two signals with a Sum block.")
         conn = Connection(src, src_port, dst, dst_port, scale, offset, reduce,
-                          map)
+                          map, lag=lag, start=start)
         self.connections.append(conn)
         return conn
 
@@ -2450,6 +2460,8 @@ class System:
         selected = set(selected)
         incoming = {}
         for connection in self.connections:
+            if connection.lag:
+                continue        # it carries the last step's answer: no wait on this one
             incoming.setdefault(connection.dst, []).append(connection)
 
         def upstream(name, visited):
@@ -2816,6 +2828,26 @@ class System:
         # Also restores CoupledModel.last_state after the final RHS probe.
         out, _ = self._evaluate(at_t, at_state, order, loop, held)
         block = self.blocks[name]
+        lagged = [c for c in self.connections if c.lag and c.dst == name]
+        if lagged:
+            # What a lagged wire carries this step, taken once as it started
+            # (stage 9, M1-2d), and said in the block's log.
+            values, said = self.lagged_inputs(t), self._lagged_said(t)
+            out = dict(out)
+            for c in lagged:
+                out[f"{c.src}.{c.src_port}"] = values[(c.dst, c.dst_port)]
+                spec = block.input_spec(c.dst_port)
+                if not hasattr(block, "log_lines"):
+                    continue
+                if spec is None or spec.rank == "scalar":
+                    block.log_lines.append(said[(c.dst, c.dst_port)])      # a number's, not its shape's
+                elif (values[(c.dst, c.dst_port)] is None
+                      and not getattr(self.blocks[c.src], "answered", lambda: True)()):
+                    # A shape has no start: before its source has answered none is handed - the consumer's own rule
+                    # for an absent shape (no field) - and that is said (Gate's added test). After it, a None is the
+                    # source's own absent shape, as on any wire, and nothing more is said.
+                    block.log_lines.append(f"t {t:g} s: {c.dst_port}: no shape yet - its lagged source "
+                                           f"{c.src} has not answered, so none is handed")
         u = self._gather_inputs(name, out)
         if block.is_initial():
             values = block.initialize(t, u, ctx) or {}
@@ -2849,6 +2881,7 @@ class System:
         converged. A step with no feedback loop reports (1, 0.0).
         """
         iterations, residual = 1, 0.0
+        self.lagged_inputs(t)           # taken as the step starts, before any call in it
         for group in groups:
             if len(group) == 1 and not self._self_coupled(group[0]):
                 values = self._invoke_exchange(group[0], t, t_next, state,
@@ -2862,6 +2895,37 @@ class System:
             iterations = max(iterations, used)
             residual = max(residual, worst)
         return iterations, residual
+
+    def lagged_inputs(self, t):
+        """{(dst, dst_port): the raw value a lagged wire carries in the step that starts at t} - taken ONCE a step (stage 9, M1-2d), as the step starts and before any engine is called in it: the answer its
+        source holds then, which is its last; before the source has answered at all, the wire's stated `start` - never
+        the 0.0 a held port starts at. Asked again within the step, after the source has answered, it is the same."""
+        cached = getattr(self, "_lagged", None)
+        if cached is not None and cached[0] == t:
+            return cached[1]
+        values, said = {}, {}
+        for c in self.connections:
+            if not c.lag:
+                continue
+            source = self.blocks[c.src]
+            key = (c.dst, c.dst_port)
+            if getattr(source, "answered", lambda: True)():
+                values[key] = source.outputs(t, [], {}).get(c.src_port)
+                at = getattr(source, "_answered_at", None)
+                said[key] = (f"t {t:g} s: {c.dst_port} handed one macro step late: {c.src}'s answer of t0 = "
+                             f"{at:g} s" if at is not None else
+                             f"t {t:g} s: {c.dst_port} handed one macro step late: {c.src}'s last answer")
+            else:
+                values[key] = c.start
+                said[key] = (f"t {t:g} s: {c.dst_port} handed one macro step late: the start's, no answer yet "
+                             f"({c.start!r})")
+        self._lagged = (t, values, said)
+        return values
+
+    def _lagged_said(self, t):
+        """{(dst, dst_port): what a lagged wire's consumer is told it was handed in the step at t}."""
+        self.lagged_inputs(t)
+        return self._lagged[2]
 
     def _note_balance(self, t, key, value):
         """Keep one answer of a conservation residual on `sweep_balances`.
@@ -3155,9 +3219,11 @@ class System:
                 continue
             if self.connection_into(c.dst, shape_in.name) is not None:
                 continue
+            # A lagged number takes its shape one step late too: the two are one
+            # answer at two ranks (stage 9, M1-2d). No start: a shape has none.
             self.connections.append(Connection(
                 c.src, shape_out.name, c.dst, shape_in.name, scale=c.scale,
-                derived=True))
+                derived=True, lag=c.lag))
 
     def _next_event(self, t, t_end):
         events = []
@@ -4046,6 +4112,7 @@ class System:
         # Which blocks have been asked for their answers so far this run, and
         # who is in the algebraic loop; see `_answered`.
         self._asked = set()
+        self._lagged = None             # a lagged wire's step values are this run's alone (stage 9, M1-2d)
         self._loop_members, self._loop_asked = set(loop), set()
         if resume is not None:
             # After configure(), which empties every inventory, and after
@@ -4465,7 +4532,8 @@ class System:
             model.connect(entry["src"], entry["src_port"],
                           entry["dst"], entry["dst_port"],
                           entry.get("scale", 1.0), entry.get("offset", 0.0),
-                          entry.get("reduce"), entry.get("map"))
+                          entry.get("reduce"), entry.get("map"),
+                          entry.get("lag", 0), entry.get("start"))
         return model
 
     @classmethod

@@ -1100,6 +1100,64 @@ def _domains_for(study, made=None):
     return domains, missing
 
 
+def _lag_start(spec, quantity, region):
+    """A lagged input's value before its source has answered: the body's stated start of that quantity, or None where
+    it states none (stage 9, M1-2d; Gate's condition: a 0.0 is never handed)."""
+    if quantity == "temperature":
+        body = spec.regions.get(region)
+        value = getattr(body, "temperature", None)
+        return float(value) if value is not None else None
+    return None
+
+
+def _use_of(plan, block):
+    return next((u for u in plan.study.engine_uses if _ident(u.id) == block.name), None)
+
+
+def _lagged_quantity(plan, block, port):
+    """The quantity of `port` (a number's or its shape's) where the block's use states a lag on it, else None."""
+    use = _use_of(plan, block)
+    quantity = g4engine.split_port(port)[0].split(".")[0]
+    return quantity if use is not None and quantity in (use.params.get("lag") or {}) else None
+
+
+def _lag_of(plan, block, quantity, region, source):
+    """(lag, start, problem) for the wire into `block`'s input of `quantity` in `region` from `source` (stage 9,
+    M1-2d): (1, the body's stated start, None) where the block's use states a lag on it and its source is another
+    engine; (0, None, None) where it states none; a problem where the source is not an engine - a lag is between
+    engines, where a cycle needs one."""
+    use = _use_of(plan, block)
+    if use is None or quantity not in (use.params.get("lag") or {}):
+        return 0, None, None
+    if source is None or source not in plan.model.blocks or not isinstance(plan.model.blocks[source],
+                                                                           g4engine.EngineBlock):
+        return 0, None, (f"{use.id}: lag on {quantity}, whose source here is {source or 'nothing'}, not an engine: a "
+                         f"lag is between engines, where a cycle needs one")
+    return 1, _lag_start(plan.spec, quantity, region), None
+
+
+def _lag_refused(use, adapter, spec, regions):
+    """Why the use's `lag` cannot be, or None (stage 9, M1-2d): {quantity: 1} for a quantity it needs, whose body
+    states a start for it, so that before its source has answered the input is that start."""
+    if "lag" not in use.params:
+        return None
+    lag = use.params["lag"]
+    if not isinstance(lag, dict) or not lag:
+        return f"{use.id}: lag is {{quantity: 1}}, the inputs handed one macro step late, not {lag!r}"
+    for quantity, steps in lag.items():
+        if quantity not in adapter.needs():
+            return (f"{use.id}: lag names {quantity}, which it does not need; a lag is on an input it is handed "
+                    f"(it needs {', '.join(adapter.needs()) or 'none'})")
+        if not isinstance(steps, int) or isinstance(steps, bool) or steps != 1:
+            return (f"{use.id}: lag {steps!r} on {quantity}: a lag is one macro step (1), the last answer its source "
+                    f"gave")
+        missing = [r for r in regions if _lag_start(spec, quantity, r) is None]
+        if missing:
+            return (f"{use.id}: lag on {quantity}, and {', '.join(missing)} states no start for it: before its source "
+                    f"has answered, a lagged input is the body's stated start, and a 0.0 is never handed")
+    return None
+
+
 def _stated_every(use, adapter):
     """(every, None), or (None, why it is refused) - the use's `every`, read as stated (stage 9, M1-2a). It had been
     int(...) for every usage and acted on by on_trigger alone: a per_step use's every was ignored, and 0 became 1."""
@@ -1190,6 +1248,9 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
                          if adapter.answers(quantity, name))
 
     every, problem = _stated_every(use, adapter)
+    if problem:
+        return None, problem
+    problem = _lag_refused(use, adapter, spec, regions)
     if problem:
         return None, problem
     block = g4engine.EngineBlock(_ident(use.id), adapter, use.usage,
@@ -1450,10 +1511,19 @@ def _wire(plan):
             continue
         if model.connection_into(*destination) is not None:
             continue                    # already fed; sources are summed upstream
+        # A use's stated lag on this input (stage 9, M1-2d): the wire carries its source's last answer, one macro
+        # step late, and the body's stated start before any - between engines alone.
+        lag, start = 0, None
+        if coupling.target in plan.engines:
+            lag, start, problem = _lag_of(plan, plan.engines[coupling.target], coupling.quantity, coupling.where,
+                                          source[0])
+            if problem:
+                plan.problems.append(problem)
+                continue
         # Its shape, where both ends have one, goes on a wire the system
         # draws beside it when the model is checked (`System._wire_shapes`).
         try:
-            model.connect(source[0], source[1], destination[0], destination[1])
+            model.connect(source[0], source[1], destination[0], destination[1], lag=lag, start=start)
         except SystemError as e:
             plan.problems.append(str(e))
             continue
@@ -1717,20 +1787,29 @@ def _wire_engine_inputs(plan):
                 # where a producer really has one - the model or another engine,
                 # in the same order the number is looked for - and never to a
                 # constant, which would be a flat shape that nobody computed.
+                lagged = _lagged_quantity(plan, block, port)
                 if port in outputs:
-                    model.connect("model", port, block.name, port)
+                    if lagged is None:
+                        model.connect("model", port, block.name, port)
                 else:
                     other = _engine_producing(plan, port, exclude=block.name)
                     if other is not None:
-                        model.connect(other, port, block.name, port)
+                        # A lagged number's shape is lagged too: one answer at two ranks; a shape has no start.
+                        model.connect(other, port, block.name, port, lag=1 if lagged else 0)
                 continue
             quantity, region = g4engine.split_port(port)
+            lag, start, problem = _lag_of(plan, block, quantity, region,
+                                          "model" if port in outputs else _engine_producing(plan, port,
+                                                                                            exclude=block.name))
+            if problem:
+                plan.problems.append(problem)
+                continue
             if port in outputs:
                 model.connect("model", port, block.name, port)
                 continue
             other = _engine_producing(plan, port, exclude=block.name)
             if other is not None:
-                model.connect(other, port, block.name, port)
+                model.connect(other, port, block.name, port, lag=lag, start=start)
                 continue
             body = coupled.region(region)
             if quantity == "temperature" and body is not None:
