@@ -197,6 +197,8 @@ CHECKS = [
      "A LAGGED WIRE HANDS THE LAST ANSWER, ONE MACRO STEP LATE"),
     ("live_shape", "meshfem's live shape is a shape times the kinetics' power, and never uniform when it is absent",
      "MESHFEM'S LIVE SHAPE IS A SHAPE, TIMES THE KINETICS' POWER"),
+    ("openmc_mesh_built", "the live OpenMC's heating mesh is built over the body's own cell, its coverage said",
+     "THE LIVE OPENMC'S HEATING MESH IS BUILT OVER THE BODY'S OWN CELL, AND ITS COVERAGE SAID"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
