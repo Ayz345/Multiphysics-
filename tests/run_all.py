@@ -195,6 +195,8 @@ CHECKS = [
      "OPENMC'S CELLS TAKE THE FOLLOWED DIMENSIONS, ITS BLOCK ALONE"),
     ("lagged_wire", "a wire that says it is lagged hands the last answer one macro step late, the start's first",
      "A LAGGED WIRE HANDS THE LAST ANSWER, ONE MACRO STEP LATE"),
+    ("live_shape", "meshfem's live shape is a shape times the kinetics' power, and never uniform when it is absent",
+     "MESHFEM'S LIVE SHAPE IS A SHAPE, TIMES THE KINETICS' POWER"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
