@@ -802,6 +802,18 @@ class OpenMCAdapter(NativeAdapter):
         """A mesh tally it answers with, or temperature it is sent on a mesh."""
         return bool(self._tallied("meshes") or self.mesh_inputs())
 
+    def recoverable(self):
+        """
+        True, a restart's too (stage 9, M1-2b; Gate's rulings (c) and (A)): what a restarted call carries is the
+        DIGEST of the last call's final source bank - eight integers and a t0, numbers alone, as the engine door
+        asks - and putting that back puts the engine back. The bank is kept in restart_banks/ under its own sha256, so
+        it cannot be rewritten without its name ceasing to fit; it is checked against its name on use
+        (`openmc_restart`); so a rewound sweep finds the same bytes, and with the same seed is the same transport. A
+        bank gone or changed is refused by name, never used silently. The rule this keeps (`Adapter.recoverable`) is
+        about state that cannot be put back; this can.
+        """
+        return True
+
     def needs(self):
         """What it reads, including the power a depletion was told to burn at.
 
@@ -2100,6 +2112,11 @@ def openmc_model(request, options, folder, warm=None):
     for key in ("batches", "inactive", "particles", "seed"):
         if key in options:
             setattr(model.settings, key, int(options[key]))
+    if options.get("restart") is not None:
+        # A warm run's model is built one folder deeper than its call's (doppler_coefficient): its call is folder's
+        # parent, and the banks are that call's (`restart_banks`).
+        call = Path(folder).resolve().parent if warm else Path(folder).resolve()
+        _model_notes.append(openmc_restart(model, request, options, folder, restart_banks(call)))
     # The kinetics parameters, computed by OpenMC for this core by the iterated
     # fission probability method - read back by its own
     # StatePoint.get_kinetics_parameters (stage 8, M2-6 (d)). Only where asked:
@@ -2176,6 +2193,115 @@ def openmc_model(request, options, folder, warm=None):
         _model_notes.append("this run transports without delayed neutrons (create_delayed_neutrons "
                             "False): its k is the prompt k")
     return model
+
+
+RESTART_FILE = "restart_source.h5"
+
+
+def _restart_inactive(options):
+    """The connection's restart.inactive, a whole number of batches of at least 1 and fewer than its own inactive."""
+    restart = options.get("restart")
+    if not isinstance(restart, dict) or set(restart) != {"inactive"}:
+        raise ValueError(f"the connection's restart is {restart!r}; it states {{\"inactive\": n}}, the inactive batches "
+                         f"of a call restarted from the last call's source")
+    inactive = restart["inactive"]
+    if not isinstance(inactive, int) or isinstance(inactive, bool) or not 1 <= inactive < int(options.get("inactive", 0)):
+        raise ValueError(f"the connection's restart.inactive is {inactive!r}; it is a whole number of batches of at "
+                         f"least 1 and fewer than its own inactive ({options.get('inactive')})")
+    return inactive
+
+
+RESTART_BANKS = "restart_banks"
+
+
+def restart_banks(call):
+    """THE folder a restart's banks live in, named from a call's own folder: beside the call folders, in the workdir
+    (<call>/../restart_banks). Both the bank written (`openmc_restart_state`) and the bank read (`openmc_restart`) are
+    found by this one rule, so a warm run, whose model sits a folder deeper in its call's, reads where its call wrote
+    (stage 9, M1-2b; Gate's mend 2)."""
+    return Path(call).resolve().parent / RESTART_BANKS
+
+
+def _digest_ints(sha):
+    """A sha256's 64 hex digits as eight 32-bit integers: a carried state is numbers (Response.validate), as meshfem
+    carries its mesh fingerprint (M3-5's F4)."""
+    return [int(sha[i:i + 8], 16) for i in range(0, 64, 8)]
+
+
+def _digest_hex(ints):
+    return "".join(f"{int(v):08x}" for v in ints)
+
+
+def openmc_restart(model, request, options, folder, banks):
+    """
+    A call restarted from the previous call's converged source (stage 9, M1-2b). The bank is the previous call's final
+    statepoint, kept CONTENT-ADDRESSED as <workdir>/restart_banks/<sha256>.h5 (`banks`, beside the call folders), and
+    carried in the state as numbers alone - its sha256 as eight 32-bit integers, and its call's t0 (Gate's ruling (A):
+    the engine door's contract, that a carried state is numbers, is kept). The bank found by its digest is checked
+    again, copied into this call's own folder and named to OpenMC by its ABSOLUTE path - openmc.FileSource resolves a
+    relative one against the working directory (M1-0, attempt 1). The call runs the connection's restart.inactive
+    inactive batches and its active ones unchanged.
+
+    The bank is a starting guess and nothing more: its batches are inactive and never tallied, and every number this
+    call answers is its own transport's (the rule of `deplete_openmc`: a previous run's files are never reused as new
+    results). A first call, with nothing carried, starts from the model's own source and the connection's inactive.
+
+    Banks persist in the workdir beyond a run, about 8 MB each at 100,000 particles (60 calls, about 0.5 GB). A bank
+    of the same bytes from an earlier run IS the same bank, by its name, so finding it is correct. A bank gone - as
+    removing restart_banks/ would make every one (Casper's QE) - or changed, is refused by name: a restart never
+    guesses. Returns the record's words.
+    """
+    import openmc
+    restarted = _restart_inactive(options)
+    inactive = int(model.settings.inactive or 0)
+    source = (request.get("state") or {}).get("source")
+    if source is None:
+        return f"the first call: the model's source, {inactive} inactive"
+    carried = _digest_hex(source.get("sha256") or [])
+    path = (Path(banks) / f"{carried}.h5").resolve()
+    if len(carried) != 64 or not path.is_file():
+        raise ValueError(f"the restart's bank {path} (the call at t0 {source.get('t0')} s) is gone: a call restarts "
+                         f"only from the bank it carried, so it stops here")
+    found = hashlib.sha256(path.read_bytes()).hexdigest()
+    if found != carried:
+        raise ValueError(f"the restart's bank {path} has sha256 {found[:16]}..., not the {carried[:16]}... its name "
+                         f"and the state carry: it is not the bank the last call left, so it stops here")
+    copy = (Path(folder) / RESTART_FILE).resolve()
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(path, copy)
+    active = int(model.settings.batches) - inactive
+    model.settings.source = openmc.FileSource(str(copy))
+    model.settings.inactive = restarted
+    model.settings.batches = restarted + active
+    return (f"restarted from the source of the call at t0 {float(source['t0']):g} s ({path}, sha256 {found}), copied "
+            f"to {copy}: {restarted} inactive + {active} active")
+
+
+def openmc_restart_state(point, request, options, call):
+    """(the state the next call restarts from, the words): this call's final statepoint kept as a bank in
+    `restart_banks(call)` - `call` the call's own folder, as the reader names it - as <sha256>.h5, and carried by its
+    digest as eight integers and this call's
+    t0; and the k of each of this call's inactive batches, said (Gate's (f): on the clock the state moves between
+    calls, so whether its inactive batches settle is seen, not assumed). A statepoint with no source bank cannot be
+    restarted from, and is refused by name."""
+    import h5py
+    point = Path(point).resolve()
+    with h5py.File(point, "r") as f:
+        if "source_bank" not in f or not len(f["source_bank"]):
+            raise ValueError(f"{point} holds no source bank, so no call can restart from it: the connection's "
+                             f"restart needs OpenMC to write it (its default)")
+        k = [float(v) for v in f["k_generation"][()]] if "k_generation" in f else []
+    inactive = int(options.get("inactive", 0)) if not (request.get("state") or {}).get("source") \
+        else _restart_inactive(options)
+    sha = hashlib.sha256(point.read_bytes()).hexdigest()
+    bank = restart_banks(call) / f"{sha}.h5"
+    if not bank.is_file():          # one of the same name holds the same bytes: it is this bank already
+        bank.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(point, bank)
+    state = {"source": {"sha256": _digest_ints(sha), "t0": float(request["t0"])}}
+    said = (f"the next call restarts from the bank {bank} (sha256 {sha[:16]}...); this call's {inactive} inactive "
+            f"batches' k: " + ", ".join(f"{v:.5f}" for v in k[:inactive]))
+    return state, said
 
 
 def openmc_run(request, options, folder, warm=None):
@@ -3027,6 +3153,10 @@ def solve_openmc(request, options, folder):
         answer["fields"] = fields
     if mesh_fields:
         answer["mesh_fields"] = mesh_fields
+    if options.get("restart") is not None:
+        # The state the next call restarts from: this call's own final bank, by its file (stage 9, M1-2b).
+        answer["state"], said = openmc_restart_state(point, request, options, folder)
+        answer["log"].append(said)
     return answer
 
 

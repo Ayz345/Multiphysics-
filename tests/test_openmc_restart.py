@@ -1,18 +1,22 @@
 """
 Stage 9, M1-2b (C:/dev/stage9_measurements/m1/m1_2/m1_2b/M1_2B_READING.md; Gate's ruling GATE_M1_2B_WORD_MSG.txt): an
-OpenMC call restarted from the previous call's converged source - the bank as a FILE, by path, sha256 and t0 - with the
-connection's restart inactive; the source a starting guess, never an answer. No transport runs here: the models are
+OpenMC call restarted from the previous call's converged source - the bank kept by its own digest in restart_banks/, and
+carried as numbers alone, its sha256 as eight 32-bit integers and t0 (Gate's ruling (A)) - with the connection's restart
+inactive; the source a starting guess, never an answer. No transport runs here: the models are
 BUILT with OpenMC's Python (.venv-engines) and read back; a statepoint is stood in for with h5py.
 
 - R1: a first call (no source carried) keeps the model's source and the connection's own inactive, and says so.
-- R2: a later call takes the carried statepoint copied into ITS OWN folder, named to OpenMC by its ABSOLUTE path (M1-0
+- R2: a later call takes the bank its digest names, copied into ITS OWN folder, named to OpenMC by its ABSOLUTE path (M1-0
   attempt 1's lesson), with restart.inactive inactive and the active count unchanged, and says from where.
-- R3: a carried file that is gone, or whose sha256 is not the one carried, is refused by name - never used silently.
+- R3: a bank that is gone, or whose bytes are not its name's, is refused by name - never used silently.
 - R4: carry_state on a transport-only OpenMC connection with no restart is refused by name, at the compile.
-- R5: a call's new state names its own final statepoint (absolute path, sha256, t0), and its record says the k of
+- R5: a call's new state is its own final statepoint's digest (eight integers) and t0, the bank kept under that
+  digest beside the call folders, and its record says the k of
   each inactive batch (Gate's (f)); a statepoint with no source bank is refused by name.
 - R6: a restart connection is recoverable (Gate's (c): the state is the path and digest, and is put back whole) and,
   carrying state, not repeatable.
+- R7: a bank written from a call's folder is found by that call's warm run, its model a folder deeper (Gate's mend 2:
+  one rule names the banks' folder, both ways).
 - R6b: a block checkpointed, advanced, rewound and advanced again builds its second call's model from the SAME
   source file and digest both times.
 
@@ -77,6 +81,19 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def ints(hex64):
+    return [int(hex64[i:i + 8], 16) for i in range(0, 64, 8)]
+
+
+def banked(point):
+    # the statepoint moved to folder/restart_banks/<its sha256>.h5, where a call built in folder/run finds it
+    banks = folder / "restart_banks"
+    banks.mkdir(parents=True, exist_ok=True)
+    bank = banks / f"{sha(point)}.h5"
+    shutil.move(str(point), str(bank))
+    return bank
+
+
 def statepoint(path, sites=4, bank=True, k=None):
     with h5py.File(path, "w") as f:
         f.attrs["filetype"] = numpy.bytes_(b"statepoint")
@@ -107,25 +124,48 @@ if case == "first":
     print(json.dumps(built(None)))
 elif case in ("later", "gone", "changed"):
     (folder / "previous").mkdir(parents=True)
-    point = statepoint(folder / "previous" / "statepoint.45.h5")
-    state ={"source": {"path": str(point.resolve()), "sha256": sha(point), "t0": 60.0}}
+    bank = banked(statepoint(folder / "previous" / "statepoint.45.h5"))
+    carried = bank.stem
+    state = {"source": {"sha256": ints(carried), "t0": 60.0}}
     if case == "gone":
-        point.unlink()
+        bank.unlink()
     if case == "changed":
-        statepoint(point, sites=5)
+        statepoint(bank, sites=5)
     out = built(state)
-    out["carried_sha256"] = state["source"]["sha256"]
+    out["carried_sha256"] = carried
     out["run_folder"] = str((folder / "run").resolve())
     print(json.dumps(out))
 elif case in ("state", "no bank"):
-    point = statepoint(folder / "statepoint.45.h5", bank=(case == "state"))
+    (folder / "call").mkdir(parents=True)
+    point = statepoint(folder / "call" / "statepoint.45.h5", bank=(case == "state"))
     request = {"t0": 60.0, "t1": 65.0}
     try:
-        state, said = g4native.openmc_restart_state(point, request, job["options"])
+        state, said = g4native.openmc_restart_state(point, request, job["options"], folder / "call")
     except ValueError as error:
         print(json.dumps({"refused": str(error)}))
         raise SystemExit
-    print(json.dumps({"state": state, "said": said, "path": str(point.resolve()), "sha256": sha(point)}))
+    bank = folder / "restart_banks" / f"{sha(point)}.h5"
+    print(json.dumps({"state": state, "said": said, "sha256": sha(point), "ints": ints(sha(point)),
+                      "bank": bank.is_file() and sha(bank) == sha(point)}))
+elif case == "warm":
+    # R7: a bank written from a call's own folder is found by that call's WARM run, whose model sits a folder deeper
+    # (doppler_coefficient's <call>/warm) - one rule for the banks' folder, both ways (Gate's mend 2).
+    call = folder / "call"
+    call.mkdir(parents=True)
+    point = statepoint(call / "statepoint.45.h5")
+    state, _said = g4native.openmc_restart_state(point, {"t0": 60.0}, job["options"], call)
+    request = {"geometry": {"volumes": [job["core"]]}, "t0": 65.0, "t1": 70.0,
+               "regions": [{"name": "Core", "density": 18.74, "temperature": 293.6, "mass_kg": 1.0, "volume_m3": 1.0}],
+               "wants": [{"quantity": "k_eff", "region": None}], "state": state}
+    try:
+        model = g4native.openmc_model(request, job["options"], call / "warm", warm=5.0)
+    except ValueError as error:
+        print(json.dumps({"refused": str(error)}))
+        raise SystemExit
+    source = model.settings.source[0] if isinstance(model.settings.source, list) else model.settings.source
+    print(json.dumps({"source": type(source).__name__, "path": str(getattr(source, "path", "")),
+                      "path_sha256": sha(source.path) if isinstance(source, openmc.FileSource) else None,
+                      "sha256": sha(point), "warm": str((call / "warm").resolve())}))
 elif case == "rewind":
     # R6b: the block's own checkpoint and rewind; a stand-in bridge builds each call's model through openmc_model
     # and hands back a statepoint of its own folder as the next state - as the worker would.
@@ -148,8 +188,8 @@ elif case == "rewind":
                                "carried": (request.state or {}).get("source")})
             call.mkdir(parents=True)
             point = statepoint(call / "statepoint.45.h5")
-            state,_said = g4native.openmc_restart_state(point, {"t0": request.t0}, job["options"])
-            return g4engine.Response(values={"k_eff": 1.0}, state=state)
+            state, _said = g4native.openmc_restart_state(point, {"t0": request.t0}, job["options"], call)
+            return g4engine.Response(values={("k_eff", None): 1.0}, state=state)
 
     block = g4engine.EngineBlock("omc", StandIn("omc"), "per_step", regions=[], wants=[("k_eff", None)])
     block._held = {"k_eff": 0.0}
@@ -198,7 +238,7 @@ class TheSourceIsRestartedFromTheLastCallsBank(unittest.TestCase):
         self.assertIn(out["carried_sha256"][:16], said[0])
 
     def test_r3_a_carried_file_gone_or_changed_is_refused_by_name(self):
-        for case, words in (("gone", "is gone"), ("changed", "sha256")):
+        for case, words in (("gone", "is gone"), ("changed", "not the bank the last call left")):
             with self.subTest(case=case):
                 out = run_case(case)
                 self.assertIn("refused", out, out)
@@ -208,8 +248,9 @@ class TheSourceIsRestartedFromTheLastCallsBank(unittest.TestCase):
     def test_r5_the_new_state_names_its_own_statepoint_and_says_the_inactive_k(self):
         out = run_case("state")
         self.assertNotIn("refused", out, out)
-        self.assertEqual(out["state"], {"source": {"path": out["path"], "sha256": out["sha256"], "t0": 60.0}})
-        self.assertTrue(Path(out["state"]["source"]["path"]).is_absolute())
+        self.assertEqual(out["state"], {"source": {"sha256": out["ints"], "t0": 60.0}})
+        self.assertTrue(all(isinstance(v, int) and 0 <= v < 2 ** 32 for v in out["ints"]), out["ints"])
+        self.assertTrue(out["bank"], "the bank is not kept under its digest beside the call folder")
         for k in K_INACTIVE:
             self.assertIn(f"{k:.5f}", out["said"])
 
@@ -217,6 +258,13 @@ class TheSourceIsRestartedFromTheLastCallsBank(unittest.TestCase):
         out = run_case("no bank")
         self.assertIn("refused", out, out)
         self.assertIn("source bank", out["refused"])
+
+    def test_r7_a_warm_run_finds_the_bank_its_call_wrote(self):
+        out = run_case("warm")
+        self.assertNotIn("refused", out, out)
+        self.assertEqual(out["source"], "FileSource")
+        self.assertEqual(out["path_sha256"], out["sha256"])
+        self.assertEqual(Path(out["path"]).parent, Path(out["warm"]))
 
     def test_r6b_a_rewound_call_builds_from_the_same_source_both_times(self):
         calls = run_case("rewind")

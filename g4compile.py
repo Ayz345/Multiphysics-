@@ -1143,6 +1143,13 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
                 "engine can still sit in a coupling loop or an implicit step - "
                 "it is put back to the start of the step between sweeps, so "
                 "the sweeps that are thrown away burn nothing.")
+        if (adapter.ID == "openmc" and options.get("carry_state") and not options.get("depletion")
+                and options.get("restart") is None):
+            # A transport carries nothing from one call to the next but the source it restarts from, and only where
+            # the connection says how (stage 9, M1-2b): without it the first call would answer no state, refused late.
+            return None, (
+                "an OpenMC transport carries state only to restart each call from the last call's source; state "
+                "restart {\"inactive\": n} on the connection with carry_state, or leave carry_state out.")
         if (adapter.ID == "openfoam" and options.get("participants")
                 and use.usage != "precompute"):
             return None, (
