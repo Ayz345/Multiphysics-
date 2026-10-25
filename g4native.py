@@ -802,6 +802,13 @@ class OpenMCAdapter(NativeAdapter):
         """A mesh tally it answers with, or temperature it is sent on a mesh."""
         return bool(self._tallied("meshes") or self.mesh_inputs())
 
+    def advances_composition(self):
+        """A depletion's carried state is its bodies' nuclides; a restart's is a source bank's digest, which burns
+        nothing (stage 9, M1-F4). No fallback: a connection that cannot be read stops the claim by its own error,
+        rather than let a burner through unclaimed."""
+        depletion = self.options().get("depletion")         # read first: carries_state() swallows an unreadable one
+        return bool(depletion) and self.carries_state()
+
     def recoverable(self):
         """
         True, a restart's too (stage 9, M1-2b; Gate's rulings (c) and (A)): what a restarted call carries is the
@@ -1376,6 +1383,11 @@ class MeshedHeatAdapter(NativeAdapter):
     def mesh_inputs(self):
         """Heat, as watts at the nodes of the mesh this bridge solves on."""
         return ("heat_source",)
+
+    def advances_composition(self):
+        """What it carries is its temperatures, and it publishes no composition: it burns nothing (stage 9,
+        M1-F4)."""
+        return False
 
     def shape_alone(self):
         """Under heat_shape "live" (stage 9, M1-2e), the heat an engine hands

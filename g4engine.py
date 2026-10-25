@@ -1003,6 +1003,17 @@ class Adapter:
         """
         return False
 
+    def advances_composition(self):
+        """
+        Whether what it carries from call to call is its bodies' inventory -
+        whether it BURNS them, and so owns their composition (one writer per
+        body, `MaterialState.claim`). By default, whatever carries state: an
+        adapter that says nothing is a depletion as before. One whose carried
+        state is something else - a temperature field, a source bank - says
+        so (stage 9, M1-F4).
+        """
+        return self.carries_state()
+
     def recoverable(self):
         """
         Whether the state this bridge carries lives entirely in what it hands
@@ -2490,7 +2501,7 @@ class EngineBlock(Block):
         A depletion advancing several bodies owns all of them, so a second
         depletion over any one of them is refused before the run.
         """
-        if self.adapter is None or not self.adapter.carries_state():
+        if self.adapter is None or not self.adapter.advances_composition():
             return ()
         return tuple(self.regions)
 
