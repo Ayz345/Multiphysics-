@@ -19,11 +19,14 @@ it would move the body by a choice nobody made physically; a dimension does not 
 dilatation and an approximation otherwise: the record says so, and M2 measures the approximation on KRUSTY's field (each
 face's mean against its extremes, as a number - `follow`'s record carries both).
 
-A shape it does not cover (a mesh, a CAD part) is refused by name. Standard library only.
+A shape it does not cover (a mesh, a CAD part) is refused by name. Standard library only, and g4placement (itself
+standard library only) for the volume list.
 """
 
 import copy
 import math
+
+import g4placement
 
 UNIT_M = {"mm": 1e-3, "cm": 1e-2, "m": 1.0}
 # The unit followed dimensions are handed in, as numbers only (stage 8, M3-2 and M3-5, Gate's ruling F1): one
@@ -218,7 +221,8 @@ def followed_config(config, coefficients, follow):
     out = copy.deepcopy(config)
     handed = (coefficients or {}).get("followed_dimensions") or {}
     said = []
-    for volume in out.get("volumes", []):
+    # The list as written, through the one door (test_placement): these are its bodies, set in place.
+    for volume in g4placement.described(out):
         name = volume.get("name")
         if name not in follow:
             continue
