@@ -138,6 +138,48 @@ class AStopIsPrintedWhole(unittest.TestCase):
     def test_a_line_the_stream_can_write_is_written_as_it_was(self):
         self.assertEqual(self.printed("   inputs by sha256: plain ASCII"), "   inputs by sha256: plain ASCII\n")
 
+    def test_a_stream_with_no_reconfigure_gets_the_line_whole_on_its_buffer(self):
+        """Gate's addition: a wrapper set in for sys.stdout (as M1-1a's tracer could set one) has no reconfigure."""
+        stream = NoReconfigure(with_buffer=True)
+        with mock.patch.object(sys, "stdout", stream):
+            driver.said("== the line before it")
+            driver.said(self.STOP)
+        text = stream.written().decode("utf-8")
+        self.assertTrue(text.startswith("== the line before it\n"), text)
+        self.assertIn("UTF-8", text)
+        self.assertTrue(text.endswith(self.STOP + "\n"), text)
+
+    def test_a_stream_with_neither_gets_the_line_escaped_and_says_so(self):
+        stream = NoReconfigure(with_buffer=False)
+        with mock.patch.object(sys, "stdout", stream):
+            driver.said(self.STOP)
+        text = stream.written().decode("cp1252")
+        self.assertIn("escaped", text)
+        self.assertTrue(text.endswith(self.STOP.encode("cp1252", "backslashreplace").decode("cp1252") + "\n"), text)
+        self.assertIn("dosyay\\u0131", text)
+
+
+class NoReconfigure:
+    """A stream set in for sys.stdout that writes through a cp1252 text stream but has no reconfigure - with or
+    without that text stream's .buffer."""
+
+    encoding = "cp1252"
+
+    def __init__(self, with_buffer):
+        self._text = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="\n")
+        if with_buffer:
+            self.buffer = self._text.buffer
+
+    def write(self, text):
+        return self._text.write(text)
+
+    def flush(self):
+        self._text.flush()
+
+    def written(self):
+        self._text.flush()
+        return self._text.buffer.getvalue()
+
 
 if __name__ == "__main__":
     print("THE FREE RUN'S DRIVER AND READER: THEIR PURE PARTS")

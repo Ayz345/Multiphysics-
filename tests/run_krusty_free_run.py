@@ -64,7 +64,31 @@ def sha256(path):
 
 
 def said(line):
-    print(line, flush=True)
+    """One line of the run's record, printed whole on whatever stream the driver has (stage 9, M1-1d). A stop's cause
+    is often the OS's own words: M1-1a's worker said "Sistem belirtilen dosyayı bulamıyor", a cp1252 file
+    raised on it, and the cause was lost. A stream that cannot write a line is made UTF-8 from that line on, and the
+    record says so; no character of the line is replaced. A stream set in that cannot be made so (no reconfigure, as
+    a wrapper may have none) has the line's UTF-8 written to its buffer, or, with no buffer either, the line with each
+    character it cannot write escaped - said, so the cause still reaches the record (Gate's addition)."""
+    out = sys.stdout
+    try:
+        print(line, file=out, flush=True)
+        return
+    except UnicodeEncodeError:
+        pass
+    was = getattr(out, "encoding", None) or "ascii"
+    if hasattr(out, "reconfigure"):
+        out.reconfigure(encoding="utf-8")
+        print(f"   (the record is UTF-8 from here: {was} cannot write the next line)", file=out, flush=True)
+        print(line, file=out, flush=True)
+    elif getattr(out, "buffer", None) is not None:
+        out.flush()
+        out.buffer.write(f"   (the next line is written as UTF-8: {was} cannot write it)\n{line}\n".encode("utf-8"))
+        out.buffer.flush()
+    else:
+        print(f"   (the next line is escaped: {was} cannot write it, each such character as \\uXXXX)", file=out,
+              flush=True)
+        print(line.encode(was, "backslashreplace").decode(was), file=out, flush=True)
 
 
 def uniform_shape(geometry, size, folder):
