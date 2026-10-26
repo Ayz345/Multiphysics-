@@ -207,6 +207,8 @@ CHECKS = [
      "THE FOLLOWED FUEL GROWS AS S4 BUILT IT: ITS BOTTOM HELD, WHAT RESTS ON ITS TOP CARRIED OR STRETCHED"),
     ("engine_at", "a per_step engine is called at the named times its use states, holding its answer between",
      "A PER_STEP ENGINE IS CALLED AT THE NAMED TIMES ITS USE STATES"),
+    ("k_live", "k_live is its own quantity: recorded, with its sigma, and read by nothing",
+     "K_LIVE IS ITS OWN QUANTITY: RECORDED, WITH ITS SIGMA, AND READ BY NOTHING"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
