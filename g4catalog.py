@@ -196,6 +196,10 @@ _q("neutron_power", "", "region", "state",
    "Fission power relative to rated, and its delayed precursors",
    question="What sets the neutron power{where}")
 _q("k_eff", "", "global", "state", "Effective multiplication factor")
+# A live transport's own k and its standard deviation (stage 9, M1-3b): a check's number, recorded and read by nothing
+# - k_eff keeps its one writer, and the reactivity is the model's.
+_q("k_live", "", "global", "derived", "A live transport's own multiplication factor, a check read by nothing")
+_q("k_live_sigma", "", "global", "derived", "The standard deviation of a live transport's own multiplication factor")
 # Computed by the transport for the core it transports, by OpenMC's iterated
 # fission probability method - never typed (stage 8, M2-6 (d)).
 _q("beta_eff", "", "global", "derived", "Effective delayed neutron fraction")
@@ -2915,7 +2919,8 @@ ENGINES = [
     Engine("openmc", "OpenMC - reference-model neutron transport",
            modes={
                "precompute": ["neutron_flux", "k_eff", "beta_eff", "generation_time"],
-               "per_step": ["neutron_flux", "power_density", "heat_source", "k_eff"],
+               # k_live and k_live_sigma: a live call's own k and its sigma, a check read by nothing (stage 9, M1-3b)
+               "per_step": ["neutron_flux", "power_density", "heat_source", "k_eff", "k_live", "k_live_sigma"],
                # Activity and decay heat are what a depletion run answers with,
                # asked of this engine rather than of Geant4 because
                # depletion.mc_depletion is the method that wants them. A

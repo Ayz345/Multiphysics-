@@ -1762,6 +1762,24 @@ def _check_one_writer(plan):
         for spec in block.input_specs():
             if spec.rank == "scalar":
                 engine_readers.setdefault(spec.name, []).append(block.name)
+    # A live transport's own k is a check's number (stage 9, M1-3b): nothing reads it, so the reactivity stays the
+    # model's and k_eff keeps its one writer.
+    for name in sorted(engine_readers):
+        quantity, _region = g4engine.split_port(name)
+        if quantity in READ_BY_NOTHING:
+            plan.problems.append(
+                f"{' and '.join(said(engine_readers[name]))} would read {quantity}: {quantity} is a check's own "
+                f"number, read by nothing - its engine's k is recorded beside the model's reactivity, never fed into "
+                f"it. Take {quantity} out of what the engine needs.")
+    # And the model: a domain whose REQUIRES holds it would have the model read it as an input (Gate's widening).
+    model_reads = sorted({g4engine.split_port(spec.name)[0] for spec in plan.coupled.input_specs()}
+                         & set(READ_BY_NOTHING))
+    for quantity in model_reads:
+        readers = sorted({getattr(d, "ID", type(d).__name__) for d in getattr(plan.coupled, "domains", ())
+                          if quantity in tuple(getattr(d, "REQUIRES", ()))}) or ["the model"]
+        plan.problems.append(
+            f"the model's {', '.join(readers)} would read {quantity}: {quantity} is a check's own number, read by "
+            f"nothing - it is recorded beside the model's reactivity, never fed into it.")
     blocks = {block.name: block for block in plan.engines.values()}
     for name in sorted(engine_writers):
         engines = engine_writers[name]
@@ -1870,6 +1888,10 @@ def _check_live_shapes(plan):
                 plan.notes.append(
                     f"{port} of '{shaper}' is its own tally normalisation, not the power; the power is "
                     f"{', '.join(whose)}.")
+
+
+# Quantities recorded and read by no engine or domain (stage 9, M1-3b).
+READ_BY_NOTHING = ("k_live", "k_live_sigma")
 
 
 def _provided_by(domain):

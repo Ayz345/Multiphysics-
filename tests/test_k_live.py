@@ -12,6 +12,9 @@ any other OpenMC block and no series. The k checks need both, as series, read by
   no problem of it; k_eff keeps the precompute as its one writer; the k-check block has its two ports, and no wire
   leaves it.
 - B4: an engine that would READ k_live is refused by name: it is a check's own number, read by nothing.
+  - B4b (Gate's widening, GATE_M1_3B_WORD_MSG.txt): a DOMAIN requiring it, so that the model would read it, is
+    refused the same way.
+  - B4c (a pin): no domain class and no catalogue method requires k_live or k_live_sigma today.
 - B5: both are recorded as ports, sample by sample, and the saved run reopens with both series (an analytic stand-in
   answering them at named times on a box).
 
@@ -23,6 +26,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -31,6 +35,7 @@ os.chdir(ROOT)
 
 import g4catalog  # noqa: E402
 import g4compile  # noqa: E402
+import g4domain  # noqa: E402
 import g4engine  # noqa: E402
 import g4gen  # noqa: E402
 import g4molecule  # noqa: E402
@@ -124,6 +129,34 @@ class KLiveIsReadByNothing(unittest.TestCase):
         self.assertIn("k_live is a check's own number, read by nothing", said)
 
 
+class TheModelReadsItNeither(unittest.TestCase):
+
+    def test_b4b_a_domain_requiring_k_live_is_refused_by_name(self):
+        spec = one_box()
+        study = box_study()
+        domains = g4compile.compile_study(study, spec).coupled.domains
+        self.assertTrue(domains, "the box study compiles a domain")
+        cls = type(domains[0])
+        with mock.patch.object(cls, "REQUIRES", tuple(getattr(cls, "REQUIRES", ())) + ("k_live",)):
+            said = " ".join(g4compile.compile_study(box_study(), one_box()).problems)
+        self.assertIn("k_live is a check's own number, read by nothing", said)
+        self.assertIn("the model's", said)
+
+    def test_b4c_no_domain_or_method_requires_it_today(self):
+        reading = set(g4compile.READ_BY_NOTHING)
+        classes, seen = [g4domain.Domain], set()
+        while classes:
+            cls = classes.pop()
+            for sub in cls.__subclasses__():
+                if sub not in seen:
+                    seen.add(sub)
+                    classes.append(sub)
+        self.assertEqual(sorted(c.__name__ for c in seen if reading & set(getattr(c, "REQUIRES", ()))), [])
+        methods = [(cap.id, m.id) for cap in g4catalog.CAPABILITIES for m in cap.methods
+                   if reading & set(getattr(m, "requires", ()) or ())]
+        self.assertEqual(methods, [])
+
+
 class KLiveIsRecorded(unittest.TestCase):
 
     def test_b5_both_series_recorded_and_reopened(self):
@@ -134,7 +167,8 @@ class KLiveIsRecorded(unittest.TestCase):
         self.assertIsNotNone(best)
         block = next(iter(best.plan.engines.values())).name
         series = {name: list(best.result.series(f"{block}.{name}")) for name in ("k_live", "k_live_sigma")}
-        held = [max(c for c in (0.0, 15.0, 30.0) if c <= t + 1e-9) for t in best.result.t]
+        # each sample holds the latest call at or before its t; an analytic formula's t is its call's t1 = t0 + dt
+        held = [max(c for c in (0.0, 15.0, 30.0) if c <= t + 1e-9) + DT for t in best.result.t]
         self.assertEqual(series["k_live"], [1.0 + 1e-4 * t for t in held])
         self.assertEqual(series["k_live_sigma"], [1e-5 + 1e-8 * t for t in held])
         with tempfile.TemporaryDirectory() as folder:

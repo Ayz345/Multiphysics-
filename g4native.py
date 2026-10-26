@@ -760,7 +760,8 @@ class OpenMCAdapter(NativeAdapter):
     # activity and decay_heat come from a depletion run rather than a
     # statepoint; the connection's `depletion` block is what selects that path.
     PRODUCES = ("k_eff", "neutron_flux", "heat_source", "power_density",
-                "activity", "decay_heat", "beta_eff", "generation_time")
+                "activity", "decay_heat", "beta_eff", "generation_time",
+                "k_live", "k_live_sigma")
     NEEDS = ("temperature",)
     REQUIRED = ("model", "regions", "source_rate")
     REFERENCE = ("model", "cross_sections")
@@ -3055,6 +3056,18 @@ def mesh_against_geometry(record, options, region):
     return None
 
 
+def k_live_values(k, sigma, asked):
+    """{k_live, k_live_sigma} of a statepoint's k and its standard deviation, each where it is asked for (stage 9,
+    M1-3b): the live transport's own k as a number of its own, and its sigma beside it as a value, not the shared
+    monte_carlo_std_dev coefficient another OpenMC block would overwrite."""
+    out = {}
+    if "k_live" in asked:
+        out["k_live"] = finite(k)
+    if "k_live_sigma" in asked:
+        out["k_live_sigma"] = finite(sigma)
+    return out
+
+
 @solver(OpenMCAdapter)
 def solve_openmc(request, options, folder):
     if options.get("depletion"):
@@ -3072,6 +3085,8 @@ def solve_openmc(request, options, folder):
             values["k_eff"] = finite(sp.keff.nominal_value)
             errors["k_eff"] = finite(sp.keff.std_dev)
         asked = {w["quantity"] for w in request["wants"]}
+        if sp.run_mode == "eigenvalue":
+            values.update(k_live_values(sp.keff.nominal_value, sp.keff.std_dev, asked))
         if asked & {"beta_eff", "generation_time"}:
             # OpenMC's own ratios and their uncertainties (propagated by the
             # uncertainties package as independent, as OpenMC does).
