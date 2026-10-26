@@ -4,8 +4,8 @@ openmc_live_cut_fuel, by its sealed statement (C:/dev/stage9_measurements/m1/m1_
 every judged bound derived in row_arithmetic_openmc_live.md beside it. KRUSTY's cut fuel, the free run's own chain,
 with OpenMC LIVE through the real doors - compile_study, run_study, the engine door, g4runfile.save and load: point
 kinetics publishing its power into the transient g4fem meshfem engine, shaped live by a per_step OpenMC called every
-12 steps (its temperature one macro step late, its Fuel cell at the followed dimensions, restarted from its last
-source), 65 s at dt 5 s.
+12 steps (its temperature one macro step late, its Fuel cell at the followed dimensions by S4's rule - the bottom
+held, what rests on its top carried or stretched (M1-F5) - restarted from its last source), 65 s at dt 5 s.
 
   C1 the cadence; C2 the lag; C3 the restart; C4 the followed cells; C5 the temperature; C6 the shape's sum (the log
   line, the door's sum within B6, one field a cadence, the ledger closing); C7 the coverage and the estimators; C8 the
@@ -44,7 +44,7 @@ from g4meshfield import Mesh, MeshField  # noqa: E402
 
 # -- the seal --------------------------------------------------------------------------------------------------------
 HERE_M = Path("C:/dev/stage9_measurements/m1/m1_2/m1_2f")
-SEALED = {HERE_M / "OPENMC_LIVE_ROW_STATEMENT.md": "26a9feb488ad3f808766ad93b7c842a5fe4430bb1a9438572802347119077069",
+SEALED = {HERE_M / "OPENMC_LIVE_ROW_STATEMENT.md": "72b2f95a584000ccc0ea97b7b7afebec9662a3aa2dee5af77bd8fd0dfe50dfd2",
           HERE_M / "row_arithmetic_openmc_live.md": "89fedc41ec6dea8fbb11f291c67d5f22df867fd5f8a81203f30e04ffa09fd8c1"}
 
 # -- the statement's numbers -----------------------------------------------------------------------------------------
@@ -62,6 +62,12 @@ else:
     SIZE, T_END, EVERY = 0.005, 65.0, 12
     PARTICLES, BATCHES, INACTIVE, RESTARTED = 20000, 30, 10, 5
 GRID = {"r_bins": 7, "phi_bins": 64, "z_bins": 25}
+# S4's rule (M1-F5; S4's builder f9a18e34, proved by test_openmc_followed_stack's K6): the fuel's bottom held, what
+# rests on its top carried or stretched by the growth of its length
+CARRIES = ["UpperMLI", "UpperReflector", "Plug1", "Plug2", "Plug3"]
+STRETCHES = ["RadialMLI"] + [f"HeatPipe{i}" for i in range(8)] + [f"Vapour{i}" for i in range(8)]
+RULE = {"Fuel": {"held": "z-", "carries": CARRIES, "stretches": STRETCHES}}
+MOTION_TOL = 1e-12                                          # cm, test_openmc_followed_stack's K2
 COVERAGE = 0.999
 EPS = 2.220446049250313e-16
 IDENTITY_TOL = 1e-12                                        # M3-3's identity 1, of the largest share (as one_clock)
@@ -106,7 +112,7 @@ def connections(work):
     fem_path = work / "meshfem_live.json"
     fem_path.write_text(json.dumps(fem, indent=1), encoding="utf-8")
     omc = json.loads(OPENMC.read_text(encoding="utf-8"))
-    omc.update({"follow": ["Fuel"], "carry_state": True, "restart": {"inactive": RESTARTED}, "where": ["Fuel"],
+    omc.update({"follow": RULE, "carry_state": True, "restart": {"inactive": RESTARTED}, "where": ["Fuel"],
                 "temperature_method": "interpolation", "particles": PARTICLES, "batches": BATCHES,
                 "inactive": INACTIVE})
     omc["regions"]["Fuel"].update({"tallies": {"heat_source": 2},
@@ -287,6 +293,17 @@ def fuel_cell(model):
     return next(c for c in model.geometry.get_all_cells().values() if c.name == "Fuel")
 
 
+def cell_zplanes(cell):
+    """The z0 of every z-plane among a built cell's surfaces."""
+    return {float(s.z0) for s in cell.region.get_surfaces().values() if type(s).__name__ == "ZPlane"}
+
+
+def body_zplanes(body):
+    """A described body's own z-planes as _region builds them, (z0 - half_z, z0 + half_z) in cm; none for a sphere."""
+    _name, shape, centre, dims, _mother = body
+    return set() if shape == "sphere" else {centre[2] - dims[2], centre[2] + dims[2]}
+
+
 def fuel_surfaces(cell):
     """(the radii of the z-cylinders about the cell's axis, the z-planes' z0s) among the Fuel cell's surfaces."""
     surfaces = cell.region.get_surfaces().values()
@@ -429,27 +446,50 @@ def main():
         if float(call["request"]["t0"]) < t2:
             dims = ((call["response"].get("coefficients") or {}).get("followed_dimensions") or {}).get("Fuel")
             handed_dims = dims if dims is not None else handed_dims
+    # (C4 b) S4's rule: every body's z-planes where the rule puts them - computed by the same doors the build uses
+    # (followed_config, then g4openmc_app.bodies and _region's z0 +/- half_z) and so judged as doubles - and the rule's
+    # motion against the placed bodies, judged to test_openmc_followed_stack's 1e-12 cm.
     geometry = json.loads(STUDY.read_text(encoding="utf-8"))["model"]["geometry"]
-    fuel = next(v for v in geometry["volumes"] if v["name"] == "Fuel")
-    scale = g4follow.UNIT_M[g4follow.FOLLOWED_UNIT] / g4follow.UNIT_M[fuel.get("unit", "cm")]
-    radii2, planes2 = fuel_surfaces(fuel_cell(m2))
-    if handed_dims is not None:
-        want = {k: float(handed_dims[k]) * scale * g4openmc_app.UNIT_CM[fuel.get("unit", "cm")]
-                for k in ("rmax", "rmin", "half_z")}
-        z0 = 100.0 * g4placement.absolute_centre(fuel, {v["name"]: v for v in geometry["volumes"]})[2]
-        want_radii, want_planes = sorted([want["rmin"], want["rmax"]]), sorted([z0 - want["half_z"],
-                                                                                 z0 + want["half_z"]])
-    else:
-        want_radii = want_planes = None
+    placed = {b[0]: b for b in g4openmc_app.bodies(geometry)}
+    radii2, _planes2 = fuel_surfaces(fuel_cell(m2))
     follow2 = [l for l in omc_block.log_lines if l.startswith(f"t {t2:g} s:") and "Fuel built" in l]
-    check("(C4 b) call 2: the followed dimensions last handed, as doubles, and said",
-          handed_dims is not None and set(want_radii) <= set(radii2) and set(want_planes) <= set(planes2)
-          and len(follow2) == 1
-          and "at the followed dimensions" in follow2[0],
-          f"{want_radii} among the axis radii {radii2}; {want_planes} among the z-planes {planes2}; {follow2}")
+    held2 = [l for l in omc_block.log_lines if l.startswith(f"t {t2:g} s:") and "Fuel: held at z-" in l]
     if handed_dims is not None:
-        print(f"     said: the expansion by t0 = {t2:g} s: rmax {want['rmax'] - 5.5:+.3e}, rmin {want['rmin'] - 2.0:+.3e}, "
-              f"half_z {want['half_z'] - 12.5:+.3e} cm")
+        ruled = {b[0]: b for b in g4openmc_app.bodies(
+            g4follow.followed_config(geometry, {"followed_dimensions": {"Fuel": handed_dims}}, RULE)[0])}
+        cells2 = {c.name: c for c in m2.geometry.get_all_cells().values()}
+        # One cell a body, and build_model's own "void" around them: so the astray check below skips no body.
+        bodies_only, cells_only = sorted(set(ruled) - set(cells2)), sorted(set(cells2) - set(ruled) - {"void"})
+        check("(C4 b) call 2: the built model's cells are the ruled bodies and the void, one each",
+              not bodies_only and not cells_only and "void" in cells2 and len(cells2) == len(ruled) + 1,
+              f"{len(ruled)} bodies, {len(cells2)} cells; bodies with no cell {bodies_only or 'none'}; cells of no "
+              f"body {cells_only or 'none'}; void {'void' in cells2}")
+        astray = [n for n, b in ruled.items() if n in cells2 and not body_zplanes(b) <= cell_zplanes(cells2[n])]
+        want_radii = sorted([ruled["Fuel"][3][1], ruled["Fuel"][3][0]])
+        check("(C4 b) call 2: every body's z-planes as S4's rule puts them, as doubles; the Fuel's radii as handed; "
+              "said", not astray and set(want_radii) <= set(radii2) and len(follow2) == 1
+              and "at the followed dimensions" in follow2[0] and len(held2) == 1,
+              f"bodies whose planes are not the rule's: {astray}; Fuel radii {want_radii} among {radii2}; "
+              f"{follow2}; {held2}")
+        lift = 2.0 * (ruled["Fuel"][3][2] - placed["Fuel"][3][2])
+        moved = []
+        for name, body in placed.items():
+            if body[1] == "sphere":
+                continue
+            lo0, hi0 = body[2][2] - body[3][2], body[2][2] + body[3][2]
+            r = ruled[name]
+            lo1, hi1 = r[2][2] - r[3][2], r[2][2] + r[3][2]
+            want = ((0.0, lift) if name == "Fuel" else (lift, lift) if name in CARRIES
+                    else (0.0, lift) if name in STRETCHES else (0.0, 0.0))
+            if abs((lo1 - lo0) - want[0]) > MOTION_TOL or abs((hi1 - hi0) - want[1]) > MOTION_TOL:
+                moved.append((name, lo1 - lo0, hi1 - hi0, want))
+        check("(C4 b) the rule's motion: the Fuel's bottom held and its top up by lift, the carried up by lift, the "
+              "stretched tops up by lift, every other body unmoved", not moved,
+              f"lift {lift!r} cm; off the rule: {moved or 'none'} (to {MOTION_TOL} cm)")
+        print(f"     said: the expansion by t0 = {t2:g} s: rmax {ruled['Fuel'][3][0] - 5.5:+.3e}, rmin "
+              f"{ruled['Fuel'][3][1] - 2.0:+.3e}, half_z {ruled['Fuel'][3][2] - 12.5:+.3e} cm; the lift {lift:+.3e} cm")
+    else:
+        check("(C4 b) call 2: the followed dimensions were handed before it", False, "no meshfem call handed them")
 
     # C6 the shape's sum
     print(f"(C6) the shape, {len(fem_calls)} meshfem calls")
