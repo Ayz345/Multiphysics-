@@ -219,6 +219,8 @@ CHECKS = [
      "TWO CADENCES: EACH ENGINE'S ANSWERED_AT ITS OWN RECORD, READ BY NOTHING"),
     ("krusty_live_run", "the live run: R01 with the shape live and the k checks, its reader; R01 untouched",
      "THE LIVE RUN: R01 WITH THE SHAPE LIVE AND THE K CHECKS, ITS READER; R01 UNTOUCHED"),
+    ("segmented_run", "the run of record in segments: each resumed from the last, stitched into the one run",
+     "THE RUN OF RECORD IN SEGMENTS: EACH RESUMED FROM THE LAST, STITCHED INTO THE ONE RUN"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
