@@ -7,6 +7,8 @@ the record ends with the fixed SUMMARY block (Gate's F6) and "PASS <run>" or "FA
   J0 the compile's plan; J1 the one start; J2 the wire; J3 the stamp and the shape's line; J4 the ledger (the one_clock
   row's R1a, its bound from each call's OWN request - its c, k, loss, dt); R1b in R01 and the smoke; J5 the volume mean
   and the published reactivity; J6 the kinetics in force; J7 the worker's code.
+  Under a LIVE record (stage 9, M1-4a), J3 is M1-2f's C6 (the shape is live), J4 takes each call's own live largest
+  fraction, and the LIVE section judges C1-C5, C7-C10 and K1-K9 (m1/m1_4/M1_4_STATEMENT_DRAFT.md section 6).
 
     .venv-engines/Scripts/python.exe -u tests/read_krusty_free_run.py <run folder> [<nu measure json>]
 """
@@ -167,11 +169,378 @@ def inhour_root(rho, beta, lam, generation):
     return 0.5 * (lo + hi)
 
 
+# -- the run of record's LIVE lines (stage 9, M1-4a; m1/m1_4/M1_4_STATEMENT_DRAFT.md section 6) -----------------------
+# Read only where driver.json holds "live": R01's records never reach them, and R01's lines are printed as they were.
+K_REF, S_REF, T_REF, N_SIGMA = 1.025604, 0.000223, 294.0, 3.0      # S4_RECORD.md's reference; n = 3
+W_ENTROPY, SIGMAS_ENTROPY = 5, 3.0                                 # the entropy rule's numbers: the reader's own copies
+R01_SAID = {"peak": (4331.72, 460.0), "max fuel": (547.352975, 930.0), "mid probe": (546.172109, 915.0)}
+PREFIXES = ("this call's ", "source entropy: ", "the active entropies' halves", "the source bank on the entropy mesh")
+
+
+def live_door_sum(values, power):
+    """C6 (b): the door's sum of a call's arrived live field times its power, against the power, within B6 = 2 eps P
+    (1 + 4 eps) (M1-2f's row arithmetic section 1)."""
+    import g4native
+    total = math.fsum(f * power for f in g4native.normalised_shape(values))
+    bound = 2 * EPS * power * (1 + 4 * EPS)
+    return {"total": total, "bound": bound, "within": abs(total - power) <= bound}
+
+
+def k9_verdict(rho_live, s_live, rho_pred, s_pred, k0_finding=False):
+    """One named time's k check (Gate's (f), M1-4's section 6): the bound n sqrt(s_live^2 + s_pred^2). An informative
+    point (bound < |rho_pred|) is JUDGED - within, ok; beyond, a FINDING - and an uninformative one is SAID, neither a
+    pass nor a fail of the agreement. After a k_0 finding every line is marked."""
+    bound = N_SIGMA * math.sqrt(s_live ** 2 + s_pred ** 2)
+    miss = rho_live - rho_pred
+    informative = bound < abs(rho_pred)
+    numbers = (f"rho_live {rho_live * 1e5:+.4g} pcm +/- {s_live * 1e5:.3g}, rho_pred {rho_pred * 1e5:+.4g} pcm +/- "
+               f"{s_pred * 1e5:.3g}, miss {miss * 1e5:+.4g} pcm, bound {bound * 1e5:.4g} pcm")
+    if not informative:
+        word, ok = f"uninformative: the bound exceeds |rho_pred|; {numbers}", True
+    elif abs(miss) <= bound:
+        word, ok = f"agrees within the bound; {numbers}", True
+    else:
+        word, ok = f"beyond the bound: a FINDING, its cause to be found; {numbers}", False
+    return {"word": word, "judged": informative, "ok": ok, "bound": bound, "miss": miss,
+            "mark": " - read after a k_0 FINDING" if k0_finding else ""}
+
+
+def false_alarms(informative=6, entropy_calls=7, window=W_ENTROPY):
+    """The chances the statement says before the run (Gate's 15:10 additions): a false FAIL among the informative k
+    checks at 3 sigma, and a false "NOT flattened" over the k calls, each as if its points were independent."""
+    inside = math.erf(SIGMAS_ENTROPY / math.sqrt(2.0))
+    k9 = 1.0 - inside ** informative
+    entropy = 1.0 - (inside ** window) ** entropy_calls
+    words = (f"a false FAIL among {informative} informative k checks at 3 sigma: {100 * k9:.1f} % (they share k_0, so "
+             f"they are correlated: an approximation); a false NOT flattened over {entropy_calls} k calls: "
+             f"{100 * entropy:.1f} % (batch-to-batch correlation: an approximation)")
+    return {"k9": k9, "entropy": entropy, "words": words}
+
+
+def live_meshfem_fields(calls):
+    """Each meshfem call's arrived live field, hydrated one call at a time (720 meshes held at once would be GBs)."""
+    for call in calls:
+        hydrated = g4wire.hydrate(call["request"], call["folder"])
+        yield call, hydrated["mesh_fields"]["heat_source"]["Fuel"]["values"]
+
+
+def judge_live(driver, out, calls, t, series, block, power):
+    """The LIVE section: M1-2f's C1-C5 and C7-C10 over the whole run, and the k-check smoke's K1-K9 at its seven named
+    times, with the agreement JUDGED at each informative one. The sealed checks' helpers are imported unchanged."""
+    import statistics
+    import check_openmc_live_cut_fuel as lv
+    import g4follow
+    import g4openmc_app
+    import g4runfile
+    from g4meshfield import MeshField
+    live = driver["live"]
+    facts = live["plan"]
+    blocks = facts["blocks"]
+    work, kwork = Path(live["shape"]["workdir"]), Path(live["k_check"]["workdir"])
+    at = [float(x) for x in live["at"]]
+    every = int(live["shape"]["every"])
+    dt = float(calls[0]["request"]["t1"]) - float(calls[0]["request"]["t0"])
+    steps = len(calls)
+    shape_calls = [c for c in lv.read_calls(work, "openmc") if lv.wants(c, "heat_source")]
+    k_calls = lv.read_calls(kwork, "openmc")
+    sname = next(b for b, f in blocks.items() if "openmc" in b and "heat_source@Fuel" in f["ports"])
+    kname = next(b for b, f in blocks.items() if "k_live" in f["ports"])
+    fname = next(b for b in blocks if "meshfem" in b)
+    geometry = json.loads((ROOT / "examples/engines/krusty_free_run_study.json").read_text(encoding="utf-8"))["model"]["geometry"]
+    placed = {b[0]: b for b in g4openmc_app.bodies(geometry)}
+    start = float(driver["t0"])
+    s_conn = json.loads(Path(live["shape"]["config"]).read_text(encoding="utf-8"))
+    k_conn = json.loads(Path(live["k_check"]["config"]).read_text(encoding="utf-8"))
+    s_first, s_restart = int(s_conn["inactive"]), int(s_conn["restart"]["inactive"])
+    k_first, k_restart = int(k_conn["inactive"]), int(k_conn["restart"]["inactive"])
+
+    def handed_dims(before):
+        dims = None
+        for call in calls:
+            if float(call["request"]["t0"]) < before:
+                d = ((call["response"].get("coefficients") or {}).get("followed_dimensions") or {}).get("Fuel")
+                dims = d if d is not None else dims
+        return dims
+
+    def ruled(dims):
+        return {b[0]: b for b in g4openmc_app.bodies(
+            g4follow.followed_config(geometry, {"followed_dimensions": {"Fuel": dims}}, lv.RULE)[0])}
+
+    def built_whole(code, label, m, dims, log_t):
+        r = ruled(dims)
+        cells = {c.name: c for c in m.geometry.get_all_cells().values()}
+        missing = sorted(set(r) - set(cells))
+        astray = [n for n, b in r.items() if n in cells and not lv.body_zplanes(b) <= lv.cell_zplanes(cells[n])]
+        radii, _planes = lv.fuel_surfaces(lv.fuel_cell(m))
+        want = sorted([r["Fuel"][3][1], r["Fuel"][3][0]])
+        lift = 2.0 * (r["Fuel"][3][2] - placed["Fuel"][3][2])
+        moved = []
+        for name, body in placed.items():
+            if body[1] == "sphere":
+                continue
+            lo0, hi0 = body[2][2] - body[3][2], body[2][2] + body[3][2]
+            lo1, hi1 = r[name][2][2] - r[name][3][2], r[name][2][2] + r[name][3][2]
+            w = ((0.0, lift) if name == "Fuel" else (lift, lift) if name in lv.CARRIES
+                 else (0.0, lift) if name in lv.STRETCHES else (0.0, 0.0))
+            if abs((lo1 - lo0) - w[0]) > lv.MOTION_TOL or abs((hi1 - hi0) - w[1]) > lv.MOTION_TOL:
+                moved.append((name, lo1 - lo0, hi1 - hi0, w))
+        check(code, f"{label}: built WHOLE by S4's rule at the dimensions handed before t0 {log_t:g} s - every body a "
+              f"cell, the planes the rule's as doubles, the Fuel's radii as handed, the motion to 1e-12 cm",
+              not missing and not astray and set(want) <= set(radii) and not moved,
+              f"bodies with no cell {missing or 'none'}; planes off {astray or 'none'}; radii {want} among {radii}; "
+              f"lift {lift!r} cm; off the rule {moved or 'none'}")
+        return r
+
+    # C9 and K1, the one path (the plan's facts)
+    check("C9", "the compile has no problems", facts["problems"] == [], f"{facts['problems']}")
+    check("C9", "k_eff's one writer is the precompute OpenMC", len(facts["k_eff_writers"]) == 1
+          and "once" in facts["k_eff_writers"][0].lower(), f"{facts['k_eff_writers']}")
+    at_group = {b: next((i for i, g in enumerate(facts["groups"]) if b in g), None) for b in (sname, kname, fname)}
+    check("C9", "the step's groups: both OpenMC blocks before meshfem's", None not in at_group.values()
+          and at_group[sname] < at_group[fname] and at_group[kname] < at_group[fname], f"{facts['groups']}")
+    lags = {b: blocks[b]["temperature_wires"] for b in (sname, kname)}
+    check("C9", "both OpenMC uses' temperature wires carry lag 1",
+          all(w and all(lag == 1 for _p, lag in w) for w in lags.values()), f"{lags}")
+    check("K1", "the k-check block has k_live and k_live_sigma, and no wire leaves it",
+          {"k_live", "k_live_sigma"} <= set(blocks[kname]["ports"]) and not blocks[kname]["wires_out"],
+          f"ports {blocks[kname]['ports']}; wires out {blocks[kname]['wires_out']}")
+
+    # C1 and K2, the cadences
+    s_t0 = [float(c["request"]["t0"]) for c in shape_calls]
+    s_expected = [k * every * dt for k in range(0, (steps - 1) // every + 1)]
+    check("C1", f"the shape use's calls, every {every} steps", s_t0 == s_expected, f"{len(s_t0)} calls; t0 {s_t0[:4]}...")
+    for name, calls_t, label in ((sname, s_t0, "C1"), (kname, at, "K2")):
+        held = series.get(f"{name}.answered_at", [])
+        expected = [max(c for c in calls_t if c <= float(x) + 1e-9) for x in t]
+        check(label, f"{name}'s answered_at, sample by sample: the latest call at or before each sample's t",
+              held == expected, f"{len(held)} samples" if held == expected else f"{held[:20]} against {expected[:20]}")
+    k_t0 = [float(c["request"]["t0"]) for c in k_calls]
+    check("K2", "the k-check's calls at its named times", k_t0 == at, f"t0 {k_t0}, at {at}")
+    if len(k_calls) != len(at) or not shape_calls:
+        check("K2", "the calls are the statement's", False, "the rest of the LIVE lines cannot be read")
+        return
+    k0, s0 = (float(k_calls[0]["response"]["values"][q]) for q in ("k_live", "k_live_sigma"))
+
+    # K8, k_0 against S4, FIRST
+    s_t = float(block["sensitivities"]["temperature"][0])
+    handed0 = float(k_calls[0]["request"]["inputs"]["temperature"]["Fuel"])
+    k_expected = 1.0 / (1.0 / K_REF - s_t * (handed0 - T_REF))
+    bound0 = N_SIGMA * math.sqrt(s0 ** 2 + S_REF ** 2)
+    k0_finding = not abs(k0 - k_expected) <= bound0
+    check("K8", "k_0 against S4's reference at 3 sigma: beyond is a FINDING before any later point is read",
+          not k0_finding, f"k_0 {k0!r} +/- {s0!r} against {k_expected!r} (S4's {K_REF} +/- {S_REF} at {T_REF:g} K "
+          f"moved by {handed0 - T_REF:+g} K); |difference| {abs(k0 - k_expected):.3g} against {bound0:.3g}")
+
+    # C2/C5/C3/C4/C7 for the shape calls, K3/K4/K5/K6 for the k calls
+    log = {b: blocks[b]["log_lines"] for b in (sname, kname)}
+    for label, group, name, code_lag in (("shape", shape_calls, sname, "C2"), ("k", k_calls, kname, "K5")):
+        for index, call in enumerate(group, start=1):
+            t_call = float(call["request"]["t0"])
+            handed = float(call["request"]["inputs"]["temperature"]["Fuel"])
+            if index == 1:
+                check(code_lag, f"{label} call 1 is handed the start, as a double", handed == start,
+                      f"handed {handed!r}, start {start!r}")
+                continue
+            before = next(c for c in calls if float(c["request"]["t0"]) == t_call - dt)
+            mean = MeshField.from_dict(g4wire.hydrate(before["response"], before["folder"])
+                                       ["mesh_fields"]["temperature"]["Fuel"]).reduce()
+            named = [l for l in log[name] if l.startswith(f"t {t_call:g} s:") and "temperature@Fuel" in l
+                     and "handed one macro step late" in l]
+            check(code_lag, f"{label} call {index} (t0 {t_call:g} s) is handed meshfem's volume mean of t0 = "
+                  f"{t_call - dt:g} s, as a double, its log naming it", handed == mean and len(named) == 1
+                  and f"answer of t0 = {t_call - dt:g} s" in named[0], f"handed {handed!r}, reduced {mean!r}")
+    s_models, k_models = [], []
+    for label, group, models, inactive, restarted in (
+            ("shape", shape_calls, s_models, s_first, s_restart), ("k", k_calls, k_models, k_first, k_restart)):
+        prev_state = None
+        for index, call in enumerate(group, start=1):
+            m, estimators, points = lv.built(call)
+            models.append((m, estimators, points))
+            handed = float(call["request"]["inputs"]["temperature"]["Fuel"])
+            cell = lv.fuel_cell(m)
+            method = (m.settings.temperature or {}).get("method")
+            said_points = [l for l in call["response"].get("log", []) if "interpolat" in l]
+            check("C5" if label == "shape" else "K5", f"{label} call {index}: the Fuel at its handed temperature as a "
+                  f"double; interpolation; the library's points said", float(cell.temperature) == handed
+                  and method == "interpolation" and len(said_points) == 1 and "250-2500 K" in said_points[0],
+                  f"cell {cell.temperature!r}, handed {handed!r}; {method!r}")
+            code = "C3" if label == "shape" else "K4"
+            if index == 1:
+                check(code, f"{label} call 1: inactive {inactive} from the model's own source",
+                      int(m.settings.inactive) == inactive
+                      and not any(type(s).__name__ == "FileSource" for s in m.settings.source),
+                      f"inactive {m.settings.inactive}")
+            else:
+                written = re.findall(r'<source type="file"[^>]*file="([^"]+)"',
+                                     (call["folder"] / "model.xml").read_text(encoding="utf-8"))
+                bank = lv.windows(written[0]) if len(written) == 1 else None
+                digest = lv.g4native._digest_hex((prev_state or {}).get("sha256") or [])
+                carried = (call["request"].get("state") or {}).get("source")
+                check(code, f"{label} call {index}: restarted from call {index - 1}'s bank by its digest, inactive "
+                      f"{restarted}", carried == prev_state and bank is not None and bank.is_file()
+                      and lv.sha256(bank) == digest and int(m.settings.inactive) == restarted,
+                      f"digest {digest[:16]}...; inactive {m.settings.inactive}")
+                dims = handed_dims(float(call["request"]["t0"]))
+                if dims is None:
+                    check("C4" if label == "shape" else "K5", f"{label} call {index}: dimensions handed before it",
+                          False, "none")
+                else:
+                    built_whole("C4" if label == "shape" else "K5", f"{label} call {index}", m, dims,
+                                float(call["request"]["t0"]))
+            prev_state = (call["response"].get("state") or {}).get("source")
+            if label == "shape":
+                covered = [l for l in call["response"].get("log", [])
+                           if l.startswith("heat_source in Fuel: the mesh tally holds")]
+                share = float(re.search(r"holds (\S+) of", covered[0]).group(1)) if len(covered) == 1 else None
+                forms = {nm or f"id {tid}": est for (tid, nm), est in estimators.items()
+                         if nm == g4openmc_app.mesh_tally_name("Fuel", "heat_source") or tid == 2}
+                check("C7", f"shape call {index}: the coverage at least 0.999, both estimators tracklength",
+                      share is not None and share >= 0.999 and len(forms) == 2 and set(forms.values()) == {"tracklength"},
+                      f"{share!r}; {forms}")
+    k_digests = {lv.g4native._digest_hex(((c["response"].get("state") or {}).get("source") or {}).get("sha256") or [])
+                 for c in k_calls}
+    s_digests = {lv.g4native._digest_hex(((c["response"].get("state") or {}).get("source") or {}).get("sha256") or [])
+                 for c in shape_calls}
+    check("K4", "the two uses' banks are their own: no digest shared, each in its own workdir", not (k_digests & s_digests)
+          and all((kwork / "restart_banks" / f"{d}.h5").is_file() for d in k_digests)
+          and all((work / "restart_banks" / f"{d}.h5").is_file() for d in s_digests),
+          f"{len(k_digests)} k banks, {len(s_digests)} shape banks")
+
+    # K3, the seeds
+    seeds = [(c["response"].get("provenance") or {}).get("seed") for c in k_calls]
+    base = int(k_conn["seed"])
+    check("K3", "each k call's provenance seed: the connection's plus its place in at; pairwise distinct",
+          seeds == [str(base + n) for n in range(len(at))] and len(set(seeds)) == len(seeds), f"{seeds}")
+    lines = [l for l in log[kname] if l.startswith("seed ")]
+    check("K3", "each k call says its seed once", lines == [f"seed {base + n}: the connection's {base} + call {n} "
+                                                            f"(seed_per_call)" for n in range(len(at))], f"{lines[:3]}...")
+    shape_seeds = sorted({(c["response"].get("provenance") or {}).get("seed") for c in shape_calls})
+    check("K3", "the shape use keeps its one seed and says none", shape_seeds == [str(base)]
+          and not [l for l in log[sname] if l.startswith("seed ")], f"{shape_seeds}")
+
+    # K6, the source's convergence, and its pin on the shape use
+    mesh_box = k_conn["entropy_mesh"]
+    import h5py
+    for index, call in enumerate(k_calls, start=1):
+        inactive = k_first if index == 1 else k_restart
+        found = [[l for l in call["response"].get("log", []) if l.startswith(p)] for p in PREFIXES]
+        if not all(len(f) == 1 for f in found):
+            check("K6", f"k call {index}: the four entropy lines, once each", False, f"{[len(f) for f in found]}")
+            continue
+        series_line, rule_line, _halves, sites_line = (f[0] for f in found)
+        said = [float(v) for v in re.findall(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?", series_line.split(":", 1)[1])]
+        window = [(int(b), float(h)) for b, h in re.findall(r"(\d+): ([^,]+)",
+                                                            re.search(r"batches \((.*?)\) against", rule_line).group(1))]
+        low, high = (float(v) for v in re.search(r"= \[([^,]+), ([^\]]+)\]", rule_line).groups())
+        m_a, s_a, n_a = re.search(r"\(m_a ([^,]+), s_a ([^,]+), (\d+) active\)", rule_line).groups()
+        m_a, s_a = float(m_a), float(s_a)
+        flat = rule_line.endswith("flattened by its last inactive batch") and "NOT flattened" not in rule_line
+        mine = all(m_a - SIGMAS_ENTROPY * s_a <= h <= m_a + SIGMAS_ENTROPY * s_a for _b, h in window)
+        point = next(iter(call["folder"].glob("statepoint.*.h5")))
+        with h5py.File(point, "r") as f:
+            entropy = [float(h) for h in f["entropy"][()]]
+            r = f["source_bank"][()]["r"]
+            sites = list(zip(r["x"].tolist(), r["y"].tolist(), r["z"].tolist()))
+        active = entropy[inactive:]
+        check("K6", f"k call {index}: the four lines; the verdict recomputed with the reader's own 5 and 3; m_a and "
+              f"s_a the statepoint's to 1e-12", len(window) == W_ENTROPY and said == entropy[:inactive]
+              and (low, high) == (m_a - SIGMAS_ENTROPY * s_a, m_a + SIGMAS_ENTROPY * s_a) and flat == mine
+              and abs(m_a - statistics.fmean(active)) <= 1e-12 * abs(m_a)
+              and abs(s_a - statistics.stdev(active)) <= 1e-12 * abs(s_a) and int(n_a) == len(active),
+              f"{'flattened' if flat else 'NOT flattened'}; band [{low!r}, {high!r}]")
+        outside = [s for s in sites if any(not lo <= v <= hi for v, lo, hi in
+                                           zip(s, mesh_box["lower_left"], mesh_box["upper_right"]))]
+        m = k_models[index - 1][0]
+        fuel = placed["Fuel"] if index == 1 else ruled(handed_dims(float(call["request"]["t0"])))["Fuel"]
+        rmax, zlo, zhi = fuel[3][0], fuel[2][2] - fuel[3][2], fuel[2][2] + fuel[3][2]
+        lo_b, hi_b = mesh_box["lower_left"], mesh_box["upper_right"]
+        margins = {"-x": -rmax - lo_b[0], "+x": hi_b[0] - rmax, "-y": -rmax - lo_b[1], "+y": hi_b[1] - rmax,
+                   "-z": zlo - lo_b[2], "+z": hi_b[2] - zhi}
+        check("K6", f"k call {index}: every source site and the built Fuel inside the entropy mesh's box",
+              not outside and all(v > 0.0 for v in margins.values()),
+              f"{len(sites)} sites, {len(outside)} outside; margins (cm) "
+              + ", ".join(f"{k} {v:.6g}" for k, v in margins.items()))
+        print(f"     said (K6): k call {index}: {rule_line.rsplit(': ', 1)[-1] if flat else 'NOT flattened'}; "
+              f"{sites_line}")
+    leaked = [l for c in shape_calls for l in c["response"].get("log", []) if l.startswith(PREFIXES)]
+    check("K6", "the shape use states no mesh: none of its calls says an entropy line", not leaked, f"{leaked[:2]}")
+
+    # K7, k_live is its own quantity
+    k_series = {q: series.get(f"{kname}.{q}", []) for q in ("k_live", "k_live_sigma")}
+    by_t0 = {float(c["request"]["t0"]): c for c in k_calls}
+    held_k = series.get(f"{kname}.answered_at", [])
+    want = {q: [float(by_t0[x]["response"]["values"][q]) for x in held_k] for q in k_series}
+    check("K7", "k_live and k_live_sigma hold, at every sample, the call answered_at names", k_series == want,
+          f"{len(held_k)} samples")
+    for index, call in enumerate(k_calls, start=1):
+        with h5py.File(next(iter(call["folder"].glob("statepoint.*.h5"))), "r") as f:
+            k_sp = [float(v) for v in f["k_combined"][()]]
+        values = call["response"]["values"]
+        check("K7", f"k call {index}: the answer is its statepoint's combined k and std dev, as the same double",
+              [float(values["k_live"]), float(values["k_live_sigma"])] == k_sp[:2], f"{values['k_live']!r}")
+
+    # C6 (c) is judged with J3's place; C8 the plan's words; C10 the saved run reopened
+    shape_words = [n for n in facts["notes"] if "its shape live from" in n]
+    label_words = [n for n in facts["notes"] if "tally normalisation, not the power" in n]
+    check("C8", "the plan says where the number and the shape come from, and labels OpenMC's own scalar",
+          len(shape_words) == 1 and len(label_words) == 1, f"{shape_words}; {label_words}")
+    back = g4runfile.load(str(Path(driver["saved"])))
+    reopened = {k: list(back.series(k)) for k in (f"{sname}.answered_at", f"{kname}.answered_at", f"{kname}.k_live",
+                                                  f"{kname}.k_live_sigma")}
+    check("C10", "the saved run reopens the shape's and the k-check's answered_at and k_live's series, value for value",
+          all(reopened[k] == series.get(k) for k in reopened), f"{[len(v) for v in reopened.values()]} samples")
+
+    # K9, the agreement JUDGED at each informative named time
+    fa = false_alarms(informative=len(at) - 1, entropy_calls=len(at), window=W_ENTROPY)
+    print(f"     said (K9): before the run, {fa['words']}")
+    import g4domain
+    for index, call in enumerate(k_calls[1:], start=2):
+        dims = handed_dims(float(call["request"]["t0"]))
+        handed = float(call["request"]["inputs"]["temperature"]["Fuel"])
+        r = ruled(dims)
+        handed_cm = {key: float(dims[key]) for key in ("rmax", "rmin", "half_z")}
+        built_cm = dict(zip(("rmax", "rmin", "half_z"), (float(v) for v in r["Fuel"][3][:3])))
+        mark = " - read after a k_0 FINDING" if k0_finding else ""
+        check("K9", f"k call {index} (t0 {float(call['request']['t0']):g} s): the state handed, the ruled Fuel's "
+              f"dimensions the handed ones as doubles, in the block's unit{mark}",
+              built_cm == handed_cm and block.get("unit") == g4follow.FOLLOWED_UNIT, f"{handed_cm}")
+        terms, s_pred = g4domain.feedback_at(block, dict(handed_cm, temperature=handed))
+        rho_pred = math.fsum(terms.values())
+        k, s = (float(call["response"]["values"][q]) for q in ("k_live", "k_live_sigma"))
+        rho_live = 1.0 / k0 - 1.0 / k
+        s_live = math.sqrt((s0 / k0 ** 2) ** 2 + (s / k ** 2) ** 2)
+        verdict = k9_verdict(rho_live, s_live, rho_pred, s_pred, k0_finding)
+        app = g4domain.k_check(k0, s0, k, s, rho_pred, s_pred)
+        same = all(abs(a - b) <= 1e-15 * max(abs(a), abs(b)) for a, b in
+                   ((app["rho_live"], rho_live), (app["sigma_live"], s_live), (app["bound"], verdict["bound"])))
+        check("K9", f"k call {index}: the app's rho_live, sigma and bound against the reader's own, to 1e-15{mark}",
+              same, f"{app['rho_live']!r} / {rho_live!r}")
+        if verdict["judged"]:
+            check("K9", f"k call {index} (t0 {float(call['request']['t0']):g} s): JUDGED - {verdict['word']}{mark}",
+                  verdict["ok"], f"k {k!r} +/- {s!r}")
+        else:
+            print(f"     said (K9): k call {index} (t0 {float(call['request']['t0']):g} s): {verdict['word']}{mark}")
+
+    # SAID: against R01, the walls, the sigmas
+    peak = max(range(len(power)), key=lambda i: power[i])
+    print(f"     said, against R01: the peak {power[peak]:.6g} W at {t[peak]:g} s - R01's {R01_SAID['peak'][0]} W at "
+          f"{R01_SAID['peak'][1]:g} s: {power[peak] - R01_SAID['peak'][0]:+.6g} W, {t[peak] - R01_SAID['peak'][1]:+g} s "
+          f"(R13's bound beside it: -0.19 % on the peak)")
+    for label, group in (("shape", shape_calls), ("k", k_calls)):
+        walls = [c["wall"] for c in group]
+        print(f"     said: the {label} calls' walls {min(walls):.1f}-{max(walls):.1f} s, {math.fsum(walls):.1f} s in all")
+    for index, call in enumerate(k_calls, start=1):
+        values = call["response"]["values"]
+        print(f"     said: k call {index} at t0 {float(call['request']['t0']):g} s: k {values['k_live']!r} +/- "
+              f"{values['k_live_sigma']!r} (against the estimate 6.4e-5: {float(values['k_live_sigma']) / 6.4e-5:.3f})")
+
+
 def main():
     out = Path(sys.argv[1]).resolve()
     nu = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")) if len(sys.argv) > 2 else None
     driver = json.loads((out / "driver.json").read_text(encoding="utf-8"))
     run_id = driver["run"]
+    live_run = driver.get("live")
     print(f"== THE READER, M3-7 {run_id}: {out}", flush=True)
     calls = read_calls(driver["work"])
     t, series = driver["t"], driver["series"]
@@ -186,17 +555,26 @@ def main():
     t0_run = float(driver["t0"])
     c_table, k_table = first["options"]["specific_heat"], first["options"]["conductivity"]
     shape_stated = first["options"]["heat_shape"]
-    shape = json.loads(Path(shape_stated["path"] if Path(shape_stated["path"]).is_absolute()
-                            else ROOT / shape_stated["path"]).read_text(encoding="utf-8"))
-    fractions_max = max(shape["fractions"])
-    stamp = [int(v) for v in shape["fingerprint"]]
+    if live_run:                                # the shape is OpenMC's, live: no stated file, its fraction per call
+        shape, fractions_max, stamp = None, None, None
+    else:
+        shape = json.loads(Path(shape_stated["path"] if Path(shape_stated["path"]).is_absolute()
+                                else ROOT / shape_stated["path"]).read_text(encoding="utf-8"))
+        fractions_max = max(shape["fractions"])
+        stamp = [int(v) for v in shape["fingerprint"]]
 
     # J0 the plan (the driver's facts), and the clock
     plan = driver["plan"]
     check("J0", "the plan's domains: point kinetics on Fuel alone", plan["domains"] == [["PointKinetics", ["Fuel"]]],
           f"{plan['domains']}")
-    check("J0", "the plan's engines: the kinetics table and meshfem",
-          sorted(plan["engines"]) == ["engine:meshfem:per_step", "engine:openmc:precompute"], f"{plan['engines']}")
+    if live_run:
+        kinds = sorted(":".join(e.split(":")[:3]) for e in plan["engines"])
+        check("J0", "the plan's engines: the kinetics table, meshfem and the two live OpenMC uses",
+              kinds == ["engine:meshfem:per_step", "engine:openmc:per_step", "engine:openmc:per_step",
+                        "engine:openmc:precompute"], f"{plan['engines']}")
+    else:
+        check("J0", "the plan's engines: the kinetics table and meshfem",
+              sorted(plan["engines"]) == ["engine:meshfem:per_step", "engine:openmc:precompute"], f"{plan['engines']}")
     check("J0", "series_for's rule: ONE recorded producer of temperature@Fuel", len(plan["producers"]) == 1,
           f"{plan['producers']}")
     check("J0", "the clock: one call a step, a sample a step and the start's",
@@ -222,9 +600,36 @@ def main():
     check("J2", "call n+1's carried state is call n's answered state, value for value", not carried,
           f"differing at calls {carried[:10]}" if carried else f"{len(calls) - 1} carries equal")
 
+    live_fmax = []
+    if live_run:
+        # C6 in J3's place: the shape is live (M1-2f's C6 (a)-(c), at every meshfem call)
+        shape_t0 = sorted(float(c["request"]["t0"]) for c in __import__("check_openmc_live_cut_fuel").read_calls(
+            Path(live_run["shape"]["workdir"]), "openmc"))
+        bad_line, bad_sum, bad_field, previous = [], [], [], None
+        for index, (call, values) in enumerate(live_meshfem_fields(calls), start=1):
+            p_n = float(call["request"]["inputs"]["heat_source"]["Fuel"])
+            lines = [line for line in call["response"]["log"]
+                     if line.startswith("Fuel: the heat shaped live by the heat_source field handed this step")]
+            if len(lines) != 1 or f"times {p_n:.9g} W" not in lines[0]:
+                bad_line.append(index)
+            door = live_door_sum(values, p_n)
+            if not door["within"]:
+                bad_sum.append((index, door["total"] - p_n, door["bound"]))
+            live_fmax.append(max(__import__("g4native").normalised_shape(values)))
+            held = max(s for s in shape_t0 if s <= float(call["request"]["t0"]) + 1e-9)
+            digest = hashlib.sha256(json.dumps(list(values)).encode("utf-8")).hexdigest()
+            if previous is not None and ((digest == previous[1]) != (held == previous[0])):
+                bad_field.append(index)
+            previous = (held, digest)
+        check("C6", "(a) every meshfem call's one live line, naming its power", not bad_line,
+              f"{len(calls)} calls" if not bad_line else f"missing at {bad_line[:10]}")
+        check("C6", "(b) every call's door sum against its power, within B6", not bad_sum,
+              f"{len(calls)} calls" if not bad_sum else f"{bad_sum[:5]}")
+        check("C6", "(c) one field a shape call: the same field between the shape's calls, a new one at each",
+              not bad_field, f"{len(shape_t0)} shape calls" if not bad_field else f"wrong at calls {bad_field[:10]}")
     # J3 the stamp and the shape's line
     bad_stamp, bad_line = [], []
-    for index, call in enumerate(calls, start=1):
+    for index, call in enumerate([] if live_run else calls, start=1):
         made = [int(v) for v in call["response"]["state"]["fingerprints"]["Fuel"]]
         before = (call["request"].get("state") or {}).get("fingerprints", {}).get("Fuel")
         if made != stamp or (index > 1 and [int(v) for v in before] != stamp):
@@ -232,13 +637,14 @@ def main():
         lines = [line for line in call["response"]["log"] if shape_stated["sha256"] in line]
         if len(lines) != 1 or f"{len(shape['fractions'])} fractions" not in lines[0]:
             bad_line.append(index)
-    check("J3", "every answer stamped with the shape's fingerprint, every request n >= 2 carrying it", not bad_stamp,
-          f"{stamp} at all {len(calls)}" if not bad_stamp else f"differing at {bad_stamp[:10]}")
-    check("J3", "every call's log names the shape it loaded", not bad_line,
-          f"sha256 {shape_stated['sha256']}, {len(shape['fractions'])} fractions, at all {len(calls)}"
-          if not bad_line else f"missing at {bad_line[:10]}")
-    print(f"     said: the shape's fingerprint {'IS' if stamp == FINGERPRINT_OF_RECORD else 'is NOT'} the shape of "
-          f"record's mesh {FINGERPRINT_OF_RECORD}")
+    if not live_run:
+        check("J3", "every answer stamped with the shape's fingerprint, every request n >= 2 carrying it",
+              not bad_stamp, f"{stamp} at all {len(calls)}" if not bad_stamp else f"differing at {bad_stamp[:10]}")
+        check("J3", "every call's log names the shape it loaded", not bad_line,
+              f"sha256 {shape_stated['sha256']}, {len(shape['fractions'])} fractions, at all {len(calls)}"
+              if not bad_line else f"missing at {bad_line[:10]}")
+        print(f"     said: the shape's fingerprint {'IS' if stamp == FINGERPRINT_OF_RECORD else 'is NOT'} the shape of "
+              f"record's mesh {FINGERPRINT_OF_RECORD}")
 
     # J4 the ledger (and R1b where the run is R01 or the smoke)
     hydrated = g4wire.hydrate(first["response"], first["folder"])
@@ -294,7 +700,7 @@ def main():
         lo, hi = float(np.min(u0)), float(np.max(u0))
         k_max, c_max = table_max(k_tab, lo, hi), table_max(c_tab, lo, hi)
         top = float(np.max(np.abs(u1)))
-        rhs = (float(np.max(rho * c0 * w * u0)) / call_dt + p_n * fractions_max
+        rhs = (float(np.max(rho * c0 * w * u0)) / call_dt + p_n * (live_fmax[index - 1] if live_run else fractions_max)
                + faces.h * ta * float(np.max(faces.row_sums[places])))
         b_r = n * g4fem.RESIDUAL_LIMIT * rhs
         b_e = ((n + 9) * EPS * magnitude + (n + 1) * EPS * p_n + m_row * EPS * 2 * k_max * g_sum * top
@@ -354,6 +760,9 @@ def main():
           Path(worker["argv"][1]).resolve() == Path(worker["g4native"]).resolve()
           and str(Path(worker["g4native"]).resolve()).lower().startswith(str(WORKTREE).lower().replace("/", "\\")),
           f"argv {worker['argv'][:2]}; the driver's g4native {worker['g4native']}")
+
+    if live_run:
+        judge_live(driver, out, calls, t, series, block, power)
 
     # SAID - section 5
     print("SAID (section 5):")
@@ -426,7 +835,10 @@ def main():
     print(f"  run {run_id}; the change {driver['change'] or 'none (the run of record)'}")
     print(f"  judged: ok {sum(v[0] for v in verdicts.values())}, FAIL {sum(v[1] for v in verdicts.values())}, "
           f"refused 0 (a refusal stops the driver before the reader)")
-    for code in ("J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7"):
+    codes = ("J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7") if not live_run else (
+        "J0", "J1", "J2", "C6", "J4", "J5", "J6", "J7", "C1", "C2", "C3", "C4", "C5", "C7", "C8", "C9", "C10",
+        "K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9")
+    for code in codes:
         ok, bad = verdicts.get(code, [0, 0])
         print(f"  {code}: {'PASS' if not bad and ok else 'FAIL'} ({ok} ok, {bad} FAIL)")
     print(f"  peak {power[peak]:.6g} W at {t[peak]:g} s (turnover); max fuel {hottest[top_call]:.6f} K at "
@@ -436,13 +848,14 @@ def main():
           + ", ".join(f"{k} {v * 1e5:+.4f}" for k, v in terms_at[peak].items()))
     print(f"  walls: expanding {math.fsum(expanding) / max(len(expanding), 1):.2f} s, others "
           f"{math.fsum(plain) / max(len(plain), 1):.2f} s, calls {math.fsum(walls):.1f} s")
-    for label, path in (("study", ROOT / "examples/engines/krusty_free_run_study.json"),
-                        ("connection", driver["connection"]), ("block", driver["block"]),
-                        ("kinetics", driver["kinetics"]), ("shape", shape_stated["path"]
-                                                          if Path(shape_stated["path"]).is_absolute()
-                                                          else ROOT / shape_stated["path"]),
-                        ("saved/run.json", saved / "run.json"), ("saved/fields.vtkhdf", saved / "fields.vtkhdf"),
-                        ("driver.json", out / "driver.json")):
+    shapes = ([("the shape use", live_run["shape"]["config"]), ("the k-check use", live_run["k_check"]["config"])]
+              if live_run else [("shape", shape_stated["path"] if Path(shape_stated["path"]).is_absolute()
+                             else ROOT / shape_stated["path"])])
+    for label, path in ([("study", ROOT / "examples/engines/krusty_free_run_study.json"),
+                         ("connection", driver["connection"]), ("block", driver["block"]),
+                         ("kinetics", driver["kinetics"])] + shapes
+                        + [("saved/run.json", saved / "run.json"), ("saved/fields.vtkhdf", saved / "fields.vtkhdf"),
+                           ("driver.json", out / "driver.json")]):
         print(f"  sha256 {label}: {sha256(path)}")
     if failures:
         print(f"FAIL {run_id}")
