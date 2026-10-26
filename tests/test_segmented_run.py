@@ -38,6 +38,13 @@ Judged against the UNINTERRUPTED run AS DOUBLES (the run is the same arithmetic 
   1's record, the finished run equal to the uninterrupted one as doubles; driver.json says the crash, the resume, the
   segment lost and its wall; the lost segment's calls are on disk and left unread, its re-run with the same seeds
   (Gate's (E)); a second loss of the same segment STOPS the next --resume, by name.
+- S7 the lost sitting's workers (W2, Gate's ruling of 26 Oct 19:31, R1-R4): taskkill /F /T ends a sitting's wsl.exe and
+  not the Linux processes behind it. --resume lists the processes inside WSL BEFORE it composes or calls anything and
+  REFUSES, ending nothing, while one works on the run's own work - matched by path (a word of its command line, or its
+  folder), never by name, so a worker on another path is not the run's (W3); a listing that cannot be had is a
+  refusal. The one end of a sitting's WSL side (--end-sitting): TERM, a stated wait, KILL, listed again. A lost call
+  that answered after its sitting ended, and a bank newer than driver.json's last write (the lost segment's start),
+  are NAMED and still lost.
 
     python tests/test_segmented_run.py
 """
@@ -539,6 +546,162 @@ class S6TheCrashPath(unittest.TestCase):
         self.assertIn("segment 2", third.stdout)
         self.assertIn("twice", third.stdout)
         self.assertEqual(sorted(p for p in work.rglob("*")), before)          # it ran nothing
+
+
+class WSL:
+    """wsl.exe, stood in for subprocess.run (stage 9, M1-4b W2): a listing prints ps's lines, then each process's folder
+    (/proc/<pid>/cwd), then its end mark, as the driver's WSL_LISTING does; a kill is recorded and ends its pids unless
+    the processes ignore that signal. `failing`: the listing exits 9 with nothing on stdout, as a ps that cannot run."""
+
+    def __init__(self, processes, failing=False, ignores=()):
+        self.processes, self.failing, self.ignores = list(processes), failing, set(ignores)
+        self.calls, self.signals = [], []
+
+    def __call__(self, argv, **kwargs):
+        self.calls.append([str(a) for a in argv])
+        if "kill" in argv:
+            at = list(argv).index("-s")
+            signal, pids = argv[at + 1], [int(p) for p in argv[at + 2:]]
+            self.signals.append((signal, pids))
+            if signal not in self.ignores:
+                self.processes = [p for p in self.processes if p[0] not in pids]
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+        if self.failing:
+            return subprocess.CompletedProcess(argv, 9, b"", b"sh: 1: ps: not found\n")
+        text = ("    PID COMMAND\n" + "".join(f"{pid:>7} {args}\n" for pid, args, _ in self.processes) + "== cwd\n"
+                + "".join(f"/proc/{pid} {cwd}\n" for pid, _, cwd in self.processes) + "== end\n")
+        return subprocess.CompletedProcess(argv, 0, text.encode("utf-8"), b"")
+
+
+def lost_sitting(work):
+    """Step B's two orphans (layer2/LAYER2_RECORD.txt): the k check's worker on its request.json, and its openmc, whose
+    command line names no path and whose folder is the call's - with a process of nobody's."""
+    root = g4native.wsl_path(work)
+    return [(1443, f"/opt/conda/envs/omc/bin/python /mnt/c/x/g4native.py {root}/kcheck/openmc_j7fa1c9a/request.json",
+             "/home/u"),
+            (1479, "/opt/conda/envs/omc/bin/openmc", f"{root}/kcheck/openmc_j7fa1c9a"),
+            (1, "/init", "/")]
+
+
+class S7TheLostSittingsWorkers(unittest.TestCase):
+    """W2 (Gate's ruling of 26 Oct 19:31, R1-R4): taskkill /F /T on a sitting's Windows tree ends its wsl.exe, not the
+    Linux processes behind it; at layer 2's step B the k check's worker and its openmc answered 8.9 s after the kill."""
+
+    def a_run(self):
+        out = Path(tempfile.mkdtemp(prefix="segmented_s7_")) / "run"
+        (out / "inputs").mkdir(parents=True)
+        (out / "inputs" / "meshfem_connection.json").write_text("{}", encoding="utf-8")
+        (out / "work").mkdir()
+        (out / "driver.json").write_text(json.dumps({"work": str(out / "work"), "segments": [], "lost": [],
+                                                     "not_whole": [], "failed": [], "sittings": [],
+                                                     "running": {"segment": 2, "t": [120.0, 240.0],
+                                                                 "started": 0.0}}), encoding="utf-8")
+        return out
+
+    def resumed(self, out, wsl):
+        said, compose = io.StringIO(), mock.Mock(return_value=None)
+        with mock.patch("subprocess.run", wsl), mock.patch.object(driver, "compose", compose), \
+                contextlib.redirect_stdout(said):
+            code = driver.main_segmented("LIVE", out, "table", True)
+        return code, said.getvalue(), compose
+
+    def test_s7_r1_a_live_worker_on_the_work_refuses_the_resume_before_it_composes_or_calls(self):
+        out = self.a_run()
+        before = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}
+        wsl = WSL(lost_sitting(out / "work"))
+        code, said, compose = self.resumed(out, wsl)
+        root = g4native.wsl_path(out / "work")
+        self.assertNotEqual(code, 0, said)
+        self.assertIn("STOPPED: a worker of the lost sitting is still running: pid 1443 on "
+                      f"{root}/kcheck/openmc_j7fa1c9a/request.json", said)
+        self.assertIn(f"pid 1479 on {root}/kcheck/openmc_j7fa1c9a", said)        # matched by its folder, not its name
+        self.assertNotIn("pid 1 on", said)
+        compose.assert_not_called()
+        self.assertEqual(wsl.signals, [])                                         # it ends nothing
+        self.assertEqual({p: p.read_bytes() for p in out.rglob("*") if p.is_file()}, before)
+
+    def test_s7_r1_w3_a_worker_on_another_path_is_not_the_runs(self):
+        out = self.a_run()
+        root = g4native.wsl_path(out / "work")
+        wsl = WSL([(2001, f"/opt/conda/envs/omc/bin/python /mnt/c/x/g4native.py {root}2/kcheck/openmc_a/request.json",
+                    "/home/u"),
+                   (2002, "/opt/conda/envs/omc/bin/openmc", "/mnt/c/another/run/work/kcheck/openmc_b")])
+        code, said, compose = self.resumed(out, wsl)
+        self.assertNotIn("still running", said)
+        self.assertIn("(R1)", said)
+        compose.assert_called_once()                                              # past the guard
+        self.assertEqual(wsl.signals, [])
+
+    def test_s7_r1_a_listing_that_cannot_be_had_refuses_the_resume(self):
+        out = self.a_run()
+        before = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}
+        code, said, compose = self.resumed(out, WSL([], failing=True))
+        self.assertNotEqual(code, 0, said)
+        self.assertIn("STOPPED", said)
+        self.assertIn("cannot list", said)
+        compose.assert_not_called()
+        self.assertEqual({p: p.read_bytes() for p in out.rglob("*") if p.is_file()}, before)
+
+    def test_s7_r2_the_one_end_terms_then_kills_its_own_and_checks_again(self):
+        out = self.a_run()
+        other = (2002, "/opt/conda/envs/omc/bin/openmc", "/mnt/c/another/run/work/kcheck/openmc_b")
+        wsl = WSL(lost_sitting(out / "work") + [other], ignores={"TERM"})
+        said = io.StringIO()
+        with mock.patch("subprocess.run", wsl), contextlib.redirect_stdout(said):
+            code = driver.end_sitting(out / "work", wait=0.0)
+        self.assertEqual(code, 0, said.getvalue())
+        self.assertEqual(wsl.signals, [("TERM", [1443, 1479]), ("KILL", [1443, 1479])])
+        self.assertEqual([p[0] for p in wsl.processes], [1, 2002])               # another run's is never touched
+        # the CLI's door, as a host calls it after its taskkill: processes that end on TERM are not killed
+        wsl, said = WSL(lost_sitting(out / "work")), io.StringIO()
+        with mock.patch("subprocess.run", wsl), mock.patch.object(driver, "END_WAIT", 0.0), \
+                mock.patch.object(sys, "argv", ["run_krusty_free_run.py", "LIVE", str(out), "--end-sitting"]), \
+                contextlib.redirect_stdout(said):
+            self.assertEqual(driver.main(), 0, said.getvalue())
+        self.assertEqual(wsl.signals, [("TERM", [1443, 1479])])
+        # the worker before its openmc, whatever the listing's order: an openmc ended first lets its worker write the
+        # error as a response.json (g4native.main)
+        worker, openmc, nobody = lost_sitting(out / "work")
+        wsl = WSL([(1400,) + openmc[1:], worker, nobody])
+        with mock.patch("subprocess.run", wsl), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(driver.end_sitting(out / "work", wait=0.0), 0)
+        self.assertEqual(wsl.signals, [("TERM", [1443, 1400])])
+
+    def test_s7_r2_processes_that_outlive_the_kill_are_named_and_the_end_fails(self):
+        out = self.a_run()
+        said = io.StringIO()
+        with mock.patch("subprocess.run", WSL(lost_sitting(out / "work"), ignores={"TERM", "KILL"})), \
+                contextlib.redirect_stdout(said):
+            code = driver.end_sitting(out / "work", wait=0.0)
+        self.assertNotEqual(code, 0)
+        self.assertIn("pid 1443", said.getvalue().splitlines()[-1])
+        with mock.patch("subprocess.run", WSL([], failing=True)), contextlib.redirect_stdout(io.StringIO()):
+            self.assertNotEqual(driver.end_sitting(out / "work", wait=0.0), 0)
+
+    def test_s7_r3_a_lost_call_that_answered_and_a_newer_bank_are_named_and_still_lost(self):
+        whole = Uninterrupted.get()
+        base = Path(tempfile.mkdtemp(prefix="segmented_s7_r3_"))
+        out, work = base / "run", base / "run" / "work"
+        self.assertEqual(child(out, work, crash=CRASH_AT).returncode, 3)
+        driven = json.loads((out / "driver.json").read_text(encoding="utf-8"))
+        named = {c for line in driven["segments"] for c in line["calls"]}
+        stray = sorted(f for f in driver.call_folders(work) - named if f.startswith("kcheck/"))[0]
+        (work / stray / "response.json").write_text("{}", encoding="utf-8")         # as the orphan answered
+        bank = work / "kcheck" / "restart_banks" / ("f" * 64 + ".bank")
+        bank.parent.mkdir(exist_ok=True)
+        bank.write_text("1.0", encoding="utf-8")
+        later = (out / "driver.json").stat().st_mtime + 5.0
+        os.utime(bank, (later, later))
+        resumed = child(out, work, "--resume")
+        self.assertEqual(resumed.returncode, 0, resumed.stdout + resumed.stderr)
+        self.assertIn(stray, resumed.stdout)
+        self.assertIn("f" * 64 + ".bank", resumed.stdout)
+        lost = json.loads((out / "driver.json").read_text(encoding="utf-8"))["lost"][0]
+        self.assertIn(stray, lost["answered"])
+        self.assertIn("kcheck/restart_banks/" + "f" * 64 + ".bank", lost["banks_after"])
+        read = reader.read_segments(out)
+        self.assertIn(stray, read["unread"])                                      # still lost: no record names it
+        self.assertEqual(read["series"], whole["series"])
 
 
 def child_main(argv):

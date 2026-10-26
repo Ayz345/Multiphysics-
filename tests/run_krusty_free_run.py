@@ -12,7 +12,10 @@ J6, Gate's F1) and the saved run's two files hashed. The judged lines are the re
         seven named times (m1/m1_4/M1_4_STATEMENT_DRAFT.md section 1); its record's live lines are the reader's;
         run in segments of SEGMENT_SECONDS (M1-4b), each resumed from the last one's restart record
     .venv-engines/Scripts/python.exe -u tests/run_krusty_free_run.py LIVE <run folder> <kinetics table> --resume
-        continues a segmented run whose process ended, from its last whole segment, in a new process
+        continues a segmented run whose process ended, from its last whole segment, in a new process; REFUSED while a
+        process inside WSL still works on the run's work (W2's R1)
+    .venv-engines/Scripts/python.exe -u tests/run_krusty_free_run.py LIVE <run folder> [<kinetics table>] --end-sitting
+        ends the WSL side of a sitting whose Windows tree was ended (W2's R2): what a host runs after its taskkill
     .venv-engines/Scripts/python.exe -u tests/run_krusty_free_run.py SMOKE <run folder>
         the smoke: a scratch input that is no run's case - mesh 0.01 m, 60 s, a uniform shape made on that mesh, and
         a scratch kinetics table whose numbers differ from PointKinetics' typed six in every entry (Gate's F2)
@@ -21,6 +24,7 @@ import hashlib
 import json
 import math
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -380,7 +384,10 @@ def run_segments(compile_plan, out, work, segment_seconds=SEGMENT_SECONDS, resum
     (B)). A segment not whole is said, set aside with every segment after it, and the run continues from the segment
     before it. A segment that was running when its process ended is LOST: said, and kept in "lost" with its start, the
     resume and the wall between them - an upper bound, said as one; a killed process cannot write its own end. Its
-    call folders stay on disk, named by no record. A segment lost TWICE stops the next --resume by name, which then
+    call folders stay on disk, named by no record. What its processes may have left after its end - a call folder
+    holding a response.json, a bank newer than driver.json's last write (the lost segment's start) - is NAMED, and
+    the call stays lost (W2's R3).
+    A segment lost TWICE stops the next --resume by name, which then
     runs nothing. A lost segment re-runs with the same seeds by position (Gate's (E)): _seed_per_call indexes a call by
     its t0's place in its use's at.
 
@@ -398,6 +405,7 @@ def run_segments(compile_plan, out, work, segment_seconds=SEGMENT_SECONDS, resum
         if not driver_path.is_file():
             said(f"STOPPED: --resume, and {driver_path} is not there: no run to continue")
             return 2
+        last_record = driver_path.stat().st_mtime        # before this resume writes it (R3)
         driven = json.loads(driver_path.read_text(encoding="utf-8"))
         if Path(driven["work"]) != work:
             said(f"STOPPED: --resume handed the work {work}, and the run's one work is {driven['work']} (Gate's (A))")
@@ -413,6 +421,17 @@ def run_segments(compile_plan, out, work, segment_seconds=SEGMENT_SECONDS, resum
                  f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(running['started']))} and wrote no whole record; "
                  f"its wall at most {wall:.1f} s (to this resume: a killed process cannot write its own end); its call "
                  f"folders stay on disk, named by no record")
+            # R3: what the lost sitting's processes left after its end (W2) is NAMED; such a call is still lost
+            named = {c for line in driven["segments"] + driven["failed"] for c in line.get("calls", [])}
+            answered = sorted(c for c in call_folders(work) - named if (work / c / "response.json").is_file())
+            banks = sorted(p.relative_to(work).as_posix() for p in work.rglob(f"{g4native.RESTART_BANKS}/*")
+                           if p.is_file() and p.stat().st_mtime > last_record)
+            driven["lost"][-1].update(answered=answered, banks_after=banks)
+            said(f"   (R3) the call folders named by no record that hold a response.json: {len(answered)} {answered}; "
+                 f"still lost: no record names them, and the reader reads none. The banks newer than driver.json's "
+                 f"last write (the lost segment's start, "
+                 f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(last_record))}): {len(banks)} "
+                 f"{banks}; a bank is read only when a carried digest names it")
             driven["running"] = None
         for index, line in enumerate(driven["segments"]):
             problems = not_whole(out, line)
@@ -535,13 +554,146 @@ def not_whole(out, line):
     return "; ".join(problems)
 
 
+# A sitting's WSL side (stage 9, M1-4b W2; Gate's ruling of 26 Oct 19:31, R1-R3). taskkill /F /T on a sitting's Windows
+# tree ends its wsl.exe and NOT the Linux processes behind it: at layer 2's step B the k check's g4native.py and its
+# openmc lived on, answered 8.9 s after the kill and wrote a response and a new bank. A worker is the sitting's by its
+# PATH, never its name (W3): a word of its command line under the run's work as WSL names it, or its folder under it -
+# openmc's command line names no path, and it runs in its call's folder. The listing runs from the distribution's home
+# (--cd ~), so its own processes are in no run's work.
+WSL_CONNECTIONS = (OPENMC_CONNECTION, "examples/engines/precice.json")
+WSL_LISTING = ("ps -eo pid,args || exit 9; echo '== cwd'; "
+               "find /proc -mindepth 2 -maxdepth 2 -name cwd -printf '%h %l\\n' 2>/dev/null; echo '== end'")
+END_WAIT = 5.0
+
+
+def wsl_distributions():
+    """The WSL distributions the run's workers run in: those its WSL connections name (OpenMC's, preCICE's)."""
+    names = []
+    for name in WSL_CONNECTIONS:
+        connection = json.loads((ROOT / name).read_text(encoding="utf-8"))
+        if connection.get("runtime") == "wsl" and connection.get("distribution") not in names:
+            names.append(connection.get("distribution"))
+    return names
+
+
+def wsl(distribution, *command):
+    """argv: `command` inside the distribution, from its home."""
+    return ([g4native.wsl_executable({})] + (["-d", distribution] if distribution else []) + ["--cd", "~", "--"]
+            + list(command))
+
+
+def wsl_listing(distribution):
+    """([(pid, its command line, its folder)], None) of every process inside the distribution, or (None, the problem
+    said): a listing that cannot be had, or does not end whole, is never an empty one."""
+    argv = wsl(distribution, "sh", "-c", WSL_LISTING)
+    try:
+        done = subprocess.run(argv, capture_output=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return None, f"{argv[:3]} could not be run: {type(error).__name__}: {error}"
+    lines = done.stdout.decode("utf-8", "replace").splitlines()
+    if (done.returncode != 0 or "== cwd" not in lines or lines[-1:] != ["== end"]
+            or lines[0].split() != ["PID", "COMMAND"]):
+        return None, (f"{argv[:3]} ... exited {done.returncode}: {lines[-3:]} "
+                      f"{g4native.wsl_text(done.stderr).strip()[-300:]!r}")
+    cut = lines.index("== cwd")
+    folders = {}
+    for line in lines[cut + 1:-1]:                      # "/proc/<pid> <its folder>"
+        proc, _, folder = line.partition(" ")
+        folders[proc.rsplit("/", 1)[-1]] = folder
+    processes = []
+    for line in lines[1:cut]:
+        pid, _, args = line.strip().partition(" ")
+        processes.append((int(pid), args.strip(), folders.get(pid, "")))
+    return processes, None
+
+
+def sitting_workers(work):
+    """([(distribution, pid, the path under the work it was matched on, its command line)], the problems said): every
+    process inside WSL on the run's own work, those its command line names first - the workers, before an openmc found
+    by its folder alone: a worker whose openmc ended first would write the error as its response.json (g4native.main),
+    so end_sitting signals in this order."""
+    root = g4native.wsl_path(work)
+
+    def under(path):
+        return path == root or path.startswith(root + "/")
+    named, found, problems = [], [], []
+    for distribution in wsl_distributions():
+        processes, problem = wsl_listing(distribution)
+        if problem is not None:
+            problems.append(f"{distribution}: {problem}")
+            continue
+        for pid, args, folder in processes:
+            words = [word for word in args.split() if under(word)]
+            if words:
+                named.append((distribution, pid, words[0], args))
+            elif under(folder):
+                found.append((distribution, pid, folder, args))
+    return named + found, problems
+
+
+def resume_guard(work):
+    """R1: before --resume composes or calls anything, the processes inside WSL are listed; while one works on the run's
+    work the resume is REFUSED, each named, and nothing is ended - that is the job of whoever ended the sitting
+    (end_sitting). A listing that cannot be had is a refusal too, never a pass. Returns 0, or 2 refused."""
+    found, problems = sitting_workers(work)
+    if problems:
+        said(f"STOPPED: --resume cannot list the processes inside WSL ({'; '.join(problems)}): whether a worker of the "
+             f"lost sitting is still running is not known, so nothing is composed or called")
+        return 2
+    if found:
+        said("STOPPED: a worker of the lost sitting is still running: "
+             + "; ".join(f"pid {pid} on {on} ({distribution}: {args})" for distribution, pid, on, args in found)
+             + "; nothing is composed or called, and nothing is ended (--end-sitting ends a sitting's WSL side)")
+        return 2
+    said(f"   --resume's guard (R1): no process inside WSL ({', '.join(map(str, wsl_distributions()))}) on the work "
+         f"{g4native.wsl_path(work)}, listed {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    return 0
+
+
+def end_sitting(work, wait=None):
+    """R2: THE one end of a sitting's WSL side, after its Windows tree was ended (a host's taskkill /F /T, as a memory
+    trip ends it): the processes inside WSL on the run's work, by sitting_workers' path match, are sent TERM; those left
+    after `wait` s (END_WAIT) KILL; then listed again. Returns 0 when that last listing shows none, 1 when one is left
+    (each named), 2 when a listing cannot be had."""
+    wait = END_WAIT if wait is None else wait
+    for signal, pause in (("TERM", wait), ("KILL", 1.0)):
+        found, problems = sitting_workers(work)
+        if problems:
+            said(f"STOPPED: the sitting's WSL side cannot be listed ({'; '.join(problems)})")
+            return 2
+        if not found:
+            break
+        for distribution in sorted({d for d, *_ in found}, key=str):
+            pids = [pid for d, pid, *_ in found if d == distribution]
+            done = subprocess.run(wsl(distribution, "kill", "-s", signal, *map(str, pids)), capture_output=True,
+                                  timeout=120)
+            said(f"   (R2) {signal} {time.strftime('%Y-%m-%d %H:%M:%S')}: "
+                 + "; ".join(f"pid {pid} on {on}" for d, pid, on, _ in found if d == distribution)
+                 + f" ({distribution}); kill exited {done.returncode}")
+        time.sleep(pause)
+    found, problems = sitting_workers(work)
+    if problems:
+        said(f"STOPPED: the sitting's WSL side cannot be listed again ({'; '.join(problems)})")
+        return 2
+    if found:
+        said("STOPPED: the sitting's WSL side is still running after KILL: "
+             + "; ".join(f"pid {pid} on {on} ({distribution})" for distribution, pid, on, _ in found))
+        return 1
+    said(f"   (R2) the sitting's WSL side: no process on the work {g4native.wsl_path(work)}, listed "
+         f"{time.strftime('%Y-%m-%d %H:%M:%S')}")
+    return 0
+
+
 def main_segmented(run_id, out, kinetics, resume):
     """A RECORD_RUNS run with "segments" (stage 9, M1-4b): composed as main() composes it, then run by run_segments on
     its one work, each segment's run saved into saved/seg_<k>/ (g4runfile.save) once it is whole, with what the reader
     judges of it. A segment's plan is compiled as run_study's trial compiles one (a copy of the study, the spec, no
     runtime). On --resume the run is composed again over the same inputs: they must come out byte for byte the first
-    sitting's, or the resume stops with the first sitting's put back."""
+    sitting's, or the resume stops with the first sitting's put back. Before any of it, a --resume is refused while a
+    process inside WSL still works on the run's work (resume_guard, W2's R1)."""
     change = RECORD_RUNS[run_id]
+    if resume and resume_guard(out / "work"):
+        return 2
     inputs = out / "inputs"
     first = {p: p.read_bytes() for p in inputs.rglob("*") if p.is_file()} if resume else None
     if resume and not first:
@@ -605,6 +757,8 @@ def main():
     runs = dict(VARIANTS, **RECORD_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
+    if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
+        return end_sitting(out / "work")
     started = time.time()
     if runs[run_id].get("segments"):                # a run of record in segments (M1-4b)
         return main_segmented(run_id, out, sys.argv[3], "--resume" in sys.argv[4:])
