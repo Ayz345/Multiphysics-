@@ -203,6 +203,8 @@ CHECKS = [
      "THE LIVE SHAPE IS WIRED: ITS NUMBER FROM THE MODEL, ITS SHAPE FROM ONE ENGINE'S MESH"),
     ("composition_owner", "a body's composition is owned only by an engine whose carried state is its inventory",
      "A BODY'S COMPOSITION IS OWNED ONLY BY AN ENGINE WHOSE CARRIED STATE IS ITS INVENTORY"),
+    ("openmc_followed_stack", "the followed fuel grows as S4 built it: its bottom held, what rests on its top carried or stretched",
+     "THE FOLLOWED FUEL GROWS AS S4 BUILT IT: ITS BOTTOM HELD, WHAT RESTS ON ITS TOP CARRIED OR STRETCHED"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
