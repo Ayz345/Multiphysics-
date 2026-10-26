@@ -44,7 +44,7 @@ from g4meshfield import Mesh, MeshField  # noqa: E402
 
 # -- the seal --------------------------------------------------------------------------------------------------------
 HERE_M = Path("C:/dev/stage9_measurements/m1/m1_2/m1_2f")
-SEALED = {HERE_M / "OPENMC_LIVE_ROW_STATEMENT.md": "72b2f95a584000ccc0ea97b7b7afebec9662a3aa2dee5af77bd8fd0dfe50dfd2",
+SEALED = {HERE_M / "OPENMC_LIVE_ROW_STATEMENT.md": "cfa4a76762b3d64f8fd735c5391bf402c51d80c7cc6197e3d7fad7a933089720",
           HERE_M / "row_arithmetic_openmc_live.md": "89fedc41ec6dea8fbb11f291c67d5f22df867fd5f8a81203f30e04ffa09fd8c1"}
 
 # -- the statement's numbers -----------------------------------------------------------------------------------------
@@ -365,9 +365,11 @@ def main():
     check("(C1 a) OpenMC's calls, at the stated cadence", t_calls == expected_t, f"t0 {t_calls}, expected {expected_t}")
     key = next((k for k in result.data if k.startswith(omc) and k.endswith("answered_at")), None)
     held = list(result.series(key)) if key else []
-    expected_held = [((i - 1) // EVERY) * EVERY * DT for i in range(1, steps + 1)]
-    check("(C1 b) its answered_at series, sample by sample", held[1:] == expected_held,
-          f"{held[1:]} against {expected_held} (the start's sample {held[:1]}, said)")
+    # M1-2a: a call answers at its step's start, and the last sample holds the last step's answer - so the sample at
+    # t holds the t0 of the latest call at or before t, the start's sample included
+    expected_held = [max(c for c in t_calls if c <= float(t) + 1e-9) for t in result.t] if t_calls else []
+    check("(C1 b) its answered_at series, sample by sample: the latest call at or before each sample's t",
+          held == expected_held, f"{held} against {expected_held} at t {list(result.t)}")
     check("(C1 c) meshfem: one call a step, a sample a step and the start's",
           len(fem_calls) == steps and len(result.t) == steps + 1, f"{len(fem_calls)} calls, {len(result.t)} samples")
     if len(omc_calls) != 2 or len(fem_calls) != steps:
@@ -426,14 +428,16 @@ def main():
           and float(state1.get("t0", -1)) == 0.0, f"{state1}")
     carried = (second["request"].get("state") or {}).get("source")
     check("(C3 c) call 2's request carries that state, value for value", carried == state1, f"{carried}")
-    sources = [s for s in m2.settings.source if type(s).__name__ == "FileSource"]
-    bank = windows(sources[0].path) if sources else None
+    # The path as model.xml writes it - what OpenMC, in WSL, reads - not as openmc.FileSource resolves it on this side
+    written = re.findall(r'<source type="file"[^>]*file="([^"]+)"', (second["folder"] / "model.xml").read_text(
+        encoding="utf-8"))
+    bank = windows(written[0]) if len(written) == 1 else None
     digest = g4native._digest_hex(state1.get("sha256") or [])
     check("(C3 c) call 2's FileSource: an absolute path, its file the digest's bank, its inactive the restart's",
-          bool(sources) and str(sources[0].path).startswith(("/", "C:", "c:")) and bank.is_file()
+          len(written) == 1 and written[0].startswith(("/", "C:", "c:")) and bank.is_file()
           and sha256(bank) == digest and int(m2.settings.inactive) == RESTARTED,
-          f"{sources[0].path if sources else None}; sha256 {sha256(bank) if bank and bank.is_file() else None} "
-          f"against {digest}; inactive {m2.settings.inactive}")
+          f"written {written}; read as {bank}; sha256 {sha256(bank) if bank and bank.is_file() else None} against "
+          f"{digest}; inactive {m2.settings.inactive}")
     follow1 = [l for l in omc_block.log_lines if l.startswith("t 0 s:") and "Fuel built" in l]
     radii1, planes1 = fuel_surfaces(fuel_cell(m1))
     # The values ARRIVE among the cell's axis cylinders and z-planes: its slots and any body in its bore add their
