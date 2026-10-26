@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -833,6 +834,7 @@ class OpenMCAdapter(NativeAdapter):
     def check(self, options, container):
         try:
             _seed_per_call(options)
+            _entropy_mesh(options)
         except ValueError as error:
             return False, str(error)
         return super().check(options, container)
@@ -2169,6 +2171,12 @@ def openmc_model(request, options, folder, warm=None):
     for key in ("batches", "inactive", "particles", "seed"):
         if key in options:
             setattr(model.settings, key, int(options[key]))
+    mesh = _entropy_mesh(options)
+    if mesh is not None:
+        # The source's convergence, scored by OpenMC on the stated mesh (stage 9, M1-3e): fixed, never followed.
+        entropy = openmc.RegularMesh()
+        entropy.lower_left, entropy.upper_right, entropy.dimension = mesh
+        model.settings.entropy_mesh = entropy
     if options.get("restart") is not None:
         # A warm run's model is built one folder deeper than its call's (doppler_coefficient): its call is folder's
         # parent, and the banks are that call's (`restart_banks`).
@@ -2290,6 +2298,153 @@ def _seed_per_call(options):
     return True
 
 
+# The source's convergence (stage 9, M1-3e; Gate's (j) and its ruling of 10:35): flattened where each of the last
+# ENTROPY_WINDOW inactive batches' Shannon entropies lies within ENTROPY_SIGMAS sample standard deviations of the mean
+# of the call's own active batches, the edge inside; the source sites a batch over the mesh cells holding any, read
+# against ENTROPY_SITES_GUIDE. A sealed check recomputes with its own copies of these numbers (Gate's (D)).
+ENTROPY_WINDOW, ENTROPY_SIGMAS, ENTROPY_SITES_GUIDE = 5, 3.0, 20
+
+
+def _entropy_mesh(options):
+    """
+    The connection's entropy_mesh as (lower_left, upper_right, dimension), or None where it states none: three numbers
+    each, in cm in the model's frame, the upper above the lower on every axis, the dimension whole numbers of at least
+    1. A stated mesh needs at least ENTROPY_WINDOW inactive batches a call, the first's and a restarted one's, for the
+    rule to read (Gate's (C)); and no depletion beside it, whose call returns before the entropy is said, so a stated
+    mesh would be silent there (Gate's ruling of 11:05). Refused by name (ValueError).
+    """
+    mesh = options.get("entropy_mesh")
+    if mesh is None:
+        return None
+    if options.get("depletion"):
+        raise ValueError("the connection states entropy_mesh beside a depletion: a depletion call returns before its "
+                         "source's entropy is said, so the mesh would be silent there; state one or the other")
+    keys = ("lower_left", "upper_right", "dimension")
+    if (not isinstance(mesh, dict) or set(mesh) != set(keys)
+            or any(not isinstance(mesh[k], (list, tuple)) or len(mesh[k]) != 3
+                   or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in mesh[k]) for k in keys)):
+        raise ValueError(f"the connection's entropy_mesh is {mesh!r}; entropy_mesh is {{lower_left, upper_right, "
+                         f"dimension}}, three numbers each, in cm in the model's frame")
+    low, high = [float(v) for v in mesh["lower_left"]], [float(v) for v in mesh["upper_right"]]
+    if any(h <= lo for lo, h in zip(low, high)):
+        raise ValueError(f"the connection's entropy_mesh runs from {low} to {high} cm; entropy_mesh's upper_right is "
+                         f"above its lower_left on every axis")
+    if any(not isinstance(n, int) or n < 1 for n in mesh["dimension"]):
+        raise ValueError(f"the connection's entropy_mesh dimension is {mesh['dimension']!r}; entropy_mesh's dimension "
+                         f"is three whole numbers of at least 1")
+    needs = f"entropy_mesh needs at least {ENTROPY_WINDOW} inactive batches a call, for its rule's window"
+    inactive = options.get("inactive")
+    if inactive is None or int(inactive) < ENTROPY_WINDOW:
+        raise ValueError(f"{needs}, and the connection's inactive is {inactive}")
+    restart = options.get("restart")
+    restarted = restart.get("inactive") if isinstance(restart, dict) else None
+    if isinstance(restarted, int) and not isinstance(restarted, bool) and restarted < ENTROPY_WINDOW:
+        raise ValueError(f"{needs}, and the connection's restart.inactive is {restarted}")
+    return low, high, [int(n) for n in mesh["dimension"]]
+
+
+def entropy_rule(entropy, inactive):
+    """
+    The source's convergence by the stated rule, from one call's entropy a batch and its count of inactive batches:
+    flattened where each of the last ENTROPY_WINDOW inactive batches' entropies lies within m_a +/- ENTROPY_SIGMAS s_a,
+    m_a and s_a the mean and sample standard deviation of the call's own active batches - the settled source by
+    construction - the edge inside. s_a = 0 makes the band a point, judged on exact equality, and said. Also the
+    active batches' halves, the first floor(n/2) and the rest, apart in units of s_a: said, never judged, as the
+    reference's own settledness (Gate's (B)). Fewer inactive batches than the window, or fewer than 2 active, are
+    refused by name (ValueError). Returns the numbers and the two lines said.
+    """
+    W, S = ENTROPY_WINDOW, ENTROPY_SIGMAS
+    entropy = [float(h) for h in entropy]
+    if inactive < W:
+        raise ValueError(f"the source's entropy is judged on its last {W} inactive batches, and the call ran fewer "
+                         f"inactive batches ({inactive}) than the window ({W})")
+    active = entropy[inactive:]
+    if len(active) < 2:
+        raise ValueError(f"the source's entropy is judged against the call's own active batches, and it ran fewer "
+                         f"than 2 active batches ({len(active)})")
+    m_a, s_a = statistics.fmean(active), statistics.stdev(active)
+    low, high = m_a - S * s_a, m_a + S * s_a
+    window = [(b, entropy[b - 1]) for b in range(inactive - W + 1, inactive + 1)]
+    outside = [(b, h) for b, h in window if not low <= h <= high]
+    half = len(active) // 2
+    first, second = statistics.fmean(active[:half]), statistics.fmean(active[half:])
+    apart = (second - first) / s_a if s_a else 0.0
+    point = "; the active entropies do not vary; the band is a point, judged on exact equality" if s_a == 0 else ""
+    verdict = ("flattened by its last inactive batch" if not outside else
+               "NOT flattened by its last inactive batch: " + ", ".join(f"batch {b} at {h!r}" for b, h in outside)
+               + f", outside m_a +/- {S:g} s_a")
+    said = [f"source entropy: the last {W} of {inactive} inactive batches ("
+            + ", ".join(f"{b}: {h!r}" for b, h in window)
+            + f") against the active batches' m_a +/- {S:g} s_a = [{low!r}, {high!r}] (m_a {m_a!r}, s_a {s_a!r}, "
+              f"{len(active)} active){point}: {verdict}",
+            f"the active entropies' halves (said, not judged): the first {half} batches' mean {first!r}, the last "
+            f"{len(active) - half}'s {second!r}, {apart:+.3f} s_a apart"]
+    return {"flattened": not outside, "window": window, "outside": outside, "m_a": m_a, "s_a": s_a, "low": low,
+            "high": high, "active": len(active), "halves": {"first": first, "second": second, "apart": apart},
+            "said": said}
+
+
+def sites_per_occupied_cell(sites, mesh):
+    """
+    The source's sampling on the entropy mesh (Gate's (E)): a batch's source sites, each (x, y, z) in cm, counted into
+    the mesh's cells - a site on the upper face in the last cell, one beyond the box outside - and their number inside
+    over the cells holding any, said against ENTROPY_SITES_GUIDE (under it the entropy is mostly noise: said, never
+    refused). The cells held are counted, never assumed: an annulus fills only part of its box.
+    """
+    low, high = [float(v) for v in mesh["lower_left"]], [float(v) for v in mesh["upper_right"]]
+    dims = [int(n) for n in mesh["dimension"]]
+    counts, outside, total = {}, 0, 0
+    for site in sites:
+        total += 1
+        x = [float(v) for v in site[:3]]
+        if any(not lo <= v <= hi for v, lo, hi in zip(x, low, high)):
+            outside += 1
+            continue
+        cell = tuple(min(int((v - lo) / (hi - lo) * n), n - 1) for v, lo, hi, n in zip(x, low, high, dims))
+        counts[cell] = counts.get(cell, 0) + 1
+    cells = dims[0] * dims[1] * dims[2]
+    per_cell = (total - outside) / len(counts) if counts else 0.0
+    said = (f"the source bank on the entropy mesh: {total} sites, in {len(counts)} of {cells} cells, {per_cell:.4g} an "
+            f"occupied cell (read against {ENTROPY_SITES_GUIDE} or more)"
+            + (f"; under {ENTROPY_SITES_GUIDE}, the entropy is mostly noise" if per_cell < ENTROPY_SITES_GUIDE else "")
+            + f"; {outside} outside the mesh")
+    return {"sites": total, "occupied": len(counts), "cells": cells, "outside": outside, "per_cell": per_cell,
+            "said": said}
+
+
+def _call_inactive(request, options):
+    """A call's inactive batches: the connection's own on a first call, its restart.inactive on one restarted from a
+    carried source (`openmc_restart`). One rule, read by the restart's words and the entropy's."""
+    return int(options.get("inactive", 0)) if not (request.get("state") or {}).get("source") \
+        else _restart_inactive(options)
+
+
+def openmc_entropy_said(point, request, options):
+    """
+    The call's words on its source's convergence (stage 9, M1-3e), from its own final statepoint, where the connection
+    states entropy_mesh: each inactive batch's entropy, the rule's line and the halves' (`entropy_rule`), and the
+    source sites an occupied cell from the statepoint's source bank (`sites_per_occupied_cell`). [] where it states
+    none. A statepoint with no entropy, under a stated mesh, is refused by name: OpenMC was not given the mesh.
+    """
+    mesh = _entropy_mesh(options)
+    if mesh is None:
+        return []
+    import h5py
+    point = Path(point).resolve()
+    with h5py.File(point, "r") as f:
+        if "entropy" not in f or "source_bank" not in f:
+            raise ValueError(f"{point} holds no {'entropy' if 'entropy' not in f else 'source bank'}, though the "
+                             f"connection states entropy_mesh: its source's convergence cannot be said")
+        entropy = [float(h) for h in f["entropy"][()]]
+        r = f["source_bank"][()]["r"]
+    sites = zip(r["x"].tolist(), r["y"].tolist(), r["z"].tolist())
+    inactive = _call_inactive(request, options)
+    rule = entropy_rule(entropy, inactive)
+    stated = dict(zip(("lower_left", "upper_right", "dimension"), mesh))
+    return ([f"this call's {inactive} inactive batches' entropy: " + ", ".join(repr(h) for h in entropy[:inactive])]
+            + rule["said"] + [sites_per_occupied_cell(sites, stated)["said"]])
+
+
 RESTART_BANKS = "restart_banks"
 
 
@@ -2370,8 +2525,7 @@ def openmc_restart_state(point, request, options, call):
             raise ValueError(f"{point} holds no source bank, so no call can restart from it: the connection's "
                              f"restart needs OpenMC to write it (its default)")
         k = [float(v) for v in f["k_generation"][()]] if "k_generation" in f else []
-    inactive = int(options.get("inactive", 0)) if not (request.get("state") or {}).get("source") \
-        else _restart_inactive(options)
+    inactive = _call_inactive(request, options)
     sha = hashlib.sha256(point.read_bytes()).hexdigest()
     bank = restart_banks(call) / f"{sha}.h5"
     if not bank.is_file():          # one of the same name holds the same bytes: it is this bank already
@@ -3283,6 +3437,7 @@ def solve_openmc(request, options, folder):
         # The state the next call restarts from: this call's own final bank, by its file (stage 9, M1-2b).
         answer["state"], said = openmc_restart_state(point, request, options, folder)
         answer["log"].append(said)
+    answer["log"].extend(openmc_entropy_said(point, request, options))
     return answer
 
 
