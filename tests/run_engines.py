@@ -87,6 +87,13 @@ CHECKS = [
     ("openmc_live_cut_fuel", "OpenMC", "engines",
      [("module", "h5py"), ("connection", "openmc", "examples/engines/krusty.json"),
       ("connection", "meshfem", "examples/engines/krusty/meshfem_free_run.json")], [], 10),
+    # Stage 9, M1-3: the k-check smoke - M1-2f's row with a second live OpenMC use beside it, at named times,
+    # producing k_live and its sigma, restarted, each call its own seed, its source's entropy said; judged on
+    # arithmetic and record, k_0 on S4's reference (m1/m1_3/K_CHECK_SMOKE_STATEMENT.md). Its record is run direct;
+    # this row runs it in the tier whole (M1-3h).
+    ("k_checks_cut_fuel", "OpenMC", "engines",
+     [("module", "h5py"), ("connection", "openmc", "examples/engines/krusty.json"),
+      ("connection", "meshfem", "examples/engines/krusty/meshfem_free_run.json")], [], 6),
     ("fem_calculix", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/meshfem.json")], [], 1),

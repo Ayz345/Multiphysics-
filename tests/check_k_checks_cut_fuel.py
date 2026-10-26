@@ -42,7 +42,7 @@ from g4meshfield import MeshField  # noqa: E402
 
 # -- the seal --------------------------------------------------------------------------------------------------------
 HERE_M = Path("C:/dev/stage9_measurements/m1/m1_3")
-SEALED = {HERE_M / "K_CHECK_SMOKE_STATEMENT.md": "07a2713bc00f220694b26e82603bf8a23d516dd94cbc1b61e1cb93032aa37bbd",
+SEALED = {HERE_M / "K_CHECK_SMOKE_STATEMENT.md": "d0cbe8d332533608586c565e6612ea976d72406a9c59be0c3899bbebc258de67",
           HERE_M / "K_CHECK_SMOKE_ARITHMETIC.md": "9ef3bffe59a109bbc1211655a97ae45ad6a2840ba671428fa24bbd20a79db342"}
 
 LIVE_SEALED_LF = "713afd62cdffac3e5cef881b3167164435ea198bcaaf46110b8a9e8445ac3852"   # M1-2f's sealed check (NOTES 05:39)
