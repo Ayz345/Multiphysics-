@@ -253,13 +253,13 @@ class Port:
     """
 
     __slots__ = ("name", "quantity", "unit", "default", "help", "required",
-                 "rank", "support", "frame")
+                 "rank", "support", "frame", "own_record")
 
     SUPPORTS = ("body", "face", "global")
 
     def __init__(self, name, quantity="signal", unit="", default=0.0,
                  help="", required=False, rank="scalar", support=None,
-                 frame=None):
+                 frame=None, own_record=False):
         if rank not in RANKS:
             raise ValueError(f"port {name}: unknown rank {rank!r}. A port is "
                              f"one of {', '.join(RANKS)}.")
@@ -278,6 +278,9 @@ class Port:
         self.required = required     # run refuses to start if unconnected
         self.support = support
         self.frame = frame
+        # A block's own record, kept under the block's name and read by nothing - a cadenced engine's answered_at
+        # (stage 9, M1-3g): two blocks' records are two records, not two writers of one quantity.
+        self.own_record = bool(own_record)
 
     def label(self):
         text = f"{self.name} [{self.unit}]" if self.unit else self.name
@@ -295,6 +298,8 @@ class Port:
             out["support"] = self.support
         if self.frame is not None:
             out["frame"] = self.frame
+        if self.own_record:
+            out["own_record"] = True
         return out
 
 

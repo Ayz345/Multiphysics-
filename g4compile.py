@@ -1754,10 +1754,13 @@ def _check_one_writer(plan):
             if (region is None or region in (d.where or [region]))
             and quantity in _provided_by(d)
             and not (d.spec() is not None and d.spec().engine)] or ["the model"]
-    engine_writers, engine_readers = {}, {}
+    engine_writers, engine_readers, own_records = {}, {}, set()
     for block in plan.engines.values():
         for spec in block.output_specs():
-            if spec.rank == "scalar":
+            # A block's own record (stage 9, M1-3g) is its own: two blocks' are two records, not two writers.
+            if spec.own_record:
+                own_records.add(g4engine.split_port(spec.name)[0])
+            elif spec.rank == "scalar":
                 engine_writers.setdefault(spec.name, []).append(block.name)
         for spec in block.input_specs():
             if spec.rank == "scalar":
@@ -1780,6 +1783,23 @@ def _check_one_writer(plan):
         plan.problems.append(
             f"the model's {', '.join(readers)} would read {quantity}: {quantity} is a check's own number, read by "
             f"nothing - it is recorded beside the model's reactivity, never fed into it.")
+    # And a block's own record (stage 9, M1-3g): a cadenced engine's answered_at says which call its held answers
+    # are, under the block's own name; nothing reads it, neither an engine nor the model.
+    for name in sorted(engine_readers):
+        quantity, _region = g4engine.split_port(name)
+        if quantity in own_records:
+            plan.problems.append(
+                f"{' and '.join(said(engine_readers[name]))} would read {quantity}: {quantity} is a cadenced "
+                f"engine's record of which call its answers are - its own record, read by nothing. Take {quantity} "
+                f"out of what the engine needs.")
+    for quantity in sorted({g4engine.split_port(spec.name)[0] for spec in plan.coupled.input_specs()}
+                           & own_records):
+        readers = sorted({getattr(d, "ID", type(d).__name__) for d in getattr(plan.coupled, "domains", ())
+                          if quantity in tuple(getattr(d, "REQUIRES", ()))}) or ["the model"]
+        plan.problems.append(
+            f"the model's {', '.join(readers)} would read {quantity}: {quantity} is a cadenced engine's record of "
+            f"which call its answers are - its own record, read by nothing, kept beside the run and never fed into "
+            f"it.")
     blocks = {block.name: block for block in plan.engines.values()}
     for name in sorted(engine_writers):
         engines = engine_writers[name]

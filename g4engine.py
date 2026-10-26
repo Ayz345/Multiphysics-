@@ -2145,7 +2145,8 @@ class EngineBlock(Block):
             # Every sample between its calls holds an older answer, so the run
             # says which, sample by sample (stage 9, M1-2a; Gate's (c)).
             ports.append(Port("answered_at", "time", "s",
-                              help="the start of the step whose call this engine's answers are"))
+                              help="the start of the step whose call this engine's answers are",
+                              own_record=True))
         return ports
 
     def calls_every(self):
