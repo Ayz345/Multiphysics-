@@ -16,6 +16,8 @@ models are BUILT with OpenMC's Python (.venv-engines), and a statepoint is stood
   number of at least 1.
 - E4b: fewer inactive batches than W refused in check (the connection's inactive, and its restart.inactive); fewer than
   2 active batches refused; s_a = 0 said "the band is a point" and judged on exact equality.
+- E4c: entropy_mesh beside a depletion refused by name in check - a depletion call returns before the entropy is
+  said, and silence under a stated key would be a silent pass (Gate's ruling of 11:05); a depletion alone passes.
 - E5 (a pin): no entropy_mesh, so no mesh on the model and no entropy words.
 - E6: the source sites per occupied cell, on a stood-in bank; under 20 said, not refused; sites outside the mesh
   counted.
@@ -173,6 +175,13 @@ class TheDegenerateCases(unittest.TestCase):
                 self.assertFalse(ok)
                 self.assertIn("entropy_mesh", why)
                 self.assertIn(word, why)
+
+    def test_e4c_a_mesh_beside_a_depletion_refused_by_name(self):
+        depletion = {"power_from": "heat_source", "timesteps": [86400.0]}
+        ok, why = refused(entropy_mesh=MESH, depletion=depletion)
+        self.assertFalse(ok)
+        self.assertIn("entropy_mesh beside a depletion", why)
+        self.assertEqual(refused(depletion=depletion), (True, ""))
 
     def test_e5_a_good_mesh_and_none_both_pass_check(self):
         for stated in ({"entropy_mesh": MESH}, {}):
