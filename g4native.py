@@ -3267,6 +3267,12 @@ def mesh_against_geometry(record, options, region):
     return None
 
 
+# The worker's GLOBAL answers (stage 9, M1-3f): numbers for the whole core, read off the statepoint itself and never
+# from a body's tally - exactly the bridge's produced quantities whose catalogue scope is "global" (test_k_live's B6c).
+# solve_openmc reads it where it walks the wants; a global answer missing here was looked for as a body named None.
+OPENMC_GLOBAL_ANSWERS = ("k_eff", "beta_eff", "generation_time", "k_live", "k_live_sigma")
+
+
 def k_live_values(k, sigma, asked):
     """{k_live, k_live_sigma} of a statepoint's k and its standard deviation, each where it is asked for (stage 9,
     M1-3b): the live transport's own k as a number of its own, and its sigma beside it as a value, not the shared
@@ -3319,7 +3325,7 @@ def solve_openmc(request, options, folder):
             extra.update(kinetics_groups(sp))
         for wanted in request["wants"]:
             quantity, region = wanted["quantity"], wanted["region"]
-            if quantity in ("k_eff", "beta_eff", "generation_time"):
+            if quantity in OPENMC_GLOBAL_ANSWERS:
                 continue
             body = next(r for r in request["regions"] if r["name"] == region)
             entry = mapping[region]
