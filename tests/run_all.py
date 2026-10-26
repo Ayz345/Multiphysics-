@@ -205,6 +205,8 @@ CHECKS = [
      "A BODY'S COMPOSITION IS OWNED ONLY BY AN ENGINE WHOSE CARRIED STATE IS ITS INVENTORY"),
     ("openmc_followed_stack", "the followed fuel grows as S4 built it: its bottom held, what rests on its top carried or stretched",
      "THE FOLLOWED FUEL GROWS AS S4 BUILT IT: ITS BOTTOM HELD, WHAT RESTS ON ITS TOP CARRIED OR STRETCHED"),
+    ("engine_at", "a per_step engine is called at the named times its use states, holding its answer between",
+     "A PER_STEP ENGINE IS CALLED AT THE NAMED TIMES ITS USE STATES"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
