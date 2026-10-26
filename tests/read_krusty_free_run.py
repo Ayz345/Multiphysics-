@@ -563,6 +563,25 @@ def same_double(a, b):
     return a == b or (isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b))
 
 
+def handed_dimensions(response, body):
+    """J5: the dimensions a held meshfem answer hands for the body (its followed_dimensions), or None."""
+    return (response.get("coefficients") or {}).get("followed_dimensions", {}).get(body)
+
+
+def reactivity_terms(block, dims, temperature):
+    """J5: the block's terms at the dimensions in force and the engine temperature - each sensitivity times its step
+    from the block's start."""
+    steps_k = {key: float(dims[key]) - float(block["start"][key]) for key in ("rmax", "rmin", "half_z")}
+    steps_k["temperature"] = temperature - float(block["start"]["temperature"])
+    return {key: float(block["sensitivities"][key][0]) * steps_k[key] for key in steps_k}
+
+
+def published_reactivity(terms, ext):
+    """J5: the published reactivity, ext + the terms (pcm), and its bound eps (10 sum|t| + 4|ext|) x 1e5."""
+    return ((ext + math.fsum(terms.values())) * 1e5,
+            EPS * (10 * math.fsum(abs(v) for v in terms.values()) + 4 * abs(ext)) * 1e5)
+
+
 def read_segments(out):
     """A segmented run (stage 9, M1-4b) stitched into the one run: {t, series, log_lines, calls, unread, checks}, each
     check [code, label, ok, said].
@@ -574,7 +593,13 @@ def read_segments(out):
     one's first. The stitch takes the LATER one. The earlier one is judged and dropped: the state (model's names) equal
     as doubles, and every port of an engine NOT called at the boundary equal as doubles; an engine is called there
     when it has no answered_at (every step) or its answered_at in the later sample is the boundary. A name that differs
-    is a FAIL naming the name and the t.
+    is a FAIL naming the name and the t. The one model name that is not state (Gate's ruling of 26 Oct 22:05, R-a..R-d;
+    step B try 4): model.reactivity@<body>, the point kinetics' PUBLISHES (g4domain 1325) - ext + the block's terms at
+    the temperature handed, so the earlier sample, taken before the calls at the boundary, holds it from before them.
+    When the ONE engine recording temperature@<body> is called there, the later reactivity is taken like that engine's
+    ports; the dropped one is judged by J5's rule at its own sample's temperature and the dimensions the earlier
+    segments' meshfem calls handed, within J5's eps; both reactivities and both temperatures are said. Otherwise it
+    is judged equal as doubles, as the state is.
     S4 the calls: only the ones the records name, in their order (Gate's (C)); each under the one work, there, and named
     once. The call folders on disk that no record names are counted and left unread: a lost sitting's or a set-aside
     segment's, and a FAIL with neither. S5 the run whole: every segment of the clock stitched, none running."""
@@ -618,24 +643,52 @@ def read_segments(out):
                   t[-1] == boundary == record["t"][0] and sorted(series) == sorted(record["series"]),
                   f"earlier ends {t[-1]!r}, later starts {record['t'][0]!r}; names {len(series)} and "
                   f"{len(record['series'])}")
-            state, ports, taken = [], [], []
+            def called(engine):
+                answered = record["series"].get(f"{engine}.answered_at")
+                return answered is None or answered[0] == boundary
+
+            state, ports, taken, published = [], [], [], []
             for name in sorted(record["series"]):
                 if name not in series:
                     continue
                 end, start = series[name][-1], record["series"][name][0]
+                if name.startswith("model.reactivity@"):
+                    body = name.split("@", 1)[1]
+                    hands = [n for n in record["series"]
+                             if n.startswith("engine") and n.endswith(f".temperature@{body}")]
+                    if len(hands) == 1 and called(hands[0].split(".")[0]):
+                        published.append((name, body, hands[0], end, start))
+                        continue
                 if name.startswith("model"):
                     if not same_double(end, start):
                         state.append(f"{name} at t {boundary:g}: {end!r} against {start!r}")
                     continue
-                block = name.split(".")[0]
-                answered = record["series"].get(f"{block}.answered_at")
-                if answered is None or answered[0] == boundary:
+                if called(name.split(".")[0]):
                     taken.append(name)
                 elif not same_double(end, start):
                     ports.append(f"{name} at t {boundary:g}: {end!r} against {start!r}")
             judge("S3", f"the boundary at t {boundary:g} s: the state equal in both samples, as doubles", not state,
                   "; ".join(state[:6]) if state else
-                  f"{sum(1 for n in record['series'] if n.startswith('model'))} names")
+                  f"{sum(1 for n in record['series'] if n.startswith('model')) - len(published)} names")
+            for name, body, hand, end, start in published:
+                block = json.loads(Path(driven["block"]).read_text(encoding="utf-8"))
+                dims = None                       # J5's: in force at the earlier sample, the last its calls handed
+                for held in read_calls(work, calls):
+                    handed = handed_dimensions(held["response"], body)
+                    if handed is not None:
+                        dims = handed
+                temp_end, temp_start = series[hand][-1], record["series"][hand][0]
+                both = f"{name} {end!r} then {start!r}; {hand} {temp_end!r} then {temp_start!r}"
+                if dims is None:
+                    judge("S3", f"the boundary at t {boundary:g} s: the dropped {name} by J5's rule", False,
+                          f"no dimensions handed by the earlier segments' meshfem calls; {both}")
+                    continue
+                expected, bound = published_reactivity(reactivity_terms(block, dims, temp_end),
+                                                       float(driven["reactivity_external"]))
+                judge("S3", f"the boundary at t {boundary:g} s: the dropped {name} is J5's rule at its own sample's "
+                      f"temperature, within J5's eps; the later one taken ({hand.split('.')[0]} called there)",
+                      abs(end - expected) <= bound, f"{both}; J5's rule at the earlier {expected!r}, |d| "
+                      f"{abs(end - expected):.3e} <= {bound:.3e}")
             judge("S3", f"the boundary at t {boundary:g} s: every port of an engine not called there equal, as doubles",
                   not ports, "; ".join(ports[:6]) if ports else
                   f"the later sample taken for the {len(taken)} names of the engines called there")
@@ -898,15 +951,12 @@ def main():
         mean = math.fsum(v * x for v, x in zip(values, weights)) / math.fsum(weights)
         if means[i] != mean:
             worst_mean.append(i)
-        handed = (held.get("coefficients") or {}).get("followed_dimensions", {}).get("Fuel")
+        handed = handed_dimensions(held, "Fuel")
         if handed is not None and i < steps:
             dims = handed
-        steps_k = {key: float(dims[key]) - float(block["start"][key]) for key in ("rmax", "rmin", "half_z")}
-        steps_k["temperature"] = means[i] - float(block["start"]["temperature"])
-        terms = {key: float(block["sensitivities"][key][0]) * steps_k[key] for key in steps_k}
+        terms = reactivity_terms(block, dims, means[i])
         terms_at.append(terms)
-        expected = (ext + math.fsum(terms.values())) * 1e5
-        bound = EPS * (10 * math.fsum(abs(v) for v in terms.values()) + 4 * abs(ext)) * 1e5
+        expected, bound = published_reactivity(terms, ext)
         if abs(rho_rec[i] - expected) > bound:
             worst_rho.append((i, rho_rec[i], expected, bound))
     check("J5", "every sample's engine temperature is the held answer's volume mean (fsum(v w) / fsum(w))",

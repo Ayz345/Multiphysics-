@@ -45,6 +45,12 @@ Judged against the UNINTERRUPTED run AS DOUBLES (the run is the same arithmetic 
   refusal. The one end of a sitting's WSL side (--end-sitting): TERM, a stated wait, KILL, listed again. A lost call
   that answered after its sitting ended, and a bank newer than driver.json's last write (the lost segment's start),
   are NAMED and still lost.
+- S8 the reactivity at a boundary (step B try 4's S3 finding, Gate's ruling of 26 Oct 22:05, R-a..R-e): a segment's
+  end sample holds the published values from before the calls at its end time, and the point kinetics' reactivity is
+  published (ext + the block's terms at the temperature handed), not integrated. The stitch takes the later reactivity
+  when the engine handing its temperature is called at the boundary, judges the dropped one by J5's own rule at its own
+  sample's temperature, and says both reactivities and both temperatures. Every other model name, and the reactivity
+  when that engine is not called there, stays judged equal as doubles.
 
     python tests/test_segmented_run.py
 """
@@ -52,6 +58,7 @@ import contextlib
 import hashlib
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -702,6 +709,103 @@ class S7TheLostSittingsWorkers(unittest.TestCase):
         read = reader.read_segments(out)
         self.assertIn(stray, read["unread"])                                      # still lost: no record names it
         self.assertEqual(read["series"], whole["series"])
+
+
+class S8TheReactivityAtABoundary(unittest.TestCase):
+    """Step B try 4's S3 finding (Gate's ruling GATE_M1_4B_STEP_B4_S3_WORD_MSG.txt, R-a..R-e): a segment's END sample
+    holds the published values from BEFORE the calls at its end time. The point kinetics' reactivity is PUBLISHED, not
+    integrated (g4domain's PUBLISHES and FEEDTHROUGH): ext + the block's terms at the temperature handed, so it moves
+    with the engine that hands the temperature when that engine is called at the boundary. A run built by hand: two
+    segments, t 0-10 and 10-15 s, the boundary at 10 s; meshfem every step, its calls handing the dimensions."""
+    EXT = 0.0012
+    BLOCK = {"start": {"rmax": 1.0, "rmin": 0.5, "half_z": 2.0, "temperature": 300.0},
+             "sensitivities": {"rmax": [-1.1e-3], "rmin": [2.3e-4], "half_z": [-4.7e-4], "temperature": [-2.9e-5]}}
+    DIMS = {"meshfem_a": {"rmax": 1.0004, "rmin": 0.5001, "half_z": 2.0007}, "meshfem_b": None,
+            "meshfem_c": {"rmax": 1.0009, "rmin": 0.5003, "half_z": 2.0015}}
+
+    def rho(self, dims, temperature):
+        """J5's rule, by hand: (ext + the block's terms) x 1e5."""
+        start, sense = self.BLOCK["start"], self.BLOCK["sensitivities"]
+        terms = [sense[k][0] * (dims[k] - start[k]) for k in ("rmax", "rmin", "half_z")]
+        terms.append(sense["temperature"][0] * (temperature - start["temperature"]))
+        return (self.EXT + math.fsum(terms)) * 1e5
+
+    def a_run(self, change=None):
+        """The run on disk, as the driver leaves it, with the boundary's two samples; `change(earlier, later)` edits
+        the two records' series first. Returns the reader's read_segments of it."""
+        out = Path(tempfile.mkdtemp(prefix="segmented_s8_")) / "run"
+        work = out / "work"
+        for n, t0 in zip(self.DIMS, (0.0, 5.0, 10.0)):
+            dims = self.DIMS[n]
+            (work / n).mkdir(parents=True)
+            (work / n / "request.json").write_text(json.dumps({"options": {}, "request": {"t0": t0, "t1": t0 + 5.0}}),
+                                                   encoding="utf-8")
+            answer = {"coefficients": {"followed_dimensions": {"Fuel": dims}}} if dims else {}
+            (work / n / "response.json").write_text(json.dumps(answer), encoding="utf-8")
+        (out / "inputs").mkdir()
+        (out / "inputs" / "block.json").write_text(json.dumps(self.BLOCK), encoding="utf-8")
+        temp, da, dc = "engine_meshfem_per_step.temperature@Fuel", self.DIMS["meshfem_a"], self.DIMS["meshfem_c"]
+        earlier = {temp: [300.0, 300.25, 300.25],                   # the end sample repeats the one before it
+                   "model.reactivity@Fuel": [self.rho(da, 300.0)] + [self.rho(da, 300.25)] * 2,
+                   "model:Fuel:n": [1.0, 1.0001, 1.0002], "model:Fuel:C1": [3.0, 3.0001, 3.0002]}
+        later = {temp: [300.5, 300.75], "model.reactivity@Fuel": [self.rho(dc, 300.5), self.rho(dc, 300.75)],
+                 "model:Fuel:n": [1.0002, 1.0003], "model:Fuel:C1": [3.0002, 3.0003]}
+        if change is not None:
+            change(earlier, later)
+        lines = []
+        for k, own, t, series, calls in ((1, [0.0, 10.0], [0.0, 5.0, 10.0], earlier, ["meshfem_a", "meshfem_b"]),
+                                         (2, [10.0, 15.0], [10.0, 15.0], later, ["meshfem_c"])):
+            (out / "segments").mkdir(exist_ok=True)
+            record = out / "segments" / f"record_{k}.json"
+            record.write_text(json.dumps({"k": k, "clock": {"whole": [0.0, 15.0], "segment": own}, "t": t,
+                                          "series": series, "log_lines": {}, "calls": calls}), encoding="utf-8")
+            restart = out / "segments" / f"restart_{k}.json"
+            restart.write_text("{}", encoding="utf-8")
+            lines.append({"k": k, "t": own, "calls": calls, "record": f"segments/record_{k}.json",
+                          "record_sha256": sha256(record), "restart": f"segments/restart_{k}.json",
+                          "restart_sha256": sha256(restart)})
+        (out / "driver.json").write_text(json.dumps({
+            "work": str(work), "block": str(out / "inputs" / "block.json"), "reactivity_external": self.EXT,
+            "clock": [0.0, 15.0], "ends": [10.0, 15.0], "segments": lines, "lost": [], "not_whole": [], "failed": [],
+            "running": None}), encoding="utf-8")
+        return reader.read_segments(out)
+
+    @staticmethod
+    def failed(read):
+        return " ".join(str(part) for c in read["checks"] if not c[2] for part in c)
+
+    def test_s8_1_the_reactivity_moves_with_the_called_temperature_the_later_taken_and_both_said(self):
+        read = self.a_run()
+        self.assertEqual(self.failed(read), "")
+        da, dc = self.DIMS["meshfem_a"], self.DIMS["meshfem_c"]
+        said = " ".join(check[3] for check in read["checks"] if check[0] == "S3")
+        for value in (self.rho(da, 300.25), self.rho(dc, 300.5), 300.25, 300.5):     # R-d: both of each, as doubles
+            self.assertIn(repr(value), said)
+        self.assertEqual(read["series"]["model.reactivity@Fuel"][2], self.rho(dc, 300.5))
+
+    def test_s8_2_the_integrated_state_still_judged_equal(self):
+        def change(earlier, later):
+            later["model:Fuel:C1"][0] *= 1.0 + 1e-12
+        said = self.failed(self.a_run(change))
+        self.assertIn("model:Fuel:C1", said)
+        self.assertIn("10", said)
+
+    def test_s8_3_the_temperatures_engine_not_called_there_the_reactivity_judged_equal(self):
+        def change(earlier, later):
+            earlier["engine_meshfem_per_step.answered_at"] = [0.0, 5.0, 5.0]
+            later["engine_meshfem_per_step.answered_at"] = [5.0, 15.0]
+            temp = "engine_meshfem_per_step.temperature@Fuel"
+            later[temp][0] = earlier[temp][-1]                     # not called: its port equal, as S3 judges it
+        said = self.failed(self.a_run(change))
+        self.assertIn("model.reactivity@Fuel", said)
+        self.assertIn("10", said)
+
+    def test_s8_4_a_dropped_reactivity_not_its_own_temperatures_is_a_fail(self):
+        def change(earlier, later):
+            earlier["model.reactivity@Fuel"][-1] += 1e-6
+        said = self.failed(self.a_run(change))
+        self.assertIn("model.reactivity@Fuel", said)
+        self.assertIn("10", said)
 
 
 def child_main(argv):
