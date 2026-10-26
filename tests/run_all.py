@@ -215,6 +215,8 @@ CHECKS = [
      "SEED_PER_CALL: EACH LIVE CALL ITS OWN SEED, SAID, A RE-ASKED STEP KEEPING ITS OWN"),
     ("source_entropy", "source_entropy: each call says its source's convergence, by a stated rule, and its ""sampling",
      "SOURCE_ENTROPY: EACH CALL SAYS ITS SOURCE'S CONVERGENCE, BY A STATED RULE, AND ITS SAMPLING"),
+    ("two_cadences", "two cadences: each engine's answered_at its own record, read by nothing",
+     "TWO CADENCES: EACH ENGINE'S ANSWERED_AT ITS OWN RECORD, READ BY NOTHING"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
