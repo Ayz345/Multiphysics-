@@ -210,21 +210,69 @@ def volume_of(volume):
 TUBE_FOLLOWED = ("rmax", "rmin", "half_z")
 
 
+FOLLOW_HELD = ("z-", "z+")
+STRETCHABLE = ("tube", "box")
+
+
+def follow_rules(config, follow):
+    """{body: its rule or None} of a connection's `follow` - a list of bodies (M1-2c: each grows about its centre) or a
+    map {body: {"held": "z-"|"z+", "carries": [...], "stretches": [...]}} (stage 9, M1-F5: S4's rule) - or a
+    FollowError naming what is wrong: a name the geometry does not hold, a held face that is neither end, a stretched
+    body that is not a tube or a box."""
+    if isinstance(follow, (list, tuple)):
+        return {str(name): None for name in follow}
+    if not isinstance(follow, dict):
+        raise FollowError(f"follow is a list of bodies or a map of each to its rule, not {follow!r}")
+    shapes = {v.get("name"): v.get("shape") for v in g4placement.described(config)}
+    rules = {}
+    for name, rule in follow.items():
+        if rule is None:
+            rules[name] = None
+            continue
+        if not isinstance(rule, dict) or set(rule) - {"held", "carries", "stretches"}:
+            raise FollowError(f"{name}'s follow rule is {{\"held\", \"carries\", \"stretches\"}}, not {rule!r}")
+        if rule.get("held") not in FOLLOW_HELD:
+            raise FollowError(f"{name}'s follow rule holds one end, held \"z-\" or \"z+\", not {rule.get('held')!r}")
+        for key in ("carries", "stretches"):
+            for other in rule.get(key) or ():
+                if other not in shapes:
+                    raise FollowError(f"{name}'s follow rule {key} {other}, which the geometry does not hold")
+                if other == name:
+                    raise FollowError(f"{name}'s follow rule {key} {name} itself")
+                if key == "stretches" and shapes[other] not in STRETCHABLE:
+                    raise FollowError(f"{name}'s follow rule stretches {other}, a {shapes[other]}; a body is stretched "
+                                      f"along z only where it has a half_z, a tube or a box")
+        rules[name] = {"held": rule["held"], "carries": list(rule.get("carries") or ()),
+                       "stretches": list(rule.get("stretches") or ())}
+    return rules
+
+
 def followed_config(config, coefficients, follow):
     """(a copy of `config` with each body named in `follow` at the dimensions last handed for it, the words said) - the
     geometry an engine whose connection states `follow` is handed (stage 9, M1-2c: OpenMC's cells take the followed
     dimensions). `coefficients["followed_dimensions"]` holds, per body, {rmax, rmin, half_z} in FOLLOWED_UNIT, as an
     expanding call hands them (g4native.followed_coefficients); each is set on the body's params in the body's own
-    unit. Nothing handed yet for a body: it is the placed body, and said. Only the followed bodies' dimensions move -
-    their centres stay (M1c), and the bodies cut out of them stay placed, as meshfem's mesh keeps them (M3-5) - and
-    `config` itself is not changed."""
+    unit. Nothing handed yet for a body: it is the placed body, and said. `config` itself is not changed.
+
+    How the followed body grows against what it rests on is the connection's (`follow_rules`):
+    - a list: it grows about its centre, and every other body stays placed (M1-2c's rule, M1c's for a mesh);
+    - a rule (stage 9, M1-F5; S4's builder, FROZEN_S4): its `held` end fixed, half_z the handed one; each body it
+      `carries` translated by the growth of its length; each it `stretches` with the held side fixed and the far face
+      moved by that growth. EVERY OTHER BODY KEEPS ITS ABSOLUTE PLACE: positions are written in the mother's frame, so
+      a child's pos is rewritten wherever its mother moves and it does not (a pipe's pool stays put while the pipe
+      stretches)."""
     out = copy.deepcopy(config)
     handed = (coefficients or {}).get("followed_dimensions") or {}
+    rules = follow_rules(config, follow)
     said = []
+    written = g4placement.described(out)
+    by_name = {v.get("name"): v for v in written}
+    placed = {v.get("name"): g4placement.absolute_centre(v, by_name) for v in written}      # metres, before any change
+    motion = {}                                                 # body -> how far its absolute centre moves along z, m
     # The list as written, through the one door (test_placement): these are its bodies, set in place.
-    for volume in g4placement.described(out):
+    for volume in written:
         name = volume.get("name")
-        if name not in follow:
+        if name not in rules:
             continue
         dims = handed.get(name)
         if dims is None:
@@ -232,8 +280,35 @@ def followed_config(config, coefficients, follow):
             continue
         unit = volume.get("unit", "cm")
         scale = UNIT_M[FOLLOWED_UNIT] / UNIT_M[unit]
+        before = float(volume["params"]["half_z"])
         for key in TUBE_FOLLOWED:
             volume["params"][key] = float(dims[key]) * scale
         said.append(f"{name} built at the followed dimensions, in {unit}: "
                     + ", ".join(f"{key} {volume['params'][key]:.9g}" for key in TUBE_FOLLOWED))
+        rule = rules[name]
+        if rule is None:
+            continue
+        growth = (float(volume["params"]["half_z"]) - before) * UNIT_M[unit]       # of half_z, m
+        away = 1.0 if rule["held"] == "z-" else -1.0
+        motion[name] = away * growth
+        lift = away * 2.0 * growth
+        for other in rule["carries"]:
+            motion[other] = motion.get(other, 0.0) + lift
+        for other in rule["stretches"]:
+            body = by_name[other]
+            o_unit = body.get("unit", "cm")
+            body["params"]["half_z"] = float(body["params"]["half_z"]) + abs(lift) / 2.0 / UNIT_M[o_unit]
+            motion[other] = motion.get(other, 0.0) + lift / 2.0
+        said.append(f"{name}: held at {rule['held']}, its centre moved {motion[name] * 100.0:+.9g} cm; carried "
+                    f"{lift * 100.0:+.9g} cm: {', '.join(rule['carries']) or 'none'}; stretched {lift * 100.0:+.9g} "
+                    f"cm at the far face: {', '.join(rule['stretches']) or 'none'}")
+    if motion:
+        for volume in written:
+            mother = volume.get("mother", "World")
+            own, theirs = motion.get(volume.get("name"), 0.0), motion.get(mother, 0.0) if mother in by_name else 0.0
+            if own == theirs:
+                continue                                        # it moves with its frame, or neither moves
+            pos = volume.setdefault("pos", {"x": 0.0, "y": 0.0, "z": 0.0})
+            p_unit = volume.get("pos_unit", "cm")
+            pos["z"] = float(pos.get("z", 0.0)) + (own - theirs) / UNIT_M[p_unit]
     return out, said

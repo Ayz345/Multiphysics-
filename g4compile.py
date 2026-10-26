@@ -1275,7 +1275,7 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
         # the followed volume (M1c). meshfem and PointKinetics keep the coupled model's geometry, so meshfem's mesh
         # and its fingerprint do not move (stage 9, M1-2c). Said in the block's log as each call is handed it.
         def geometry_at(t, said=False):
-            config, words = g4follow.followed_config(coupled.geometry_at(t), coupled.coefficients, list(follow))
+            config, words = g4follow.followed_config(coupled.geometry_at(t), coupled.coefficients, follow)
             if said:
                 block.log_lines.extend(f"t {t:g} s: {w}" for w in words)
             return config
@@ -1294,8 +1294,13 @@ def _follow_refused(use, options, spec):
     (rmax, rmin, half_z), they move the cells the app builds from its own bodies, and only a body the transport holds
     matter in."""
     follow = options.get("follow")
-    if not isinstance(follow, list) or not all(isinstance(n, str) for n in follow):
-        return f"{use.id}: follow is a list of the bodies whose followed dimensions the transport takes, not {follow!r}"
+    if not (isinstance(follow, list) and all(isinstance(n, str) for n in follow)) and not isinstance(follow, dict):
+        return (f"{use.id}: follow is a list of the bodies whose followed dimensions the transport takes, or a map of "
+                f"each to its rule (held, carries, stretches), not {follow!r}")
+    try:
+        g4follow.follow_rules(spec.config, follow)
+    except g4follow.FollowError as error:
+        return f"{use.id}: {error}"
     if options.get("geometry") != "app":
         return (f"{use.id}: follow moves the cells OpenMC builds from the app's own bodies (geometry: app); this "
                 f"connection's cells are a model file's, which are not the app's to move")
