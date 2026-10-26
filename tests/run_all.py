@@ -211,6 +211,8 @@ CHECKS = [
      "K_LIVE IS ITS OWN QUANTITY: RECORDED, WITH ITS SIGMA, AND READ BY NOTHING"),
     ("k_check_rule", "the k check's rule: the block at the handed state, rho_live against it, k_0 against S4 ""first",
      "THE K CHECK'S RULE: THE BLOCK AT THE HANDED STATE, RHO_LIVE AGAINST IT, K_0 AGAINST S4 FIRST"),
+    ("seed_per_call", "seed_per_call: each live call its own seed, said, a re-asked step keeping its own",
+     "SEED_PER_CALL: EACH LIVE CALL ITS OWN SEED, SAID, A RE-ASKED STEP KEEPING ITS OWN"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
