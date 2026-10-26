@@ -4,10 +4,11 @@ and GATE_M1_4A_READING_WORD_MSG.txt): R01's driver gains the run of record's var
 shape live every 12 steps and the k checks at the seven named times - and its reader the lines that judge it. R01's own
 variant and reader are untouched. No transport runs here: the study is composed and compiled, never run.
 
-- L1: compose("LIVE") gives R01's study plus the two live uses of the statement's section 1 - the shape use every 12
-  (100,000 particles, 50 + 150, restarted 5 + 150) and the k-check use at [0, 400, 460, 540, 620, 900, 3300] (100,000
-  particles, 30 + 1798, restarted 20 + 1798, seed 1729 per call, the smoke's entropy mesh) - meshfem's shape "live"
-  through its map, the kinetics table on the precompute alone, and a compile with no problem.
+- L1: compose("LIVE") - a run of record of its own (RECORD_RUNS), never one of R01's bounds (VARIANTS, M3-7's set,
+  untouched; Gate's route (b) at 15:24) - gives R01's study plus the two live uses of the statement's section 1: the
+  shape use every 12 (100,000 particles, 50 + 150, restarted 5 + 150) and the k-check use at [0, 400, 460, 540, 620,
+  900, 3300] (100,000 particles, 30 + 1798, restarted 20 + 1798, seed 1729 per call, the smoke's entropy mesh) -
+  meshfem's shape "live" through its map, the kinetics table on the precompute alone, and a compile with no problem.
 - L2 (R01's pin, the composition): compose("R01") writes the meshfem connection main() wrote for R01 - the shipped one
   with its executable and python made absolute, expansion_reference and the loss's surroundings at T0 - and R01's two
   engine uses with no live key. (The pin against R01's ACTUAL inputs and its reader's record is a greens row.)
@@ -70,7 +71,8 @@ class TheLiveVariantComposes(unittest.TestCase):
         cls.k_check = [u for u in cls.openmc if u.usage == "per_step" and "at" in u.params]
 
     def test_l1_four_engine_uses_the_kinetics_on_the_precompute_alone(self):
-        self.assertIn("LIVE", driver.VARIANTS)
+        self.assertIn("LIVE", driver.RECORD_RUNS)
+        self.assertNotIn("LIVE", driver.VARIANTS)           # M3-7's run set, R01's bounds, stays its own (route (b))
         self.assertEqual((len(self.meshfem), len(self.precompute), len(self.shape), len(self.k_check)), (1, 1, 1, 1))
         self.assertEqual(len(self.study.engine_uses), 4)
         self.assertEqual(self.precompute[0].params.get("path"), str(KINETICS))
