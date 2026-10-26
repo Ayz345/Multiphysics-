@@ -2038,6 +2038,15 @@ class Surrogate:
 # An engine in the graph
 # ===========================================================================
 
+def named_time_index(at, t0):
+    """The position of t0 among a use's named times `at` (stage 9, M1-3a), or None where it is none of them, to 1e-9
+    relative: the one matcher, asked by EngineBlock._due's firing and by OpenMC's seed_per_call (M1-3d)."""
+    for n, t in enumerate(at):
+        if abs(t0 - t) <= 1e-9 * max(1.0, abs(t)):
+            return n
+    return None
+
+
 class EngineBlock(Block):
     """
     One adapter, used one way, as a node in the model.
@@ -2149,7 +2158,7 @@ class EngineBlock(Block):
         """Whether the step starting at t0 calls it: one of its named times, or
         every N-th step."""
         if self.at is not None:
-            return any(abs(t0 - t) <= 1e-9 * max(1.0, abs(t)) for t in self.at)
+            return named_time_index(self.at, t0) is not None
         return (self._step - 1) % self.every == 0
 
     def _mesh_support(self, quantity, region=None):

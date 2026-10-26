@@ -19,7 +19,7 @@ import uuid
 
 import g4placement
 import g4wire
-from g4engine import Adapter, Response, keyed, keyed_per_quantity, keyed_void
+from g4engine import Adapter, Response, keyed, keyed_per_quantity, keyed_void, named_time_index
 from g4system import Param
 
 _deadline = None
@@ -678,11 +678,17 @@ class NativeAdapter(Adapter):
         self._composition = None
         super().prepare(ctx)
 
+    def for_this_call(self, options, request):
+        """The options this one call's worker is handed, and the lines its log says of them: the connection's own,
+        nothing said, unless a bridge varies one call by call (OpenMC's seed_per_call)."""
+        return options, []
+
     def evaluate(self, request, ctx=None):
         container_name = None
         options = {}
         try:
             options = self.options()
+            options, said = self.for_this_call(options, request)
             if self.is_reference_case(options):
                 if options.get("fixed_geometry") is not True:
                     raise ValueError("reference-case bridge requires fixed_geometry=true")
@@ -722,6 +728,7 @@ class NativeAdapter(Adapter):
                 json.loads((folder / "response.json").read_text(encoding="utf-8")),
                 folder, "the response"))
             response.errors = response.validate(request.wants)
+            response.log.extend(said)
             response.log.append(f"{self.ID} artifacts: {folder}")
             return response
         except Exception as error:
@@ -816,11 +823,39 @@ class OpenMCAdapter(NativeAdapter):
         DIGEST of the last call's final source bank - eight integers and a t0, numbers alone, as the engine door
         asks - and putting that back puts the engine back. The bank is kept in restart_banks/ under its own sha256, so
         it cannot be rewritten without its name ceasing to fit; it is checked against its name on use
-        (`openmc_restart`); so a rewound sweep finds the same bytes, and with the same seed is the same transport. A
-        bank gone or changed is refused by name, never used silently. The rule this keeps (`Adapter.recoverable`) is
-        about state that cannot be put back; this can.
+        (`openmc_restart`); so a rewound sweep finds the same bytes and runs at the same seed, which is not the same
+        double: OpenMC on threads does not repeat its last digits (Gate's ruling at M1-3c's close). A bank gone or
+        changed is refused by name, never used silently. The rule this keeps (`Adapter.recoverable`) is about state
+        that cannot be put back; this can.
         """
         return True
+
+    def check(self, options, container):
+        try:
+            _seed_per_call(options)
+        except ValueError as error:
+            return False, str(error)
+        return super().check(options, container)
+
+    def for_this_call(self, options, request):
+        """
+        seed_per_call (stage 9, M1-3d; Gate's rulings (g) and of 10:05): a call runs at the connection's seed plus its
+        call index - the position of its t0 in the use's own stated `at`, matched by the one matcher the use's firing
+        asks (`named_time_index`) - and says so. The index is read from the statement, never from the calls made: a
+        re-ask, a go-back, a fresh adapter, a split run's resumed half and a new process all run a step at its own
+        seed, not a new draw, and distinct named times run at distinct seeds. (The same seed is not the same double:
+        OpenMC on threads does not repeat its last digits, Gate's ruling at M1-3c's close.) A t0 that is none of the
+        use's `at` is refused, never given a seed by a count. Without seed_per_call every call runs at the
+        connection's one seed and nothing is said, as before.
+        """
+        if not _seed_per_call(options):
+            return options, []
+        n = named_time_index([float(t) for t in options["at"]], float(request.t0))
+        if n is None:
+            raise ValueError(f"seed_per_call: t0 {request.t0:g} s is none of the use's at {options['at']!r}, so it has "
+                             f"no seed of its own; it is refused rather than given one by a count")
+        seed = options["seed"] + n
+        return dict(options, seed=seed), [f"seed {seed}: the connection's {options['seed']} + call {n} (seed_per_call)"]
 
     def needs(self):
         """What it reads, including the power a depletion was told to burn at.
@@ -2231,6 +2266,28 @@ def _restart_inactive(options):
         raise ValueError(f"the connection's restart.inactive is {inactive!r}; it is a whole number of batches of at "
                          f"least 1 and fewer than its own inactive ({options.get('inactive')})")
     return inactive
+
+
+def _seed_per_call(options):
+    """The connection's seed_per_call: false unless stated; true or false and nothing else; and true only beside a
+    whole-number seed for the call index to be added to, on a use stating the named times `at` it numbers its calls
+    by (Gate's ruling of 10:05, change 1)."""
+    stated = options.get("seed_per_call", False)
+    if not isinstance(stated, bool):
+        raise ValueError(f"the connection's seed_per_call is {stated!r}; seed_per_call is true or false")
+    if not stated:
+        return False
+    seed = options.get("seed")
+    if seed is None:
+        raise ValueError("the connection states seed_per_call but states no seed: each call's seed is the "
+                         "connection's plus its call index, so the connection states its seed")
+    if not isinstance(seed, int) or isinstance(seed, bool):
+        raise ValueError(f"the connection's seed is {seed!r}; seed_per_call adds the call index to a whole number")
+    at = options.get("at")
+    if not isinstance(at, (list, tuple)) or not at:
+        raise ValueError("seed_per_call numbers its calls by the use's at - each call's index is the position of its "
+                         "t0 among the use's named times - and this use states no at")
+    return True
 
 
 RESTART_BANKS = "restart_banks"
