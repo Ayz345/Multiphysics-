@@ -217,6 +217,8 @@ CHECKS = [
      "SOURCE_ENTROPY: EACH CALL SAYS ITS SOURCE'S CONVERGENCE, BY A STATED RULE, AND ITS SAMPLING"),
     ("two_cadences", "two cadences: each engine's answered_at its own record, read by nothing",
      "TWO CADENCES: EACH ENGINE'S ANSWERED_AT ITS OWN RECORD, READ BY NOTHING"),
+    ("krusty_live_run", "the live run: R01 with the shape live and the k checks, its reader; R01 untouched",
+     "THE LIVE RUN: R01 WITH THE SHAPE LIVE AND THE K CHECKS, ITS READER; R01 UNTOUCHED"),
     ("run_all_groups", "every test file in this folder is a run_all group, and every group has its file",
      "EVERY TEST FILE IS A RUN_ALL GROUP"),
     ("saved_run", "a run is written to disk and read back as it ran, and what it ran on is said",
