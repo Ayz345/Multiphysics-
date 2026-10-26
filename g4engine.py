@@ -2056,13 +2056,15 @@ class EngineBlock(Block):
     FEEDTHROUGH = "none"
 
     def __init__(self, name, adapter=None, usage="per_step", regions=(),
-                 wants=(), every=1, trigger=None):
+                 wants=(), every=1, trigger=None, at=None):
         super().__init__(name)
         self.adapter = adapter
         self.usage = usage
         self.regions = list(regions)        # RegionSnapshot providers
         self.wants = list(wants)            # [(quantity, region)]
         self.every = max(int(every), 1)     # for on_trigger: every N steps
+        # A per_step use's named model times (stage 9, M1-3a): called at the steps whose t0 is listed, and only there.
+        self.at = None if at is None else tuple(float(t) for t in at)
         self.trigger = trigger              # callable(t, u) -> bool
         self.drift_threshold = 0.0          # re-run when the inputs move this far
         self.geometry_at = None             # callable(t) -> geometry config
@@ -2138,9 +2140,17 @@ class EngineBlock(Block):
         return ports
 
     def calls_every(self):
-        """Whether this is a per_step engine its use calls every N > 1 steps,
-        holding its answer between (stage 9, M1-2a)."""
-        return self.usage == "per_step" and self.every > 1
+        """Whether this is a per_step engine its use calls only at some steps -
+        every N > 1 (stage 9, M1-2a) or at named times (M1-3a) - holding its
+        answer between."""
+        return self.usage == "per_step" and (self.every > 1 or self.at is not None)
+
+    def _due(self, t0):
+        """Whether the step starting at t0 calls it: one of its named times, or
+        every N-th step."""
+        if self.at is not None:
+            return any(abs(t0 - t) <= 1e-9 * max(1.0, abs(t)) for t in self.at)
+        return (self._step - 1) % self.every == 0
 
     def _mesh_support(self, quantity, region=None):
         """Where an answer on a mesh lives: in the body, or on a face of it."""
@@ -2515,9 +2525,10 @@ class EngineBlock(Block):
         if self.usage == "on_trigger" and not self._fires(t0, u):
             return self._answers()
         # A stated every on per_step, read exactly: called at steps 1, 1 + N,
-        # ...; between them its last answer is held, untouched (stage 9, M1-2a:
-        # it had been parsed, and ignored).
-        if self.calls_every() and (self._step - 1) % self.every != 0:
+        # ...; or a stated at, at the steps its times name (M1-3a); between them
+        # its last answer is held, untouched (stage 9, M1-2a: it had been
+        # parsed, and ignored).
+        if self.calls_every() and not self._due(t0):
             return self._answers()
         self._invoke(t0, t1, u, ctx)
         return self._answers()

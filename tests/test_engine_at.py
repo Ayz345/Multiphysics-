@@ -13,6 +13,8 @@ answered_at). Here an analytic per_step use stating at [0, 15, 30] on a 10-step 
   end); at together with every; times not in order, or one repeated; an at that is not a list of numbers; at on a use
   that is not per_step.
 - A5 (a pin): a use stating neither is called each step, as before.
+- A6 (a pin, a guard of the mend's new refusal; Gate's ruling GATE_M1_3A_WORD_MSG.txt): at on an engine that answers
+  its state at its step's end is refused, as every > 1 is (M1-2a's (e)).
 
     python tests/test_engine_at.py
 """
@@ -146,6 +148,10 @@ class ABadAtIsRefusedByName(unittest.TestCase):
         for at in (15.0, "0, 15", [0.0, "x"], [], [True]):
             with self.subTest(at=at):
                 self.assertIn("a list of the model times", self.said(at=at))
+
+    def test_a6_at_on_an_engine_answering_at_its_steps_end(self):
+        with mock.patch.object(g4engine.AnalyticAdapter, "answers_at_step_end", lambda self: True, create=True):
+            self.assertIn("answers its state at its step's end", self.said())
 
     def test_a4_at_on_a_use_that_is_not_per_step(self):
         for usage in ("precompute", "on_trigger"):

@@ -1182,6 +1182,44 @@ def _stated_every(use, adapter):
     return every, None
 
 
+def _stated_at(use, adapter, solver):
+    """(the use's named times, None), (None, None) where it states none, or (None, why it is refused) - a per_step use's
+    `at`: model times, each the start of a step on the clock (stage 9, M1-3a: the k checks' cadence)."""
+    if "at" not in use.params:
+        return None, None
+    at = use.params["at"]
+    if (not isinstance(at, (list, tuple)) or not at
+            or any(isinstance(t, bool) or not isinstance(t, (int, float)) for t in at)):
+        return None, (f"{use.id}: at is a list of the model times its steps start at, not {at!r}")
+    if use.usage != "per_step":
+        return None, f"{use.id}: at names steps to call it at, and a {use.usage} use is not called at named steps"
+    if "every" in use.params:
+        return None, (f"{use.id}: at and every together say twice when it is called; state the named times or the "
+                      f"steps between calls, not both")
+    times = [float(t) for t in at]
+    if any(b <= a for a, b in zip(times, times[1:])):
+        return None, f"{use.id}: at {at!r} lists its times in order, each once"
+    # The run's own clock, read as it is: a missing key is refused, never judged against an invented clock.
+    missing = [k for k in ("t_start", "t_end", "dt") if (solver or {}).get(k) is None]
+    if missing:
+        return None, (f"{use.id}: at is read against the run's clock, and the clock it was handed states no "
+                      f"{', '.join(missing)}")
+    start, end, dt = (float(solver[k]) for k in ("t_start", "t_end", "dt"))
+    outside = [t for t in times if t < start or t >= end]
+    if outside:
+        return None, (f"{use.id}: at {outside!r} lies outside the clock ([{start:g}, {end:g}) s): a call is the start "
+                      f"of a step, and there is no step there")
+    off = [t for t in times if abs((t - start) / dt - round((t - start) / dt)) > 1e-9]
+    if off:
+        return None, (f"{use.id}: at {off!r} is not on the clock's dt grid ({start:g} s + n x {dt:g} s): a call is "
+                      f"the start of a step")
+    if getattr(adapter, "answers_at_step_end", lambda: False)():
+        # As every > 1 (Gate's (e) at M1-2a): a sample would hold an older call's end, and its note would be wrong.
+        return None, (f"{use.id}: at on an engine that answers its state at its step's end would have its samples "
+                      f"hold an older call's end, and the run's note about them would be wrong; leave it out.")
+    return tuple(times), None
+
+
 def _engine_block(use, spec, coupled, runtime_config, solver=None):
     """One engine, with whatever adapter the study pointed it at."""
     adapter, problem = _adapter_for(use, spec, runtime_config)
@@ -1251,11 +1289,14 @@ def _engine_block(use, spec, coupled, runtime_config, solver=None):
     every, problem = _stated_every(use, adapter)
     if problem:
         return None, problem
+    at, problem = _stated_at(use, adapter, solver)
+    if problem:
+        return None, problem
     problem = _lag_refused(use, adapter, spec, regions)
     if problem:
         return None, problem
     block = g4engine.EngineBlock(_ident(use.id), adapter, use.usage,
-                                 regions=regions, wants=wants, every=every)
+                                 regions=regions, wants=wants, every=every, at=at)
     # Engines are handed the geometry as it stands at that moment, so a body
     # that moves is in the right place for the transport too.
     # The stand-in that lets this engine act between its own calls.
