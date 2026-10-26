@@ -3,14 +3,19 @@ Stage 9, M1-3d (C:/dev/stage9_measurements/m1/m1_3/M1_3_READING.md (g); Gate's r
 (g), and THE WORD for this red in GATE_M1_3C_WORD_MSG.txt): seed_per_call. Every OpenMC call used the connection's
 one seed, so k_0 and each k_i shared a random stream, their errors were correlated, and the quadrature sigma of their
 difference was not its sigma. A connection stating seed_per_call has each call run at the connection's seed plus its
-call index - the index of its t0 among the use's calls, so an iterated sweep re-asking a step keeps its seed - and
-says so in the call's log. No transport: the worker is stood in for, its request read back.
+call index - the position of its t0 in the use's own stated `at`, so a re-ask, a go-back, a fresh adapter, a resume
+and a new process all give a step the same seed (Gate's ruling GATE_M1_3D_DRAFT_WORD_MSG.txt, change 1) - and says so
+in the call's log. No transport: the worker is stood in for, its request read back.
 
 - S1: three calls at t0 0, 300 and 900 s run at seeds 1729, 1730 and 1731, each said: "seed 1730: the connection's
   1729 + call 1 (seed_per_call)".
 - S2: a step re-asked (an iterated sweep) runs at the seed of its first asking.
 - S3 (a pin): without seed_per_call every call runs at the connection's seed, and no seed line is said.
 - S4: refused by name - seed_per_call with no seed stated; seed_per_call that is not true or false.
+- S5: a second adapter of the same connection, asked first at t0 300 s - the split-run study's continuation, a fresh
+  plan resumed mid-clock - runs at 1730, its place in `at`, not at 1729.
+- S6: refused by name - seed_per_call on a use stating no `at`; a call whose t0 is none of the use's `at`, refused
+  rather than given a seed by any count, its worker never run.
 
     python tests/test_seed_per_call.py
 """
@@ -46,6 +51,9 @@ def request(t0):
     return req
 
 
+AT = [0.0, 300.0, 900.0]
+
+
 def called(the_adapter, times):
     """Each call's (the seed its worker was handed, the response's log), the worker stood in for."""
     seen = []
@@ -73,15 +81,21 @@ def called(the_adapter, times):
 class EachCallItsOwnSeed(unittest.TestCase):
 
     def test_s1_three_calls_three_seeds_each_said(self):
-        seeds, logs = called(adapter(seed_per_call=True), (0.0, 300.0, 900.0))
+        seeds, logs = called(adapter(seed_per_call=True, at=AT), (0.0, 300.0, 900.0))
         self.assertEqual(seeds, [1729, 1730, 1731])
         for n, log in enumerate(logs):
             said = [line for line in log if line.startswith(f"seed {1729 + n}:")]
             self.assertEqual(said, [f"seed {1729 + n}: the connection's 1729 + call {n} (seed_per_call)"], log)
 
     def test_s2_a_step_re_asked_keeps_its_seed(self):
-        seeds, _logs = called(adapter(seed_per_call=True), (0.0, 300.0, 300.0, 900.0))
+        seeds, _logs = called(adapter(seed_per_call=True, at=AT), (0.0, 300.0, 300.0, 900.0))
         self.assertEqual(seeds, [1729, 1730, 1730, 1731])
+
+    def test_s5_a_fresh_adapter_resumed_mid_clock_keeps_the_steps_seeds(self):
+        called(adapter(seed_per_call=True, at=AT), (0.0,))
+        seeds, logs = called(adapter(seed_per_call=True, at=AT), (300.0, 900.0))
+        self.assertEqual(seeds, [1730, 1731])
+        self.assertIn("seed 1730: the connection's 1729 + call 1 (seed_per_call)", logs[0])
 
 
 class WithoutItAsBefore(unittest.TestCase):
@@ -95,12 +109,26 @@ class WithoutItAsBefore(unittest.TestCase):
 class ABadSeedPerCallIsRefused(unittest.TestCase):
 
     def test_s4_refused_by_name(self):
-        for stated, word in (({"seed_per_call": True, "seed": None}, "states no seed"),
-                             ({"seed_per_call": "yes"}, "seed_per_call is true or false")):
+        for stated, word in (({"seed_per_call": True, "seed": None, "at": AT}, "states no seed"),
+                             ({"seed_per_call": "yes", "at": AT}, "seed_per_call is true or false")):
             with self.subTest(stated=stated):
                 ok, why = adapter(**stated).check(adapter(**stated).options(), None)
                 self.assertFalse(ok)
                 self.assertIn(word, why)
+
+    def test_s6_no_at_refused_by_name(self):
+        the_adapter = adapter(seed_per_call=True)
+        ok, why = the_adapter.check(the_adapter.options(), None)
+        self.assertFalse(ok)
+        self.assertIn("seed_per_call numbers its calls by the use's at", why)
+
+    def test_s6_a_t0_off_the_at_refused_never_counted(self):
+        the_adapter = adapter(seed_per_call=True, at=AT)
+        seen = []
+        with mock.patch.object(g4native.subprocess, "run", lambda *a, **kw: seen.append(a)):
+            response = the_adapter.evaluate(request(600.0))
+        self.assertEqual(seen, [])
+        self.assertTrue([e for e in response.errors if "t0 600 s is none of the use's at" in e], response.errors)
 
 
 if __name__ == "__main__":
