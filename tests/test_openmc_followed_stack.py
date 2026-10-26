@@ -20,6 +20,8 @@ The connection's `follow` now states that rule, and followed_config applies it i
 - K3 (a pin): the list form ["Fuel"] holds the centre (M1-2c's own rule).
 - K4: refused by name - a carried or stretched name not in the geometry; held neither z- nor z+; a stretched body that
   is not a tube or box.
+- K4b: the same maps refused at the user's door, g4compile.compile_study, each by name in the plan's problems; the
+  rule itself compiles with no follow problem (stage 9, M1-F6: the refusal a user meets is the compile's).
 - K5 (a pin): at d = 0 the rule moves nothing.
 - K6: like for like, proved (Gate's ruling): S4's frozen builder, run by its own entry point in the engines venv into a
   scratch folder, at d = 0 makes the free run's placed geometry exactly (a pin), and at d = 0.075 cm its every body's
@@ -43,9 +45,11 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 os.chdir(ROOT)
 
+import g4compile  # noqa: E402
 import g4follow  # noqa: E402
 import g4openmc_app  # noqa: E402
 import g4placement  # noqa: E402
+import g4study  # noqa: E402
 
 STUDY = ROOT / "examples/engines/krusty_free_run_study.json"
 GEOMETRY = json.loads(STUDY.read_text(encoding="utf-8"))["model"]["geometry"]
@@ -133,6 +137,35 @@ class WhatIsNotARuleIsRefused(unittest.TestCase):
                                 "params": {"rmin": 0.0, "rmax": 1.0}, "pos": {"x": 0.0, "y": 0.0, "z": 60.0},
                                 "pos_unit": "cm"})
         self.refused({"Fuel": {"held": "z-", "stretches": ["Ball"]}}, geometry=ball, word="Ball")
+
+
+def compiled_with(follow):
+    """The plan of the free run's study with a live OpenMC per_step use whose connection states `follow`."""
+    folder = Path(tempfile.mkdtemp(prefix="test_openmc_followed_stack_compile_"))
+    connection = json.loads((ROOT / "examples/engines/krusty.json").read_text(encoding="utf-8"))
+    connection.update({"follow": follow, "where": ["Fuel"]})
+    path = folder / "openmc_followed.json"
+    path.write_text(json.dumps(connection, indent=1), encoding="utf-8")
+    study = g4study.Study.load(str(STUDY))
+    use = g4study.EngineUse("openmc", usage="per_step", produces=["heat_source"],
+                            params={"config": str(path), "every": 12, "where": ["Fuel"]})
+    use.pinned = True
+    study.engine_uses.append(use)
+    return g4compile.compile_study(study, study.spec())
+
+
+class TheUsersDoorRefusesTheSame(unittest.TestCase):
+
+    def test_k4b_refused_by_name_at_the_compile(self):
+        for rule, word in (({"Fuel": {"held": "z-", "carries": ["NoSuchBody"]}}, "NoSuchBody"),
+                           ({"Fuel": {"held": "z-", "stretches": ["NoSuchBody"]}}, "NoSuchBody"),
+                           ({"Fuel": {"held": "x+", "carries": CARRIES}}, "held")):
+            with self.subTest(rule=rule):
+                said = [p for p in compiled_with(rule).problems if "follow" in p and word in p]
+                self.assertEqual(len(said), 1, compiled_with(rule).problems)
+
+    def test_k4b_the_rule_itself_compiles_with_no_follow_problem(self):
+        self.assertEqual([p for p in compiled_with(RULE).problems if "follow" in p], [])
 
 
 def builder_here():
