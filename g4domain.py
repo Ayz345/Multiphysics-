@@ -1214,6 +1214,83 @@ class DefectRateTheory(Domain):
             dy[base + 1] += production - recombination - sink * 1.05 * di * ci
 
 
+# -- the sensitivities' block at a state, and the k check's rule (stage 9, M1-3c) --------------------------------
+FEEDBACK_DIMENSIONS = ("rmax", "rmin", "half_z")
+
+
+def feedback_at(block, state):
+    """(terms in k-units by name, sigma in quadrature) of a reactivity_feedback block at `state` - the followed
+    dimensions as handed (in the block's unit) and the fuel's temperature (K) - or a SystemError outside the range it
+    was computed on. ONE function with two callers: point kinetics' _feedback, at the model's state, and the k checks,
+    at the state each live call was handed (Gate's (e)). The steps are the state less the block's start, the terms
+    each slope times its step, and the sigma the four terms' sigmas in quadrature, not the measurement's full
+    correlation."""
+    start, sensitivity, span = block["start"], block["sensitivities"], block["range"]
+    changes = {key: float(state[key]) - float(start[key]) for key in FEEDBACK_DIMENSIONS}
+    checked = dict(changes, temperature=float(state["temperature"]))
+    for key, value in checked.items():
+        low, high = (float(v) for v in span[key])
+        slack = 1e-9 * max(abs(low), abs(high))
+        if not low - slack <= value <= high + slack:
+            what = "temperature" if key == "temperature" else f"{key} change"
+            raise SystemError(
+                f"reactivity_feedback is refused outside the range it was "
+                f"computed on: the {what} {value:.9g} is outside "
+                f"[{low:.9g}, {high:.9g}] (1e-9 relative slack)")
+    steps = dict(changes, temperature=float(state["temperature"]) - float(start["temperature"]))
+    terms = {key: float(sensitivity[key][0]) * steps[key] for key in steps}
+    sigma = math.sqrt(math.fsum((float(sensitivity[key][1]) * steps[key]) ** 2 for key in steps))
+    return terms, sigma
+
+
+def rho_live(k0, k):
+    """A live k's reactivity against the start's live k_0, the block's own definition: 1/k_0 - 1/k."""
+    return 1.0 / k0 - 1.0 / k
+
+
+def rho_live_sigma(k0, s0, k, s):
+    """rho_live's sigma from the two k's sigmas, the calls independent (seed_per_call, Gate's (g))."""
+    return math.sqrt((s0 / k0 ** 2) ** 2 + (s / k ** 2) ** 2)
+
+
+def k_check(k0, s0, k, s, rho_pred, s_pred, n=3.0):
+    """One k check point (Gate's (f)): rho_live against the block's prediction at the handed state, within n combined
+    sigma. A point whose bound exceeds |rho_pred| is said "uninformative" - it cannot tell the prediction from zero -
+    and never said to agree. Beyond the bound is a FINDING, said; the prediction is never moved."""
+    live, s_live = rho_live(k0, k), rho_live_sigma(k0, s0, k, s)
+    bound = n * math.sqrt(s_live ** 2 + s_pred ** 2)
+    miss = live - rho_pred
+    within, informative = abs(miss) <= bound, bound < abs(rho_pred)
+    numbers = (f"rho_live {live * 1e5:+.4g} pcm +/- {s_live * 1e5:.3g}, rho_pred {rho_pred * 1e5:+.4g} pcm +/- "
+               f"{s_pred * 1e5:.3g}, miss {miss * 1e5:+.4g} pcm, bound {bound * 1e5:.4g} pcm ({n:g} sigma)")
+    if not informative:
+        said = f"uninformative: the bound exceeds |rho_pred|; {numbers}"
+    elif within:
+        said = f"agrees within the bound; {numbers}"
+    else:
+        said = f"beyond the bound: a FINDING, its cause to be found; {numbers}"
+    return {"rho_live": live, "sigma_live": s_live, "rho_pred": rho_pred, "sigma_pred": s_pred, "bound": bound,
+            "miss": miss, "within": within, "informative": informative, "said": said}
+
+
+def k0_check(k0, s0, k_ref, s_ref, t_live, t_ref, s_t, rounding_cm=0.0, slopes=None, n=3.0):
+    """The live k_0 against S4's reference k (Gate's (d)), judged first, since every later point shares k_0: the
+    reference moved by the live start's temperature, S_T (t_live - t_ref) in rho, and the bound n sqrt(s0^2 + s_ref^2)
+    widened by S4's rounding of the dimensions, k_ref^2 x the sum of |S_dim| x rounding_cm (zero at the placed
+    dimensions, where nothing was rounded). Beyond it is a FINDING before any later point is read."""
+    rho_shift = s_t * (t_live - t_ref)
+    k_expected = 1.0 / (1.0 / k_ref - rho_shift)
+    rounding_k = k_ref ** 2 * sum(abs(float((slopes or {})[key][0])) for key in FEEDBACK_DIMENSIONS) * rounding_cm \
+        if rounding_cm else 0.0
+    bound = n * math.sqrt(s0 ** 2 + s_ref ** 2) + rounding_k
+    within = abs(k0 - k_expected) <= bound
+    said = (f"k_0 {k0:.6f} +/- {s0:.2g} against S4's {k_ref:.6f} +/- {s_ref:.2g} at {t_ref:g} K, moved by the live "
+            f"start's {abs(t_live - t_ref):g} K ({rho_shift * 1e5:+.3g} pcm) to {k_expected:.6f}; |difference| "
+            f"{abs(k0 - k_expected):.2g} against the bound {bound:.2g} ({n:g} sigma, rounding {rounding_k:.2g}): "
+            + ("within" if within else "beyond - a FINDING, before any later point is read"))
+    return {"k_expected": k_expected, "rounding_k": rounding_k, "bound": bound, "within": within, "said": said}
+
+
 class PointKinetics(Domain):
     """
     Neutron power and its delayed precursors, integrated with everything else.
@@ -1459,13 +1536,12 @@ class PointKinetics(Domain):
             zero = {key: 0.0 for key in self.FOLLOWED + ("temperature",)}
             return zero, 0.0, ("feedback at the start: the start's own dimensions, before any "
                                "following step answered")
-        start, sensitivity, span = (block["start"], block["sensitivities"],
-                                    block["range"])
+        start = block["start"]
         body = block.get("body", region.name)
         temperature = float(model.temperature(y, body))
         follow = self.p("follow", True)
         if follow is False or str(follow).strip().lower() == "false":
-            changes = {key: 0.0 for key in self.FOLLOWED}
+            handed = {key: float(start[key]) for key in self.FOLLOWED}
             said = ("expansion not followed - the Doppler part alone, as the "
                     "study says (follow: false)")
         else:
@@ -1476,24 +1552,9 @@ class PointKinetics(Domain):
                     f"followed_dimensions were ever handed for it: the expansion "
                     f"part would be zero, quietly. Hand them from a following "
                     f"step, or say follow: false for the Doppler part alone")
-            changes = {key: float(dims[key]) - float(start[key])
-                       for key in self.FOLLOWED}
+            handed = {key: float(dims[key]) for key in self.FOLLOWED}
             said = "expansion followed (the last dimensions handed)"
-        state = dict(changes, temperature=temperature)
-        for key, value in state.items():
-            low, high = (float(v) for v in span[key])
-            slack = 1e-9 * max(abs(low), abs(high))
-            if not low - slack <= value <= high + slack:
-                what = "temperature" if key == "temperature" else f"{key} change"
-                raise SystemError(
-                    f"reactivity_feedback is refused outside the range it was "
-                    f"computed on: the {what} {value:.9g} is outside "
-                    f"[{low:.9g}, {high:.9g}] (1e-9 relative slack)")
-        steps = dict(changes,
-                     temperature=temperature - float(start["temperature"]))
-        terms = {key: float(sensitivity[key][0]) * steps[key] for key in steps}
-        sigma = math.sqrt(math.fsum((float(sensitivity[key][1]) * steps[key]) ** 2
-                                    for key in steps))
+        terms, sigma = feedback_at(block, dict(handed, temperature=temperature))
         return terms, sigma, (said + "; sigma in quadrature of the four terms, "
                               "not the measurement's full correlation")
 
