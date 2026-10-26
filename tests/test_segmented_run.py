@@ -21,7 +21,8 @@ Judged against the UNINTERRUPTED run AS DOUBLES (the run is the same arithmetic 
     boundary; where it is, the earlier sample holds its answer from before the boundary's call and the later one holds
     the boundary's call, which is the uninterrupted run's sample. The stitch takes the later segment's.
 - S1 the driver: SEGMENT_SECONDS 600, a whole number of the shape's every 12 steps at R01's dt (5 s); a RECORD_RUNS run
-  alone is segmented, R01 and its bounds keep one sitting.
+  alone is segmented, R01 and its bounds keep one sitting; a segment_seconds whose segments do not end on the dt grid
+  is REFUSED at compile, before any engine runs, every off segment named, never rounded (Gate's (T2), its (M1)).
 - S2 (i)-(vii): the segmented run's calls (the cadence's t0s, the expand phase, the lagged values handed, the bank
   digests found, the seeds, the carried state) and the reader's stitched t, series (answered_at with them) and log
   lines equal the uninterrupted run's, as doubles; the call at each boundary happens EXACTLY ONCE (Gate's (D)) - the
@@ -312,6 +313,25 @@ class S1TheDriverSegmentsARunOfRecord(unittest.TestCase):
     def test_s1_a_record_run_alone_is_segmented(self):
         self.assertEqual(driver.RECORD_RUNS["LIVE"].get("segments"), driver.SEGMENT_SECONDS)
         self.assertEqual([name for name, change in driver.VARIANTS.items() if "segments" in change], [])
+
+    def test_s1_t2_segments_off_the_dt_grid_are_refused_before_any_engine_runs(self):
+        base = Path(tempfile.mkdtemp(prefix="segmented_s1_t2_"))
+        out, work = base / "run", base / "run" / "work"
+        said = io.StringIO()
+        with mock.patch.dict(g4native.NATIVE, STANDINS), contextlib.redirect_stdout(said):
+            code = driver.run_segments(lambda: g4compile.compile_study(a_study(work), one_box()), out, work,
+                                       segment_seconds=117.0)          # ends 117, 234, 351 off the 5 s grid; 360 on it
+        said = said.getvalue()
+        self.assertEqual(code, 2, said)
+        stopped = [line for line in said.splitlines() if line.strip().startswith("STOPPED")]
+        self.assertEqual(len(stopped), 1, said)
+        for k, end in [(1, 117.0), (2, 234.0), (3, 351.0)]:
+            self.assertIn(f"segment {k} would end at t {end!r} s", stopped[0])
+        self.assertNotIn("segment 4 ", stopped[0])
+        self.assertFalse((out / "driver.json").exists())
+        self.assertEqual([p for p in work.rglob("*") if p.is_dir() and p.name.startswith(("meshfem_", "openmc_"))],
+                         [])
+        self.assertEqual(list(work.rglob("call.json")), [])
 
 
 class S2TheSegmentedRunIsTheRun(unittest.TestCase):

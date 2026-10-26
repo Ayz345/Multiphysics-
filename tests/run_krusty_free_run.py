@@ -9,7 +9,10 @@ J6, Gate's F1) and the saved run's two files hashed. The judged lines are the re
     .venv-engines/Scripts/python.exe -u tests/run_krusty_free_run.py R01 <run folder> <kinetics table>
     .venv-engines/Scripts/python.exe -u tests/run_krusty_free_run.py LIVE <run folder> <kinetics table>
         stage 9's run of record (M1-4): R01 with OpenMC's heating shape live every 12 steps and the k checks at the
-        seven named times (m1/m1_4/M1_4_STATEMENT_DRAFT.md section 1); its record's live lines are the reader's
+        seven named times (m1/m1_4/M1_4_STATEMENT_DRAFT.md section 1); its record's live lines are the reader's;
+        run in segments of SEGMENT_SECONDS (M1-4b), each resumed from the last one's restart record
+    .venv-engines/Scripts/python.exe -u tests/run_krusty_free_run.py LIVE <run folder> <kinetics table> --resume
+        continues a segmented run whose process ended, from its last whole segment, in a new process
     .venv-engines/Scripts/python.exe -u tests/run_krusty_free_run.py SMOKE <run folder>
         the smoke: a scratch input that is no run's case - mesh 0.01 m, 60 s, a uniform shape made on that mesh, and
         a scratch kinetics table whose numbers differ from PointKinetics' typed six in every entry (Gate's F2)
@@ -17,6 +20,7 @@ J6, Gate's F1) and the saved run's two files hashed. The judged lines are the re
 import hashlib
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -25,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import g4catalog  # noqa: E402
+import g4compile  # noqa: E402
 import g4domain  # noqa: E402
 import g4engine  # noqa: E402
 import g4native  # noqa: E402
@@ -141,7 +146,10 @@ LIVE_K = {"particles": 100000, "batches": 1828, "inactive": 30, "restart": 20, "
           "entropy_mesh": {"lower_left": [-5.7, -5.7, -12.6], "upper_right": [5.7, 5.7, 12.95],
                            "dimension": [10, 10, 10]}}
 # A run of record of its own, never one of R01's bounds: VARIANTS stays M3-7's set (Gate's route (b), 15:24).
-RECORD_RUNS = {"LIVE": {"live": True}}
+# Run in SEGMENTS (M1-4b): a whole number of the shape's every 12 steps at R01's dt, 5 s. No VARIANT names segments,
+# so R01 and its bounds keep their one sitting.
+SEGMENT_SECONDS = 600.0
+RECORD_RUNS = {"LIVE": {"live": True, "segments": SEGMENT_SECONDS}}
 
 
 def live_connections(inputs, shape_stats=None, k_stats=None):
@@ -166,9 +174,10 @@ def live_connections(inputs, shape_stats=None, k_stats=None):
     return paths, shape_stats
 
 
-def compose(run_id, out, kinetics=None):
+def compose(run_id, out, kinetics=None, again=False):
     """(study, spec, facts) of one run, every input written into out/inputs and nothing run: R01's composition, as
-    main() has always made it, and under "live" (stage 9, M1-4a) the two live OpenMC uses added after the kinetics."""
+    main() has always made it, and under "live" (stage 9, M1-4a) the two live OpenMC uses added after the kinetics.
+    `again` (a segmented run's --resume, M1-4b) composes over the folders the first sitting made."""
     runs = dict(VARIANTS, **RECORD_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
@@ -177,7 +186,7 @@ def compose(run_id, out, kinetics=None):
     live = bool(change.get("live"))
     inputs, work, saved = out / "inputs", out / "work", out / "saved"
     for folder in (inputs, work):
-        folder.mkdir(parents=True, exist_ok=False)
+        folder.mkdir(parents=True, exist_ok=again)
     kinetics = scratch_kinetics(inputs) if smoke else Path(kinetics).resolve()
     said(f"== M3-7 {run_id}: {change or 'the run of record'}; the tree {ROOT}; {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
@@ -239,7 +248,7 @@ def compose(run_id, out, kinetics=None):
         # AFTER the kinetics loop above, so the table goes to the precompute alone (Gate's 4a reading: the hazard).
         paths, shape_stats = live_connections(inputs, change.get("shape_stats"), change.get("k_stats"))
         kwork = work / "kcheck"
-        kwork.mkdir()
+        kwork.mkdir(exist_ok=again)
         next(u for u in study.engine_uses if u.engine == "meshfem").params["map"] = {"heat_source": LIVE_MAP}
         shape_use = g4study.EngineUse("openmc", usage="per_step", produces=["heat_source"],
                                       params={"config": str(paths["shape"]), "workdir": str(work),
@@ -305,12 +314,300 @@ def plan_facts(plan, study):
             "k_eff_writers": [u.label() for u in study.engine_uses if "k_eff" in u.produces]}
 
 
+def written_whole(path, data):
+    """A file written WHOLE (Gate's (B)): under a temporary name beside it, then renamed onto its name. Its sha256 is
+    read back from the disk after the rename, and only then goes into driver.json."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    part.write_bytes(data)
+    os.replace(part, path)
+    return sha256(path)
+
+
+def call_folders(work):
+    """The call folders under the one work, relative to it: every folder holding a call's request (a bridge's
+    request.json, a stand-in's call.json), outside restart_banks and not inside another call's folder. The driver
+    lists them to name each segment's calls; the reader reads only the calls named (Gate's (C))."""
+    work = Path(work)
+    found = set()
+    for name in ("request.json", "call.json"):
+        for path in work.rglob(name):
+            folder = path.parent.relative_to(work)
+            if folder.parts and g4native.RESTART_BANKS not in folder.parts:
+                found.add(folder.as_posix())
+    return {f for f in found if not any(f.startswith(other + "/") for other in found)}
+
+
+def made_at(work, folder):
+    """When a call folder's request was written: the order the calls were made in."""
+    for name in ("request.json", "call.json"):
+        if (Path(work) / folder / name).is_file():
+            return (Path(work) / folder / name).stat().st_mtime_ns
+    return 0
+
+
+def segment_ends(clock, dt, segment_seconds=SEGMENT_SECONDS):
+    """The segments' ends on the compile's WHOLE clock [t_start, t_end] (Gate's (3a)): segment k ends at
+    min(t_start + k * segment_seconds, t_end), each from k, never by repeated addition. The named times (the k check's
+    at, the shape's every) stay ABSOLUTE: a segment only sets its model's t_end. Returns (ends, off): off names every
+    segment (k, its end) that is not a whole number of dt from t_start. The driver refuses those at compile, before
+    any engine runs, and never rounds an end (Gate's (T2))."""
+    ends, k = [], 1
+    while not ends or ends[-1] < clock[1]:
+        ends.append(min(clock[0] + k * float(segment_seconds), clock[1]))
+        k += 1
+    off = [(k, e) for k, e in enumerate(ends, 1)
+           if abs(round((e - clock[0]) / dt) * dt - (e - clock[0])) > 1e-9 * max(1.0, abs(e))]
+    return ends, off
+
+
+def run_segments(compile_plan, out, work, segment_seconds=SEGMENT_SECONDS, resume=False, facts=None, after=None):
+    """A run's clock as segments of `segment_seconds` (stage 9, M1-4b; Gate's words GATE_M1_4B_READING_WORD_MSG.txt and
+    GATE_M1_4B_RED_WORD_MSG.txt). Each segment is a fresh compile_plan() on the WHOLE clock, its end set on its model
+    (plan.model.solver["t_end"]; g4system's own override), resumed from the last segment's restart record READ BACK
+    from its file, as a new process reads it. Segment k ends at min(t_start + k * segment_seconds, t_end), never by
+    repeated addition, so the last one ends at the compile's t_end exactly (Gate's (3a)).
+
+    Per segment, under out/segments/: restart_<k>.json (Result.restart) and record_<k>.json (both clocks (3b); t;
+    every model and engine series; each engine block's log lines; the calls it made, relative to the one work), each
+    written whole, then its line in driver.json with both sha256s. "segment k of n" is said when segment k ENDS whole,
+    flushed (Gate's (1c)): a process killed in segment k+1 has said it, and has not said k+1's.
+
+    ONE work for every segment and every sitting (Gate's (A)): restart_banks(call) is <call>/../restart_banks, so the
+    engines' banks are found only there. The driver names the work in driver.json and a --resume handed another stops.
+
+    resume=True continues from the last WHOLE segment: one whose two files exist and are its line's sha256 (Gate's
+    (B)). A segment not whole is said, set aside with every segment after it, and the run continues from the segment
+    before it. A segment that was running when its process ended is LOST: said, and kept in "lost" with its start, the
+    resume and the wall between them - an upper bound, said as one; a killed process cannot write its own end. Its
+    call folders stay on disk, named by no record. A segment lost TWICE stops the next --resume by name, which then
+    runs nothing. A lost segment re-runs with the same seeds by position (Gate's (E)): _seed_per_call indexes a call by
+    its t0's place in its use's at.
+
+    `facts` are kept in driver.json beside the segments (main()'s run facts). `after(k, plan, result)`, if given, runs
+    once a segment is whole, and what it returns is kept in that segment's line (main()'s saved/seg_<k>/).
+    Returns the exit: 0 the run whole, 1 a segment that did not run whole, 2 refused, 4 STOPPED (lost twice)."""
+    out, work = Path(out), Path(work)
+    out.mkdir(parents=True, exist_ok=True)
+    driver_path = out / "driver.json"
+
+    def kept():
+        written_whole(driver_path, json.dumps(driven, indent=0).encode("utf-8"))
+
+    if resume:
+        if not driver_path.is_file():
+            said(f"STOPPED: --resume, and {driver_path} is not there: no run to continue")
+            return 2
+        driven = json.loads(driver_path.read_text(encoding="utf-8"))
+        if Path(driven["work"]) != work:
+            said(f"STOPPED: --resume handed the work {work}, and the run's one work is {driven['work']} (Gate's (A))")
+            return 2
+        resumed = time.time()
+        driven["sittings"].append({"started": resumed, "resume": True})
+        running = driven.get("running")
+        if running is not None:
+            wall = resumed - float(running["started"])
+            driven["lost"].append({"segment": running["segment"], "t": running["t"], "started": running["started"],
+                                   "resumed": resumed, "wall": wall})
+            said(f"   segment {running['segment']} was lost: its sitting began it at "
+                 f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(running['started']))} and wrote no whole record; "
+                 f"its wall at most {wall:.1f} s (to this resume: a killed process cannot write its own end); its call "
+                 f"folders stay on disk, named by no record")
+            driven["running"] = None
+        for index, line in enumerate(driven["segments"]):
+            problems = not_whole(out, line)
+            if problems:
+                dropped = driven["segments"][index:]
+                for gone in dropped:
+                    for key in ("restart", "record"):
+                        if (out / gone[key]).is_file():
+                            os.replace(out / gone[key], out / f"{gone[key]}.set_aside_{len(driven['not_whole']) + 1}")
+                driven["not_whole"].append({"segment": line["k"], "said": problems, "at": resumed,
+                                            "set_aside": [gone["k"] for gone in dropped]})
+                driven["segments"] = driven["segments"][:index]
+                said(f"   segment {line['k']} is not whole: {problems}; it and every segment after it are set aside "
+                     f"({[gone['k'] for gone in dropped]}), and the run continues from "
+                     f"{f'segment {index}' if index else 'the start'}")
+                break
+        done = {line["k"] for line in driven["segments"]}
+        twice = sorted({e["segment"] for e in driven["lost"]
+                        if sum(1 for f in driven["lost"] if f["segment"] == e["segment"]) >= 2} - done)
+        if twice:
+            kept()
+            said(f"STOPPED: segment {twice[0]} was lost twice "
+                 f"({[e['started'] for e in driven['lost'] if e['segment'] == twice[0]]}): this --resume runs nothing; "
+                 f"the cause is to be found before a third sitting")
+            return 4
+    else:
+        if driver_path.exists():
+            said(f"STOPPED: {driver_path} is already there: a run is continued with --resume, never started over it")
+            return 2
+        driven = dict(facts or {})
+        driven.update({"work": str(work), "segment_seconds": float(segment_seconds), "clock": None, "ends": None,
+                       "segments": [], "lost": [], "not_whole": [], "failed": [], "running": None,
+                       "sittings": [{"started": time.time(), "resume": False}]})
+        said(f"   SEGMENTED (M1-4b): segments of {segment_seconds:g} s; the one work {work}; driver.json {driver_path}")
+
+    restart = None
+    if driven["segments"]:
+        restart = json.loads((out / driven["segments"][-1]["restart"]).read_text(encoding="utf-8"))
+    k = len(driven["segments"]) + 1
+    while driven["ends"] is None or k <= len(driven["ends"]):
+        plan = compile_plan()
+        if not plan.ready():
+            driven["failed"].append({"segment": k, "said": "; ".join(plan.problems + plan.unavailable)})
+            kept()
+            said(f"STOPPED: the plan for the segment after {k - 1} cannot run: {driven['failed'][-1]['said']}")
+            return 1
+        solver = plan.model.solver
+        clock, dt = [float(solver["t_start"]), float(solver["t_end"])], float(solver["dt"])
+        if driven["clock"] is None:
+            ends, off = segment_ends(clock, dt, segment_seconds)
+            if off:                                     # refused at compile, before any engine runs; never rounded
+                said("STOPPED: " + "; ".join(f"segment {k} would end at t {e!r} s, not a whole number of dt {dt!r} s "
+                                             f"from t_start {clock[0]!r} s" for k, e in off)
+                     + f"; nothing ran (segment_seconds {float(segment_seconds)!r}, clock {clock})")
+                return 2
+            driven["clock"], driven["ends"] = clock, ends
+        elif clock != driven["clock"]:
+            said(f"STOPPED: this sitting's compile has the clock {clock}, and the run's is {driven['clock']}")
+            return 2
+        n = len(driven["ends"])
+        a, b = (driven["ends"][k - 2] if k > 1 else clock[0]), driven["ends"][k - 1]
+        solver["t_end"] = b
+        driven["running"] = {"segment": k, "t": [a, b], "started": time.time()}
+        kept()
+        said(f"   the segment at t {a:g}-{b:g} s ({k} of the {n}), resumed from "
+             f"{f'segment {k - 1} record' if restart is not None else 'the start'}")
+        before = call_folders(work)
+        started = time.time()
+        try:
+            result = plan.run(resume=restart)
+            ended = float(result.restart["t"]) if result.restart is not None else None
+            problem = None if (not result.cancelled and ended == b) else (
+                f"it ended at {ended} (cancelled {result.cancelled}), not at its end {b}")
+        except Exception as error:                     # the failing call's own words, whatever the bridge says
+            result, problem = None, f"{type(error).__name__}: {error}"
+        wall = time.time() - started
+        calls = sorted(call_folders(work) - before, key=lambda f: (made_at(work, f), f))
+        if problem is not None:
+            driven["running"] = None
+            driven["failed"].append({"segment": k, "t": [a, b], "said": problem, "wall": wall, "calls": calls})
+            kept()
+            said(f"STOPPED: the segment at t {a:g}-{b:g} s is not whole: {problem}")
+            return 1
+        restart_name, record_name = f"segments/restart_{k}.json", f"segments/record_{k}.json"
+        restart_sha = written_whole(out / restart_name, json.dumps(result.restart).encode("utf-8"))
+        record = {"k": k, "clock": {"whole": clock, "segment": [a, b]}, "dt": dt,
+                  "resumed_from": driven["segments"][-1]["restart_sha256"] if driven["segments"] else None,
+                  "t": list(result.t),
+                  "series": {name: list(result.series(name)) for name in result.data
+                             if name.startswith("model") or name.startswith("engine")},
+                  "log_lines": {block.name: [str(line) for line in block.log_lines] for block in plan.engines.values()},
+                  "calls": calls}
+        record_sha = written_whole(out / record_name, json.dumps(record).encode("utf-8"))
+        line = {"k": k, "t": [a, b], "clock": clock, "restart": restart_name, "restart_sha256": restart_sha,
+                "record": record_name, "record_sha256": record_sha, "wall": wall, "calls": calls}
+        if after is not None:
+            line["saved"] = after(k, plan, result)
+        driven["segments"].append(line)
+        driven["running"] = None
+        kept()
+        said(f"   segment {k} of {n}: t {a:g}-{b:g} s whole; {len(result.t)} samples; {len(calls)} calls; wall "
+             f"{wall:.1f} s; restart {restart_sha[:16]}, record {record_sha[:16]}")
+        restart = json.loads((out / restart_name).read_text(encoding="utf-8"))     # as the next sitting reads it
+        k += 1
+    said(f"   the run is whole: {len(driven['segments'])} of {len(driven['ends'])} segments; lost "
+         f"{len(driven['lost'])}, not whole {len(driven['not_whole'])}")
+    return 0
+
+
+def not_whole(out, line):
+    """Why a segment's line is not whole (Gate's (B)), or "": each of its two files there, and its line's sha256."""
+    problems = []
+    for key in ("restart", "record"):
+        path = Path(out) / line[key]
+        if not path.is_file():
+            problems.append(f"its {key} {line[key]} is not there")
+        elif sha256(path) != line[f"{key}_sha256"]:
+            problems.append(f"its {key} {line[key]} is sha256 {sha256(path)[:16]}, its line's "
+                            f"{line[key + '_sha256'][:16]}")
+    return "; ".join(problems)
+
+
+def main_segmented(run_id, out, kinetics, resume):
+    """A RECORD_RUNS run with "segments" (stage 9, M1-4b): composed as main() composes it, then run by run_segments on
+    its one work, each segment's run saved into saved/seg_<k>/ (g4runfile.save) once it is whole, with what the reader
+    judges of it. A segment's plan is compiled as run_study's trial compiles one (a copy of the study, the spec, no
+    runtime). On --resume the run is composed again over the same inputs: they must come out byte for byte the first
+    sitting's, or the resume stops with the first sitting's put back."""
+    change = RECORD_RUNS[run_id]
+    inputs = out / "inputs"
+    first = {p: p.read_bytes() for p in inputs.rglob("*") if p.is_file()} if resume else None
+    if resume and not first:
+        said(f"STOPPED: --resume, and {inputs} holds no first sitting's inputs")
+        return 2
+    composed = compose(run_id, out, kinetics, again=resume)
+    if composed is None:
+        return 1
+    if resume:
+        now = {p: p.read_bytes() for p in inputs.rglob("*") if p.is_file()}
+        moved = sorted(str(p) for p in set(first) | set(now) if first.get(p) != now.get(p))
+        if moved:
+            for p in set(now) - set(first):
+                p.unlink()
+            for p, data in first.items():
+                p.write_bytes(data)
+            said(f"STOPPED: --resume composed inputs that are not the first sitting's: {moved}; theirs put back")
+            return 2
+        said(f"   --resume: the {len(now)} inputs composed again are the first sitting's, byte for byte")
+    study, spec, facts = composed
+    saved = Path(facts["saved"])
+    argv = facts["argv"]
+    kept = {key: facts[key] for key in ("run", "change", "t0", "connection", "block", "kinetics", "saved")}
+    kept.update(reactivity_external=facts["params"]["reactivity_external"], live=facts["live"],
+                worker={"argv": [str(a) for a in argv[:2]], "g4native": str(Path(g4native.__file__).resolve()),
+                        "python": sys.executable})
+
+    def compile_plan():
+        return g4compile.compile_study(g4studytypes._copy(study), spec)
+
+    def after(k, plan, result):
+        folder = saved / f"seg_{k}"
+        g4runfile.save(plan, result, folder=str(folder))
+        model = plan.model.blocks["model"]
+        said(f"   saved segment {k}: {folder}; run.json {sha256(folder / 'run.json')}; fields.vtkhdf "
+             f"{sha256(folder / 'fields.vtkhdf')}")
+        return {"folder": str(folder), "run.json": sha256(folder / "run.json"),
+                "fields.vtkhdf": sha256(folder / "fields.vtkhdf"),
+                "plan": {"domains": [[type(d).__name__, [r.name for r in d.regions(model)]] for d in model.domains],
+                         "engines": sorted(plan.engines), "problems": [str(p) for p in plan.problems],
+                         "producers": sorted(name for name in result.data if name == "temperature@Fuel"
+                                             or name.endswith(".temperature@Fuel"))},
+                "live_plan": plan_facts(plan, study) if facts["live"] is not None else None,
+                "start_notes": [str(n) for n in result.messages if "point kinetics:" in str(n)],
+                "coefficients": {key: model.coefficients.get(key)
+                                 for key in ("beta_groups", "lambda_groups", "generation_time")}}
+
+    code = run_segments(compile_plan, out, Path(facts["work"]), segment_seconds=change["segments"], resume=resume,
+                        facts=kept, after=after)
+    if code == 0:
+        last = json.loads((out / "driver.json").read_text(encoding="utf-8"))["segments"][-1]["saved"]
+        said("   THE KINETICS IN FORCE (the live model's coefficients after the last segment, every digit; J6):")
+        for key, value in last["coefficients"].items():
+            said(f"     {key} = {value!r}")
+    said(f"   driver.json {sha256(out / 'driver.json')}; exit {code}")
+    return code
+
+
 def main():
     run_id, out = sys.argv[1], Path(sys.argv[2]).resolve()
     runs = dict(VARIANTS, **RECORD_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     started = time.time()
+    if runs[run_id].get("segments"):                # a run of record in segments (M1-4b)
+        return main_segmented(run_id, out, sys.argv[3], "--resume" in sys.argv[4:])
     composed = compose(run_id, out, None if run_id == "SMOKE" else sys.argv[3])
     if composed is None:
         return 1

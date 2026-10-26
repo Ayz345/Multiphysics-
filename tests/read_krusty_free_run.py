@@ -9,6 +9,8 @@ the record ends with the fixed SUMMARY block (Gate's F6) and "PASS <run>" or "FA
   and the published reactivity; J6 the kinetics in force; J7 the worker's code.
   Under a LIVE record (stage 9, M1-4a), J3 is M1-2f's C6 (the shape is live), J4 takes each call's own live largest
   fraction, and the LIVE section judges C1-C5, C7-C10 and K1-K9 (m1/m1_4/M1_4_STATEMENT_DRAFT.md section 6).
+  Under a SEGMENTED record (stage 9, M1-4b), S1-S5 judge the segments stitched into the one run (read_segments), and
+  every line above reads the stitched run and the calls the segment records name, never a glob of the work.
 
     .venv-engines/Scripts/python.exe -u tests/read_krusty_free_run.py <run folder> [<nu measure json>]
 """
@@ -63,9 +65,11 @@ def table_max(pairs, low, high):
     return max([table(pairs, low), table(pairs, high)] + [v for k, v in pairs if low <= k <= high])
 
 
-def read_calls(work):
+def read_calls(work, named=None):
     calls = []
-    for folder in sorted(Path(work).glob("meshfem_*")):
+    folders = (sorted(Path(work).glob("meshfem_*")) if named is None else       # a segmented run: the named alone
+               [Path(work) / n for n in named if "/" not in n and n.startswith("meshfem_")])
+    for folder in folders:
         asked = json.loads((folder / "request.json").read_text(encoding="utf-8"))
         answered = json.loads((folder / "response.json").read_text(encoding="utf-8"))
         wall = (folder / "response.json").stat().st_mtime - (folder / "request.json").stat().st_mtime
@@ -224,7 +228,7 @@ def live_meshfem_fields(calls):
         yield call, hydrated["mesh_fields"]["heat_source"]["Fuel"]["values"]
 
 
-def judge_live(driver, out, calls, t, series, block, power):
+def judge_live(driver, out, calls, t, series, block, power, named=None):
     """The LIVE section: M1-2f's C1-C5 and C7-C10 over the whole run, and the k-check smoke's K1-K9 at its seven named
     times, with the agreement JUDGED at each informative one. The sealed checks' helpers are imported unchanged."""
     import statistics
@@ -241,8 +245,10 @@ def judge_live(driver, out, calls, t, series, block, power):
     every = int(live["shape"]["every"])
     dt = float(calls[0]["request"]["t1"]) - float(calls[0]["request"]["t0"])
     steps = len(calls)
-    shape_calls = [c for c in lv.read_calls(work, "openmc") if lv.wants(c, "heat_source")]
-    k_calls = lv.read_calls(kwork, "openmc")
+    reading = lv.read_calls if named is None else (lambda folder, prefix: read_named(driver["work"], named, folder,
+                                                                                      prefix))
+    shape_calls = [c for c in reading(work, "openmc") if lv.wants(c, "heat_source")]
+    k_calls = reading(kwork, "openmc")
     sname = next(b for b, f in blocks.items() if "openmc" in b and "heat_source@Fuel" in f["ports"])
     kname = next(b for b, f in blocks.items() if "k_live" in f["ports"])
     fname = next(b for b in blocks if "meshfem" in b)
@@ -484,9 +490,12 @@ def judge_live(driver, out, calls, t, series, block, power):
     label_words = [n for n in facts["notes"] if "tally normalisation, not the power" in n]
     check("C8", "the plan says where the number and the shape come from, and labels OpenMC's own scalar",
           len(shape_words) == 1 and len(label_words) == 1, f"{shape_words}; {label_words}")
-    back = g4runfile.load(str(Path(driver["saved"])))
-    reopened = {k: list(back.series(k)) for k in (f"{sname}.answered_at", f"{kname}.answered_at", f"{kname}.k_live",
-                                                  f"{kname}.k_live_sigma")}
+    reopened = {k: [] for k in (f"{sname}.answered_at", f"{kname}.answered_at", f"{kname}.k_live",
+                                f"{kname}.k_live_sigma")}
+    for folder in ([s["saved"]["folder"] for s in driver["segments"]] if "segments" in driver else [driver["saved"]]):
+        back = g4runfile.load(str(Path(folder)))            # segments' saved runs stitched by the boundary rule
+        for k in reopened:
+            reopened[k] = reopened[k][:-1] + list(back.series(k))
     check("C10", "the saved run reopens the shape's and the k-check's answered_at and k_live's series, value for value",
           all(reopened[k] == series.get(k) for k in reopened), f"{[len(v) for v in reopened.values()]} samples")
 
@@ -535,6 +544,152 @@ def judge_live(driver, out, calls, t, series, block, power):
               f"{values['k_live_sigma']!r} (against the estimate 6.4e-5: {float(values['k_live_sigma']) / 6.4e-5:.3f})")
 
 
+def segment_call_folders(work):
+    """The call folders on disk under the one work, relative to it, by the driver's rule (a folder holding a
+    request.json or a stand-in's call.json, outside restart_banks, not inside another call's folder). Listed only to
+    COUNT the ones no record names; never read (Gate's (C))."""
+    import g4native
+    work = Path(work)
+    found = set()
+    for name in ("request.json", "call.json"):
+        for path in work.rglob(name):
+            folder = path.parent.relative_to(work)
+            if folder.parts and g4native.RESTART_BANKS not in folder.parts:
+                found.add(folder.as_posix())
+    return {f for f in found if not any(f.startswith(other + "/") for other in found)}
+
+
+def same_double(a, b):
+    return a == b or (isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b))
+
+
+def read_segments(out):
+    """A segmented run (stage 9, M1-4b) stitched into the one run: {t, series, log_lines, calls, unread, checks}, each
+    check [code, label, ok, said].
+
+    S1 each segment WHOLE: its restart and record are there and are its line's sha256 (Gate's (B)). A segment not
+    whole is a FAIL by name, and neither it nor any segment after it is stitched. S2 each record states the compile's
+    whole clock and the end set for it (Gate's (3b)), and its samples run from the one to the other.
+    S3 THE BOUNDARY (Gate's word 2): the sample at a boundary is REPEATED - the earlier segment's last and the later
+    one's first. The stitch takes the LATER one. The earlier one is judged and dropped: the state (model's names) equal
+    as doubles, and every port of an engine NOT called at the boundary equal as doubles; an engine is called there
+    when it has no answered_at (every step) or its answered_at in the later sample is the boundary. A name that differs
+    is a FAIL naming the name and the t.
+    S4 the calls: only the ones the records name, in their order (Gate's (C)); each under the one work, there, and named
+    once. The call folders on disk that no record names are counted and left unread: a lost sitting's or a set-aside
+    segment's, and a FAIL with neither. S5 the run whole: every segment of the clock stitched, none running."""
+    out = Path(out)
+    driven = json.loads((out / "driver.json").read_text(encoding="utf-8"))
+    work = Path(driven["work"])
+    checks = []
+
+    def judge(code, label, ok, said):
+        checks.append([code, label, bool(ok), said])
+
+    t, series, log_lines, calls, previous, stitched = [], {}, {}, [], None, []
+    for line in driven["segments"]:
+        k = line["k"]
+        problems = []
+        for key in ("restart", "record"):
+            path = out / line[key]
+            if not path.is_file():
+                problems.append(f"its {key} {line[key]} is not there")
+            elif sha256(path) != line[f"{key}_sha256"]:
+                problems.append(f"its {key} {line[key]} is sha256 {sha256(path)[:16]}, its line's "
+                                f"{line[key + '_sha256'][:16]}")
+        judge("S1", f"segment {k} whole: its restart and record there, each its line's sha256", not problems,
+              "; ".join(problems) if problems else f"{line['restart_sha256'][:16]}, {line['record_sha256'][:16]}")
+        if problems:
+            judge("S1", f"segment {k} is not whole: it and the segments after it are not stitched", False,
+                  f"the stitch ends at t {t[-1] if t else None}; not stitched "
+                  f"{[s['k'] for s in driven['segments'] if s['k'] >= k]}")
+            break
+        record = json.loads((out / line["record"]).read_text(encoding="utf-8"))
+        clock, own = record["clock"]["whole"], record["clock"]["segment"]
+        judge("S2", f"segment {k} states the whole clock and its own end, its samples from one to the other",
+              clock == driven["clock"] and own == line["t"] and record["t"][0] == own[0] and record["t"][-1] == own[1],
+              f"whole {clock}, its own {own}, samples t {record['t'][0]!r}-{record['t'][-1]!r}")
+        if previous is None:
+            t = list(record["t"])
+            series = {name: list(values) for name, values in record["series"].items()}
+        else:
+            boundary = own[0]
+            judge("S3", f"the boundary at t {boundary:g} s: the sample repeated, the same names recorded",
+                  t[-1] == boundary == record["t"][0] and sorted(series) == sorted(record["series"]),
+                  f"earlier ends {t[-1]!r}, later starts {record['t'][0]!r}; names {len(series)} and "
+                  f"{len(record['series'])}")
+            state, ports, taken = [], [], []
+            for name in sorted(record["series"]):
+                if name not in series:
+                    continue
+                end, start = series[name][-1], record["series"][name][0]
+                if name.startswith("model"):
+                    if not same_double(end, start):
+                        state.append(f"{name} at t {boundary:g}: {end!r} against {start!r}")
+                    continue
+                block = name.split(".")[0]
+                answered = record["series"].get(f"{block}.answered_at")
+                if answered is None or answered[0] == boundary:
+                    taken.append(name)
+                elif not same_double(end, start):
+                    ports.append(f"{name} at t {boundary:g}: {end!r} against {start!r}")
+            judge("S3", f"the boundary at t {boundary:g} s: the state equal in both samples, as doubles", not state,
+                  "; ".join(state[:6]) if state else
+                  f"{sum(1 for n in record['series'] if n.startswith('model'))} names")
+            judge("S3", f"the boundary at t {boundary:g} s: every port of an engine not called there equal, as doubles",
+                  not ports, "; ".join(ports[:6]) if ports else
+                  f"the later sample taken for the {len(taken)} names of the engines called there")
+            t = t[:-1] + list(record["t"])
+            for name, values in record["series"].items():
+                series[name] = series.get(name, [])[:-1] + list(values)
+        for name, lines in record["log_lines"].items():
+            log_lines.setdefault(name, []).extend(lines)
+        judge("S4", f"segment {k}'s record names its line's calls", record["calls"] == line["calls"],
+              f"{len(line['calls'])} calls")
+        calls.extend(line["calls"])
+        stitched.append(k)
+        previous = record
+
+    root = work.resolve()
+    astray = [n for n in calls if not (work / n).resolve().is_relative_to(root)
+              or not any((work / n / f).is_file() for f in ("request.json", "call.json"))]
+    once = len(set(calls)) == len(calls)
+    judge("S4", "every named call under the one work, there, and named once", not astray and once,
+          f"{len(calls)} calls under {work}" if not astray and once
+          else f"astray or missing {astray[:6]}; named twice {len(calls) - len(set(calls))}")
+    unread = sorted(segment_call_folders(work) - set(calls))
+    lost = [e["segment"] for e in driven.get("lost", [])]
+    aside = [e["segment"] for e in driven.get("not_whole", [])]
+    judge("S4", "the call folders on disk that no record names, left unread",
+          not unread or bool(lost or aside or driven.get("failed")),
+          f"{len(unread)} unread; segments lost {lost}, set aside {aside}, failed "
+          f"{[e['segment'] for e in driven.get('failed', [])]}")
+    ends = driven.get("ends") or []
+    judge("S5", "the run whole: every segment of the clock stitched, none running",
+          len(stitched) == len(ends) and driven.get("running") is None and bool(t) and t[-1] == (ends or [None])[-1],
+          f"{len(stitched)} of {len(ends)} segments; t {t[0] if t else None}-{t[-1] if t else None}; running "
+          f"{driven.get('running')}")
+    return {"t": t, "series": series, "log_lines": log_lines, "calls": calls, "unread": unread, "checks": checks}
+
+
+def read_named(work, named, folder, prefix):
+    """check_openmc_live_cut_fuel.read_calls's reading, of the calls a segmented run's records name alone, in `folder`
+    under the one work (Gate's (C)): a lost sitting's folders on disk are never read."""
+    under = Path(folder).relative_to(Path(work)).as_posix()
+    calls = []
+    for name in named:
+        at = Path(work) / name
+        if Path(name).parent.as_posix() != under or not at.name.startswith(f"{prefix}_") \
+                or not (at / "response.json").exists():
+            continue
+        payload = json.loads((at / "request.json").read_text(encoding="utf-8"))
+        asked = g4wire.hydrate(payload["request"], at)
+        answered = g4wire.hydrate(json.loads((at / "response.json").read_text(encoding="utf-8")), at)
+        wall = (at / "response.json").stat().st_mtime - (at / "request.json").stat().st_mtime
+        calls.append({"folder": at, "request": asked, "response": answered, "wall": wall})
+    return sorted(calls, key=lambda c: c["request"]["t0"])
+
+
 def main():
     out = Path(sys.argv[1]).resolve()
     nu = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")) if len(sys.argv) > 2 else None
@@ -542,7 +697,23 @@ def main():
     run_id = driver["run"]
     live_run = driver.get("live")
     print(f"== THE READER, M3-7 {run_id}: {out}", flush=True)
-    calls = read_calls(driver["work"])
+    segmented, named = "segments" in driver, None
+    if segmented:                                   # M1-4b: the run stitched from its segments, and the named calls
+        stitched = read_segments(out)
+        for code, label, ok, said in stitched["checks"]:
+            check(code, label, ok, said)
+        if not driver["segments"]:
+            print(f"FAIL {run_id}")
+            return 1
+        first_seg, last_seg = driver["segments"][0]["saved"], driver["segments"][-1]["saved"]
+        driver = dict(driver, t=stitched["t"], series=stitched["series"], plan=first_seg["plan"],
+                      start_notes=first_seg["start_notes"], coefficients=last_seg["coefficients"])
+        if live_run:
+            blocks = {name: dict(facts, log_lines=stitched["log_lines"].get(name, []))
+                      for name, facts in first_seg["live_plan"]["blocks"].items()}
+            live_run = driver["live"] = dict(live_run, plan=dict(first_seg["live_plan"], blocks=blocks))
+        named = stitched["calls"]
+    calls = read_calls(driver["work"], named)
     t, series = driver["t"], driver["series"]
     power, rho_rec, n_rec = series["model.heat_source@Fuel"], series["model.reactivity@Fuel"], series["model:Fuel:n"]
     engine_key = next(k for k in series if k.startswith("engine") and k.endswith("temperature@Fuel"))
@@ -603,8 +774,9 @@ def main():
     live_fmax = []
     if live_run:
         # C6 in J3's place: the shape is live (M1-2f's C6 (a)-(c), at every meshfem call)
-        shape_t0 = sorted(float(c["request"]["t0"]) for c in __import__("check_openmc_live_cut_fuel").read_calls(
-            Path(live_run["shape"]["workdir"]), "openmc"))
+        shape_t0 = sorted(float(c["request"]["t0"]) for c in (
+            __import__("check_openmc_live_cut_fuel").read_calls(Path(live_run["shape"]["workdir"]), "openmc")
+            if named is None else read_named(driver["work"], named, live_run["shape"]["workdir"], "openmc")))
         bad_line, bad_sum, bad_field, previous = [], [], [], None
         for index, (call, values) in enumerate(live_meshfem_fields(calls), start=1):
             p_n = float(call["request"]["inputs"]["heat_source"]["Fuel"])
@@ -762,7 +934,7 @@ def main():
           f"argv {worker['argv'][:2]}; the driver's g4native {worker['g4native']}")
 
     if live_run:
-        judge_live(driver, out, calls, t, series, block, power)
+        judge_live(driver, out, calls, t, series, block, power, named=named)
 
     # SAID - section 5
     print("SAID (section 5):")
@@ -838,6 +1010,8 @@ def main():
     codes = ("J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7") if not live_run else (
         "J0", "J1", "J2", "C6", "J4", "J5", "J6", "J7", "C1", "C2", "C3", "C4", "C5", "C7", "C8", "C9", "C10",
         "K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9")
+    if segmented:
+        codes += ("S1", "S2", "S3", "S4", "S5")
     for code in codes:
         ok, bad = verdicts.get(code, [0, 0])
         print(f"  {code}: {'PASS' if not bad and ok else 'FAIL'} ({ok} ok, {bad} FAIL)")
@@ -854,8 +1028,10 @@ def main():
     for label, path in ([("study", ROOT / "examples/engines/krusty_free_run_study.json"),
                          ("connection", driver["connection"]), ("block", driver["block"]),
                          ("kinetics", driver["kinetics"])] + shapes
-                        + [("saved/run.json", saved / "run.json"), ("saved/fields.vtkhdf", saved / "fields.vtkhdf"),
-                           ("driver.json", out / "driver.json")]):
+                        + ([(f"saved/seg_{s['k']}/{f}", Path(s["saved"]["folder"]) / f) for s in driver["segments"]
+                            for f in ("run.json", "fields.vtkhdf")] if segmented else
+                           [("saved/run.json", saved / "run.json"), ("saved/fields.vtkhdf", saved / "fields.vtkhdf")])
+                        + [("driver.json", out / "driver.json")]):
         print(f"  sha256 {label}: {sha256(path)}")
     if failures:
         print(f"FAIL {run_id}")
