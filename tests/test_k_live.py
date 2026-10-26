@@ -17,11 +17,18 @@ any other OpenMC block and no series. The k checks need both, as series, read by
   - B4c (a pin): no domain class and no catalogue method requires k_live or k_live_sigma today.
 - B5: both are recorded as ports, sample by sample, and the saved run reopens with both series (an analytic stand-in
   answering them at named times on a box).
+- B6 (M1-3f, a finding while writing the k-check smoke's check): a k-only call through the worker itself,
+  g4native.solve_openmc, answers k_live and k_live_sigma and asks no tally of them - they are global answers, as
+  k_eff is. The transport and the statepoint are stood in for (the engines' python); nothing else is.
+  - B6c (Gate's addition): the worker's one named tuple of global answers, g4native.OPENMC_GLOBAL_ANSWERS, is exactly
+    the OpenMC bridge's produced quantities whose catalogue scope is "global" - so a global answer added to the
+    catalogue and not to the tuple fails here by name, not at a smoke.
 
     python tests/test_k_live.py
 """
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -46,6 +53,7 @@ import g4study  # noqa: E402
 import g4studytypes  # noqa: E402
 
 STUDY = ROOT / "examples/engines/krusty_free_run_study.json"
+ENGINES = ROOT / ".venv-engines" / "Scripts" / "python.exe"
 DT, STEPS = 5.0, 10
 
 
@@ -176,6 +184,98 @@ class KLiveIsRecorded(unittest.TestCase):
             back = g4runfile.load(folder)
             for name, values in series.items():
                 self.assertEqual(list(back.series(f"{block}.{name}")), values)
+
+
+def engines_have_openmc():
+    if not ENGINES.exists():
+        return False
+    return subprocess.run([str(ENGINES), "-I", "-c", "import openmc"], capture_output=True).returncode == 0
+
+
+HAVE = engines_have_openmc()
+
+# Run in the engines' python: solve_openmc itself, the transport (openmc_run), the statepoint (openmc.StatePoint) and
+# the cells' measure (described_twice) stood in for; one JSON line out.
+WORKER = r"""
+import json, sys
+from pathlib import Path
+from unittest import mock
+sys.path.insert(0, sys.argv[1])
+import openmc
+import g4native
+job = json.loads(open(sys.argv[2]).read())
+folder = Path(job["folder"])
+point = folder / "statepoint.30.h5"
+point.write_bytes(b"")
+
+
+class Keff:
+    nominal_value, std_dev = job["k"], job["s"]
+
+
+class StandInPoint:
+    run_mode, keff = "eigenvalue", Keff()
+
+    def __init__(self, path):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def get_tally(self, **kw):
+        raise AssertionError(f"a tally was asked of a k-only call: {kw}")
+
+
+request = {"t0": 0.0, "t1": 5.0, "state": None, "geometry": {"volumes": []}, "wants": job["wants"],
+           "regions": [{"name": "Fuel", "density": 10.4, "temperature": 293.25, "mass_kg": 1.0, "volume_m3": 1e-3}]}
+options = {"regions": {"Fuel": {"material_id": 1}}, "source_rate": 1.0}
+with mock.patch.object(g4native, "openmc_run", lambda r, o, f: point),         mock.patch.object(g4native, "described_twice", lambda r, o, f: ({}, [])),         mock.patch.object(openmc, "StatePoint", StandInPoint):
+    try:
+        answer = g4native.solve_openmc(request, options, folder)
+    except Exception as error:
+        print(json.dumps({"raised": f"{type(error).__name__}: {error}"}))
+        raise SystemExit
+print(json.dumps({"values": answer["values"]}))
+"""
+
+
+def worker_answer(wants):
+    folder = Path(tempfile.mkdtemp(prefix="test_k_live_worker_"))
+    job = folder / "job.json"
+    job.write_text(json.dumps({"folder": str(folder), "k": 1.0241706754, "s": 0.00061, "wants": wants}))
+    done = subprocess.run([str(ENGINES), "-I", "-c", WORKER, str(ROOT), str(job)], capture_output=True, text=True,
+                          timeout=300)
+    if done.returncode:
+        raise AssertionError(done.stderr[-1500:])
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+class TheWorkersGlobalAnswersAreTheCataloguesGlobals(unittest.TestCase):
+
+    def test_b6c_the_named_tuple_is_the_bridges_global_quantities(self):
+        globals_ = {q for q in g4native.OpenMCAdapter.PRODUCES if g4catalog.quantity(q).scope == "global"}
+        named = getattr(g4native, "OPENMC_GLOBAL_ANSWERS", None)
+        self.assertIsNotNone(named, "g4native names no tuple of the worker's global answers")
+        self.assertEqual(len(set(named)), len(named), named)
+        self.assertEqual(set(named), globals_)
+
+
+@unittest.skipUnless(HAVE, f"OpenMC's Python API is not in {ENGINES}")
+class TheWorkerAnswersAKOnlyCall(unittest.TestCase):
+
+    def test_b6a_k_live_and_its_sigma_answered_no_tally_asked(self):
+        out = worker_answer([{"quantity": "k_live", "region": None}, {"quantity": "k_live_sigma", "region": None}])
+        self.assertNotIn("raised", out, out)
+        self.assertEqual(out["values"], {"k_eff": 1.0241706754, "k_live": 1.0241706754, "k_live_sigma": 0.00061})
+
+    def test_b6b_beside_k_eff(self):
+        out = worker_answer([{"quantity": "k_eff", "region": None}, {"quantity": "k_live", "region": None},
+                             {"quantity": "k_live_sigma", "region": None}])
+        self.assertNotIn("raised", out, out)
+        self.assertEqual(out["values"], {"k_eff": 1.0241706754, "k_live": 1.0241706754, "k_live_sigma": 0.00061})
 
 
 if __name__ == "__main__":
