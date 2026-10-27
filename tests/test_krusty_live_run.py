@@ -13,8 +13,10 @@ variant and reader are untouched. No transport runs here: the study is composed 
   with its executable and python made absolute, expansion_reference and the loss's surroundings at T0 - and R01's two
   engine uses with no live key. (The pin against R01's ACTUAL inputs and its reader's record is a greens row.)
 - L3: the reader's new arithmetic, on stated numbers: C6 (b)'s door sum within B6; K9's word - an informative point
-  JUDGED (within, ok; beyond, a FINDING), an uninformative one SAID, every K9 line marked after a k_0 finding; and the
-  false-alarm figures the record says (six points at 3 sigma, the entropy rule over seven calls).
+  JUDGED (within, ok; beyond, a FINDING), an uninformative one SAID, every K9 line marked after a k_0 finding; the
+  false-alarm figures the record says (six points at 3 sigma, the entropy rule over seven calls); and K9's second
+  reader of the prediction, rho_pred and s_pred by the reader's own arithmetic, against feedback_at to 1e-15 (the
+  Reviewer's F5).
 
     python tests/test_krusty_live_run.py
 """
@@ -33,12 +35,14 @@ sys.path.insert(0, str(HERE))
 os.chdir(ROOT)
 
 import g4compile  # noqa: E402
+import g4domain  # noqa: E402
 import g4native  # noqa: E402
 import read_krusty_free_run as reader  # noqa: E402
 import run_krusty_free_run as driver  # noqa: E402
 
 KINETICS = ROOT / "examples/engines/krusty/kinetics_groups.json"
 SHIPPED = ROOT / "examples/engines/krusty/meshfem_free_run.json"
+BLOCK = ROOT / "examples/engines/krusty/reactivity_feedback_free_run.json"
 AT = [0.0, 400.0, 460.0, 540.0, 620.0, 900.0, 3300.0]
 MESH = {"lower_left": [-5.7, -5.7, -12.6], "upper_right": [5.7, 5.7, 12.95], "dimension": [10, 10, 10]}
 CARRIES = ["UpperMLI", "UpperReflector", "Plug1", "Plug2", "Plug3"]
@@ -180,6 +184,26 @@ class TheReadersNewArithmetic(unittest.TestCase):
         self.assertIn("1.6 %", said["words"])
         self.assertIn("9.0 %", said["words"])
         self.assertIn("an approximation", said["words"])
+
+    def test_l3_k9_the_readers_own_prediction_on_stated_numbers(self):
+        block = {"start": {"rmax": 5.0, "rmin": 2.0, "half_z": 12.0, "temperature": 300.0},
+                 "sensitivities": {"rmax": [1.0, 3.0], "rmin": [0.5, 0.0], "half_z": [0.25, 0.0],
+                                   "temperature": [0.125, 1.0]}}
+        rho, sigma = reader.k9_own_prediction(block, {"rmax": 6.0, "rmin": 4.0, "half_z": 15.0}, 304.0)
+        self.assertEqual((rho, sigma), (3.25, 5.0))   # steps 1, 2, 3, 4: 1 + 1 + 0.75 + 0.5; sqrt(3^2 + 4^2)
+
+    def test_l3_k9_the_readers_own_prediction_against_feedback_at(self):
+        block = read_json(BLOCK)
+        states = ({"rmax": 5.52, "rmin": 2.005, "half_z": 12.55, "temperature": 450.0},     # test_k_check_rule's
+                  {"rmax": 5.515379749793208, "rmin": 2.0055949619754765, "half_z": 12.534963583549638,
+                   "temperature": 524.45})        # the smoke's k call 7 dimensions; R01's T_mean at 3300 s
+        for state in states:
+            with self.subTest(state=state):
+                terms, s_pred = g4domain.feedback_at(block, state)
+                rho_pred = math.fsum(terms.values())
+                rho, sigma = reader.k9_own_prediction(block, state, state["temperature"])
+                for app, own in ((rho_pred, rho), (s_pred, sigma)):
+                    self.assertLessEqual(abs(app - own), 1e-15 * max(abs(app), abs(own)), (app, own))
 
 
 if __name__ == "__main__":

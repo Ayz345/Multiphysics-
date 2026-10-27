@@ -209,6 +209,16 @@ def k9_verdict(rho_live, s_live, rho_pred, s_pred, k0_finding=False):
             "mark": " - read after a k_0 FINDING" if k0_finding else ""}
 
 
+def k9_own_prediction(block, dims, temperature):
+    """K9's second reader of the prediction (the Reviewer's F5; Gate's 1bc6f0eb), never the app's feedback_at:
+    rho_pred the fsum of J5's own terms, and s_pred the reader's own quadrature - each term's sigma (the block's
+    sensitivities[name][1]) times its step from the block's start, the four in quadrature."""
+    steps_k = {key: float(dims[key]) - float(block["start"][key]) for key in ("rmax", "rmin", "half_z")}
+    steps_k["temperature"] = temperature - float(block["start"]["temperature"])
+    sigma = math.sqrt(math.fsum((float(block["sensitivities"][key][1]) * steps_k[key]) ** 2 for key in steps_k))
+    return math.fsum(reactivity_terms(block, dims, temperature).values()), sigma
+
+
 def false_alarms(informative=6, entropy_calls=7, window=W_ENTROPY):
     """The chances the statement says before the run (Gate's 15:10 additions): a false FAIL among the informative k
     checks at 3 sigma, and a false "NOT flattened" over the k calls, each as if its points were independent."""
@@ -524,6 +534,12 @@ def judge_live(driver, out, calls, t, series, block, power, named=None):
                    ((app["rho_live"], rho_live), (app["sigma_live"], s_live), (app["bound"], verdict["bound"])))
         check("K9", f"k call {index}: the app's rho_live, sigma and bound against the reader's own, to 1e-15{mark}",
               same, f"{app['rho_live']!r} / {rho_live!r}")
+        rho_own, s_own = k9_own_prediction(block, handed_cm, handed)
+        for name, app_value, own, how in (("rho_pred", rho_pred, rho_own, "the fsum of J5's terms"),
+                                          ("s_pred", s_pred, s_own, "its quadrature of the block's sigmas")):
+            check("K9", f"k call {index}: the app's {name} (feedback_at) against the reader's own, {how}, "
+                  f"to 1e-15{mark}", abs(app_value - own) <= 1e-15 * max(abs(app_value), abs(own)),
+                  f"{app_value!r} / {own!r}")
         if verdict["judged"]:
             check("K9", f"k call {index} (t0 {float(call['request']['t0']):g} s): JUDGED - {verdict['word']}{mark}",
                   verdict["ok"], f"k {k!r} +/- {s!r}")
@@ -741,6 +757,15 @@ def read_named(work, named, folder, prefix):
         wall = (at / "response.json").stat().st_mtime - (at / "request.json").stat().st_mtime
         calls.append({"folder": at, "request": asked, "response": answered, "wall": wall})
     return sorted(calls, key=lambda c: c["request"]["t0"])
+
+
+def worker_in_tree(argv1, g4native, tree):
+    """J7: the worker ran the driver's g4native.py (its argv[1] that file), and the file lies IN the tree - under it by
+    Path.is_relative_to on the resolved paths (the Reviewer's F4; Gate's 1bc6f0eb), so a sibling folder whose name
+    extends the tree's (<tree>_old, <tree>2) is not in it. Windows paths compare without case, as the string test
+    did."""
+    g4native = Path(g4native).resolve()
+    return Path(argv1).resolve() == g4native and g4native.is_relative_to(Path(tree).resolve())
 
 
 def main():
@@ -979,8 +1004,7 @@ def main():
     # J7 the worker's code
     worker = driver["worker"]
     check("J7", "the worker runs g4native.py of the worktree, as the driver imports it",
-          Path(worker["argv"][1]).resolve() == Path(worker["g4native"]).resolve()
-          and str(Path(worker["g4native"]).resolve()).lower().startswith(str(WORKTREE).lower().replace("/", "\\")),
+          worker_in_tree(worker["argv"][1], worker["g4native"], WORKTREE),
           f"argv {worker['argv'][:2]}; the driver's g4native {worker['g4native']}")
 
     if live_run:

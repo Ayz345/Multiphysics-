@@ -10,7 +10,8 @@ pure parts - no solver, no run.
 - The reader's inhour root is the unit test's, and its probe reproduces a linear field exactly by g4fem's linear basis
   inside the mesh, and projects onto the nearest outer triangle beyond it.
 - The reader's J7 root is the tree that holds the reader, never a named worktree (Gate's SF5): a reader shipped to
-  main judges the worker's code against main's own tree.
+  main judges the worker's code against main's own tree. The worker's g4native.py lies IN that tree by
+  Path.is_relative_to, so a sibling whose name extends the tree's is not in it (the Reviewer's F4), without case.
 - The driver's stop is printed whole on whatever stream it has (stage 9, M1-1d): M1-1a's stop held the
   worker's Turkish "file not found" (U+0131), a cp1252 file raised on printing it, and the cause was lost.
 
@@ -109,6 +110,27 @@ class TheReadersRootIsItsOwnTree(unittest.TestCase):
     def test_j7_judges_the_worker_against_the_tree_holding_the_reader(self):
         self.assertEqual(Path(reader.WORKTREE).resolve(), Path(reader.__file__).resolve().parents[1],
                          "the reader names a tree that is not its own")
+
+    def test_j7_a_sibling_whose_name_extends_the_trees_is_not_in_it(self):
+        # the Reviewer's F4 (Gate's 1bc6f0eb): the string-prefix test passed <tree>_old and <tree>2 as the tree
+        base = Path(tempfile.mkdtemp(prefix="test_j7_"))
+        tree = base / "export_a8ba6e7"
+        for folder in ("export_a8ba6e7", "export_a8ba6e7_old", "export_a8ba6e72"):
+            (base / folder).mkdir()
+            (base / folder / "g4native.py").write_text("", encoding="utf-8")
+        self.assertTrue(reader.worker_in_tree(tree / "g4native.py", tree / "g4native.py", tree))
+        for folder in ("export_a8ba6e7_old", "export_a8ba6e72"):
+            with self.subTest(folder=folder):
+                g4native = base / folder / "g4native.py"
+                self.assertFalse(reader.worker_in_tree(g4native, g4native, tree), "a sibling passed as the tree")
+
+    def test_j7_without_case_and_only_the_drivers_own_g4native(self):
+        base = Path(tempfile.mkdtemp(prefix="test_j7_"))
+        g4native = base / "nosuch" / "export_a8ba6e7" / "g4native.py"   # not on disk: resolve() keeps its case
+        self.assertTrue(reader.worker_in_tree(g4native, g4native, base / "NoSuch" / "Export_A8BA6E7"),
+                        "a Windows path judged with its case")
+        self.assertFalse(reader.worker_in_tree(base / "nosuch" / "g4native.py", g4native, base / "nosuch"),
+                         "the worker's argv[1] is not the driver's g4native.py")
 
 
 class AStopIsPrintedWhole(unittest.TestCase):
