@@ -171,6 +171,8 @@ CHECKS = [
      "A USE ANSWERS ONLY WHERE IT SAYS"),
     ("stated_density", "a stated density is handed as stated; what moved is handed mass over volume",
      "A STATED DENSITY IS HANDED AS STATED"),
+    ("live_cut", "a moved body is handed its cell's volume: its cut at the geometry it is handed",
+     "A MOVED BODY IS HANDED ITS CELL'S VOLUME"),
     ("point_kinetics_groups", "point kinetics runs on the constants an engine hands it, balanced on them",
      "POINT KINETICS RUNS ON THE CONSTANTS IT IS HANDED"),
     ("meshfem_transient", "a meshed body heats over time on the app's clock, one implicit step per macro step",

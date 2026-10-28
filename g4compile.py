@@ -1362,7 +1362,15 @@ def _live_snapshots(coupled, t, u, solver=None, geometry_at=None):
     solver = solver or {}
     atol = float(solver.get("atol", 1e-9))
     tolerances = solver.get("atol_by_state", {}) or {}
-    volumes = {v["name"]: v for v in g4placement.volumes((geometry_at or coupled.geometry_at)(t))}
+    geometry = (geometry_at or coupled.geometry_at)(t)
+    volumes = {v["name"]: v for v in g4placement.volumes(geometry)}
+    # the space cut out of each body there, by the rule its start's was cut by: a copy of the region keeps the start's
+    # cut, and a body grown into its cutters was handed its mass over a volume its cell has not got (stage 9, M1-5)
+    cuts, refused = coupled.spec.cuts_at(geometry)
+    # what the rule cannot cut there: a mass over a volume nobody can tell is refused (a study that runs was cut at
+    # its written geometry - what could not be is a compile problem)
+    if refused:
+        raise SystemError(f"the geometry handed at t = {t:g} s cannot be cut: " + " ".join(refused))
     molecules = dict(getattr(coupled.spec, "molecules", {}))
     for body in coupled.regions:
         molecules.update({m.name: m for m in body.mixture.molecules()})
@@ -1373,6 +1381,7 @@ def _live_snapshots(coupled, t, u, solver=None, geometry_at=None):
     for region in coupled.regions:
         live = copy.copy(region)
         live.volume = volumes.get(region.name, region.volume)
+        live.cut = cuts[region.name]
         volume = live.volume_m3()
         if not math.isfinite(volume) or volume <= 0:
             raise SystemError(f"{region.name}: engine snapshot has invalid volume {volume}")

@@ -1186,10 +1186,23 @@ class SystemSpec:
         its material (stage 7b, Gate's ruling of 6 October), and
         `_nesting_refused`, what cannot be cut, by name - a child crossing its
         mother, two children that overlap, a turned body, a part or a mesh."""
-        vols = {v["name"]: v for v in self.volumes()}
+        cuts, self._cutting, self._nesting_refused, self._crossing = self._cuts(self.volumes())
+        for name, region in self.regions.items():
+            region.cut = cuts[name]
+
+    def cuts_at(self, config):
+        """(each region's `cut` {name: [(child, m3)]}, what cannot be cut [sentence]) at the geometry `config`, by the
+        one rule `_cut_children` cuts the written geometry by. An engine handed a moved geometry is handed the volume
+        of that geometry: the start's cut, kept, left KRUSTY's fuel grown into its heat-pipe holes 0.23 % light in its
+        cell at 900 s (stage 9, M1-5)."""
+        cuts, _cutting, refused, _crossing = self._cuts(list(g4placement.volumes(config)))
+        return cuts, refused
+
+    def _cuts(self, volumes):
+        """(cuts {name: [(child, m3)]}, cutting, refused, crossing) of the regions at `volumes` - see `_cut_children`."""
+        vols = {v["name"]: v for v in volumes}
         refused, inside, crossing = [], {}, []
-        for region in self.regions.values():
-            region.cut = []
+        cuts = {name: [] for name in self.regions}
         for name, volume in vols.items():
             mother = volume.get("mother")
             if mother not in self.regions or mother not in vols:
@@ -1203,7 +1216,7 @@ class SystemSpec:
                                "mass and heat capacity cannot take its space out.")
             elif kind in ("inside", "crosses"):
                 inside.setdefault(mother, []).append(name)
-                self.regions[mother].cut.append((name, what))
+                cuts[mother].append((name, what))
                 if kind == "crosses":
                     crossing.append((name, mother, what / shape_volume(volume)))
         # A body that names the bodies it is cut out of (stage 8, M2-6 (b)): its
@@ -1224,17 +1237,16 @@ class SystemSpec:
                 pairs.add((name, target))
                 cutting.append((name, target, space))
                 if target in self.regions:
-                    self.regions[target].cut.append((name, space))
+                    cuts[target].append((name, space))
                 # Where both lie in one mother, the mother has given the target's
                 # whole shape: the part the cutter takes of it is the cutter's
                 # already, and is not taken twice.
                 mother = volume.get("mother")
                 if mother == vols[target].get("mother") and mother in self.regions:
-                    held = self.regions[mother].cut
+                    held = cuts[mother]
                     for i, (child, given) in enumerate(held):
                         if child == target:
                             held[i] = (child, given - space)
-        self._cutting = cutting
         for mother, children in inside.items():
             for i, a in enumerate(children):
                 for b in children[i + 1:]:
@@ -1249,8 +1261,7 @@ class SystemSpec:
                         refused.append(f"cannot tell whether {a} and {b} inside "
                                        f"{mother} overlap: no exact rule for the "
                                        "pair here yet.")
-        self._nesting_refused = refused
-        self._crossing = crossing
+        return cuts, cutting, refused, crossing
 
     def cutting_bodies(self):
         """[(cutter, target, space)] for each body cut out of another it names (stage 8, M2-6 (b))."""
