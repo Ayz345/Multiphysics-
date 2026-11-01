@@ -278,6 +278,20 @@ that runs off a figure.
 
 ### What is next
 
+**Stage 9's M1 is done** (1 November 2026, closed on Casper's word): a
+live OpenMC on the clock - its heating shape live every 60 s of model time
+(Form 1), k checked live at seven points (Form 2), in the free run on
+`045bcd7`. Its run of record is whole in six segments and its reader says
+1,892 ok, 0 FAIL; the k checks hold at all six informative points. The
+record is in `C:\dev\stage9_measurements\m1\m1_5\step4\rec`, its set by
+hash in `ROADMAP.md` "Stage 9" (M1) and in Gate's close note
+`C:\dev\stage9_measurements\m1\m1_5\GATE_M1_CLOSE_MSG.txt`, with the
+items it carries by name. One of them is M1-F3: with Cantera present,
+`CanteraKinetics.claim` refuses reopen_sweep's `+goal` row for
+`cantera_study.json` - every sweep of record ran without Cantera - a stage 9
+defect with its own pair, after M1. **Next is M2, the comparison** against
+KRUSTY's measured curves, its plan first (`ROADMAP.md` "Stage 9").
+
 **Stage 8 is open** (17 October 2026, on Casper's go). Its four milestones
 are done (M3, 24 October 2026). Casper answered its "Done when" on 25
 October: it closes with OpenMC answering by files, and a live OpenMC on the
@@ -290,8 +304,10 @@ Gate's answer, conditions C1-C10, are in `C:\dev\stage8_measurements`
 `GATE_STATE_8.md`). Its milestones: M0 the model-beam refusal and the
 baselines; M1 the transport geometry following a displacement field; M2 the
 KRUSTY core from the open papers, untuned; M3 the 15-cent free run on one
-clock. The comparison against the measured curves opens stage 9. The papers'
-text stays outside the tree (CC BY-NC-ND).
+clock. The comparison against the measured curves opens stage 9.
+*(1 November 2026: stage 9 opened with M1, a live OpenMC on the clock, on
+Casper's answer of 25 October; the comparison is its M2.)* The papers' text
+stays outside the tree (CC BY-NC-ND).
 
 **Stage 7b is closed** (17 October 2026, `15fa1dd`; `ROADMAP.md` "Stage 7b"
 marks its "Done when" met by name: the field half by M2, the network half by
@@ -2490,7 +2506,8 @@ know:
     each R01 but one thing. All were run on c1c3c08 under the sealed
     statement and seal, and every one is FAIL 0.
   - Stage 9 opens on these parameters, frozen. Nothing was tuned, and nothing
-    was read off the paper's figures.
+    was read off the paper's figures. *(1 November 2026: stage 9 opened with
+    M1, a live OpenMC on the clock; the comparison is its M2.)*
 - **OpenMC answers before the run, by three files:**
   `krusty/kinetics_groups.json` (run 0), `krusty/heat_shape.json` and
   `krusty/reactivity_feedback_free_run.json`. M3-0 measured OpenMC on the
@@ -2503,6 +2520,7 @@ know:
   `run_krusty_free_run.py`'s driver keeps about 28 MB a call and about 8 GB
   more at its end: 24 GB each at 720 calls. Its cause is not read. Two runs at
   once need about 50 GB of commit on this machine.
+  *(1 November 2026: mended at M1-1, `14f5635`; ROADMAP "Stage 9", M1.)*
 - **A long run inside a Claude Code session needs**
   `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` in that session. Two attempts
   of one pair were stopped by the memory-pressure reaper, inferred and not

@@ -4392,7 +4392,8 @@ displacement. Its milestones: M0 the model-beam refusal and the baselines; M1
 the geometry following the displacement; M2 the KRUSTY core from the open
 papers, untuned; M3 the 15-cent free run on one clock. The comparison against
 the measured curves is stage 9's opening, run on the parameters frozen at
-stage 8's close.
+stage 8's close. *(1 November 2026: stage 9 opened with M1, a live OpenMC
+on the clock, on Casper's answer of 25 October; the comparison is its M2.)*
 
 **The transport geometry follows a displacement field** *(moved here from
 stage 6's sixth bullet on 20 September 2026, and this stage opens with it)*.
@@ -4620,7 +4621,9 @@ use an engine, and one of 14 engine examples uses a domain.
   - **Found by running it:** the free run's driver keeps about 28 MB a call
     and 8 GB more at its end (24 GB each at 720 calls); two runs at once need
     about 50 GB of commit. Not mended here - stage 9's first run of record
-    waits on it. And a long run inside a Claude Code session needs that
+    waits on it.
+    *(1 November 2026: mended at M1-1, `14f5635`; ROADMAP "Stage 9", M1.)*
+    And a long run inside a Claude Code session needs that
     session's memory-pressure reaper off: two attempts of one pair were stopped
     by it (said in `M3_REPORT.md`, not among the records).
   - **Review 37 (round 1).** The saved run's transient samples are one
@@ -4639,6 +4642,7 @@ use an engine, and one of 14 engine examples uses a domain.
     call folders (QE); the pagefile's reset.
   - **Carried by name** (the whole list in `M3_REPORT.md`):
     - the driver's memory, above - stage 9's first run waits on it;
+      *(1 November 2026: mended at M1-1, `14f5635`; ROADMAP "Stage 9", M1.)*
     - CalculiX's tetrahedral heat step lumps capacity and film at one point;
       the request's density is g/cm3 (a static check still hands 7850.0,
       unread);
@@ -4716,6 +4720,8 @@ Corrections to the plan, found by doing it:
 What it does not do: no coolant channel; no chemistry and no depletion; no
 decay heat (below the handbook's ~7 % of the peak, said); no comparison with
 the measured curves - stage 9 opens on these parameters, frozen here.
+*(1 November 2026: stage 9 opened with M1, a live OpenMC on the clock, on
+Casper's answer of 25 October; the comparison is its M2.)*
 
 ### Stage 9 — Validation against measured data
 
@@ -4745,6 +4751,80 @@ file outside the tree, and the model run on the parameters frozen at stage
 8's close hash, so nothing is tuned to the curve. The heat-pipe loop for the
 nuclear system test is this stage's second half or stage 10's opening,
 decided at this stage's plan.
+
+- **A live OpenMC on the clock (M1, 25 October - 1 November; Gate's ruling
+  on the probe, GATE_M1_0_RULING_9.md; closed on Casper's word, 1
+  November).** Stage 8's "simultaneously", as this stage defines it (taken
+  26 October, `EXTERNAL_REVIEW_26OCT_GATE_NOTES.md`): "simultaneously =
+  OpenMC's live heating shape on the clock (Form 1), with the live k checks
+  as its validation (Form 2)". Each piece's code failed first on its parent
+  (its re-seals, reader and tests-only mends aside), and the runs of record
+  ran under statements sealed before them
+  (`C:\dev\stage9_measurements\m1\`). Nothing was tuned.
+  - **M1-0, the cost probe** (no code). OpenMC alone on the frozen h14 state,
+    restarted from a source: Form 1, the heating shape, 166.1 s a call (60
+    calls, 2.77 h); Form 2, k to 1 cent, 1,236.7 s = 20.6 min a point (6
+    points, 2.06 h) - on 25 October's machine, which ran M3-0's own input at
+    0.58 / 0.50 of its batch times; plans budget at M3-0's rates.
+  - **M1-1, the driver's memory** (`bd83021` to `3f1de46`; the mend
+    `14f5635`): a run keeps one mesh, not one a sample - 0.604 MiB a call
+    at R01's mesh and +11.7 MiB at the end, where it kept about 28 MB a call
+    and about 8 GB at the end.
+  - **M1-2, OpenMC as an engine every N steps** (`c8ccb51` to `6346526`):
+    called at its use's cadence and holding its answer between; restarted
+    from the last call's source by content-addressed banks; its cells take
+    the followed dimensions with the mass kept; a lagged wire said as
+    lagged; the live heating shape - its number from the model, its shape
+    from one engine's mesh, built over the body's own cell each call. The
+    tier row `openmc_live_cut_fuel` (`dcb4d3a`). Found on the way: M1-F4 and
+    M1-F5, each failing first; M1-F1, M1-F2 and M1-F6 in one commit each (a
+    reader guard, a tests-only stand-in, a test's door).
+  - **M1-3, the k check points** (`cbad0b4` to `b5177b6`): a per_step engine
+    called at named times; `k_live` its own quantity, read by nothing; the
+    check's rule - the feedback block at the handed state, rho_live against
+    it, k_0 against S4 first; a seed per call; each call's source
+    convergence by the entropy on a stated mesh.
+  - **M1-4, the run of record** (`897dfaf` to `4228c1d`): the free run's
+    LIVE variant and its reader, R01 untouched; the run in segments, each
+    resumed from the last and stitched into the one run. **The first run of
+    record found K9 beyond its bound** at calls 3 to 7 - at call 6 (t 900
+    s) a miss of -94.98 pcm against 33.63 (`m1_4\rec\LIVE_reader.txt`).
+  - **M1-5, the cause and the mend** (`045bcd7`): `g4compile._live_snapshots`
+    copied each region shallowly, so a moved body's live volume subtracted
+    the start's cut - the live cut never moved, and the transport mass fell
+    (the fuel x 0.99774 at call 6). A moved body is handed its cell's volume
+    at the geometry it is handed. The mend's effect was predicted and sealed
+    before the new run (`m1_5\step4\M1_4_ADDENDUM_A1.md` 79304d5e,
+    `ADDENDUM_ARITH.txt` 4a5b8169): the shrink of call 6's miss
+    S6 = +87.4 +/- 15.0 pcm.
+  - **The run of record** (`m1_5\step4\rec\`, code `045bcd7`, its export
+    e5be0d4d): whole in 6 segments of 600 s, 1,892 ok and 0 FAIL in its
+    reader. Segment 5 was lost once, to an outside memory fall (the run's
+    trip at 22:07 on 28 October); the run resumed from segment 4's record on
+    Gate's word, with the 14 h clock restated for the resume sitting. K9
+    holds at all six points: misses +4.608, +4.851, +13.37, +13.99, +1.846
+    and +0.1457 pcm against bounds of 26.58 to 33.81. S6 = +96.826 pcm, case
+    (a): inside the predicted band, the branch "as predicted". The transport
+    mass is conserved at all seven k calls; call 1's model is M1-4's byte
+    for byte. Nothing is claimed bit-equal between the runs; the remainder
+    E = +10.3 +/- 8.5 pcm is carried, unresolved; the six misses share one
+    sign and one k_0 - said, not judged. Beside R01: the peak 4,331.74 W at
+    460 s (R01's 4,331.72 W), the fuel's maximum 547.23 K at 935 s (R01's
+    547.35 K at 930 s), the mid probe 272.86 C (R01's 273.02 C), the period
+    at 60 s 46.83 s (R01's 46.83 s).
+  - **The record set:** `RUN_RECORD.txt` 960c319c79df979b, its reader
+    `LIVE_reader.txt` af3154d2aed59dc6, the addendum 79304d5e, and the three
+    post-run checks `W4_MASS` 13463238, `W4_MODEL1` 9c628054 and `W4_S6`
+    f27c3bdc; Gate's close note `m1_5\GATE_M1_CLOSE_MSG.txt`.
+  - **Carried by name:** S-c - `tests/run_engines.run_script` keeps one
+    summary line, so it drops the judged lines of a check that ends
+    "RESULT: PASS"; the heat-pipe holes keep r 0.635 cm and fixed centres;
+    the reader does not judge density x volume against the mass (W4's mass
+    check does, outside it); segment 5's 78 orphan call folders and 6 banks,
+    on disk and read by nothing; M1-F3 - with Cantera present,
+    `CanteraKinetics.claim` raises a SystemError that refuses reopen_sweep's
+    `+goal` row for `cantera_study.json`, a stage 9 defect with its own
+    pair, after M1.
 
 **Do not write reference values from memory.** This has bitten before.
 
