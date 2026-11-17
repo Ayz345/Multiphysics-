@@ -278,6 +278,14 @@ that runs off a figure.
 
 ### What is next
 
+**Stage 9's M2 is closed** (17 November 2026, on Casper's word): the
+comparison of the 15-cent free run against KRUSTY's measured curves. Its
+record stays outside the tree, in `C:\dev\stage9_measurements\m2`, its set
+by hash in `ROADMAP.md` "Stage 9" (M2) and in Gate's close record
+`GATE_M2_CLOSE_RECORD_v3.txt`. Not opened, each waiting for Casper: the
+extension of MUST 4's probe read to the variants, and what stage 9 does
+next.
+
 **Stage 9's M1 is done** (1 November 2026, closed on Casper's word): a
 live OpenMC on the clock - its heating shape live every 60 s of model time
 (Form 1), k checked live at seven points (Form 2), in the free run on
@@ -291,6 +299,7 @@ items it carries by name. One of them is M1-F3: with Cantera present,
 `cantera_study.json` - every sweep of record ran without Cantera - a stage 9
 defect with its own pair, after M1. **Next is M2, the comparison** against
 KRUSTY's measured curves, its plan first (`ROADMAP.md` "Stage 9").
+*(17 November 2026: M2 is closed, above.)*
 
 **Stage 8 is open** (17 October 2026, on Casper's go). Its four milestones
 are done (M3, 24 October 2026). Casper answered its "Done when" on 25

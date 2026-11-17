@@ -4825,6 +4825,65 @@ decided at this stage's plan.
     `CanteraKinetics.claim` raises a SystemError that refuses reopen_sweep's
     `+goal` row for `cantera_study.json`, a stage 9 defect with its own
     pair, after M1.
+- **The comparison (M2; closed on Casper's word, 17 November 2026; Gate's
+  close record `GATE_M2_CLOSE_RECORD_v3.txt` 36b455c1).** One scenario,
+  KRUSTY's 15-cent free run. S, the model's answer, is M1's run of record,
+  not rerun. D, the experiment's data, is Figs. 6, 7 and 9 of Poston et al.
+  (2020) - the detector current, the power and the thermocouples - read off
+  the images by our own digitiser, every read value with its u (some power
+  points have none). E = S - D is set against 2 u_val (u_val from u_num,
+  u_input and u_D); a yes or a no is a statement about the model's form,
+  never a pass or a fail. The 8 November read ran under the second seal
+  (v5); the third seal (`M2_STATEMENT_v6.md` 6701452d, `M2_SEAL_3.sha256`
+  5ecbd116, 150 lines) was made after that read was seen and before the
+  second read (17 November) ran. The record is outside the tree, in
+  `C:\dev\stage9_measurements\m2`.
+  - **The table** (the second read, `krusty_warm_r2\`, with its addendum's
+    terms; E against 2 u_val). Rule A is the paper's clock as written (the
+    lift at the paper's -4 min is the model's t = 0). The peak's time on
+    Rule A: -302.39 s against 136.31 s, no. The period 60 s after the lift:
+    -10.26 s against 13.82 s, yes - a circular row, since the authors took
+    their 15.7 cents from this same period. The good thermocouple's
+    maximum: +55.45 C against 23.32 C, no. That maximum's time on Rule A:
+    -509.98 s against 165.43 s, no. Peak power and energy have no E: the
+    lift (paper time -4 min) is not on a figure that carries the power, and
+    Fig. 7's power has no value at 0.0-4.8 and 11.8-13.6 min (68 of 301
+    points). The two Rule B rows (Rule A shifted for the experiment's power
+    at the lift) are NOT JUDGED: the common clock check (Fig. 6 against
+    Fig. 7) STOPS on the second read, and Casper's word was "Run, mark not
+    judged". The other thermocouples' band is plotted only. One plot,
+    `plot_m2.png`, draws S against D; Gate and the Reviewer looked at it
+    once before the close, and what they saw changes no number (close
+    record sec.3).
+  - **Its limits, in the record's words:** the second read is not a blind
+    read - its digitiser (v2.13) and its two anchor boxes were made after
+    the 8 November read's failures were seen. The mesh is UNMEASURED. The
+    basis of Rule B's shift outside R03/R04's decade is UNSIZED. What the
+    good thermocouple reads (spring-loaded, not bonded) cannot be sized
+    from the paper and is said as unsized, inside model form. Mend 16
+    (Casper's "drop it") changed a sealed yes / no after the real figures
+    were read: on the 8 November read Q2 on Rule B was "yes" under v5
+    (2 u_val 136.8617 s) and "no" under v6 (50.9685 s) against |E|
+    88.0874 s on that read; on the second read the row is not judged.
+    Gate calls this stage's Done when neither met nor not met.
+  - **What ships:** the measurement file and the figure stay outside the
+    tree (the plan's option (a)). The paper's licence is CC BY-NC-ND 4.0;
+    whether digitised values fall under it is not settled.
+  - **The record set:** the close record 36b455c1; Gate's summary for
+    Casper `GATE_M2_SUMMARY_FOR_CASPER_v2.txt` a88d5075; the mend round's
+    record `GATE_M2_MEND_ROUND_RECORD_v2.txt` f16b90df; the statement and
+    the seal above; the second read's 54 files by `STEP_P6_3C.manifest`
+    20281c6c, among them `E_TABLE.md` dc4dbf08, `E_TABLE_ADDENDUM.md`
+    a8c3c42c and `plot_m2.png` f445f917.
+  - **Carried, open** (close record sec.5, C-1 to C-8, not mended and not
+    traced): the common clock's STOP, whose slope's source is not traced;
+    peak power and energy without E; the second read's flags not traced;
+    the anchor join on a peak top, never trialled; the mesh, Rule B's basis
+    and the thermocouple's "what"; the three differences outside 2 u_val,
+    statements about the model's form for later work; `e_table_v3.py`'s
+    sentences fixed on the 8 November read, an errata note beside its
+    output; and the open points the record cites. Casper decided on no
+    further mend round (17 November).
 
 **Do not write reference values from memory.** This has bitten before.
 
