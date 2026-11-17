@@ -285,6 +285,11 @@ by hash in `ROADMAP.md` "Stage 9" (M2) and in Gate's close record
 `GATE_M2_CLOSE_RECORD_v3.txt`. Not opened, each waiting for Casper: the
 extension of MUST 4's probe read to the variants, and what stage 9 does
 next.
+*(17 November 2026: the variant extension was not opened; stage 9's
+second half is open - the heat-pipe loop (M3), the three differences (M4),
+the 30- and 60-cent runs (M5).)*
+*(17 November 2026: after the close, MUST 6's u_input,rho was found missing
+from M2's table and made good; see ROADMAP's M2 bullet.)*
 
 **Stage 9's M1 is done** (1 November 2026, closed on Casper's word): a
 live OpenMC on the clock - its heating shape live every 60 s of model time

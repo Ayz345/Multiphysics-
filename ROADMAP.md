@@ -4841,11 +4841,11 @@ decided at this stage's plan.
   - **The table** (the second read, `krusty_warm_r2\`, with its addendum's
     terms; E against 2 u_val). Rule A is the paper's clock as written (the
     lift at the paper's -4 min is the model's t = 0). The peak's time on
-    Rule A: -302.39 s against 136.31 s, no. The period 60 s after the lift:
+    Rule A: -302.39 s against 162.13 s, no. The period 60 s after the lift:
     -10.26 s against 13.82 s, yes - a circular row, since the authors took
     their 15.7 cents from this same period. The good thermocouple's
-    maximum: +55.45 C against 23.32 C, no. That maximum's time on Rule A:
-    -509.98 s against 165.43 s, no. Peak power and energy have no E: the
+    maximum: +55.45 C against 45.05 C, no. That maximum's time on Rule A:
+    -509.98 s against 211.44 s, no. Peak power and energy have no E: the
     lift (paper time -4 min) is not on a figure that carries the power, and
     Fig. 7's power has no value at 0.0-4.8 and 11.8-13.6 min (68 of 301
     points). The two Rule B rows (Rule A shifted for the experiment's power
@@ -4855,12 +4855,26 @@ decided at this stage's plan.
     `plot_m2.png`, draws S against D; Gate and the Reviewer looked at it
     once before the close, and what they saw changes no number (close
     record sec.3).
+    *(17 November 2026, after the close: the statement's MUST 6 term
+    u_input,rho was found missing from the table's rows (it is not added
+    on Q3), and was made good by `m4\must6` - script
+    `must6_addendum_v2.py` d8b75e8c, outputs `E_TABLE_ADDENDUM_2.md`
+    baad004d and `.json` 302ac1e4. No judged yes / no of the second read
+    changed; the three 2 u_val above include the term. Its three open
+    choices were fixed after the reads were seen, not blind. Mend 16's
+    numbers below are the closed record's, without the term. With
+    it, that 8 November row's 2 u_val in v6's form becomes 101.51 s
+    (50.98 s with the IC term; 101.51 s with both) against the same |E|
+    88.09 s: v6's "no" there was a "no" on numbers without the term, on a
+    superseded read - reported, not judged.)*
   - **Its limits, in the record's words:** the second read is not a blind
     read - its digitiser (v2.13) and its two anchor boxes were made after
     the 8 November read's failures were seen. The mesh is UNMEASURED. The
     basis of Rule B's shift outside R03/R04's decade is UNSIZED. What the
     good thermocouple reads (spring-loaded, not bonded) cannot be sized
-    from the paper and is said as unsized, inside model form. Mend 16
+    from the paper and is said as unsized, inside model form. The term
+    u_input,rho rests on a one-sided slope (R02 against R01, 5.25 pcm)
+    used beyond its span (u_rho 7.68 pcm). Mend 16
     (Casper's "drop it") changed a sealed yes / no after the real figures
     were read: on the 8 November read Q2 on Rule B was "yes" under v5
     (2 u_val 136.8617 s) and "no" under v6 (50.9685 s) against |E|
@@ -4874,7 +4888,9 @@ decided at this stage's plan.
     record `GATE_M2_MEND_ROUND_RECORD_v2.txt` f16b90df; the statement and
     the seal above; the second read's 54 files by `STEP_P6_3C.manifest`
     20281c6c, among them `E_TABLE.md` dc4dbf08, `E_TABLE_ADDENDUM.md`
-    a8c3c42c and `plot_m2.png` f445f917.
+    a8c3c42c and `plot_m2.png` f445f917; the errata
+    `GATE_M2_ERRATA_1_MUST6_v3.txt` 30f63709 and `m4\must6`'s
+    `E_TABLE_ADDENDUM_2.md` baad004d.
   - **Carried, open** (close record sec.5, C-1 to C-8, not mended and not
     traced): the common clock's STOP, whose slope's source is not traced;
     peak power and energy without E; the second read's flags not traced;
