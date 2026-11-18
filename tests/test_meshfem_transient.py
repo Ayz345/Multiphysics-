@@ -409,6 +409,130 @@ class ADrawTakesItsWattsOut(unittest.TestCase):
                 g4native.solve_meshfem(request(0.0, 5.0, 500.0), options, Path(folder))
 
 
+class ALossPerFaceGroup(unittest.TestCase):
+    """Stage 9, M3, piece 3 (ruling C-1 (ii); GATE_M3_PIECE2_COMMIT_WORD's step 6): a connection's loss may be a LIST
+    of one body's losses, each {watts, at, surroundings, faces} over its own faces and each exact at its own "at" on
+    this mesh's area of ITS faces. A face in two losses, or under a film and a loss, is refused; one loss as a map is
+    untouched (a list of that one loss reads the same)."""
+
+    HOT = {"watts": 30.0, "at": 473.15, "surroundings": 293.25, "faces": ["z+", "x-"]}
+    WARM = {"watts": 10.0, "at": 400.0, "surroundings": 300.0, "faces": ["z-"]}
+
+    def solid(self):
+        return g4fem.Solid(box(3, 3, 3, 0.04, 0.04, 0.01))
+
+    def area(self, solid, faces):
+        total = 0.0
+        for face in faces:
+            nodes, areas, _ = solid.face(face)
+            total += float(np.sum(areas[nodes]))
+        return total
+
+    def test_each_loss_has_its_own_h_on_its_own_faces(self):
+        solid = self.solid()
+        films, said = g4native.films_for({"loss": [dict(self.HOT), dict(self.WARM)]}, "Slab", solid)
+        self.assertEqual(sorted(films), ["x-", "z+", "z-"])
+        for loss in (self.HOT, self.WARM):
+            h = loss["watts"] / (self.area(solid, loss["faces"]) * (loss["at"] - loss["surroundings"]))
+            for face in loss["faces"]:
+                self.assertAlmostEqual(films[face][0], h, places=12)
+                self.assertEqual(films[face][1], loss["surroundings"])
+        self.assertEqual(len(said), 2)
+
+    def test_each_loss_is_exact_at_its_own_at_and_the_sum_is_theirs(self):
+        solid = self.solid()
+        films, _said = g4native.films_for({"loss": [dict(self.HOT), dict(self.WARM)]}, "Slab", solid)
+        op = solid.operator(exchanging=tuple(films))
+        for loss in (self.HOT, self.WARM):
+            flows = op.face_flows(K, np.full(op.states, loss["at"]), film=films)
+            self.assertLess(abs(sum(flows[face] for face in loss["faces"]) + loss["watts"]), 1e-9, loss["faces"])
+        kelvin = 450.0
+        flows = op.face_flows(K, np.full(op.states, kelvin), film=films)
+        expected = sum(loss["watts"] * (kelvin - loss["surroundings"]) / (loss["at"] - loss["surroundings"])
+                       for loss in (self.HOT, self.WARM))
+        self.assertLess(abs(sum(flows.values()) + expected), 1e-9)
+
+    def test_one_loss_as_a_list_reads_as_the_map_does(self):
+        solid = self.solid()
+        self.assertEqual(g4native.films_for({"loss": [dict(self.HOT)]}, "Slab", solid),
+                         g4native.films_for({"loss": dict(self.HOT)}, "Slab", solid))
+        self.assertEqual(g4native.films_for({"loss": []}, "Slab", solid), ({}, []))
+
+    def test_each_refusal_by_name(self):
+        solid = self.solid()
+        for loss, words in (([dict(self.HOT), dict(self.WARM, faces=["z-", "x-"])], "x-.*two of the stated losses"),
+                            ([dict(self.HOT), dict(self.WARM, watts=-1.0)], "zero or more"),
+                            ([dict(self.HOT), "z-"], "each loss of a list"),
+                            ([dict(self.HOT, faces=["z+", "z+"])], "twice")):
+            with self.assertRaisesRegex(ValueError, words):
+                g4native.films_for({"loss": loss}, "Slab", solid)
+        with self.assertRaisesRegex(ValueError, "z\\+ is under a stated film and a stated loss"):
+            g4native.films_for({"loss": [dict(self.WARM), dict(self.HOT)], "film": {"z+": [5.0, 293.25]}}, "Slab",
+                               solid)
+
+    def test_a_list_on_two_bodies_is_refused_and_a_list_by_body_stands(self):
+        solid = self.solid()
+        losses = [dict(self.HOT), dict(self.WARM)]
+        with self.assertRaises(ValueError) as refused:
+            g4native.films_for({"loss": losses, "where": ["A", "B"]}, "A", solid)
+        for word in ("A, B", "by body"):
+            self.assertIn(word, str(refused.exception))
+        options = transient_options(where=["A", "B"], loss=losses)
+        ok, why = g4engine.make_adapter("meshfem", "two bodies", options).check(options, None)
+        self.assertFalse(ok)
+        self.assertIn("A, B", why)
+        films, _said = g4native.films_for({"loss": {"A": losses, "B": dict(self.HOT)}, "where": ["A", "B"]}, "A",
+                                          solid)
+        self.assertEqual(sorted(films), ["x-", "z+", "z-"])
+        self.assertEqual(g4native._loss_bodies({"A": losses, "B": dict(self.HOT)}), ["A", "B"])
+        self.assertEqual(g4native._loss_bodies(losses), [])
+
+    def test_a_step_under_two_losses_balances(self):
+        options = transient_options(loss=[dict(self.HOT, faces=["z+"]), dict(self.WARM)])
+        with tempfile.TemporaryDirectory() as folder:
+            answer = g4native.solve_meshfem(ledger_request(500.0), options, Path(folder))
+        stored, lost = answer["values"]["energy_stored"]["Slab"], answer["values"]["energy_lost"]["Slab"]
+        self.assertLess(abs(stored + lost - 500.0), 1e-9 * 500.0)
+        self.assertEqual(sum("a film stated by its loss" in line for line in answer["log"]), 2, answer["log"])
+
+
+class AnInterfaceFaceUnderADrawOrALossIsSaidSo(unittest.TestCase):
+    """Piece 2's W-1, with piece 3: the note on a face shared with a body not solved reads a draw's faces and every
+    loss's faces, so no drawn or lost face is said insulated. The interface here is named as the slab's own z+ face,
+    so the note's three branches are reached."""
+
+    def solve(self, **stated):
+        lid = {"name": "Lid", "shape": "box", "unit": "m", "mother": "World",
+               "params": {"half_x": 0.02, "half_y": 0.02, "half_z": 0.005}, "pos": {"x": 0.0, "y": 0.0, "z": 0.01},
+               "pos_unit": "m"}
+        shared = {"name": "z+", "between": ["Slab", "Lid"],
+                  "faces": [{"type": "Plane", "area": 0.0016, "centre": [0.0, 0.0, 0.005],
+                             "box": [-0.0200001, -0.0200001, 0.0049999, 0.0200001, 0.0200001, 0.0050001]}]}
+        asked = ledger_request(500.0)
+        asked["geometry"] = {"volumes": [dict(SLAB), lid], "interfaces": [shared]}
+        with tempfile.TemporaryDirectory() as folder:
+            answer = g4native.solve_meshfem(asked, transient_options(**stated), Path(folder))
+        return [line for line in answer["log"] if "the face it shares with Lid" in line]
+
+    def test_drawn_lost_and_bare(self):
+        drawn = self.solve(draw={"z+": 50.0})
+        self.assertTrue(drawn and all("carries its stated draw" in line for line in drawn), drawn)
+        lost = self.solve(loss=[dict(ALossPerFaceGroup.WARM), dict(ALossPerFaceGroup.HOT, faces=["z+"])])
+        self.assertTrue(lost and all("exchanges through its stated film or loss" in line for line in lost), lost)
+        bare = self.solve()
+        self.assertTrue(bare and all("is insulated in this solve" in line for line in bare), bare)
+
+
+class ADrawOnAHeldFace(unittest.TestCase):
+    """Piece 2's W-3: a draw on a held face meets g4fem's own refusal, in its words."""
+
+    def test_is_refused_by_g4fem_held_or_exchanging(self):
+        options = transient_options(draw={"z-": 10.0}, boundary={"z-": 300.0})
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, "a face is held or exchanging, not both"):
+                g4native.solve_meshfem(ledger_request(500.0), options, Path(folder))
+
+
 class TheExtremesAreFolded(unittest.TestCase):
 
     def test_g4volmesh_keeps_no_extremes_of_its_own(self):

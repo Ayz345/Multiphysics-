@@ -1123,8 +1123,11 @@ def loss_by_body(loss):
 
     The one test, asked by the worker (`films_for`) and by the one rule for a
     name (`MeshedHeatAdapter.BY_BODY`, through `_loss_bodies`) - one stated key,
-    one reading, as `boundary_by_body` is (stage 8, M3-6's G3).
+    one reading, as `boundary_by_body` is (stage 8, M3-6's G3). A LIST is the
+    one body's losses, each over its own faces (stage 9, M3, piece 3): False.
     """
+    if isinstance(loss, list):
+        return False
     if "watts" not in loss:
         return True
     if any(isinstance(value, dict) for value in loss.values()):
@@ -1140,8 +1143,19 @@ def one_loss_one_body(options):
     are not shared: read as "one for all" each body would lose all of them
     (review 37, AK3: 57.65 W lost for a stated 30 W). A loss by body, or a
     mixed map (the worker refuses that in its own words), passes here. Asked
-    by the worker (`films_for`) and by `check`."""
+    by the worker (`films_for`) and by `check`. A list of losses is one
+    body's too (stage 9, M3, piece 3), refused on more than one body alike."""
     loss = options.get("loss")
+    if isinstance(loss, list) and loss:
+        where = options.get("where") or ()
+        where = [where] if isinstance(where, str) else [str(body) for body in where]
+        if len(where) > 1:
+            raise ValueError(
+                f"loss states one body's {len(loss)} losses, and where names "
+                f"{', '.join(where)}: watts are a body's and are not shared - each "
+                f"would lose all of them. State the losses by body, {{body: [{{watts, "
+                f"at, surroundings, faces}}, ...]}} for each")
+        return
     if not isinstance(loss, dict) or not loss:
         return
     try:
@@ -3776,7 +3790,10 @@ def solve_meshfem(request, options, folder):
         stated_loss = options.get("loss") or {}
         if stated_loss and loss_by_body(stated_loss):
             stated_loss = stated_loss.get(region) or {}
-        exchanging.update(str(face) for face in stated_loss.get("faces") or ())
+        # One loss or a list of them (stage 9, M3, piece 3); and a stated draw's faces, said apart (piece 2's W-1).
+        for one in (stated_loss if isinstance(stated_loss, list) else [stated_loss]):
+            exchanging.update(str(face) for face in (one.get("faces") if isinstance(one, dict) else None) or ())
+        drawn = set(_boundary_for(options.get("draw") or {}, region))
         for entry in interfaces:
             name = str(entry.get("name"))
             if region in (entry.get("between") or ()) and name not in held:
@@ -3795,6 +3812,11 @@ def solve_meshfem(request, options, folder):
                         f"{region}: {name}, the face it shares with {other}, "
                         f"exchanges through its stated film or loss - {other} "
                         f"is not solved with it.")
+                elif name in drawn:
+                    notes.append(
+                        f"{region}: {name}, the face it shares with {other}, "
+                        f"carries its stated draw - {other} is not solved "
+                        f"with it.")
                 else:
                     notes.append(
                         f"{region}: {name}, the face it shares with "
@@ -4435,7 +4457,12 @@ def films_for(options, region, solid):
             loss = loss.get(region)
         else:
             one_loss_one_body(options)
-    if loss:
+    # One loss, or a LIST of this body's losses, each over its own faces and each exact at its own "at" on this
+    # mesh's area of ITS faces (stage 9, M3, piece 3; ruling C-1 (ii)). A face is in one loss at most.
+    stated_films, lost = set(films), set()
+    for loss in (loss if isinstance(loss, list) else [loss] if loss else []):
+        if not isinstance(loss, dict):
+            raise ValueError(f"{region}: each loss of a list is {{watts, at, surroundings, faces}}, not {loss!r}")
         watts, at, around = finite(loss.get("watts")), finite(loss.get("at")), finite(loss.get("surroundings"))
         faces = [str(face) for face in loss.get("faces") or ()]
         if watts < 0:
@@ -4450,8 +4477,10 @@ def films_for(options, region, solid):
             raise ValueError(f"{region}: the loss lists {', '.join(twice)} twice; name each face once")
         area = 0.0
         for face in faces:
-            if face in films:
+            if face in stated_films:
                 raise ValueError(f"{region}: {face} is under a stated film and a stated loss; one face, one film")
+            if face in lost:
+                raise ValueError(f"{region}: {face} is in two of the stated losses; one face, one film")
             try:
                 nodes, areas, _ = solid.face(face)
             except Exception:
@@ -4460,6 +4489,7 @@ def films_for(options, region, solid):
         h = watts / (area * (at - around)) if watts else 0.0
         for face in faces:
             films[face] = (h, around)
+        lost.update(faces)
         said.append(f"{region}: a film stated by its loss - {watts:g} W at {at:g} K against {around:g} K through "
                     f"{', '.join(faces)}, {area:.9g} m2 on this mesh, so h = {h:.9g} W/m2/K"
                     + (" - no watts, an insulated body" if not watts else
