@@ -471,14 +471,15 @@ class NativeAdapter(Adapter):
             argv += ["--mount", f"type=bind,source={parent},target={mount},readonly"]
             mapped[key] = mount if path.is_dir() else mount + "/" + path.name
         # Solver executables are Linux names/paths in this runtime, not Windows paths.
+        # -B on every worker's python: a run writes no bytecode beside the code it runs.
         if options.get("foam_bashrc"):
             argv += ["--entrypoint", "/bin/bash", options["image"], "-c",
                      sourced_command(options["foam_bashrc"],
-                                     [options.get("container_python", "python3"),
+                                     [options.get("container_python", "python3"), "-B",
                                       "/app/g4native.py", "/work/request.json"])]
         else:
             argv += ["--entrypoint", options.get("container_python", "python3"),
-                     options["image"], "/app/g4native.py", "/work/request.json"]
+                     options["image"], "-B", "/app/g4native.py", "/work/request.json"]
         return argv, mapped
 
     def wsl_command(self, options, folder=None, run=None):
@@ -508,11 +509,12 @@ class NativeAdapter(Adapter):
         if run is None:
             run = [wsl_path(Path(__file__).resolve()),
                    wsl_path(Path(folder) / "request.json")]
+        # -B, the worker's and the probe's alike: no bytecode written beside the code.
         if options.get("foam_bashrc"):
             argv += ["/bin/bash", "-c",
-                     sourced_command(options["foam_bashrc"], [python] + list(run))]
+                     sourced_command(options["foam_bashrc"], [python, "-B"] + list(run))]
         else:
-            argv += [python] + list(run)
+            argv += [python, "-B"] + list(run)
         mapped = dict(options)
         for key in self.reference_keys():
             if not options.get(key):
@@ -566,7 +568,8 @@ class NativeAdapter(Adapter):
             return self.docker_command(options, folder, name)
         if runtime == "wsl":
             return self.wsl_command(options, folder)
-        return ([options.get("python", sys.executable),
+        # -B: the worker writes no bytecode beside the code it runs.
+        return ([options.get("python", sys.executable), "-B",
                  str(Path(__file__).resolve()), str(Path(folder) / "request.json")],
                 options)
 

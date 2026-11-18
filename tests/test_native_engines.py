@@ -849,5 +849,64 @@ class Geant4NotFoundSaysWhereToSetIt(unittest.TestCase):
         self.assertIn("Geant4_DIR", why)
 
 
+class WorkerBytecode(unittest.TestCase):
+    """Every python a run starts is given -B, right after its interpreter, and
+    nothing else of its argv moves (ruling H-1, piece 8): a run writes no
+    bytecode beside the code it runs."""
+
+    def without_b(self, argv, at):
+        """The argv with its one "-B" taken out, after checking it sits at `at`."""
+        self.assertEqual(argv.count("-B"), 1, argv)
+        self.assertEqual(argv[at], "-B", argv)
+        return argv[:at] + argv[at + 1:]
+
+    def test_the_native_worker(self):
+        script = str(Path(n.__file__).resolve())
+        with tempfile.TemporaryDirectory() as d:
+            for options, python in (({}, sys.executable),
+                                    ({"python": "C:/x/python.exe"}, "C:/x/python.exe")):
+                argv, mapped = n.OpenMCAdapter("x").worker_argv(options, Path(d))
+                self.assertEqual(self.without_b(argv, 1),
+                                 [python, script, str(Path(d) / "request.json")])
+                self.assertIs(mapped, options)
+
+    def test_the_wsl_worker_and_its_probe(self):
+        options = {"runtime": "wsl", "wsl": "wsl.exe", "distribution": "Ubuntu-24.04",
+                   "container_python": "python3.12"}
+        head = ["wsl.exe", "-d", "Ubuntu-24.04", "--", "python3.12"]
+        with tempfile.TemporaryDirectory() as d:
+            for argv in (n.OpenMCAdapter("x").wsl_command(options, Path(d))[0],
+                         n.OpenMCAdapter("x").worker_argv(options, Path(d))[0]):
+                self.assertEqual(self.without_b(argv, len(head)),
+                                 head + [n.wsl_path(Path(n.__file__).resolve()),
+                                         n.wsl_path(Path(d) / "request.json")])
+        probe = n.OpenMCAdapter("x").wsl_command(options, run=["-c", "import openmc"])[0]
+        self.assertEqual(self.without_b(probe, len(head)), head + ["-c", "import openmc"])
+
+    def test_the_wsl_worker_under_an_environment_script(self):
+        argv = n.OpenFOAMAdapter("f").wsl_command(
+            {"runtime": "wsl", "wsl": "wsl.exe", "foam_bashrc": "/opt/openfoam/etc/bashrc"},
+            run=["/app/w.py", "/work/request.json"])[0]
+        self.assertEqual(argv[:4], ["wsl.exe", "--", "/bin/bash", "-c"])
+        self.assertEqual(argv[4], ". /opt/openfoam/etc/bashrc || exit; "
+                                  "exec python3 -B /app/w.py /work/request.json")
+
+    def test_the_docker_worker(self):
+        with tempfile.TemporaryDirectory() as d:
+            options = {"docker": "docker", "image": "img:1"}
+            for argv in (n.OpenMCAdapter("x").docker_command(options, Path(d), "one")[0],
+                         n.OpenMCAdapter("x").worker_argv(dict(options, runtime="docker"),
+                                                          Path(d), "one")[0]):
+                at = argv.index("img:1") + 1            # the entrypoint's first argument
+                self.assertEqual(argv[argv.index("--entrypoint") + 1], "python3")
+                self.assertEqual(self.without_b(argv, at)[at - 1:],
+                                 ["img:1", "/app/g4native.py", "/work/request.json"])
+            argv = n.OpenFOAMAdapter("f").docker_command(
+                dict(options, foam_bashrc="/opt/openfoam/etc/bashrc"), Path(d), "one")[0]
+            self.assertEqual(argv[-5:-1], ["--entrypoint", "/bin/bash", "img:1", "-c"])
+            self.assertEqual(argv[-1], ". /opt/openfoam/etc/bashrc || exit; "
+                                       "exec python3 -B /app/g4native.py /work/request.json")
+
+
 if __name__ == "__main__":
     unittest.main()
