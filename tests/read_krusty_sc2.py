@@ -25,11 +25,16 @@ segment's first time with the state held from before; that earlier sample is dro
 THE WINDOWS are the run entry's (driver RECORD_RUNS), never typed here twice: i_s = switch / dt; N = t_end / dt; L =
 WINDOW_SECONDS / dt, the statement's 20 minutes. The run-in's windows are i_s - L + 1..i_s and i_s - 2L + 1..i_s - L;
 the window after the step is i_s + 1..N, and its last L steps are N - L + 1..N.
+
+PIECE 7b (GATE_M3_PIECE7_COMMIT_WORD, 6 a-f): on a central NO MINIMUM every side run's D-2 and row 0 beside row 2, and
+U, d2, u2 "REPORTED, NO TEST MADE" with no test's power (G-4, W-2); a run of record on another kinetics table refused
+(W-4); --smoke-windows given a non-number refused; the scratch compose folder removed after the compare (W-6).
 """
 import contextlib
 import io
 import json
 import math
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -61,6 +66,9 @@ U2_ROUNDING = (50.0 / math.sqrt(3.0), 5.0 / math.sqrt(3.0))   # sec. 5: half a l
 U5_ROUNDING = 1.0 / math.sqrt(3.0)                            # sec. 5: "about" read as +/- 1 C
 CLOSURE_PCM = 1e-9                  # G-1: recorded against recomputed reactivity, pcm, every sample
 IDENTITY_K = 1e-9                   # E-4: (C)'s identity, the mean of r_p against e5
+# G-2 / W-4 (GATE_M3_PIECE7_COMMIT_WORD 6 c): the kinetics table every M3-7 run of record names; a run of record of
+# SC-2 on another table is refused (the smoke is not held to it)
+KINETICS_SHA = "f3e0f9a43225f7d6291ef8b5c7b7ee9e75aa3a360924cde01c1a9f3f107c48d2"
 # T-A1's places (M3_TA1_STATEMENT_v3.md 2e62180c l.89-114), re-stated, not imported (Gate's 6 c)
 PIPES = tuple(f"cut:HeatPipe{i}" for i in range(8))
 HEIGHTS = (("near-bottom", 0.1), ("middle", 0.5), ("near-top", 0.9))    # l.105-107: of the mesh's z extent
@@ -82,6 +90,8 @@ SAID = {
     "no minimum, side": "That a stated move of the feedback or of the surroundings removes the undershoot is then "
                         "the finding (E-3).",
     "no minimum, central": "Rows 2 and 3 are not formed: NO MINIMUM is said as a model-form finding (sec. 4).",
+    "no minimum, side not balanced": "{run} not balanced: reported; it does not change a NO MINIMUM, which is the "
+                                     "central run's alone",       # G-4 (GATE_M3_PIECE7_COMMIT_WORD 6 a)
     "u": "The roundings as uniform standard uncertainties, half a last digit each, a CHOICE (sec. 5). The terms are put "
          "in quadrature as independent: their independence is NOT GIVEN. FP / FM are a conservative joint move of all "
          "four slopes, not a sampled sigma (sec. 5).",
@@ -140,17 +150,20 @@ def same_inputs(run_id, folder, driven):
         raise Refused(f"{run_id} is no run of the driver's RECORD_RUNS")
     if driven.get("change") != entry:
         raise Refused(f"{folder} ran {driven.get('change')!r}, and the driver's entry for {run_id} is {entry!r}")
-    scratch = Path(tempfile.mkdtemp(prefix="read_krusty_sc2_")) / "run"
-    with contextlib.redirect_stdout(io.StringIO()):
-        composed = driver.compose(run_id, scratch, driven["kinetics"])
-    if composed is None:
-        raise Refused(f"{run_id}: the driver refused to compose it again")
-    ours, theirs = scratch / "inputs", Path(folder) / "inputs"
+    made = Path(tempfile.mkdtemp(prefix="read_krusty_sc2_"))   # W-6: this folder alone, removed after the compare
+    scratch = made / "run"
 
     def read(base):
         return {p.relative_to(base).as_posix(): p.read_bytes() for p in base.rglob("*") if p.is_file()}
 
-    again, ran = read(ours), read(theirs)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            composed = driver.compose(run_id, scratch, driven["kinetics"])
+        if composed is None:
+            raise Refused(f"{run_id}: the driver refused to compose it again")
+        again, ran = read(scratch / "inputs"), read(Path(folder) / "inputs")
+    finally:
+        shutil.rmtree(made)
     pairs = [(str(scratch), str(Path(driven["saved"]).parent)),
              (json.dumps(str(scratch))[1:-1], json.dumps(str(Path(driven["saved"]).parent))[1:-1])]
     for name in again:
@@ -179,6 +192,13 @@ def load_run(run_id, folder):
     if driven.get("running") is not None or not driven.get("ends") or len(driven["segments"]) != len(driven["ends"]):
         raise Refused(f"{run_id}: the run is not whole ({len(driven.get('segments') or [])} of "
                       f"{len(driven.get('ends') or [])} segments, running {driven.get('running')})")
+    if run_id.startswith("SC2") and run_id != SMOKE:           # W-4
+        table = Path(str(driven.get("kinetics")))
+        if not table.is_file():
+            raise Refused(f"{run_id}: its kinetics table {table} is not there")
+        if sha256(table) != KINETICS_SHA:
+            raise Refused(f"{run_id}: its kinetics table {table} is sha256 {sha256(table)}, not the table of the "
+                          f"M3-7 runs of record, {KINETICS_SHA} (G-2)")
     inputs = same_inputs(run_id, folder, driven)
     entry = driver.RECORD_RUNS[run_id]
     work = Path(driven["work"])
@@ -375,7 +395,12 @@ def read(given, side_dir, smoke_windows=None):
     if smoke:
         if sorted(given) != [SMOKE]:
             raise Refused(f"--smoke-windows reads the smoke alone ({SMOKE}); given {sorted(given)}")
-        windows = int(smoke_windows)
+        try:
+            windows = int(smoke_windows)
+        except (TypeError, ValueError):
+            raise Refused(f"--smoke-windows takes a whole number of steps; given {smoke_windows!r}") from None
+        if windows < 1:                     # Q-1 (GATE_M3_PIECE7B_Q1_RULING)
+            raise Refused(f"--smoke-windows takes at least one step; given {windows}")
         roles = {role: SMOKE for role in RUNS}
     else:
         if SMOKE in given:
@@ -469,17 +494,28 @@ def read(given, side_dir, smoke_windows=None):
     else:
         out2 = word(d2, u2)
     say("== ROW 2, the undershoot (sec. 4; E-1, E-3, E-6), form (i)")
-    if not c["minimum"] and not smoke and central_ok:
+    no_test = out2 == "NO MINIMUM"          # the central run's own finding: no test is made (G-4, W-2)
+    tag = ": REPORTED, NO TEST MADE" if no_test else ""
+    if no_test:
         say(f"   {out2}: {SAID['no minimum, central']}")
-    say(f"   U = P_end - P(i*) = {c['U']!r} W; d2 = U - {TEXT_UNDERSHOOT_W} W = {d2!r} W")
+    say(f"   U = P_end - P(i*) = {c['U']!r} W; d2 = U - {TEXT_UNDERSHOOT_W} W = {d2!r} W{tag}")
     say(f"   u2 = sqrt(uF2^2 + uS2^2 + {U2_ROUNDING[0]!r}^2 + {U2_ROUNDING[1]!r}^2) = {u2!r} W; uF2 = |U_FP - U_FM| / 2 "
         f"= |{row['SC2_FP']['U']!r} - {row['SC2_FM']['U']!r}| / 2 = {uF2!r} W; uS2 = |U_SR - U| = "
-        f"|{row['SC2_SR']['U']!r} - {c['U']!r}| = {uS2!r} W")
-    say(f"   THE TEST'S POWER: WITHIN is U in [{TEXT_UNDERSHOOT_W - 2 * u2!r}, {TEXT_UNDERSHOOT_W + 2 * u2!r}] W; "
-        f"2 u2 / {TEXT_UNDERSHOOT_W} = {2 * u2 / TEXT_UNDERSHOOT_W!r}")
+        f"|{row['SC2_SR']['U']!r} - {c['U']!r}| = {uS2!r} W{tag}")
+    if not no_test:
+        say(f"   THE TEST'S POWER: WITHIN is U in [{TEXT_UNDERSHOOT_W - 2 * u2!r}, {TEXT_UNDERSHOOT_W + 2 * u2!r}] W; "
+            f"2 u2 / {TEXT_UNDERSHOOT_W} = {2 * u2 / TEXT_UNDERSHOOT_W!r}")
     say(f"   REPORTED beside: P(i*) {c['P_star']!r} W, P(i*) - {TEXT_MINIMUM_W} W = {c['P_star'] - TEXT_MINIMUM_W!r} W; "
         f"every run's U, P(i*), P_end: " + "; ".join(f"{r} {row[r]['U']!r}, {row[r]['P_star']!r}, {row[r]['P_end']!r}"
                                                      for r in RUNS))
+    if no_test:                             # G-4: every side run's D-2 and row 0 beside row 2
+        for role in RUNS[1:]:
+            f = row[role]
+            say(f"   beside row 2, {role}: D-2a {f['d2a']!r} W, D-2b {f['d2b']!r} W: "
+                f"{'BALANCED' if f['balanced'] else 'NOT BALANCED'}; row 0: i* {f['i_star']}, U {f['U']!r} W: "
+                f"{'MINIMUM' if f['minimum'] else 'NO MINIMUM'}")
+        for role in unbalanced:
+            say(f"   SAID: {SAID['no minimum, side not balanced'].format(run=role)}")
     say(f"   ROW 2: {out2}")
     if no_min_sides and c["minimum"] and not smoke:
         say(f"   SAID: {SAID['no minimum, side']}")

@@ -10,9 +10,15 @@ No transport runs here.
   tiny mesh carrying T-A1's 24 places). ONE CASE PER OUTCOME WORD AND PER REFUSAL. Each case's expected word is
   written here from the statement's rule (draft v2 sec. 3-5, E-1..E-6), not from the reader's output.
 
+- (3) PIECE 7b (GATE_M3_PIECE7_COMMIT_WORD, 6 a-f): a central NO MINIMUM beside a side run not balanced (G-4) and the
+  row 2 numbers it reports without a test (W-2); a run of record on another kinetics table refused (W-4); T-A1's
+  places on a mesh whose outer face shares nodes with a pipe face, and a patch with no node (W-5); --smoke-windows
+  given a non-number refused; the reader's scratch folder removed, and this file's BASE removed at its end (W-6).
+
     .venv-engines/Scripts/python.exe -B tests/test_read_krusty_sc2.py
 """
 import contextlib
+import copy
 import io
 import json
 import math
@@ -22,6 +28,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -203,6 +210,11 @@ BASE = Path(tempfile.mkdtemp(prefix="test_read_krusty_sc2_"))
 CACHE = {}
 
 
+def tearDownModule():
+    """W-6: this file's own BASE, by the path it holds, and nothing else."""
+    shutil.rmtree(BASE)
+
+
 def run_of(key, run_id, **profile):
     """One synthetic run per key, made once."""
     if key not in CACHE:
@@ -292,6 +304,9 @@ class TheOutcomeWords(unittest.TestCase):
         lines, outcome = self.judged(150.0, 16.0, "central_normal")
         self.assertEqual((outcome["row 2"], outcome["row 5a"]), ("WITHIN", "WITHIN"))
         self.assertTrue(any(line.startswith("   SAID: ") for line in lines))
+        # a judged row 2 prints its test's power and no "NO TEST MADE" (W-2's other side)
+        self.assertTrue(any(line.startswith("   THE TEST'S POWER: WITHIN is U in [") for line in lines))
+        self.assertFalse(any("NO TEST MADE" in line or line.startswith("   beside row 2, ") for line in lines))
         self.assertTrue(all(MARK in Path(p).read_text(encoding="utf-8")
                             for p in (CACHE["central_normal"] / "driver.json",
                                       CACHE["central_normal"] / "segments/record_1.json",
@@ -314,6 +329,42 @@ class TheOutcomeWords(unittest.TestCase):
         self.assertEqual(outcome["formed"]["SC2"]["i_star"], N)
         self.check(outcome, "NO MINIMUM", "WITHIN")
         self.assertIn("   NOT FORMED (row 0: NO MINIMUM)", lines)
+        self.no_test_made(lines)
+        # G-4: every side's D-2 and row 0 beside row 2; all three balanced, so no side's SAID line
+        for role in ("SC2_FP", "SC2_FM", "SC2_SR"):
+            self.assertTrue(any(line.startswith(f"   beside row 2, {role}: D-2a ") and
+                                line.endswith(": BALANCED; row 0: i* 1600, U " + repr(outcome["formed"][role]["U"])
+                                              + " W: MINIMUM") for line in lines), role)
+        self.assertFalse(any("does not change a NO MINIMUM" in line for line in lines))
+
+    def no_test_made(self, lines):
+        """W-2: on a central NO MINIMUM, U, d2 and u2 say REPORTED, NO TEST MADE and row 2's power is not printed."""
+        self.assertTrue(any(line.startswith("   U = P_end - P(i*) = ") and line.endswith(" W: REPORTED, NO TEST MADE")
+                            for line in lines))
+        self.assertTrue(any(line.startswith("   u2 = sqrt(") and line.endswith(" W: REPORTED, NO TEST MADE")
+                            for line in lines))
+        self.assertFalse(any(line.startswith("   THE TEST'S POWER: WITHIN is U in") for line in lines))
+        self.assertTrue(any(line.startswith("   THE TEST'S POWER: WITHIN is e5 in") for line in lines))
+
+    def test_central_no_minimum_beside_a_side_run_not_balanced(self):
+        # G-4: the central falls through the window (NO MINIMUM, the central's own finding); SR's stored -5 W fails
+        # D-2a. Row 2 reads NO MINIMUM; SR's imbalance is printed beside it; row 5a, judged on a central NO MINIMUM,
+        # reads NOT JUDGED (SC2_SR not balanced) by E-6
+        central = run_of("central_monotone", "SC2", power={"p_min": 0.0, "i_min": 0, "p_end": 1340.0,
+                                                           "monotone": True}, mean=NORMAL["mean"])
+        sr = run_of("side_sr_unbalanced", "SC2_SR", stored=-5.0, **profile(170.0, 18.0))
+        lines, outcome = reading(central, SC2_SR=sr)
+        self.check(outcome, "NO MINIMUM", "NOT JUDGED (SC2_SR not balanced)")
+        self.no_test_made(lines)
+        self.assertIn("   SAID: SC2_SR not balanced: reported; it does not change a NO MINIMUM, which is the central "
+                      "run's alone", lines)
+        self.assertEqual(sum("does not change a NO MINIMUM" in line for line in lines), 1)
+        beside = [line for line in lines if line.startswith("   beside row 2, ")]
+        self.assertEqual([line.split(":")[0] for line in beside],
+                         ["   beside row 2, SC2_FP", "   beside row 2, SC2_FM", "   beside row 2, SC2_SR"])
+        self.assertIn("   beside row 2, SC2_SR: D-2a -5.0 W, D-2b 0.0 W: NOT BALANCED; row 0: i* 1600, U "
+                      + repr(outcome["formed"]["SC2_SR"]["U"]) + " W: MINIMUM", lines)
+        self.assertLess(lines.index(beside[-1]), lines.index("   ROW 2: NO MINIMUM"))
 
     def test_a_side_run_with_no_minimum(self):
         fp = run_of("side_fp_monotone", "SC2_FP", power={"p_min": 0.0, "i_min": 0, "p_end": 1340.0,
@@ -427,6 +478,114 @@ class TheRefusals(unittest.TestCase):
         target, driven = self.copy("field")
         (target / "work" / "call_01500" / "response.vtkhdf").unlink()
         self.refused("has no field file", self.given_with(target))
+
+    def test_a_run_of_record_on_another_kinetics_table(self):
+        # W-4: the copy's driver.json names a table that is the shipped one with a mark added: another sha256
+        target, driven = self.copy("kinetics")
+        table = json.loads(KINETICS.read_text(encoding="utf-8"))
+        table["SYNTHETIC"] = MARK
+        other = target / "kinetics_other.json"
+        other.write_text(json.dumps(table), encoding="utf-8")
+        driven["kinetics"] = str(other)
+        (target / "driver.json").write_text(json.dumps(driven), encoding="utf-8")
+        self.refused(r"its kinetics table .*kinetics_other\.json is sha256 [0-9a-f]{64}, not the table of the M3-7 "
+                     r"runs of record, f3e0f9a43225f7d6291ef8b5c7b7ee9e75aa3a360924cde01c1a9f3f107c48d2 \(G-2\)",
+                     self.given_with(target))
+
+    def test_smoke_windows_given_a_non_number(self):
+        self.refused(r"--smoke-windows takes a whole number of steps; given 'two'", {"SC2_SMOKE": BASE},
+                     smoke_windows="two")
+        side_dir = Path(tempfile.mkdtemp(prefix="side_", dir=BASE)) / "side"
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            code = reader.main(["--side-dir", str(side_dir), "--smoke-windows", "two", f"SC2_SMOKE={BASE}"])
+        self.assertEqual(code, 2)
+        self.assertEqual(printed.getvalue(), "REFUSED: --smoke-windows takes a whole number of steps; given 'two'\n")
+        self.assertFalse(side_dir.exists())
+
+    def test_smoke_windows_of_zero_or_fewer_steps(self):
+        # Q-1: 0 and -1 pass int() but are no window: refused in the reader's words, by read() and by main()
+        for n in ("0", "-1"):
+            with self.subTest(n=n):
+                self.refused(rf"--smoke-windows takes at least one step; given {n}$", {"SC2_SMOKE": BASE},
+                             smoke_windows=n)
+                side_dir = Path(tempfile.mkdtemp(prefix="side_", dir=BASE)) / "side"
+                printed = io.StringIO()
+                with contextlib.redirect_stdout(printed):
+                    code = reader.main(["--side-dir", str(side_dir), "--smoke-windows", n, f"SC2_SMOKE={BASE}"])
+                self.assertEqual(code, 2)
+                self.assertEqual(printed.getvalue(), f"REFUSED: --smoke-windows takes at least one step; given {n}\n")
+                self.assertFalse(side_dir.exists())
+
+    def test_the_readers_scratch_folder_is_removed_after_the_compare(self):
+        # W-6: each compare's own scratch folder, by the path the reader made, gone after it, compared equal or refused
+        made, real = [], tempfile.mkdtemp
+
+        def mkdtemp(*args, **kwargs):
+            made.append(Path(real(*args, **kwargs)))
+            return str(made[-1])
+
+        central = run_of("central_normal", "SC2", **NORMAL)
+        target, driven = self.copy("scratch")
+        path = target / "inputs" / "meshfem_connection.json"
+        connection = json.loads(path.read_text(encoding="utf-8"))
+        connection["draw"]["cut:HeatPipe2"] = 260.0
+        path.write_text(json.dumps(connection, indent=1), encoding="utf-8")
+        with mock.patch.object(reader.tempfile, "mkdtemp", mkdtemp):
+            names = reader.same_inputs("SC2", central,
+                                       json.loads((central / "driver.json").read_text(encoding="utf-8")))
+            with self.assertRaisesRegex(reader.Refused, "composed inputs differ"):
+                reader.same_inputs("SC2", target, driven)
+        self.assertTrue(names)
+        self.assertEqual(len(made), 2)
+        self.assertTrue(all(p.name.startswith("read_krusty_sc2_") and not p.exists() for p in made), made)
+
+
+class ThePlaces(unittest.TestCase):
+    """W-5: T-A1's rule (TA1 statement v3 l.89-114) on meshes made for it; no run is read."""
+
+    def test_outer_nodes_on_a_pipe_face_are_not_in_any_patch(self):
+        # Two nodes in the outer face AND in cut:HeatPipe0, at 24.5 and -24.5 deg (z of the near-bottom places), so
+        # the pipe's mean azimuth stays 0 deg; one more outer node, on no pipe face, at 20.5 deg. T-A1's rule: the
+        # near-bottom place at 22.5 deg is the plain mean of its outer nodes less the pipe-face nodes, its own place
+        # node (1010 K) and the 20.5 deg node (1020 K): 1015 K, not 1176.67 K with the shared node (1500 K) kept. The
+        # place at 337.5 deg: its place node alone, 1000 K, not 1250 K.
+        mesh = copy.deepcopy(MESH)
+        points, faces = mesh["points"], mesh["faces"]
+        z = -0.125 + 0.1 * 0.25
+        added = {}
+        for name, degrees in (("shared+", 24.5), ("shared-", -24.5), ("off", 20.5)):
+            added[name] = len(points)
+            points.append([0.055 * math.cos(math.radians(degrees)), 0.055 * math.sin(math.radians(degrees)),
+                           z + (0.003 if name == "off" else 0.0)])
+            faces["outer"].append(added[name])
+        faces["cut:HeatPipe0"] += [added["shared+"], added["shared-"]]
+        values = [1000.0] * len(points)
+        values[PLACE_NODES[0]] = 1010.0
+        values[added["off"]] = 1020.0
+        values[added["shared+"]] = values[added["shared-"]] = 1500.0
+        found, about = reader.places(points, faces)
+        self.assertEqual(len(found), 24)
+        self.assertEqual(about["pipe angles"][0], 0.0)
+        name, mid, patch = found[0]
+        self.assertEqual((name, round(mid, 9)), ("near-bottom", 22.5))
+        self.assertEqual(sorted(patch), sorted([PLACE_NODES[0], added["off"]]))
+        self.assertEqual(math.fsum(values[n] for n in patch) / len(patch), 1015.0)
+        kept = patch + [added["shared+"]]
+        self.assertNotEqual(math.fsum(values[n] for n in kept) / len(kept), 1015.0)   # the case is live
+        name, mid, patch = found[7]
+        self.assertEqual((name, round(mid, 9)), ("near-bottom", 337.5))
+        self.assertEqual(patch, [PLACE_NODES[7]])
+        self.assertEqual(math.fsum(values[n] for n in patch) / len(patch), 1000.0)
+        self.assertEqual(about["outer nodes"], 25)
+
+    def test_a_patch_with_no_node_stops(self):
+        # the middle place at 112.5 deg loses its one outer node: T-A1's rule STOPS
+        mesh = copy.deepcopy(MESH)
+        mesh["faces"]["outer"].remove(PLACE_NODES[10])
+        with self.assertRaisesRegex(reader.Refused, r"the place middle at 112\.500 deg has no outer node within 5\.0 "
+                                                    r"deg and 0\.0075 m of z 0\.000000 m: T-A1's rule STOPS"):
+            reader.places(mesh["points"], mesh["faces"])
 
 
 if __name__ == "__main__":
