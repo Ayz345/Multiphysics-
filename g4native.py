@@ -1173,6 +1173,14 @@ def one_loss_one_body(options):
             f"at, surroundings, faces}}}} for each")
 
 
+def _after_bodies(after):
+    """The bodies a stated change names: those its draw and its loss name kept by body (stage 9, M3, piece 4), by
+    the same two rules as the connection's own draw and loss."""
+    if not isinstance(after, dict):
+        return []
+    return _boundary_bodies(after.get("draw") or {}) + _loss_bodies(after.get("loss") or {})
+
+
 def _loss_bodies(loss):
     """The bodies a `loss` names: its keys where it is kept by body, and none
     where it states one body's loss - that body is its `where`. A map that
@@ -1230,7 +1238,7 @@ class MeshedHeatAdapter(NativeAdapter):
                    edge_precedence=keyed, conductivity=keyed,
                    expansion=keyed, youngs_modulus=keyed, poisson_ratio=keyed,
                    expansion_reference=keyed, film=_boundary_bodies,
-                   loss=_loss_bodies, draw=_boundary_bodies)
+                   loss=_loss_bodies, draw=_boundary_bodies, after=_after_bodies)
     BODY_READS = {"temperature": "the body's starting temperature on the mesh, "
                                  "where no input carries one",
                   # stage 8, M3-6's G5: read since M3-3 (0cbb9ed), converted since F8 (437c125)
@@ -1335,6 +1343,9 @@ class MeshedHeatAdapter(NativeAdapter):
             try:
                 _stated_edges_agree(options)
                 one_loss_one_body(options)
+                sets = _after_sets(options)          # a stated change's form and its loss (stage 9, M3, piece 4)
+                if sets is not None:
+                    one_loss_one_body(sets[2])
             except ValueError as error:
                 return False, str(error)
             return True, ""
@@ -3673,6 +3684,10 @@ def solve_meshfem(request, options, folder):
         # The macro steps taken, so an expansion every k-th step knows which
         # this is (stage 8, M3-5).
         leaving["steps"] = int(was.get("steps", 0)) + 1
+    # ONE stated change keyed to model time (stage 9, M3, piece 4): from here every reader of this call's options
+    # sees the set in force, and the other set is checked at every call too (below, beside films_for).
+    options, said, in_force, other_set = sink_in_force(options, request, transient)
+    notes.extend(said)
     deficits = {}          # each mesh made here: its fingerprint and deficit
     output = ""            # the last solver's own banner, for the record
     solved_by = None       # what answered, where it was not CalculiX
@@ -3973,6 +3988,11 @@ def solve_meshfem(request, options, folder):
             # A stated DRAW (stage 9, M3, piece 2): watts taken out through named faces, as a stated flux.
             drawn, said = draws_for(options, region, faces_of)
             notes.extend(said)
+            if other_set is not None:
+                # The set not in force is held to the same refusals at every call, so a mis-stated after-set stops
+                # the first call and not the switch's (stage 9, M3, piece 4).
+                films_for(other_set, region, faces_of)
+                draws_for(other_set, region, faces_of)
             if drawn and backend != "g4fem":
                 raise ValueError(f"{region}: a draw is stated; it is g4fem's stated flux, and CalculiX's transient "
                                  f"cross-check takes none - state backend g4fem")
@@ -4205,6 +4225,9 @@ def solve_meshfem(request, options, folder):
     if solved_by is not None:
         provenance.update(solved_by)
     provenance.update(records)
+    if in_force is not None:
+        # Which set was in force, for a reader to print step by step (stage 9, M3, piece 4).
+        provenance["sink_in_force"] = f"{in_force[0]} (the stated change at t = {in_force[1]:.9g} s)"
     answer = {"values": values,
               "provenance": provenance,
               "log": [f"{provenance['solver']} on a mesh built from the app "
@@ -4522,6 +4545,58 @@ def draws_for(options, region, solid):
         said.append(f"{region}: a draw of {watts:g} W out through {face}, {area:.9g} m2 on this mesh, so a stated "
                     f"flux of {-watts / area:.9g} W/m2 whatever the face's temperature")
     return fluxes, said
+
+
+AFTER_KEYS = ("draw", "loss")
+
+
+def _after_sets(options):
+    """None where a connection states no change; else (t, the connection's own set, the after-set), the sets being the
+    connection without its "after". A connection's ONE stated change keyed to model time (stage 9, M3, piece 4; ruling
+    Q7 / E-1): "after": {"t": seconds, "draw": ..., "loss": ...}. A key the "after" states takes the place of the
+    connection's own, whole - "draw": {} is no draw from t on - and a key it does not state keeps the connection's
+    own. Anything else in it is refused, as is an "after" with no t."""
+    after = options.get("after")
+    if not after:
+        return None
+    if not isinstance(after, dict) or "t" not in after or set(after) - {"t"} - set(AFTER_KEYS):
+        raise ValueError(f"after is one change keyed to model time, {{\"t\": seconds, \"draw\": ..., \"loss\": ...}}: "
+                         f"it states t, and nothing but {' and '.join(AFTER_KEYS)}; not {after!r}")
+    t = finite(after["t"])
+    before = {key: value for key, value in options.items() if key != "after"}
+    changed = dict(before, **{key: after[key] for key in AFTER_KEYS if key in after})
+    return t, before, changed
+
+
+def sink_in_force(options, request, transient):
+    """(the options in force for this call, what was said, (which, t) or None, the other set or None). The stated
+    change's set is in force for a call whose request t0 is at or after its t - a STEP at a call's start, no ramp -
+    and the connection's own before it. t0 and t are model seconds on the app's whole clock (after a resume too:
+    g4system's run starts at the restart record's t). They are compared with a slack of 1e-9 x max(1, |t|) s, so a
+    t0 summed from many steps reaches a t it was meant to reach. A change that falls inside this call's step, t0 < t
+    < t1 beyond that slack, is refused: the switch is put on a step's start. A steady connection takes none."""
+    sets = _after_sets(options)
+    if sets is None:
+        return options, [], None, None
+    if not transient:
+        raise ValueError("after (a change keyed to model time) is stated; it is a transient connection's")
+    t, before, changed = sets
+    t0, t1 = finite(request["t0"]), finite(request["t1"])
+    slack = 1e-9 * max(1.0, abs(t))
+    if t0 + slack < t < t1 - slack:
+        raise ValueError(f"the stated change at t = {t:.9g} s falls inside this call's step from {t0:.9g} to "
+                         f"{t1:.9g} s; put it on a step's start")
+    switched = t0 >= t - slack
+    stated = ", ".join(key for key in AFTER_KEYS if key in options["after"])
+    said = []
+    if request.get("state") is None:
+        said.append(f"a change keyed to model time is stated: from t = {t:.9g} s the stated {stated} take the place "
+                    f"of the connection's own")
+    if switched and abs(t0 - t) <= slack:
+        said.append(f"the stated change at t = {t:.9g} s starts at this call: the after-set is in force from here")
+    said.append(f"in force for this call (t = {t0:.9g} to {t1:.9g} s): the {'after' if switched else 'before'}-set")
+    return ((changed if switched else before), said, ("after" if switched else "before", t),
+            (before if switched else changed))
 
 
 def _stated_for(options, key, region):

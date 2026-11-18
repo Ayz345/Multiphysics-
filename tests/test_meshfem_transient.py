@@ -533,6 +533,99 @@ class ADrawOnAHeldFace(unittest.TestCase):
                 g4native.solve_meshfem(ledger_request(500.0), options, Path(folder))
 
 
+def stepped(options, steps, watts=500.0, first_state=None):
+    """Consecutive slab steps of 5 s with the ledger asked, each carrying the last one's state: [(t0, answer), ...]."""
+    out, state = [], first_state
+    for t0 in steps:
+        asked = ledger_request(watts, t0, t0 + 5.0)
+        asked["state"] = state
+        with tempfile.TemporaryDirectory() as folder:
+            answer = g4native.solve_meshfem(asked, options, Path(folder))
+        out.append((t0, answer))
+        state = answer["state"]
+    return out
+
+
+class ATimedChange(unittest.TestCase):
+    """Stage 9, M3, piece 4 (ruling Q7 / E-1; GATE_M3_PIECE3_COMMIT_WORD's step 6): ONE change keyed to model time,
+    "after": {"t", "draw", "loss"}. From the call whose t0 >= t its stated keys take the place of the connection's own
+    (a key it does not state keeps the connection's; "draw": {} is no draw); a STEP at a call's start; a change inside
+    a step refused; the set not in force checked at every call; which set was in force said and carried."""
+
+    def test_the_sink_steps_at_the_call_whose_t0_reaches_t_and_not_before(self):
+        options = transient_options(draw={"z+": 200.0}, after={"t": 10.0, "draw": {"x-": 50.0}})
+        run = stepped(options, (0.0, 5.0, 10.0, 15.0))
+        lost = [answer["values"]["energy_lost"]["Slab"] for _t0, answer in run]
+        force = [answer["provenance"]["sink_in_force"] for _t0, answer in run]
+        print(f"\n     a draw of 200 W on z+ to t = 10 s, then 50 W on x-: lost {lost} W")
+        for value, drawn in zip(lost, (200.0, 200.0, 50.0, 50.0)):
+            self.assertLess(abs(value - drawn), 1e-9 * drawn)
+        self.assertEqual([f.split(" ")[0] for f in force], ["before", "before", "after", "after"])
+        self.assertTrue(all("t = 10 s" in f for f in force), force)
+        logs = [answer["log"] for _t0, answer in run]
+        self.assertTrue(any("a change keyed to model time is stated" in line for line in logs[0]), logs[0])
+        self.assertFalse(any("a change keyed to model time is stated" in line for line in logs[1]), logs[1])
+        self.assertEqual([sum("starts at this call" in line for line in log) for log in logs], [0, 0, 1, 0])
+
+    def test_a_key_the_change_does_not_state_keeps_the_connections_own_and_an_empty_draw_is_none(self):
+        kept = transient_options(draw={"z+": 200.0}, after={"t": 5.0, "loss": dict(ALossPerFaceGroup.WARM)})
+        lost = [a["values"]["energy_lost"]["Slab"] for _t0, a in stepped(kept, (0.0, 5.0))]
+        self.assertLess(abs(lost[0] - 200.0), 1e-9 * 200.0)
+        self.assertGreater(lost[1], 200.0)                     # the draw kept, the loss added
+        gone = transient_options(draw={"z+": 200.0}, after={"t": 5.0, "draw": {}})
+        lost = [a["values"]["energy_lost"]["Slab"] for _t0, a in stepped(gone, (0.0, 5.0))]
+        self.assertLess(abs(lost[0] - 200.0), 1e-9 * 200.0)
+        self.assertEqual(lost[1], 0.0)
+
+    def test_a_change_at_t_0_is_in_force_from_the_first_call(self):
+        options = transient_options(draw={"z+": 200.0}, after={"t": 0.0, "draw": {"x-": 50.0}})
+        (_t0, answer), = stepped(options, (0.0,))
+        self.assertLess(abs(answer["values"]["energy_lost"]["Slab"] - 50.0), 1e-9 * 50.0)
+        self.assertTrue(answer["provenance"]["sink_in_force"].startswith("after"))
+        self.assertTrue(any("starts at this call" in line for line in answer["log"]), answer["log"])
+
+    def test_a_change_inside_a_step_is_refused(self):
+        options = transient_options(draw={"z+": 200.0}, after={"t": 7.5, "draw": {}})
+        run = stepped(options, (0.0,))
+        with self.assertRaisesRegex(ValueError, "falls inside this call's step from 5 to 10 s"):
+            stepped(options, (5.0,), first_state=run[0][1]["state"])
+
+    def test_t0_and_t_are_compared_with_a_relative_slack(self):
+        options = {"after": {"t": 7200.0, "draw": {}}, "draw": {"z+": 1.0}}
+        for t0, t1, which in ((7200.0 - 1e-7, 7205.0 - 1e-7, "after"), (7195.0, 7200.0, "before"),
+                              (7195.0, 7200.0 + 1e-7, "before"), (7200.0, 7205.0, "after")):
+            _o, _s, force, _other = g4native.sink_in_force(options, {"t0": t0, "t1": t1, "state": {}}, True)
+            self.assertEqual(force, (which, 7200.0), (t0, t1))
+        with self.assertRaisesRegex(ValueError, "falls inside"):
+            g4native.sink_in_force(options, {"t0": 7195.0, "t1": 7205.0, "state": {}}, True)
+
+    def test_a_mis_stated_after_set_stops_the_first_call(self):
+        for after, words in (({"t": 100.0, "draw": {"nowhere": 5.0}}, "nowhere"),
+                             ({"t": 100.0, "loss": [dict(ALossPerFaceGroup.HOT), dict(ALossPerFaceGroup.HOT)]},
+                              "two of the stated losses"),
+                             ({"t": 100.0, "film": {}}, "nothing but draw and loss"),
+                             ({"draw": {}}, "it states t")):
+            with self.assertRaisesRegex(ValueError, words):
+                stepped(transient_options(after=after), (0.0,))
+        options = transient_options(after={"t": 100.0, "film": {}})
+        ok, why = g4engine.make_adapter("meshfem", "after", options).check(options, None)
+        self.assertFalse(ok)
+        self.assertIn("nothing but draw and loss", why)
+        steady = transient_options(after={"t": 1.0, "draw": {}}, transient=False, boundary={"z-": 300.0})
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, "a transient connection's"):
+                g4native.solve_meshfem(request(0.0, 5.0, 500.0), steady, Path(folder))
+
+    def test_a_resume_across_the_change_as_the_worker_sees_it(self):
+        # A resumed run hands the worker the whole clock's t0 and the carried state (g4system l.4047, l.4159): the
+        # call from 10 s on, after two steps carried, is the after-set's whichever process makes it.
+        options = transient_options(draw={"z+": 200.0}, after={"t": 10.0, "draw": {"x-": 50.0}})
+        first = stepped(options, (0.0, 5.0))
+        resumed = stepped(options, (10.0,), first_state=first[-1][1]["state"])
+        self.assertLess(abs(resumed[0][1]["values"]["energy_lost"]["Slab"] - 50.0), 1e-9 * 50.0)
+        self.assertTrue(resumed[0][1]["provenance"]["sink_in_force"].startswith("after"))
+
+
 class TheExtremesAreFolded(unittest.TestCase):
 
     def test_g4volmesh_keeps_no_extremes_of_its_own(self):
