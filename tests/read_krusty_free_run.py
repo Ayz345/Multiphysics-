@@ -768,6 +768,19 @@ def worker_in_tree(argv1, g4native, tree):
     return Path(argv1).resolve() == g4native and g4native.is_relative_to(Path(tree).resolve())
 
 
+def worker_script(argv):
+    """The worker's script in a recorded argv: the FIRST item after the interpreter that is not an option (does not
+    start with "-"), so [python, script] and, since piece 8, [python, "-B", script] both name it (Gate's F-1 ruling);
+    None if the record holds no such item."""
+    return next((item for item in list(argv)[1:] if not str(item).startswith("-")), None)
+
+
+def worker_ran_the_tree(worker, tree):
+    """J7's predicate: the recorded argv names a script, and that script is the driver's g4native.py in the tree."""
+    script = worker_script(worker["argv"])
+    return script is not None and worker_in_tree(script, worker["g4native"], tree)
+
+
 def main():
     out = Path(sys.argv[1]).resolve()
     nu = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")) if len(sys.argv) > 2 else None
@@ -1004,8 +1017,8 @@ def main():
     # J7 the worker's code
     worker = driver["worker"]
     check("J7", "the worker runs g4native.py of the worktree, as the driver imports it",
-          worker_in_tree(worker["argv"][1], worker["g4native"], WORKTREE),
-          f"argv {worker['argv'][:2]}; the driver's g4native {worker['g4native']}")
+          worker_ran_the_tree(worker, WORKTREE),
+          f"argv {worker['argv']}; the driver's g4native {worker['g4native']}")
 
     if live_run:
         judge_live(driver, out, calls, t, series, block, power, named=named)

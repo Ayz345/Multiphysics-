@@ -19,6 +19,10 @@ J6, Gate's F1) and the saved run's two files hashed. The judged lines are the re
     .venv-engines/Scripts/python.exe -u tests/run_krusty_free_run.py SMOKE <run folder>
         the smoke: a scratch input that is no run's case - mesh 0.01 m, 60 s, a uniform shape made on that mesh, and
         a scratch kinetics table whose numbers differ from PointKinetics' typed six in every entry (Gate's F2)
+    .venv-engines/Scripts/python.exe -B -u tests/run_krusty_free_run.py SC2 <run folder> <kinetics table> [--resume]
+        stage 9 M3's SC-2, KRUSTY's heat-pipe test (SC2_FP / SC2_FM: the block's slopes at +/- sigma; SC2_SR: the
+        surroundings at 293.15 K; SC2_SMOKE: its rehearsal, mesh 0.01 m, uniform shape, 60 s, the switch at 30 s), in
+        segments as LIVE is
 """
 import hashlib
 import json
@@ -155,6 +159,46 @@ LIVE_K = {"particles": 100000, "batches": 1828, "inactive": 30, "restart": 20, "
 SEGMENT_SECONDS = 600.0
 RECORD_RUNS = {"LIVE": {"live": True, "segments": SEGMENT_SECONDS}}
 
+# SC-2, KRUSTY's heat-pipe test (stage 9, M3, HP-4 piece 6; plan P4-6; the HP-5 statement draft v2 063ad2ef, sec. 2,
+# with errata E-1..E-6; Gate's word GATE_M3_PIECE4_COMMIT_WORD, 7 b-c). Runs of record of their own, never R01's bounds.
+# Each is SC2 but the one thing its entry names. Not live: h14's shipped shape; the block is SC-2's own, its zero
+# re-referenced to t0; the sink is the stated draw and losses (pieces 2-3), changed once at SC2_SWITCH (piece 4).
+SC2_FEEDBACK = "examples/engines/krusty/reactivity_feedback_sc2.json"
+SC2_T0 = 1093.15                     # the uniform start, expansion_reference and the block's zero (draft sec. 2.1)
+SC2_SWITCH = 7200.0                  # the step: 1440 steps of 5 s of run-in (draft sec. 2.1, 2.5)
+SC2_PIPES = [f"HeatPipe{i}" for i in range(8)]                 # HeatPipe i at 45 i deg from +x (draft sec. 2.3)
+SC2_CONVERTERS = ("HeatPipe2", "HeatPipe6")                    # 90 and 270 deg: the text's 0 deg on +x (sec. 2.3 (i))
+SC2_MLI_FACES = ["outer", "z-", "z+"]
+# W per pipe face (draft sec. 2.4): before the step, converters draw 265 and lose 35, simulators draw 240 and lose 50;
+# after it, no draw, and they lose 75 and 130; the MLI loses 400 through outer, z-, z+ throughout.
+SC2_SINK = {"before": {"draw": (265.0, 240.0), "loss": (35.0, 50.0), "mli": 400.0},
+            "after": {"loss": (75.0, 130.0), "mli": 400.0}}       # and "draw": {}, no draw (piece 4)
+SC2 = {"sc2": True, "t0": SC2_T0, "rated_power": 2750.0, "reactivity_external": 0.0, "conductivity": 37.5,
+       "t_end": 10910.0, "switch": SC2_SWITCH, "segments": SEGMENT_SECONDS}
+RECORD_RUNS.update({
+    "SC2": SC2,
+    "SC2_FP": dict(SC2, slopes=1.0),                # the block's four slopes each at value + sigma
+    "SC2_FM": dict(SC2, slopes=-1.0),               # ... each at value - sigma
+    "SC2_SR": dict(SC2, surroundings=293.15),       # every loss's surroundings at 293.15 K
+    # the rehearsal, not a run of record: mesh 0.01 m, a uniform shape, 60 s, the switch at 30 s, segments of 10 s
+    "SC2_SMOKE": dict(SC2, mesh_size=0.01, shape="uniform", t_end=60.0, switch=30.0, segments=10.0),
+})
+
+
+def sc2_sink(at, surroundings, switch):
+    """SC-2's sink as a meshfem connection states it: the draw {face: W}, the losses a LIST, one per pipe face (each
+    exact at `at` on its own face's area) and one for the MLI's three faces, and the one change at `switch`."""
+    def losses(side):
+        converter, simulator = SC2_SINK[side]["loss"]
+        return ([{"watts": converter if pipe in SC2_CONVERTERS else simulator, "at": at, "surroundings": surroundings,
+                  "faces": [f"cut:{pipe}"]} for pipe in SC2_PIPES]
+                + [{"watts": SC2_SINK[side]["mli"], "at": at, "surroundings": surroundings,
+                    "faces": list(SC2_MLI_FACES)}])
+    converter, simulator = SC2_SINK["before"]["draw"]
+    return {"draw": {f"cut:{pipe}": converter if pipe in SC2_CONVERTERS else simulator for pipe in SC2_PIPES},
+            "loss": losses("before"),
+            "after": {"t": switch, "draw": {}, "loss": losses("after")}}
+
 
 def live_connections(inputs, shape_stats=None, k_stats=None):
     """The two live uses' connections, krusty.json with the statement's settings, written into the run's inputs/."""
@@ -201,16 +245,31 @@ def compose(run_id, out, kinetics=None, again=False):
         connection[key] = str(((ROOT / CONNECTION).parent / shipped[key]).resolve())
     # THE START IS READ, never pinned (Gate's P1 ruling, condition 3): the shipped study's region temperature, the
     # shipped block's start and the shipped connection's expansion_reference are one number, or the run stops here
+    sc2 = bool(change.get("sc2"))
     read_start = float(study.spec().regions["Fuel"].temperature)
-    block_start = float(json.loads((ROOT / FEEDBACK).read_text(encoding="utf-8"))["start"]["temperature"])
+    block_start = float(json.loads((ROOT / (SC2_FEEDBACK if sc2 else FEEDBACK)).read_text(encoding="utf-8"))
+                        ["start"]["temperature"])
     said(f"   the shipped start, read: the study's Fuel {read_start!r} K, the block's start {block_start!r} K, the "
          f"connection's expansion_reference {shipped['expansion_reference']!r} K")
-    if not read_start == block_start == float(shipped["expansion_reference"]):
+    if sc2:
+        # SC-2's form of the rule (Gate's 7 d): the study and the connection still state one start; SC-2's block
+        # states its own, the temperature its slopes were read about, and the run moves all three to its t0, said.
+        if not read_start == float(shipped["expansion_reference"]):
+            said("STOPPED: the shipped study and connection state more than one start temperature")
+            return None
+        said(f"   SC-2's one start: the study's and the connection's {read_start!r} K and SC-2's block's own "
+             f"{block_start!r} K are all set to this run's t0 {float(change['t0'])!r} K - the uniform start, the "
+             f"expansion's reference and the block's re-referenced zero")
+    elif not read_start == block_start == float(shipped["expansion_reference"]):
         said("STOPPED: the shipped files state more than one start temperature")
         return None
     t0 = float(change.get("t0", read_start))
     connection["expansion_reference"] = t0
-    connection["loss"] = dict(shipped["loss"], surroundings=t0, watts=float(change.get("watts", shipped["loss"]["watts"])))
+    if sc2:                                         # the stated sink; the free run's loss at surroundings t0 is not SC-2's
+        connection.update(sc2_sink(t0, float(change.get("surroundings", t0 - t0 / 4)), float(change["switch"])))
+    else:
+        connection["loss"] = dict(shipped["loss"], surroundings=t0,
+                                  watts=float(change.get("watts", shipped["loss"]["watts"])))
     for key in ("specific_heat", "conductivity", "expansion", "expand_every", "mesh_size"):
         if key in change:
             connection[key] = change[key]
@@ -228,7 +287,28 @@ def compose(run_id, out, kinetics=None, again=False):
     domain = study.domains[0]
     params = domain.params
     feedback_path = ROOT / FEEDBACK
-    if t0 != shipped["expansion_reference"]:
+    if sc2:
+        # SC-2's block, written into the run's inputs with its "said" (as R05 / R06's is): its start temperature at
+        # t0, so its temperature term is zero at the uniform start; under "slopes" its four slopes each at value +/-
+        # sigma, the sigmas kept. The tree's file is read, never written.
+        parent_path = ROOT / SC2_FEEDBACK
+        block = json.loads(parent_path.read_text(encoding="utf-8"))
+        was = block["start"]["temperature"]
+        block["start"]["temperature"] = t0
+        sign = change.get("slopes")
+        if sign:
+            block["sensitivities"] = {key: [value + sign * sigma, sigma]
+                                      for key, (value, sigma) in block["sensitivities"].items()}
+        block["said"] = (f"stage 9 M3 {run_id}: SC-2's block (sha256 {sha256(parent_path)}) with its start temperature "
+                         f"at this run's t0 {t0} K (the file's {was} K: its zero re-referenced)"
+                         + (f" and its four slopes each at value {'+' if sign > 0 else '-'} sigma, the sigmas kept"
+                            if sign else "") + "; nothing else changed. The parent's words: " + block["said"])
+        feedback_path = inputs / "reactivity_feedback.json"
+        feedback_path.write_text(json.dumps(block, indent=1) + "\n", encoding="utf-8")
+        said(f"   SC-2's block {feedback_path}: start temperature {was!r} -> {t0!r} K"
+             + (f"; slopes at value {'+' if sign > 0 else '-'} sigma: "
+                + ", ".join(f"{key} {value!r}" for key, (value, _s) in block["sensitivities"].items()) if sign else ""))
+    elif t0 != shipped["expansion_reference"]:
         block = json.loads(feedback_path.read_text(encoding="utf-8"))
         parent = sha256(feedback_path)
         block["start"]["temperature"] = t0
@@ -242,6 +322,8 @@ def compose(run_id, out, kinetics=None, again=False):
         params["reactivity_external"] = CENTS * math.fsum(table["coefficients"]["beta_groups"])
     if "rated_power" in change:
         params["rated_power"] = change["rated_power"]
+    if "reactivity_external" in change:              # SC-2: 0, the run-in balances the sink through the feedback
+        params["reactivity_external"] = change["reactivity_external"]
     for use in study.engine_uses:
         if use.engine == "openmc":
             use.params["path"] = str(kinetics)
@@ -288,10 +370,15 @@ def compose(run_id, out, kinetics=None, again=False):
          f"{params['reactivity_external']!r} ({params['reactivity_external'] * 1e5:.4f} pcm); dt "
          f"{study.schedule['dt']!r} s; t_end {study.schedule['t_end']!r} s; expand_every {connection['expand_every']}; "
          f"expansion {connection['expansion']!r}; loss {connection['loss']}; mesh_size {connection['mesh_size']}")
+    if sc2:
+        said(f"   SC-2's sink: draw {connection['draw']}; the change {connection['after']}; conductivity "
+             f"{connection['conductivity']!r}; shape {'uniform' if change.get('shape') == 'uniform' else 'shipped'}")
     adapter = g4engine.make_adapter("meshfem", "meshfem", {"config": str(connection_path), "workdir": str(work)})
     argv, _options = adapter.worker_argv(adapter.options(), work, None)
-    said(f"   the worker (F7): {argv[:2]}; the driver's g4native {Path(g4native.__file__).resolve()}; the driver's "
-         f"python {sys.executable}")
+    # The worker's argv up to AND INCLUDING its script, argv[:3] since piece 8 put -B after the interpreter (Gate's
+    # F-1 ruling): the record names the script, as J7 reads it, at the said line and in both records below.
+    said(f"   the worker (F7), its argv to its script: {argv[:3]}; the driver's g4native "
+         f"{Path(g4native.__file__).resolve()}; the driver's python {sys.executable}")
     facts = {"run": run_id, "change": change, "t0": t0, "connection": str(connection_path), "block": str(feedback_path),
              "kinetics": str(kinetics), "table": table, "params": params, "work": str(work), "saved": str(saved),
              "argv": argv, "live": live_facts}
@@ -718,7 +805,7 @@ def main_segmented(run_id, out, kinetics, resume):
     argv = facts["argv"]
     kept = {key: facts[key] for key in ("run", "change", "t0", "connection", "block", "kinetics", "saved")}
     kept.update(reactivity_external=facts["params"]["reactivity_external"], live=facts["live"],
-                worker={"argv": [str(a) for a in argv[:2]], "g4native": str(Path(g4native.__file__).resolve()),
+                worker={"argv": [str(a) for a in argv[:3]], "g4native": str(Path(g4native.__file__).resolve()),
                         "python": sys.executable})
 
     def compile_plan():
@@ -801,7 +888,7 @@ def main():
         "run": run_id, "change": change, "t0": t0, "connection": str(connection_path), "block": str(feedback_path),
         "kinetics": str(kinetics), "work": facts["work"], "saved": str(saved), "plan": facts_plan,
         "reactivity_external": params["reactivity_external"],
-        "worker": {"argv": [str(a) for a in argv[:2]], "g4native": str(Path(g4native.__file__).resolve()),
+        "worker": {"argv": [str(a) for a in argv[:3]], "g4native": str(Path(g4native.__file__).resolve()),
                    "python": sys.executable},
         "start_notes": [str(n) for n in result.messages if "point kinetics:" in str(n)],
         "coefficients": {k: coefficients.get(k) for k in ("beta_groups", "lambda_groups", "generation_time")},

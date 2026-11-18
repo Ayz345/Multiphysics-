@@ -132,6 +132,24 @@ class TheReadersRootIsItsOwnTree(unittest.TestCase):
         self.assertFalse(reader.worker_in_tree(base / "nosuch" / "g4native.py", g4native, base / "nosuch"),
                          "the worker's argv[1] is not the driver's g4native.py")
 
+    def test_j7_reads_the_script_past_an_option_in_both_record_forms(self):
+        # Gate's F-1 ruling (piece 8 put -B after the interpreter): the script is the first argv item after the
+        # interpreter that is not an option; the old record form and the new both read it, a wrong script is False in
+        # both, and a record with no script item is False
+        base = Path(tempfile.mkdtemp(prefix="test_j7_"))
+        tree = base / "tree"
+        (tree / "elsewhere").mkdir(parents=True)
+        for path in (tree / "g4native.py", tree / "elsewhere" / "g4native.py"):
+            path.write_text("", encoding="utf-8")
+        python, right, wrong = "C:/x/python.exe", str(tree / "g4native.py"), str(tree / "elsewhere" / "g4native.py")
+        cases = (([python, right], True), ([python, "-B", right], True),
+                 ([python, wrong], False), ([python, "-B", wrong], False),
+                 ([python, "-B"], False), ([python], False))
+        for argv, expected in cases:
+            with self.subTest(argv=argv):
+                self.assertIs(reader.worker_ran_the_tree({"argv": argv, "g4native": right}, tree), expected)
+        self.assertEqual([reader.worker_script(argv) for argv, _ in cases], [right, right, wrong, wrong, None, None])
+
 
 class AStopIsPrintedWhole(unittest.TestCase):
     """M1-1d (Gate's ruling on M1-1a's stop): the driver's said() prints a stop holding the OS's own words whole on a
