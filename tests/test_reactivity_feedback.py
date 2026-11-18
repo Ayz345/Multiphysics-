@@ -26,6 +26,7 @@ record's rho_pred(1093) = -0.008860 - two computations of one formula, not a mea
 """
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -260,6 +261,84 @@ class TheJsonIsTheRecords(unittest.TestCase):
             s, sigma = (float(v) for v in found.groups())
             self.assertEqual(f"{fb['sensitivities'][key][0]:+.6e}", f"{s:+.6e}", key)
             self.assertEqual(f"{fb['sensitivities'][key][1]:.6e}", f"{sigma:.6e}", key)
+
+
+# Stage 9, M3, piece 1 (GATE_M3_CODE_GO_PIECE1_WORD): SC-2's block, read by the same reader. Its ranges are +/- each
+# step (Gate's A-2 (ii)), so a change below zero is taken; its temperature range is [1000, 1200] K.
+SC2_PATH = "examples/engines/krusty/reactivity_feedback_sc2.json"
+DIMENSIONS = ("rmax", "rmin", "half_z")
+
+
+def sc2():
+    return json.loads((ROOT / SC2_PATH).read_text(encoding="utf-8"))
+
+
+def rho_sc2(changes=None, temperature=None, sha256=None):
+    """SC-2's block in force on a model at its start dimensions plus `changes` and at `temperature`; no external."""
+    fb = sc2()
+    start = fb["start"]
+    handed = {"followed_dimensions": {"Fuel": {key: start[key] + (changes or {}).get(key, 0.0) for key in DIMENSIONS}}}
+    params = {"reactivity_external": 0.0, "reactivity_feedback": stated(SC2_PATH, sha256)}
+    kinetics = g4domain.PointKinetics(where=["Fuel"], params=params)
+    model = Model(handed, start["temperature"] if temperature is None else temperature)
+    kinetics.rebalance_start(model, [0.0])
+    return kinetics, model, kinetics.reactivity(model, [0.0], model.regions[0], 0.0)
+
+
+class SC2sBlockIsReadByItsPathAndHash(unittest.TestCase):
+
+    def test_the_reader_returns_the_file_by_its_sha256(self):
+        kinetics, _model, _value = rho_sc2()
+        self.assertEqual(kinetics._stated_feedback(), sc2())
+
+    def test_another_sha256_is_refused_by_name(self):
+        with self.assertRaisesRegex(Exception, "sha256"):
+            rho_sc2(sha256="0" * 64)
+
+
+class SC2sStartIsItsZero(unittest.TestCase):
+
+    def test_at_the_start_every_term_is_zero(self):
+        kinetics, model, value = rho_sc2()
+        self.assertEqual(value, 0.0)
+        said = kinetics.feedback_terms(model, [0.0], model.regions[0])
+        self.assertEqual(said["pcm"], {key: 0.0 for key in TERMS})
+        self.assertEqual(said["sigma_pcm"], 0.0)
+
+
+class SC2sTermsAreSlopeTimesStep(unittest.TestCase):
+
+    def test_inside_each_range_each_term_and_the_quadrature_sigma(self):
+        fb = sc2()
+        steps = {"rmax": 0.5 * fb["range"]["rmax"][1], "rmin": -0.5 * fb["range"]["rmin"][1],
+                 "half_z": 0.25 * fb["range"]["half_z"][1], "temperature": 150.0}
+        kinetics, model, value = rho_sc2(changes=steps, temperature=fb["start"]["temperature"] + steps["temperature"])
+        said = kinetics.feedback_terms(model, [0.0], model.regions[0])
+        for key in TERMS:
+            self.assertAlmostEqual(said["pcm"][key], fb["sensitivities"][key][0] * steps[key] * 1e5, delta=1e-9, msg=key)
+        sigma = math.sqrt(math.fsum((fb["sensitivities"][key][1] * steps[key]) ** 2 for key in TERMS))
+        self.assertAlmostEqual(said["sigma_pcm"], sigma * 1e5, delta=1e-9)
+        self.assertAlmostEqual(value, math.fsum(fb["sensitivities"][key][0] * steps[key] for key in TERMS), delta=1e-15)
+
+
+class SC2OutsideItsRangeIsRefused(unittest.TestCase):
+
+    def test_a_fuel_temperature_of_999_9_and_1200_1_k_is_refused(self):
+        for kelvin in (999.9, 1200.1):
+            with self.assertRaisesRegex(Exception, "temperature"):
+                rho_sc2(temperature=kelvin)
+
+    def test_minus_step_is_taken_and_beyond_either_step_is_refused(self):
+        fb = sc2()
+        for key in DIMENSIONS:
+            low, high = fb["range"][key]
+            self.assertEqual(low, -high, key)
+            _k, _m, value = rho_sc2(changes={key: low})
+            self.assertAlmostEqual(value, fb["sensitivities"][key][0] * low, delta=1e-15, msg=key)
+            with self.assertRaisesRegex(Exception, key):
+                rho_sc2(changes={key: low - abs(low) * 1e-6})
+            with self.assertRaisesRegex(Exception, key):
+                rho_sc2(changes={key: high + abs(high) * 1e-6})
 
 
 if __name__ == "__main__":

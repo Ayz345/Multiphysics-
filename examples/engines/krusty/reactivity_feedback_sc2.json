@@ -1,0 +1,91 @@
+{
+ "body": "Fuel",
+ "unit": "cm",
+ "start": {
+  "rmax": 5.5,
+  "rmin": 2.0,
+  "half_z": 12.5,
+  "temperature": 1000.0
+ },
+ "sensitivities": {
+  "rmax": [
+   -0.03877407,
+   0.005859847
+  ],
+  "rmin": [
+   -0.00390923,
+   0.005427655
+  ],
+  "half_z": [
+   -0.02744243,
+   0.002569299
+  ],
+  "temperature": [
+   -5.704241e-07,
+   1.863417e-07
+  ]
+ },
+ "range": {
+  "rmax": [
+   -0.01892,
+   0.01892
+  ],
+  "rmin": [
+   -0.027485599652576465,
+   0.027485599652576465
+  ],
+  "half_z": [
+   -0.043,
+   0.043
+  ],
+  "temperature": [
+   1000.0,
+   1200.0
+  ]
+ },
+ "units": {
+  "rmax": "1/cm",
+  "rmin": "1/cm",
+  "half_z": "1/cm",
+  "temperature": "1/K"
+ },
+ "said": "stage 9 M3 HP-2, route (b): the SC-2 block, from the sealed block run (m3/M3_SEAL_BLOCK.sha256 381b9ad7; statement M3_BLOCK_STATEMENT_v2.md b6c3a839), run once 2026-11-17 22:42 to 2026-11-18 07:02, exit 0; OpenMC 0.16.0, 100,000 particles a batch, 50 inactive, seed 1729; five first runs, each within its CONTROL. drho = 1/k_ref - 1/k against b_T1000: 1000 K fuel, the other bodies at 294 K, the COLD h14 geometry, the pipes fixed. The temperature slope is a SECANT from 1000 to 1200 K, both library points; it is not a slope at the operating point; its relative u is 32.7 %. The rmax and half_z slopes are about the cold geometry at 1000 K fuel (steps +0.018920 and +0.043000 cm). rmin was NOT computed in this block: its slope and sigma are the present block's (reactivity_feedback_free_run.json 1f15b014) to block_result.txt's printed digits, kept, as is its max change 0.027485599652576465 cm. The start temperature 1000 K is the temperature term's zero (the term is S_T (T - start), linear); a run that starts elsewhere re-references this zero only. The dimension ranges are +/- each step (rmin +/- the present block's max): a change below zero uses each slope on the side it was not computed on. The interior point at 1100 K HOLDS by the sealed rule: the measured departure, -1.70 +/- 3.23 pcm, lies within 2u (its +/- 2u interval [-8.17, +4.76] pcm); on a normal error a true midpoint bend of 5.70 pcm (the half-span's whole worth at this slope) would be flagged about 4 times in 10. It does NOT show the interpolation's law. It is a stated local feedback block for a fuel mean between 1000 and 1200 K: one temperature slope across the library's own span and two dimension slopes about the cold geometry at 1000 K. It is NOT: a measured feedback; a block validated against any experiment; an answer to plan F-2 (whether 1000-1200 K is the finest span the data has: NOT ESTABLISHED); an rmin term; an expanded-geometry block; a mesh statement.",
+ "source": [
+  {
+   "path": "C:/dev/stage9_measurements/m3/block/block_result.txt",
+   "sha256": "8765d973dd50ba910d17800ed321c3fabf5cacbe55c9b9f7134d24ee6c3f4b7d"
+  },
+  {
+   "path": "C:/dev/stage9_measurements/m3/block/run/work_b_T1000.json",
+   "sha256": "afac7be45ec1fc9e57e6824e48ed96cd4dd996657abf271a3a9bca3a94e6cadb"
+  },
+  {
+   "path": "C:/dev/stage9_measurements/m3/block/run/work_b_T1200.json",
+   "sha256": "769a39fb59eb2edb7aa2804715c981a8b1a94faecf998ca28276f3b5e9569d54"
+  },
+  {
+   "path": "C:/dev/stage9_measurements/m3/block/run/work_b_T1100.json",
+   "sha256": "a0910345b4e9647bc8b64c7ef07c3e0267ec81a1be02220b3c9ceaf7f56911be"
+  },
+  {
+   "path": "C:/dev/stage9_measurements/m3/block/run/work_b_rmax.json",
+   "sha256": "573e0edee759d482b9c4310e7ffadb1b80c15086fdf4594f61a47da65becf43f"
+  },
+  {
+   "path": "C:/dev/stage9_measurements/m3/block/run/work_b_halfz.json",
+   "sha256": "0209bde9be7648f85e12bc8ca9f7d73f736d07282f4070680599680bb7915c20"
+  },
+  {
+   "path": "C:/dev/stage9_measurements/m3/block/FROZEN_BLOCK.sha256",
+   "sha256": "e33616f35dd947fbaa91fc5b6504d788a26cf5abc17fc6149ee62ca437d080b3"
+  },
+  {
+   "path": "C:/dev/stage9_measurements/m3/M3_SEAL_BLOCK.sha256",
+   "sha256": "381b9ad7f1ca683d1ba6bd820a25db8005f104033ebe3eec2c5eae4b74326dd3"
+  },
+  {
+   "path": "C:/dev/Geant4app/examples/engines/krusty/reactivity_feedback_free_run.json",
+   "sha256": "1f15b0148b9fcbe9e9fdf1f859f0ed5f5ee814d4615f84661cd005907e6106d2"
+  }
+ ]
+}
