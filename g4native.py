@@ -1216,7 +1216,7 @@ class MeshedHeatAdapter(NativeAdapter):
                    edge_precedence=keyed, conductivity=keyed,
                    expansion=keyed, youngs_modulus=keyed, poisson_ratio=keyed,
                    expansion_reference=keyed, film=_boundary_bodies,
-                   loss=_loss_bodies)
+                   loss=_loss_bodies, draw=_boundary_bodies)
     BODY_READS = {"temperature": "the body's starting temperature on the mesh, "
                                  "where no input carries one",
                   # stage 8, M3-6's G5: read since M3-3 (0cbb9ed), converted since F8 (437c125)
@@ -3494,7 +3494,7 @@ def fem_conduction(body, mesh, held, loads, density, conductivity, label,
 
 
 def fem_transient(body, mesh, held, loads, density, conductivity, rho, specific_heat, start, dt, film, label,
-                  precedence=()):
+                  precedence=(), flux=None):
     """
     One backward-Euler step of conduction on this mesh by g4fem (stage 8, M3-3), from `start` ({node tag: K}) over
     `dt`: the capacity rho cp lumped on each node, the conductivity and the specific heat read at the STEP'S START
@@ -3507,7 +3507,11 @@ def fem_transient(body, mesh, held, loads, density, conductivity, rho, specific_
     import g4fem
 
     solid = g4fem.Solid(mesh, label=label)
-    operator = solid.operator(held=tuple(held), exchanging=tuple(film), precedence=tuple(precedence))
+    # A stated flux (a draw, stage 9, M3, piece 2) acts on an exchanging face, as a film does; with none, the
+    # operator is the film faces' alone, as before.
+    flux = {str(face): float(value) for face, value in (flux or {}).items()}
+    exchanging = tuple(film) + tuple(face for face in flux if face not in film)
+    operator = solid.operator(held=tuple(held), exchanging=exchanging, precedence=tuple(precedence))
     tags = sorted(body.nodes)
     places = numpy.array(operator.places[:operator.states], dtype=int)
     before = numpy.array([float(start[tags[p]]) for p in places])
@@ -3523,11 +3527,11 @@ def fem_transient(body, mesh, held, loads, density, conductivity, rho, specific_
     cp = numpy.array([stated_property(specific_heat, t, "specific_heat") for t in before])
     capacity = float(rho) * cp
     films = {face: (float(h), float(outside)) for face, (h, outside) in film.items()}
-    values = operator.step(k, capacity, before, dt, held=held, film=films or None,
+    values = operator.step(k, capacity, before, dt, held=held, film=films or None, flux=flux or None,
                            source=per_node[places] if places.size else None)
     after = values[:operator.states]
     stored = float(numpy.sum(capacity * operator.measures[:operator.states] * (after - before))) / float(dt)
-    crossing = operator.face_flows(k, after, held=held, film=films or None)
+    crossing = operator.face_flows(k, after, held=held, film=films or None, flux=flux or None)
     on_held = float(numpy.sum(per_node)) - float(numpy.sum(per_node[places]) if places.size else 0.0)
     field = {tags[place]: float(value) for place, value in zip(operator.places, values)}
     return field, crossing, on_held, stored, {
@@ -3753,6 +3757,9 @@ def solve_meshfem(request, options, folder):
         if (options.get("film") or options.get("loss")) and not transient:
             raise ValueError(f"{region}: a film or a loss is stated; the steady meshfem path holds faces, and a "
                              f"film is asked of a transient connection here")
+        if options.get("draw") and not transient:
+            raise ValueError(f"{region}: a draw is stated; the steady meshfem path holds faces, and a draw is "
+                             f"asked of a transient connection here")
         if not held and not transient:
             raise ValueError(
                 f"{region} has no face held at a temperature. Every surface "
@@ -3938,13 +3945,20 @@ def solve_meshfem(request, options, folder):
             import g4fem
             # The films on this mesh's own faces - stated, or stated by their
             # loss (stage 8, M3-4) - with what was said about them.
-            film, said = films_for(options, region,
-                                   g4fem.Solid(mesh if mesh is not None else body.to_mesh(), label=region))
+            faces_of = g4fem.Solid(mesh if mesh is not None else body.to_mesh(), label=region)
+            film, said = films_for(options, region, faces_of)
             notes.extend(said)
+            # A stated DRAW (stage 9, M3, piece 2): watts taken out through named faces, as a stated flux.
+            drawn, said = draws_for(options, region, faces_of)
+            notes.extend(said)
+            if drawn and backend != "g4fem":
+                raise ValueError(f"{region}: a draw is stated; it is g4fem's stated flux, and CalculiX's transient "
+                                 f"cross-check takes none - state backend g4fem")
             if backend == "g4fem":
                 field, crossing, on_held, stored, solved_by = fem_transient(
                     body, mesh if mesh is not None else body.to_mesh(), held, loads, power / meshed,
-                    conductivity, rho, specific_heat, start, step, film, region, precedence=precedence)
+                    conductivity, rho, specific_heat, start, step, film, region, precedence=precedence,
+                    flux=drawn)
                 put_in = math.fsum(loads.values()) if loads is not None else power
                 # What the body stored over the step leaves the account as a
                 # flow out, so a step that only heats a body balances.
@@ -4451,6 +4465,33 @@ def films_for(options, region, solid):
                     + (" - no watts, an insulated body" if not watts else
                        "; a linearised radiative loss, exact at the stated temperature by construction"))
     return films, said
+
+
+def draws_for(options, region, solid):
+    """({face: flux per unit area}, what was said) for this body's stated DRAW (stage 9, M3, piece 2; plan P4-3):
+    {face: watts}, one map for the one body or a map by body, as a film is (`_boundary_for`). Each face's watts leave
+    the body through that face whatever its temperature - a stated power, not a conductance - spread uniformly over
+    the face's area on THIS mesh (g4fem's own, the ones the step uses, as a loss's area is). g4fem's flux is what
+    ARRIVES through a face, so a draw is the flux -watts / A. A face may carry a draw and a film (a stated loss) both:
+    the step takes "F u_out + stated flux" on one face. No draw stated: nothing, and nothing said."""
+    import numpy
+    stated = options.get("draw")
+    if not stated:
+        return {}, []
+    fluxes, said = {}, []
+    for face, watts in _boundary_for(stated, region).items():
+        face, watts = str(face), finite(watts)
+        if watts < 0:
+            raise ValueError(f"{region}: a draw of {watts:g} W through {face}; a draw is zero or more")
+        try:
+            nodes, areas, _ = solid.face(face)
+        except Exception:
+            raise ValueError(f"{region}: the draw names {face}, and this mesh has no such face") from None
+        area = float(numpy.sum(areas[nodes]))
+        fluxes[face] = -watts / area
+        said.append(f"{region}: a draw of {watts:g} W out through {face}, {area:.9g} m2 on this mesh, so a stated "
+                    f"flux of {-watts / area:.9g} W/m2 whatever the face's temperature")
+    return fluxes, said
 
 
 def _stated_for(options, key, region):

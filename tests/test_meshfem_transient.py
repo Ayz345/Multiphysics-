@@ -307,6 +307,108 @@ class AFilmIsStatedByItsLoss(unittest.TestCase):
         self.assertEqual(sorted(films), ["x-", "z+"])
 
 
+def ledger_request(watts, t0=0.0, t1=5.0):
+    """The slab's step with its ledger asked: what it stored and what left it."""
+    mass = 17340.0 * SLAB_VOLUME
+    req = g4engine.Request([("temperature", "Slab"), ("energy_stored", "Slab"), ("energy_lost", "Slab")],
+                           [g4engine.RegionSnapshot("Slab", SLAB_VOLUME, mass, 17.34, 293.25)],
+                           geometry={"volumes": [dict(SLAB)]}).to_dict()
+    req.update({"t0": t0, "t1": t1, "state": None, "inputs": {"heat_source": {"Slab": watts}}})
+    return req
+
+
+class ADrawTakesItsWattsOut(unittest.TestCase):
+    """Stage 9, M3, piece 2 (plan P4-3; GATE_M3_PIECE1_COMMIT_WORD's step 6): a stated DRAW, {face: watts}, takes its
+    watts out through that face whatever the face's temperature - g4fem's stated flux, -watts / A on this mesh's own
+    face area, as a loss's area is taken. W in = W out at steady; the step's ledger closes with the draw in it; a draw
+    on a face the mesh has not is refused; a draw and a film on one face are both applied, and said."""
+
+    def solid(self):
+        return g4fem.Solid(box(3, 3, 3, 0.04, 0.04, 0.01))
+
+    def area(self, solid, face):
+        nodes, areas, _ = solid.face(face)
+        return float(np.sum(areas[nodes]))
+
+    def test_the_flux_is_minus_the_watts_over_this_meshs_face(self):
+        solid = self.solid()
+        fluxes, said = g4native.draws_for({"draw": {"z+": 120.0, "x-": 0.0}}, "Slab", solid)
+        self.assertEqual(sorted(fluxes), ["x-", "z+"])
+        self.assertAlmostEqual(fluxes["z+"], -120.0 / self.area(solid, "z+"), places=9)
+        self.assertEqual(fluxes["x-"], 0.0)
+        self.assertEqual(len(said), 2)
+        self.assertTrue(all("whatever the face's temperature" in s for s in said), said)
+        self.assertEqual(g4native.draws_for({}, "Slab", solid), ({}, []))
+        by_body, _said = g4native.draws_for({"draw": {"Slab": {"z+": 120.0}, "Other": {"z-": 5.0}}}, "Slab", solid)
+        self.assertEqual(sorted(by_body), ["z+"])
+
+    def test_each_refusal_by_name(self):
+        solid = self.solid()
+        for draw, words in (({"z+": -1.0}, "zero or more"), ({"nowhere": 10.0}, "nowhere")):
+            with self.assertRaisesRegex(ValueError, words):
+                g4native.draws_for({"draw": draw}, "Slab", solid)
+
+    def test_at_steady_the_watts_in_leave_by_the_draw_and_the_film(self):
+        # One face under a draw and a film both, every other insulated: at steady what the source puts in leaves
+        # there; the draw takes its watts exactly, the film the rest, so the film face's area-weighted mean is
+        # T_out + (P - D) / (h A).
+        solid = g4fem.Solid(box(3, 3, 3, 0.03, 0.03, 0.03))
+        op = solid.operator(exchanging=("z+",))
+        h, outside, q, drawn = 50.0, 293.25, 1.0e5, 1.0
+        power = q * 0.03 ** 3
+        nodes, areas, _ = solid.face("z+")
+        area = float(np.sum(areas[nodes]))
+        flux = {"z+": -drawn / area}
+        u = op.solve(K, film={"z+": (h, outside)}, flux=flux, source=q * op.measures)
+        mean = float(np.sum(u[nodes] * areas[nodes]) / area)
+        self.assertAlmostEqual(mean, outside + (power - drawn) / (h * 0.03 ** 2), places=9)
+        flows = op.face_flows(K, u, film={"z+": (h, outside)}, flux=flux)
+        self.assertLess(abs(flows["z+"] + power), 1e-9 * power)
+
+    def test_the_steps_ledger_closes_with_the_draw_in_it(self):
+        watts, drawn = 500.0, 200.0
+        options = transient_options(draw={"z+": drawn})
+        with tempfile.TemporaryDirectory() as folder:
+            answer = g4native.solve_meshfem(ledger_request(watts), options, Path(folder))
+        stored, lost = answer["values"]["energy_stored"]["Slab"], answer["values"]["energy_lost"]["Slab"]
+        print(f"\n     a draw of {drawn} W on z+ under {watts} W: lost {lost!r} W, stored {stored!r} W")
+        self.assertLess(abs(lost - drawn), 1e-9 * drawn)
+        self.assertLess(abs(stored + lost - watts), 1e-9 * watts)
+        self.assertTrue(any("a draw of 200 W out through z+" in line for line in answer["log"]), answer["log"])
+
+    def test_a_draw_and_a_film_on_one_face_are_both_applied_and_said(self):
+        watts, drawn, h, outside = 500.0, 100.0, 10.0, 193.25
+        options = transient_options(draw={"z+": drawn}, film={"z+": [h, outside]})
+        with tempfile.TemporaryDirectory() as folder:
+            answer = g4native.solve_meshfem(ledger_request(watts), options, Path(folder))
+        stored, lost = answer["values"]["energy_stored"]["Slab"], answer["values"]["energy_lost"]["Slab"]
+        film_only = transient_options(film={"z+": [h, outside]})
+        with tempfile.TemporaryDirectory() as folder:
+            alone = g4native.solve_meshfem(ledger_request(watts), film_only, Path(folder))
+        self.assertGreater(lost, drawn)
+        self.assertLess(abs(stored + lost - watts), 1e-9 * watts)
+        self.assertAlmostEqual(lost - drawn, alone["values"]["energy_lost"]["Slab"], delta=0.01 * drawn)
+        self.assertTrue(any("a draw of 100 W out through z+" in line for line in answer["log"]), answer["log"])
+
+    def test_a_draw_on_a_face_the_mesh_has_not_is_refused(self):
+        options = transient_options(draw={"nowhere": 10.0})
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, "nowhere"):
+                g4native.solve_meshfem(ledger_request(500.0), options, Path(folder))
+
+    def test_a_draw_beside_calculixs_transient_cross_check_is_refused(self):
+        options = transient_options(draw={"z+": 10.0}, backend="calculix", specific_heat=142.0)
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, "transient cross-check takes none"):
+                g4native.solve_meshfem(request(0.0, 5.0, 500.0), options, Path(folder))
+
+    def test_a_draw_on_the_steady_path_is_refused(self):
+        options = transient_options(draw={"z+": 10.0}, transient=False, boundary={"z-": 300.0})
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, "a draw is stated"):
+                g4native.solve_meshfem(request(0.0, 5.0, 500.0), options, Path(folder))
+
+
 class TheExtremesAreFolded(unittest.TestCase):
 
     def test_g4volmesh_keeps_no_extremes_of_its_own(self):
