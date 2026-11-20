@@ -1228,7 +1228,7 @@ class MeshedHeatAdapter(NativeAdapter):
     ID, LABEL = "meshfem", "conduction on a mesh built from the geometry"
     BACKENDS = ("calculix", "g4fem")
     PRODUCES = ("temperature", "energy_balance", "displacement_vector",
-                "energy_stored", "energy_lost")
+                "energy_stored", "energy_lost", "energy_stored_coupled")
     NEEDS = ("heat_source",)
     REQUIRED = ("mesh_size", "conductivity", "boundary")
     EXECUTABLE = "ccx"
@@ -1330,6 +1330,10 @@ class MeshedHeatAdapter(NativeAdapter):
             return False, str(error)
         if float(options.get("mesh_size", 0) or 0) <= 0:
             return False, "meshfem needs a positive mesh_size in metres"
+        try:
+            stated_capacities(options)           # a2's two keys (stage 9, M3; GATE_M3_A2_CODE_WORD)
+        except ValueError as error:
+            return False, str(error)
         if options.get("transient"):
             # A transient body stores heat, so it needs no held face: insulated
             # all round it heats as its source and capacity say (stage 8,
@@ -1338,7 +1342,7 @@ class MeshedHeatAdapter(NativeAdapter):
             if not options.get("carry_state"):
                 return False, ("a transient meshfem connection carries its temperatures from one macro step to the "
                                "next: state carry_state true, or each call would start over from the beginning")
-            if options.get("specific_heat") is None:
+            if options.get("specific_heat") is None and options.get("fuel_capacity_J_per_K") is None:
                 return False, ("a transient meshfem connection needs specific_heat (J/kg/K, one number or a table "
                                "of [K, value] pairs): the capacity is what makes it transient")
             # g4fem is the run of record's backend; CalculiX's own transient is
@@ -3521,14 +3525,23 @@ def fem_conduction(body, mesh, held, loads, density, conductivity, label,
         "elements": "linear tetrahedra"}
 
 
+CAPACITY_AGREEMENT = 1e-12      # a stated capacity against sum(rho c_p measure), relative (GATE_M3_A2_CODE_WORD)
+
+
 def fem_transient(body, mesh, held, loads, density, conductivity, rho, specific_heat, start, dt, film, label,
-                  precedence=(), flux=None):
+                  precedence=(), flux=None, capacity_J_per_K=None, coupled=None, ledger=None):
     """
     One backward-Euler step of conduction on this mesh by g4fem (stage 8, M3-3), from `start` ({node tag: K}) over
     `dt`: the capacity rho cp lumped on each node, the conductivity and the specific heat read at the STEP'S START
     temperature - lagged one step, first order like the step, so the step is one linear solve; a stated table is read
     element by element (conductivity) and node by node (specific heat). Returns the field by tag, what crosses each
     held or film face, the heat placed on held nodes, the rate the body stored heat at over the step, and who solved.
+
+    a2 (stage 9, M3, F-i; GATE_M3_A2_CODE_WORD): `capacity_J_per_K`, the body's capacity stated in place of the
+    specific heat - its one c_p made at this call, C / sum(rho x measure) on this call's own measures, and the lumped
+    capacity held to C within CAPACITY_AGREEMENT; `coupled`, J/K at the body's capacity-weighted mean (g4fem's
+    step). Their numbers go into `ledger` (a dict): the coupled capacity's rate, coupled (mean1 - mean0) / dt, is
+    apart from the body's stored rate, which stays the body's own.
     """
     import numpy
     import skfem
@@ -3552,13 +3565,34 @@ def fem_transient(body, mesh, held, loads, density, conductivity, rho, specific_
         k = numpy.array([stated_property(conductivity, t, "conductivity") for t in means])
     else:
         k = positive(conductivity)
-    cp = numpy.array([stated_property(specific_heat, t, "specific_heat") for t in before])
+    ledger = {} if ledger is None else ledger
+    if capacity_J_per_K is not None:
+        # The body's capacity stated (a2): its one specific heat made here, on this call's measures; no mass typed.
+        stated = float(capacity_J_per_K)
+        mass = math.fsum(float(rho) * operator.measures[:operator.states])
+        cp = numpy.full(operator.states, stated / mass)
+    else:
+        cp = numpy.array([stated_property(specific_heat, t, "specific_heat") for t in before])
     capacity = float(rho) * cp
+    if capacity_J_per_K is not None:
+        lumped = math.fsum(capacity * operator.measures[:operator.states])
+        agreement = (lumped - stated) / stated
+        if not abs(agreement) <= CAPACITY_AGREEMENT:
+            raise ValueError(f"{label}: the lumped capacity sum(rho c_p measure) is {lumped!r} J/K against the stated "
+                             f"{stated!r} J/K, relative {agreement:.3g}, beyond {CAPACITY_AGREEMENT:g}")
+        ledger.update(stated_J_per_K=stated, lumped_J_per_K=lumped, agreement=agreement,
+                      specific_heat_J_per_kg_K=float(cp[0]) if cp.size else None, mass_kg=mass)
     films = {face: (float(h), float(outside)) for face, (h, outside) in film.items()}
     values = operator.step(k, capacity, before, dt, held=held, film=films or None, flux=flux or None,
-                           source=per_node[places] if places.size else None)
+                           source=per_node[places] if places.size else None, coupled=coupled)
     after = values[:operator.states]
     stored = float(numpy.sum(capacity * operator.measures[:operator.states] * (after - before))) / float(dt)
+    if coupled is not None:
+        # The coupled capacity's rate (a2's F-i), apart from the body's: by the step's own weights.
+        weights = operator.capacity_weights(capacity)
+        mean0, mean1 = float(weights @ before), float(weights @ after)
+        ledger.update(coupled_J_per_K=float(coupled), weight="capacity", mean_before_K=mean0, mean_after_K=mean1,
+                      dt_s=float(dt), rate_W=float(coupled) * (mean1 - mean0) / float(dt), stored_W=stored)
     crossing = operator.face_flows(k, after, held=held, film=films or None, flux=flux or None)
     on_held = float(numpy.sum(per_node)) - float(numpy.sum(per_node[places]) if places.size else 0.0)
     field = {tags[place]: float(value) for place, value in zip(operator.places, values)}
@@ -3633,7 +3667,7 @@ def solve_meshfem(request, options, folder):
     wanted = [(w["quantity"], w["region"]) for w in request["wants"]]
     for quantity, _region in wanted:
         if quantity not in ("temperature", "energy_balance", "displacement_vector",
-                            "energy_stored", "energy_lost"):
+                            "energy_stored", "energy_lost", "energy_stored_coupled"):
             raise ValueError(f"meshfem answers for temperature and its energy "
                              f"balance, and a free thermal expansion's "
                              f"displacement_vector, not {quantity}")
@@ -3641,13 +3675,26 @@ def solve_meshfem(request, options, folder):
     expanding = transient_expansion(options) if options.get("transient") else None
     # The ledger's two flows are a transient g4fem step's own numbers: what it
     # stored over the step and what left through its faces (stage 8, M3-6).
-    if any(q in ("energy_stored", "energy_lost") for q, _r in wanted) and not (
+    if any(q in ("energy_stored", "energy_lost", "energy_stored_coupled") for q, _r in wanted) and not (
             options.get("transient")
             and str(options.get("backend", "calculix")).lower() == "g4fem"):
         raise ValueError(
             "energy_stored and energy_lost are a transient g4fem step's own flows - what it "
             "stored over the step and what left through its faces; ask them of a transient "
             "connection with backend g4fem")
+    # a2 (stage 9, M3; GATE_M3_A2_CODE_WORD): a coupled capacity's rate is its own quantity, asked beside the body's
+    # energy_stored, so the ledger keeps both; the two keys are one body's.
+    body_capacity, coupled = stated_capacities(options)
+    asked = {q for q, _r in wanted}
+    if "energy_stored_coupled" in asked and coupled is None:
+        raise ValueError("energy_stored_coupled is a coupled capacity's rate: ask it of a connection that states "
+                         "coupled_capacity")
+    if coupled is not None and "energy_stored" in asked and "energy_stored_coupled" not in asked:
+        raise ValueError("a coupled capacity stores heat apart from the body's energy_stored: ask "
+                         "energy_stored_coupled beside it, or the ledger misses the coupled capacity's share")
+    if (body_capacity is not None or coupled is not None) and len({r for _q, r in wanted}) != 1:
+        raise ValueError(f"fuel_capacity_J_per_K and coupled_capacity are one body's, and this call asks of "
+                         f"{len({r for _q, r in wanted})}: {sorted({r for _q, r in wanted})}")
     if any(q == "displacement_vector" for q, _r in wanted):
         backend = str(options.get("backend", "calculix")).lower()
         if expanding is not None and expanding["every"] != 1:
@@ -3664,6 +3711,7 @@ def solve_meshfem(request, options, folder):
     values, fields, mesh_fields, notes = {}, {}, {}, []
     followed = {}          # a transient's followed dimensions, by body (M3-5)
     records = {}           # each body's mesh, against its geometry
+    capacities = {}        # a2's stated and coupled capacities' numbers, by body (stage 9, M3)
     # A transient connection (stage 8, M3-3): one backward-Euler step over the
     # interval it is asked for, from the temperatures the app carried from the
     # last call - or, at the first, from each body's start temperature, uniform
@@ -3981,7 +4029,9 @@ def solve_meshfem(request, options, folder):
             # was 1000 x too small).
             rho = 1000.0 * region_value(request, "density", region)
             conductivity = _stated_for(options, "conductivity", region)
-            specific_heat = _stated_for(options, "specific_heat", region)
+            # a2 (stage 9, M3): a stated capacity in place of the specific heat; a coupled capacity beside it.
+            body_capacity, coupled = stated_capacities(options)
+            specific_heat = None if body_capacity is not None else _stated_for(options, "specific_heat", region)
             import g4fem
             # The films on this mesh's own faces - stated, or stated by their
             # loss (stage 8, M3-4) - with what was said about them.
@@ -4000,14 +4050,17 @@ def solve_meshfem(request, options, folder):
                 raise ValueError(f"{region}: a draw is stated; it is g4fem's stated flux, and CalculiX's transient "
                                  f"cross-check takes none - state backend g4fem")
             if backend == "g4fem":
+                ledger = {}
                 field, crossing, on_held, stored, solved_by = fem_transient(
                     body, mesh if mesh is not None else body.to_mesh(), held, loads, power / meshed,
                     conductivity, rho, specific_heat, start, step, film, region, precedence=precedence,
-                    flux=drawn)
+                    flux=drawn, capacity_J_per_K=body_capacity, coupled=coupled, ledger=ledger)
                 put_in = math.fsum(loads.values()) if loads is not None else power
+                coupled_rate = ledger.get("rate_W")
                 # What the body stored over the step leaves the account as a
-                # flow out, so a step that only heats a body balances.
-                flows = list(crossing.values()) + [-stored]
+                # flow out, so a step that only heats a body balances; a
+                # coupled capacity's share as a flow of its own (a2).
+                flows = list(crossing.values()) + [-stored] + ([] if coupled_rate is None else [-coupled_rate])
                 taken_out = -math.fsum(crossing.values()) + on_held
                 # The ledger handed as numbers (stage 8, M3-6): what the step
                 # stored, on average over it, and what left through its faces.
@@ -4015,11 +4068,30 @@ def solve_meshfem(request, options, folder):
                     values.setdefault("energy_stored", {})[region] = stored
                 if ("energy_lost", region) in wanted:
                     values.setdefault("energy_lost", {})[region] = taken_out
+                if ("energy_stored_coupled", region) in wanted:
+                    values.setdefault("energy_stored_coupled", {})[region] = coupled_rate
                 notes.append(
                     f"{region}: one backward-Euler step of {step:.6g} s by g4fem, from t = {request['t0']:.6g} s; "
                     f"{stored:.6g} W stored on average over it; what crosses each face "
                     + (", ".join(f"{face} {value:.6g} W" for face, value in sorted(crossing.items())) or "none")
                     + "; the conductivity and specific heat read at the step's start temperature")
+                if ledger:
+                    # a2's numbers at every call (stage 9, M3; GATE_M3_A2_CODE_WORD), said and kept whole
+                    ledger.update(put_in_W=put_in, lost_W=taken_out, stored_W=stored)
+                    capacities[region] = ledger
+                if "stated_J_per_K" in ledger:
+                    notes.append(
+                        f"{region}: the body's capacity stated, {ledger['stated_J_per_K']!r} J/K: c_p "
+                        f"{ledger['specific_heat_J_per_kg_K']!r} J/kg/K over sum(rho x measure) "
+                        f"{ledger['mass_kg']!r} kg; the lumped capacity sum(rho c_p measure) "
+                        f"{ledger['lumped_J_per_K']!r} J/K against {ledger['stated_J_per_K']!r} J/K, relative "
+                        f"{ledger['agreement']:.3g} (within {CAPACITY_AGREEMENT:g})")
+                if coupled_rate is not None:
+                    notes.append(
+                        f"{region}: {ledger['coupled_J_per_K']!r} J/K coupled at the body's capacity-weighted mean, "
+                        f"no lag (a2's F-i): the mean {ledger['mean_before_K']!r} -> {ledger['mean_after_K']!r} K; "
+                        f"{coupled_rate:.6g} W stored by it on average over the step, apart from the body's "
+                        f"{stored:.6g} W (energy_stored_coupled)")
             else:
                 # CalculiX's own transient, the cross-check of g4fem's step
                 # (stage 8, M3-3): one DIRECT increment over the step, the same
@@ -4231,6 +4303,10 @@ def solve_meshfem(request, options, folder):
     if in_force is not None:
         # Which set was in force, for a reader to print step by step (stage 9, M3, piece 4).
         provenance["sink_in_force"] = f"{in_force[0]} (the stated change at t = {in_force[1]:.9g} s)"
+    if capacities:
+        # a2's numbers by body, every digit, for a reader (stage 9, M3; GATE_M3_A2_CODE_WORD): one json string, as a
+        # provenance is strings.
+        provenance["capacity_stated"] = json.dumps(capacities, sort_keys=True)
     answer = {"values": values,
               "provenance": provenance,
               "log": [f"{provenance['solver']} on a mesh built from the app "
@@ -4600,6 +4676,41 @@ def sink_in_force(options, request, transient):
     said.append(f"in force for this call (t = {t0:.9g} to {t1:.9g} s): the {'after' if switched else 'before'}-set")
     return ((changed if switched else before), said, ("after" if switched else "before", t),
             (before if switched else changed))
+
+
+def stated_capacities(options):
+    """
+    (the body's capacity in J/K or None, the coupled capacity in J/K or None) a connection states (stage 9, M3, a2's
+    F-i; GATE_M3_A2_CODE_WORD). "fuel_capacity_J_per_K": one number above zero, in place of specific_heat - the worker
+    makes the body's one c_p from it at each call, C / sum(rho x measure). "coupled_capacity": {"J_per_K": a number
+    above zero, "weight": "capacity"}, a capacity at the body's capacity-weighted mean, drawn by the same weights.
+    Either is a transient g4fem step's alone. Absent both: (None, None), and nothing of a2 is entered. A mis-stated key
+    is refused by name.
+    """
+    def number(value, what):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not value > 0:
+            raise ValueError(f"{what} is a number of J/K above zero, not {value!r}")
+        return float(value)
+
+    body, coupled = options.get("fuel_capacity_J_per_K"), options.get("coupled_capacity")
+    if body is None and coupled is None:
+        return None, None
+    if not options.get("transient") or str(options.get("backend", "calculix")).lower() != "g4fem":
+        raise ValueError("fuel_capacity_J_per_K and coupled_capacity are a transient g4fem step's: state transient "
+                         "true and backend g4fem")
+    if body is not None:
+        body = number(body, "fuel_capacity_J_per_K")
+        if options.get("specific_heat") is not None:
+            raise ValueError("fuel_capacity_J_per_K states the body's capacity and specific_heat states it too: state "
+                             "one; with the capacity stated, the specific heat is made from it")
+    if coupled is not None:
+        if not isinstance(coupled, dict) or sorted(coupled) != ["J_per_K", "weight"]:
+            raise ValueError("coupled_capacity is {'J_per_K': <J/K>, 'weight': 'capacity'}, not " + repr(coupled))
+        if coupled["weight"] != "capacity":
+            raise ValueError("coupled_capacity's weight is 'capacity' (its mean and its draw by capacity; F-i), not "
+                             + repr(coupled["weight"]))
+        coupled = number(coupled["J_per_K"], "coupled_capacity's J_per_K")
+    return body, coupled
 
 
 def _stated_for(options, key, region):

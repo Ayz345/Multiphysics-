@@ -710,8 +710,18 @@ class Operator:
                     data.append(cap[i] * share * (2.0 if i == j else 1.0))
         return sparse.csr_matrix((data, (rows, cols)), shape=(n, n))
 
+    def capacity_weights(self, capacity):
+        """Each state's share of the body's lumped capacity - `capacity` per
+        unit volume times its measure, over their sum: the weights of a
+        coupled capacity's mean and of the heat it draws (stage 9, M3, a2's
+        F-i). A consistent capacity's rows sum to the same diagonal."""
+        n = self.states
+        cap = np.broadcast_to(np.asarray(capacity, dtype=float), (n,))
+        lumped = cap * self.measures[:n]
+        return lumped / math.fsum(lumped)
+
     def step(self, coefficient, capacity, values, dt, held=None, film=None,
-             flux=None, source=None, mass="lumped"):
+             flux=None, source=None, mass="lumped", coupled=None):
         """Every node's value one backward-Euler step of `dt` on from `values`.
 
         (C/dt + K + F) u1 = C/dt u0 + Q + F u_out + stated flux, with C the
@@ -722,6 +732,15 @@ class Operator:
         order, like the step). Nothing is kept: the clock that asks for the
         step is the app's (stage 8, M3-3). L-stable and first order; not
         Crank-Nicolson, whose stiff modes ring.
+
+        `coupled`, J/K: a capacity held at the states' capacity-weighted mean
+        temperature with no lag (stage 9, M3, a2's F-i, GATE_M3_A2_CODE_WORD).
+        The heat it takes, coupled (mean1 - mean0) / dt, is drawn from every
+        state by the same weights w (capacity_weights), so the system gains
+        the rank-one term (coupled / dt) w w^T and the right-hand side
+        (coupled / dt) w (w . u0). Solved by Sherman-Morrison: the old matrix
+        against both right-hand sides in ONE solve call, one factorisation a
+        step; the solve's check is on the whole system. None: as before.
         """
         n = self.states
         dt = float(dt)
@@ -739,6 +758,10 @@ class Operator:
                 f"{self.label}: a transient step takes its exchanging faces as "
                 f"unknowns; build the operator for it with on='faces' or from "
                 f"a solid.")
+        if coupled is not None and (isinstance(coupled, bool) or not isinstance(
+                coupled, (int, float)) or not math.isfinite(coupled) or not coupled > 0.0):
+            raise FemError(f"{self.label}: a coupled capacity is a number of J/K "
+                           f"above zero, not {coupled!r}")
         u0 = np.asarray(values, dtype=float)[:n]
         u = self._values(np.zeros(n), held)
         storing = self.capacity_matrix(cap, mass).tocoo()
@@ -774,17 +797,34 @@ class Operator:
         rhs = rhs - np.bincount(rows[held_part],
                                 weights=data[held_part] * u[cols[held_part]],
                                 minlength=n)
+        rank_one = None
+        if coupled is not None and n:
+            # The coupled capacity (a2's F-i): its old heat on the right, and
+            # the weights as the second right-hand side of the same solve.
+            weights = self.capacity_weights(cap)
+            gain = float(coupled) / dt
+            rhs = rhs + gain * weights * float(weights @ u0)
+            rank_one = (gain, weights)
+        asked = rhs if rank_one is None else np.column_stack([rhs, rank_one[1]])
         if n and n <= DENSE_LIMIT:
             matrix = np.bincount(rows[free] * n + cols[free],
                                  weights=data[free],
                                  minlength=n * n).reshape(n, n)
-            u[:n] = np.linalg.solve(matrix, rhs)
+            solved = np.linalg.solve(matrix, asked)
         elif n:
             matrix = sparse.csc_matrix((data[free], (rows[free], cols[free])),
                                        shape=(n, n))
-            u[:n] = sparse_linalg.spsolve(matrix, rhs)
+            solved = sparse_linalg.spsolve(matrix, asked)
+        if n and rank_one is None:
+            u[:n] = solved
+        elif n:
+            # Sherman-Morrison: (A + g w w^T)^-1 b = x - y g (w . x) / (1 + g (w . y)),
+            # with A x = b and A y = w from the one call above.
+            gain, weights = rank_one
+            x, y = solved[:, 0], solved[:, 1]
+            u[:n] = x - y * (gain * float(weights @ x) / (1.0 + gain * float(weights @ y)))
         if n:
-            self._solved(matrix, u[:n], rhs)
+            self._solved(matrix, u[:n], rhs, rank_one=rank_one)
         return u
 
     def _anchored(self, rows, cols, data, free, held_part, film):
@@ -833,17 +873,22 @@ class Operator:
             f"connected part; without one, heat put in has nowhere to go and "
             f"any uniform value answers as well as another.")
 
-    def _solved(self, matrix, values, rhs):
+    def _solved(self, matrix, values, rhs, rank_one=None):
         """Refuse a solution that misses its own equations.
 
         The structure check above catches a body with nothing fixing it; this
         catches whatever it lets through - a system singular to rounding,
-        which a factorisation turns into a finite, large, wrong answer.
+        which a factorisation turns into a finite, large, wrong answer. With a
+        rank-one term (gain, w) - a coupled capacity's - the equations are the
+        whole system's, the matrix plus gain w w^T.
         """
         if sparse.issparse(matrix):
             made = matrix @ values
         else:
             made = matrix.dot(values)
+        if rank_one is not None:
+            gain, weights = rank_one
+            made = made + gain * weights * float(weights @ values)
         drive = float(np.max(np.abs(rhs))) if rhs.size else 0.0
         miss = float(np.max(np.abs(made - rhs))) if rhs.size else 0.0
         if not np.isfinite(values).all() or (

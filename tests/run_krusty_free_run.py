@@ -183,6 +183,16 @@ RECORD_RUNS.update({
     # the rehearsal, not a run of record: mesh 0.01 m, a uniform shape, 60 s, the switch at 30 s, segments of 10 s
     "SC2_SMOKE": dict(SC2, mesh_size=0.01, shape="uniform", t_end=60.0, switch=30.0, segments=10.0),
 })
+# a2 (stage 9, M3, route A step 3; plan m3/M3_A2_PLAN_v2.md 0158afcf, R-1 and R-2's F-i; GATE_M3_A2_CODE_WORD): SC2 but
+# the fuel's capacity stated as the text's 6.0 kJ/C - the worker makes the fuel's one c_p from it at each call, on that
+# call's own mesh, in place of the specific heat's table - and 9.0 kJ/C coupled at the fuel's capacity-weighted mean,
+# no lag. A table of its own beside RECORD_RUNS, which stays SC-2's set (test_krusty_sc2_run's S1 holds it whole).
+SC2_A2_KEYS = {"fuel_capacity_J_per_K": 6000.0, "coupled_capacity": {"J_per_K": 9000.0, "weight": "capacity"}}
+A2_RUNS = {
+    "SC2_A2": dict(SC2, **SC2_A2_KEYS),
+    # its rehearsal, not a run of record: SC2_SMOKE with the piece
+    "SC2_A2_SMOKE": dict(RECORD_RUNS["SC2_SMOKE"], **SC2_A2_KEYS),
+}
 
 
 def sc2_sink(at, surroundings, switch):
@@ -226,7 +236,7 @@ def compose(run_id, out, kinetics=None, again=False):
     """(study, spec, facts) of one run, every input written into out/inputs and nothing run: R01's composition, as
     main() has always made it, and under "live" (stage 9, M1-4a) the two live OpenMC uses added after the kinetics.
     `again` (a segmented run's --resume, M1-4b) composes over the folders the first sitting made."""
-    runs = dict(VARIANTS, **RECORD_RUNS)
+    runs = dict(VARIANTS, **RECORD_RUNS, **A2_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -273,6 +283,11 @@ def compose(run_id, out, kinetics=None, again=False):
     for key in ("specific_heat", "conductivity", "expansion", "expand_every", "mesh_size"):
         if key in change:
             connection[key] = change[key]
+    if "fuel_capacity_J_per_K" in change:           # a2 (R-1): the capacity stated, the specific heat made from it
+        connection.pop("specific_heat", None)
+        connection["fuel_capacity_J_per_K"] = change["fuel_capacity_J_per_K"]
+    if "coupled_capacity" in change:                # a2 (R-2, F-i)
+        connection["coupled_capacity"] = dict(change["coupled_capacity"])
     if change.get("shape") == "uniform":
         path, fingerprint = uniform_shape(json.loads((ROOT / STUDY).read_text(encoding="utf-8"))["model"]["geometry"],
                                           connection["mesh_size"], inputs)
@@ -329,6 +344,8 @@ def compose(run_id, out, kinetics=None, again=False):
             use.params["path"] = str(kinetics)
         else:
             use.params.update(config=str(connection_path), workdir=str(work))
+            if "coupled_capacity" in change and "energy_stored_coupled" not in use.produces:
+                use.produces.append("energy_stored_coupled")    # a2 (R-4): the mass's rate, its own quantity
     live_facts = None
     if live:
         # AFTER the kinetics loop above, so the table goes to the precompute alone (Gate's 4a reading: the hazard).
@@ -373,6 +390,11 @@ def compose(run_id, out, kinetics=None, again=False):
     if sc2:
         said(f"   SC-2's sink: draw {connection['draw']}; the change {connection['after']}; conductivity "
              f"{connection['conductivity']!r}; shape {'uniform' if change.get('shape') == 'uniform' else 'shipped'}")
+    if "fuel_capacity_J_per_K" in change or "coupled_capacity" in change:
+        said(f"   a2 (plan v2 R-1, R-2 F-i; GATE_M3_A2_CODE_WORD): the connection's fuel_capacity_J_per_K "
+             f"{connection.get('fuel_capacity_J_per_K')!r} J/K in place of specific_heat (removed: the worker makes "
+             f"the fuel's one c_p from it at each call, on that call's mesh); coupled_capacity "
+             f"{connection.get('coupled_capacity')}; the meshfem use asks energy_stored_coupled beside energy_stored")
     adapter = g4engine.make_adapter("meshfem", "meshfem", {"config": str(connection_path), "workdir": str(work)})
     argv, _options = adapter.worker_argv(adapter.options(), work, None)
     # The worker's argv up to AND INCLUDING its script, argv[:3] since piece 8 put -B after the interpreter (Gate's
@@ -778,7 +800,7 @@ def main_segmented(run_id, out, kinetics, resume):
     runtime). On --resume the run is composed again over the same inputs: they must come out byte for byte the first
     sitting's, or the resume stops with the first sitting's put back. Before any of it, a --resume is refused while a
     process inside WSL still works on the run's work (resume_guard, W2's R1)."""
-    change = RECORD_RUNS[run_id]
+    change = dict(RECORD_RUNS, **A2_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -841,7 +863,7 @@ def main_segmented(run_id, out, kinetics, resume):
 
 def main():
     run_id, out = sys.argv[1], Path(sys.argv[2]).resolve()
-    runs = dict(VARIANTS, **RECORD_RUNS)
+    runs = dict(VARIANTS, **RECORD_RUNS, **A2_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side

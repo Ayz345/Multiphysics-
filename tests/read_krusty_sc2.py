@@ -26,6 +26,18 @@ THE WINDOWS are the run entry's (driver RECORD_RUNS), never typed here twice: i_
 WINDOW_SECONDS / dt, the statement's 20 minutes. The run-in's windows are i_s - L + 1..i_s and i_s - 2L + 1..i_s - L;
 the window after the step is i_s + 1..N, and its last L steps are N - L + 1..N.
 
+a2 (stage 9, M3, route A step 3; plan m3/M3_A2_PLAN_v2.md 0158afcf sec. 3 THE READER, MUST-1; GATE_M3_A2_CODE_WORD):
+given FIVE runs - SC-2's four and SC2_A2 (the driver's A2_RUNS) - the central is SC2_A2. uF2, uF5 from SC2_FP against
+SC2_FM as now; uS2, uS5 from SC2_SR against SC2 (SC-2's own, never SC2_A2), checked EQUAL to the SC-2 result's printed
+terms (SC2_RESULT, at their printed digits) and REFUSED otherwise; u_place SC2_A2's own. D-2a on a run with the coupled
+capacity is the mean of energy_stored plus energy_stored_coupled. At every call of an a2 run the worker's stated
+capacity is the entry's and its lumped capacity within CAPACITY_AGREEMENT of it, else REFUSED. G2 and G5, the share of
+SC-2's gap closed, are printed beside the outcome words. SC2_A2_SMOKE is read alone with --smoke-windows, its record
+standing for all five; the uS check is NOT MADE on it. Given SC-2's four, the reading is SC-2's, as before.
+
+    .venv-engines/Scripts/python.exe -B tests/read_krusty_sc2.py --side-dir <new folder> SC2=<folder> \
+        SC2_FP=<folder> SC2_FM=<folder> SC2_SR=<folder> SC2_A2=<folder>
+
 PIECE 7b (GATE_M3_PIECE7_COMMIT_WORD, 6 a-f): on a central NO MINIMUM every side run's D-2 and row 0 beside row 2, and
 U, d2, u2 "REPORTED, NO TEST MADE" with no test's power (G-4, W-2); a run of record on another kinetics table refused
 (W-4); --smoke-windows given a non-number refused; the scratch compose folder removed after the compare (W-6).
@@ -50,6 +62,18 @@ import run_krusty_free_run as driver  # noqa: E402
 
 RUNS = ("SC2", "SC2_FP", "SC2_FM", "SC2_SR")       # the four runs of record (draft sec. 6)
 SMOKE = "SC2_SMOKE"
+# a2 (GATE_M3_A2_CODE_WORD): the central with the piece, its rehearsal, the five runs, the entries of both tables
+A2 = "SC2_A2"
+A2_SMOKE = "SC2_A2_SMOKE"
+RUNS_A2 = RUNS + (A2,)
+ENTRIES = dict(driver.RECORD_RUNS, **driver.A2_RUNS)
+# The SC-2 result's printed terms (note 3 of GATE_M3_A2_CODE_WORD), copied by script from SC2_RESULT l.44-48 (row 2)
+# and l.59-64 (row 5a): uS2 and uS5 for the equality check, U and e5 for G2 and G5; each compared as printed (repr).
+SC2_RESULT = "C:/dev/stage9_measurements/m3/sc2_reading/SC2_READING_result.txt"
+SC2_RESULT_SHA = "033adf4ed533f611804b25b999a25eccbf2d20660d418b3a2664551f23ea5f2d"
+SC2_PRINTED = {"U": "579.9874052684289", "uS2": "101.45954247625559",
+               "e5": "32.970123781311486", "uS5": "2.445587289030982"}
+CAPACITY_AGREEMENT = 1e-12          # a2: the lumped capacity against the stated, relative, at every call
 WORDS = ("WITHIN", "ABOVE", "BELOW", "NO MINIMUM", "NOT JUDGED", "NOT A RUN OF RECORD")   # Gate's fixed set
 
 # The statement's numbers (draft v2 sec. 3-5 with E-1..E-6; each a number of the statement, not of the reader)
@@ -119,6 +143,18 @@ SAID = {
               "cut:HeatPipe face's node; the 8 azimuths half-way between neighbouring pipes, each pipe's azimuth the "
               "mean (x, y) of its face's nodes; 3 heights at 0.1, 0.5, 0.9 of the mesh's z extent; a place's value "
               "the plain mean of the outer nodes within 5 deg and 0.0075 m. A patch with no node STOPS.",
+    "a2 capacity": "a2 (plan v2 R-1): the fuel's capacity is the text's 6.0 kJ/C, its one c_p made by the worker at "
+                   "each call; with it the fuel's own capacity moves off the property table, so a move of the run's "
+                   "numbers cannot be laid on the 9.0 kJ/C coupled mass alone.",
+    "a2 D-2": "D-2a on a run with the coupled capacity is the mean of the fuel's energy_stored plus the coupled "
+              "capacity's energy_stored_coupled, its own quantity (plan v2 R-4); the fuel's energy_stored stays "
+              "SC-2's quantity.",
+    "a2 u": "a2's u (plan v2 MUST-1): uF from SC-2's FP against FM; uS from SC-2's SR against SC-2's own SC2, checked "
+            "equal to the SC-2 result's printed terms; all runs without the piece. u_place is SC2_A2's own. The window "
+            "is SC-2's model's spread; the piece's effect on it NOT TESTED.",
+    "a2 G": "G2 and G5, fixed before the run: the share of SC-2's gap closed, (U_SC2 - U) / (U_SC2 - 150 W) and "
+            "(e5_SC2 - e5) / (e5_SC2 - 16 C), U_SC2 and e5_SC2 the SC-2 result's own digits (checked equal). A reading "
+            "of the move, not a judgment.",
     "closure": "G-1: the four terms recomputed by g4domain.feedback_at from the run's own block, the followed "
                "dimensions the latest expanding call handed at or before the sample, and the fuel's volume mean at "
                "the sample; their sum, with the external reactivity, against model.reactivity@Fuel (pcm). The t = 0 "
@@ -145,7 +181,7 @@ def same_inputs(run_id, folder, driven):
     """The run's composed inputs against the driver's entry for its id: the change it ran equal to RECORD_RUNS[id],
     and inputs/ composed again (as --resume composes them, into a scratch folder) byte for byte, the scratch folder's
     path read as the run's. The driver and the reader tied, as S8 ties them."""
-    entry = driver.RECORD_RUNS.get(run_id)
+    entry = ENTRIES.get(run_id)
     if entry is None:
         raise Refused(f"{run_id} is no run of the driver's RECORD_RUNS")
     if driven.get("change") != entry:
@@ -192,7 +228,7 @@ def load_run(run_id, folder):
     if driven.get("running") is not None or not driven.get("ends") or len(driven["segments"]) != len(driven["ends"]):
         raise Refused(f"{run_id}: the run is not whole ({len(driven.get('segments') or [])} of "
                       f"{len(driven.get('ends') or [])} segments, running {driven.get('running')})")
-    if run_id.startswith("SC2") and run_id != SMOKE:           # W-4
+    if run_id.startswith("SC2") and run_id not in (SMOKE, A2_SMOKE):           # W-4
         table = Path(str(driven.get("kinetics")))
         if not table.is_file():
             raise Refused(f"{run_id}: its kinetics table {table} is not there")
@@ -200,13 +236,17 @@ def load_run(run_id, folder):
             raise Refused(f"{run_id}: its kinetics table {table} is sha256 {sha256(table)}, not the table of the "
                           f"M3-7 runs of record, {KINETICS_SHA} (G-2)")
     inputs = same_inputs(run_id, folder, driven)
-    entry = driver.RECORD_RUNS[run_id]
+    entry = ENTRIES[run_id]
     work = Path(driven["work"])
+    coupled_series = "engine_meshfem_per_step.energy_stored_coupled@Fuel" if "coupled_capacity" in entry else None
     samples, calls, dt = [], [], None
     for k, line in enumerate(driven["segments"]):
         record = json.loads((folder / line["record"]).read_text(encoding="utf-8"))
         dt = float(record["dt"]) if dt is None else dt
         series = record["series"]
+        if coupled_series is not None and coupled_series not in series:
+            raise Refused(f"{run_id}: its entry states a coupled capacity and the record {line['record']} holds no "
+                          f"{coupled_series}")
         last = k == len(driven["segments"]) - 1
         for index, t in enumerate(record["t"]):
             if index == len(record["t"]) - 1 and not last:
@@ -215,7 +255,8 @@ def load_run(run_id, folder):
                             "rho": series["model.reactivity@Fuel"][index],
                             "T": series["engine_meshfem_per_step.temperature@Fuel"][index],
                             "stored": series["engine_meshfem_per_step.energy_stored@Fuel"][index],
-                            "lost": series["engine_meshfem_per_step.energy_lost@Fuel"][index]})
+                            "lost": series["engine_meshfem_per_step.energy_lost@Fuel"][index],
+                            "coupled": None if coupled_series is None else series[coupled_series][index]})
         for name in line["calls"]:
             at = work / name
             if not (at / "response.json").is_file() or not (at / "request.json").is_file():
@@ -228,8 +269,10 @@ def load_run(run_id, folder):
             calls.append({"folder": at, "t0": float(request["t0"]), "t1": float(request["t1"]),
                           "dims": (response.get("coefficients") or {}).get("followed_dimensions", {}).get("Fuel"),
                           "fingerprint": (response.get("state") or {}).get("fingerprints", {}).get("Fuel"),
-                          "sink": response["provenance"].get("sink_in_force")})
+                          "sink": response["provenance"].get("sink_in_force"),
+                          "capacity": response["provenance"].get("capacity_stated")})
     calls.sort(key=lambda c: c["t0"])
+    capacity = capacity_check(run_id, entry, calls)
     clock = [float(x) for x in driven["clock"]]
     steps = round((clock[1] - clock[0]) / dt)
     if abs(steps * dt - (clock[1] - clock[0])) > 1e-9 * max(1.0, clock[1]) or clock[1] != float(entry["t_end"]):
@@ -241,7 +284,38 @@ def load_run(run_id, folder):
                                   abs(c["t1"] - (j + 1) * dt) > 1e-9 * max(1.0, c["t1"]) for j, c in enumerate(calls)):
         raise Refused(f"{run_id}: {len(calls)} calls, not one for each of the {steps} steps")
     return {"id": run_id, "folder": folder, "driven": driven, "entry": entry, "dt": dt, "N": steps,
-            "samples": samples, "calls": calls, "inputs": inputs, "driver_sha": sha256(path)}
+            "samples": samples, "calls": calls, "inputs": inputs, "driver_sha": sha256(path), "capacity": capacity}
+
+
+def capacity_check(run_id, entry, calls):
+    """a2: each call's own numbers (the worker's provenance capacity_stated, Fuel's): the stated capacity the entry's
+    and the lumped capacity within CAPACITY_AGREEMENT of it, recomputed here from the two; the coupled capacity and
+    its weight the entry's. None for a run whose entry states neither. Refused otherwise."""
+    if "fuel_capacity_J_per_K" not in entry and "coupled_capacity" not in entry:
+        return None
+    worst = (0.0, None)
+    for call in calls:
+        stated = call["capacity"]
+        try:
+            got = json.loads(stated)["Fuel"]
+        except (TypeError, ValueError, KeyError):
+            raise Refused(f"{run_id}: the call {call['folder']} states no capacity for Fuel ({stated!r}): the piece "
+                          f"was not on") from None
+        if "fuel_capacity_J_per_K" in entry:
+            if got.get("stated_J_per_K") != float(entry["fuel_capacity_J_per_K"]):
+                raise Refused(f"{run_id}: the call {call['folder']} stated {got.get('stated_J_per_K')!r} J/K, and the "
+                              f"entry {entry['fuel_capacity_J_per_K']!r}")
+            agreement = (got["lumped_J_per_K"] - got["stated_J_per_K"]) / got["stated_J_per_K"]
+            if not abs(agreement) <= CAPACITY_AGREEMENT:
+                raise Refused(f"{run_id}: at the call {call['folder']} the lumped capacity {got['lumped_J_per_K']!r} "
+                              f"J/K is {agreement!r} of the stated, beyond {CAPACITY_AGREEMENT}")
+            if abs(agreement) > worst[0] or worst[1] is None:
+                worst = (abs(agreement), call["t0"])
+        if "coupled_capacity" in entry and (got.get("coupled_J_per_K") != float(entry["coupled_capacity"]["J_per_K"])
+                                            or got.get("weight") != entry["coupled_capacity"]["weight"]):
+            raise Refused(f"{run_id}: the call {call['folder']} coupled {got.get('coupled_J_per_K')!r} J/K by "
+                          f"{got.get('weight')!r}, and the entry {entry['coupled_capacity']}")
+    return {"worst": worst, "n": len(calls), "first": json.loads(calls[0]["capacity"])["Fuel"]}
 
 
 def field_of(call):
@@ -336,7 +410,8 @@ def form_run(run, windows):
                       f"{sinks[:3]} ... {sinks[i_s - 2:i_s + 2]} ... {sinks[-2:]}")
     s = run["samples"]
     P = {i: s[i]["P"] for i in range(N + 1)}                    # P(i) at t = i dt
-    stored = {i: s[i - 1]["stored"] for i in range(1, N + 1)}   # step i's call answers at the sample (i - 1) dt
+    stored = {i: s[i - 1]["stored"] if s[i - 1]["coupled"] is None else s[i - 1]["stored"] + s[i - 1]["coupled"]
+              for i in range(1, N + 1)}   # step i's call answers at the sample (i - 1) dt; a2: the coupled's added
     V = {i: s[i - 1]["T"] for i in range(1, N + 1)}
     runin_last = range(i_s - L + 1, i_s + 1)
     runin_prev = range(i_s - 2 * L + 1, i_s - L + 1)
@@ -373,7 +448,8 @@ def form_run(run, windows):
         best = max(window, key=lambda i: (T_place[i][p] - T_place[i_s][p], -i))
         own.append((T_place[best][p] - T_place[i_s][p], best))
     t0 = float(run["entry"]["t0"])
-    return {"i_s": i_s, "N": N, "L": L, "dt": dt, "P": P, "d2a": d2a, "d2b": d2b, "balanced": balanced,
+    return {"coupled": s[0]["coupled"] is not None,
+            "i_s": i_s, "N": N, "L": L, "dt": dt, "P": P, "d2a": d2a, "d2b": d2b, "balanced": balanced,
             "i_star": i_star, "P_star": P[i_star], "P_end": p_end, "U": U, "minimum": minimum,
             "end_swing": max(P[i] for i in last) - min(P[i] for i in last),
             "P_0": fmean(P[i] for i in runin_last), "rated": float(run["entry"]["rated_power"]),
@@ -393,22 +469,30 @@ def read(given, side_dir, smoke_windows=None):
     """The result text, as lines. `given` maps run id -> folder. Raises Refused before any row."""
     smoke = smoke_windows is not None
     if smoke:
-        if sorted(given) != [SMOKE]:
-            raise Refused(f"--smoke-windows reads the smoke alone ({SMOKE}); given {sorted(given)}")
+        if sorted(given) not in ([SMOKE], [A2_SMOKE]):
+            raise Refused(f"--smoke-windows reads the smoke alone ({SMOKE}, or a2's {A2_SMOKE}); given {sorted(given)}")
         try:
             windows = int(smoke_windows)
         except (TypeError, ValueError):
             raise Refused(f"--smoke-windows takes a whole number of steps; given {smoke_windows!r}") from None
         if windows < 1:                     # Q-1 (GATE_M3_PIECE7B_Q1_RULING)
             raise Refused(f"--smoke-windows takes at least one step; given {windows}")
-        roles = {role: SMOKE for role in RUNS}
+        a2 = sorted(given) == [A2_SMOKE]
+        roles = {role: sorted(given)[0] for role in (RUNS_A2 if a2 else RUNS)}
     else:
-        if SMOKE in given:
-            raise Refused(f"{SMOKE} is the rehearsal, not a run of record: it is read only with --smoke-windows")
-        if sorted(given) != sorted(RUNS):
-            raise Refused(f"the four runs of record are {', '.join(RUNS)}, each once; given {sorted(given)}")
+        for rehearsal in (SMOKE, A2_SMOKE):
+            if rehearsal in given:
+                raise Refused(f"{rehearsal} is the rehearsal, not a run of record: it is read only with "
+                              f"--smoke-windows")
+        a2 = sorted(given) == sorted(RUNS_A2)
+        if not a2 and sorted(given) != sorted(RUNS):
+            raise Refused(f"the four runs of record are {', '.join(RUNS)}, each once; given {sorted(given)}"
+                          + (f" (a2's five are {', '.join(RUNS_A2)})" if A2 in given else ""))
         windows = None
-        roles = {role: role for role in RUNS}
+        roles = {role: role for role in (RUNS_A2 if a2 else RUNS)}
+    order = RUNS_A2 if a2 else RUNS
+    central = A2 if a2 else "SC2"
+    sides = [role for role in order if role != central]
     side_dir = Path(side_dir)
     if side_dir.exists():
         raise Refused(f"the side folder {side_dir} is already there: a new one is named for each reading")
@@ -423,11 +507,24 @@ def read(given, side_dir, smoke_windows=None):
         if not smoke and abs(L * run["dt"] - WINDOW_SECONDS) > 1e-9:
             raise Refused(f"{run_id}: {WINDOW_SECONDS} s is not a whole number of steps of {run['dt']} s")
         formed[run_id] = form_run(run, L)
-    row = {role: formed[roles[role]] for role in RUNS}
-    c = row["SC2"]
+    row = {role: formed[roles[role]] for role in order}
+    c = row[central]
+    base = row["SC2"]                       # uS's other run: SC-2's own SC2 (a2's MUST-1); the central when not a2
+    if a2 and not smoke:
+        printed = {"U": repr(base["U"]), "uS2": repr(abs(row["SC2_SR"]["U"] - base["U"])), "e5": repr(base["e5"]),
+                   "uS5": repr(abs(row["SC2_SR"]["e5"] - base["e5"]))}
+        moved = {key: (printed[key], SC2_PRINTED[key]) for key in SC2_PRINTED if printed[key] != SC2_PRINTED[key]}
+        if moved:
+            raise Refused(f"a2: SC-2's terms read now differ from the SC-2 result's printed ones ({SC2_RESULT}, sha256 "
+                          f"{SC2_RESULT_SHA}): {moved} (now, printed)")
 
-    say("== SC-2, the reader of its own (piece 7): "
-        + ("THE SMOKE, its one record standing for all four runs" if smoke else "the four runs of record"))
+    if a2:
+        say("== SC-2, the reader of its own (piece 7), a2: "
+            + ("THE a2 SMOKE, its one record standing for all five runs" if smoke else
+               f"the five runs, SC-2's four and {A2}, the central {A2}"))
+    else:
+        say("== SC-2, the reader of its own (piece 7): "
+            + ("THE SMOKE, its one record standing for all four runs" if smoke else "the four runs of record"))
     for run_id, run in loaded.items():
         d, f, cl = run["driven"], formed[run_id], closures[run_id]
         say(f"-- {run_id}: {run['folder']}; driver.json {run['driver_sha']}; the entry {run['entry']}")
@@ -447,24 +544,36 @@ def read(given, side_dir, smoke_windows=None):
         say(f"   G-1 closure: {cl['n']} samples; the largest |recorded - recomputed| {cl['worst'][0]!r} pcm at t = "
             f"{cl['worst'][1]} s, within {CLOSURE_PCM} pcm; the t = 0 sample: terms {cl['first']['pcm']} pcm, sum "
             f"{cl['first']['sum_pcm']!r} against {cl['first']['recorded_pcm']!r}; side file {cl['side']}")
+        if run["capacity"] is not None:
+            cap = run["capacity"]
+            say(f"   a2: at each of the {cap['n']} calls the stated capacity {cap['first'].get('stated_J_per_K')!r} "
+                f"J/K and the coupled {cap['first'].get('coupled_J_per_K')!r} J/K by {cap['first'].get('weight')!r}, "
+                f"the entry's; the lumped capacity against the stated, the largest |relative| {cap['worst'][0]!r} "
+                f"(the call at t0 {cap['worst'][1]} s), within {CAPACITY_AGREEMENT}; the first call's c_p "
+                f"{cap['first'].get('specific_heat_J_per_kg_K')!r} J/kg/K over {cap['first'].get('mass_kg')!r} kg")
     say(f"   SAID: {SAID['closure']}")
     say(f"   SAID: {SAID['places']}")
+    if a2:
+        say(f"   SAID: {SAID['a2 capacity']}")
 
     say("== D-2 (sec. 3; E-6), each run")
-    for role in RUNS:
+    for role in order:
         f = row[role]
-        say(f"   {role}: D-2a mean energy_stored over steps {f['i_s'] - f['L'] + 1}-{f['i_s']} = {f['d2a']!r} W "
+        stored_name = "energy_stored + energy_stored_coupled" if f["coupled"] else "energy_stored"
+        say(f"   {role}: D-2a mean {stored_name} over steps {f['i_s'] - f['L'] + 1}-{f['i_s']} = {f['d2a']!r} W "
             f"(within +/- {D2_STORED_W} W: {abs(f['d2a']) <= D2_STORED_W}); D-2b mean P {f['i_s'] - f['L'] + 1}-"
             f"{f['i_s']} less {f['i_s'] - 2 * f['L'] + 1}-{f['i_s'] - f['L']} = {f['d2b']!r} W (within "
             f"{D2_POWER_W} W: {abs(f['d2b']) <= D2_POWER_W}): {'BALANCED' if f['balanced'] else 'NOT BALANCED'}")
     say(f"   SAID: {SAID['D-2']}")
+    if a2:
+        say(f"   SAID: {SAID['a2 D-2']}")
     central_ok = c["balanced"]
     if not central_ok:
-        say("   the central run SC2: NOT A RUN OF RECORD - every row below is reported and nothing is judged")
-    unbalanced = [role for role in RUNS[1:] if not row[role]["balanced"]]
+        say(f"   the central run {central}: NOT A RUN OF RECORD - every row below is reported and nothing is judged")
+    unbalanced = [role for role in sides if not row[role]["balanced"]]
 
     say("== ROW 0, a minimum exists (E-2, E-3), each run")
-    for role in RUNS:
+    for role in order:
         f = row[role]
         say(f"   {role}: i* {f['i_star']} (t {f['i_star'] * f['dt']:g} s), P(i*) {f['P_star']!r} W; P_end (mean P "
             f"over {f['N'] - f['L'] + 1}-{f['N']}) {f['P_end']!r} W; U {f['U']!r} W; i* before the last {f['L']} "
@@ -478,10 +587,10 @@ def read(given, side_dir, smoke_windows=None):
     say(f"   SAID: {SAID['row 1']}")
 
     uF2 = abs(row["SC2_FP"]["U"] - row["SC2_FM"]["U"]) / 2.0
-    uS2 = abs(row["SC2_SR"]["U"] - c["U"])
+    uS2 = abs(row["SC2_SR"]["U"] - base["U"])
     u2 = math.sqrt(uF2 ** 2 + uS2 ** 2 + U2_ROUNDING[0] ** 2 + U2_ROUNDING[1] ** 2)
     d2 = c["U"] - TEXT_UNDERSHOOT_W
-    no_min_sides = [role for role in RUNS[1:] if not row[role]["minimum"]]
+    no_min_sides = [role for role in sides if not row[role]["minimum"]]
     if smoke:
         out2 = "NOT JUDGED (the smoke)"
     elif not central_ok:
@@ -500,32 +609,44 @@ def read(given, side_dir, smoke_windows=None):
         say(f"   {out2}: {SAID['no minimum, central']}")
     say(f"   U = P_end - P(i*) = {c['U']!r} W; d2 = U - {TEXT_UNDERSHOOT_W} W = {d2!r} W{tag}")
     say(f"   u2 = sqrt(uF2^2 + uS2^2 + {U2_ROUNDING[0]!r}^2 + {U2_ROUNDING[1]!r}^2) = {u2!r} W; uF2 = |U_FP - U_FM| / 2 "
-        f"= |{row['SC2_FP']['U']!r} - {row['SC2_FM']['U']!r}| / 2 = {uF2!r} W; uS2 = |U_SR - U| = "
-        f"|{row['SC2_SR']['U']!r} - {c['U']!r}| = {uS2!r} W{tag}")
+        f"= |{row['SC2_FP']['U']!r} - {row['SC2_FM']['U']!r}| / 2 = {uF2!r} W; uS2 = |U_SR - "
+        f"{'U_SC2' if a2 else 'U'}| = |{row['SC2_SR']['U']!r} - {base['U']!r}| = {uS2!r} W{tag}")
     if not no_test:
         say(f"   THE TEST'S POWER: WITHIN is U in [{TEXT_UNDERSHOOT_W - 2 * u2!r}, {TEXT_UNDERSHOOT_W + 2 * u2!r}] W; "
             f"2 u2 / {TEXT_UNDERSHOOT_W} = {2 * u2 / TEXT_UNDERSHOOT_W!r}")
     say(f"   REPORTED beside: P(i*) {c['P_star']!r} W, P(i*) - {TEXT_MINIMUM_W} W = {c['P_star'] - TEXT_MINIMUM_W!r} W; "
         f"every run's U, P(i*), P_end: " + "; ".join(f"{r} {row[r]['U']!r}, {row[r]['P_star']!r}, {row[r]['P_end']!r}"
-                                                     for r in RUNS))
+                                                     for r in order))
     if no_test:                             # G-4: every side run's D-2 and row 0 beside row 2
-        for role in RUNS[1:]:
+        for role in sides:
             f = row[role]
             say(f"   beside row 2, {role}: D-2a {f['d2a']!r} W, D-2b {f['d2b']!r} W: "
                 f"{'BALANCED' if f['balanced'] else 'NOT BALANCED'}; row 0: i* {f['i_star']}, U {f['U']!r} W: "
                 f"{'MINIMUM' if f['minimum'] else 'NO MINIMUM'}")
         for role in unbalanced:
             say(f"   SAID: {SAID['no minimum, side not balanced'].format(run=role)}")
+    g2 = None
+    if a2:
+        g2 = (None if base["U"] == TEXT_UNDERSHOOT_W
+              else (base["U"] - c["U"]) / (base["U"] - TEXT_UNDERSHOOT_W))
+        say(f"   G2 = (U_SC2 - U) / (U_SC2 - {TEXT_UNDERSHOOT_W}) = ({base['U']!r} - {c['U']!r}) / ({base['U']!r} - "
+            f"{TEXT_UNDERSHOOT_W}) = {g2!r}: REPORTED beside, not a judgment"
+            + ("; the uS check against the SC-2 result NOT MADE (the smoke)" if smoke else
+               f"; uS2 and SC-2's U equal to the SC-2 result's printed {SC2_PRINTED['uS2']} W and "
+               f"{SC2_PRINTED['U']} W"))
     say(f"   ROW 2: {out2}")
     if no_min_sides and c["minimum"] and not smoke:
         say(f"   SAID: {SAID['no minimum, side']}")
     say(f"   SAID: {SAID['row 2']}")
     say(f"   SAID: {SAID['u']}")
+    if a2:
+        say(f"   SAID: {SAID['a2 u']}")
+        say(f"   SAID: {SAID['a2 G']}")
     say(f"   SAID: {SAID['not in u']}")
 
     say("== ROW 3, the minimum's time")
     if c["minimum"] or smoke:
-        say(f"   t(i*) - {driver.RECORD_RUNS[roles['SC2']]['switch']} s = {c['t_star']!r} s: REPORTED")
+        say(f"   t(i*) - {ENTRIES[roles[central]]['switch']} s = {c['t_star']!r} s: REPORTED")
     else:
         say("   NOT FORMED (row 0: NO MINIMUM)")
     say(f"   SAID: {SAID['row 3']}")
@@ -536,7 +657,7 @@ def read(given, side_dir, smoke_windows=None):
     say(f"   SAID: {SAID['row 4']}")
 
     uF5 = abs(row["SC2_FP"]["e5"] - row["SC2_FM"]["e5"]) / 2.0
-    uS5 = abs(row["SC2_SR"]["e5"] - c["e5"])
+    uS5 = abs(row["SC2_SR"]["e5"] - base["e5"])
     u5 = math.sqrt(uF5 ** 2 + uS5 ** 2 + c["u_place"] ** 2 + U5_ROUNDING ** 2)
     d5 = c["e5"] - TEXT_EXCURSION_C
     if smoke:
@@ -554,14 +675,23 @@ def read(given, side_dir, smoke_windows=None):
         f"{abs(c['identity']) <= IDENTITY_K}); r_p over the 24 places from {min(c['r'])!r} to {max(c['r'])!r} K; "
         f"u_place = {c['u_place']!r} K")
     say(f"   u5 = sqrt(uF5^2 + uS5^2 + u_place^2 + {U5_ROUNDING!r}^2) = {u5!r} K; uF5 = |e5_FP - e5_FM| / 2 = "
-        f"|{row['SC2_FP']['e5']!r} - {row['SC2_FM']['e5']!r}| / 2 = {uF5!r} K; uS5 = |e5_SR - e5| = "
-        f"|{row['SC2_SR']['e5']!r} - {c['e5']!r}| = {uS5!r} K")
+        f"|{row['SC2_FP']['e5']!r} - {row['SC2_FM']['e5']!r}| / 2 = {uF5!r} K; uS5 = |e5_SR - "
+        f"{'e5_SC2' if a2 else 'e5'}| = |{row['SC2_SR']['e5']!r} - {base['e5']!r}| = {uS5!r} K")
     say(f"   THE TEST'S POWER: WITHIN is e5 in [{TEXT_EXCURSION_C - 2 * u5!r}, {TEXT_EXCURSION_C + 2 * u5!r}] K")
     own = c["own"]
     low, high = min(own), max(own)
     say(f"   REPORTED beside, not in u (form (A)): the places' own-maximum excursions from {low[0]!r} K (step "
         f"{low[1]}) to {high[0]!r} K (step {high[1]}); their times from {min(o[1] for o in own)} to "
         f"{max(o[1] for o in own)}")
+    g5 = None
+    if a2:
+        g5 = (None if base["e5"] == TEXT_EXCURSION_C
+              else (base["e5"] - c["e5"]) / (base["e5"] - TEXT_EXCURSION_C))
+        say(f"   G5 = (e5_SC2 - e5) / (e5_SC2 - {TEXT_EXCURSION_C}) = ({base['e5']!r} - {c['e5']!r}) / "
+            f"({base['e5']!r} - {TEXT_EXCURSION_C}) = {g5!r}: REPORTED beside, not a judgment"
+            + ("; the uS check against the SC-2 result NOT MADE (the smoke)" if smoke else
+               f"; uS5 and SC-2's e5 equal to the SC-2 result's printed {SC2_PRINTED['uS5']} K and "
+               f"{SC2_PRINTED['e5']} K"))
     say(f"   ROW 5a: {out5}")
     say(f"   SAID: {SAID['row 5a']}")
     say(f"   SAID: {SAID['not in u']}")
@@ -583,9 +713,9 @@ def read(given, side_dir, smoke_windows=None):
     say("== ROW 9, 820 C at T 28.0")
     say(f"   M(i_e) - t0 = {c['M_t0']!r} K: REPORTED")
     say(f"   SAID: {SAID['row 9']}")
-    say(f"== THE OUTCOMES: row 2 {out2}; row 5a {out5}")
+    say(f"== THE OUTCOMES: row 2 {out2}; row 5a {out5}" + (f"; beside them G2 {g2!r}, G5 {g5!r}" if a2 else ""))
     return out, {"row 2": out2, "row 5a": out5, "formed": row, "u2": u2, "u5": u5, "d2": d2, "d5": d5,
-                 "closures": closures}
+                 "closures": closures, "G2": g2, "G5": g5}
 
 
 def main(argv=None):
