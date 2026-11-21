@@ -193,6 +193,21 @@ A2_RUNS = {
     # its rehearsal, not a run of record: SC2_SMOKE with the piece
     "SC2_A2_SMOKE": dict(RECORD_RUNS["SC2_SMOKE"], **SC2_A2_KEYS),
 }
+# The fix runs (stage 9, M3, route A step 4; m3/M3_FIX_PLAN.md a490de76; GATE_M3_FIX_S4_CODE_WORD, F-4): the mesh at
+# 0.004 m with the heat shape on that mesh, re-made ONCE from stage 8's transport record (transport.json 858c1be4) by
+# make_heat_shape.py's "shape" step (GATE_M3_FIX_SHAPE_TOL_RULING ST-2), a file OUTSIDE the tree stated by its sha256;
+# compose checks the hash and copies it into the run's inputs. Tables of their own beside A2_RUNS: VARIANTS,
+# RECORD_RUNS and A2_RUNS stay whole. S-4b: SC2_A2's change (its driver.json c6a1f4d1) on the 0.004 m mesh, and its
+# rehearsal of a few calls; S-4a (M4's T-8): R01's form on the 0.004 m mesh, the same study, so the same shape.
+FIX_SHAPE_H4 = {"path": "C:/dev/stage9_measurements/m3/fix/shape/h0.004/heat_shape.json",
+                "sha256": "62ce3a3857ca1a41d56fed9a1fc7f5026e2479d15ef15b6c6c3e2e3b045bf4b4"}
+FIX_H4_KEYS = {"mesh_size": 0.004, "heat_shape": FIX_SHAPE_H4}
+FIX_M3_RUNS = {
+    "SC2_A2_H4": dict(A2_RUNS["SC2_A2"], **FIX_H4_KEYS),
+    # its rehearsal, not a run of record: 60 s, the switch at 30 s, segments of 30 s (12 calls)
+    "SC2_A2_H4_SMOKE": dict(A2_RUNS["SC2_A2"], **FIX_H4_KEYS, t_end=60.0, switch=30.0, segments=30.0),
+}
+FIX_M4_RUNS = {"R01_H4": dict(VARIANTS["R01"], **FIX_H4_KEYS)}
 
 
 def sc2_sink(at, surroundings, switch):
@@ -236,7 +251,7 @@ def compose(run_id, out, kinetics=None, again=False):
     """(study, spec, facts) of one run, every input written into out/inputs and nothing run: R01's composition, as
     main() has always made it, and under "live" (stage 9, M1-4a) the two live OpenMC uses added after the kinetics.
     `again` (a segmented run's --resume, M1-4b) composes over the folders the first sitting made."""
-    runs = dict(VARIANTS, **RECORD_RUNS, **A2_RUNS)
+    runs = dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -293,6 +308,18 @@ def compose(run_id, out, kinetics=None, again=False):
                                           connection["mesh_size"], inputs)
         connection["heat_shape"] = {"path": str(path), "sha256": sha256(path)}
         said(f"   the uniform shape {path}, sha256 {sha256(path)}, on the mesh {fingerprint} at "
+             f"{connection['mesh_size']} m")
+    if isinstance(change.get("heat_shape"), dict):  # a fix run (step 4): a stated shape outside the tree, by sha256
+        stated = change["heat_shape"]
+        found = sha256(stated["path"]) if Path(stated["path"]).is_file() else None
+        if found != stated["sha256"]:
+            said(f"STOPPED: the stated heat_shape {stated['path']} is sha256 {found}, not the entry's "
+                 f"{stated['sha256']}")
+            return None
+        copy = inputs / "heat_shape.json"
+        copy.write_bytes(Path(stated["path"]).read_bytes())
+        connection["heat_shape"] = {"path": str(copy), "sha256": sha256(copy)}
+        said(f"   the stated heat shape {stated['path']}, sha256 {found}, copied into {copy} for the mesh at "
              f"{connection['mesh_size']} m")
     if live:
         connection["heat_shape"] = "live"           # OpenMC's tally's shape times the kinetics' power (M1-2e)
@@ -388,8 +415,10 @@ def compose(run_id, out, kinetics=None, again=False):
          f"{study.schedule['dt']!r} s; t_end {study.schedule['t_end']!r} s; expand_every {connection['expand_every']}; "
          f"expansion {connection['expansion']!r}; loss {connection['loss']}; mesh_size {connection['mesh_size']}")
     if sc2:
+        kind = ("uniform" if change.get("shape") == "uniform"
+                else "stated" if isinstance(change.get("heat_shape"), dict) else "shipped")
         said(f"   SC-2's sink: draw {connection['draw']}; the change {connection['after']}; conductivity "
-             f"{connection['conductivity']!r}; shape {'uniform' if change.get('shape') == 'uniform' else 'shipped'}")
+             f"{connection['conductivity']!r}; shape {kind}")
     if "fuel_capacity_J_per_K" in change or "coupled_capacity" in change:
         said(f"   a2 (plan v2 R-1, R-2 F-i; GATE_M3_A2_CODE_WORD): the connection's fuel_capacity_J_per_K "
              f"{connection.get('fuel_capacity_J_per_K')!r} J/K in place of specific_heat (removed: the worker makes "
@@ -800,7 +829,7 @@ def main_segmented(run_id, out, kinetics, resume):
     runtime). On --resume the run is composed again over the same inputs: they must come out byte for byte the first
     sitting's, or the resume stops with the first sitting's put back. Before any of it, a --resume is refused while a
     process inside WSL still works on the run's work (resume_guard, W2's R1)."""
-    change = dict(RECORD_RUNS, **A2_RUNS)[run_id]
+    change = dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -863,7 +892,7 @@ def main_segmented(run_id, out, kinetics, resume):
 
 def main():
     run_id, out = sys.argv[1], Path(sys.argv[2]).resolve()
-    runs = dict(VARIANTS, **RECORD_RUNS, **A2_RUNS)
+    runs = dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
