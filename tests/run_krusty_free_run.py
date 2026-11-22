@@ -213,6 +213,12 @@ FIX_M4_RUNS = {"R01_H4": dict(VARIANTS["R01"], **FIX_H4_KEYS)}
 # m4/must6/E_TABLE_ADDENDUM_2.json (sha256 302ac1e4729e7f80c48bd5f8b4ba10461c3af58161d7953330c33cd17916a663),
 # 89.52353680379478 pcm, times 1e-5, written as a literal by repr. A named variant, not the run of record.
 M4_T6_RUNS = {"R01_RHO": dict(VARIANTS["R01"], reactivity_external=0.0008952353680379479)}
+# M4's T-5 (GATE_M4_T5_WORD): R01_RHO with ONE key more, the start power at P0_exp, the key R03 / R04 use. P0_exp
+# is E_TABLE.json's "P0_exp" (m2/krusty_warm_r2/etable_in/E_TABLE.json l.670, sha256
+# 22db24854fa40bd0dce7c489091d41a26ac234c94783079c2ad7065af67823b6), written as a literal by repr;
+# E_TABLE.md l.64 prints it rounded (0.00996332 W). The 0.005 m mesh and the shipped shape.
+# A named variant, not the run of record.
+M4_T5_RUNS = {"R01_RHO_P0": dict(M4_T6_RUNS["R01_RHO"], rated_power=0.009963315190160001)}
 
 
 def sc2_sink(at, surroundings, switch):
@@ -256,7 +262,8 @@ def compose(run_id, out, kinetics=None, again=False):
     """(study, spec, facts) of one run, every input written into out/inputs and nothing run: R01's composition, as
     main() has always made it, and under "live" (stage 9, M1-4a) the two live OpenMC uses added after the kinetics.
     `again` (a segmented run's --resume, M1-4b) composes over the folders the first sitting made."""
-    runs = dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS)
+    runs = dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                **M4_T5_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -834,7 +841,8 @@ def main_segmented(run_id, out, kinetics, resume):
     runtime). On --resume the run is composed again over the same inputs: they must come out byte for byte the first
     sitting's, or the resume stops with the first sitting's put back. Before any of it, a --resume is refused while a
     process inside WSL still works on the run's work (resume_guard, W2's R1)."""
-    change = dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS)[run_id]
+    change = dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                  **M4_T5_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -897,7 +905,8 @@ def main_segmented(run_id, out, kinetics, resume):
 
 def main():
     run_id, out = sys.argv[1], Path(sys.argv[2]).resolve()
-    runs = dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS)
+    runs = dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                **M4_T5_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
