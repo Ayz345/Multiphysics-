@@ -1128,12 +1128,14 @@ def loss_by_body(loss):
     name (`MeshedHeatAdapter.BY_BODY`, through `_loss_bodies`) - one stated key,
     one reading, as `boundary_by_body` is (stage 8, M3-6's G3). A LIST is the
     one body's losses, each over its own faces (stage 9, M3, piece 3): False.
+    A map holding a `law` (stage 9, M5 P-8) is one body's loss, as one holding
+    `watts` is; its `law` value is that loss's own map, not a body's entry.
     """
     if isinstance(loss, list):
         return False
-    if "watts" not in loss:
+    if "watts" not in loss and "law" not in loss:
         return True
-    if any(isinstance(value, dict) for value in loss.values()):
+    if any(isinstance(value, dict) for key, value in loss.items() if key != "law"):
         raise ValueError(
             "loss mixes per-body entries with one body's watts; state every "
             "body's loss, or one loss for the single body this covers")
@@ -1168,6 +1170,13 @@ def one_loss_one_body(options):
         return
     where = options.get("where") or ()
     where = [where] if isinstance(where, str) else [str(body) for body in where]
+    if len(where) > 1 and "law" in loss:
+        law = loss.get("law") if isinstance(loss.get("law"), dict) else {}
+        raise ValueError(
+            f"loss states one body's law, A {law.get('A')} W/K^4 and B {law.get('B')} W/K, and where names "
+            f"{', '.join(where)}: a loss is a body's and is not shared - each "
+            f"would lose all of it. State the loss by body, {{body: {{law, "
+            f"surroundings, faces}}}} for each")
     if len(where) > 1:
         raise ValueError(
             f"loss states one body's {loss.get('watts')} W, and where names "
@@ -4036,7 +4045,10 @@ def solve_meshfem(request, options, folder):
             # The films on this mesh's own faces - stated, or stated by their
             # loss (stage 8, M3-4) - with what was said about them.
             faces_of = g4fem.Solid(mesh if mesh is not None else body.to_mesh(), label=region)
-            film, said = films_for(options, region, faces_of)
+            # The step's start temperatures in the mesh's node order (fem_transient's tags), for a loss stated by its
+            # law (stage 9, M5 P-8): its faces' h lagged one step.
+            at_start = [start[node] for node in order]
+            film, said = films_for(options, region, faces_of, start=at_start)
             notes.extend(said)
             # A stated DRAW (stage 9, M3, piece 2): watts taken out through named faces, as a stated flux.
             drawn, said = draws_for(options, region, faces_of)
@@ -4044,7 +4056,7 @@ def solve_meshfem(request, options, folder):
             if other_set is not None:
                 # The set not in force is held to the same refusals at every call, so a mis-stated after-set stops
                 # the first call and not the switch's (stage 9, M3, piece 4).
-                films_for(other_set, region, faces_of)
+                films_for(other_set, region, faces_of, start=at_start)
                 draws_for(other_set, region, faces_of)
             if drawn and backend != "g4fem":
                 raise ValueError(f"{region}: a draw is stated; it is g4fem's stated flux, and CalculiX's transient "
@@ -4543,12 +4555,19 @@ def stated_property(stated, kelvin, what):
     raise ValueError(f"{what}: no interval holds {kelvin:g} K")
 
 
-def films_for(options, region, solid):
+def films_for(options, region, solid, start=None):
     """({face: (h, surroundings)}, what was said) for this body's faces: the films a connection states, and a film
     stated by its LOSS (stage 8, M3-4) - {"watts", "at", "surroundings", "faces"} - whose h is watts over (A (at -
     surroundings)), A the summed area of those faces on THIS mesh (g4fem's own, the ones the step uses), so the film
     carries exactly the watts at a body uniformly at `at` whatever the faceting. A linearised radiative loss, exact at
-    `at` by construction. No watts is an insulated body, said."""
+    `at` by construction. No watts is an insulated body, said.
+
+    A loss stated by its LAW (stage 9, M5 P-8) - {"law": {"A": W/K^4, "B": W/K}, "surroundings", "faces"}, no watts
+    and no at - loses G(T) = A (T^4 - Ta^4) + B (T - Ta) from a body uniformly at T. Each face f's h is
+    B / S + (A / S) (T_f^2 + Ta^2)(T_f + Ta), S the summed area of the loss's faces on THIS mesh and T_f the
+    area-weighted mean of f's nodes in `start` - the step's start temperatures, one per node of `solid` in its order -
+    so h is lagged one step, as the conductivity and the specific heat are (fem_transient), and the step stays one
+    linear solve. A law needs `start`; A or B negative is refused."""
     import numpy
     films = {str(face): (positive(h), finite(outside)) for face, (h, outside) in
              _boundary_for(options.get("film") or {}, region).items()}
@@ -4565,6 +4584,9 @@ def films_for(options, region, solid):
     for loss in (loss if isinstance(loss, list) else [loss] if loss else []):
         if not isinstance(loss, dict):
             raise ValueError(f"{region}: each loss of a list is {{watts, at, surroundings, faces}}, not {loss!r}")
+        if "law" in loss:
+            said.append(_law_films(loss, region, solid, start, films, stated_films, lost))
+            continue
         watts, at, around = finite(loss.get("watts")), finite(loss.get("at")), finite(loss.get("surroundings"))
         faces = [str(face) for face in loss.get("faces") or ()]
         if watts < 0:
@@ -4597,6 +4619,56 @@ def films_for(options, region, solid):
                     + (" - no watts, an insulated body" if not watts else
                        "; a linearised radiative loss, exact at the stated temperature by construction"))
     return films, said
+
+
+def _law_films(loss, region, solid, start, films, stated_films, lost):
+    """One loss stated by its LAW (stage 9, M5 P-8; see films_for): each of its faces' (h, surroundings) put into
+    `films`, its faces into `lost`; returns what is said. Refusals in words, as a watts loss's."""
+    import numpy
+    if "watts" in loss or "at" in loss:
+        raise ValueError(f"{region}: a loss states its law, or its watts at a temperature - not both")
+    law = loss.get("law")
+    if not isinstance(law, dict) or law.get("A") is None or law.get("B") is None:
+        raise ValueError(f"{region}: a loss's law is {{\"A\": W/K^4, \"B\": W/K}}, not {law!r}")
+    a_law, b_law, around = finite(law["A"]), finite(law["B"]), finite(loss.get("surroundings"))
+    if a_law < 0 or b_law < 0:
+        raise ValueError(f"{region}: a loss's law with A {a_law:g} W/K^4 and B {b_law:g} W/K; each is zero or more")
+    if not around > 0:
+        raise ValueError(f"{region}: a loss's law against surroundings at {around:g} K; a temperature is above 0 K")
+    faces = [str(face) for face in loss.get("faces") or ()]
+    if not faces:
+        raise ValueError(f"{region}: a loss names the faces it leaves through")
+    twice = sorted({face for face in faces if faces.count(face) > 1})
+    if twice:
+        raise ValueError(f"{region}: the loss lists {', '.join(twice)} twice; name each face once")
+    if start is None:
+        raise ValueError(f"{region}: a loss stated by its law takes each face's temperature at the step's start, "
+                         f"and none was handed")
+    start = numpy.asarray(start, dtype=float)
+    per_face, area = {}, 0.0
+    for face in faces:
+        if face in stated_films:
+            raise ValueError(f"{region}: {face} is under a stated film and a stated loss; one face, one film")
+        if face in lost:
+            raise ValueError(f"{region}: {face} is in two of the stated losses; one face, one film")
+        try:
+            nodes, areas, _ = solid.face(face)
+        except Exception:
+            raise ValueError(f"{region}: the loss names {face}, and this mesh has no such face") from None
+        weights = areas[nodes]
+        face_area = float(numpy.sum(weights))
+        per_face[face] = (face_area, float(numpy.sum(weights * start[nodes])) / face_area)
+        area += face_area
+    words = []
+    for face in faces:
+        t_f = per_face[face][1]
+        h = b_law / area + (a_law / area) * (t_f * t_f + around * around) * (t_f + around)
+        films[face] = (h, around)
+        words.append(f"{face} at {t_f:.9g} K, h = {h:.9g} W/m2/K")
+    lost.update(faces)
+    return (f"{region}: a loss stated by its law - A {a_law!r} W/K^4, B {b_law!r} W/K against {around:g} K through "
+            f"{', '.join(faces)}, {area:.9g} m2 on this mesh; each face's h from its area-weighted mean at the "
+            f"step's start, lagged one step: " + "; ".join(words))
 
 
 def draws_for(options, region, solid):

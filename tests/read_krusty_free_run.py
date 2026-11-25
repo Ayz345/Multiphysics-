@@ -87,8 +87,10 @@ class Faces:
         self.pairs, self.sigma, self.areas, self.shares = [], [], [], []
         self.row_sums = np.zeros(len(mesh.points))
         triangles_at = {}
+        self.by_face = {}                           # M5 P-8: each face's nodes and their areas, for a stated law
         for name in loss["faces"]:
             nodes, areas, (f_r, f_c, f_v) = solid.face(name)
+            self.by_face[name] = (np.asarray(nodes, dtype=int), np.asarray(areas, dtype=float)[nodes])
             columns = np.bincount(np.asarray(f_c, dtype=int), weights=np.asarray(f_v, dtype=float),
                                   minlength=len(mesh.points))
             self.row_sums += np.bincount(np.asarray(f_r, dtype=int), weights=np.asarray(f_v, dtype=float),
@@ -111,8 +113,23 @@ class Faces:
         self.t_max = max(triangles_at.values())
         self.tau = IDENTITY_TOL * float(np.max(self.shares))
         self.area = math.fsum(self.areas)
-        self.scale = loss["watts"] / (loss["at"] - loss["surroundings"])
-        self.h = self.scale / self.area
+        if "law" in loss:                           # M5 P-8: h per call and per face, made by law_h
+            self.scale, self.h = None, None
+        else:
+            self.scale = loss["watts"] / (loss["at"] - loss["surroundings"])
+            self.h = self.scale / self.area
+
+    def law_h(self, loss, start):
+        """The largest face h of a loss stated by its law at one call (M5 P-8), as the worker makes each face's:
+        B / S + (A / S) (T_f^2 + Ta^2)(T_f + Ta), S this mesh's area of the loss faces and T_f the face's
+        area-weighted mean of the call's START field (lagged one step). Used where the bounds take h."""
+        a_law, b_law, ta = float(loss["law"]["A"]), float(loss["law"]["B"]), float(loss["surroundings"])
+        start = np.asarray(start, dtype=float)
+        largest = 0.0
+        for nodes, weights in self.by_face.values():
+            t_f = float(np.sum(weights * start[nodes])) / float(np.sum(weights))
+            largest = max(largest, b_law / self.area + (a_law / self.area) * (t_f * t_f + ta * ta) * (t_f + ta))
+        return largest
 
 
 def operator_scales(mesh, solid, faces_named):
@@ -933,13 +950,16 @@ def main():
     places = np.array(op.places[:op.states], dtype=int)
     w = np.asarray(op.measures[:op.states], dtype=float)
     n = op.states
-    judge_loss = run_id in ("R01", "SMOKE") and loss["watts"] > 0
+    law = "law" in loss                          # M5 P-8: a loss stated by its law; J4's loss row said (Q-4)
+    judge_loss = run_id in ("R01", "SMOKE") and not law and loss["watts"] > 0
     if judge_loss:
         off_sigma = float(np.max(np.abs(faces.sigma - faces.shares)))
         off_area = float(np.max(np.abs(faces.areas - faces.shares)))
         check("J4", "R1b's identity 1 on this mesh's loss faces", off_sigma <= faces.tau and off_area <= faces.tau,
               f"|sigma - s'| {off_sigma:.3e}, |a - s'| {off_area:.3e} m2 against tau {faces.tau:.3e}")
-    print(f"     said: A {faces.area!r} m2, h {faces.h!r} W/m2/K, m_row {m_row}, N {n}; the loss's second reader "
+    said_h = "by the law, per call and face, lagged one step" if law else f"{faces.h!r} W/m2/K"
+    print(f"     said: A {faces.area!r} m2, h {said_h}"
+          f", m_row {m_row}, N {n}; the loss's second reader "
           f"{'judged' if judge_loss else 'said'} in this run")
     ta = loss["surroundings"]
     ledger = {"stored": [], "lost": [], "in": [], "miss": []}
@@ -967,6 +987,8 @@ def main():
         check("J4", f"call {index}: stored's second reader", abs(stored - again) <= bound_s,
               f"{stored!r} against {again!r}; |diff| {abs(stored - again):.3e} <= {bound_s:.3e} W")
         x = u1_all[faces.nodes] - ta
+        h_call = faces.law_h(loss, u0_all) if law else faces.h     # M5 P-8: the call's largest face h
+        scale_call = h_call * faces.area if law else faces.scale
         big_x = float(np.max(np.abs(x)))
         if judge_loss:
             read = loss["watts"] * math.fsum(faces.shares * x) / ((loss["at"] - ta) * math.fsum(faces.shares))
@@ -979,12 +1001,12 @@ def main():
         k_max, c_max = table_max(k_tab, lo, hi), table_max(c_tab, lo, hi)
         top = float(np.max(np.abs(u1)))
         rhs = (float(np.max(rho * c0 * w * u0)) / call_dt + p_n * (live_fmax[index - 1] if live_run else fractions_max)
-               + faces.h * ta * float(np.max(faces.row_sums[places])))
+               + h_call * ta * float(np.max(faces.row_sums[places])))
         b_r = n * g4fem.RESIDUAL_LIMIT * rhs
         b_e = ((n + 9) * EPS * magnitude + (n + 1) * EPS * p_n + m_row * EPS * 2 * k_max * g_sum * top
                + (m_row + 1) * EPS * top * math.fsum(rho * c_max * w / call_dt + 2 * k_max * g_node[places]
-                                                       + faces.h * faces.row_sums[places])
-               + (3 * faces.t_max + 12) * EPS * big_x * faces.scale)
+                                                       + h_call * faces.row_sums[places])
+               + (3 * faces.t_max + 12) * EPS * big_x * scale_call)
         miss = stored + lost - p_n
         check("J4", f"call {index}: stored + lost against the power the request carried", abs(miss) <= b_r + b_e,
               f"{miss:.3e} W <= B_r {b_r:.3e} + B_e {b_e:.3e} W; stored - P_n {stored - p_n:.6e} W")

@@ -242,6 +242,15 @@ M5_P6_RUNS = {
                            reactivity_external_path=[[0.0, 0.0010075], [30.0, 0.0010075], [90.0, 0.0039],
                                                      [120.0, 0.0039]]),
 }
+# M5's P-8 code (GATE_M5_P8_PLAN_RULING; m5/p8/M5_P8_PLAN.md with its errata): R60_PATH and its smoke with the loss
+# stated by its LAW, G(T) = A (T^4 - Ta^4) + B (T - Ta), Ta the run's t0, on the shipped loss faces. A and B are
+# CALIBRATION (R-16): solved from the text's two states, ~30 W at ~200 C and the 60-cent run's own ~100 W at ~400 C,
+# read as the loss faces' temperatures (Q-1); literals by repr from m5/p8/p8_ab_out.txt l.31. NOT LAUNCHED.
+M5_P8_LAW = {"A": 3.402384211083989e-10, "B": 0.08595892088885802}
+M5_P8_RUNS = {
+    "R60_LAW": dict(M5_P6_RUNS["R60_PATH"], loss_law=M5_P8_LAW),
+    "R60_LAW_SMOKE": dict(M5_P6_RUNS["R60_PATH_SMOKE"], loss_law=M5_P8_LAW),
+}
 
 
 def sc2_sink(at, surroundings, switch):
@@ -285,8 +294,8 @@ def compose(run_id, out, kinetics=None, again=False):
     """(study, spec, facts) of one run, every input written into out/inputs and nothing run: R01's composition, as
     main() has always made it, and under "live" (stage 9, M1-4a) the two live OpenMC uses added after the kinetics.
     `again` (a segmented run's --resume, M1-4b) composes over the folders the first sitting made."""
-    runs = dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                          **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS)
+    runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                               **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -327,6 +336,9 @@ def compose(run_id, out, kinetics=None, again=False):
     connection["expansion_reference"] = t0
     if sc2:                                         # the stated sink; the free run's loss at surroundings t0 is not SC-2's
         connection.update(sc2_sink(t0, float(change.get("surroundings", t0 - t0 / 4)), float(change["switch"])))
+    elif "loss_law" in change:                      # M5 P-8: the loss stated by its law on the shipped faces
+        connection["loss"] = {"law": dict(change["loss_law"]), "surroundings": t0,
+                              "faces": list(shipped["loss"]["faces"])}
     else:
         connection["loss"] = dict(shipped["loss"], surroundings=t0,
                                   watts=float(change.get("watts", shipped["loss"]["watts"])))
@@ -454,6 +466,11 @@ def compose(run_id, out, kinetics=None, again=False):
     if "reactivity_external_path" in params:
         said(f"   the stated path (M5 P-4, a2): reactivity_external_path {params['reactivity_external_path']!r}; "
              "the scalar reactivity_external above is not used under it")
+    if "law" in connection["loss"]:
+        said(f"   the loss stated by its law (M5 P-8): G(T) = A (T^4 - Ta^4) + B (T - Ta), A "
+             f"{connection['loss']['law']['A']!r} W/K^4, B {connection['loss']['law']['B']!r} W/K, Ta "
+             f"{connection['loss']['surroundings']!r} K; CALIBRATION (R-16): A and B from the text's two states, one "
+             "of them the 60-cent run's own ~100 W at ~400 C")
     if sc2:
         kind = ("uniform" if change.get("shape") == "uniform"
                 else "stated" if isinstance(change.get("heat_shape"), dict) else "shipped")
@@ -869,8 +886,8 @@ def main_segmented(run_id, out, kinetics, resume):
     runtime). On --resume the run is composed again over the same inputs: they must come out byte for byte the first
     sitting's, or the resume stops with the first sitting's put back. Before any of it, a --resume is refused while a
     process inside WSL still works on the run's work (resume_guard, W2's R1)."""
-    change = dict(dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                            **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS)[run_id]
+    change = dict(dict(dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                                 **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -933,8 +950,8 @@ def main_segmented(run_id, out, kinetics, resume):
 
 def main():
     run_id, out = sys.argv[1], Path(sys.argv[2]).resolve()
-    runs = dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                          **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS)
+    runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                               **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
