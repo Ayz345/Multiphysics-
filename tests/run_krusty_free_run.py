@@ -228,6 +228,20 @@ M4_T5_RUNS = {"R01_RHO_P0": dict(M4_T6_RUNS["R01_RHO"], rated_power=0.0099633151
 M5_P3_RUNS = {"R01_P0": dict(VARIANTS["R01"], rated_power=0.009963315190160001, t_end=1200.0),
               "R155_P0": dict(VARIANTS["R01"], rated_power=0.009963315190160001, t_end=1200.0,
                               reactivity_external=0.0010075)}
+# M5's P-6 code (GATE_M5_P4_RULING_CODE_WORD, R-5 to R-7; m5/p4/M5_P4_PLAN.md with its errata): R155_P0 at 6 h with
+# a stated path (form a2, linear in t): 15.5 cents on BETA_PAPER to t_s, a ramp of 480 s (10 to 18 min, paper
+# l.405-408) to the text's predicted 60 cents, held to 21600 s. t_s = R155_P0's turnover 690.0 s (its result l.501)
+# + (10 - 8.865398) x 60 s (Fig. 12's peak, P-2's result l.25): R-6. Every number a literal by repr from
+# m5/p4/p4_literals.py. A named variant, NOT LAUNCHED (it waits on Casper). R60_PATH_SMOKE is its rehearsal, not a
+# run of record: the 0.01 m mesh, a uniform shape, 120 s, the ramp squeezed into 30-90 s.
+M5_P6_RUNS = {
+    "R60_PATH": dict(M5_P3_RUNS["R155_P0"], t_end=21600.0,
+                     reactivity_external_path=[[0.0, 0.0010075], [758.07612, 0.0010075], [1238.07612, 0.0039],
+                                               [21600.0, 0.0039]]),
+    "R60_PATH_SMOKE": dict(M5_P3_RUNS["R155_P0"], mesh_size=0.01, shape="uniform", t_end=120.0,
+                           reactivity_external_path=[[0.0, 0.0010075], [30.0, 0.0010075], [90.0, 0.0039],
+                                                     [120.0, 0.0039]]),
+}
 
 
 def sc2_sink(at, surroundings, switch):
@@ -271,8 +285,8 @@ def compose(run_id, out, kinetics=None, again=False):
     """(study, spec, facts) of one run, every input written into out/inputs and nothing run: R01's composition, as
     main() has always made it, and under "live" (stage 9, M1-4a) the two live OpenMC uses added after the kinetics.
     `again` (a segmented run's --resume, M1-4b) composes over the folders the first sitting made."""
-    runs = dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                     **M4_T5_RUNS), **M5_P3_RUNS)
+    runs = dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                          **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -387,6 +401,8 @@ def compose(run_id, out, kinetics=None, again=False):
         params["rated_power"] = change["rated_power"]
     if "reactivity_external" in change:              # SC-2: 0, the run-in balances the sink through the feedback
         params["reactivity_external"] = change["reactivity_external"]
+    if "reactivity_external_path" in change:         # M5 P-4 (a2): the stated path; the scalar is not used under it
+        params["reactivity_external_path"] = [list(pair) for pair in change["reactivity_external_path"]]
     for use in study.engine_uses:
         if use.engine == "openmc":
             use.params["path"] = str(kinetics)
@@ -435,6 +451,9 @@ def compose(run_id, out, kinetics=None, again=False):
          f"{params['reactivity_external']!r} ({params['reactivity_external'] * 1e5:.4f} pcm); dt "
          f"{study.schedule['dt']!r} s; t_end {study.schedule['t_end']!r} s; expand_every {connection['expand_every']}; "
          f"expansion {connection['expansion']!r}; loss {connection['loss']}; mesh_size {connection['mesh_size']}")
+    if "reactivity_external_path" in params:
+        said(f"   the stated path (M5 P-4, a2): reactivity_external_path {params['reactivity_external_path']!r}; "
+             "the scalar reactivity_external above is not used under it")
     if sc2:
         kind = ("uniform" if change.get("shape") == "uniform"
                 else "stated" if isinstance(change.get("heat_shape"), dict) else "shipped")
@@ -850,8 +869,8 @@ def main_segmented(run_id, out, kinetics, resume):
     runtime). On --resume the run is composed again over the same inputs: they must come out byte for byte the first
     sitting's, or the resume stops with the first sitting's put back. Before any of it, a --resume is refused while a
     process inside WSL still works on the run's work (resume_guard, W2's R1)."""
-    change = dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                       **M4_T5_RUNS), **M5_P3_RUNS)[run_id]
+    change = dict(dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                            **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -914,8 +933,8 @@ def main_segmented(run_id, out, kinetics, resume):
 
 def main():
     run_id, out = sys.argv[1], Path(sys.argv[2]).resolve()
-    runs = dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                     **M4_T5_RUNS), **M5_P3_RUNS)
+    runs = dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                          **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
@@ -969,6 +988,8 @@ def main():
         "series": {name: list(result.series(name)) for name in result.data
                    if name.startswith("model") or name.startswith("engine")},
         "t": list(result.t)}
+    if "reactivity_external_path" in params:        # M5 P-4 (a2): the path the reader's J5 compares with
+        record["reactivity_external_path"] = params["reactivity_external_path"]
     if facts["live"] is not None:                    # the live reader's facts (M1-4a); R01's driver.json is as it was
         record["live"] = dict(facts["live"], plan=plan_facts(plan, study))
     (out / "driver.json").write_text(json.dumps(record, indent=0), encoding="utf-8")

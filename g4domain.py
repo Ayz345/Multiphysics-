@@ -1568,10 +1568,59 @@ class PointKinetics(Domain):
         return {"pcm": {key: value * 1e5 for key, value in terms.items()},
                 "sigma_pcm": sigma * 1e5, "said": said}
 
+    @staticmethod
+    def _path_points(path):
+        """reactivity_external_path as stated: [[t, rho], ...], t in model
+        seconds strictly rising, rho absolute; at least two pairs. Anything
+        else is refused, never mended."""
+        try:
+            points = [(float(t), float(rho)) for t, rho in path]
+        except (TypeError, ValueError):
+            raise SystemError(
+                "point kinetics: reactivity_external_path is a list of [t, rho] "
+                "pairs (t in model seconds, rho absolute); %r is not" % (path,))
+        if len(points) < 2 or not all(math.isfinite(t) and math.isfinite(rho)
+                                      for t, rho in points):
+            raise SystemError(
+                "point kinetics: reactivity_external_path needs at least two "
+                "finite [t, rho] pairs; %r has not" % (path,))
+        if any(b[0] <= a[0] for a, b in zip(points, points[1:])):
+            raise SystemError(
+                "point kinetics: reactivity_external_path's t must rise "
+                "strictly; %r does not" % (path,))
+        return points
+
+    def _external(self, model, t):
+        """The external reactivity at t (stage 9, M5 P-4, form a2).
+
+        Where "reactivity_external_path" is stated, its piecewise-linear
+        value at t, held at the first and the last rho outside the span.
+        Where it is not, exactly as before: an engine's number wins and the
+        stated scalar is the fallback. A stated path beside an engine's
+        reactivity_external is refused: neither may win silently."""
+        path = self.p("reactivity_external_path")
+        if path is None:
+            return model.coefficient("reactivity_external",
+                                     self.p("reactivity_external", 0.0))
+        if "reactivity_external" in (getattr(model, "coefficients", None) or {}):
+            raise SystemError(
+                "point kinetics: reactivity_external_path is stated and an "
+                "engine reported reactivity_external; the two would compete, "
+                "so neither is used")
+        points = self._path_points(path)
+        t = float(t)
+        if t <= points[0][0]:
+            return points[0][1]
+        if t >= points[-1][0]:
+            return points[-1][1]
+        for (t0, r0), (t1, r1) in zip(points, points[1:]):
+            if t <= t1:
+                return r0 + (r1 - r0) * (t - t0) / (t1 - t0)
+        return points[-1][1]
+
     def reactivity(self, model, y, region, t=0.0):
         """Absolute reactivity now: external, plus every feedback in force."""
-        rho = model.coefficient("reactivity_external",
-                                self.p("reactivity_external", 0.0))
+        rho = self._external(model, t)
         feedback = self._feedback(model, y, region)
         if feedback is not None:
             rho += math.fsum(feedback[0].values())

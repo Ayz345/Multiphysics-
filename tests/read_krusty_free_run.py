@@ -592,6 +592,21 @@ def reactivity_terms(block, dims, temperature):
     return {key: float(block["sensitivities"][key][0]) * steps_k[key] for key in steps_k}
 
 
+def path_value(path, t):
+    """M5 P-4 (a2): a stated reactivity_external_path's value at t, by the domain's own rule (g4domain.py
+    PointKinetics._external): piecewise linear, held at the first and the last rho outside the span."""
+    points = [(float(a), float(b)) for a, b in path]
+    t = float(t)
+    if t <= points[0][0]:
+        return points[0][1]
+    if t >= points[-1][0]:
+        return points[-1][1]
+    for (t0, r0), (t1, r1) in zip(points, points[1:]):
+        if t <= t1:
+            return r0 + (r1 - r0) * (t - t0) / (t1 - t0)
+    return points[-1][1]
+
+
 def published_reactivity(terms, ext):
     """J5: the published reactivity, ext + the terms (pcm), and its bound eps (10 sum|t| + 4|ext|) x 1e5."""
     return ((ext + math.fsum(terms.values())) * 1e5,
@@ -981,6 +996,7 @@ def main():
     # J5 the volume mean and the published reactivity
     block = json.loads(Path(driver["block"]).read_text(encoding="utf-8"))
     ext = float(driver["reactivity_external"])
+    path = driver.get("reactivity_external_path")   # M5 P-4 (a2): a stated path, when the run carries one
     weights = mesh.point_measures()
     dims, worst_mean, worst_rho, terms_at = None, [], [], []
     for i in range(len(t)):
@@ -994,13 +1010,18 @@ def main():
             dims = handed
         terms = reactivity_terms(block, dims, means[i])
         terms_at.append(terms)
-        expected, bound = published_reactivity(terms, ext)
+        expected, bound = published_reactivity(terms, ext if path is None else path_value(path, t[i]))
         if abs(rho_rec[i] - expected) > bound:
             worst_rho.append((i, rho_rec[i], expected, bound))
     check("J5", "every sample's engine temperature is the held answer's volume mean (fsum(v w) / fsum(w))",
           not worst_mean, f"{len(t)} samples equal" if not worst_mean else f"differing at {worst_mean[:10]}")
-    check("J5", "every sample's published reactivity is ext + the block's terms, within eps (10 sum|t| + 4|ext|) x 1e5",
-          not worst_rho, f"{len(t)} samples" if not worst_rho else f"{worst_rho[:5]}")
+    if path is None:
+        check("J5", "every sample's published reactivity is ext + the block's terms, within eps (10 sum|t| + 4|ext|) "
+              "x 1e5", not worst_rho, f"{len(t)} samples" if not worst_rho else f"{worst_rho[:5]}")
+    else:
+        check("J5", "every sample's published reactivity is the stated path at its t + the block's terms, within eps "
+              "(10 sum|t| + 4|ext|) x 1e5", not worst_rho,
+              f"{len(t)} samples; the path {path!r}" if not worst_rho else f"{worst_rho[:5]}")
 
     # J6 the kinetics in force
     kinetics = json.loads(Path(driver["kinetics"]).read_text(encoding="utf-8"))["coefficients"]
