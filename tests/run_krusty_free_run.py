@@ -219,6 +219,15 @@ M4_T6_RUNS = {"R01_RHO": dict(VARIANTS["R01"], reactivity_external=0.00089523536
 # E_TABLE.md l.64 prints it rounded (0.00996332 W). The 0.005 m mesh and the shipped shape.
 # A named variant, not the run of record.
 M4_T5_RUNS = {"R01_RHO_P0": dict(M4_T6_RUNS["R01_RHO"], rated_power=0.009963315190160001)}
+# M5's P-3 (GATE_M5_P2_P3_WORD, item 3; m5/M5_PLAN.md Q-6's P-3 row with its errata): the free part of the 30- and
+# 60-cent runs, R01's form (the 0.005 m mesh, the shipped shape) at the start power P0_exp, M4_T5_RUNS' literal
+# (E_TABLE.json l.670, sha256 22db24854fa40bd0dce7c489091d41a26ac234c94783079c2ad7065af67823b6), and the length
+# t_end 1200 s (240 steps of 5 s), the driver's own key for a run's length (SMOKE's). R01_P0 keeps R01's insertion,
+# the study's 102.05 pcm (15.7 cents on BETA_PAPER); R155_P0 is R01_P0 at the text's 15.5 cents (paper l.318, l.404)
+# on BETA_PAPER, 15.5 / 100 x 0.0065, written as a literal by repr (100.75 pcm). Named variants, not runs of record.
+M5_P3_RUNS = {"R01_P0": dict(VARIANTS["R01"], rated_power=0.009963315190160001, t_end=1200.0),
+              "R155_P0": dict(VARIANTS["R01"], rated_power=0.009963315190160001, t_end=1200.0,
+                              reactivity_external=0.0010075)}
 
 
 def sc2_sink(at, surroundings, switch):
@@ -262,8 +271,8 @@ def compose(run_id, out, kinetics=None, again=False):
     """(study, spec, facts) of one run, every input written into out/inputs and nothing run: R01's composition, as
     main() has always made it, and under "live" (stage 9, M1-4a) the two live OpenMC uses added after the kinetics.
     `again` (a segmented run's --resume, M1-4b) composes over the folders the first sitting made."""
-    runs = dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                **M4_T5_RUNS)
+    runs = dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                     **M4_T5_RUNS), **M5_P3_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -841,8 +850,8 @@ def main_segmented(run_id, out, kinetics, resume):
     runtime). On --resume the run is composed again over the same inputs: they must come out byte for byte the first
     sitting's, or the resume stops with the first sitting's put back. Before any of it, a --resume is refused while a
     process inside WSL still works on the run's work (resume_guard, W2's R1)."""
-    change = dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                  **M4_T5_RUNS)[run_id]
+    change = dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                       **M4_T5_RUNS), **M5_P3_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -905,8 +914,8 @@ def main_segmented(run_id, out, kinetics, resume):
 
 def main():
     run_id, out = sys.argv[1], Path(sys.argv[2]).resolve()
-    runs = dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                **M4_T5_RUNS)
+    runs = dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
+                     **M4_T5_RUNS), **M5_P3_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
