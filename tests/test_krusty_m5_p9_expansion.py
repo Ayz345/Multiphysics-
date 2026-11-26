@@ -15,7 +15,8 @@ eps = alpha(T) (T - ZERO) - alpha(T0) (T0 - ZERO), T0 the initial temperature).
      not pairs, not rising, one row, a K at 0: refused; expansion_zero beside one number: refused.
   d. THE CONNECTION AND THE DRIVER: meshfem_free_run_alpha_table.json is the old connection with "expansion" the
      table and "expansion_zero" 293.15 and nothing else changed; R60_ALPHA is R60_PATH's entry with that connection,
-     R60_ALPHA_SMOKE R60_PATH_SMOKE's; R60_PATH's composed connection is byte-equal (the old file still shipped).
+     R60_ALPHA_SMOKE R60_PATH_SMOKE's; composed, R60_PATH's keeps 1.207e-05 and no zero, and R60_ALPHA's is it with
+     the table and the zero (parsed values compared, not bytes).
 
     python tests/test_krusty_m5_p9_expansion.py
 """

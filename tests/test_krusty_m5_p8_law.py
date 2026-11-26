@@ -17,7 +17,7 @@ A and B are R60_LAW's, CALIBRATION (R-16), by repr from m5/p8/p8_ab_out.txt l.31
   from its launch log); R60_LAW's the same but its loss, which is the law on the shipped faces; CALIBRATION said.
 - T7 the reader: Faces.law_h equals the worker's largest face h on a start that is not uniform, and the largest h
   made here on the quadratic field; main() on the
-  smoke's folder (m5/p8/smoke_R60_LAW_3, read only; _LAW and _LAW_2 are two tries stopped at the first call): no
+  smoke's folder (m5/p8/smoke_R60_LAW_TREE, made from the tree, read only): no
   KeyError, J4's loss row said, PASS.
 
     C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_m5_p8_law.py   (from the worktree)
