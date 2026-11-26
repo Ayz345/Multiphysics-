@@ -4232,8 +4232,9 @@ def solve_meshfem(request, options, folder):
             # transient, the stepped field on the very body the step used
             # (stage 8, M3-5): one mesh for the heat and its expansion.
             constants = _mechanics_for(options, region)
+            zero = expansion_zero_for(options, region, constants[0])
             try:
-                deck = body.mechanical_deck(field, *constants)
+                deck = body.mechanical_deck(field, *constants, zero=zero)
             except g4volmesh.MeshError as error:
                 raise ValueError(str(error)) from None
             mech = folder / "mech"
@@ -4270,8 +4271,14 @@ def solve_meshfem(request, options, folder):
                 notes.append(f"{region}: expanded at macro step {leaving['steps']}, every "
                              f"{expanding['every']}; the dimensions hold until the next")
             a, b, c = body.rigid_holds()
+            if isinstance(constants[0], tuple):     # M5 P-9 (R-23, R-25): mean coefficients from ZERO
+                alpha_said = (f"alpha a table of {len(constants[0])} mean coefficients from ZERO "
+                              f"{constants[3] if zero is None else zero:.6g} K ({constants[0][0][0]:.6g}-"
+                              f"{constants[0][-1][0]:.6g} K)")
+            else:
+                alpha_said = f"alpha {constants[0]:.6g}/K"
             notes.append(
-                f"{region}: free thermal expansion, alpha {constants[0]:.6g}/K "
+                f"{region}: free thermal expansion, {alpha_said} "
                 f"from {constants[3]:.6g} K, held against rigid motion only at "
                 f"nodes {a} (x y z), {b} (x y) and {c} (y)")
         # The profile is a summary for the coupling to carry. The nodal field
@@ -4532,8 +4539,41 @@ def _mechanics_for(options, region):
                 f"displacement_vector for {region} is a free thermal expansion, "
                 f"and the connection states no {key} for it: state expansion, "
                 f"youngs_modulus, poisson_ratio and expansion_reference")
-        out.append(finite(stated))
+        if key == "expansion" and isinstance(stated, (list, tuple)):
+            out.append(expansion_table(stated))
+        else:
+            out.append(finite(stated))
     return tuple(out)
+
+
+def expansion_table(stated):
+    """M5 P-9 (R-23): an expansion stated as a table of [K, mean coefficient /K] pairs - CalculiX's total coefficients
+    from *EXPANSION's ZERO - rising in K, at least two, every number finite and every K above 0, as a tuple of pairs;
+    anything else refused by name."""
+    try:
+        pairs = tuple((finite(k), finite(v)) for k, v in stated)
+    except (TypeError, ValueError):
+        raise ValueError(f"expansion is stated as one number or as a table of [K, mean coefficient] pairs; "
+                         f"{stated!r} is neither") from None
+    if len(pairs) < 2 or any(b[0] <= a[0] for a, b in zip(pairs, pairs[1:])) or not pairs[0][0] > 0:
+        raise ValueError("expansion is stated as a table of [K, mean coefficient] pairs in rising temperature, at "
+                         "least two, every K above 0")
+    return pairs
+
+
+def expansion_zero_for(options, region, expansion):
+    """M5 P-9 (R-25): the ZERO of an expansion TABLE - the temperature its mean coefficients are from (Table 2's RT) -
+    stated as "expansion_zero" beside the table, one for all or a map by body; None where not stated, and *EXPANSION's
+    ZERO is then expansion_reference, as a single coefficient's always is. Beside a single coefficient: refused."""
+    zero = options.get("expansion_zero")
+    if isinstance(zero, dict):
+        zero = zero.get(region)
+    if zero is None:
+        return None
+    if not isinstance(expansion, tuple):
+        raise ValueError(f"expansion_zero is stated for {region} beside a single expansion coefficient; it is the "
+                         f"ZERO of a TABLE of mean coefficients and is stated only with one")
+    return finite(zero)
 
 
 def stated_property(stated, kelvin, what):

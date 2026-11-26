@@ -932,7 +932,7 @@ class Body:
         return lines
 
     def mechanical_deck(self, temperature, expansion, youngs_modulus,
-                        poisson_ratio, reference):
+                        poisson_ratio, reference, zero=None):
         """
         A self-contained CalculiX deck for a free thermal expansion of this one
         body (stage 8, M1a; Gate's ruling 3, M1-3): linear elasticity, the
@@ -941,15 +941,24 @@ class Body:
         nothing else. Both the initial temperature and *EXPANSION's ZERO are
         `reference`, so the strain is zero where T equals it. Its displacement
         comes back in the .frd (*NODE FILE, U).
+
+        M5 P-9 (R-23, R-25): `expansion` may be a table of (K, mean coefficient)
+        pairs - CalculiX's total coefficients from *EXPANSION's ZERO, its eq. 168
+        - written one row each; `zero` is then that ZERO (None: `reference`, as a
+        single number always has), the initial temperature still `reference`.
+        Every node's temperature and `reference` lie inside the table, or it is
+        refused here: CalculiX would extrapolate it, with only a warning.
         """
         if self.element_sets:
             raise MeshError(f"{self.name}: a thermal expansion is solved for one "
                             f"body at a time here, not for {len(self.element_sets)} "
                             f"joined")
-        for label, value in (("expansion", expansion),
-                             ("youngs_modulus", youngs_modulus),
-                             ("poisson_ratio", poisson_ratio),
-                             ("expansion_reference", reference)):
+        table = isinstance(expansion, (list, tuple))
+        for label, value in ((() if table else (("expansion", expansion),))
+                             + (("youngs_modulus", youngs_modulus),
+                                ("poisson_ratio", poisson_ratio),
+                                ("expansion_reference", reference))
+                             + (() if zero is None else (("expansion_zero", zero),))):
             if not isinstance(value, (int, float)) or not math.isfinite(value):
                 raise MeshError(f"{self.name}: {label} must be a number, not {value!r}")
         if not youngs_modulus > 0 or not -1.0 < poisson_ratio < 0.5 or not reference > 0:
@@ -959,6 +968,22 @@ class Body:
         if missing:
             raise MeshError(f"{self.name}: no temperature at {len(missing)} nodes "
                             f"of its mesh")
+        if table:
+            rows = [(float(k), float(alpha)) for k, alpha in expansion]
+            if (len(rows) < 2 or not all(math.isfinite(k) and math.isfinite(alpha) for k, alpha in rows)
+                    or any(q[0] <= p[0] for p, q in zip(rows, rows[1:])) or not rows[0][0] > 0):
+                raise MeshError(f"{self.name}: an expansion table is [K, mean coefficient] pairs in rising "
+                                f"temperature, at least two, finite, every K above 0")
+            low, high = rows[0][0], rows[-1][0]
+            outside = [ident for ident in sorted(self.nodes) if not low <= float(temperature[ident]) <= high]
+            if outside or not low <= float(reference) <= high:
+                first = (f"; the first at node {outside[0]}, {float(temperature[outside[0]]):.12g} K"
+                         if outside else "")
+                raise MeshError(f"{self.name}: the expansion table holds {low:.12g} to {high:.12g} K and is "
+                                f"refused outside it (CalculiX would extrapolate): the initial "
+                                f"{float(reference):.12g} K, {len(outside)} node(s) outside{first}")
+        elif zero is not None:
+            raise MeshError(f"{self.name}: expansion_zero is the ZERO of an expansion table, not of one number")
         a, b, c = self.rigid_holds()
         kind = "C3D4" if len(self.elements[0][1]) == 4 else "C3D10"
         # Numbers at 12 significant digits: CalculiX reads a field of at most 20
@@ -978,9 +1003,10 @@ class Body:
         out.append(f"{min(self.nodes)}, {max(self.nodes)}, 1")
         out += ["*MATERIAL, NAME=BODY", "*ELASTIC",
                 f"{float(youngs_modulus):.12g}, {float(poisson_ratio):.12g}",
-                f"*EXPANSION, ZERO={float(reference):.12g}",
-                f"{float(expansion):.12g}",
-                "*SOLID SECTION, ELSET=EALL, MATERIAL=BODY",
+                f"*EXPANSION, ZERO={float(reference if zero is None else zero):.12g}"]
+        out += ([f"{alpha:.12g}, {k:.12g}" for k, alpha in rows] if table
+                else [f"{float(expansion):.12g}"])
+        out += ["*SOLID SECTION, ELSET=EALL, MATERIAL=BODY",
                 "*INITIAL CONDITIONS, TYPE=TEMPERATURE",
                 f"NALL, {float(reference):.12g}",
                 "** held against rigid motion only: A in x y z, B in x y, C in y",
