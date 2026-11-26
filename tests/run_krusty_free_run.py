@@ -260,6 +260,15 @@ M5_P9_RUNS = {
     "R60_ALPHA": dict(M5_P6_RUNS["R60_PATH"], connection_file=M5_P9_CONNECTION),
     "R60_ALPHA_SMOKE": dict(M5_P6_RUNS["R60_PATH_SMOKE"], connection_file=M5_P9_CONNECTION),
 }
+# M5's P-12 code (GATE_M5_P12_TABLE_RULING R-33 to R-35): R60_ALPHA and its smoke with the shipped connection
+# meshfem_free_run_u8mo_table.json - the fuel's expansion the U8Mo integral (mean) coefficients of D. I. Poston,
+# LA-UR-16-28377 p.196 ("MRPLOW CTEs (1x)", 300-1200 K by 50; x 1e-6 /K by p.77's axis), ZERO 293.15 K and a
+# first row [293.15, 1.15e-05] holding the 300-K value (choices). The alloy chosen, not the balance (R-32, R-33).
+M5_P12_CONNECTION = "examples/engines/krusty/meshfem_free_run_u8mo_table.json"
+M5_P12_RUNS = {
+    "R60_U8MO": dict(M5_P9_RUNS["R60_ALPHA"], connection_file=M5_P12_CONNECTION),
+    "R60_U8MO_SMOKE": dict(M5_P9_RUNS["R60_ALPHA_SMOKE"], connection_file=M5_P12_CONNECTION),
+}
 
 
 def sc2_sink(at, surroundings, switch):
@@ -304,7 +313,8 @@ def compose(run_id, out, kinetics=None, again=False):
     main() has always made it, and under "live" (stage 9, M1-4a) the two live OpenMC uses added after the kinetics.
     `again` (a segmented run's --resume, M1-4b) composes over the folders the first sitting made."""
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                               **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS)
+                               **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
+                               **M5_P12_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -897,7 +907,8 @@ def main_segmented(run_id, out, kinetics, resume):
     sitting's, or the resume stops with the first sitting's put back. Before any of it, a --resume is refused while a
     process inside WSL still works on the run's work (resume_guard, W2's R1)."""
     change = dict(dict(dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                                 **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS)[run_id]
+                                 **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
+                                 **M5_P12_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -961,7 +972,8 @@ def main_segmented(run_id, out, kinetics, resume):
 def main():
     run_id, out = sys.argv[1], Path(sys.argv[2]).resolve()
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
-                               **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS)
+                               **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
+                               **M5_P12_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
