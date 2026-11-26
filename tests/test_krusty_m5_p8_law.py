@@ -52,7 +52,7 @@ from test_fem_backend import box  # noqa: E402
 LAW = {"A": 3.402384211083989e-10, "B": 0.08595892088885802}
 TA = 293.25
 FACES = ["z+", "x-"]
-SMOKE = Path("C:/dev/stage9_measurements/m5/p8/smoke_R60_LAW_3")
+SMOKE = Path("C:/dev/stage9_measurements/m5/p8/smoke_R60_LAW_TREE")
 R60_PATH_CONNECTION_SHA256 = "2161eb4a835221c5c74501fc9a5a827897c1197b235695d87ed0c71fd9b7a2d5"  # its launch log
 
 
