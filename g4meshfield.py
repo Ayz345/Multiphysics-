@@ -680,7 +680,7 @@ class MeshField:
     LOCATIONS = ("cell", "point")
 
     __slots__ = ("mesh", "values", "kind", "location", "components", "body",
-                 "transfer")
+                 "transfer", "_finite")
 
     def __init__(self, mesh, values, kind, location="cell", components=1,
                  body=None, transfer=None):
@@ -695,6 +695,8 @@ class MeshField:
         }
         for key, value in state.items():
             object.__setattr__(self, key, value)
+        # Held with the tuple it was made on: numbers set behind the class are tested again (digest()).
+        object.__setattr__(self, "_finite", (self.values, all(math.isfinite(v) for v in self.values)))
 
     def __setattr__(self, name, value):
         _unchangeable("mesh field", name)
@@ -727,7 +729,8 @@ class MeshField:
             return [f"{where}{len(self.values)} values do not fit "
                     f"{self.mesh.locations(self.location)} {self.location}s of "
                     f"{self.components} component(s)"]
-        if not all(math.isfinite(v) for v in self.values):
+        held, finite = self._finite
+        if not (finite if held is self.values else all(math.isfinite(v) for v in self.values)):
             return [f"{where}every value must be finite"]
         return []
 
