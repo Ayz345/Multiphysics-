@@ -269,6 +269,15 @@ M5_P12_RUNS = {
     "R60_U8MO": dict(M5_P9_RUNS["R60_ALPHA"], connection_file=M5_P12_CONNECTION),
     "R60_U8MO_SMOKE": dict(M5_P9_RUNS["R60_ALPHA_SMOKE"], connection_file=M5_P12_CONNECTION),
 }
+# M5's P-13 code (GATE_M5_P13_WORD R-61; Casper's answer, 28 Nov: the run with loss law b and the U8Mo
+# expansion together): R60_U8MO and its smoke with P-8's loss law (M5_P8_LAW) - P-12's shipped connection
+# meshfem_free_run_u8mo_table.json (P-12's own words above) and P-8's law on its loss faces (P-8's own words above).
+# A and B are P-8's CALIBRATION (R-16), made on loss law b's two text states, NOT re-made with the U8Mo table:
+# said, not sized. NOT LAUNCHED.
+M5_P13_RUNS = {
+    "R60_LAW_U8MO": dict(M5_P12_RUNS["R60_U8MO"], loss_law=M5_P8_LAW),
+    "R60_LAW_U8MO_SMOKE": dict(M5_P12_RUNS["R60_U8MO_SMOKE"], loss_law=M5_P8_LAW),
+}
 
 
 def sc2_sink(at, surroundings, switch):
@@ -314,7 +323,8 @@ def compose(run_id, out, kinetics=None, again=False):
     `again` (a segmented run's --resume, M1-4b) composes over the folders the first sitting made."""
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
-                               **M5_P12_RUNS)
+                               **M5_P12_RUNS,
+                               **M5_P13_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -908,7 +918,8 @@ def main_segmented(run_id, out, kinetics, resume):
     process inside WSL still works on the run's work (resume_guard, W2's R1)."""
     change = dict(dict(dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                  **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
-                                 **M5_P12_RUNS)[run_id]
+                                 **M5_P12_RUNS,
+                                 **M5_P13_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -973,7 +984,8 @@ def main():
     run_id, out = sys.argv[1], Path(sys.argv[2]).resolve()
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
-                               **M5_P12_RUNS)
+                               **M5_P12_RUNS,
+                               **M5_P13_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
