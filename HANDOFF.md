@@ -290,6 +290,17 @@ second half is open - the heat-pipe loop (M3), the three differences (M4),
 the 30- and 60-cent runs (M5).)*
 *(17 November 2026: after the close, MUST 6's u_input,rho was found missing
 from M2's table and made good; see ROADMAP's M2 bullet.)*
+*(29 November 2026, on Casper's word: stage 9 is closed on M2-M5, its
+records Gate's `GATE_M3_SC2_RESULT_RECORD.txt`,
+`GATE_M3_S4B_RESULT_RECORD.txt`, `GATE_M3_HP7_SET_ASIDE_RECORD.txt` and
+`GATE_M3_SC2_RUNS_DELETE_RECORD.txt` (M3), `GATE_M4_CLOSE_RECORD.txt` with
+its ERRATA_1 and ERRATA_2 (M4) and `GATE_M5_CLOSE_RECORD.txt` with its
+ERRATA_1 (M5), under `C:\dev\stage9_measurements`; stage 9b is opened as
+planned (`ROADMAP.md` "Stage 9b"). Its first question is M3's standing
+gap, the undershoot U* 657 W against the text's 150 W: what form change
+outside the named suspects reaches it. ROW 5a's excursion was ABOVE on
+SC-2's run (e5 33.0 K against "about 16 C") and WITHIN on S-4b's run
+SC2_A2_H4 (e5 23.50980072282664 K).)*
 
 **Stage 9's M1 is done** (1 November 2026, closed on Casper's word): a
 live OpenMC on the clock - its heating shape live every 60 s of model time

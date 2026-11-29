@@ -4375,8 +4375,9 @@ own; it is optional, and Casper's to reach.
 
 What this flagship does not exercise, said plainly: **no coolant channel** -
 the warm criticals lose their heat passively, and the heat-pipe loop (7b's
-network scale) is named for the nuclear system test, stage 9's second half or
-stage 10's opening, decided at stage 9's plan; **no chemistry and no
+network scale) is named for the nuclear system test *(29 November 2026, on
+Casper's word: it was stage 9's M3, in a boundary form, and its loop form is
+stage 9b)*; **no chemistry and no
 depletion** - they stay with study 28 and the breadth track. A fuel pin against
 FUMEX was considered and set aside, for the access its data needs and because
 its main feedback is not the displacement piece. The "Done when" below is
@@ -4723,7 +4724,7 @@ the measured curves - stage 9 opens on these parameters, frozen here.
 *(1 November 2026: stage 9 opened with M1, a live OpenMC on the clock, on
 Casper's answer of 25 October; the comparison is its M2.)*
 
-### Stage 9 — Validation against measured data
+### Stage 9 — Validation against measured data *(done 29 November 2026, on Casper's word)*
 
 Verification is saturated; validation is at zero. The old roadmap called this
 "a data problem", which is true and also solvable — the data is public.
@@ -4749,8 +4750,8 @@ comparison** (stage 8's M4 as planned):
 the figures digitised with a stated digitising uncertainty into a measurement
 file outside the tree, and the model run on the parameters frozen at stage
 8's close hash, so nothing is tuned to the curve. The heat-pipe loop for the
-nuclear system test is this stage's second half or stage 10's opening,
-decided at this stage's plan.
+nuclear system test was this stage's M3, in a boundary form, and its loop
+form is stage 9b *(29 November 2026, on Casper's word)*.
 
 - **A live OpenMC on the clock (M1, 25 October - 1 November; Gate's ruling
   on the probe, GATE_M1_0_RULING_9.md; closed on Casper's word, 1
@@ -4900,6 +4901,76 @@ decided at this stage's plan.
     sentences fixed on the 8 November read, an errata note beside its
     output; and the open points the record cites. Casper decided on no
     further mend round (17 November).
+- **The heat-pipe piece (M3; closed 22 November 2026, by its fix line's own
+  rule (the S-4b record l.31); Gate's records
+  `GATE_M3_SC2_RESULT_RECORD.txt` 6a228032, `GATE_M3_S4B_RESULT_RECORD.txt`
+  5ac752ba and `GATE_M3_HP7_SET_ASIDE_RECORD.txt` b80ab74c).** KRUSTY's
+  nuclear system test (Ref. 4), from its text only, with the eight heat
+  pipes as boundary faces of the fuel (option A, Casper's direction):
+  nothing inside a pipe is modelled. SC-2, the sink step: ROW 2 ABOVE (the
+  undershoot U 580.0 W against the text's 150 W) and ROW 5a ABOVE (the
+  excursion 33.0 K against "about 16 C"), each a statement about this model
+  form, not a pass or a fail; why both are larger is not said, and no cause
+  is claimed. S-4b (SC2_A2 at 0.004 m): the mesh is not the fix, and the
+  undershoot's gap, U* 657 W against the text's 150 W, stands as a finding
+  of the model's form against the text; ROW 5a there is WITHIN (e5
+  23.50980072282664 K). HP-7, the read of Ref. 4's Fig. 19,
+  was set aside on Casper's "A" (19 November); no figure of Ref. 4 was
+  opened. Four closed run folders (SC2_SR, R01_H4, R01_RHO, R01_RHO_P0)
+  were removed on Casper's word of 28 November with no copy kept
+  (`GATE_M3_SC2_RUNS_DELETE_RECORD.txt` 51842728): their raw fields are
+  gone and their numbers stand in the records; SC2's own folder (M3's
+  base) is kept. The record is outside the tree, in
+  `C:\dev\stage9_measurements\m3`.
+- **The three differences (M4; closed 25 November 2026 on Casper's
+  delegation of 22 November; Gate's close record `GATE_M4_CLOSE_RECORD.txt`
+  702eadda with its ERRATA_1 e2456c5e and ERRATA_2 02f01af0).** M2's
+  three differences outside 2 u_val for the run of record R01 (Q2-time
+  -302.4 s, Q4-max +55.4 C, Q4-time -510.0 s, against the post-MUST-6
+  2 u_val 162.13 s, 45.05 C and 211.44 s), tested in named variants, no
+  cause claimed in any. The mesh
+  is not what separates the model's Q2 and Q4 from the text's (T-8 at
+  0.004 m, with M3's S-4b). With the insertion read from D's period
+  (rho_D 89.5235 pcm, T-2), Q4-max closes to within 2 u_val (T-6); with
+  the experiment's P0 as well, all three close to within 2 u_val (T-5).
+  M4's answer: two experiment-side input changes, each on its own axis,
+  together close all three. Its limits: named variants, the run of record
+  R01 unchanged; rho_D is circular for Q3 (the period); P0_exp's own u is
+  not in u_val; a within-2-u_val test does not show the gap is those
+  changes. Not run: T-3, T-4 and T-7. Its three runs' folders (R01_H4,
+  R01_RHO, R01_RHO_P0) removed 28 November, their numbers in the records.
+  The record is outside the tree, in `C:\dev\stage9_measurements\m4`.
+- **The 30-cent and 60-cent runs (M5; closed 29 November 2026 on Casper's
+  delegation of that day; Gate's close record `GATE_M5_CLOSE_RECORD.txt`
+  2dfc3a55 with its ERRATA_1 b52c75f2).** Four 60-cent runs, loss law a or
+  b with the block's expansion or the U8Mo table, and the plan's rows as
+  they end. F-1 (the free part's time) NOT JUDGED: no caption or text line
+  gives Figs. 10 and 12 a time zero. F-2 (the free peak's height) REPORTED,
+  no E. L-1 (the 60-cent period, D 74 min) JUDGED ONCE, on R60_LAW (loss
+  law b, the block's expansion): E = D_model - D = +508.586938 s
+  (+8.476449 min), u_num,mesh and u_input NOT SIZED, no "within" sentence;
+  NOT JUDGED on R60_PATH (one max-to-max interval 245.18 min, arithmetic
+  beside, NOT L-1); REPORTED on R60_U8MO (one min-to-min interval
+  161.01 min) and R60_LAW_U8MO (5 intervals, mean 79.769576 min). L-2 (the
+  settled power) REPORTED, never judged: it is loss law b's own input. L-3
+  (the 446 C peak TC) NOT MADE: the model has no clamp body. The 30-cent
+  run whole NOT RUN. Law a to law b moved the period with both tables
+  (245.18 to 82.476449 min; 161.01 to 79.769576 min). The table moved the
+  crossing temperatures under both laws (505.14-507.27 C to
+  395.41-396.25 C). Under law a it also moved the one interval (245.18 to
+  161.01 min; one interval each, not of one kind). No cause claimed. On
+  both law-b runs the model's period shortens through the run, where the
+  text says it "was constant at 74 min up until the ~295-min point": a
+  difference of form, not a row. Why it closed is Gate's judgement, not a
+  measurement. The record is outside the tree, in
+  `C:\dev\stage9_measurements\m5`.
+
+**Stage 9 is closed on M2-M5** *(29 November 2026, on Casper's word)*. As
+`GATE_STAGE9_NEXT_DECISION_v2.txt` D-4 said of the close, Gate does not
+call the Done when below met: the stage closes on Casper's word, as
+milestone 2 did. What M3 left - the heat pipes as a loop, and the
+model-form gaps - is stage 9b, below; stage 10 stays as written, blast;
+only its head now names 9b.
 
 **Do not write reference values from memory.** This has bitten before.
 
@@ -4907,11 +4978,53 @@ decided at this stage's plan.
 > stated validation uncertainty — against an experiment, not against another
 > calculation.
 
+### Stage 9b — The heat-pipe loop and the model-form gaps *(planned)*
+
+*(Added 29 November 2026, on Casper's word: stage 9 closed on M2-M5, and
+what its M3 left takes a stage of its own before stage 10.)* Stage 9's M3
+modelled KRUSTY's eight heat pipes as boundary faces of the fuel (option
+A): nothing inside a pipe was modelled, and a heat pipe modelled inside
+was not tested (M3's statement `M3_HP5_STATEMENT_SEAL_v4.md` sec. 1 item
+1; the S-4b record sec. 5). This stage models the pipes and the sink as a
+loop. It runs under the rules stage 9 ran under: nothing fitted to the
+curve; the model's parameters frozen per run of record and named; S, D, E
+and u_val kept apart; a yes or a no is a statement about the model's
+form, never a pass or a fail.
+
+**Scope.** The eight heat pipes and the sink modelled as a loop, in place
+of M3's boundary faces. The standing gap of record is the undershoot:
+U* 657 W against the text's 150 W (the S-4b record, sec. 3). ROW 5a's
+excursion was ABOVE on SC-2's run (e5 33.0 K against "about 16 C") and
+WITHIN on S-4b's run SC2_A2_H4 (e5 23.50980072282664 K). The SC-2 record
+lists five suspects the statement named as acting on the same excursion,
+not tested there: the missing reflector / vacuum-can feedback, T-A1's
+BELOW, the step's time law, the mesh (UNMEASURED) and the constant k
+("WHAT THIS DOES NOT SAY"); S-4b has since measured the mesh, and the
+mesh is not the fix. Beside them, the S-4b record says "no untested
+suspect named in the text or the code reaches U's gap". The first
+question is then what form change outside the named suspects (a heat
+pipe modelled inside, the loop) reaches the gap, as M3's own record
+leaves it. Carried from M5 as candidates only, where the same change of
+form reaches them, and not promised: the model's period
+shortening against the text's constant 74 min; the clamp body (L-3); the
+operator's rule (Q-2 b).
+
+**What it adopts.** Stage 7b's network scale for the loop. Its dataset is
+Ref. 4, Poston et al. (2020), "Results of the KRUSTY Nuclear System
+Test", Nucl. Technol. 206:sup1, S89-S117, doi
+10.1080/00295450.2020.1730673. Its text is held; its figures are not
+opened (the HP-7 record: the rule stands), and reading any figure is
+Casper's go, as at M5.
+
+> **Done when** the loop's answer for one of Ref. 4's transients is plotted
+> against its measured data with a stated validation uncertainty — against
+> the experiment, not against another calculation.
+
 ### Stage 10 — Structural fragmentation under blast loading *(planned)*
 
 Extend the app to assess the response and breakup of a structural component
 under a documented blast-pressure history, for structural protection and
-accidental-load assessment. This stage follows stages 0–9 and has its own
+accidental-load assessment. This stage follows stages 0–9 and 9b and has its own
 verification and experimental validation gates. Earlier thermal or static
 stress validation does not qualify dynamic fracture.
 
