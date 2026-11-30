@@ -278,6 +278,17 @@ M5_P13_RUNS = {
     "R60_LAW_U8MO": dict(M5_P12_RUNS["R60_U8MO"], loss_law=M5_P8_LAW),
     "R60_LAW_U8MO_SMOKE": dict(M5_P12_RUNS["R60_U8MO_SMOKE"], loss_law=M5_P8_LAW),
 }
+# Stage 9b's bounding run (GATE_S9B_FIG20_RECORD_REFL_WORD R-92, R-93; the Fig. 20 read s9b/fig20/S9B_FIG20_RESULT.md):
+# SC2 with ONE change, a stated external reactivity path (M5 P-4's kind, a2) standing for a radial-BeO term at its
+# read bound: zero to SC2_SWITCH, then rising linearly at Fig. 20's S-2 rate bound, 11.6883 K per hour, times the
+# text's upper 4/30 cents per K, in rho on the text's beta 0.00688 (ref2 l.836), to t_end. A BOUND, not a model of
+# the reflector and not a fit; the can's term NOT added (NOT GIVEN). Literals by repr from s9b/refl/refl_literals.py.
+# SC2_REFL_SMOKE is SC2_SMOKE with the path by the same rule from its own switch to its t_end. NOT LAUNCHED.
+S9B_REFL_RUNS = {
+    "SC2_REFL": dict(SC2, reactivity_external_path=[[0.0, 0.0], [7200.0, 0.0], [10910.0, 0.00011049685919999999]]),
+    "SC2_REFL_SMOKE": dict(RECORD_RUNS["SC2_SMOKE"],
+                           reactivity_external_path=[[0.0, 0.0], [30.0, 0.0], [60.0, 8.935056e-07]]),
+}
 
 
 def sc2_sink(at, surroundings, switch):
@@ -324,7 +335,7 @@ def compose(run_id, out, kinetics=None, again=False):
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -919,7 +930,7 @@ def main_segmented(run_id, out, kinetics, resume):
     change = dict(dict(dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                  **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                  **M5_P12_RUNS,
-                                 **M5_P13_RUNS)[run_id]
+                                 **M5_P13_RUNS, **S9B_REFL_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -985,7 +996,7 @@ def main():
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
