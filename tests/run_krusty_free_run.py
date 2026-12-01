@@ -290,6 +290,22 @@ S9B_REFL_RUNS = {
                            reactivity_external_path=[[0.0, 0.0], [30.0, 0.0], [60.0, 8.935056e-07]]),
 }
 
+# Stage 9b's node B (GATE_S9B_SURROGATE_RECORD_WORD R-127; GATE_S9B_R126_ANSWER R-130; GATE_S9B_R128_ERRATUM R-131;
+# GATE_S9B_ENTRY_SWITCH_RULING R-132; plan s9b/S9B_PLAN_4.md Q-4 with its errata): SC2 with the converters' mass, a
+# lumped node B of 9000 J/K (ref4 l.1261-1262 R) with its own temperature T_B, behind cut:HeatPipe2 and cut:HeatPipe6,
+# joined to them by G (T_face - T_B). The converters' draw (SC2_SINK's 2 x 265 W) leaves node B, not the fuel, and
+# steps to zero at the switch with the sink's after-set. ONE switch, "loss_at_node_b": on (Form B', R-131), the
+# converters' passive losses (SC2_SINK's 2 x 35 W before, 2 x 75 W after, the model's film law with its reference at
+# t0, read at T_B) leave node B and not the fuel; off (Form B), they stay on the fuel's faces. G and T_B(0) by the
+# before-balance either way, at the stated drop dT: B, G = 530 / dT and T_B(0) = t0 - 530 / G; B', T_B(0) = t0 - dT and
+# G = (530 + loss_B(T_B(0))) / dT. The entry: B' at dT 190 C (R-132); the 200-C end is the surrogate's, not run.
+# SC2_NODEB_SMOKE is SC2_SMOKE with the same key, its rehearsal. NOT LAUNCHED (R-94: C: free >= 70e9 B first).
+SC2_NODE_B_J_PER_K = 9000.0
+S9B_NODEB_RUNS = {
+    "SC2_NODEB": dict(SC2, node_b={"dT": 190.0, "loss_at_node_b": True}),
+    "SC2_NODEB_SMOKE": dict(RECORD_RUNS["SC2_SMOKE"], node_b={"dT": 190.0, "loss_at_node_b": True}),
+}
+
 
 def sc2_sink(at, surroundings, switch):
     """SC-2's sink as a meshfem connection states it: the draw {face: W}, the losses a LIST, one per pipe face (each
@@ -304,6 +320,43 @@ def sc2_sink(at, surroundings, switch):
     return {"draw": {f"cut:{pipe}": converter if pipe in SC2_CONVERTERS else simulator for pipe in SC2_PIPES},
             "loss": losses("before"),
             "after": {"t": switch, "draw": {}, "loss": losses("after")}}
+
+
+def sc2_node_b(connection, at, surroundings, stated):
+    """Node B's key for SC-2's connection (stage 9b, R-127), `connection` holding sc2_sink's sink, which is moved here:
+    the converters' draw off the fuel's faces and onto node B (stepping to zero with the sink's after-set); with
+    "loss_at_node_b" (Form B', R-131) their losses too, off the fuel's two loss lists and onto node B as the model's
+    film law, watts (T_B - surroundings) / (at - surroundings), `at` the run's t0. G and T_B(0) by the before-balance at
+    the stated drop dT: G (t0 - T_B(0)) = the draw + node B's before-loss at T_B(0). Returns the node_b key."""
+    if (not isinstance(stated, dict) or sorted(stated) != ["dT", "loss_at_node_b"]
+            or not isinstance(stated["loss_at_node_b"], bool)):
+        raise SystemExit(f"node_b is {{\"dT\": C, \"loss_at_node_b\": true or false}}, not {stated!r}")
+    d_t = float(stated["dT"])
+    if not (math.isfinite(d_t) and d_t > 0):
+        raise SystemExit(f"node_b's dT is a drop above zero, not {stated['dT']!r}")
+    faces = [f"cut:{pipe}" for pipe in SC2_CONVERTERS]
+    draw = math.fsum(connection["draw"][face] for face in faces)
+    connection["draw"] = {face: watts for face, watts in connection["draw"].items() if face not in faces}
+    node = {"J_per_K": SC2_NODE_B_J_PER_K, "faces": faces, "draw_W": draw, "after": {"draw_W": 0.0}}
+    if stated["loss_at_node_b"]:
+        def take(losses):
+            moved = [loss for loss in losses if loss["faces"] in [[face] for face in faces]]
+            if len(moved) != len(faces) or any(loss["at"] != at or loss["surroundings"] != surroundings
+                                               for loss in moved):
+                raise SystemExit(f"node_b: the converters' losses are not one per face at {at!r} K against "
+                                 f"{surroundings!r} K: {moved}")
+            return ([loss for loss in losses if loss not in moved],
+                    {"watts": math.fsum(loss["watts"] for loss in moved), "at": at, "surroundings": surroundings})
+        connection["loss"], node["loss"] = take(connection["loss"])
+        connection["after"] = dict(connection["after"])
+        connection["after"]["loss"], node["after"]["loss"] = take(connection["after"]["loss"])
+        t_b = at - d_t
+        g = (draw + node["loss"]["watts"] * (t_b - surroundings) / (at - surroundings)) / d_t
+    else:
+        g = draw / d_t
+        t_b = at - draw / g
+    node.update(G_W_per_K=g, T_start_K=t_b)
+    return node
 
 
 def live_connections(inputs, shape_stats=None, k_stats=None):
@@ -335,7 +388,7 @@ def compose(run_id, out, kinetics=None, again=False):
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS, **S9B_REFL_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -376,7 +429,13 @@ def compose(run_id, out, kinetics=None, again=False):
     t0 = float(change.get("t0", read_start))
     connection["expansion_reference"] = t0
     if sc2:                                         # the stated sink; the free run's loss at surroundings t0 is not SC-2's
-        connection.update(sc2_sink(t0, float(change.get("surroundings", t0 - t0 / 4)), float(change["switch"])))
+        around = float(change.get("surroundings", t0 - t0 / 4))
+        connection.update(sc2_sink(t0, around, float(change["switch"])))
+        if "node_b" in change:                      # stage 9b, R-127: node B behind the converters' faces
+            connection["node_b"] = sc2_node_b(connection, t0, around, change["node_b"])
+    elif "node_b" in change:
+        said("STOPPED: node_b is SC-2's (its sink's converters); this run is not SC-2's")
+        return None
     elif "loss_law" in change:                      # M5 P-8: the loss stated by its law on the shipped faces
         connection["loss"] = {"law": dict(change["loss_law"]), "surroundings": t0,
                               "faces": list(shipped["loss"]["faces"])}
@@ -463,6 +522,10 @@ def compose(run_id, out, kinetics=None, again=False):
             use.params.update(config=str(connection_path), workdir=str(work))
             if "coupled_capacity" in change and "energy_stored_coupled" not in use.produces:
                 use.produces.append("energy_stored_coupled")    # a2 (R-4): the mass's rate, its own quantity
+            if "node_b" in change:                  # stage 9b, R-127: node B's three quantities, its own
+                for quantity in ("energy_stored_node_b", "energy_into_node_b", "temperature_node_b"):
+                    if quantity not in use.produces:
+                        use.produces.append(quantity)
     live_facts = None
     if live:
         # AFTER the kinetics loop above, so the table goes to the precompute alone (Gate's 4a reading: the hazard).
@@ -522,6 +585,10 @@ def compose(run_id, out, kinetics=None, again=False):
              f"{connection.get('fuel_capacity_J_per_K')!r} J/K in place of specific_heat (removed: the worker makes "
              f"the fuel's one c_p from it at each call, on that call's mesh); coupled_capacity "
              f"{connection.get('coupled_capacity')}; the meshfem use asks energy_stored_coupled beside energy_stored")
+    if "node_b" in change:
+        said(f"   node B (stage 9b, R-127, R-131, R-132): {change['node_b']} -> node_b {connection['node_b']}; the "
+             f"fuel's draw now {connection['draw']}; the meshfem use asks energy_stored_node_b, energy_into_node_b "
+             f"and temperature_node_b")
     adapter = g4engine.make_adapter("meshfem", "meshfem", {"config": str(connection_path), "workdir": str(work)})
     argv, _options = adapter.worker_argv(adapter.options(), work, None)
     # The worker's argv up to AND INCLUDING its script, argv[:3] since piece 8 put -B after the interpreter (Gate's
@@ -930,7 +997,7 @@ def main_segmented(run_id, out, kinetics, resume):
     change = dict(dict(dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                  **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                  **M5_P12_RUNS,
-                                 **M5_P13_RUNS, **S9B_REFL_RUNS)[run_id]
+                                 **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -996,7 +1063,7 @@ def main():
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS, **S9B_REFL_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side

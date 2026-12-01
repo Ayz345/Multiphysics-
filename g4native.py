@@ -1237,7 +1237,8 @@ class MeshedHeatAdapter(NativeAdapter):
     ID, LABEL = "meshfem", "conduction on a mesh built from the geometry"
     BACKENDS = ("calculix", "g4fem")
     PRODUCES = ("temperature", "energy_balance", "displacement_vector",
-                "energy_stored", "energy_lost", "energy_stored_coupled")
+                "energy_stored", "energy_lost", "energy_stored_coupled",
+                "energy_stored_node_b", "energy_into_node_b", "temperature_node_b")
     NEEDS = ("heat_source",)
     REQUIRED = ("mesh_size", "conductivity", "boundary")
     EXECUTABLE = "ccx"
@@ -1341,6 +1342,7 @@ class MeshedHeatAdapter(NativeAdapter):
             return False, "meshfem needs a positive mesh_size in metres"
         try:
             stated_capacities(options)           # a2's two keys (stage 9, M3; GATE_M3_A2_CODE_WORD)
+            stated_node_b(options)               # node B (stage 9b, R-127)
         except ValueError as error:
             return False, str(error)
         if options.get("transient"):
@@ -3538,7 +3540,8 @@ CAPACITY_AGREEMENT = 1e-12      # a stated capacity against sum(rho c_p measure)
 
 
 def fem_transient(body, mesh, held, loads, density, conductivity, rho, specific_heat, start, dt, film, label,
-                  precedence=(), flux=None, capacity_J_per_K=None, coupled=None, ledger=None):
+                  precedence=(), flux=None, capacity_J_per_K=None, coupled=None, ledger=None, node_film=None,
+                  node_ledger=None):
     """
     One backward-Euler step of conduction on this mesh by g4fem (stage 8, M3-3), from `start` ({node tag: K}) over
     `dt`: the capacity rho cp lumped on each node, the conductivity and the specific heat read at the STEP'S START
@@ -3603,6 +3606,12 @@ def fem_transient(body, mesh, held, loads, density, conductivity, rho, specific_
         ledger.update(coupled_J_per_K=float(coupled), weight="capacity", mean_before_K=mean0, mean_after_K=mean1,
                       dt_s=float(dt), rate_W=float(coupled) * (mean1 - mean0) / float(dt), stored_W=stored)
     crossing = operator.face_flows(k, after, held=held, film=films or None, flux=flux or None)
+    if node_film:
+        # Node B (stage 9b, R-127): its own film alone, on this step's matrices and its end temperatures, so what
+        # leaves the fuel to node B is the number node B takes; positive out of the body, into node B.
+        own = operator.face_flows(k, after, held=held, film={face: (float(h), float(outside))
+                                                              for face, (h, outside) in node_film.items()})
+        node_ledger["into_W"] = -math.fsum(own[face] for face in node_film)
     on_held = float(numpy.sum(per_node)) - float(numpy.sum(per_node[places]) if places.size else 0.0)
     field = {tags[place]: float(value) for place, value in zip(operator.places, values)}
     return field, crossing, on_held, stored, {
@@ -3676,7 +3685,7 @@ def solve_meshfem(request, options, folder):
     wanted = [(w["quantity"], w["region"]) for w in request["wants"]]
     for quantity, _region in wanted:
         if quantity not in ("temperature", "energy_balance", "displacement_vector",
-                            "energy_stored", "energy_lost", "energy_stored_coupled"):
+                            "energy_stored", "energy_lost", "energy_stored_coupled") + NODE_B_QUANTITIES:
             raise ValueError(f"meshfem answers for temperature and its energy "
                              f"balance, and a free thermal expansion's "
                              f"displacement_vector, not {quantity}")
@@ -3704,6 +3713,19 @@ def solve_meshfem(request, options, folder):
     if (body_capacity is not None or coupled is not None) and len({r for _q, r in wanted}) != 1:
         raise ValueError(f"fuel_capacity_J_per_K and coupled_capacity are one body's, and this call asks of "
                          f"{len({r for _q, r in wanted})}: {sorted({r for _q, r in wanted})}")
+    # Node B (stage 9b, R-127; plan s9b/S9B_PLAN_4.md Q-4): a lumped body of its own temperature behind named faces,
+    # read from the connection as stated (its "after" steps with the connection's own). Its heat leaves the fuel
+    # through those faces, so the fuel's energy_lost holds it: energy_into_node_b is asked beside it.
+    node_b = stated_node_b(options)
+    if asked & set(NODE_B_QUANTITIES) and node_b is None:
+        raise ValueError(f"{', '.join(sorted(asked & set(NODE_B_QUANTITIES)))}: node B's quantities, asked of a "
+                         f"connection that states node_b")
+    if node_b is not None and "energy_lost" in asked and "energy_into_node_b" not in asked:
+        raise ValueError("node B's heat leaves the fuel through its faces and is in the fuel's energy_lost: ask "
+                         "energy_into_node_b beside it, or the ledger counts it as lost")
+    if node_b is not None and len({r for _q, r in wanted}) != 1:
+        raise ValueError(f"node_b is one body's, and this call asks of {len({r for _q, r in wanted})}: "
+                         f"{sorted({r for _q, r in wanted})}")
     if any(q == "displacement_vector" for q, _r in wanted):
         backend = str(options.get("backend", "calculix")).lower()
         if expanding is not None and expanding["every"] != 1:
@@ -3721,6 +3743,7 @@ def solve_meshfem(request, options, folder):
     followed = {}          # a transient's followed dimensions, by body (M3-5)
     records = {}           # each body's mesh, against its geometry
     capacities = {}        # a2's stated and coupled capacities' numbers, by body (stage 9, M3)
+    node_records = {}      # node B's numbers at this call, by body (stage 9b, R-127)
     # A transient connection (stage 8, M3-3): one backward-Euler step over the
     # interval it is asked for, from the temperatures the app carried from the
     # last call - or, at the first, from each body's start temperature, uniform
@@ -3748,6 +3771,13 @@ def solve_meshfem(request, options, folder):
     # sees the set in force, and the other set is checked at every call too (below, beside films_for).
     options, said, in_force, other_set = sink_in_force(options, request, transient)
     notes.extend(said)
+    # Node B (stage 9b, R-127): its draw and loss are the set in force, stepping with the connection's change; T_B at
+    # the step's start is the carried state's, or the stated start at the first call.
+    node_which = node_set = t_b0 = None
+    if node_b is not None:
+        node_which = "after" if in_force is not None and in_force[0] == "after" else "before"
+        node_set = node_b[node_which]
+        t_b0 = finite((was.get("node_b") or {}).get("T_K", node_b["T_start_K"]))
     deficits = {}          # each mesh made here: its fingerprint and deficit
     output = ""            # the last solver's own banner, for the record
     solved_by = None       # what answered, where it was not CalculiX
@@ -4053,20 +4083,28 @@ def solve_meshfem(request, options, folder):
             # A stated DRAW (stage 9, M3, piece 2): watts taken out through named faces, as a stated flux.
             drawn, said = draws_for(options, region, faces_of)
             notes.extend(said)
+            other_drawn = {}
             if other_set is not None:
                 # The set not in force is held to the same refusals at every call, so a mis-stated after-set stops
                 # the first call and not the switch's (stage 9, M3, piece 4).
                 films_for(other_set, region, faces_of, start=at_start)
-                draws_for(other_set, region, faces_of)
+                other_drawn = draws_for(other_set, region, faces_of)[0]
             if drawn and backend != "g4fem":
                 raise ValueError(f"{region}: a draw is stated; it is g4fem's stated flux, and CalculiX's transient "
                                  f"cross-check takes none - state backend g4fem")
+            node_film = {}
+            if node_b is not None:
+                # Node B's film on its faces (stage 9b, R-127), with T_B as its outside, one film with a stated one.
+                node_film, said = node_b_film(node_b, node_set, region, faces_of, film, t_b0, (drawn, other_drawn),
+                                              step)
+                notes.append(said)
             if backend == "g4fem":
-                ledger = {}
+                ledger, node_ledger = {}, {}
                 field, crossing, on_held, stored, solved_by = fem_transient(
                     body, mesh if mesh is not None else body.to_mesh(), held, loads, power / meshed,
                     conductivity, rho, specific_heat, start, step, film, region, precedence=precedence,
-                    flux=drawn, capacity_J_per_K=body_capacity, coupled=coupled, ledger=ledger)
+                    flux=drawn, capacity_J_per_K=body_capacity, coupled=coupled, ledger=ledger,
+                    node_film=node_film, node_ledger=node_ledger)
                 put_in = math.fsum(loads.values()) if loads is not None else power
                 coupled_rate = ledger.get("rate_W")
                 # What the body stored over the step leaves the account as a
@@ -4104,6 +4142,21 @@ def solve_meshfem(request, options, folder):
                         f"no lag (a2's F-i): the mean {ledger['mean_before_K']!r} -> {ledger['mean_after_K']!r} K; "
                         f"{coupled_rate:.6g} W stored by it on average over the step, apart from the body's "
                         f"{stored:.6g} W (energy_stored_coupled)")
+                if node_b is not None:
+                    # Node B's own step (stage 9b, R-127): what left the fuel to it, less its draw and its loss.
+                    record = node_b_step(node_b, node_which, t_b0, node_ledger["into_W"], step, was.get("node_b"))
+                    leaving["node_b"] = record.pop("carried")
+                    node_records[region] = record
+                    for quantity, number in (("energy_stored_node_b", record["stored_W"]),
+                                             ("energy_into_node_b", record["into_W"]),
+                                             ("temperature_node_b", record["T_after_K"])):
+                        if (quantity, region) in wanted:
+                            values.setdefault(quantity, {})[region] = number
+                    notes.append(
+                        f"{region}: node B, {record['J_per_K']!r} J/K: {record['into_W']:.9g} W in from the fuel "
+                        f"through its faces, {record['draw_W']!r} W drawn, {record['loss_W']:.9g} W lost (the "
+                        f"{record['set']}-set); T_B {record['T_before_K']!r} -> {record['T_after_K']!r} K, "
+                        f"{record['stored_W']:.9g} W stored by it (energy_stored_node_b)")
             else:
                 # CalculiX's own transient, the cross-check of g4fem's step
                 # (stage 8, M3-3): one DIRECT increment over the step, the same
@@ -4326,6 +4379,9 @@ def solve_meshfem(request, options, folder):
         # a2's numbers by body, every digit, for a reader (stage 9, M3; GATE_M3_A2_CODE_WORD): one json string, as a
         # provenance is strings.
         provenance["capacity_stated"] = json.dumps(capacities, sort_keys=True)
+    if node_records:
+        # node B's numbers by body, every digit, for a reader (stage 9b, R-127): one json string.
+        provenance["node_b"] = json.dumps(node_records, sort_keys=True)
     answer = {"values": values,
               "provenance": provenance,
               "log": [f"{provenance['solver']} on a mesh built from the app "
@@ -4823,6 +4879,131 @@ def stated_capacities(options):
                              + repr(coupled["weight"]))
         coupled = number(coupled["J_per_K"], "coupled_capacity's J_per_K")
     return body, coupled
+
+
+NODE_B_KEYS = ("J_per_K", "G_W_per_K", "T_start_K", "faces", "draw_W")
+NODE_B_QUANTITIES = ("energy_stored_node_b", "energy_into_node_b", "temperature_node_b")
+NODE_B_STEP = 1.0       # dt (G + W / (at - S)) / C_B at most: a node lagged one step does not overshoot (a CHOICE)
+
+
+def stated_node_b(options):
+    """
+    The lumped node a connection states (stage 9b, R-127; plan s9b/S9B_PLAN_4.md Q-4), checked, or None.
+    "node_b": {"J_per_K": C_B, "G_W_per_K": G, "T_start_K": T_B at the first call, "faces": [the body's faces it sits
+    behind], "draw_W": D, and optionally "loss": {"watts", "at", "surroundings"} and "after": {"draw_W", "loss"}}.
+    A body with its own temperature T_B and no place in the mesh, joined to the named faces by G (T_face - T_B),
+    T_face their area-weighted mean (node_b_film): on the body's side a film of h = G / A on each face, A their summed
+    area on this mesh, its outside T_B. D is a stated power leaving node B whatever its temperature; its loss is the
+    model's film law, watts (T_B - surroundings) / (at - surroundings), leaving node B. "after" changes D and the loss
+    with the connection's own stated change (its "after", sink_in_force), key by key as an after-set does; a node_b
+    "after" with no change on the connection is refused. A transient g4fem step's alone; a mis-stated key is refused
+    by name. Returns {"J_per_K", "G_W_per_K", "T_start_K", "faces", "before": (D, loss), "after": (D, loss)}.
+    """
+    node = options.get("node_b")
+    if node is None:
+        return None
+    if not options.get("transient") or str(options.get("backend", "calculix")).lower() != "g4fem":
+        raise ValueError("node_b is a transient g4fem step's: state transient true and backend g4fem")
+    if not isinstance(node, dict) or set(NODE_B_KEYS) - set(node) or set(node) - set(NODE_B_KEYS) - {"loss", "after"}:
+        raise ValueError(f"node_b is {{{', '.join(NODE_B_KEYS)}; and optionally loss and after}}, not {node!r}")
+
+    def number(value, what, zero=False):
+        if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+                or not (value >= 0 if zero else value > 0)):
+            raise ValueError(f"{what} is a number {'of zero or more' if zero else 'above zero'}, not {value!r}")
+        return float(value)
+
+    def loss_of(loss, what):
+        if loss is None:
+            return None
+        if not isinstance(loss, dict) or sorted(loss) != ["at", "surroundings", "watts"]:
+            raise ValueError(f"{what} is {{\"watts\", \"at\", \"surroundings\"}}, not {loss!r}")
+        watts = number(loss["watts"], f"{what}'s watts", zero=True)
+        around = number(loss["surroundings"], f"{what}'s surroundings")
+        at = number(loss["at"], f"{what}'s at")
+        if not at > around:
+            raise ValueError(f"{what} stated at {at:g} K is not above its surroundings at {around:g} K")
+        return {"watts": watts, "at": at, "surroundings": around}
+
+    faces = node["faces"]
+    if (not isinstance(faces, list) or not faces or not all(isinstance(face, str) for face in faces)
+            or len(set(faces)) != len(faces)):
+        raise ValueError(f"node_b's faces are a list of the body's faces, each named once, not {faces!r}")
+    before = (number(node["draw_W"], "node_b's draw_W", zero=True), loss_of(node.get("loss"), "node_b's loss"))
+    after = node.get("after")
+    if after is None:
+        changed = before
+    else:
+        if not isinstance(after, dict) or not after or set(after) - {"draw_W", "loss"}:
+            raise ValueError(f"node_b's after is {{\"draw_W\", \"loss\"}}, one or both, not {after!r}")
+        if not options.get("after"):
+            raise ValueError("node_b states an after-set and the connection states no change: node B's change is "
+                             "the connection's own (its after)")
+        changed = (number(after["draw_W"], "node_b's after draw_W", zero=True) if "draw_W" in after else before[0],
+                   loss_of(after["loss"], "node_b's after loss") if "loss" in after else before[1])
+    return {"J_per_K": number(node["J_per_K"], "node_b's J_per_K"),
+            "G_W_per_K": number(node["G_W_per_K"], "node_b's G_W_per_K"),
+            "T_start_K": number(node["T_start_K"], "node_b's T_start_K"),
+            "faces": list(faces), "before": before, "after": changed}
+
+
+def node_b_film(node, node_set, region, solid, film, t_b, draws, dt):
+    """({face: (h, T_B)}, what was said): node B's film on this body's faces (stage 9b, R-127), put into `film`. h is
+    G / A on each face, A the faces' summed area on THIS mesh (g4fem's own, as a loss's area is), so the film carries
+    G (T_face - T_B) from the body, T_face the faces' area-weighted mean; T_B is the step's start value, lagged one
+    step as a law's h is, so the step stays one linear solve. Where a face is under a stated film (h_s, S) already, the
+    two are one film, h_s + h at (h_s S + h T_B) / (h_s + h): the same flow, film for film. A face carrying a draw of
+    the body's, in either set, is refused: node B's draw is its own. A step longer than NODE_B_STEP of node B's own
+    time C_B / (G + W / (at - S)) is refused."""
+    import numpy
+    area = 0.0
+    for face in node["faces"]:
+        if any(face in drawn for drawn in draws):
+            raise ValueError(f"{region}: {face} carries a draw of the body's and sits behind node B, whose draw is "
+                             f"its own (node_b's draw_W); state the draw on one")
+        try:
+            nodes, areas, _ = solid.face(face)
+        except Exception:
+            raise ValueError(f"{region}: node_b names {face}, and this mesh has no such face") from None
+        area += float(numpy.sum(areas[nodes]))
+    _draw, loss = node_set
+    slope = node["G_W_per_K"] + (0.0 if loss is None else loss["watts"] / (loss["at"] - loss["surroundings"]))
+    if not dt * slope / node["J_per_K"] <= NODE_B_STEP:
+        raise ValueError(f"{region}: node B's step of {dt:.9g} s is {dt * slope / node['J_per_K']:.6g} of its own "
+                         f"time C_B / (G + W / (at - S)), beyond {NODE_B_STEP:g}: lagged one step, it would overshoot")
+    h = node["G_W_per_K"] / area
+    own = {}
+    for face in node["faces"]:
+        own[face] = (h, t_b)
+        if face in film:
+            h_s, outside = film[face]
+            film[face] = (h_s + h, (h_s * outside + h * t_b) / (h_s + h))
+        else:
+            film[face] = (h, t_b)
+    return own, (f"{region}: node B behind {', '.join(node['faces'])}, {area:.9g} m2 on this mesh: G "
+                 f"{node['G_W_per_K']!r} W/K, so h = G / A = {h:.9g} W/m2/K against T_B {t_b!r} K at the step's "
+                 f"start, lagged one step; a face under a stated film takes the two as one film")
+
+
+def node_b_step(node, which, t_b, into, dt, carried):
+    """Node B's one step (stage 9b, R-127): C_B (T_B1 - T_B0) / dt = into - D - loss(T_B0), `into` what left the body
+    through node B's faces over the step (fem_transient's node_ledger), D and the loss node[which], the set in force
+    ("before" or "after"), the loss read
+    at T_B0, lagged one step as node B's film is. Returns its numbers, and under "carried" the state the next call
+    takes: T_K, and the sums since the first call of what came in, was drawn and was lost, in J, beside start_K, so
+    C_B (T_K - start_K) = into_J - drawn_J - lost_J is a reader's check of the whole run."""
+    draw, loss = node[which]
+    lost = 0.0 if loss is None else loss["watts"] * (t_b - loss["surroundings"]) / (loss["at"] - loss["surroundings"])
+    t_b1 = t_b + dt * (into - draw - lost) / node["J_per_K"]
+    carried = carried or {}
+    record = {"J_per_K": node["J_per_K"], "G_W_per_K": node["G_W_per_K"], "T_before_K": t_b, "T_after_K": t_b1,
+              "into_W": into, "draw_W": draw, "loss_W": lost, "stored_W": node["J_per_K"] * (t_b1 - t_b) / dt,
+              "set": which}
+    record["carried"] = {"T_K": t_b1, "start_K": finite(carried.get("start_K", node["T_start_K"])),
+                         "into_J": finite(carried.get("into_J", 0.0)) + dt * into,
+                         "drawn_J": finite(carried.get("drawn_J", 0.0)) + dt * draw,
+                         "lost_J": finite(carried.get("lost_J", 0.0)) + dt * lost}
+    return record
 
 
 def _stated_for(options, key, region):
