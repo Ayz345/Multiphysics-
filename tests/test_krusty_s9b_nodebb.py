@@ -13,10 +13,15 @@ here and no run record is read but the surrogate's out line the entry's literals
      SC2_NODEB's but node_b's J_per_K and coupled_capacity; no fuel_capacity_J_per_K, the specific_heat table kept; node
      B's G and T_B(0) unchanged; the meshfem use asks energy_stored_coupled and node B's three; the adapter admits it.
      sc2_node_b's J_per_K refused when not a capacity above zero.
+  C. THE A2 NOTE (R-149): SC2_NODEBB's printed a2 note names coupled_capacity and does NOT carry the clause
+     "fuel_capacity_J_per_K ... in place of specific_heat (removed ...)"; every entry that states fuel_capacity_J_per_K
+     or coupled_capacity but the two new ones prints the a2 note EQUAL to d125301's, the clause in it.
 
     C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_nodebb.py   (from the worktree)
 """
+import contextlib
 import copy
+import io
 import json
 import os
 import re
@@ -210,6 +215,51 @@ class B2_Composed(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 d.sc2_node_b(d.sc2_sink(at, around, d.SC2_SWITCH), at, around,
                              {"dT": 190.0, "loss_at_node_b": True, "J_per_K": bad})
+
+
+A2_NOTE = "   a2 (plan v2 R-1, R-2 F-i; GATE_M3_A2_CODE_WORD): "
+CLAUSE = "in place of specific_heat (removed"
+
+
+def a2_notes(module, runs):
+    """{run: the printed lines that start the a2 note} from module.compose(run), each in its own folder."""
+    got = {}
+    with tempfile.TemporaryDirectory() as folder:
+        for run in runs:
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                made = module.compose(run, Path(folder) / run, kinetics=str(ROOT / nb.KINETICS))
+            assert made is not None, printed.getvalue()[-2000:]
+            got[run] = [x for x in printed.getvalue().splitlines() if x.startswith(A2_NOTE)]
+    return got
+
+
+class C_TheA2Note(unittest.TestCase):
+
+    def test_c_the_new_entries_without_the_clause(self):
+        ca = surrogate_line()["C_A"]
+        for run, lines in a2_notes(nb.driver(), NEW).items():
+            self.assertEqual(lines, [A2_NOTE + f"coupled_capacity {{'J_per_K': {ca!r}, 'weight': 'capacity'}}; "
+                                     "the meshfem use asks energy_stored_coupled beside energy_stored"], run)
+            self.assertNotIn(CLAUSE, lines[0])
+            self.assertNotIn("fuel_capacity_J_per_K", lines[0])
+            print(f"C {run}: {lines[0].strip()}")
+
+    def test_c_every_old_a2_note_unchanged(self):
+        new = {}
+        for name in MERGED:
+            new.update(getattr(nb.driver(), name, {}))
+        old_runs = sorted(k for k, v in new.items() if k not in NEW
+                          and ("fuel_capacity_J_per_K" in v or "coupled_capacity" in v))
+        self.assertIn("SC2_A2", old_runs)
+        self.assertIn("SC2_A2_SMOKE", old_runs)
+        now, then = a2_notes(nb.driver(), old_runs), a2_notes(nb.driver_at(BASE_REV), old_runs)
+        for run in old_runs:
+            self.assertEqual(len(now[run]), 1, run)
+            self.assertEqual(now[run], then[run], run)
+            self.assertIn(CLAUSE, now[run][0])
+            self.assertIn("fuel_capacity_J_per_K 6000.0 J/K", now[run][0])
+        print(f"C the old entries, a2 note EQUAL to {BASE_REV}'s with the clause: {old_runs}")
 
 
 if __name__ == "__main__":

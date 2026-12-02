@@ -604,10 +604,11 @@ def compose(run_id, out, kinetics=None, again=False):
         said(f"   SC-2's sink: draw {connection['draw']}; the change {connection['after']}; conductivity "
              f"{connection['conductivity']!r}; shape {kind}")
     if "fuel_capacity_J_per_K" in change or "coupled_capacity" in change:
-        said(f"   a2 (plan v2 R-1, R-2 F-i; GATE_M3_A2_CODE_WORD): the connection's fuel_capacity_J_per_K "
-             f"{connection.get('fuel_capacity_J_per_K')!r} J/K in place of specific_heat (removed: the worker makes "
-             f"the fuel's one c_p from it at each call, on that call's mesh); coupled_capacity "
-             f"{connection.get('coupled_capacity')}; the meshfem use asks energy_stored_coupled beside energy_stored")
+        said("   a2 (plan v2 R-1, R-2 F-i; GATE_M3_A2_CODE_WORD): " + (  # R-149: the clause only when stated
+             f"the connection's fuel_capacity_J_per_K {connection.get('fuel_capacity_J_per_K')!r} J/K in place of "
+             "specific_heat (removed: the worker makes the fuel's one c_p from it at each call, on that call's mesh); "
+             if "fuel_capacity_J_per_K" in change else "") + f"coupled_capacity {connection.get('coupled_capacity')}; "
+             "the meshfem use asks energy_stored_coupled beside energy_stored")
     if "node_b" in change:
         said(f"   node B (stage 9b, R-127, R-131, R-132): {change['node_b']} -> node_b {connection['node_b']}; the "
              f"fuel's draw now {connection['draw']}; the meshfem use asks energy_stored_node_b, energy_into_node_b "
