@@ -476,27 +476,36 @@ def _mid_number(raw, places, at, needle):
     A character that is part of a number just before a needle that begins with
     one means it does - "5 bar" in "15 bar", "-5 bar", "1.5 bar" - except a
     full stop that ends a sentence: in the raw text followed by whitespace,
-    and after a character that is not a digit ("80 C. 30 minutes", not
-    ".5 bar" and not "step 1. 5 bar"; core finding F-2). And an exponent's
-    digits are part of its number: nothing begins right after an "e" that
-    follows a digit, nor at that "e" itself where a digit follows it ("5 Pa"
-    and "e5 Pa" in "1.02e5 Pa"; F-6). Read with no space taken out, so
-    "30e 5 dakika" holds "5 dakika".
+    and after a character that is no digit and no whitespace, read before the
+    first of a run of stops ("80 C. 30 minutes", "It ends... 5 bar", not
+    ".5 bar", "step 1. 5 bar", "3 . 5 bar" or "1... 5 bar"; core finding F-2,
+    R-167). And an exponent is part of its
+    number: nothing begins at an "e" that follows a digit or a stop and is
+    followed by digits, at a sign between the two, or right after either
+    ("5 Pa" and "e5 Pa" in "1.02e5 Pa", "-5 Pa" in "1.02e-5 Pa"; F-6). Read
+    with no space taken out, so "30e 5 dakika" holds "5 dakika".
     """
     here = places[at]
     digits = "0123456789"
-    if (needle[0] in digits and here > 1 and raw[here - 1] == "e"
-            and raw[here - 2] in digits):
-        return True
-    if (needle[0] == "e" and here and raw[here - 1] in digits
-            and here + 1 < len(raw) and raw[here + 1] in digits):
+    if needle[0] == "e":
+        e = here
+    elif needle[0] in "+-":
+        e = here - 1
+    elif needle[0] in digits:
+        e = here - 2 if raw[here - 1:here] in ("+", "-") else here - 1
+    else:
+        e = 0
+    if e > 0 and raw[e - 1] in digits + "." and re.match(r"e[+-]?[0-9]", raw[e:]):
         return True
     before = raw[places[at - 1]] if at else ""
     if needle[0] not in _NUMERIC or not before or before not in _NUMERIC:
         return False
-    stop = places[at - 1]
+    stop = first = places[at - 1]
+    while first > 0 and raw[first - 1] == ".":
+        first -= 1
     return not (before == "." and raw[stop + 1:stop + 2].isspace()
-                and stop > 0 and raw[stop - 1] not in digits)
+                and first > 0 and raw[first - 1] not in digits
+                and not raw[first - 1].isspace())
 
 
 def quoted_in(quote, source):

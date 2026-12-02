@@ -78,12 +78,31 @@ RULE = [
     ("5 Pa", "It is 1.02E5 Pa.", False),
     ("e5 Pa", "It is 1.02e5 Pa.", False),            # nor the e itself (R-161a)
     ("e5 Pa", "It is at e5 Pa.", True),              # no digit before that e
+    ("5 Pa", "It is at e5 Pa.", True),               # nor a number the 5 would be the exponent of (R-168)
     ("e 5 dakika", "30e 5 dakika izle.", True),      # nor a digit adjacent after it
     ("1.02e5 Pa", "It is 1.02e5 Pa.", True),
+    # R-167: a stop after a space or a stop is no sentence's end; an exponent's e may follow a stop, and its sign is its own
+    ("5 bar", "It runs at 3 . 5 bar.", False),
+    ("5 bar", "It runs at 1.. 5 bar.", False),
+    ("5 bar", "It runs at 1... 5 bar.", False),
+    ("5 bar", "... 5 bar at the inlet.", False),
+    ("30 minutes", "Keep it warm (about 80). 30 minutes.", True),
+    ("5 bar", " . 5 bar at the inlet.", False),
+    ("5 Pa", "It is 1.e5 Pa.", False),
+    ("e5 Pa", "It is 1.e5 Pa.", False),
+    ("5 Pa", "It is 1.02e-5 Pa.", False),
+    ("-5 Pa", "It is 1.02e-5 Pa.", False),
+    ("e-5 Pa", "It is 1.02e-5 Pa.", False),
+    ("5 Pa", "It is 1.02e+5 Pa.", False),
+    ("+5 Pa", "It is 1.02e+5 Pa.", False),
+    ("e+5 Pa", "It is 1.02e+5 Pa.", False),
+    ("1.02e-5 Pa", "It is 1.02e-5 Pa.", True),
+    ("-5 Pa", "It is a size-5 Pa-s.", True),         # an e of a word: no number before it
+    ("-5 Pa", "It was 30e -5 Pa.", True),            # not adjacent in the text
     ("5 bar", "It runs at 1.5 bar.", False),
     ("5 bar", "It runs at .5 bar.", False),
     ("5 bar", "Step 1. 5 bar then.", False),         # a digit before the stop
-    ("5 bar", "It ends... 5 bar then.", True),
+    ("5 bar", "It ends... 5 bar then.", True),       # read before the first stop of the run (R-167a)
     ("5 bar", "It ends...5 bar then.", False),       # no whitespace after it
     ("8030 minutes", "Keep it under 80 %. 30 minutes.", False),   # no digits glued across it
     ("30 minutes", "Keep it under 80 %. 30 minutes.", True),

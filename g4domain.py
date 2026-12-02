@@ -5399,11 +5399,13 @@ class CoupledModel(Block):
                 continue
             if all(self.region(name).fixed_temperature for name in between):
                 continue
-            methods = " and ".join(dict.fromkeys(owner.ID for owner in owners))
+            named = list(dict.fromkeys(owner.ID for owner in owners))
+            conduct = "conducts" if len(named) == 1 else "conduct"
             raise SystemError(
                 f"Interface {entry.get('name')}: the geometry states that "
-                f"{between[0]} and {between[1]} share this face, and {methods} "
-                f"conducts only across the contacts found in the shapes, which "
+                f"{between[0]} and {between[1]} share this face, and "
+                f"{' and '.join(named)} {conduct} only across the contacts "
+                f"found in the shapes, which "
                 f"finds none between these two - so no heat would cross it. "
                 f"The finite-element solve (the meshfem engine) reads the "
                 f"stated face and solves the two as one; or take the heat "

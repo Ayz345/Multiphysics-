@@ -77,7 +77,7 @@ class TwoPartsWithAStatedFace(unittest.TestCase):
 
     def test_one_of_each_names_both_methods(self):
         said = self.refused(compiled(methods=(("stack_1d", ("Lower",)), ("lumped", ("Upper",)))))
-        self.assertIn("heat.stack_1d and heat.lumped", said)
+        self.assertIn("heat.stack_1d and heat.lumped conduct only across", said)
 
     def test_two_lumped_domains_name_the_method_once(self):
         said = self.refused(compiled(methods=(("lumped", ("Lower",)), ("lumped", ("Upper",)))))
