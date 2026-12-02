@@ -4978,7 +4978,7 @@ only its head now names 9b.
 > stated validation uncertainty — against an experiment, not against another
 > calculation.
 
-### Stage 9b — The heat-pipe loop and the model-form gaps *(planned)*
+### Stage 9b — The heat-pipe loop and the model-form gaps *(closed 2 December 2026, on Casper's word)*
 
 *(Added 29 November 2026, on Casper's word: stage 9 closed on M2-M5, and
 what its M3 left takes a stage of its own before stage 10.)* Stage 9's M3
@@ -5019,6 +5019,30 @@ Casper's go, as at M5.
 > **Done when** the loop's answer for one of Ref. 4's transients is plotted
 > against its measured data with a stated validation uncertainty — against
 > the experiment, not against another calculation.
+
+**Stage 9b is closed** *(2 December 2026, on Casper's word)*. Its records
+are Gate's, under `C:\dev\stage9_measurements\s9b`. Suspect 1, the
+reflector (`GATE_S9B_REFL_RESULT_RECORD.txt` 799992f7): the bound term in
+its sign run moved U by +45.27 W, away from the text's 150 W; it is not
+carried further (R-106); the opposite sign was NOT RUN; the can is NOT
+GIVEN. Node B, the converters' lumped mass (Ref. 4's ~9.0 kJ/C behind
+Ref. 3's 190 C drop; `GATE_S9B_NODEB_RESULT_RECORD.txt` 7eafdc97):
+SC2_NODEB, Form B', moved U from 579.99 W to 203.01 W. The model of
+record is Form B'', the 9.0 kJ/C split by Ref. 2's Haynes 230 pipe mass
+at L_r 0 (`GATE_S9B_NODEBB_RESULT_RECORD.txt` f1ae501f): U 233.63 W,
+P(i*) 1183.56 W at 700 s, P_end 1417.20 W (NOT SETTLED, node B storing
+98.67 W), e5 20.23 K; beside the texts as its L-3 prints them, U +83.63 W
+(0.788 of SC-2's u2), P(i*) -16.44 W, P_end +67.20 W, e5 - 16 C +4.23 K
+(0.811 of SC-2's u5); the L_r 25 end is carried, not run (its L-5). N1
+Fig. 10, read on Casper's go (`GATE_S9B_FIG10_READ_RECORD.txt` 5824b06e):
+N1's 14 C is the core average's rise (13.99 +/- 0.20 C at 467 s), e5
++6.23 K beside it (1.20 of u5); the RAP reading is NOT SETTLED at the
+plot's edge; the figure gives no watt. As stage 9 did, Gate does not call
+the Done when met. The loop was NOT built: the pipes stay M3's boundary
+faces (option A); what moved the gap was node B, a lumped form. Suspects
+(2) T-A1's BELOW, (3) the step's time law and (5) the constant k: NOT
+TESTED. No cause of any size is claimed. Stage 9b closes on Casper's
+word.
 
 ### Stage 10 — Structural fragmentation under blast loading *(planned)*
 

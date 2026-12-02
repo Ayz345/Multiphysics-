@@ -301,6 +301,19 @@ gap, the undershoot U* 657 W against the text's 150 W: what form change
 outside the named suspects reaches it. ROW 5a's excursion was ABOVE on
 SC-2's run (e5 33.0 K against "about 16 C") and WITHIN on S-4b's run
 SC2_A2_H4 (e5 23.50980072282664 K).)*
+*(2 December 2026, on Casper's word: stage 9b is closed, its records
+Gate's `GATE_S9B_REFL_RESULT_RECORD.txt`, `GATE_S9B_NODEB_RESULT_RECORD.txt`,
+`GATE_S9B_NODEBB_RESULT_RECORD.txt` and `GATE_S9B_FIG10_READ_RECORD.txt`,
+under `C:\dev\stage9_measurements\s9b` (`ROADMAP.md` "Stage 9b"). The
+model of record is SC2_NODEBB at `89cac30` (Form B''). The open core
+findings are carried, each a finding from code lines, to be diagnosed
+read-only first, their answer files under
+`C:\dev\stage9_measurements\ui_limits`: F-1 HeatLumped / stack_1d double
+contact (`GATE_UI_AI_FILL_AND_G1_G7_ANSWER.md`); F-2 quoted_in's head
+(`GATE_UI_QUOTED_IN_ACK_MSG.txt`); F-3 heat.lumped reads no stated
+interface (`GATE_UI_CAD_CONTACT_ANSWER_MSG.txt`); F-4 gmsh cuts the
+process PATH (`GATE_UI_GMSH_PATH_ANSWER_MSG.txt`). What follows 9b is
+Casper's word.)*
 
 **Stage 9's M1 is done** (1 November 2026, closed on Casper's word): a
 live OpenMC on the clock - its heating shape live every 60 s of model time
