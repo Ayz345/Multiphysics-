@@ -722,10 +722,18 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
                                    "study",
         # and the two walls: a mean over the face the slabs share, which a
         # profile has no face for. On 22a420b this compiled and failed only
-        # in the run; since stage 7 it is refused as the goal is wired, and
-        # asked (a defect older than the stage)
-        "wall_study.json": "which is an open question of this study",
-        "wall_placed_study.json": "which is an open question of this study",
+        # in the run; since stage 7 it was refused as the goal is wired, and
+        # asked (a defect older than the stage). Since core finding F-3
+        # (R-162, R-165) the resolver's own profiles are refused first: the
+        # stated face they share carries no heat in a profile
+        "wall_study.json": "Interface Lower|Upper: the geometry states that "
+                           "Lower and Upper share this face, and "
+                           "heat.stack_1d conducts only across the contacts "
+                           "found in the shapes",
+        "wall_placed_study.json": "Interface Lower|Upper: the geometry "
+                                  "states that Lower and Upper share this "
+                                  "face, and heat.stack_1d conducts only "
+                                  "across the contacts found in the shapes",
         "tube_study.json": "the largest value of stress_vm in Tube, which is "
                            "an open question of this study",
         "tube_bank_study.json": "nothing in this study solves Tube#5 on a mesh",
@@ -1337,6 +1345,8 @@ ON_THE_MODEL_STEP = [
      "the reaction set uses {}, which is in no body's mixture and "),
     ('g4domain', 'CoupledModel._check_stack_contacts', 'NeedsInput',
      'Contact {} / {}: nothing says which face of {} it touches. I'),
+    ('g4domain', 'CoupledModel._check_stated_interfaces', 'SystemError',
+     'Interface {}: the geometry states that {} and {} share this '),
     ('g4domain', 'CoupledModel._contacts_at', 'SystemError',
      'Cannot resolve contact geometry at t={}: {}'),
     ('g4domain', 'CoupledModel._order_sources', 'SystemError',

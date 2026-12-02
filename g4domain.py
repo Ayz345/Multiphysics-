@@ -5236,6 +5236,7 @@ class CoupledModel(Block):
             with _said_by(domain):
                 domain.check_reads(self)
         self._check_stack_contacts()
+        self._check_stated_interfaces()
         self._source_domains = self._order_sources()
         self._prepared = True
 
@@ -5345,6 +5346,41 @@ class CoupledModel(Block):
                             f"contact_face on {near}'s heat method to 'front' "
                             f"or 'back'.", region=near)
                 self.contact_faces[(near, far)] = face
+
+    def _check_stated_interfaces(self):
+        """Refuse a stated interface this model's heat would not cross.
+
+        The geometry may state the face two bodies share (a CAD file's two
+        solids). `heat.lumped` and `heat.stack_1d` conduct only across the
+        contacts found in the shapes (`g4regions.find_interfaces`), which finds
+        none between two parts, so with a temperature in both bodies nothing
+        crossed the stated face and nothing said so (core finding F-3, R-162).
+        Where both are held at their temperatures there is nothing to conduct.
+        """
+        if not self.conduction:
+            return
+        config = getattr(self.spec, "config", None) or {}
+        found = {frozenset((a, b)) for a, b, area, _distance in self.interfaces
+                 if area > 0}
+        for entry in config.get("interfaces") or ():
+            between = [str(name) for name in entry.get("between") or ()]
+            if len(between) != 2 or frozenset(between) in found:
+                continue
+            owners = [self._owner.get(("temperature", name)) for name in between]
+            if not all(isinstance(owner, (HeatLumped, HeatStack1D))
+                       for owner in owners):
+                continue
+            if all(self.region(name).fixed_temperature for name in between):
+                continue
+            methods = " and ".join(dict.fromkeys(owner.ID for owner in owners))
+            raise SystemError(
+                f"Interface {entry.get('name')}: the geometry states that "
+                f"{between[0]} and {between[1]} share this face, and {methods} "
+                f"conducts only across the contacts found in the shapes, which "
+                f"finds none between these two - so no heat would cross it. "
+                f"The finite-element solve (the meshfem engine) reads the "
+                f"stated face and solves the two as one; or take the heat "
+                f"method off one of them.")
 
     def face_of(self, near, far):
         """Which end of `near`'s profile touches `far`: 0 or the last cell."""

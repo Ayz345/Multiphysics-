@@ -270,6 +270,7 @@ CHECKS = [
     ("roadmap_repairs", "energy, contact and restart regressions from the roadmap audit", None),
     ("gmsh_path", "gmsh is started in one place, and this process's PATH is put back after it", None),
     ("quoted_in", "where a quote begins is read with its spaces, and nothing begins inside a number", None),
+    ("stated_interface", "a stated face the heat methods would not cross is refused by name", None),
     ("review_stage6",
      "what a review of stages 1 to 6 found still open, pinned shut", None),
     ("review_findings", "the defects a review found, each pinned so it stays fixed", None),
