@@ -268,6 +268,7 @@ CHECKS = [
     ("burn_power",
      "a burn told its power by the study, and nothing else", None),
     ("roadmap_repairs", "energy, contact and restart regressions from the roadmap audit", None),
+    ("gmsh_path", "gmsh is started in one place, and this process's PATH is put back after it", None),
     ("review_stage6",
      "what a review of stages 1 to 6 found still open, pinned shut", None),
     ("review_findings", "the defects a review found, each pinned so it stays fixed", None),

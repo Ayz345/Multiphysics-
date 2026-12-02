@@ -555,6 +555,7 @@ class Body:
         solver, where a sliver surfaces as an arithmetic error naming an
         element number and nothing else.
         """
+        import g4cad
         gmsh = _gmsh()
         if size <= 0:
             raise MeshError(f"{self.name}: a mesh size must be positive")
@@ -564,7 +565,7 @@ class Body:
                 f"second-order node ordering differs from CalculiX's, and the "
                 f"deck that results is rejected by the solver as having "
                 f"inverted elements. Refine the mesh instead.")
-        gmsh.initialize()
+        g4cad.start_gmsh(gmsh)
         try:
             gmsh.option.setNumber("General.Terminal", 0)
             gmsh.model.add(self.name)
@@ -1259,7 +1260,7 @@ def touching(volume, volumes, by_name=None):
     if not others:
         return []
     found = []
-    gmsh.initialize()
+    g4cad.start_gmsh(gmsh)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("touching")
@@ -1316,7 +1317,7 @@ def what_they_share(volume, other, by_name=None):
     import g4cad
     gmsh = _gmsh()
     by_name = by_name or {}
-    gmsh.initialize()
+    g4cad.start_gmsh(gmsh)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("shared")
@@ -1590,7 +1591,7 @@ def meshed_family(instances, volumes, interfaces, size, order=1,
     if int(order) != 1:
         raise MeshError(f"{first.name}: only linear tetrahedra are written.")
     made = []
-    gmsh.initialize()
+    g4cad.start_gmsh(gmsh)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add(first.name)
@@ -1747,7 +1748,7 @@ def mesh_together(volumes, interfaces, size, min_quality=0.05, by_name=None):
     rotation, origin = places[0]
     moved = bool(any(origin)) or bool((rotation != _identity()).any())
     bodies = {}
-    gmsh.initialize()
+    g4cad.start_gmsh(gmsh)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("together")
@@ -1843,7 +1844,7 @@ def _mesh_placed(volumes, interfaces, size, min_quality, by_name):
               if len(entry.get("between") or ()) == 2
               and set(map(str, entry.get("between"))) <= here}
     order, bodies, solids, placed, shared_of, inputs = [], {}, {}, {}, {}, []
-    gmsh.initialize()
+    g4cad.start_gmsh(gmsh)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("placed")

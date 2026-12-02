@@ -112,6 +112,24 @@ def _gmsh():
     return gmsh
 
 
+def start_gmsh(gmsh):
+    """gmsh.initialize, with this process's PATH put back after it.
+
+    On Windows gmsh.initialize replaces the process's own PATH by a string it
+    made at its first call - that PATH's first 259 characters and a folder -
+    and does so again at every later call, os.environ untouched (core finding
+    F-4, gmsh 4.15.2). A child started without env= and a program named bare
+    are found through the cut one. Setting os.environ's current PATH to itself
+    writes it back; a PATH saved earlier could undo one the app has set since.
+    Every gmsh.initialize of the app goes through here.
+    """
+    try:
+        gmsh.initialize()
+    finally:
+        if "PATH" in os.environ:
+            os.environ["PATH"] = os.environ["PATH"]
+
+
 # -- the file ------------------------------------------------------------------
 
 _DIGESTS = {}          # (path, size, mtime) -> sha256, so a run hashes it once
@@ -1013,7 +1031,7 @@ def meeting_names(params, label="the part"):
            json.dumps(params.get("faces") or {}, sort_keys=True))
     if key not in _MEETING:
         gmsh = _gmsh()
-        gmsh.initialize()
+        start_gmsh(gmsh)
         try:
             gmsh.option.setNumber("General.Terminal", 0)
             gmsh.model.add("meeting")
@@ -1065,7 +1083,7 @@ def surface(params, label="the part", fineness=40.0):
     OpenCASCADE's volume, and said rather than assumed.
     """
     gmsh = _gmsh()
-    gmsh.initialize()
+    start_gmsh(gmsh)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("surface")
@@ -1309,7 +1327,7 @@ def describe(path, unit=None):
     if unit is not None:
         params["unit"] = unit
     gmsh = _gmsh()
-    gmsh.initialize()
+    start_gmsh(gmsh)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("part")
@@ -1368,7 +1386,7 @@ def describe_all(path, unit=None):
     if unit is not None:
         params["unit"] = unit
     gmsh = _gmsh()
-    gmsh.initialize()
+    start_gmsh(gmsh)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("assembly")
@@ -1410,7 +1428,7 @@ def describe_placed(volumes, by_name=None):
     """
     gmsh = _gmsh()
     volumes = list(volumes)
-    gmsh.initialize()
+    start_gmsh(gmsh)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("placed")
@@ -1470,7 +1488,7 @@ def describe_boolean(recipe, label="the body"):
     """
     params = {"boolean": recipe}
     gmsh = _gmsh()
-    gmsh.initialize()
+    start_gmsh(gmsh)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("made")
