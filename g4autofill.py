@@ -459,11 +459,44 @@ def _squash(text):
 _NUMERIC = set("0123456789.+-" + GROUPING)
 
 
+_KEPT = re.compile(r"[a-z0-9.+\-" + GROUPING + "]")
+
+
 def _normalise_quote(text, turkish=False):
     # A decimal comma is kept as the point it is - "1,5" and "1.5" are one
     # number, and neither is "15" (F2b) - and a grouping comma as itself.
-    return re.sub(r"[^a-z0-9.+\-" + GROUPING + "]", "",
-                  _decimal_commas(text or "", turkish).lower())
+    return "".join(_KEPT.findall(_decimal_commas(text or "", turkish).lower()))
+
+
+def _mid_number(raw, places, at, needle):
+    """Whether `needle`, found at `at` in the squashed text, begins inside a
+    number of `raw` (the text the squash reads; `places[i]` is where the
+    squashed text's i-th character stands in it).
+
+    A character that is part of a number just before a needle that begins with
+    one means it does - "5 bar" in "15 bar", "-5 bar", "1.5 bar" - except a
+    full stop that ends a sentence: in the raw text followed by whitespace,
+    and after a character that is not a digit ("80 C. 30 minutes", not
+    ".5 bar" and not "step 1. 5 bar"; core finding F-2). And an exponent's
+    digits are part of its number: nothing begins right after an "e" that
+    follows a digit, nor at that "e" itself where a digit follows it ("5 Pa"
+    and "e5 Pa" in "1.02e5 Pa"; F-6). Read with no space taken out, so
+    "30e 5 dakika" holds "5 dakika".
+    """
+    here = places[at]
+    digits = "0123456789"
+    if (needle[0] in digits and here > 1 and raw[here - 1] == "e"
+            and raw[here - 2] in digits):
+        return True
+    if (needle[0] == "e" and here and raw[here - 1] in digits
+            and here + 1 < len(raw) and raw[here + 1] in digits):
+        return True
+    before = raw[places[at - 1]] if at else ""
+    if needle[0] not in _NUMERIC or not before or before not in _NUMERIC:
+        return False
+    stop = places[at - 1]
+    return not (before == "." and raw[stop + 1:stop + 2].isspace()
+                and stop > 0 and raw[stop - 1] not in digits)
 
 
 def quoted_in(quote, source):
@@ -478,13 +511,19 @@ def quoted_in(quote, source):
 
     So the decimal point and sign are kept, and a match must not begin or end
     in the middle of a number: `5 bar` is a substring of `-5 bar` and of
-    `15 bar` character by character, and is neither of them.
+    `15 bar` character by character, and is neither of them. Where a number
+    begins is read in the text with its spaces (`_mid_number`).
     """
     if not quote:
         return False
     turkish = reads_as_turkish(source)
     needle = _normalise_quote(quote, turkish)
-    hay = _normalise_quote(source, turkish)
+    # The squashed text, and where each of its characters stood: a space
+    # thrown away still says where a number began. On the lowered text, whose
+    # length lower() can change (a dotted capital I).
+    raw = _decimal_commas(source or "", turkish).lower()
+    places = [found.start() for found in _KEPT.finditer(raw)]
+    hay = "".join(raw[place] for place in places)
     if not needle or needle not in hay:
         return False
     start = 0
@@ -492,9 +531,8 @@ def quoted_in(quote, source):
         at = hay.find(needle, start)
         if at < 0:
             return False
-        before = hay[at - 1] if at else ""
         after = hay[at + len(needle)] if at + len(needle) < len(hay) else ""
-        head_ok = not (needle[0] in _NUMERIC and before in _NUMERIC and before)
+        head_ok = not _mid_number(raw, places, at, needle)
         tail_ok = not (needle[-1] in _NUMERIC and after in _NUMERIC and after)
         # A full stop that ends a sentence closes the number before it (M1,
         # from main: "The multiplication factor is 1.02." never held "factor
