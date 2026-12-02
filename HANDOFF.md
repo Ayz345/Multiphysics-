@@ -3127,9 +3127,11 @@ self-equilibrating stress, in the closed forms for a slab, a cylinder and a
 sphere, matching the exact answer for a parabolic profile to 0.02% at forty
 cells and converging at second order. A contact can be given a *width* instead
 of a conductance, and then the gap narrows as the metal grows into it - a
-pellet at 400 W runs 220 K cooler than the same pellet against a conductance
-frozen at its cold value. And a stream now drives the wall's own convective
-face rather than removing heat from its mean by volume, with the fluid
+pellet at 400 W runs 235.5 K cooler than the same pellet against a conductance
+frozen at its cold value (re-made 3 December 2026; written 220 K while
+Fuel|Clad was conducted twice, core finding F-1). And a stream now drives the
+wall's own convective face rather than removing heat from its mean by volume,
+with the fluid
 temperature defined as the one that makes the wall's loss and the stream's gain
 equal identically: the residual sits at 1e-16 across the whole range of flow
 and film. And a reaction now runs at each cell's own temperature rather than

@@ -555,19 +555,23 @@ A UO₂ pellet, r = 4.1 mm in twelve radial cells, cladding held at 560 K, an
 
 | power (W) | centre (K) | growth (µm) | gap (µm) | h_gap (W/m²/K) | peak hoop (MPa) |
 |---:|---:|---:|---:|---:|---:|
-| 50 | 689.1 | 4.37 | 75.63 | 1983 | 71.5 |
-| 100 | 812.8 | 8.47 | 71.53 | 2097 | 144.7 |
-| 200 | 1042.6 | 15.86 | 64.14 | 2339 | 293.7 |
-| 300 | 1252.2 | 22.33 | 57.67 | 2601 | 444.5 |
-| 400 | 1444.7 | 28.02 | 51.98 | 2885 | 596.7 |
+| 50 | 702.4 | 4.60 | 75.40 | 1989 | 78.4 |
+| 100 | 836.2 | 8.83 | 71.17 | 2108 | 156.8 |
+| 200 | 1081.3 | 16.40 | 63.60 | 2358 | 313.6 |
+| 300 | 1301.6 | 22.94 | 57.06 | 2629 | 470.4 |
+| 400 | 1501.8 | 28.66 | 51.34 | 2922 | 627.2 |
+
+These rows were re-made on 3 December 2026: the earlier ones conducted the
+contact Fuel|Clad twice, once by the pellet's profile and once by the lumped
+cladding's domain (core finding F-1).
 
 The loop is worth having: against a conductance frozen at its cold value the
-pellet runs 16 K cooler at 100 W, 92 K at 250 W and **220 K** at 400 W. A fixed
-number cannot represent that in either direction.
+pellet runs 18.1 K cooler at 100 W, 101.6 K at 250 W and **235.5 K** at 400 W. A
+fixed number cannot represent that in either direction.
 
 The stress field is the classic one, and it is why fuel cracks radially: at
-300 W the hoop stress is −196 MPa at the centre and +445 MPa at the rim, so a
-crack starts on the outside and runs in. The radial stress is −196 MPa at the
+300 W the hoop stress is −268 MPa at the centre and +470 MPa at the rim, so a
+crack starts on the outside and runs in. The radial stress is −268 MPa at the
 centre and approaches zero at the free surface.
 
 ### Reactions where the body is hot

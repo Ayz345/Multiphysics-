@@ -993,6 +993,48 @@ def integrate_capacity(capacity_at, reference, temperature, intervals=40):
     return total * step / 3.0
 
 
+def conduct_contacts(domain, model, y, dy):
+    """Heat across every contact `domain` conducts, into dy.
+
+    Which domain conducts a contact is the model's answer
+    (`CoupledModel.contact_owner`), so none is conducted twice, and what
+    crosses it is that domain's `contact_flow`: the number `net_power` reads
+    too (`contact_power`), so what a body is given and what its ledger is told
+    it was given cannot drift (core findings F-1 and F-5).
+    """
+    if not model.conduction:
+        return
+    for name_a, name_b, area, distance in model.interfaces:
+        if model.contact_owner(name_a, name_b) is not domain:
+            continue
+        found = domain.contact_flow(model, y, name_a, name_b, area, distance)
+        if found is None:
+            continue
+        flow, (slot_a, cap_a, fixed_a), (slot_b, cap_b, fixed_b) = found
+        if not fixed_a and cap_a > 0:
+            dy[slot_a] -= flow / cap_a
+        if not fixed_b and cap_b > 0:
+            dy[slot_b] += flow / cap_b
+
+
+def contact_power(model, y, name):
+    """Watts into body `name` across its contacts, each by whichever domain
+    conducts it: the flow `conduct_contacts` applies."""
+    if not model.conduction:
+        return 0.0
+    power = 0.0
+    for name_a, name_b, area, distance in model.interfaces:
+        if name not in (name_a, name_b):
+            continue
+        owner = model.contact_owner(name_a, name_b)
+        if owner is None:
+            continue
+        found = owner.contact_flow(model, y, name_a, name_b, area, distance)
+        if found is not None:
+            power += -found[0] if name == name_a else found[0]
+    return power
+
+
 class HeatLumped(Domain):
     """One temperature per body, with conduction across the contacts."""
 
@@ -1023,24 +1065,28 @@ class HeatLumped(Domain):
         """
         power = model.input(u, "heat_source", region.name)
         power += model.dose_heating(u, region)
-        if not model.conduction:
-            return power
-        for name_a, name_b, area, distance in model.interfaces:
-            if region.name not in (name_a, name_b) or distance <= 0:
-                continue
-            a, b = model.region(name_a), model.region(name_b)
-            slot_a = model.find("temperature", name_a)
-            slot_b = model.find("temperature", name_b)
-            if slot_a is None or slot_b is None:
-                continue
-            ka = a.conductivity(model.at_temperature(y, name_a))
-            kb = b.conductivity(model.at_temperature(y, name_b))
-            if ka <= 0 or kb <= 0:
-                continue
-            conductance = area / (0.5 * distance / ka + 0.5 * distance / kb)
-            flow = conductance * (y[slot_a] - y[slot_b])
-            power += -flow if region.name == name_a else flow
-        return power
+        return power + contact_power(model, y, region.name)
+
+    def contact_flow(self, model, y, name_a, name_b, area, distance):
+        """(watts from a to b, (slot, capacity, fixed) of a, the same of b)
+        for a contact between two bodies with one temperature each, or None."""
+        a, b = model.region(name_a), model.region(name_b)
+        slot_a = model.find("temperature", name_a)
+        slot_b = model.find("temperature", name_b)
+        if slot_a is None or slot_b is None or distance <= 0:
+            return None
+        ka = a.conductivity(model.at_temperature(y, name_a))
+        kb = b.conductivity(model.at_temperature(y, name_b))
+        if ka <= 0 or kb <= 0:
+            return None
+        # Series resistance of the two halves, which is what makes an
+        # insulating layer beside a conductor behave like an insulator.
+        conductance = area / (0.5 * distance / ka + 0.5 * distance / kb)
+        flow = conductance * (y[slot_a] - y[slot_b])
+        ca = a.heat_capacity(model.at_temperature(y, name_a))
+        cb = b.heat_capacity(model.at_temperature(y, name_b))
+        return (flow, (slot_a, ca, a.fixed_temperature),
+                (slot_b, cb, b.fixed_temperature))
 
     def stored_energy(self, model, y, region):
         """How much heat this body holds above the temperature it started at."""
@@ -1068,28 +1114,7 @@ class HeatLumped(Domain):
             power += model.dose_heating(u, region)
             dy[slot] += power / capacity
 
-        if not model.conduction:
-            return
-        for name_a, name_b, area, distance in model.interfaces:
-            a, b = model.region(name_a), model.region(name_b)
-            slot_a = model.find("temperature", name_a)
-            slot_b = model.find("temperature", name_b)
-            if slot_a is None or slot_b is None or distance <= 0:
-                continue
-            ka = a.conductivity(model.at_temperature(y, name_a))
-            kb = b.conductivity(model.at_temperature(y, name_b))
-            if ka <= 0 or kb <= 0:
-                continue
-            # Series resistance of the two halves, which is what makes an
-            # insulating layer beside a conductor behave like an insulator.
-            conductance = area / (0.5 * distance / ka + 0.5 * distance / kb)
-            flow = conductance * (y[slot_a] - y[slot_b])
-            ca = a.heat_capacity(model.at_temperature(y, name_a))
-            cb = b.heat_capacity(model.at_temperature(y, name_b))
-            if not a.fixed_temperature and ca > 0:
-                dy[slot_a] -= flow / ca
-            if not b.fixed_temperature and cb > 0:
-                dy[slot_b] += flow / cb
+        conduct_contacts(self, model, y, dy)
 
 
 class DamageNRT(Domain):
@@ -3460,7 +3485,8 @@ class HeatStack1D(MaterialBlockDomain):
         Its own block's terms, asked of the block rather than restated here:
         the cell heating it was handed, plus what each end face is exchanging
         with whatever is outside it. The interior conductances cancel pairwise
-        by construction and are not part of a boundary balance.
+        by construction and are not part of a boundary balance. What crosses
+        its contacts is, as the model conducts them (`contact_power`).
         """
         entry = self._blocks.get(region.name)
         if entry is None:
@@ -3475,7 +3501,7 @@ class HeatStack1D(MaterialBlockDomain):
                                       values.get("h_left", 0.0))
         power += block._boundary_flux("right", cells[-1], values["T_right"],
                                       values.get("h_right", 0.0))
-        return power
+        return power + contact_power(model, y, region.name)
 
     def stored_energy(self, model, y, region):
         """How much heat this body holds above the temperature it started at.
@@ -3561,7 +3587,7 @@ class HeatStack1D(MaterialBlockDomain):
 
     def derivatives(self, model, t, y, dy, u):
         super().derivatives(model, t, y, dy, u)
-        self._conduct_contacts(model, y, dy)
+        conduct_contacts(self, model, y, dy)
 
     def jacobian_pattern(self, model):
         """
@@ -3608,12 +3634,10 @@ class HeatStack1D(MaterialBlockDomain):
             for name_a, name_b, area, _distance in model.interfaces:
                 if area <= 0:
                     continue
+                if model.contact_owner(name_a, name_b) is not self:
+                    continue
                 owner_a = model._owner.get(("temperature", name_a))
                 owner_b = model._owner.get(("temperature", name_b))
-                responsible = owner_a if isinstance(owner_a, HeatStack1D) \
-                    else owner_b
-                if responsible is not self:
-                    continue
                 if model.contact_between(name_a, name_b) is not None:
                     return None
                 for name in (name_a, name_b):
@@ -3652,8 +3676,9 @@ class HeatStack1D(MaterialBlockDomain):
             return []
         return list(range(span[0], span[0] + span[1]))
 
-    def _conduct_contacts(self, model, y, dy):
-        """Heat across every contact this domain is responsible for.
+    def contact_flow(self, model, y, name_a, name_b, area, distance):
+        """(watts from a to b, (slot, capacity, fixed) of a, the same of b)
+        for a contact this domain conducts, or None.
 
         Series resistance, written out rather than approximated: from the
         touching node to its own surface on each side, plus a gap between them
@@ -3662,39 +3687,25 @@ class HeatStack1D(MaterialBlockDomain):
         actually has - not half a body, which is what a lumped contact must
         assume because a lumped body has no inside.
 
-        Only one domain may add each contact or the heat crosses twice. The
-        owner of the first-named body claims it; where that owner is not a
-        stack, the second's does.
+        Only one domain may add each contact or the heat crosses twice
+        (`CoupledModel.contact_owner` says which).
         """
-        if not model.conduction:
-            return
-        for name_a, name_b, area, _distance in model.interfaces:
-            if area <= 0:
-                continue
-            owner_a = model._owner.get(("temperature", name_a))
-            owner_b = model._owner.get(("temperature", name_b))
-            responsible = owner_a if isinstance(owner_a, HeatStack1D) else owner_b
-            if responsible is not self:
-                continue
-            sides = []
-            for near, far, owner in ((name_a, name_b, owner_a),
-                                     (name_b, name_a, owner_b)):
-                side = self._side(model, y, near, far, owner, area)
-                if side is None:
-                    break
-                sides.append(side)
-            if len(sides) != 2:
-                continue
-            (slot_a, res_a, cap_a, fixed_a), (slot_b, res_b, cap_b, fixed_b) = sides
-            gap = self._gap_resistance(model, y, name_a, name_b, area)
-            total = res_a + res_b + gap
-            if total <= 0:
-                continue
-            flow = (y[slot_a] - y[slot_b]) / total
-            if not fixed_a and cap_a > 0:
-                dy[slot_a] -= flow / cap_a
-            if not fixed_b and cap_b > 0:
-                dy[slot_b] += flow / cap_b
+        if area <= 0:
+            return None
+        sides = []
+        for near, far in ((name_a, name_b), (name_b, name_a)):
+            owner = model._owner.get(("temperature", near))
+            side = self._side(model, y, near, far, owner, area)
+            if side is None:
+                return None
+            sides.append(side)
+        (slot_a, res_a, cap_a, fixed_a), (slot_b, res_b, cap_b, fixed_b) = sides
+        gap = self._gap_resistance(model, y, name_a, name_b, area)
+        total = res_a + res_b + gap
+        if total <= 0:
+            return None
+        flow = (y[slot_a] - y[slot_b]) / total
+        return flow, (slot_a, cap_a, fixed_a), (slot_b, cap_b, fixed_b)
 
     def _gap_resistance(self, model, y, name_a, name_b, area):
         """K/W of an imperfect contact, from whichever side stated one.
@@ -5268,6 +5279,22 @@ class CoupledModel(Block):
         """Whatever is solving contact for this pair, in either order."""
         models = getattr(self, "contact_models", None) or {}
         return models.get((name_a, name_b)) or models.get((name_b, name_a))
+
+    def contact_owner(self, name_a, name_b):
+        """The one domain that conducts the contact of these two, or None.
+
+        A profile knows which of its faces touches, so a stack conducts where
+        either body is one's: the first-named body's, else the second's. Where
+        neither is, the first-named body's lumped domain does, else the
+        second's. Each contact is conducted once (core finding F-1, R-158).
+        """
+        owners = [self._owner.get(("temperature", name))
+                  for name in (name_a, name_b)]
+        for kind in (HeatStack1D, HeatLumped):
+            for owner in owners:
+                if isinstance(owner, kind):
+                    return owner
+        return None
 
     def _check_cell_inventories(self):
         """Refuse a domain that would read the first cell as the whole body.
