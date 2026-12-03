@@ -1621,7 +1621,12 @@ def surface(params, label="the part", fineness=40.0):
                  for a in around for b in around if a < b}
         gmsh.option.setNumber("Mesh.MeshSizeMax", size / float(fineness))
         gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 16)
-        gmsh.model.mesh.generate(2)
+        try:
+            gmsh.model.mesh.generate(2)
+        except Exception as error:
+            # gmsh's words, with the body's name (core finding F-9, R-194)
+            raise CadError(f"{label}: gmsh could not mesh its surface to draw "
+                           f"it - {error}") from None
         node_tags, coordinates, _ = gmsh.model.mesh.getNodes()
         place = {int(tag): i for i, tag in enumerate(node_tags)}
         points = [tuple(float(c) for c in coordinates[3 * i:3 * i + 3])

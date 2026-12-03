@@ -211,6 +211,20 @@ def _degenerate(low, high, tolerance):
     return abs(high - low) <= tolerance
 
 
+def _filled(gmsh, names):
+    """gmsh.model.mesh.generate(3) for bodies meshed in one session, its
+    failure a MeshError that names them with gmsh's own words (core finding
+    F-9, R-194): gmsh's exception says what it could not do and nothing of
+    which body, and every caller here catches MeshError. As Body.mesh does it
+    for one body (F-8)."""
+    try:
+        gmsh.model.mesh.generate(3)
+    except Exception as error:
+        raise MeshError(
+            f"{', '.join(names)}: gmsh could not fill them with tetrahedra - "
+            f"{error}") from None
+
+
 def _tags(found):
     """The surfaces behind one face name: one for a primitive, any for a part."""
     return list(found) if isinstance(found, (list, tuple)) else [found]
@@ -1617,7 +1631,8 @@ def meshed_family(instances, volumes, interfaces, size, order=1,
         gmsh.option.setNumber("Mesh.MeshSizeMax", size)
         gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)
         gmsh.option.setNumber("Mesh.ElementOrder", 1)
-        gmsh.model.mesh.generate(3)                      # ONCE, for all of them
+        _filled(gmsh, [first.name] + [str(v.get("name")) for v in instances
+                                      if str(v.get("name")) != first.name])  # ONCE
         first._check_quality(gmsh, solid, min_quality)   # a rigid motion keeps it
         for volume, (rotation, origin) in zip(instances, places):
             body = Body.from_volume(with_interfaces(volume, interfaces))
@@ -1816,7 +1831,7 @@ def mesh_together(volumes, interfaces, size, min_quality=0.05, by_name=None):
         gmsh.option.setNumber("Mesh.MeshSizeMax", size)
         gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)
         gmsh.option.setNumber("Mesh.ElementOrder", 1)
-        gmsh.model.mesh.generate(3)
+        _filled(gmsh, sorted(bodies))
         for name, body in bodies.items():
             body.size = float(size)
             body._check_quality(gmsh, chosen[name], min_quality)
@@ -1934,7 +1949,7 @@ def _mesh_placed(volumes, interfaces, size, min_quality, by_name):
         gmsh.option.setNumber("Mesh.MeshSizeMax", size)
         gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)
         gmsh.option.setNumber("Mesh.ElementOrder", 1)
-        gmsh.model.mesh.generate(3)
+        _filled(gmsh, order)
         for name in order:
             body = bodies[name]
             body.size = float(size)
