@@ -427,22 +427,32 @@ def _sibling_contact(a, b, by_name, tolerance):
     """
     Contact area between two volumes sharing a mother.
 
-    Meshes are deliberately excluded. Deciding how much surface two arbitrary
-    CAD bodies share needs a mesh intersection, and a guess from bounding boxes
-    would be wrong in exactly the cases that matter. Put a mesh inside a mother
-    to couple it, or accept that it exchanges nothing with its siblings.
+    The app's own shapes, unturned, by closed forms from their stated params
+    (core finding F-7, R-203), each checked against OpenCASCADE's shared area:
+
+      spheres    concentric shells meeting radius to radius; a sphere meets
+                 anything else at a point, which is no area
+      tubes      shells on one axis meeting radius to radius - the shell's
+                 area over the overlap of their axial spans; two tubes
+                 meeting end to end - the overlap of their end annuli, for any
+                 offset of their (parallel) axes; side by side, a line
+      boxes      two boxes face to face, the overlap of the faces
+      box, tube  a tube's end on a box face, or a box face on a tube's end -
+                 the annulus inside the face's rectangle; a tube's side on a
+                 box face is a line
+
+    The forms are worked along the axes the bodies are built on, so a turned
+    box or tube is refused by name in every pair a form serves (R-204; stage
+    6b, Gate's C3) - a spin about a tube's own axis too, though it changes
+    nothing: letting one through is not this rule's.
+
+    Meshes are left out here: what a mesh shares with a sibling cannot be
+    measured, and a model that would conduct or diffuse across one refuses
+    it by name instead (R-206, g4domain's _check_mesh_contacts).
     """
     shape_a, shape_b = a["shape"], b["shape"]
     if shape_a == "mesh" or shape_b == "mesh":
         return 0.0
-    if shape_a == shape_b and shape_a in ("box", "tube"):
-        # Worked out along the axes the two are built on: a turned one would
-        # get an area for a contact it does not have (stage 6b, Gate's C3).
-        refused = g4placement.refuse_turned(
-            (a, b), "the contact between two of the app's own shapes",
-            "is worked out along the axes they are built on")
-        if refused:
-            raise SystemError(refused)
 
     if shape_a == shape_b == "sphere":
         ca, cb = absolute_centre(a, by_name), absolute_centre(b, by_name)
@@ -457,19 +467,18 @@ def _sibling_contact(a, b, by_name, tolerance):
             return 4.0 * math.pi * bmax ** 2
         return 0.0
 
+    if not {shape_a, shape_b} <= {"box", "tube"}:
+        return 0.0           # a sphere beside anything else: a point at most
+    # Worked out along the axes the two are built on: a turned one would get
+    # an area for a contact it does not have (stage 6b, Gate's C3; F-7 R-204).
+    refused = g4placement.refuse_turned(
+        (a, b), "the contact between two of the app's own shapes",
+        "is worked out along the axes they are built on")
+    if refused:
+        raise SystemError(refused)
+
     if shape_a == shape_b == "tube":
-        ca, cb = absolute_centre(a, by_name), absolute_centre(b, by_name)
-        if _distance(ca, cb) > tolerance:
-            return 0.0
-        amin, amax = _radii(a)
-        bmin, bmax = _radii(b)
-        half_z = min(a["params"]["half_z"] * _scale(a),
-                     b["params"]["half_z"] * _scale(b))
-        if abs(amax - bmin) < 1e-9:
-            return 2.0 * math.pi * amax * 2.0 * half_z
-        if abs(bmax - amin) < 1e-9:
-            return 2.0 * math.pi * bmax * 2.0 * half_z
-        return 0.0
+        return _tube_contact(a, b, by_name, tolerance)
 
     if shape_a == shape_b == "box":
         ea, eb = _box_extent(a, by_name), _box_extent(b, by_name)
@@ -490,7 +499,106 @@ def _sibling_contact(a, b, by_name, tolerance):
                 overlap *= span
             if overlap > 0:
                 return overlap
+        return 0.0
+
+    tube, box = (a, b) if shape_a == "tube" else (b, a)
+    return _tube_end_on_box(tube, box, by_name)
+
+
+def _tube_span(volume, by_name):
+    """A tube's centre, its radii and its span along its own (z) axis, in metres."""
+    centre = absolute_centre(volume, by_name)
+    half = volume["params"]["half_z"] * _scale(volume)
+    return centre, _radii(volume), (centre[2] - half, centre[2] + half)
+
+
+def _tube_contact(a, b, by_name, tolerance):
+    """Two unturned tubes: shells radius to radius, or end to end (R-203)."""
+    ca, (amin, amax), za = _tube_span(a, by_name)
+    cb, (bmin, bmax), zb = _tube_span(b, by_name)
+    if _distance(ca, cb) <= tolerance:
+        # One centre: the shells' area over the shorter length, as it was.
+        half_z = min(a["params"]["half_z"] * _scale(a),
+                     b["params"]["half_z"] * _scale(b))
+        if abs(amax - bmin) < 1e-9:
+            return 2.0 * math.pi * amax * 2.0 * half_z
+        if abs(bmax - amin) < 1e-9:
+            return 2.0 * math.pi * bmax * 2.0 * half_z
+        return 0.0
+    apart = math.hypot(ca[0] - cb[0], ca[1] - cb[1])
+    if abs(za[1] - zb[0]) < 1e-9 or abs(zb[1] - za[0]) < 1e-9:
+        return _annuli(amin, amax, bmin, bmax, apart)
+    if apart <= tolerance:
+        span = min(za[1], zb[1]) - max(za[0], zb[0])
+        if span > 0:
+            if abs(amax - bmin) < 1e-9:
+                return 2.0 * math.pi * amax * span
+            if abs(bmax - amin) < 1e-9:
+                return 2.0 * math.pi * bmax * span
     return 0.0
+
+
+def _tube_end_on_box(tube, box, by_name):
+    """An unturned tube's end on an unturned box's z face, either way up: the
+    annulus inside the face's rectangle (R-203). A side on a face is a line."""
+    centre, (rmin, rmax), span = _tube_span(tube, by_name)
+    extent = _box_extent(box, by_name)
+    if abs(span[1] - extent[2][0]) < 1e-9 or abs(extent[2][1] - span[0]) < 1e-9:
+        rect = (extent[0][0] - centre[0], extent[0][1] - centre[0],
+                extent[1][0] - centre[1], extent[1][1] - centre[1])
+        return max(_disc_in_rect(rmax, *rect) - _disc_in_rect(rmin, *rect), 0.0)
+    return 0.0
+
+
+def _lens(r1, r2, d):
+    """The area two discs of radii r1 and r2, centres d apart, share."""
+    if r1 <= 0 or r2 <= 0 or d >= r1 + r2:
+        return 0.0
+    if d <= abs(r1 - r2):
+        return math.pi * min(r1, r2) ** 2
+    a1 = r1 * r1 * math.acos((d * d + r1 * r1 - r2 * r2) / (2 * d * r1))
+    a2 = r2 * r2 * math.acos((d * d + r2 * r2 - r1 * r1) / (2 * d * r2))
+    kite = 0.5 * math.sqrt((-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2))
+    return a1 + a2 - kite
+
+
+def _annuli(a_in, a_out, b_in, b_out, d):
+    """The overlap of two annuli whose centres are d apart: each disc's lens
+    with the other's, the bores taken out (inclusion-exclusion)."""
+    found = (_lens(a_out, b_out, d) - _lens(a_out, b_in, d)
+             - _lens(a_in, b_out, d) + _lens(a_in, b_in, d))
+    return max(found, 0.0)
+
+
+def _disc_strip(x, r):
+    """The integral of sqrt(r^2 - x^2) from 0 to x, x clamped to the disc."""
+    x = max(-r, min(r, x))
+    return 0.5 * (x * math.sqrt(max(r * r - x * x, 0.0)) + r * r * math.asin(x / r))
+
+
+def _disc_below(x, y, r):
+    """The area of the disc of radius r at the origin with X <= x and Y <= y."""
+    if r <= 0 or x <= -r or y <= -r:
+        return 0.0
+    x = min(x, r)
+    if y >= r:
+        return 2.0 * (_disc_strip(x, r) - _disc_strip(-r, r))
+    w = math.sqrt(r * r - y * y)
+    high = min(w, x)
+    if y >= 0:
+        full = 2.0 * (_disc_strip(x, r) - _disc_strip(-r, r))
+        if high > -w:
+            full -= (_disc_strip(high, r) - _disc_strip(-w, r)) - y * (high + w)
+        return full
+    if high <= -w:
+        return 0.0
+    return (_disc_strip(high, r) - _disc_strip(-w, r)) + y * (high + w)
+
+
+def _disc_in_rect(r, x0, x1, y0, y1):
+    """The disc of radius r at the origin inside [x0, x1] x [y0, y1]."""
+    return (_disc_below(x1, y1, r) - _disc_below(x0, y1, r)
+            - _disc_below(x1, y0, r) + _disc_below(x0, y0, r))
 
 
 def touching_faces(a, b, by_name, tolerance=1e-9):
