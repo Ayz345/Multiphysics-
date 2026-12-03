@@ -2039,6 +2039,15 @@ class Study:
                 if method.applies_when and not g4catalog.applies(
                         method.applies_when, region, view):
                     continue
+            elif method.applies_when and not all(
+                    g4catalog.applies(method.applies_when, r, view)
+                    for r in view.regions
+                    if g4catalog.applies(cap.applies_when, r, view)):
+                # A pick for the whole system acts in every body, so it is
+                # offered only where each body it would act in takes it - a
+                # tube met across its end is not given heat.stack_1d this
+                # way either (core finding F-7, R-212).
+                continue
             out.append((cap, method))
         return out
 
@@ -2201,7 +2210,13 @@ class Study:
                         or where in existing.where):
                     return existing, False
             aside = getattr(self, "_aside", ())
-            if any(capability == cap.id for capability, _m, _b in aside):
+            # A domain whose method this body is not offered is not widened to
+            # it either - a tube met across its end is not given a neighbour's
+            # heat.stack_1d this way (core finding F-7, R-212): the body takes
+            # the method recommended for it, as after a go-back.
+            unoffered = where != GLOBAL and any(
+                not self._offers(d, where, view) for d in same)
+            if unoffered or any(capability == cap.id for capability, _m, _b in aside):
                 fit = [d for d in same if d.method == method.id]
                 if not fit:
                     # Said, every time: one capability now answers for these
@@ -2236,6 +2251,16 @@ class Study:
                 existing.extended.append(where)
             return existing, True
         return self._new_domain(cap, method, where, why), True
+
+    @staticmethod
+    def _offers(domain, where, view):
+        """Whether `domain`'s method is offered for the body `where`: its own
+        applies_when, as `_candidates` asks it."""
+        method = domain.spec()
+        region = view.region(where)
+        if method is None or region is None or not method.applies_when:
+            return True
+        return g4catalog.applies(method.applies_when, region, view)
 
     def _new_domain(self, cap, method, where, why):
         """A domain of the resolver's own for `method`, in `where`."""

@@ -458,6 +458,9 @@ PREDICATES = {
     "radioactive": lambda region, view: region.radioactive,
     "is_mesh": lambda region, view: region.mesh,
     "touches_something": lambda region, view: bool(region.touches),
+    # a tube a found contact meets across its END: its radial profile has no
+    # cell there (core finding F-7, R-212; g4regions.ends_met)
+    "no_contact_across_its_end": lambda region, view: not region.ends_met,
     "isolated_thermal_profile": lambda region, view: (
         not view.conduction or not any(view.region(name) and view.region(name).has_matter
                                        for name in region.touches)),
@@ -741,6 +744,7 @@ CAPABILITIES = [
             # declared here as 20 over the table's 10 (stage 6b, M1b).
             Method("stack_1d", "Finite elements through a body's thickness",
                    "working", "seconds", backend="thermal_bar",
+                   applies_when="no_contact_across_its_end",
                    limits="One direction: through the thickness, or from the "
                           "centre outward. A tube is solved as cylindrical "
                           "shells and a sphere as spherical ones, so a pellet "
@@ -881,6 +885,7 @@ CAPABILITIES = [
             Method("elastic_1d", "Elastic interference fit, with its stress "
                                  "and its conductance",
                    "working", "free", backend="contact.elastic_1d",
+                   applies_when="no_contact_across_its_end",
                    limits="Both bodies must be solved as profiles by "
                           "heat.stack_1d, and one must be inside the other. "
                           "Elastic only: a pressure past either body's yield "
@@ -3398,7 +3403,7 @@ METAL_ELEMENTS = {"Fe", "Cr", "Ni", "Al", "Cu", "Zr", "Ti", "W", "Mo", "Nb",
 class RegionView:
     """The facts about one body that the catalog's predicates ask about."""
 
-    def __init__(self, region, touches=()):
+    def __init__(self, region, touches=(), ends_met=()):
         self.name = region.name
         self.has_matter = bool(region.mixture)
         self.phase = "none"
@@ -3408,6 +3413,8 @@ class RegionView:
         self.radioactive = False
         self.mesh = (region.volume or {}).get("shape") == "mesh"
         self.touches = list(touches)
+        # the bodies a found contact meets across this tube's end (F-7 R-212)
+        self.ends_met = list(ends_met)
         self.temperature = getattr(region, "temperature", 293.15)
         self.volume_cm3 = 0.0
         try:
@@ -3479,7 +3486,15 @@ class SystemView:
             regions = spec.region_list()
         except Exception:
             regions = []
-        self.regions = [RegionView(r, contacts.get(r.name, [])) for r in regions]
+        # the one answer heat.stack_1d's compile reads too (F-7 R-212)
+        import g4regions
+        try:
+            ends = g4regions.ends_met([r.volume for r in spec.active_regions()],
+                                      self.interfaces)
+        except Exception:
+            ends = {}
+        self.regions = [RegionView(r, contacts.get(r.name, []), ends.get(r.name, []))
+                        for r in regions]
 
     def region(self, name):
         for r in self.regions:

@@ -381,7 +381,7 @@ def _box_extent(volume, by_name):
     return ((cx - hx, cx + hx), (cy - hy, cy + hy), (cz - hz, cz + hz))
 
 
-def find_interfaces(volumes, tolerance=1e-9, cut=None):
+def find_interfaces(volumes, tolerance=1e-9, cut=None, unmeasured=None):
     """
     Work out which regions touch, and across how much area.
 
@@ -396,6 +396,12 @@ def find_interfaces(volumes, tolerance=1e-9, cut=None):
     Returns [(name_a, name_b, area_m2, distance_m)]. The distance is between the
     two bodies' characteristic mid-planes: a slab-equivalent thickness of V/A for
     each, halved and added, which is the length a conduction calculation wants.
+
+    A pair whose share cannot be measured here (a CAD part where OpenCASCADE
+    cannot be asked) gets no area, as any pair it cannot measure, and is
+    appended to `unmeasured` as (name_a, name_b, why) where a list is given:
+    the model step refuses it by name where a contact reader holds both
+    (core finding F-7, R-213).
     """
     by_name = {v["name"]: v for v in volumes}
     interfaces = []
@@ -416,7 +422,11 @@ def find_interfaces(volumes, tolerance=1e-9, cut=None):
             elif a.get("mother") == b["name"]:
                 area = outer_area(a)
             elif a.get("mother") == b.get("mother"):
-                area = _sibling_contact(a, b, by_name, tolerance)
+                try:
+                    area = _sibling_contact(a, b, by_name, tolerance)
+                except Unmeasured as error:
+                    if unmeasured is not None:
+                        unmeasured.append((a["name"], b["name"], str(error)))
             if area > tolerance:
                 distance = 0.5 * (thickness(a) + thickness(b))
                 interfaces.append((a["name"], b["name"], area, max(distance, 1e-9)))
@@ -558,6 +568,30 @@ def meets_a_tube_end(tube, other, by_name):
     return abs(span[1] - ends[0]) < 1e-9 or abs(ends[1] - span[0]) < 1e-9
 
 
+def ends_met(volumes, interfaces):
+    """
+    The tubes a found contact meets across an END, each with the bodies that
+    meet it there: {tube: [body, ...]} (F-7 R-207, R-212). Siblings only, by
+    R-203's end-to-end and tube/box forms; a contact with area, as found.
+
+    A tube's radial profile has no cell at its end, so this one answer is what
+    heat.stack_1d's compile refuses, what the catalog does not offer
+    heat.stack_1d or contact.elastic_1d for, and what contact.elastic_1d
+    refuses: the offer and the refusals cannot drift apart.
+    """
+    by_name = {v.get("name"): v for v in volumes}
+    found = {}
+    for a, b, area, _distance in interfaces:
+        if area <= 0 or a not in by_name or b not in by_name:
+            continue
+        if by_name[a].get("mother") != by_name[b].get("mother"):
+            continue
+        for near, far in ((a, b), (b, a)):
+            if meets_a_tube_end(by_name[near], by_name[far], by_name):
+                found.setdefault(near, []).append(far)
+    return found
+
+
 def _tube_end_on_box(tube, box, by_name):
     """An unturned tube's end on an unturned box's z face, either way up: the
     annulus inside the face's rectangle (R-203). A side on a face is a line."""
@@ -619,6 +653,11 @@ def _disc_in_rect(r, x0, x1, y0, y1):
     """The disc of radius r at the origin inside [x0, x1] x [y0, y1]."""
     return (_disc_below(x1, y1, r) - _disc_below(x0, y1, r)
             - _disc_below(x1, y0, r) + _disc_below(x0, y0, r))
+
+
+class Unmeasured(SystemError):
+    """A pair whose shared area cannot be measured here; `find_interfaces`
+    gives it no area and marks it (F-7 R-213)."""
 
 
 # One OpenCASCADE answer per pair as placed, kept for the life of the process
@@ -691,7 +730,9 @@ def _occ_contact(a, b, by_name):
     (`may_touch`), and once per pair as placed. Two that overlap share a
     volume, not a face: 0.0, as before (core finding F-10's, not this one's).
     Where OpenCASCADE cannot be asked - gmsh absent, the part's file gone -
-    the contact is refused by name rather than taken as none.
+    this raises `Unmeasured` with the cause: `find_interfaces` gives the pair
+    no area and marks it, and the model step refuses it by name only where a
+    contact reader holds both (R-213).
     """
     if not may_touch(a, b, by_name):
         return 0.0
@@ -704,10 +745,9 @@ def _occ_contact(a, b, by_name):
         kind, value = g4volmesh.what_they_share(copy.deepcopy(a), copy.deepcopy(b),
                                                 by_name)
     except Exception as error:
-        raise SystemError(
-            f"{a.get('name')} and {b.get('name')} may touch, and how much a CAD "
-            f"part shares with a sibling is measured by OpenCASCADE (gmsh), "
-            f"which could not be asked here: {error}") from error
+        raise Unmeasured(
+            f"how much a CAD part shares with a sibling is measured by "
+            f"OpenCASCADE (gmsh), which could not be asked here: {error}") from error
     area = float(value) if kind == "face" else 0.0
     _OCC_CONTACTS[key] = area
     return area

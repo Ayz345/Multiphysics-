@@ -40,6 +40,8 @@ Where this stops being trustworthy is written on each class.
 
 import math
 
+import g4regions
+
 from g4domain import (Domain, GAS_CONSTANT, NeedsInput, OPTIONAL, REQUIRED,
                       REQUIRED_FROM_M0B, SystemError, Unfit,
                       characteristic_length, face_movement, outer_area,
@@ -889,6 +891,23 @@ class ContactElastic1D(Domain):
         for region in (self.regions(model) if self.where else ()):
             self._thickness(model, region.name)
         found = self.pairs(model)
+        # The thickness pressed through is the body's own profile, and a
+        # tube's runs from its bore to its rim: across a tube's END it has no
+        # cell to press on (F-7 R-212 (ii)) - the one answer the catalog's
+        # offer and heat.stack_1d's refusal read.
+        ends = g4regions.ends_met(getattr(model, "_contact_volumes", None) or (),
+                                  getattr(model, "interfaces", ()))
+        for name_a, name_b in found:
+            for near, far in ((name_a, name_b), (name_b, name_a)):
+                if far in ends.get(near, ()):
+                    raise SystemError(
+                        f"{self.ID}: {far} meets {near} across {near}'s end, "
+                        f"and the thickness a contact pressure acts through "
+                        f"is {near}'s profile from its bore to its rim, which "
+                        f"has no cell at its end - so there is no face there "
+                        f"to press on. Take the contact off {near}, or solve "
+                        f"the two with the finite-element solve (the meshfem "
+                        f"engine).")
         if not found:
             raise NeedsInput(
                 f"{self.ID}: contact is between two bodies that touch, and "

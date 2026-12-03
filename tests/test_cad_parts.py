@@ -737,6 +737,45 @@ class ThePartInAModel(unittest.TestCase):
                "params": {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0}}
         self.assertEqual(g4regions.find_interfaces([self.VOLUME, box]), [])
 
+    def test_a_part_that_cannot_be_measured_is_refused_where_heat_holds_both(self):
+        """Core finding F-7, R-213: the part and the box may touch by their boxes and OpenCASCADE cannot read the part's
+        file, so find_interfaces gives the pair no area and marks it; a model whose heat.lumped holds both refuses it by
+        name, the cause in the words, and one holding the box alone does not."""
+        import copy
+        import io
+        from contextlib import redirect_stdout
+        import g4gen
+        import g4molecule
+        box = {"name": "Wall", "shape": "box", "unit": "m", "mother": "World",
+               "params": {"half_x": 1.0, "half_y": 1.0, "half_z": 1.0}}
+        marked = []
+        self.assertEqual(g4regions.find_interfaces([copy.deepcopy(self.VOLUME), copy.deepcopy(box)],
+                                                   unmeasured=marked), [])
+        self.assertEqual([(a, b) for a, b, _why in marked], [("Bracket", "Wall")])
+        said = {}
+        for where in (("Bracket", "Wall"), ("Wall",)):
+            config = g4gen.default_config()
+            config["volumes"] = [copy.deepcopy(self.VOLUME), copy.deepcopy(box)]
+            spec = g4regions.SystemSpec.from_config(config)
+            for name in ("Bracket", "Wall"):
+                spec.regions[name].mixture = g4molecule.Mixture([(g4molecule.lookup("UO2"), 1)], density=10.4)
+                spec.regions[name].temperature = 400.0 if name == "Bracket" else 300.0
+            study = g4study.Study("r213")
+            study.goals = [g4study.Goal(quantity="temperature", where=[n]) for n in where]
+            study.domains.append(g4study.Domain(capability="heat", method="lumped", where=list(where), params={},
+                                                why="asked for"))
+            study.schedule.update(t_end=10.0, dt=1.0)
+            with redirect_stdout(io.StringIO()):
+                plan = g4compile.compile_study(study, spec)
+            said[where] = (plan.wired(), " ".join(plan.problems))
+        print()
+        print("  both: %s" % (said[("Bracket", "Wall")],))
+        wired, words = said[("Bracket", "Wall")]
+        self.assertFalse(wired)
+        for part in ("Contact Bracket / Wall", "heat.lumped", "OpenCASCADE", "meshfem"):
+            self.assertIn(part, words)
+        self.assertEqual(said[("Wall",)], (True, ""))
+
 
 class TheStudyAndItsPart(unittest.TestCase):
     """A study depends on a file outside itself (roadmap stage 6, Gate's C4)."""

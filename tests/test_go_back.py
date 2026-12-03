@@ -332,6 +332,17 @@ class AContactAsksWhetherItFitsFirst(unittest.TestCase):
         # stage 8, M3-6: the free run's study is KRUSTY's with the fuel's two MLI contacts stated - the same sixteen
         "krusty_free_run_study.json": [f"HeatPipe{i}" for i in range(8)] + [f"Pool{i}" for i in range(8)],
     }
+    # Core finding F-7 (R-203): each of the six clamps meets the radial MLI radius to radius with their centres apart
+    # along the axis, a contact found since; so a goal on a clamp asks for its partner, as any other does. The fuel and
+    # the two MLI discs are tubes met across their ends, where contact.elastic_1d is not offered (R-212): asked nothing.
+    for _krusty in ("krusty_study.json", "krusty_free_run_study.json"):
+        STILL_ASKED[_krusty] = [f"Clamp{i}" for i in range(6)] + STILL_ASKED[_krusty]
+    del _krusty
+    # And a clamp's partner, once a person names it, is the radial MLI, which the two MLI discs meet across its ends: it
+    # is one temperature (heat.stack_1d is neither offered for it nor widened onto it, R-212), so the person's contact is
+    # refused as unfit - theirs, as a stated method's refusal is - not asked again.
+    PARTNER_UNFIT = {(k, f"Clamp{i}"): "RadialMLI is solved as one temperature"
+                     for k in ("krusty_study.json", "krusty_free_run_study.json") for i in range(6)}
 
     def test_the_resolvers_contact_on_a_lumped_body_goes_back_unasked(self):
         study, spec, _view = with_goal("01_msr", "contact_pressure", "Core")
@@ -421,6 +432,10 @@ class AContactAsksWhetherItFitsFirst(unittest.TestCase):
                 contact.pinned = True
                 study.resolve(view)
                 then = g4compile.refusal(study, spec)
+                if (name, body) in self.PARTNER_UNFIT:
+                    self.assertEqual((then.kind, then.record), ("unfit", contact), (name, body, then.words))
+                    self.assertIn(self.PARTNER_UNFIT[(name, body)], then.words)
+                    continue
                 self.assertEqual(then.kind, "input", (name, body, then.words))
                 # A body and its own child (stage 8, M2-14: a heat pipe and its
                 # sodium pool) - read from the geometry, by the child's mother:
@@ -435,8 +450,10 @@ class AContactAsksWhetherItFitsFirst(unittest.TestCase):
                     self.assertIn("State contact_face on", then.words)
         self.assertEqual({k: sorted(v) for k, v in asked.items()},
                          self.STILL_ASKED)
-        # 50 until stage 7b's M2 added the heated plate's two bodies
-        self.assertEqual(gone, 52)
+        # 50 until stage 7b's M2 added the heated plate's two bodies; 52
+        # until core finding F-7 (R-205): wall's and wall_placed's Lower and
+        # Upper touch by OpenCASCADE's face, and a goal on each goes back
+        self.assertEqual(gone, 56)
 
 
 class WhatTheResolverExtendsIsItsOwn(RodCase):
@@ -700,7 +717,11 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
     deficit nothing meshes. Twenty-one in all since stage 8's M3-6: KRUSTY's
     free-run study is refused in the words KRUSTY's study is. Twenty since its
     M3-7: the free run is the run of record, its domains and engines pinned,
-    and compiles wired."""
+    and compiles wired. Twenty-one since core finding F-7 (R-203, R-212): the
+    fuel meets its two MLI discs across its ends, so heat.stack_1d is not
+    offered for it; built from its goals alone the free run's fuel is one
+    temperature, and its goal on the fuel's largest temperature is a field
+    question no method here answers."""
 
     REFUSED = {
         "03_repository.json": "list at least one nuclide",
@@ -724,16 +745,13 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
         # profile has no face for. On 22a420b this compiled and failed only
         # in the run; since stage 7 it was refused as the goal is wired, and
         # asked (a defect older than the stage). Since core finding F-3
-        # (R-162, R-165) the resolver's own profiles are refused first: the
-        # stated face they share carries no heat in a profile
-        "wall_study.json": "Interface Lower|Upper: the geometry states that "
-                           "Lower and Upper share this face, and "
-                           "heat.stack_1d conducts only across the contacts "
-                           "found in the shapes",
-        "wall_placed_study.json": "Interface Lower|Upper: the geometry "
-                                  "states that Lower and Upper share this "
-                                  "face, and heat.stack_1d conducts only "
-                                  "across the contacts found in the shapes",
+        # (R-162, R-165) the resolver's own profiles were refused first: the
+        # stated face they share carried no heat in a profile. Since core
+        # finding F-7 (R-205, R-210) the shapes find that face, OpenCASCADE's
+        # 4e-4 m2, and the profiles ask which face of each it is
+        "wall_study.json": "nothing says which face of Lower it touches",
+        "wall_placed_study.json": "nothing says which face of Lower it "
+                                  "touches",
         "tube_study.json": "the largest value of stress_vm in Tube, which is "
                            "an open question of this study",
         "tube_bank_study.json": "nothing in this study solves Tube#5 on a mesh",
@@ -750,9 +768,19 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
         "cht_study.json": "a stream flowing over it has to be told which face "
                           "it flows over",
         # stage 8, M2-14: KRUSTY, its engine cleared - the resolver's own heat
-        # method asks which face of a heat pipe its own child, the sodium
-        # pool, touches
-        "krusty_study.json": "nothing says which face of HeatPipe0 it touches",
+        # method asked which face of a heat pipe its own child, the sodium
+        # pool, touches. Since core finding F-7 (R-203, R-212) the fuel meets
+        # its two MLI discs across its ends, so the resolver's heat for every
+        # body is heat.lumped, not heat.stack_1d, and what is refused is the
+        # transport's connection, as godiva's and the pincell's are
+        "krusty_study.json": "its connection names no model, regions, "
+                             "source_rate, which it must",
+        # and KRUSTY's free run, built from its goals alone: the fuel one
+        # temperature, its goal on the fuel's largest temperature a field
+        # question (F-7, R-212 (iii))
+        "krusty_free_run_study.json": "the largest value of temperature in "
+                                      "Fuel, which is an open question of "
+                                      "this study",
     }
 
     def test_thirteen_are_refused_each_for_what_it_asks(self):
@@ -1343,10 +1371,16 @@ ON_THE_MODEL_STEP = [
      '{} in {}: this reads one composition for the whole body, and'),
     ('g4domain', 'CoupledModel._check_reaction_species', 'SystemError',
      "the reaction set uses {}, which is in no body's mixture and "),
+    ('g4domain', 'CoupledModel._check_mesh_contacts', 'SystemError',
+     'Contact {} / {}: {} is an imported surface mesh, and what it'),
     ('g4domain', 'CoupledModel._check_stack_contacts', 'NeedsInput',
      'Contact {} / {}: nothing says which face of {} it touches. I'),
+    ('g4domain', 'CoupledModel._check_stack_contacts', 'SystemError',
+     "Contact {} / {}: {} meets {} across {}'s end, and {} solves "),
     ('g4domain', 'CoupledModel._check_stated_interfaces', 'SystemError',
      'Interface {}: the geometry states that {} and {} share this '),
+    ('g4domain', 'CoupledModel._check_unmeasured_contacts', 'SystemError',
+     'Contact {} / {}: the two may touch, and {} would carry nothi'),
     ('g4domain', 'CoupledModel._contacts_at', 'SystemError',
      'Cannot resolve contact geometry at t={}: {}'),
     ('g4domain', 'CoupledModel._order_sources', 'SystemError',
@@ -1441,6 +1475,8 @@ ON_THE_MODEL_STEP = [
      '{}: {} is solved as one temperature, so it has no thickness '),
     ('g4mech', 'ContactElastic1D.check', 'NeedsInput',
      '{}: contact is between two bodies that touch, and the bodies'),
+    ('g4mech', 'ContactElastic1D.check', 'SystemError',
+     "{}: {} meets {} across {}'s end, and the thickness a contact"),
     ('g4mech', 'ThermalStressFree._constants_known', 'NeedsInput',
      '{} in {}: nothing gives {} a {} - the method states none and'),
     ('g4mech', 'ThermalStressGradient._one_expansion', 'SystemError',

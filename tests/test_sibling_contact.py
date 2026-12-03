@@ -11,11 +11,21 @@ so heat.lumped and heat.stack_1d carried nothing across a face that exists
          centres differ along it - each against OpenCASCADE's shared area
   R-204  a turned box or tube refused in every pair a form serves
   R-205  a CAD part beside anything: OpenCASCADE's area where the two may
-         touch, or a refusal by name where it cannot be asked
+         touch
   R-206  a mesh that may touch a sibling refused by name where a method that
          conducts or diffuses across found contacts holds both; 0 elsewhere
   R-207  heat.stack_1d refuses a contact across a tube's end, contact_face
          stated or not: a tube's profile runs from its bore to its rim
+
+GATE_CORE_F7_STOP_RULING:
+
+  R-212  ONE predicate, g4regions.ends_met (a tube a found contact meets
+         across its END), read by R-207's refusal, by the catalog's offer of
+         heat.stack_1d and contact.elastic_1d, and by contact.elastic_1d's own
+         refusal (its thickness for a tube is the radial profile's)
+  R-213  where OpenCASCADE cannot be asked, find_interfaces gives the pair no
+         area and marks it, with the cause; the model step refuses it by name
+         only where a contact reader holds both
 
 Every number here is printed beside the one it is held to.
 """
@@ -39,6 +49,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import g4blocks  # noqa: E402,F401
+import g4catalog  # noqa: E402
 import g4compile  # noqa: E402
 import g4domain  # noqa: E402
 import g4gen  # noqa: E402
@@ -140,19 +151,26 @@ KRUSTY_OFFSET = [("Clamp%d" % i, "RadialMLI") for i in range(6)] + [
     ("LowerMLI", "Can"), ("UpperMLI", "Can"), ("LowerReflector", "Can"), ("UpperReflector", "Can"), ("Plug1", "Can")]
 
 
-def compiled(volumes, temps, method, params=None, where=None):
-    """A study holding `volumes`, the named ones at their temperatures in UO2, one heat domain."""
+def spec_of(volumes, temps):
+    """A system holding `volumes`, the named ones at their temperatures in UO2."""
     config = g4gen.default_config()
     config["volumes"] = copy.deepcopy(volumes)
     spec = g4regions.SystemSpec.from_config(config)
     for name, t in temps.items():
         spec.regions[name].mixture = g4molecule.Mixture([(g4molecule.lookup("UO2"), 1)], density=10.4)
         spec.regions[name].temperature = t
+    return spec
+
+
+def compiled(volumes, temps, method, params=None, where=None, more=()):
+    """A study holding `volumes`, the named ones at their temperatures in UO2, one heat domain (and `more`)."""
+    spec = spec_of(volumes, temps)
     study = g4study.Study("f7")
     study.goals = [g4study.Goal(quantity="temperature", where=[n]) for n in temps]
     study.domains.append(g4study.Domain(capability="heat", method=method,
                                         where=list(where if where is not None else temps),
                                         params=dict(params or {}), why="asked for"))
+    study.domains.extend(more)
     study.schedule.update(t_end=100.0, dt=1.0)
     with redirect_stdout(io.StringIO()):
         plan = g4compile.compile_study(study, spec)
@@ -263,14 +281,35 @@ class ACadPartSharesWhatOpenCascadeSays(unittest.TestCase):
         moved = cad("Upper", "Upper", (0.005, 0.0, 0.0))
         self.assertAlmostEqual(area(a, moved), 3e-4, delta=1e-15)
 
-    def test_where_opencascade_cannot_be_asked_it_says_so(self):
+    def test_where_opencascade_cannot_be_asked_the_pair_is_marked(self):
+        """R-213: no area, as any pair it cannot measure, and marked with the cause - not raised."""
         a, b = CAD_ROWS[0][1:]
+        marked = []
         with mock.patch.object(g4volmesh, "_gmsh", side_effect=g4volmesh.MeshError("gmsh is not installed")):
-            with self.assertRaises(g4regions.SystemError) as caught:
-                area(a, b)
-        words = str(caught.exception)
-        for part in ("Lower", "Upper", "OpenCASCADE", "gmsh is not installed"):
+            found = g4regions.find_interfaces([copy.deepcopy(a), copy.deepcopy(b)], unmeasured=marked)
+            self.assertEqual(area(a, b), 0.0)
+        print()
+        print("  marked: %s" % (marked,))
+        self.assertEqual(found, [])
+        self.assertEqual([(x, y) for x, y, _why in marked], [("Lower", "Upper")])
+        for part in ("OpenCASCADE", "gmsh is not installed"):
+            self.assertIn(part, marked[0][2])
+
+    def test_where_opencascade_cannot_be_asked_a_reader_of_both_refuses(self):
+        """R-213: refused at the model step by name, the cause in the words, where a contact reader holds both."""
+        a, b = CAD_ROWS[0][1:]
+        temps = {"Lower": 400.0, "Upper": 300.0}
+        with mock.patch.object(g4volmesh, "_gmsh", side_effect=g4volmesh.MeshError("gmsh is not installed")):
+            plan, _model = compiled([a, b], temps, "lumped")
+            alone, _m = compiled([a, b], temps, "lumped", where=["Lower"])
+        words = said(plan)
+        print()
+        print("  refused: %s" % words)
+        self.assertFalse(plan.wired())
+        for part in ("Lower / Upper", "heat.lumped", "OpenCASCADE", "gmsh is not installed", "meshfem"):
             self.assertIn(part, words)
+        self.assertNotIn("..", words)
+        self.assertTrue(alone.wired(), said(alone))
 
     def test_an_overlap_gets_what_it_got(self):
         a, b = cad("A"), box("B", 0.5, 0.5, 0.5, x=1.0, y=1.0, z=0.25)      # the box sits inside the part
@@ -352,6 +391,105 @@ class AStackHasNoCellAtATubesEnd(unittest.TestCase):
         plan, model = compiled([tube("A", 0, 1, 1), tube("B", 1, 2, 1)], {"A": 400.0, "B": 300.0}, "stack_1d")
         self.assertTrue(plan.wired(), said(plan))
         self.assertEqual(len(model.interfaces), 1)
+
+
+class NotOfferedWhereItIsRefused(unittest.TestCase):
+    """R-212: one answer, g4regions.ends_met - a tube a found contact meets across its END - read by heat.stack_1d's
+    refusal, by the catalog's offer of heat.stack_1d and contact.elastic_1d, and by contact.elastic_1d's refusal."""
+
+    ROWS = [("tube/tube end to end", [tube("A", 0, 1, 1), tube("B", 0, 1, 1, z=2.0)], {"A": ["B"], "B": ["A"]}),
+            ("a box on a tube's end", [tube("A", 0, 1, 1), box("B", 0.5, 0.5, 0.5, z=1.5)], {"A": ["B"]}),
+            ("a tube on a box", [box("A", 2, 2, 2), tube("B", 0, 1, 1, z=3.0)], {"B": ["A"]}),
+            ("a tube on a box, offset", [box("A", 2, 2, 2), tube("B", 0.3, 1, 1, x=1.5, z=3.0)], {"B": ["A"]}),
+            ("shells radius to radius", [tube("A", 0, 1, 1), tube("B", 1, 2, 1)], {}),
+            ("shells, centres apart in z", [tube("A", 0, 1, 1), tube("B", 1, 1.5, 0.5, z=0.8)], {}),
+            ("a tube's side on a box face", [box("A", 0.5, 1, 1), tube("B", 0, 0.5, 0.5, x=1.0)], {}),
+            ("tubes apart, end planes met", [tube("A", 0, 1, 1), tube("B", 0, 1, 1, x=3.0, z=2.0)], {})]
+    TEMPS = {"A": 400.0, "B": 300.0}
+
+    def offered(self, view, capability, name):
+        return [m.id for m in g4catalog.capability(capability).applicable_methods(view.region(name), view)]
+
+    def test_the_answer(self):
+        print()
+        for title, volumes, expected in self.ROWS:
+            found = g4regions.ends_met(volumes, g4regions.find_interfaces(copy.deepcopy(volumes)))
+            print("  %-30s %s" % (title, found))
+            with self.subTest(title):
+                self.assertEqual(found, expected)
+
+    def test_the_offer_reads_it(self):
+        print()
+        for title, volumes, expected in self.ROWS:
+            view = g4catalog.SystemView(spec_of(volumes, self.TEMPS))
+            for name in ("A", "B"):
+                heat, contact = self.offered(view, "heat", name), self.offered(view, "contact", name)
+                print("  %-30s %s heat %s contact %s" % (title, name, heat, contact))
+                with self.subTest(title, body=name):
+                    self.assertEqual(view.region(name).ends_met, expected.get(name, []))
+                    self.assertEqual("stack_1d" in heat, name not in expected)
+                    self.assertIn("lumped", heat)
+                    if view.region(name).touches:
+                        self.assertEqual("elastic_1d" in contact, name not in expected)
+
+    def test_the_resolver_does_not_pick_what_the_compile_refuses(self):
+        print()
+        for title, volumes, expected in self.ROWS:
+            spec = spec_of(volumes, self.TEMPS)
+            study = g4study.Study("f7")
+            study.goals = [g4study.Goal(quantity="temperature", where=[n]) for n in self.TEMPS]
+            study.schedule.update(t_end=100.0, dt=1.0)
+            study.resolve(g4catalog.SystemView(spec))
+            stack = {n for d in study.domains if (d.capability, d.method) == ("heat", "stack_1d") for n in d.where}
+            with redirect_stdout(io.StringIO()):
+                plan = g4compile.compile_study(study, spec)
+                found = g4compile.refusal(study, spec)
+            print("  %-30s stack_1d on %s, wired %s%s" % (title, sorted(stack), plan.wired(),
+                                                          "" if found is None else ", " + found.kind))
+            with self.subTest(title):
+                self.assertFalse(stack & set(expected))
+                self.assertNotIn("no cell at its end", said(plan))
+                self.assertTrue(plan.wired() or found.kind == "input", said(plan))
+
+    def test_a_pick_for_the_whole_system_reads_it_too(self):
+        """A method picked for every body (a quantity of global scope, krusty_study's flux and criticality) acts in
+        each, so it is offered only where each body takes it."""
+        print()
+        for title, volumes, expected in self.ROWS:
+            view = g4catalog.SystemView(spec_of(volumes, self.TEMPS))
+            everywhere = [m.id for c, m in g4study.Study("f7")._candidates("temperature", g4study.GLOBAL, view)
+                          if c.id == "heat"]
+            print("  %-30s heat everywhere %s" % (title, everywhere))
+            with self.subTest(title):
+                self.assertIn("lumped", everywhere)
+                self.assertEqual("stack_1d" in everywhere, not expected)
+
+    def test_contact_elastic_1d_refuses_across_a_tube_end(self):
+        """Stated, not offered: its thickness for a tube is the profile from the bore to the rim."""
+        contact = g4study.Domain(capability="contact", method="elastic_1d", where=["A", "B"], params={}, why="asked for")
+        for title, volumes, _expected in self.ROWS[:3]:
+            with self.subTest(title):
+                plan, _model = compiled(volumes, self.TEMPS, "stack_1d", {"contact_face": "front"}, more=[contact])
+                words = said(plan)
+                print("  %-30s %s" % (title, words))
+                self.assertFalse(plan.wired())
+                for part in ("contact.elastic_1d", "across", "no face there to press on"):
+                    self.assertIn(part, words)
+
+    def test_one_answer_for_the_offer_and_the_refusals(self):
+        """Where ends_met says otherwise, the offer and the stack's refusal both follow it."""
+        ends, shells = self.ROWS[0][1], self.ROWS[4][1]
+        with mock.patch.object(g4regions, "ends_met", return_value={}):
+            view = g4catalog.SystemView(spec_of(ends, self.TEMPS))
+            self.assertIn("stack_1d", self.offered(view, "heat", "A"))
+            plan, _model = compiled(ends, self.TEMPS, "stack_1d")
+            self.assertNotIn("no cell at its end", said(plan))
+        with mock.patch.object(g4regions, "ends_met", return_value={"A": ["B"]}):
+            view = g4catalog.SystemView(spec_of(shells, self.TEMPS))
+            self.assertNotIn("stack_1d", self.offered(view, "heat", "A"))
+            self.assertNotIn("elastic_1d", self.offered(view, "contact", "A"))
+            plan, _model = compiled(shells, self.TEMPS, "stack_1d")
+            self.assertIn("no cell at its end", said(plan))
 
 
 class LumpedHeatCrossesTubeEnds(unittest.TestCase):

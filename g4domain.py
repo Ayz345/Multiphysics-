@@ -5249,6 +5249,7 @@ class CoupledModel(Block):
         self._check_stack_contacts()
         self._check_stated_interfaces()
         self._check_mesh_contacts()
+        self._check_unmeasured_contacts()
         self._source_domains = self._order_sources()
         self._prepared = True
 
@@ -5351,8 +5352,9 @@ class CoupledModel(Block):
         if not self.conduction:
             return
         self.contact_faces = {}
-        placed = {v.get("name"): v
-                  for v in getattr(self, "_contact_volumes", None) or ()}
+        # The one answer the catalog's offer reads too (F-7 R-212).
+        ends = g4regions.ends_met(getattr(self, "_contact_volumes", None) or (),
+                                  self.interfaces)
         for a, b, area, _distance in self.interfaces:
             if area <= 0:
                 continue
@@ -5364,8 +5366,7 @@ class CoupledModel(Block):
                 owner = self._owner.get(("temperature", near))
                 if not isinstance(owner, HeatStack1D):
                     continue
-                if (near in placed and far in placed
-                        and g4regions.meets_a_tube_end(placed[near], placed[far], placed)):
+                if far in ends.get(near, ()):
                     with _said_by(owner):
                         raise SystemError(
                             f"Contact {a} / {b}: {far} meets {near} across "
@@ -5422,11 +5423,7 @@ class CoupledModel(Block):
                     continue
                 if "mesh" not in (a.get("shape"), b.get("shape")):
                     continue
-                pair = {a.get("name"), b.get("name")}
-                readers = [d.ID for d in self.domains
-                           if getattr(d, "ID", "") in self.CONTACT_READERS
-                           and (self.conduction or not d.ID.startswith("heat."))
-                           and pair <= {r.name for r in d.regions(self)}]
+                readers = self._contact_readers(a.get("name"), b.get("name"))
                 if not readers or not g4regions.may_touch(a, b, by_name):
                     continue
                 mesh, other = (a, b) if a.get("shape") == "mesh" else (b, a)
@@ -5439,6 +5436,36 @@ class CoupledModel(Block):
                     f"{mesh.get('name')} inside a mother body to couple it, or "
                     f"solve the two together with the finite-element solve "
                     f"(the meshfem engine).")
+
+    def _contact_readers(self, name_a, name_b):
+        """The methods holding both bodies that conduct or diffuse across the
+        contacts found in the shapes; heat only where the model conducts."""
+        pair = {name_a, name_b}
+        return [d.ID for d in self.domains
+                if getattr(d, "ID", "") in self.CONTACT_READERS
+                and (self.conduction or not d.ID.startswith("heat."))
+                and pair <= {r.name for r in d.regions(self)}]
+
+    def _check_unmeasured_contacts(self):
+        """Refuse a pair whose shared area could not be measured, where a
+        method that conducts or diffuses across found contacts holds both
+        (F-7 R-213). `g4regions.find_interfaces` gives such a pair no area and
+        marks it - a CAD part where OpenCASCADE cannot be asked - so nothing
+        would cross a face that may be there; where no such method holds both,
+        nothing reads a contact there and nothing is refused.
+        """
+        for a, b, why in getattr(self, "_unmeasured_contacts", None) or ():
+            readers = self._contact_readers(a, b)
+            if not readers:
+                continue
+            raise SystemError(
+                f"Contact {a} / {b}: the two may touch, and "
+                f"{' and '.join(dict.fromkeys(readers))} would carry nothing "
+                f"across them, since {why.rstrip('. ')}. Make OpenCASCADE "
+                f"available "
+                f"(gmsh) and the part's file readable, or solve the two "
+                f"together with the finite-element solve (the meshfem "
+                f"engine).")
 
     def _check_stated_interfaces(self):
         """Refuse a stated interface this model's heat would not cross.
@@ -5495,9 +5522,13 @@ class CoupledModel(Block):
                    for name, region in getattr(spec, "regions", {}).items()}
             # the bodies as they stand, for the mesh check (F-7 R-206)
             self._contact_volumes = volumes
-            found = g4regions.find_interfaces(volumes, cut=cut)
+            unmeasured = []
+            found = g4regions.find_interfaces(volumes, cut=cut, unmeasured=unmeasured)
         except Exception as error:
             raise SystemError(f"Cannot resolve contact geometry at t={t:g}: {error}") from error
+        # the pairs it could not measure, for the model step (F-7 R-213)
+        self._unmeasured_contacts = [(a, b, why) for a, b, why in unmeasured
+                                     if a in self._live_names and b in self._live_names]
         return [(a, b, area, distance) for a, b, area, distance in found
                 if a in self._live_names and b in self._live_names]
 
@@ -5512,6 +5543,7 @@ class CoupledModel(Block):
         self.interfaces = self._contacts_at(t, volumes)
         self._check_stack_contacts()
         self._check_mesh_contacts()
+        self._check_unmeasured_contacts()
         self._contacts_geometry = volumes
 
     def _check_reaction_species(self):
