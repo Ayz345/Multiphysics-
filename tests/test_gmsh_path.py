@@ -81,10 +81,11 @@ class StartsInOnePlace(unittest.TestCase):
         self.assertEqual([(name, where) for name, where, _line in initialize], [("g4cad.py", "start_gmsh")])
         self.assertEqual(sorted({(name, where) for name, where, _line in through}), [
             ("g4cad.py", "describe"), ("g4cad.py", "describe_all"), ("g4cad.py", "describe_boolean"),
-            ("g4cad.py", "describe_placed"), ("g4cad.py", "describe_profile"), ("g4cad.py", "meeting_names"), ("g4cad.py", "surface"),
+            ("g4cad.py", "describe_edges"), ("g4cad.py", "describe_placed"), ("g4cad.py", "describe_profile"),
+            ("g4cad.py", "meeting_names"), ("g4cad.py", "surface"),
             ("g4volmesh.py", "_mesh_placed"), ("g4volmesh.py", "mesh"), ("g4volmesh.py", "mesh_together"),
             ("g4volmesh.py", "meshed_family"), ("g4volmesh.py", "touching"), ("g4volmesh.py", "what_they_share")])
-        self.assertEqual(len(through), 13)
+        self.assertEqual(len(through), 14)
 
 
 class FakeGmsh:

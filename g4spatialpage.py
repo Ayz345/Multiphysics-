@@ -3445,7 +3445,10 @@ class SpatialWorkspace:
         if volume["shape"] == "cad":
             box, named = p.get("box_m") or [], p.get("faces") or {}
             drawn = p.get("profile") if isinstance(p.get("profile"), dict) else {}
+            edged = p.get("edges") if isinstance(p.get("edges"), dict) else {}
             made = ((p.get("boolean") or {}).get("op")
+                    or (edged.get("op") if edged.get("op") in ("round", "bevel")
+                        else None)
                     or next((how for how in ("pull", "turn") if how in drawn),
                             None))
             if len(box) != 6:

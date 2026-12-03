@@ -87,6 +87,18 @@ Every loop is wound counter-clockwise by the door, holes as the outline: a
 hole wound the other way is added by OpenCASCADE, not cut. Its `digest` is
 of the profile, as a recipe's is.
 
+**Rounded or bevelled edges.** A `cad` body may also be chosen edges of one
+body rounded or bevelled: `"edges": {"op": "round" | "bevel", "of":
+<operand>, "which": [edge signatures], "size": m}`, `of` one operand as a
+boolean's are, placed by its own pos and rotation; the signatures, {type,
+length, centre, box}, are in that frame and found as a face's are (one rule,
+`apart` by the measure's key), each exactly once. A seam, a pole and an edge
+whose faces meet smoothly are refused by name before OpenCASCADE is asked;
+outer and inner edges are told apart by a measured test and not mixed; and
+the made solid must lie inside `of` (outer edges) or hold it (inner),
+asked of copies in a model of their own. Placed by its own `pos` and
+rotation as any part; its `digest` is of the recipe, `of`'s files digested.
+
 gmsh is imported only when a part is actually opened, as in `g4volmesh`.
 """
 
@@ -259,20 +271,22 @@ def written(model, folder):
 
 
 OPERATIONS = ("cut", "fuse", "common")
-RECIPES = ("file", "boolean", "profile")
+RECIPES = ("file", "boolean", "profile", "edges")
 
 
 def recipe_kind(params, label="the part"):
     """Which part a `cad` body's params describe: "file", "boolean" (a body
-    made of others) or "profile" (a drawn profile, pulled or turned). One that
-    holds two of them is refused by name; one that holds none is a file's,
-    which `locate` refuses for naming none."""
+    made of others), "profile" (a drawn profile, pulled or turned) or "edges"
+    (chosen edges of one body rounded or bevelled). One that holds two of them
+    is refused by name; one that holds none is a file's, which `locate`
+    refuses for naming none."""
     held = [key for key in RECIPES if params.get(key)]
     if len(held) > 1:
         raise CadError(
             f"{label}: its record holds {' and '.join(repr(k) for k in held)}. "
-            f"A part is one of a file, a body made of others or a drawn "
-            f"profile: keep the one it is.")
+            f"A part is one of a file, a body made of others, a drawn "
+            f"profile or a body whose edges are rounded or bevelled: keep the "
+            f"one it is.")
     return held[0] if held else "file"
 
 
@@ -283,9 +297,12 @@ def _operands(recipe):
 def files_of(params):
     """Every params dict, this one and any operand's, that names a file."""
     found = [params] if params.get("file") else []
-    for operand in _operands(params.get("boolean") or {}):
-        if isinstance(operand, dict) and isinstance(operand.get("params"), dict):
-            found += files_of(operand["params"])
+    for key in ("boolean", "edges"):    # an edges body's `of` as an operand
+        recipe = params.get(key)
+        for operand in _operands(recipe if isinstance(recipe, dict) else {}):
+            if isinstance(operand, dict) \
+                    and isinstance(operand.get("params"), dict):
+                found += files_of(operand["params"])
     return found
 
 
@@ -314,9 +331,10 @@ def source_digest(params, label="the part"):
         return value
 
     # A boolean's text is what it always was, so no record's digest moves; a
-    # profile's is marked as one, so a profile and a recipe never share one.
+    # profile's and an edges body's are marked as theirs, so no two kinds of
+    # recipe share one.
     text = json.dumps(plain(recipe) if kind == "boolean"
-                      else {"profile": plain(recipe)}, sort_keys=True)
+                      else {kind: plain(recipe)}, sort_keys=True)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -477,9 +495,31 @@ def place(gmsh, dimtags, rotation, origin, label="the body"):
     gmsh.model.occ.synchronize()
 
 
+def _operand(gmsh, operand, label):
+    """One operand of a recipe - a boolean's, or an edges body's `of` - built
+    and placed where its own pos and rotation put it: its one solid's tag."""
+    import g4volmesh
+    name = str(operand.get("name") or "an operand")
+    params = operand.get("params") or {}
+    if operand.get("shape") in SHAPES:
+        tags = bring_in(gmsh, params, f"{label}'s {name}")
+    else:
+        try:
+            tags = [g4volmesh.Body.from_volume(operand)._build(gmsh)]
+        except g4volmesh.MeshError as error:
+            raise CadError(f"{label}: {error}") from None
+    if len(tags) != 1:
+        raise CadError(f"{label}: {name} is {len(tags)} solids, and an "
+                       f"operand is one")
+    # An operand is where its own pos and rotation put it: the recipe holds
+    # it whole, with no mother to be placed inside.
+    rotation, origin = placement(operand, {}, f"{label}'s {name}")
+    place(gmsh, [(3, tags[0])], rotation, origin, f"{label}'s {name}")
+    return tags[0]
+
+
 def _combined(gmsh, recipe, label):
     """The solids a recipe makes, in the current gmsh model."""
-    import g4volmesh
     op = recipe.get("op")
     if op not in OPERATIONS or not isinstance(recipe.get("of"), dict) \
             or not recipe.get("with"):
@@ -496,25 +536,8 @@ def _combined(gmsh, recipe, label):
         "takes each operand once, where its own pos puts it")
     if repeated:
         raise CadError(f"{label}: {repeated}")
-    built = []
-    for operand in _operands(recipe):
-        name = str(operand.get("name") or "an operand")
-        params = operand.get("params") or {}
-        if operand.get("shape") in SHAPES:
-            tags = bring_in(gmsh, params, f"{label}'s {name}")
-        else:
-            try:
-                tags = [g4volmesh.Body.from_volume(operand)._build(gmsh)]
-            except g4volmesh.MeshError as error:
-                raise CadError(f"{label}: {error}") from None
-        if len(tags) != 1:
-            raise CadError(f"{label}: {name} is {len(tags)} solids, and an "
-                           f"operand is one")
-        # An operand is where its own pos and rotation put it: the recipe holds
-        # it whole, with no mother to be placed inside.
-        rotation, origin = placement(operand, {}, f"{label}'s {name}")
-        place(gmsh, [(3, tags[0])], rotation, origin, f"{label}'s {name}")
-        built.append((3, tags[0]))
+    built = [(3, _operand(gmsh, operand, label))
+             for operand in _operands(recipe)]
     act = {"cut": gmsh.model.occ.cut, "fuse": gmsh.model.occ.fuse,
            "common": gmsh.model.occ.intersect}[op]
     try:
@@ -1008,6 +1031,253 @@ def _profiled(gmsh, profile, label):
     return [solid]
 
 
+# -- chosen edges of one body, rounded or bevelled (door E) ---------------------
+
+EDGE_OPS = ("round", "bevel")
+EDGE_KEYS = ("op", "of", "which", "size")
+# Two faces whose unit normals at an edge's middle are parallel to this - the
+# length of their cross product - meet smoothly there, and there is nothing to
+# round (R-189; P-0e: a round's tangent edge, "no suitable edges").
+SMOOTH_TOLERANCE = 1e-9
+# How far the part of the made solid inside `of` may be from all of it (an
+# outer edge's), or the part of `of` inside the made solid from all of `of`
+# (an inner edge's), as a fraction of `of`'s volume (R-196 b).
+CONTAINMENT_TOLERANCE = 1e-9
+# How far from an edge's middle the four points that tell an outer edge from
+# an inner one stand, as a fraction of the solid's size (R-196 a).
+SIDE_STEP = 1e-4
+
+
+def _edges_form(recipe, label):
+    """(op, size) of an edges recipe, its form checked (R-187)."""
+    if not isinstance(recipe, dict):
+        raise CadError(f"{label}: a body whose edges are rounded or bevelled "
+                       f"says op, of, which and size - not {recipe!r}")
+    stray = sorted((key for key in recipe if key not in EDGE_KEYS), key=str)
+    if stray:
+        raise CadError(f"{label}: its edges recipe holds "
+                       f"{', '.join(repr(key) for key in stray)}, which "
+                       f"nothing reads. It says op, of, which and size.")
+    op = recipe.get("op")
+    if op not in EDGE_OPS:
+        raise CadError(f"{label}: an edges body's op is "
+                       f"{' or '.join(EDGE_OPS)}, not {op!r}")
+    if not isinstance(recipe.get("of"), dict):
+        raise CadError(f"{label}: an edges body's `of` is the one body whose "
+                       f"edges it acts on - not {recipe.get('of')!r}")
+    size = recipe.get("size")
+    if isinstance(size, bool) or not isinstance(size, (int, float)) \
+            or not math.isfinite(size) or size <= 0:
+        raise CadError(f"{label}: the size of a {op} is a length in metres, "
+                       f"more than 0 - not {size!r}")
+    which = recipe.get("which")
+    if not isinstance(which, (list, tuple)) or not which:
+        raise CadError(f"{label}: `which` lists the edges it acts on, each as "
+                       f"its signature - not {which!r}")
+    repeated = g4placement.refuse_repeated(
+        [recipe["of"]], "a body whose edges are rounded or bevelled",
+        "acts on one body, where its own pos puts it")
+    if repeated:
+        raise CadError(f"{label}: {repeated}")
+    return op, float(size)
+
+
+def _edge_kind(gmsh, solid, tag, size, op, label):
+    """
+    "convex" or "concave": whether a picked edge of `solid` is an outer one (a
+    round there takes material away) or an inner one (it adds material: a
+    fin's foot, an L's inner edge) - or CadError, before OpenCASCADE is asked
+    to round it (R-189, R-196 a).
+
+    Refused by name: an edge of no length (a sphere's pole); a seam, the same
+    face on both sides of it (a cylinder's, a sphere's, a whole turn's); an
+    edge whose two faces meet smoothly there, their unit normals at its middle
+    parallel within SMOOTH_TOLERANCE.
+
+    Told apart by a measured test: from the edge's middle, the four points
+    SIDE_STEP of the size away along +-u1 +-u2, u the direction in each face
+    square to the edge. The two faces' planes there cut the plane square to the
+    edge into four sectors and each point lies in one; the body fills one
+    sector at an outer edge and three at an inner one. gmsh's isInside counts
+    the points inside the body: 1 is convex, 3 concave, any other count is
+    refused rather than guessed.
+    """
+    import numpy
+    sig = edge_signature(gmsh, tag)
+    if sig["length"] <= MATCH_TOLERANCE * size:
+        raise CadError(f"{label}: {_said(sig)} is a point - an edge of no "
+                       f"length, such as a sphere's pole. There is nothing to "
+                       f"{op} there.")
+    up, _down = gmsh.model.getAdjacencies(1, tag)
+    sides = sorted({int(face) for face in up} & set(faces_of(gmsh, solid)))
+    if len(sides) == 1:
+        raise CadError(f"{label}: {_said(sig)} is a seam - one face on both "
+                       f"sides of it, where OpenCASCADE closes a curved face "
+                       f"on itself. There is nothing to {op} there.")
+    if len(sides) != 2:
+        raise CadError(f"{label}: {_said(sig)} has {len(sides)} faces of the "
+                       f"body beside it, and an edge that is rounded or "
+                       f"bevelled has two.")
+    low, high = gmsh.model.getParametrizationBounds(1, tag)
+    t = 0.5 * (float(low[0]) + float(high[0]))
+    middle = numpy.array(gmsh.model.getValue(1, tag, [t]), dtype=float)
+    along = numpy.array(gmsh.model.getDerivative(1, tag, [t]), dtype=float)
+    along /= numpy.linalg.norm(along)
+    normals = []
+    for face in sides:
+        uv = gmsh.model.getParametrization(2, face, [float(c) for c in middle])
+        normal = numpy.array(gmsh.model.getNormal(face, uv), dtype=float)
+        normals.append(normal / numpy.linalg.norm(normal))
+    meeting = float(numpy.linalg.norm(numpy.cross(normals[0], normals[1])))
+    if meeting <= SMOOTH_TOLERANCE:
+        raise CadError(f"{label}: its two faces meet smoothly at {_said(sig)} "
+                       f"- their normals at its middle are parallel to "
+                       f"{meeting:.2g}. There is nothing to {op} there.")
+    across = [numpy.cross(normal, along) for normal in normals]
+    across = [u / numpy.linalg.norm(u) for u in across]
+    inside = 0
+    for a in (1.0, -1.0):
+        for b in (1.0, -1.0):
+            way = a * across[0] + b * across[1]
+            point = middle + SIDE_STEP * size * way / numpy.linalg.norm(way)
+            inside += int(gmsh.model.isInside(
+                3, solid, [float(c) for c in point]) > 0)
+    if inside == 1:
+        return "convex"
+    if inside == 3:
+        return "concave"
+    raise CadError(f"{label}: whether {_said(sig)} is an outer edge or an "
+                   f"inner one cannot be told from beside it ({inside} of the "
+                   f"4 points by its middle lie inside the body). It is not "
+                   f"{op}ed on a guess.")
+
+
+def _picked(gmsh, recipe, op, label):
+    """(solid, [edge tags], kind): `of` built and placed, the edges `which`
+    states found on its solid by the one matching rule (R-188), each checked
+    and classified (R-189, R-196 a), outer and inner never mixed."""
+    solid = _operand(gmsh, recipe["of"], label)
+    size = size_of(gmsh, solid)
+    present = {tag: edge_signature(gmsh, tag)
+               for tag in edges_of(gmsh, solid)}
+    tags = matched_edges(present, recipe["which"], size, label)
+    kinds = [_edge_kind(gmsh, solid, tag, size, op, label) for tag in tags]
+    if len(set(kinds)) > 1:
+        raise CadError(
+            f"{label}: {kinds.count('convex')} of the edges picked are outer "
+            f"edges, where a {op} takes material away, and "
+            f"{kinds.count('concave')} inner ones, where it adds material. "
+            f"{op.capitalize()} the outer and the inner edges in two steps.")
+    return solid, tags, kinds[0]
+
+
+def _made(gmsh, solid, tags, op, size, label, keep):
+    """The one solid OpenCASCADE's round (fillet) or bevel (chamfer, the same
+    distance on both faces) of `tags` makes; `solid` kept or removed."""
+    occ = gmsh.model.occ
+    try:
+        if op == "round":
+            out = occ.fillet([solid], tags, [size], removeVolume=not keep)
+        else:
+            mine = set(faces_of(gmsh, solid))
+            faces = [min({int(face) for face in gmsh.model.getAdjacencies(
+                1, tag)[0]} & mine) for tag in tags]
+            out = occ.chamfer([solid], tags, faces, [size],
+                              removeVolume=not keep)
+        occ.synchronize()
+    except Exception as error:
+        raise CadError(f"{label}: OpenCASCADE could not {op} those edges at "
+                       f"{size * 1e3:.6g} mm: {error}") from None
+    solids = sorted(tag for dim, tag in out if dim == 3)
+    if len(solids) != 1:
+        raise CadError(f"{label}: to {op} those edges made {len(solids)} "
+                       f"solids, and a body is one")
+    return solids[0]
+
+
+def _contained(gmsh, recipe, op, size, label):
+    """
+    R-196 (b), asked in a model of its own as R-174's questions are: the round
+    or bevel made on a copy of `of`, then intersected with it. At outer edges
+    the made solid lies inside `of` - the part of it inside `of` is all of it,
+    within CONTAINMENT_TOLERANCE of `of`'s volume - and is smaller; at inner
+    edges `of` lies inside the made solid, and it is larger. Otherwise, or
+    where OpenCASCADE cannot intersect the two (R-196a), refused by name: at
+    this size the result is not a round or bevel of those edges.
+    """
+    occ = gmsh.model.occ
+    current = gmsh.model.getCurrent()
+    gmsh.model.add("edges question")
+    try:
+        solid, tags, kind = _picked(gmsh, recipe, op, label)
+        whole = float(occ.getMass(3, solid))
+        made = _made(gmsh, solid, tags, op, size, label, keep=True)
+        volume = float(occ.getMass(3, made))
+        try:
+            common, _lineage = occ.intersect([(3, made)], [(3, solid)],
+                                             removeObject=False,
+                                             removeTool=False)
+            occ.synchronize()
+        except Exception as error:
+            raise CadError(
+                f"{label}: at this size ({size * 1e3:.6g} mm) OpenCASCADE "
+                f"cannot tell whether the result lies inside the body (its "
+                f"words: {error}), so it is not taken as a {op} of those "
+                f"edges.") from None
+        shared = math.fsum(float(occ.getMass(3, tag))
+                           for dim, tag in common if dim == 3)
+    finally:
+        gmsh.model.remove()
+        gmsh.model.setCurrent(current)
+    if kind == "convex":
+        ok = (abs(shared - volume) <= CONTAINMENT_TOLERANCE * whole
+              and volume < whole)
+        rule = (f"a {op} of outer edges takes material away, so what it makes "
+                f"lies inside the body and is smaller")
+    else:
+        ok = (abs(shared - whole) <= CONTAINMENT_TOLERANCE * whole
+              and volume > whole)
+        rule = (f"a {op} of inner edges adds material, so the body lies "
+                f"inside what it makes and that is larger")
+    if not ok:
+        raise CadError(
+            f"{label}: a {op} of {size * 1e3:.6g} mm of those edges makes a "
+            f"solid of {volume * 1e6:.9g} cm3, {shared * 1e6:.9g} cm3 of it "
+            f"inside the body of {whole * 1e6:.9g} cm3 it is made from; {rule}"
+            f". At this size the result is not a {op} of those edges.")
+
+
+def _edged(gmsh, recipe, label):
+    """The one solid an edges recipe makes, in the current model (R-187 to
+    R-191, R-196): its form checked, the question asked in a model of its own,
+    then `of` built and placed, its picked edges found again and rounded or
+    bevelled, the solid the operation made kept and what else it made taken
+    away."""
+    op, size = _edges_form(recipe, label)
+    _contained(gmsh, recipe, op, size, label)
+    occ = gmsh.model.occ
+    solid, tags, _kind = _picked(gmsh, recipe, op, label)
+    before = _entities(gmsh)
+    made = _made(gmsh, solid, tags, op, size, label, keep=False)
+    after = _entities(gmsh)
+    keep = {2: set(faces_of(gmsh, made))}
+    keep[1] = {abs(t) for _d, t in gmsh.model.getBoundary(
+        [(2, f) for f in keep[2]], combined=False, oriented=False)}
+    keep[0] = {abs(t) for _d, t in gmsh.model.getBoundary(
+        [(1, c) for c in keep[1]], combined=False, oriented=False)}
+    keep[3] = {made}
+    for dim in (3, 2, 1, 0):
+        stray = sorted((after[dim] - before[dim]) - keep[dim])
+        if stray:
+            occ.remove([(dim, t) for t in stray])
+    occ.synchronize()
+    volume = float(occ.getMass(3, made))
+    if not (math.isfinite(volume) and volume > 0):
+        raise CadError(f"{label}: to {op} those edges made a solid of "
+                       f"{volume!r} m3, which is no body")
+    return [made]
+
+
 # -- in an open gmsh session ---------------------------------------------------
 
 def bring_in(gmsh, params, label="the part"):
@@ -1022,6 +1292,8 @@ def bring_in(gmsh, params, label="the part"):
         return _combined(gmsh, params["boolean"], label)
     if kind == "profile":
         return _profiled(gmsh, params["profile"], label)
+    if kind == "edges":
+        return _edged(gmsh, params["edges"], label)
     path = locate(params, label)
     extension = os.path.splitext(path)[1].lower()
     if extension not in READABLE:
@@ -1271,10 +1543,10 @@ def refreshed(params, faces=None):
     record's own, where none are.
     """
     kind = recipe_kind(params)
-    if kind in ("boolean", "profile"):
-        record, _found = (describe_boolean(params["boolean"])
-                          if kind == "boolean" else
-                          describe_profile(params["profile"]))
+    if kind in ("boolean", "profile", "edges"):
+        record, _found = {"boolean": describe_boolean,
+                          "profile": describe_profile,
+                          "edges": describe_edges}[kind](params[kind])
         record["faces"] = dict(params.get("faces") or {}) if faces is None \
             else dict(faces)
         return record
@@ -1670,7 +1942,8 @@ def surface(params, label="the part", fineness=40.0):
 
         {"points": [(x, y, z)], "triangles": [(i, j, k)], "face": [index],
          "faces": [signature], "meets": {frozenset((a, b))}, "size": metres,
-         "volume_m3": ..., "outward": True}
+         "volume_m3": ..., "outward": True,
+         "edges": [{"signature": ..., "points": [[x, y, z]], "seam": bool}]}
 
     For drawing a part and pointing at it, nothing else: gmsh's own surface
     mesh, at a size of the part's diagonal over `fineness` and finer where it
@@ -1683,6 +1956,11 @@ def surface(params, label="the part", fineness=40.0):
     gmsh 4.15.2: they are - the divergence theorem over them gives the part's
     volume to the faceting. It is checked again here each time, against
     OpenCASCADE's volume, and said rather than assumed.
+
+    `edges` is every edge of the solid as it stands, for drawing and picking
+    one (door E, R-193): its signature, the points it is drawn through, and
+    `seam` - True for a seam (one face on both sides) and for a pole (no
+    length), which nothing rounds, so a view can grey them. Display only.
     """
     gmsh = _gmsh()
     start_gmsh(gmsh)
@@ -1705,6 +1983,16 @@ def surface(params, label="the part", fineness=40.0):
                 edges.setdefault((dim, abs(part)), set()).add(index[tag])
         meets = {frozenset((a, b)) for around in edges.values()
                  for a in around for b in around if a < b}
+        lines = []
+        for edge in edges_of(gmsh, solid):
+            sig = edge_signature(gmsh, edge)
+            up, _down = gmsh.model.getAdjacencies(1, edge)
+            pole = sig["length"] <= MATCH_TOLERANCE * size
+            lines.append({"signature": sig,
+                          "points": _edge_points(gmsh, edge, sig, size,
+                                                 fineness, pole),
+                          "seam": pole or len({int(f) for f in up}
+                                              & set(tags)) == 1})
         gmsh.option.setNumber("Mesh.MeshSizeMax", size / float(fineness))
         gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 16)
         try:
@@ -1733,9 +2021,27 @@ def surface(params, label="the part", fineness=40.0):
         return {"points": points, "triangles": triangles, "face": face,
                 "faces": [signature(gmsh, tag) for tag in tags],
                 "meets": meets, "size": size, "volume_m3": volume,
-                "outward": abs(enclosed - volume) <= 0.05 * volume}
+                "outward": abs(enclosed - volume) <= 0.05 * volume,
+                "edges": lines}
     finally:
         gmsh.finalize()
+
+
+def _edge_points(gmsh, tag, sig, size, fineness, pole):
+    """The points an edge is drawn through: a line's two ends; a curve at
+    equal steps of its parameter, four steps to a drawing mesh size (the
+    diagonal over `fineness`) of its length and never fewer than 8; a pole
+    the one point it is."""
+    if pole:
+        return [[float(c) for c in sig["centre"]]]
+    low, high = gmsh.model.getParametrizationBounds(1, tag)
+    low, high = float(low[0]), float(high[0])
+    steps = 1 if sig["type"] == "Line" else max(
+        8, math.ceil(4.0 * float(fineness) * sig["length"] / size))
+    flat = gmsh.model.getValue(1, tag, [low + (high - low) * i / steps
+                                        for i in range(steps + 1)])
+    return [[float(c) for c in flat[3 * i:3 * i + 3]]
+            for i in range(steps + 1)]
 
 
 def _signed(a, b, c):
@@ -2128,6 +2434,34 @@ def describe_profile(profile, label="the body"):
         solid = bring_in(gmsh, params, label)[0]
         faces = [(tag, signature(gmsh, tag)) for tag in faces_of(gmsh, solid)]
         record = {"profile": json.loads(json.dumps(profile)),
+                  "digest": source_digest(params, label),
+                  **measured(gmsh, solid), "faces": {}}
+    finally:
+        gmsh.finalize()
+    return record, faces
+
+
+def describe_edges(recipe, label="the body"):
+    """
+    The record of a body whose chosen edges are rounded or bevelled, and its
+    faces for naming (door E, R-192).
+
+        record, faces = g4cad.describe_edges(
+            {"op": "round", "of": block, "which": [edge], "size": 0.002})
+
+    As `describe_boolean` makes one for a recipe. No face has a name: the
+    faces of a round or a bevel are new faces, and whoever made the body says
+    what they are for.
+    """
+    params = {"edges": recipe}
+    gmsh = _gmsh()
+    start_gmsh(gmsh)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("rounded")
+        solid = bring_in(gmsh, params, label)[0]
+        faces = [(tag, signature(gmsh, tag)) for tag in faces_of(gmsh, solid)]
+        record = {"edges": json.loads(json.dumps(recipe)),
                   "digest": source_digest(params, label),
                   **measured(gmsh, solid), "faces": {}}
     finally:
