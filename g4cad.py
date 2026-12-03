@@ -69,6 +69,24 @@ a changed part. The recipe holds its operands whole and refers to no other
 body by name: a body it was made from can be edited or removed afterwards
 without this one quietly becoming something else.
 
+**A drawn profile.** A `cad` body may also be a profile drawn in its own XY
+plane, in metres, pulled along its own +z or turned about an axis in that
+plane: `"profile": {"outline": [curves], "holes": [[curves], ...],
+"pull": {"length": m}}` or `"turn": {"axis": {"point": [x, y], "direction":
+[dx, dy]}, "angle": degrees}`, a curve `{"line": [p, q]}`, `{"arc": [p,
+centre, q]}` (the arc under 180 degrees from p to q) or `{"circle": [centre,
+r]}` (alone in its loop). Placed by its `pos` and rotation as any part. What
+OpenCASCADE would make of a profile that crosses or touches itself is not
+asked of it: a loop not joined end to start, a curve of no length, an arc of
+180 degrees, a turn across its axis or onto it at a point is refused by name
+first; then the profile's curves are fragmented against each other and its
+outline cut by its holes, in a model of their own, and anything that splits,
+merges or loses area is refused; then the one solid made is held to the
+closed form of the profile (line and arc integrals; Pappus for a turn).
+Every loop is wound counter-clockwise by the door, holes as the outline: a
+hole wound the other way is added by OpenCASCADE, not cut. Its `digest` is
+of the profile, as a recipe's is.
+
 gmsh is imported only when a part is actually opened, as in `g4volmesh`.
 """
 
@@ -241,6 +259,21 @@ def written(model, folder):
 
 
 OPERATIONS = ("cut", "fuse", "common")
+RECIPES = ("file", "boolean", "profile")
+
+
+def recipe_kind(params, label="the part"):
+    """Which part a `cad` body's params describe: "file", "boolean" (a body
+    made of others) or "profile" (a drawn profile, pulled or turned). One that
+    holds two of them is refused by name; one that holds none is a file's,
+    which `locate` refuses for naming none."""
+    held = [key for key in RECIPES if params.get(key)]
+    if len(held) > 1:
+        raise CadError(
+            f"{label}: its record holds {' and '.join(repr(k) for k in held)}. "
+            f"A part is one of a file, a body made of others or a drawn "
+            f"profile: keep the one it is.")
+    return held[0] if held else "file"
 
 
 def _operands(recipe):
@@ -263,9 +296,10 @@ def source_digest(params, label="the part"):
     operand's file replaced by that file's digest - so it does not move when
     the study does, and does when an operand's file changes.
     """
-    recipe = params.get("boolean")
-    if not recipe:
+    kind = recipe_kind(params, label)
+    if kind == "file":
         return digest(locate(params, label))
+    recipe = params[kind]
 
     def plain(value):
         if isinstance(value, dict):
@@ -279,7 +313,10 @@ def source_digest(params, label="the part"):
             return [plain(item) for item in value]
         return value
 
-    text = json.dumps(plain(recipe), sort_keys=True)
+    # A boolean's text is what it always was, so no record's digest moves; a
+    # profile's is marked as one, so a profile and a recipe never share one.
+    text = json.dumps(plain(recipe) if kind == "boolean"
+                      else {"profile": plain(recipe)}, sort_keys=True)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -498,6 +535,479 @@ def _combined(gmsh, recipe, label):
     return solids
 
 
+# -- a drawn profile, pulled or turned (door P) --------------------------------
+
+# Lengths a profile is judged by, as a fraction of its size: the diagonal of
+# its curves' box. Ends that meet, a line's length, an arc's two radii, a point
+# on a turn's axis (GATE_CORE_P_CODE_WORD, R-173).
+PROFILE_TOLERANCE = 1e-9
+# An arc within this of 180 degrees, in radians, is one OpenCASCADE cannot
+# place: which half is not determined (P-0: a slot came out 4.389381 cm3 for
+# 8.410619).
+HALF_TURN_TOLERANCE = 1e-9
+# A curve leaving a turn's axis at a right angle: |cos| of its angle to the
+# axis at most this (R-176).
+RIGHT_ANGLE_TOLERANCE = 1e-9
+# The solid against the profile's closed form, relative (R-178). P-0g: twelve
+# bodies agreed to 2.01e-16, sixteen of the Reviewer's to 1.9e-16.
+VOLUME_TOLERANCE = 1e-12
+PROFILE_KEYS = ("outline", "holes", "pull", "turn")
+
+
+def _finite(value):
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value))
+
+
+def _xy(value):
+    if isinstance(value, (list, tuple)) and len(value) == 2 \
+            and all(_finite(v) for v in value):
+        return (float(value[0]), float(value[1]))
+    return None
+
+
+def _curve(curve, where):
+    """("line", p, q), ("arc", p, centre, q) or ("circle", centre, r)."""
+    if isinstance(curve, dict) and len(curve) == 1:
+        (kind, value), = curve.items()
+        if isinstance(value, (list, tuple)):
+            if kind == "line" and len(value) == 2:
+                p, q = _xy(value[0]), _xy(value[1])
+                if p is not None and q is not None:
+                    return ("line", p, q)
+            elif kind == "arc" and len(value) == 3:
+                p, c, q = (_xy(v) for v in value)
+                if None not in (p, c, q):
+                    return ("arc", p, c, q)
+            elif kind == "circle" and len(value) == 2:
+                c = _xy(value[0])
+                if c is not None and _finite(value[1]):
+                    return ("circle", c, float(value[1]))
+    raise CadError(
+        f"{where} is {curve!r}. A curve is {{'line': [p, q]}}, {{'arc': [p, "
+        f"centre, q]}} or {{'circle': [centre, r]}}, each point [x, y] in "
+        f"metres in the body's own XY plane.")
+
+
+def _sweep(p, c, q):
+    """An arc's radius at p, its start angle and its signed sweep, the one
+    under 180 degrees from p to q."""
+    start = math.atan2(p[1] - c[1], p[0] - c[0])
+    end = math.atan2(q[1] - c[1], q[0] - c[0])
+    sweep = (end - start + math.pi) % (2 * math.pi) - math.pi
+    return math.dist(p, c), start, sweep
+
+
+def _on_arc(angle, start, sweep):
+    """Whether the direction `angle` from the centre lies on the arc."""
+    if sweep >= 0:
+        return (angle - start) % (2 * math.pi) <= sweep
+    return (start - angle) % (2 * math.pi) <= -sweep
+
+
+def _points_of(curve, directions=()):
+    """The curve's ends, and its points farthest along each unit direction
+    where they lie on it (a circle's both ways)."""
+    if curve[0] == "line":
+        return [curve[1], curve[2]]
+    if curve[0] == "circle":
+        (cx, cy), r = curve[1], curve[2]
+        return [(cx + s * r * dx, cy + s * r * dy)
+                for dx, dy in directions for s in (1, -1)]
+    _kind, p, c, q = curve
+    r, start, sweep = _sweep(p, c, q)
+    found = [p, q]
+    for dx, dy in directions:
+        for s in (1, -1):
+            angle = math.atan2(s * dy, s * dx)
+            if _on_arc(angle, start, sweep):
+                found.append((c[0] + r * math.cos(angle),
+                              c[1] + r * math.sin(angle)))
+    return found
+
+
+def _ends(curve):
+    return (curve[1], curve[-1]) if curve[0] == "line" else (curve[1], curve[3])
+
+
+def _terms(curve):
+    """(area, first moment in x, first moment in y) of one curve by Green's
+    theorem, signed as the curve runs: 1/2 closed integral (x dy - y dx),
+    integral x dA = 1/2 closed integral x^2 dy, integral y dA = -1/2 closed
+    integral y^2 dx. A circle as OpenCASCADE winds it, counter-clockwise."""
+    if curve[0] == "line":
+        (x0, y0), (x1, y1) = curve[1], curve[2]
+        dx, dy = x1 - x0, y1 - y0
+        return (0.5 * (x0 * dy - y0 * dx),
+                0.5 * dy * (x0 * x0 + x0 * dx + dx * dx / 3.0),
+                -0.5 * dx * (y0 * y0 + y0 * dy + dy * dy / 3.0))
+    if curve[0] == "circle":
+        (cx, cy), r = curve[1], curve[2]
+        area = math.pi * r * r
+        return area, area * cx, area * cy
+    _kind, p, (cx, cy), q = curve
+    r, a, sweep = _sweep(p, (cx, cy), q)
+    b = a + sweep
+    sa, sb, ca, cb = math.sin(a), math.sin(b), math.cos(a), math.cos(b)
+    area = 0.5 * (r * r * sweep + r * (cx * (sb - sa) - cy * (cb - ca)))
+    cos1, sin1 = sb - sa, -(cb - ca)
+    cos2 = 0.5 * sweep + 0.25 * (math.sin(2 * b) - math.sin(2 * a))
+    sin2 = 0.5 * sweep - 0.25 * (math.sin(2 * b) - math.sin(2 * a))
+    cos3 = (sb - sb ** 3 / 3.0) - (sa - sa ** 3 / 3.0)
+    sin3 = (-cb + cb ** 3 / 3.0) - (-ca + ca ** 3 / 3.0)
+    mx = 0.5 * r * (cx * cx * cos1 + 2 * cx * r * cos2 + r * r * cos3)
+    my = 0.5 * r * (cy * cy * sin1 + 2 * cy * r * sin2 + r * r * sin3)
+    return area, mx, my
+
+
+def _profile(profile, label):
+    """The profile read and checked before OpenCASCADE is asked anything
+    (R-172, R-173, R-176). Returns its loops [(name, curves, wound)] - wound
+    is +1 where the loop runs counter-clockwise as given, -1 where the door
+    turns it round - its size, and how it is made: ("pull", length) or
+    ("turn", point, unit direction, angle in degrees)."""
+    if not isinstance(profile, dict):
+        raise CadError(
+            f"{label}: a drawn profile is {{'outline': [curves], 'holes': "
+            f"[[curves], ...], and 'pull' or 'turn'}}, not {profile!r}")
+    stray = sorted(str(k) for k in profile if k not in PROFILE_KEYS)
+    if stray:
+        raise CadError(f"{label}: a drawn profile holds {', '.join(PROFILE_KEYS)}"
+                       f" and nothing else, not {', '.join(stray)}")
+    holes = profile.get("holes")
+    if holes is None:
+        holes = []
+    if not isinstance(holes, list):
+        raise CadError(f"{label}: its holes are a list of loops, not {holes!r}")
+    named = [("its outline", profile.get("outline"))] + \
+        [(f"its hole {i}", hole) for i, hole in enumerate(holes, 1)]
+    loops = []
+    for name, loop in named:
+        if not isinstance(loop, list) or not loop:
+            raise CadError(f"{label}: {name} is a list of curves in order round "
+                           f"the loop, not {loop!r}")
+        loops.append((name, [_curve(c, f"{label}: {name}, curve {n}")
+                             for n, c in enumerate(loop, 1)]))
+    how = [key for key in ("pull", "turn") if key in profile]
+    if len(how) != 1:
+        raise CadError(f"{label}: a drawn profile is pulled or turned - exactly "
+                       f"one of 'pull' and 'turn', not {len(how)}")
+    if how[0] == "pull":
+        pull = profile["pull"]
+        length = pull.get("length") if isinstance(pull, dict) else None
+        if not _finite(length) or length <= 0:
+            raise CadError(f"{label}: a pull is {{'length': metres}}, more than "
+                           f"0, not {pull!r}")
+        made = ("pull", float(length))
+    else:
+        turn = profile["turn"]
+        axis = turn.get("axis") if isinstance(turn, dict) else None
+        point = _xy(axis.get("point")) if isinstance(axis, dict) else None
+        direction = _xy(axis.get("direction")) if isinstance(axis, dict) else None
+        angle = turn.get("angle") if isinstance(turn, dict) else None
+        if point is None or direction is None or math.hypot(*direction) == 0 \
+                or not _finite(angle) or not 0 < angle <= 360:
+            raise CadError(
+                f"{label}: a turn is {{'axis': {{'point': [x, y], 'direction': "
+                f"[dx, dy]}}, 'angle': degrees}}, the direction not zero and "
+                f"the angle more than 0 and at most 360, not {turn!r}")
+        norm = math.hypot(*direction)
+        made = ("turn", point, (direction[0] / norm, direction[1] / norm),
+                float(angle))
+    # a circle first, so the size is read of a real one
+    for name, curves in loops:
+        for n, curve in enumerate(curves, 1):
+            if curve[0] == "circle" and (curve[2] <= 0 or len(curves) != 1):
+                raise CadError(
+                    f"{label}: {name}, curve {n} is a circle of radius "
+                    f"{curve[2]!r} m "
+                    + ("in a loop of its own " if len(curves) == 1 else
+                       f"in a loop of {len(curves)} curves ")
+                    + "- a circle has a radius more than 0 and is a loop "
+                      "alone: draw what it meets as arcs.")
+    axes = ((1.0, 0.0), (0.0, 1.0))
+    points = [p for _n, curves in loops for c in curves for p in _points_of(c, axes)]
+    size = math.dist((min(p[0] for p in points), min(p[1] for p in points)),
+                     (max(p[0] for p in points), max(p[1] for p in points)))
+    if not size > 0:
+        raise CadError(f"{label}: its profile has no extent")
+    near = PROFILE_TOLERANCE * size
+    for name, curves in loops:
+        for n, curve in enumerate(curves, 1):
+            where = f"{label}: {name}, curve {n}"
+            if curve[0] == "line" and math.dist(curve[1], curve[2]) <= near:
+                raise CadError(f"{where} is a line of no length, from "
+                               f"{curve[1]} to {curve[2]}: take it out.")
+            if curve[0] == "arc":
+                _kind, p, c, q = curve
+                r, _a, sweep = _sweep(p, c, q)
+                if abs(math.dist(q, c) - r) > near:
+                    raise CadError(
+                        f"{where}: its ends are {r:.9g} and "
+                        f"{math.dist(q, c):.9g} m from its centre {c}. An arc's "
+                        f"ends are on one circle: move the centre or an end.")
+                if r * abs(sweep) <= near:
+                    raise CadError(f"{where} is an arc of no length: take it out.")
+                if abs(sweep) >= math.pi - HALF_TURN_TOLERANCE:
+                    raise CadError(
+                        f"{where} is an arc of 180 degrees, and which half of "
+                        f"its circle is meant cannot be told from its ends and "
+                        f"centre: draw it as two arcs.")
+        if curves[0][0] != "circle":
+            for n, curve in enumerate(curves, 1):
+                after = curves[n % len(curves)]
+                if math.dist(_ends(curve)[1], _ends(after)[0]) > near:
+                    raise CadError(
+                        f"{label}: {name}, curve {n} ends at {_ends(curve)[1]} "
+                        f"and curve {n % len(curves) + 1} begins at "
+                        f"{_ends(after)[0]}. The curves of a loop are given in "
+                        f"order round it, each beginning where the one before "
+                        f"it ends and the last ending where the first begins; "
+                        f"a curve given backwards is not turned round.")
+    if made[0] == "turn":
+        _check_axis(loops, made[1], made[2], near, label)
+    wound = []
+    for name, curves in loops:
+        area = math.fsum(_terms(c)[0] for c in curves)
+        wound.append((name, curves, 1 if area >= 0 else -1))
+    return wound, size, made
+
+
+def _check_axis(loops, point, unit, near, label):
+    """A turn's profile on one side of its axis (R-173), touching it only
+    along whole lines whose neighbours leave it at a right angle (R-176)."""
+    normal = (-unit[1], unit[0])
+    side = lambda p: (p[0] - point[0]) * normal[0] + (p[1] - point[1]) * normal[1]
+    sides = [side(p) for _n, curves in loops for c in curves
+             for p in _points_of(c, (normal,))]
+    if min(sides) < -near and max(sides) > near:
+        raise CadError(
+            f"{label}: its profile lies on both sides of the axis it is turned "
+            f"about, and a turn sweeps each side through the other. Draw it on "
+            f"one side.")
+    for name, curves in loops:
+        for n, curve in enumerate(curves, 1):
+            where = f"{label}: {name}, curve {n}"
+            touching = [p for p in _points_of(curve, (normal,))
+                        if abs(side(p)) <= near]
+            if not touching:
+                continue
+            if curve[0] == "line" and len(touching) == 2:
+                for end, other in ((0, curves[n - 2]), (1, curves[n % len(curves)])):
+                    joint = _ends(curve)[end]
+                    tangent = _tangent(other, joint)
+                    cos = abs(tangent[0] * unit[0] + tangent[1] * unit[1])
+                    if cos > RIGHT_ANGLE_TOLERANCE:
+                        raise CadError(
+                            f"{where} lies on the axis, and the curve meeting "
+                            f"it at {joint} leaves the axis at an angle, not a "
+                            f"right angle: the turn would make a point there "
+                            f"the mesher cannot fill.")
+                continue
+            if curve[0] == "line":
+                ends_on = [e for e in _ends(curve) if abs(side(e)) <= near]
+                if ends_on and all(any(math.dist(e, _ends(c)[k]) <= near
+                                       and c[0] == "line"
+                                       and all(abs(side(x)) <= near for x in _ends(c))
+                                       for c in curves for k in (0, 1))
+                                   for e in ends_on) and len(ends_on) == len(touching):
+                    continue        # it ends where a line on the axis does
+            if curve[0] == "arc" and all(
+                    any(math.dist(t, e) <= near for e in _ends(curve))
+                    for t in touching) and all(
+                    any(math.dist(t, _ends(c)[k]) <= near and c[0] == "line"
+                        and all(abs(side(x)) <= near for x in _ends(c))
+                        for c in curves for k in (0, 1)) for t in touching):
+                continue            # it ends where a line on the axis does
+            raise CadError(
+                f"{where} touches the axis at "
+                f"{', '.join(str(tuple(round(c, 12) for c in t)) for t in touching)}"
+                f" and no line of the profile lies on the axis there: the turn "
+                f"would make a point the mesher cannot fill. A profile touches "
+                f"its axis only along a whole line, its neighbours leaving it at "
+                f"a right angle.")
+
+
+def _tangent(curve, joint):
+    """The unit direction of a curve at one of its ends."""
+    if curve[0] == "line":
+        p, q = curve[1], curve[2]
+        d = (q[0] - p[0], q[1] - p[1])
+    else:
+        c = curve[2]
+        d = (-(joint[1] - c[1]), joint[0] - c[0])
+    length = math.hypot(*d) or 1.0
+    return (d[0] / length, d[1] / length)
+
+
+def _closed_form(wound, made):
+    """The solid's volume by the profile's own integrals: outline less holes,
+    each loop's area taken positive, times the length; Pappus for a turn, the
+    area's centroid's distance from the axis (R-178)."""
+    area = mx = my = 0.0
+    for index, (_name, curves, sign) in enumerate(wound):
+        terms = [_terms(c) for c in curves]
+        a = sign * math.fsum(t[0] for t in terms)
+        x = sign * math.fsum(t[1] for t in terms)
+        y = sign * math.fsum(t[2] for t in terms)
+        weight = 1 if index == 0 else -1
+        area, mx, my = area + weight * a, mx + weight * x, my + weight * y
+    if made[0] == "pull":
+        return area * made[1]
+    _how, point, unit, angle = made
+    if area <= 0:
+        return area
+    centroid = (mx / area, my / area)
+    distance = abs((centroid[0] - point[0]) * -unit[1]
+                   + (centroid[1] - point[1]) * unit[0])
+    return area * 2 * math.pi * distance * angle / 360.0
+
+
+def _drawn(gmsh, wound):
+    """The loops in the current model, each counter-clockwise, one point for
+    each joint. [[curve tags] per loop]."""
+    occ = gmsh.model.occ
+    made = []
+    for _name, curves, sign in wound:
+        if curves[0][0] == "circle":
+            (cx, cy), r = curves[0][1], curves[0][2]
+            made.append([occ.addCircle(cx, cy, 0, r)])
+            continue
+        if sign < 0:
+            curves = [("line", c[2], c[1]) if c[0] == "line" else
+                      ("arc", c[3], c[2], c[1]) for c in reversed(curves)]
+        corners = [occ.addPoint(_ends(c)[0][0], _ends(c)[0][1], 0)
+                   for c in curves]
+        tags = []
+        for n, c in enumerate(curves):
+            start, end = corners[n], corners[(n + 1) % len(curves)]
+            if c[0] == "line":
+                tags.append(occ.addLine(start, end))
+            else:
+                centre = occ.addPoint(c[2][0], c[2][1], 0)
+                tags.append(occ.addCircleArc(start, centre, end))
+        made.append(tags)
+    return made
+
+
+def _two_questions(gmsh, wound, label):
+    """R-174, in a model of their own: (1) the profile's curves fragmented
+    against each other come back as given, one for one, and no corner meets
+    another or a curve; (2) the outline's face cut by the holes' faces leaves
+    the outline less the holes."""
+    before = gmsh.model.getCurrent()
+    gmsh.model.add("profile questions")
+    occ = gmsh.model.occ
+    try:
+        loops = _drawn(gmsh, wound)
+        curves = [t for loop in loops for t in loop]
+        occ.synchronize()
+        ends = {abs(t) for c in curves for _d, t in
+                gmsh.model.getBoundary([(1, c)], combined=False, oriented=False)}
+        if len(curves) > 1:
+            out, lineage = occ.fragment([(1, c) for c in curves[:1]],
+                                        [(1, c) for c in curves[1:]])
+            occ.synchronize()
+            given = [[t for d, t in pieces if d == 1] for pieces in lineage]
+            split = [n for n, pieces in enumerate(given, 1) if len(pieces) != 1]
+            back = [t for d, t in out if d == 1]
+            after = {abs(t) for c in back for _d, t in
+                     gmsh.model.getBoundary([(1, c)], combined=False,
+                                            oriented=False)}
+            if split or len(back) != len(curves) or \
+                    len({p[0] for p in given if p}) != len(curves):
+                raise CadError(
+                    f"{label}: its profile's curves cross, overlap or run along "
+                    f"one another - fragmented against each other, "
+                    f"{len(curves)} curves come back as {len(back)}"
+                    + (f", curve {split[0]} of them in "
+                       f"{len(given[split[0] - 1])} pieces" if split else "")
+                    + ". A profile's loops meet nothing but their own ends.")
+            if len(after) != len(ends):
+                raise CadError(
+                    f"{label}: its profile touches itself - fragmented, its "
+                    f"curves' {len(ends)} ends come back as {len(after)} "
+                    f"points: a corner lies on another corner or on a curve. A "
+                    f"profile's loops meet nothing but their own ends.")
+        if len(loops) > 1:
+            faces = [occ.addPlaneSurface([occ.addCurveLoop(loop)]) for loop in loops]
+            occ.synchronize()
+            areas = [occ.getMass(2, f) for f in faces]
+            out, _ = occ.cut([(2, faces[0])], [(2, f) for f in faces[1:]])
+            occ.synchronize()
+            left = math.fsum(occ.getMass(2, t) for d, t in out if d == 2)
+            want = areas[0] - math.fsum(areas[1:])
+            if abs(left - want) > PROFILE_TOLERANCE * areas[0]:
+                raise CadError(
+                    f"{label}: its holes do not all lie inside its outline, "
+                    f"apart: the outline cut by them leaves {left * 1e6:.9g} mm2"
+                    f", and the outline less the holes is {want * 1e6:.9g} mm2."
+                    f" A hole lies inside the outline and inside no other hole.")
+    except CadError:
+        raise
+    except Exception as error:
+        raise CadError(f"{label}: OpenCASCADE could not read its profile: "
+                       f"{error}") from None
+    finally:
+        gmsh.model.remove()
+        gmsh.model.setCurrent(before)
+
+
+def _entities(gmsh):
+    return {dim: {t for _d, t in gmsh.model.getEntities(dim)} for dim in range(4)}
+
+
+def _profiled(gmsh, profile, label):
+    """The one solid a drawn profile makes, in the current model (R-172 to
+    R-178): checked, asked of OpenCASCADE in a model of its own, then drawn
+    counter-clockwise, pulled or turned, the solid read from the model, what
+    else the door made taken away, and the solid held to its closed form."""
+    wound, _size, made = _profile(profile, label)
+    _two_questions(gmsh, wound, label)
+    occ = gmsh.model.occ
+    occ.synchronize()
+    before = _entities(gmsh)
+    try:
+        loops = [occ.addCurveLoop(tags) for tags in _drawn(gmsh, wound)]
+        face = occ.addPlaneSurface(loops)
+        if made[0] == "pull":
+            occ.extrude([(2, face)], 0, 0, made[1])
+        else:
+            _how, (x, y), (dx, dy), angle = made
+            occ.revolve([(2, face)], x, y, 0, dx, dy, 0, math.radians(angle))
+        occ.synchronize()
+    except Exception as error:
+        raise CadError(f"{label}: OpenCASCADE could not make its profile into "
+                       f"a solid: {error}") from None
+    after = _entities(gmsh)
+    solids = sorted(after[3] - before[3])
+    if len(solids) != 1:
+        raise CadError(f"{label}: its profile made {len(solids)} solids, and a "
+                       f"body is one")
+    solid = solids[0]
+    keep = {2: set(faces_of(gmsh, solid))}
+    keep[1] = {abs(t) for _d, t in gmsh.model.getBoundary(
+        [(2, f) for f in keep[2]], combined=False, oriented=False)}
+    keep[0] = {abs(t) for _d, t in gmsh.model.getBoundary(
+        [(1, c) for c in keep[1]], combined=False, oriented=False)}
+    for dim in (2, 1, 0):
+        # what the door made that is not the solid's: the profile's own face
+        # a whole turn leaves beside it (P-0c), the arcs' centres
+        stray = sorted((after[dim] - before[dim]) - keep[dim])
+        if stray:
+            occ.remove([(dim, t) for t in stray])
+    occ.synchronize()
+    volume = float(occ.getMass(3, solid))
+    want = _closed_form(wound, made)
+    if not (want > 0 and volume > 0
+            and abs(volume - want) <= VOLUME_TOLERANCE * want):
+        raise CadError(
+            f"{label}: its profile made a solid of {volume * 1e6:.9g} cm3 where "
+            f"its own lines and arcs say {want * 1e6:.9g} cm3. A profile that "
+            f"makes something other than it draws is refused, not guessed at.")
+    return [solid]
+
+
 # -- in an open gmsh session ---------------------------------------------------
 
 def bring_in(gmsh, params, label="the part"):
@@ -507,8 +1017,11 @@ def bring_in(gmsh, params, label="the part"):
     The target unit is set every time: OpenCASCADE keeps the last one for the
     life of the process, so "unset" means whatever ran before.
     """
-    if params.get("boolean"):
+    kind = recipe_kind(params, label)
+    if kind == "boolean":
         return _combined(gmsh, params["boolean"], label)
+    if kind == "profile":
+        return _profiled(gmsh, params["profile"], label)
     path = locate(params, label)
     extension = os.path.splitext(path)[1].lower()
     if extension not in READABLE:
@@ -757,8 +1270,11 @@ def refreshed(params, faces=None):
     area are the file's again, and `faces` are the ones given - or the
     record's own, where none are.
     """
-    if params.get("boolean"):
-        record, _found = describe_boolean(params["boolean"])
+    kind = recipe_kind(params)
+    if kind in ("boolean", "profile"):
+        record, _found = (describe_boolean(params["boolean"])
+                          if kind == "boolean" else
+                          describe_profile(params["profile"]))
         record["faces"] = dict(params.get("faces") or {}) if faces is None \
             else dict(faces)
         return record
@@ -1495,6 +2011,32 @@ def describe_boolean(recipe, label="the body"):
         solid = bring_in(gmsh, params, label)[0]
         faces = [(tag, signature(gmsh, tag)) for tag in faces_of(gmsh, solid)]
         record = {"boolean": json.loads(json.dumps(recipe)),
+                  "digest": source_digest(params, label),
+                  **measured(gmsh, solid), "faces": {}}
+    finally:
+        gmsh.finalize()
+    return record, faces
+
+
+def describe_profile(profile, label="the body"):
+    """
+    The record of a body drawn as a profile, and its faces for naming.
+
+        record, faces = g4cad.describe_profile(
+            {"outline": [...], "pull": {"length": 0.01}})
+
+    As `describe_boolean` makes one for a recipe. No face has a name: whoever
+    drew the body says what its faces are for.
+    """
+    params = {"profile": profile}
+    gmsh = _gmsh()
+    start_gmsh(gmsh)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("drawn")
+        solid = bring_in(gmsh, params, label)[0]
+        faces = [(tag, signature(gmsh, tag)) for tag in faces_of(gmsh, solid)]
+        record = {"profile": json.loads(json.dumps(profile)),
                   "digest": source_digest(params, label),
                   **measured(gmsh, solid), "faces": {}}
     finally:

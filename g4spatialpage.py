@@ -3444,7 +3444,10 @@ class SpatialWorkspace:
             return f'r {inner}-{p["rmax"]}, hz {p["half_z"]} {u}'
         if volume["shape"] == "cad":
             box, named = p.get("box_m") or [], p.get("faces") or {}
-            made = (p.get("boolean") or {}).get("op")
+            drawn = p.get("profile") if isinstance(p.get("profile"), dict) else {}
+            made = ((p.get("boolean") or {}).get("op")
+                    or next((how for how in ("pull", "turn") if how in drawn),
+                            None))
             if len(box) != 6:
                 return "a CAD part"
             return (" x ".join(f"{(box[i + 3] - box[i]) * 1e3:.4g}"
