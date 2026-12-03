@@ -5351,9 +5351,30 @@ class CoupledModel(Block):
         if not self.conduction:
             return
         self.contact_faces = {}
+        placed = {v.get("name"): v
+                  for v in getattr(self, "_contact_volumes", None) or ()}
         for a, b, area, _distance in self.interfaces:
             if area <= 0:
                 continue
+            # A tube's profile runs from its bore to its rim: a body met across
+            # the tube's END has no cell to give its heat to, whatever
+            # contact_face says (F-7 R-207). Asked of both sides first, so the
+            # other side's question cannot stand in front of it.
+            for near, far in ((a, b), (b, a)):
+                owner = self._owner.get(("temperature", near))
+                if not isinstance(owner, HeatStack1D):
+                    continue
+                if (near in placed and far in placed
+                        and g4regions.meets_a_tube_end(placed[near], placed[far], placed)):
+                    with _said_by(owner):
+                        raise SystemError(
+                            f"Contact {a} / {b}: {far} meets {near} across "
+                            f"{near}'s end, and {owner.ID} solves {near} "
+                            f"as a profile from its bore to its rim, which has "
+                            f"no cell at its end - so no contact_face, stated "
+                            f"or not, can say where that heat goes in. Solve "
+                            f"{near} with heat.lumped, or the two together with "
+                            f"the finite-element solve (the meshfem engine).")
             for near, far in ((a, b), (b, a)):
                 owner = self._owner.get(("temperature", near))
                 if not isinstance(owner, HeatStack1D):

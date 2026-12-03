@@ -544,6 +544,20 @@ def _tube_contact(a, b, by_name, tolerance):
     return 0.0
 
 
+def meets_a_tube_end(tube, other, by_name):
+    """Whether `other` - a tube or a box, unturned - meets tube `tube` across
+    the tube's END: the planes of R-203's end-to-end and tube/box forms. A
+    radial profile through the tube has no cell there (F-7 R-207)."""
+    if tube.get("shape") != "tube" or other.get("shape") not in ("tube", "box"):
+        return False
+    _centre, _radii_m, span = _tube_span(tube, by_name)
+    if other.get("shape") == "tube":
+        _c, _r, ends = _tube_span(other, by_name)
+    else:
+        ends = _box_extent(other, by_name)[2]
+    return abs(span[1] - ends[0]) < 1e-9 or abs(ends[1] - span[0]) < 1e-9
+
+
 def _tube_end_on_box(tube, box, by_name):
     """An unturned tube's end on an unturned box's z face, either way up: the
     annulus inside the face's rectangle (R-203). A side on a face is a line."""
