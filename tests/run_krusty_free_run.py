@@ -323,6 +323,21 @@ S9B_NODEBB_RUNS = {
                              coupled_capacity=dict(S9B_NODEBB_CA)),
 }
 
+# Stage 9b's G-7 (GATE_S9B_G7_WORD R-239): SC2_NODEBB at the other end of the rings' axial length, L_r 25 cm (the fuel's
+# 25 cm; NOT STATED, R-143): C_A, the pipes' and rings' Haynes 230 at L_r 25 (4.869862675597089 kg x 595.0 J/kg-C),
+# coupled at the fuel's temperature as SC2_NODEBB's, and node B's J_per_K C_B = 9000 - C_A; G and T_B(0) by B''s
+# before-balance, as SC2_NODEBB's. C_A 2897.568291980268 J/K and C_B 6102.4317080197325 J/K by repr from
+# s9b/plan5/s9b_surrogate_3_out.txt l.92 (EQUAL s9b_gaps/s9b_surrogate_5_out.txt l.92). t_end 14510.0 s, 10910 s + one
+# model hour (R-239). SC2_NODEBB25_SMOKE is SC2_SMOKE with the same split, its rehearsal. NOT LAUNCHED (R-242).
+S9B_NODEBB25_CA = {"J_per_K": 2897.568291980268, "weight": "capacity"}
+S9B_NODEBB25_RUNS = {
+    "SC2_NODEBB25": dict(SC2, node_b={"dT": 190.0, "loss_at_node_b": True, "J_per_K": 6102.4317080197325},
+                         coupled_capacity=dict(S9B_NODEBB25_CA), t_end=14510.0),
+    "SC2_NODEBB25_SMOKE": dict(RECORD_RUNS["SC2_SMOKE"], node_b={"dT": 190.0, "loss_at_node_b": True,
+                                                                "J_per_K": 6102.4317080197325},
+                               coupled_capacity=dict(S9B_NODEBB25_CA)),
+}
+
 
 def sc2_sink(at, surroundings, switch):
     """SC-2's sink as a meshfem connection states it: the draw {face: W}, the losses a LIST, one per pipe face (each
@@ -411,7 +426,7 @@ def compose(run_id, out, kinetics=None, again=False):
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -1021,7 +1036,7 @@ def main_segmented(run_id, out, kinetics, resume):
     change = dict(dict(dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                  **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                  **M5_P12_RUNS,
-                                 **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS)[run_id]
+                                 **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -1087,7 +1102,7 @@ def main():
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
