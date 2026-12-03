@@ -900,17 +900,21 @@ class ContactElastic1D(Domain):
         # tube's runs from its bore to its rim: across a tube's END it has no
         # cell to press on (F-7 R-212 (ii)) - the one answer the catalog's
         # offer and heat.stack_1d's refusal read.
-        ends = g4regions.ends_met(getattr(model, "_contact_volumes", None) or (),
-                                  getattr(model, "interfaces", ()))
+        volumes = getattr(model, "_contact_volumes", None) or ()
+        ends = g4regions.ends_met(volumes, getattr(model, "interfaces", ()))
+        placed = {v.get("name"): v for v in volumes}
         for name_a, name_b in found:
             for near, far in ((name_a, name_b), (name_b, name_a)):
                 if far in ends.get(near, ()):
+                    where = g4regions.how_met(placed[near], placed[far], placed)
+                    why = ("which has no cell at its end - so there is no face there to press on"
+                           if where == f"across {near}'s end" else
+                           "which presses through one face, at its bore or at its rim, and has no cell at its end")
                     raise SystemError(
-                        f"{self.ID}: {far} meets {near} across {near}'s end, "
+                        f"{self.ID}: {far} meets {near} {where}, "
                         f"and the thickness a contact pressure acts through "
-                        f"is {near}'s profile from its bore to its rim, which "
-                        f"has no cell at its end - so there is no face there "
-                        f"to press on. Take the contact off {near}, or solve "
+                        f"is {near}'s profile from its bore to its rim, {why}. "
+                        f"Take the contact off {near}, or solve "
                         f"the two with the finite-element solve (the meshfem "
                         f"engine).")
         if not found:

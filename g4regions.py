@@ -554,25 +554,60 @@ def _tube_contact(a, b, by_name, tolerance):
     return 0.0
 
 
-def meets_a_tube_end(tube, other, by_name):
-    """Whether `other` meets tube `tube` across the tube's END. A radial
-    profile through the tube has no cell there (F-7 R-207). A tube or a box,
-    unturned: the planes of R-203's end-to-end and tube/box forms. A CAD part:
-    where the faces OpenCASCADE says the two share lie in the tube's own frame
-    (R-216, `_faces_at_tube_end`); where it cannot be asked, an end."""
+def places_met(tube, other, by_name):
+    """
+    Where `other` meets tube `tube`, in the tube's own frame: a set of "end",
+    "outer" (its outer cylinder), "bore" (its inner one) and "unplaced" (a
+    face it cannot place, or OpenCASCADE not asked), empty where it meets it
+    nowhere these say (F-7 R-216, R-220). A tube or a box, unturned: "end" on
+    the planes of R-203's end-to-end and tube/box forms (shells radius to
+    radius are the stack's own radii, `HeatStack1D._radial_face`). A CAD part:
+    where the faces OpenCASCADE says the two share lie (`_faces_on_tube`).
+    """
     if tube.get("shape") != "tube":
-        return False
+        return set()
     if other.get("shape") == "cad":
         faces = _occ_faces(tube, other, by_name)
-        return True if faces is None else _faces_at_tube_end(tube, faces, by_name)
+        return {"unplaced"} if faces is None else _faces_on_tube(tube, faces, by_name)
     if other.get("shape") not in ("tube", "box"):
-        return False
+        return set()
     _centre, _radii_m, span = _tube_span(tube, by_name)
     if other.get("shape") == "tube":
         _c, _r, ends = _tube_span(other, by_name)
     else:
         ends = _box_extent(other, by_name)[2]
-    return abs(span[1] - ends[0]) < 1e-9 or abs(ends[1] - span[0]) < 1e-9
+    return {"end"} if abs(span[1] - ends[0]) < 1e-9 or abs(ends[1] - span[0]) < 1e-9 else set()
+
+
+def meets_a_tube_end(tube, other, by_name):
+    """Whether `other` meets tube `tube` where its radial profile has no one
+    cell to take it (F-7 R-207, R-220): across its END, or on more than one of
+    its places, or where a face cannot be placed. A BORE or an OUTER contact
+    alone is radial - the profile's front or back - and is not counted."""
+    places = places_met(tube, other, by_name)
+    return bool(places) and places not in ({"bore"}, {"outer"})
+
+
+def radial_place(tube, other, by_name):
+    """"bore" or "outer" where a CAD part meets tube `tube` on that one
+    cylinder alone (R-220, R-221), else None."""
+    if tube.get("shape") != "tube" or other.get("shape") != "cad":
+        return None
+    places = places_met(tube, other, by_name)
+    return next(iter(places)) if places in ({"bore"}, {"outer"}) else None
+
+
+def how_met(tube, other, by_name):
+    """The words for where `other` meets tube `tube`, for a refusal: "across
+    T's end", "at T's bore and across T's end", "on faces T's frame cannot
+    place" (R-220)."""
+    name = tube.get("name")
+    places = places_met(tube, other, by_name)
+    said = [f"at {name}'s bore" for p in ("bore",) if p in places]
+    said += [f"at {name}'s outer side" for p in ("outer",) if p in places]
+    said += [f"across {name}'s end" for p in ("end",) if p in places]
+    said += [f"on faces {name}'s frame cannot place" for p in ("unplaced",) if p in places]
+    return " and ".join(said) or f"across {name}'s end"
 
 
 def ends_met(volumes, interfaces):
@@ -580,7 +615,9 @@ def ends_met(volumes, interfaces):
     The tubes a found contact meets across an END, each with the bodies that
     meet it there: {tube: [body, ...]} (F-7 R-207, R-212). Siblings only, by
     R-203's end-to-end and tube/box forms, and a CAD partner by where its
-    shared faces lie (R-216); a contact with area, as found.
+    shared faces lie (R-216): at its end, on more than one place, or on a face
+    that cannot be placed - a bore or an outer contact alone is radial and not
+    counted (R-220, `meets_a_tube_end`); a contact with area, as found.
 
     A tube's radial profile has no cell at its end, so this one answer is what
     heat.stack_1d's compile refuses, what the catalog does not offer
@@ -784,32 +821,39 @@ def _occ_faces(a, b, by_name):
     return _OCC_FACES.get(key, [])
 
 
-def _faces_at_tube_end(tube, faces, by_name):
+def _faces_on_tube(tube, faces, by_name):
     """
-    Whether any of `faces` - what a CAD part shares with tube `tube`, each as
-    points sampled on the face's own surface, in metres - lies anywhere but on
-    the tube's outer cylinder alone, read in the tube's own frame (F-7 R-216):
-    on an end plane it is an END; on the outer cylinder only, a side, as two
-    shells meeting radius to radius; a face that cannot be placed, or lies on
-    both, counts as an END - refused, never guessed to be a side.
+    Where each of `faces` - what a CAD part shares with tube `tube`, each as
+    points sampled on the face's own surface, in metres - lies, read in the
+    tube's own frame (F-7 R-216, R-220): "end" on one end plane, "outer" on
+    its outer cylinder, "bore" on its inner one; "unplaced" where it is on
+    none of these alone (or has no points, or the tube cannot be placed) -
+    refused, never guessed. Returns the set of places found.
     """
     try:
         rotation, origin = g4cad.placement(tube, by_name, tube.get("name"))
     except Exception:
-        return True
+        return {"unplaced"}
     half = tube["params"]["half_z"] * _scale(tube)
-    rmax = _radii(tube)[1]
+    rmin, rmax = _radii(tube)
     slack = 1e-6 * max(rmax, half)
+    found = set()
     for points in faces:
         local = [[sum(float(rotation[j][i]) * (float(p[j]) - float(origin[j])) for j in range(3))
                   for i in range(3)] for p in points]
         if not local:
-            return True
-        end = any(all(abs(q[2] - plane) <= slack for q in local) for plane in (half, -half))
-        outer = all(abs(math.hypot(q[0], q[1]) - rmax) <= slack for q in local)
-        if end or not outer:
-            return True
-    return False
+            found.add("unplaced")
+            continue
+        radii = [math.hypot(q[0], q[1]) for q in local]
+        on = []
+        if any(all(abs(q[2] - plane) <= slack for q in local) for plane in (half, -half)):
+            on.append("end")
+        if all(abs(r - rmax) <= slack for r in radii):
+            on.append("outer")
+        if rmin > 0 and all(abs(r - rmin) <= slack for r in radii):
+            on.append("bore")
+        found.add(on[0] if len(on) == 1 else "unplaced")
+    return found
 
 
 def touching_faces(a, b, by_name, tolerance=1e-9):

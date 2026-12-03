@@ -3932,10 +3932,22 @@ class HeatStack1D(MaterialBlockDomain):
         stated = str(self.p("contact_face", "auto") or "auto")
         entry = self._blocks.get(near)
         last = (len(entry[0]._centres) - 1) if entry else 0
-        if stated == "front":
-            return 0
-        if stated == "back":
-            return last
+        if stated in ("front", "back"):
+            # A stated face must be where a radial contact lies (F-7 R-221):
+            # stated against it, the heat would go in at the far side.
+            face = 0 if stated == "front" else last
+            found = self._radial_face(model, near, far, last)
+            if found is not None and found[0] != face:
+                cell, where = found
+                right = "front" if cell == 0 else "back"
+                raise SystemError(
+                    f"Contact {near} / {far}: {far} meets {near} {where}, "
+                    f"which is the {right} of {near}'s profile, and "
+                    f"contact_face on {near}'s {self.ID} is stated "
+                    f"{stated!r} - its other face, so that heat would go in at "
+                    f"the far side of the body. State contact_face {right!r} "
+                    f"on {near}, or leave it unstated.")
+            return face
         if stated != "auto":
             raise SystemError(
                 f"{self.ID} in {near}: contact_face must be 'auto', 'front' "
@@ -3953,6 +3965,33 @@ class HeatStack1D(MaterialBlockDomain):
             return last              # my outer surface is their inner one
         if inner > 0 and abs(inner - other_out) <= 1e-9 * max(inner, 1.0):
             return 0                 # my inner surface is their outer one
+        return None
+
+    def _radial_face(self, model, near, far, last):
+        """(cell, words) where `far` meets `near` radially - (last, "at its
+        outer side") or (0, "at its bore") - or None (F-7 R-221): R-203's
+        shells radius to radius by the two bodies' radii, as the unstated
+        face reads them; a CAD part by where OpenCASCADE's shared faces lie
+        (`g4regions.radial_place`, R-220). The one check a stated face meets."""
+        here, there = model.region(near), model.region(far)
+        if here is None or there is None:
+            return None
+        mine, theirs = _region_shape(here), _region_shape(there)
+        if mine[0] != "planar" and theirs[0] != "planar":
+            (inner, outer), (other_in, other_out) = mine[1], theirs[1]
+            if outer > 0 and abs(outer - other_in) <= 1e-9 * max(outer, 1.0):
+                return last, f"at {near}'s outer side"
+            if inner > 0 and abs(inner - other_out) <= 1e-9 * max(inner, 1.0):
+                return 0, f"at {near}'s bore"
+            return None
+        by_name = {v.get("name"): v for v in getattr(model, "_contact_volumes", None) or ()}
+        if near not in by_name or far not in by_name:
+            return None
+        place = g4regions.radial_place(by_name[near], by_name[far], by_name)
+        if place == "outer":
+            return last, f"at {near}'s outer side"
+        if place == "bore":
+            return 0, f"at {near}'s bore"
         return None
 
     def _contact_axis(self, model, region):
@@ -5388,6 +5427,7 @@ class CoupledModel(Block):
         # The one answer the catalog's offer reads too (F-7 R-212).
         ends = g4regions.ends_met(getattr(self, "_contact_volumes", None) or (),
                                   self.interfaces)
+        placed = {v.get("name"): v for v in getattr(self, "_contact_volumes", None) or ()}
         for a, b, area, _distance in self.interfaces:
             if area <= 0:
                 continue
@@ -5400,12 +5440,16 @@ class CoupledModel(Block):
                 if not isinstance(owner, HeatStack1D):
                     continue
                 if far in ends.get(near, ()):
+                    where = g4regions.how_met(placed[near], placed[far], placed)
+                    why = ("which has no cell at its end" if where == f"across {near}'s end" else
+                           "which has one cell at its bore and one at its rim, none at its end, and gives a "
+                           "contact one face, not two")
                     with _said_by(owner):
                         raise SystemError(
-                            f"Contact {a} / {b}: {far} meets {near} across "
-                            f"{near}'s end, and {owner.ID} solves {near} "
-                            f"as a profile from its bore to its rim, which has "
-                            f"no cell at its end - so no contact_face, stated "
+                            f"Contact {a} / {b}: {far} meets {near} {where}, "
+                            f"and {owner.ID} solves {near} "
+                            f"as a profile from its bore to its rim, {why} - "
+                            f"so no contact_face, stated "
                             f"or not, can say where that heat goes in. Solve "
                             f"{near} with heat.lumped, or the two together with "
                             f"the finite-element solve (the meshfem engine).")

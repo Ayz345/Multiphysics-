@@ -37,6 +37,17 @@ GATE_CORE_F7_NOTES_RULING:
          a side, anything else an end
   R-217  N-4: a child inside its mother meets no end of it (siblings only)
 
+GATE_CORE_F7_BORE_RULING:
+
+  R-220  a CAD face is placed END, OUTER or BORE in the tube's frame; ends_met
+         counts an end, two places or a face it cannot place, and the refusal
+         names which; a BORE or OUTER contact alone is radial, carried by
+         heat.stack_1d at its front or back
+  R-221  a stated contact_face on a tube held by heat.stack_1d must be where
+         its radial contact lies (BORE front, OUTER back), a CAD partner's or
+         R-203's shells', or it is refused by name; unstated as before
+  R-222  a row that kills the membrane wiring's read of carries
+
 Every number here is printed beside the one it is held to.
 """
 
@@ -687,6 +698,22 @@ class TheModelStepAsksWhatTheModelCarries(unittest.TestCase):
                 self.assertEqual(contact.carries(Stub({}), "A", "B"), expected)
                 self.assertEqual(contact.pairs(Stub({})), [("A", "B")] if expected else [])
 
+    def test_the_membrane_wiring_reads_it(self):
+        """R-222: the gap's current between two cells moves with carries yes and not with no."""
+        heart = g4life.MitchellSchaeffer(where=["Z"], params={"gap_conductance": 0.5})
+        stub = Stub({("membrane_potential", "A"): 0, ("membrane_potential", "B"): 2})
+        moved = []
+        for says in (True, False):
+            dy = [0.0] * 4
+            with mock.patch.object(g4life.MitchellSchaeffer, "carries", lambda self, model, a, b, s=says: s):
+                heart.derivatives(stub, 0.0, [1.0, 1.0, 0.2, 1.0], dy, {})
+            moved.append(dy)
+        print()
+        print("  carries yes: dy %s; carries no: dy %s" % tuple(moved))
+        self.assertLess(moved[0][0], 0.0)
+        self.assertGreater(moved[0][2], 0.0)
+        self.assertEqual(moved[1], [0.0] * 4)
+
     def test_the_species_wiring_reads_it(self):
         species = g4domain.SpeciesInterface()
         stub = Stub({("moles", "A"): 0, ("moles", "B"): 1})
@@ -704,8 +731,9 @@ class TheModelStepAsksWhatTheModelCarries(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_GMSH, "OpenCASCADE (gmsh) says where a CAD part's shared faces lie")
 class ACadPartMeetsATubesEndWhereItsFacesLie(unittest.TestCase):
-    """R-216: a CAD partner by where OpenCASCADE's shared faces lie in the tube's own frame - an end plane an end, the
-    outer cylinder only a side, anything else an end; heat.stack_1d's refusal and offer read it as ends_met."""
+    """R-216, R-220: a CAD partner by where OpenCASCADE's shared faces lie in the tube's own frame - an end plane an
+    end, the outer cylinder or the bore alone radial, two places or a face it cannot place refused; heat.stack_1d's
+    refusal and offer read it as ends_met."""
 
     @classmethod
     def setUpClass(cls):
@@ -766,6 +794,7 @@ class ACadPartMeetsATubesEndWhereItsFacesLie(unittest.TestCase):
         a, t = cad("A"), tube("T", 0, 0.5, 0.5, x=1.0, y=1.0, z=1.0)
         with mock.patch.object(g4regions, "_occ_faces", return_value=None):
             self.assertTrue(g4regions.meets_a_tube_end(t, a, {"A": a, "T": t}))
+            self.assertEqual(g4regions.how_met(t, a, {"A": a, "T": t}), "on faces T's frame cannot place")
 
     def test_where_a_face_lies(self):
         """In the tube's own frame: a tube of radii 0.5 and 1 cm, 2 cm long, at (1, 2, 3) cm, turned 90 deg about x."""
@@ -776,18 +805,18 @@ class ACadPartMeetsATubesEndWhereItsFacesLie(unittest.TestCase):
             return [tuple(sum(float(rotation[i][j]) * q[j] for j in range(3)) + float(origin[i]) for i in range(3))
                     for q in points]
         ring = [(r * math.cos(a), r * math.sin(a), z) for r in (0.005, 0.0075, 0.012) for a in (0, 2) for z in (0.01,)]
-        rows = [("on the top end plane", [ring], True),
-                ("on the bottom end plane", [[(x, y, -0.01) for x, y, _z in ring]], True),
+        rows = [("on the top end plane", [ring], {"end"}),
+                ("on the bottom end plane", [[(x, y, -0.01) for x, y, _z in ring]], {"end"}),
                 ("on the outer cylinder", [[(0.01 * math.cos(a), 0.01 * math.sin(a), z)
-                                            for a in (0, 1, 2) for z in (-0.01, 0, 0.01)]], False),
+                                            for a in (0, 1, 2) for z in (-0.01, 0, 0.01)]], {"outer"}),
                 ("on the bore", [[(0.005 * math.cos(a), 0.005 * math.sin(a), z)
-                                  for a in (0, 1, 2) for z in (-0.01, 0, 0.01)]], True),
-                ("a plane through the middle", [[(x, y, 0.0) for x, y, _z in ring]], True),
-                ("one side face and one end face", [[(0.01, 0.0, 0.0), (0.0, 0.01, 0.005)], ring], True),
-                ("a face of no points", [[]], True)]
+                                  for a in (0, 1, 2) for z in (-0.01, 0, 0.01)]], {"bore"}),
+                ("a plane through the middle", [[(x, y, 0.0) for x, y, _z in ring]], {"unplaced"}),
+                ("one side face and one end face", [[(0.01, 0.0, 0.0), (0.0, 0.01, 0.005)], ring], {"outer", "end"}),
+                ("a face of no points", [[]], {"unplaced"})]
         for title, faces, expected in rows:
             with self.subTest(title):
-                self.assertEqual(g4regions._faces_at_tube_end(t, [placed(f) for f in faces], {"T": t}), expected)
+                self.assertEqual(g4regions._faces_on_tube(t, [placed(f) for f in faces], {"T": t}), expected)
 
 
 class AContainedChildMeetsNoEnd(unittest.TestCase):
@@ -805,6 +834,136 @@ class AContainedChildMeetsNoEnd(unittest.TestCase):
         print("  found %s; ends %s; heat offered to C %s" % (found, g4regions.ends_met(volumes, found), offered))
         self.assertEqual(g4regions.ends_met(volumes, found), {})
         self.assertIn("stack_1d", offered)
+
+
+class AStatedFaceMustBeTheFace(unittest.TestCase):
+    """R-221 on R-203's shells radius to radius: A (radii 0 and 1 cm) inside B (1 and 2 cm), each its own heat.stack_1d.
+    A's outer side is its back, B's bore its front; stated against that, refused by name; unstated, as before."""
+
+    VOLUMES = [tube("A", 0, 1, 1), tube("B", 1, 2, 1)]
+    TEMPS = {"A": 400.0, "B": 300.0}
+
+    def stacks(self, face_a, face_b):
+        params_a = {} if face_a is None else {"contact_face": face_a}
+        params_b = {} if face_b is None else {"contact_face": face_b}
+        return compiled(self.VOLUMES, self.TEMPS, "stack_1d", params_a, where=["A"],
+                        more=[heat("stack_1d", ["B"], params_b)])
+
+    def test_each_way(self):
+        print()
+        rows = [("A back, B front", "back", "front", None),
+                ("unstated", None, None, None),
+                ("A front, B front", "front", "front", ("B meets A at A's outer side", "the back of A's profile",
+                                                        "'front'")),
+                ("A back, B back", "back", "back", ("A meets B at B's bore", "the front of B's profile", "'back'"))]
+        for title, face_a, face_b, refused in rows:
+            with self.subTest(title):
+                plan, model = self.stacks(face_a, face_b)
+                words = said(plan)
+                print("  %-18s wired %s %s" % (title, plan.wired(), words[:170]))
+                if refused is None:
+                    self.assertTrue(plan.wired(), words)
+                    self.assertEqual(model.face_of("B", "A"), 0)
+                    self.assertGreater(model.face_of("A", "B"), 0)
+                else:
+                    self.assertFalse(plan.wired())
+                    for part in refused:
+                        self.assertIn(part, words)
+
+
+@unittest.skipUnless(HAVE_GMSH, "OpenCASCADE (gmsh) places a CAD part's shared faces")
+class ABoreIsARadialContact(unittest.TestCase):
+    """R-220, R-221: a CAD rod (radius 0.5 cm, 2 cm long, door P) in the bore of a tube of radii 0.5 and 1 cm is a
+    radial contact at the tube's bore - offered heat.stack_1d and carried at its front; back stated, refused; a tube in a
+    CAD part's hole is one at its outer side - front stated, refused; faces on its bore and its end refused naming
+    both."""
+
+    TEMPS = {"A": 300.0, "T": 400.0}
+
+    @classmethod
+    def setUpClass(cls):
+        mm = 1e-3
+
+        def p(x, y):
+            return [x * mm, y * mm]
+        rod, _ = g4cad.describe_profile({"outline": [{"circle": [p(0, 0), 5 * mm]}], "holes": [],
+                                         "pull": {"length": 20 * mm}}, "Rod")
+        square = [{"line": [p(-20, -20), p(20, -20)]}, {"line": [p(20, -20), p(20, 20)]},
+                  {"line": [p(20, 20), p(-20, 20)]}, {"line": [p(-20, 20), p(-20, -20)]}]
+        block, _ = g4cad.describe_profile({"outline": square, "holes": [[{"circle": [p(0, 0), 10 * mm]}]],
+                                           "pull": {"length": 20 * mm}}, "Block")
+        cls.ROD = [dict(BODY, name="A", shape="cad", params=rod, pos={"x": 0, "y": 0, "z": 0}),
+                   tube("T", 0.5, 1, 1, z=1.0)]
+        cls.HOLE = [dict(BODY, name="A", shape="cad", params=block, pos={"x": 0, "y": 0, "z": 0}),
+                    tube("T", 0, 1, 1, z=1.0)]
+
+    def setUp(self):
+        g4regions._OCC_CONTACTS.clear()
+        g4regions._OCC_FACES.clear()
+
+    def stack(self, volumes, face):
+        params = {} if face is None else {"contact_face": face}
+        return compiled(volumes, self.TEMPS, "stack_1d", params, where=["T"], more=[heat("lumped", ["A"])])
+
+    def test_the_rod_in_the_bore(self):
+        volumes = self.ROD
+        by_name = {v["name"]: v for v in volumes}
+        found = g4regions.find_interfaces(copy.deepcopy(volumes))
+        shared = math.fsum(x[2] for x in found)
+        places = g4regions.places_met(by_name["T"], by_name["A"], by_name)
+        view = g4catalog.SystemView(spec_of(volumes, self.TEMPS))
+        offered = [m.id for m in g4catalog.capability("heat").applicable_methods(view.region("T"), view)]
+        front, model = self.stack(volumes, "front")
+        back, _m = self.stack(volumes, "back")
+        unstated, _m = self.stack(volumes, None)
+        print()
+        print("  OCC %.12g m2 (2 pi r h %.12g); places %s; ends %s; heat offered %s" % (
+            shared, 2 * math.pi * 0.005 * 0.02, places, g4regions.ends_met(volumes, found), offered))
+        print("  front: wired %s, face %s; back: %s; unstated: %s" % (
+            front.wired(), model.face_of("T", "A") if model else None, said(back)[:190], said(unstated)[:110]))
+        self.assertLessEqual(abs(shared - 2 * math.pi * 0.005 * 0.02), 1e-9 * shared)
+        self.assertEqual(places, {"bore"})
+        self.assertEqual(g4regions.ends_met(volumes, found), {})
+        self.assertIn("stack_1d", offered)
+        self.assertTrue(front.wired(), said(front))
+        self.assertEqual(model.face_of("T", "A"), 0)
+        self.assertFalse(back.wired())
+        for part in ("Contact T / A", "A meets T at T's bore", "the front of T's profile", "'back'"):
+            self.assertIn(part, said(back))
+        self.assertFalse(unstated.wired())
+        self.assertIn("nothing says which face of T", said(unstated))
+
+    def test_an_outer_contact_with_front_stated(self):
+        back, model = self.stack(self.HOLE, "back")
+        front, _m = self.stack(self.HOLE, "front")
+        print()
+        print("  back: wired %s, face %s; front: %s" % (back.wired(), model.face_of("T", "A") if model else None,
+                                                        said(front)[:190]))
+        self.assertTrue(back.wired(), said(back))
+        self.assertGreater(model.face_of("T", "A"), 0)
+        self.assertFalse(front.wired())
+        for part in ("Contact T / A", "A meets T at T's outer side", "the back of T's profile", "'front'"):
+            self.assertIn(part, said(front))
+
+    def test_faces_on_two_places_are_refused_naming_both(self):
+        """The rod's bore face as OpenCASCADE gives it, and a ring on the tube's top end beside it: placed on two."""
+        volumes = self.ROD
+        by_name = {v["name"]: v for v in volumes}
+        bore = g4regions._occ_faces(by_name["T"], by_name["A"], by_name)
+        ring = [(r * math.cos(a), r * math.sin(a), 0.02) for r in (0.006, 0.008) for a in (0, 1, 2)]
+        with mock.patch.object(g4regions, "_occ_faces", return_value=list(bore) + [ring]):
+            places = g4regions.places_met(by_name["T"], by_name["A"], by_name)
+            plan, _model = self.stack(volumes, "front")
+            view = g4catalog.SystemView(spec_of(volumes, self.TEMPS))
+            offered = [m.id for m in g4catalog.capability("heat").applicable_methods(view.region("T"), view)]
+        words = said(plan)
+        print()
+        print("  places %s; heat offered %s; %s" % (places, offered, words[:220]))
+        self.assertEqual(places, {"bore", "end"})
+        self.assertNotIn("stack_1d", offered)
+        self.assertFalse(plan.wired())
+        for part in ("A meets T at T's bore and across T's end", "none at its end"):
+            self.assertIn(part, words)
 
 
 if __name__ == "__main__":
