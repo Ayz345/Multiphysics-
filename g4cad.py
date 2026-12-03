@@ -1326,6 +1326,25 @@ def signature(gmsh, tag):
             "box": [float(c) for c in gmsh.model.getBoundingBox(2, tag)]}
 
 
+def edges_of(gmsh, solid):
+    """The edges bounding one solid's faces - the only ones an edge of its is
+    sought in. A seam (one face on both sides) and a pole (no length) are
+    among them, as OpenCASCADE lists them."""
+    return sorted({abs(tag) for dim, tag in gmsh.model.getBoundary(
+        [(2, face) for face in faces_of(gmsh, solid)], combined=False,
+        oriented=False) if dim == 1})
+
+
+def edge_signature(gmsh, tag):
+    """What OpenCASCADE says edge `tag` is, in metres: an edge's measure is its
+    length where a face's is its area (R-188)."""
+    return {"type": str(gmsh.model.getType(1, tag)),
+            "length": float(gmsh.model.occ.getMass(1, tag)),
+            "centre": [float(c) for c in
+                       gmsh.model.occ.getCenterOfMass(1, tag)],
+            "box": [float(c) for c in gmsh.model.getBoundingBox(1, tag)]}
+
+
 def size_of(gmsh, solid):
     """The solid's bounding-box diagonal: the length differences are judged by."""
     low_x, low_y, low_z, high_x, high_y, high_z = \
@@ -1334,12 +1353,19 @@ def size_of(gmsh, solid):
                      + (high_z - low_z) ** 2)
 
 
-def apart(first, second, size):
-    """How far two signatures are from one face, as a fraction of `size`."""
+# The measure a signature is judged by, and the power of the size its
+# difference is judged against: a face's area, an edge's length (R-188).
+MEASURES = {"area": 2, "length": 1}
+
+
+def apart(first, second, size, measure="area"):
+    """How far two signatures are from one face - or one edge, `measure`
+    "length" - as a fraction of `size`. One rule for both (R-188): the same
+    type, then the measure, the centre and the box."""
     if first.get("type") != second.get("type"):
         return math.inf
     size = max(float(size), 1e-300)
-    worst = abs(first["area"] - second["area"]) / size ** 2
+    worst = abs(first[measure] - second[measure]) / size ** MEASURES[measure]
     for key in ("centre", "box"):
         if len(first[key]) != len(second[key]):
             return math.inf
@@ -1349,9 +1375,12 @@ def apart(first, second, size):
 
 
 def _said(sig):
-    """A face in words, in the millimetres a drawing is read in."""
+    """A face - or an edge - in words, in the millimetres a drawing is read
+    in."""
     x, y, z = (c * 1e3 for c in sig["centre"])
-    return (f"a {sig['type'].lower()} of {sig['area'] * 1e6:.6g} mm2 centred "
+    measure = (f"{sig['length'] * 1e3:.6g} mm" if "length" in sig else
+               f"{sig['area'] * 1e6:.6g} mm2")
+    return (f"a {sig['type'].lower()} of {measure} centred "
             f"at ({x:.6g}, {y:.6g}, {z:.6g}) mm")
 
 
@@ -1395,6 +1424,44 @@ def named_faces(gmsh, solid, stated, label="the part"):
                    stated, size_of(gmsh, solid), label)
 
 
+# What each kind says where a signature finds several, or none.
+_REFUSED = {
+    "area": ("face", "the name is refused rather than given to one",
+             "A face whose area or centre an edit has moved is a different "
+             "face: name it again on the part as it stands."),
+    "length": ("edge", "it is refused rather than one of them taken",
+               "An edge whose length or centre an edit has moved is a "
+               "different edge: pick it again on the body as it stands."),
+}
+
+
+def _the_one(sig, present, size, measure, label, called):
+    """The one key of `present` whose signature `sig` is, or CadError.
+
+    THE matching rule, for faces and edges alike (R-188): `apart` by the
+    measure's key, within `MATCH_TOLERANCE` of `size`; exactly one, never the
+    nearest. `called` is how the refusal names what was sought."""
+    noun, several, edited = _REFUSED[measure]
+    ranked = sorted((apart(sig, theirs, size, measure), key)
+                    for key, theirs in present.items())
+    close = [key for distance, key in ranked if distance <= MATCH_TOLERANCE]
+    if len(close) > 1:
+        raise CadError(
+            f"{label}: {called} - {_said(sig)} - is "
+            f"matched by {len(close)} {noun}s of the part as it is now. "
+            f"Two coincident {noun}s cannot be told apart by what they "
+            f"are, so {several}.")
+    if not close:
+        nearest = ""
+        if ranked and math.isfinite(ranked[0][0]):
+            nearest = (f" The nearest is {_said(present[ranked[0][1]])}"
+                       f", {ranked[0][0]:.2g} of the part's size away.")
+        raise CadError(
+            f"{label}: {called} - {_said(sig)} - is not "
+            f"in the part as it is now.{nearest} {edited}")
+    return close[0]
+
+
 def matched(present, stated, size, label="the part"):
     """
     {name: [keys of `present`]} for every name `stated`, each face found again.
@@ -1418,27 +1485,8 @@ def matched(present, stated, size, label="the part"):
         tags = []
         for sig in members:
             _well_formed(name, sig, label)
-            ranked = sorted((apart(sig, theirs, size), tag)
-                            for tag, theirs in present.items())
-            close = [tag for distance, tag in ranked
-                     if distance <= MATCH_TOLERANCE]
-            if len(close) > 1:
-                raise CadError(
-                    f"{label}: the face named {name!r} - {_said(sig)} - is "
-                    f"matched by {len(close)} faces of the part as it is now. "
-                    f"Two coincident faces cannot be told apart by what they "
-                    f"are, so the name is refused rather than given to one.")
-            if not close:
-                nearest = ""
-                if ranked and math.isfinite(ranked[0][0]):
-                    nearest = (f" The nearest is {_said(present[ranked[0][1]])}"
-                               f", {ranked[0][0]:.2g} of the part's size away.")
-                raise CadError(
-                    f"{label}: the face named {name!r} - {_said(sig)} - is not "
-                    f"in the part as it is now.{nearest} A face whose area or "
-                    f"centre an edit has moved is a different face: name it "
-                    f"again on the part as it stands.")
-            tag = close[0]
+            tag = _the_one(sig, present, size, "area", label,
+                           f"the face named {name!r}")
             if tag in owner and owner[tag] != name:
                 raise CadError(
                     f"{label}: one face - {_said(present[tag])} - is named "
@@ -1449,6 +1497,44 @@ def matched(present, stated, size, label="the part"):
             owner[tag] = name
         named[name] = sorted(tags)
     return named
+
+
+def matched_edges(present, which, size, label="the part"):
+    """
+    [keys of `present`], one for each edge signature in `which`, in its order.
+
+    The rule `matched` holds faces to, by the same core (R-188): each stated
+    edge matches exactly one edge of the solid - none or several is refused by
+    name, the nearest said - and one edge stated twice is refused.
+    """
+    if not isinstance(which, (list, tuple)) or not which:
+        raise CadError(f"{label}: `which` lists the edges it acts on, each as "
+                       f"its signature - not {which!r}")
+    found = []
+    for number, sig in enumerate(which, start=1):
+        ok = (isinstance(sig, dict) and isinstance(sig.get("type"), str)
+              and isinstance(sig.get("length"), (int, float))
+              and not isinstance(sig.get("length"), bool)
+              and math.isfinite(sig["length"]) and sig["length"] >= 0
+              and all(isinstance(sig.get(key), (list, tuple))
+                      and len(sig[key]) == count
+                      and all(isinstance(c, (int, float)) and math.isfinite(c)
+                              for c in sig[key])
+                      for key, count in (("centre", 3), ("box", 6))))
+        if not ok:
+            raise CadError(
+                f"{label}: edge {number} of `which` is {sig!r}. An edge is "
+                f"kept as its type, its length, its centre and its box, in "
+                f"metres, as OpenCASCADE reported them when it was picked.")
+        tag = _the_one(sig, present, size, "length", label,
+                       f"edge {number} of `which`")
+        if tag in found:
+            raise CadError(
+                f"{label}: one edge - {_said(present[tag])} - is stated twice "
+                f"in `which` (edge {found.index(tag) + 1} and edge {number}). "
+                f"State each edge once.")
+        found.append(tag)
+    return found
 
 
 def after_fragment(gmsh, solid, placed, lineage, owners, label="the part"):
