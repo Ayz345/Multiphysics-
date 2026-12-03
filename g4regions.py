@@ -446,6 +446,10 @@ def _sibling_contact(a, b, by_name, tolerance):
     6b, Gate's C3) - a spin about a tube's own axis too, though it changes
     nothing: letting one through is not this rule's.
 
+    A CAD part beside anything is asked of OpenCASCADE, where the two may
+    touch (R-205, `_occ_contact`): the shared faces of the two as built,
+    placed and fragmented, summed.
+
     Meshes are left out here: what a mesh shares with a sibling cannot be
     measured, and a model that would conduct or diffuse across one refuses
     it by name instead (R-206, g4domain's _check_mesh_contacts).
@@ -453,6 +457,8 @@ def _sibling_contact(a, b, by_name, tolerance):
     shape_a, shape_b = a["shape"], b["shape"]
     if shape_a == "mesh" or shape_b == "mesh":
         return 0.0
+    if shape_a == "cad" or shape_b == "cad":
+        return _occ_contact(a, b, by_name)
 
     if shape_a == shape_b == "sphere":
         ca, cb = absolute_centre(a, by_name), absolute_centre(b, by_name)
@@ -599,6 +605,98 @@ def _disc_in_rect(r, x0, x1, y0, y1):
     """The disc of radius r at the origin inside [x0, x1] x [y0, y1]."""
     return (_disc_below(x1, y1, r) - _disc_below(x0, y1, r)
             - _disc_below(x1, y0, r) + _disc_below(x0, y0, r))
+
+
+# One OpenCASCADE answer per pair as placed, kept for the life of the process
+# and written to no record (F-7 R-205): a geometry that moves is asked again
+# only where it has moved.
+_OCC_CONTACTS = {}
+
+
+def _local_box(volume):
+    """A body's box in its own frame, metres: (low, high)."""
+    shape, p = volume.get("shape"), volume.get("params") or {}
+    if shape == "cad":
+        box = [float(c) for c in p["box_m"]]
+        return box[:3], box[3:]
+    if shape == "mesh":
+        low, high = g4mesh.cached_for_volume(volume).bounds_mm()
+        return [c * 1e-3 for c in low], [c * 1e-3 for c in high]
+    s = _scale(volume)
+    if shape == "box":
+        half = [p["half_x"] * s, p["half_y"] * s, p["half_z"] * s]
+    elif shape == "tube":
+        half = [p["rmax"] * s, p["rmax"] * s, p["half_z"] * s]
+    elif shape == "sphere":
+        half = [p["rmax"] * s] * 3
+    else:
+        raise SystemError(f"no box for a {shape!r}")
+    return [-h for h in half], half
+
+
+def may_touch(a, b, by_name):
+    """
+    Whether two bodies' boxes, each placed and turned where it stands, touch
+    or overlap within 1e-9 of the larger box's largest side, on all three axes
+    (F-7, D-7f's test). A body whose box cannot be read may touch: it is
+    measured or refused by name, never taken as apart.
+    """
+    boxes = []
+    for volume in (a, b):
+        try:
+            low, high = _local_box(volume)
+            rotation, origin = g4cad.placement(volume, by_name, volume.get("name"))
+        except Exception:
+            return True
+        corners = [(x, y, z) for x in (low[0], high[0]) for y in (low[1], high[1])
+                   for z in (low[2], high[2])]
+        placed = [[sum(rotation[i][j] * c[j] for j in range(3)) + origin[i]
+                   for i in range(3)] for c in corners]
+        boxes.append(([min(p[i] for p in placed) for i in range(3)],
+                      [max(p[i] for p in placed) for i in range(3)]))
+    (alo, ahi), (blo, bhi) = boxes
+    size = max(max(h - l for l, h in zip(alo, ahi)), max(h - l for l, h in zip(blo, bhi)))
+    slack = 1e-9 * size
+    return all(alo[k] <= bhi[k] + slack and blo[k] <= ahi[k] + slack for k in range(3))
+
+
+def _chain(volume, by_name):
+    """A body's mothers up to the World, as stated: what places it."""
+    found, mother = [], volume.get("mother")
+    while mother in by_name and len(found) < 64:
+        found.append(by_name[mother])
+        mother = by_name[mother].get("mother")
+    return found
+
+
+def _occ_contact(a, b, by_name):
+    """
+    The area a CAD part shares with a sibling, by OpenCASCADE (F-7 R-205):
+    `g4volmesh.what_they_share` - both built and placed as the mesher would,
+    fragmented, the faces both own summed. Asked only where the two may touch
+    (`may_touch`), and once per pair as placed. Two that overlap share a
+    volume, not a face: 0.0, as before (core finding F-10's, not this one's).
+    Where OpenCASCADE cannot be asked - gmsh absent, the part's file gone -
+    the contact is refused by name rather than taken as none.
+    """
+    if not may_touch(a, b, by_name):
+        return 0.0
+    key = json.dumps([a, b, _chain(a, by_name), _chain(b, by_name)],
+                     sort_keys=True, default=str)
+    if key in _OCC_CONTACTS:
+        return _OCC_CONTACTS[key]
+    import g4volmesh
+    try:
+        kind, value = g4volmesh.what_they_share(copy.deepcopy(a), copy.deepcopy(b),
+                                                by_name)
+    except Exception as error:
+        raise SystemError(
+            f"{a.get('name')} and {b.get('name')} may touch, and how much a CAD "
+            f"part shares with a sibling is measured by OpenCASCADE (gmsh), "
+            f"which could not be asked here: {error}") from error
+    area = float(value) if kind == "face" else 0.0
+    _OCC_CONTACTS[key] = area
+    return area
 
 
 def touching_faces(a, b, by_name, tolerance=1e-9):

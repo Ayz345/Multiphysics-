@@ -5248,6 +5248,7 @@ class CoupledModel(Block):
                 domain.check_reads(self)
         self._check_stack_contacts()
         self._check_stated_interfaces()
+        self._check_mesh_contacts()
         self._source_domains = self._order_sources()
         self._prepared = True
 
@@ -5374,6 +5375,50 @@ class CoupledModel(Block):
                             f"or 'back'.", region=near)
                 self.contact_faces[(near, far)] = face
 
+    # The methods that conduct or diffuse across the contacts found in the
+    # shapes (F-7, D-7d); heat only where the model conducts.
+    CONTACT_READERS = ("heat.lumped", "heat.stack_1d",
+                       "species_transport.interface",
+                       "electrophysiology.mitchell_schaeffer",
+                       "contact.elastic_1d")
+
+    def _check_mesh_contacts(self):
+        """Refuse a mesh body that may touch a sibling where a method that
+        conducts or diffuses across found contacts holds both (F-7 R-206).
+
+        What an imported surface mesh shares with a sibling cannot be measured
+        (`g4regions._sibling_contact` leaves meshes out), so such a pair finds
+        no contact and nothing crosses it, with nothing said. Where the two
+        bodies' boxes may touch (`g4regions.may_touch`) and one of those methods
+        holds both, the compile says so by name; where none does, nothing reads
+        a contact there and nothing is refused.
+        """
+        volumes = list(getattr(self, "_contact_volumes", None) or ())
+        by_name = {v.get("name"): v for v in volumes}
+        for i, a in enumerate(volumes):
+            for b in volumes[i + 1:]:
+                if a.get("mother") != b.get("mother"):
+                    continue
+                if "mesh" not in (a.get("shape"), b.get("shape")):
+                    continue
+                pair = {a.get("name"), b.get("name")}
+                readers = [d.ID for d in self.domains
+                           if getattr(d, "ID", "") in self.CONTACT_READERS
+                           and (self.conduction or not d.ID.startswith("heat."))
+                           and pair <= {r.name for r in d.regions(self)}]
+                if not readers or not g4regions.may_touch(a, b, by_name):
+                    continue
+                mesh, other = (a, b) if a.get("shape") == "mesh" else (b, a)
+                raise SystemError(
+                    f"Contact {a.get('name')} / {b.get('name')}: "
+                    f"{mesh.get('name')} is an imported surface mesh, and what "
+                    f"it shares with {other.get('name')} cannot be measured "
+                    f"here, so {' and '.join(dict.fromkeys(readers))} would "
+                    f"carry nothing across it, though the two may touch. Put "
+                    f"{mesh.get('name')} inside a mother body to couple it, or "
+                    f"solve the two together with the finite-element solve "
+                    f"(the meshfem engine).")
+
     def _check_stated_interfaces(self):
         """Refuse a stated interface this model's heat would not cross.
 
@@ -5427,6 +5472,8 @@ class CoupledModel(Block):
             # space cut out (stage 7b, the cut's review 1, D2)
             cut = {name: sum(v for _n, v in getattr(region, "cut", ()))
                    for name, region in getattr(spec, "regions", {}).items()}
+            # the bodies as they stand, for the mesh check (F-7 R-206)
+            self._contact_volumes = volumes
             found = g4regions.find_interfaces(volumes, cut=cut)
         except Exception as error:
             raise SystemError(f"Cannot resolve contact geometry at t={t:g}: {error}") from error
@@ -5443,6 +5490,7 @@ class CoupledModel(Block):
             return
         self.interfaces = self._contacts_at(t, volumes)
         self._check_stack_contacts()
+        self._check_mesh_contacts()
         self._contacts_geometry = volumes
 
     def _check_reaction_species(self):
