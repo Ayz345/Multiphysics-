@@ -583,7 +583,17 @@ class Body:
             gmsh.option.setNumber("Mesh.MeshSizeMax", size)
             gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4.0)
             gmsh.option.setNumber("Mesh.ElementOrder", 1)
-            gmsh.model.mesh.generate(3)
+            try:
+                gmsh.model.mesh.generate(3)
+            except Exception as error:
+                # gmsh's own exception says what it could not do and nothing
+                # of which body; a caller that catches MeshError is told both
+                # (core finding F-8: a cone turned on its axis made a solid
+                # whose apex the mesher could not fill, and the raw error
+                # passed every handler that names a body).
+                raise MeshError(
+                    f"{self.name}: gmsh could not fill it with tetrahedra - "
+                    f"{error}") from None
             self.size = float(size)
             self._check_quality(gmsh, solid, min_quality)
             if self.placed is not None:
