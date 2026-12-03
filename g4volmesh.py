@@ -1326,13 +1326,18 @@ def _placed_solids(gmsh, entry, by_name, asking):
     return tags
 
 
-def what_they_share(volume, other, by_name=None):
+def what_they_share(volume, other, by_name=None, faces=None):
     """
     What two bodies that touch have in common where they stand, as
     OpenCASCADE's fragment of the two says it: ("face", m2) where they share
     a face - its area, the faces both solids own after the fragment, summed;
     ("line or point", 0.0) where they meet along a line or at a point and own
     no face together; ("overlap", solids) where they share volume.
+
+    Where `faces` is a list, each shared face is appended to it as nine points
+    sampled on the face's own surface over its parameter range, in metres
+    where they stand: where the face lies, for a reader that asks which side
+    of a body it is on (core finding F-7, R-216).
 
     Asked only of a pair that touches, to say which of the three it is: a
     refusal that asks a person to state a face two bodies do not have sends
@@ -1355,13 +1360,27 @@ def what_they_share(volume, other, by_name=None):
                   for d, t in lineage[i] if d == 3}
         if len(mine) != len(first) or len(theirs) != len(second) or mine & theirs:
             return "overlap", len(mine | theirs)
-        area = math.fsum(
-            float(gmsh.model.occ.getMass(2, tag))
-            for pair, tags in g4cad.shared_faces(gmsh, sorted(mine | theirs)).items()
-            if (pair[0] in mine) != (pair[1] in mine) for tag in tags)
+        shared = [tag for pair, tags in g4cad.shared_faces(gmsh, sorted(mine | theirs)).items()
+                  if (pair[0] in mine) != (pair[1] in mine) for tag in tags]
+        area = math.fsum(float(gmsh.model.occ.getMass(2, tag)) for tag in shared)
+        if faces is not None:
+            faces.extend(_face_points(gmsh, tag) for tag in shared)
         return ("face", area) if area > 0 else ("line or point", 0.0)
     finally:
         gmsh.finalize()
+
+
+def _face_points(gmsh, tag):
+    """Nine points on face `tag`'s own surface, over its parameter range: a
+    plane's points lie on its plane, a cylinder's on its cylinder."""
+    low, high = gmsh.model.getParametrizationBounds(2, tag)
+    uv = []
+    for i in range(3):
+        for j in range(3):
+            uv += [float(low[0]) + (float(high[0]) - float(low[0])) * i / 2,
+                   float(low[1]) + (float(high[1]) - float(low[1])) * j / 2]
+    xyz = [float(x) for x in gmsh.model.getValue(2, tag, uv)]
+    return [tuple(xyz[k:k + 3]) for k in range(0, len(xyz), 3)]
 
 
 def _refuse_touching_unstated(volume, volumes, interfaces, by_name, related=()):

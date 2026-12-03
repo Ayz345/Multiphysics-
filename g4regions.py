@@ -555,10 +555,17 @@ def _tube_contact(a, b, by_name, tolerance):
 
 
 def meets_a_tube_end(tube, other, by_name):
-    """Whether `other` - a tube or a box, unturned - meets tube `tube` across
-    the tube's END: the planes of R-203's end-to-end and tube/box forms. A
-    radial profile through the tube has no cell there (F-7 R-207)."""
-    if tube.get("shape") != "tube" or other.get("shape") not in ("tube", "box"):
+    """Whether `other` meets tube `tube` across the tube's END. A radial
+    profile through the tube has no cell there (F-7 R-207). A tube or a box,
+    unturned: the planes of R-203's end-to-end and tube/box forms. A CAD part:
+    where the faces OpenCASCADE says the two share lie in the tube's own frame
+    (R-216, `_faces_at_tube_end`); where it cannot be asked, an end."""
+    if tube.get("shape") != "tube":
+        return False
+    if other.get("shape") == "cad":
+        faces = _occ_faces(tube, other, by_name)
+        return True if faces is None else _faces_at_tube_end(tube, faces, by_name)
+    if other.get("shape") not in ("tube", "box"):
         return False
     _centre, _radii_m, span = _tube_span(tube, by_name)
     if other.get("shape") == "tube":
@@ -572,7 +579,8 @@ def ends_met(volumes, interfaces):
     """
     The tubes a found contact meets across an END, each with the bodies that
     meet it there: {tube: [body, ...]} (F-7 R-207, R-212). Siblings only, by
-    R-203's end-to-end and tube/box forms; a contact with area, as found.
+    R-203's end-to-end and tube/box forms, and a CAD partner by where its
+    shared faces lie (R-216); a contact with area, as found.
 
     A tube's radial profile has no cell at its end, so this one answer is what
     heat.stack_1d's compile refuses, what the catalog does not offer
@@ -662,8 +670,16 @@ class Unmeasured(SystemError):
 
 # One OpenCASCADE answer per pair as placed, kept for the life of the process
 # and written to no record (F-7 R-205): a geometry that moves is asked again
-# only where it has moved.
+# only where it has moved. The area, and the shared faces as points sampled on
+# each face's own surface (R-216), under one key for the pair either way round.
 _OCC_CONTACTS = {}
+_OCC_FACES = {}
+
+
+def _occ_key(a, b, by_name):
+    """The pair as placed, the same key either way round."""
+    return json.dumps(sorted(json.dumps([v, _chain(v, by_name)], sort_keys=True, default=str)
+                             for v in (a, b)))
 
 
 def _local_box(volume):
@@ -736,21 +752,64 @@ def _occ_contact(a, b, by_name):
     """
     if not may_touch(a, b, by_name):
         return 0.0
-    key = json.dumps([a, b, _chain(a, by_name), _chain(b, by_name)],
-                     sort_keys=True, default=str)
+    key = _occ_key(a, b, by_name)
     if key in _OCC_CONTACTS:
         return _OCC_CONTACTS[key]
     import g4volmesh
+    faces = []
     try:
         kind, value = g4volmesh.what_they_share(copy.deepcopy(a), copy.deepcopy(b),
-                                                by_name)
+                                                by_name, faces=faces)
     except Exception as error:
         raise Unmeasured(
             f"how much a CAD part shares with a sibling is measured by "
             f"OpenCASCADE (gmsh), which could not be asked here: {error}") from error
     area = float(value) if kind == "face" else 0.0
     _OCC_CONTACTS[key] = area
+    _OCC_FACES[key] = faces if kind == "face" else []
     return area
+
+
+def _occ_faces(a, b, by_name):
+    """The faces a CAD part shares with a sibling, each as points sampled on
+    its own surface in metres, as OpenCASCADE gave them with the area
+    (`_occ_contact`, the same one answer); [] where the two share none, None
+    where OpenCASCADE cannot be asked (F-7 R-216)."""
+    key = _occ_key(a, b, by_name)
+    if key not in _OCC_CONTACTS:
+        try:
+            _occ_contact(a, b, by_name)
+        except Unmeasured:
+            return None
+    return _OCC_FACES.get(key, [])
+
+
+def _faces_at_tube_end(tube, faces, by_name):
+    """
+    Whether any of `faces` - what a CAD part shares with tube `tube`, each as
+    points sampled on the face's own surface, in metres - lies anywhere but on
+    the tube's outer cylinder alone, read in the tube's own frame (F-7 R-216):
+    on an end plane it is an END; on the outer cylinder only, a side, as two
+    shells meeting radius to radius; a face that cannot be placed, or lies on
+    both, counts as an END - refused, never guessed to be a side.
+    """
+    try:
+        rotation, origin = g4cad.placement(tube, by_name, tube.get("name"))
+    except Exception:
+        return True
+    half = tube["params"]["half_z"] * _scale(tube)
+    rmax = _radii(tube)[1]
+    slack = 1e-6 * max(rmax, half)
+    for points in faces:
+        local = [[sum(float(rotation[j][i]) * (float(p[j]) - float(origin[j])) for j in range(3))
+                  for i in range(3)] for p in points]
+        if not local:
+            return True
+        end = any(all(abs(q[2] - plane) <= slack for q in local) for plane in (half, -half))
+        outer = all(abs(math.hypot(q[0], q[1]) - rmax) <= slack for q in local)
+        if end or not outer:
+            return True
+    return False
 
 
 def touching_faces(a, b, by_name, tolerance=1e-9):

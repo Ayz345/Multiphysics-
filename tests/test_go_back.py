@@ -317,7 +317,12 @@ class AContactAsksWhetherItFitsFirst(unittest.TestCase):
     gradient's order - so the resolver's own contact there is gone back from
     before anyone is asked anything. What a person states stays theirs: with
     its partner named or without, it is refused as unfit, and the refusal is
-    their record's."""
+    their record's.
+
+    Stage 6b's rule - ask the contact first - stands with one exception, in
+    words (core finding F-7, GATE_CORE_F7_NOTES_RULING R-217): a partner the
+    contact cannot fit, one the study as resolved solves as one temperature,
+    is refused UNFIT by name, not asked. Read from the study, not listed."""
 
     # The goals that still ask for a partner, by name: bodies that can take a
     # pressure. 11_heart states only its electrophysiology; the heat a contact
@@ -338,11 +343,18 @@ class AContactAsksWhetherItFitsFirst(unittest.TestCase):
     for _krusty in ("krusty_study.json", "krusty_free_run_study.json"):
         STILL_ASKED[_krusty] = [f"Clamp{i}" for i in range(6)] + STILL_ASKED[_krusty]
     del _krusty
-    # And a clamp's partner, once a person names it, is the radial MLI, which the two MLI discs meet across its ends: it
-    # is one temperature (heat.stack_1d is neither offered for it nor widened onto it, R-212), so the person's contact is
-    # refused as unfit - theirs, as a stated method's refusal is - not asked again.
-    PARTNER_UNFIT = {(k, f"Clamp{i}"): "RadialMLI is solved as one temperature"
-                     for k in ("krusty_study.json", "krusty_free_run_study.json") for i in range(6)}
+    # A clamp's partner, once a person names it, is the radial MLI, which the two MLI discs meet across its ends: it is
+    # one temperature (heat.stack_1d is neither offered for it nor widened onto it, R-212), so it falls under the rule's
+    # one exception (R-217) - the twelve rows the test below finds so, by the study, not by a list.
+
+    @staticmethod
+    def heat_method(study, body):
+        """The heat method the study as resolved solves `body` with, as the compiler takes it: the first heat domain
+        that holds it (one with no bodies named holds them all); None where none does."""
+        for domain in study.domains:
+            if domain.capability == "heat" and (not domain.where or body in domain.where):
+                return domain.method
+        return None
 
     def test_the_resolvers_contact_on_a_lumped_body_goes_back_unasked(self):
         study, spec, _view = with_goal("01_msr", "contact_pressure", "Core")
@@ -398,7 +410,7 @@ class AContactAsksWhetherItFitsFirst(unittest.TestCase):
         files = sorted(glob.glob(os.path.join(ROOT, "studies", "*.json"))) + \
             sorted(glob.glob(os.path.join(ROOT, "examples", "engines",
                                           "*study*.json")))
-        gone, asked = 0, {}
+        gone, asked, unfit_rows = 0, {}, []
         for path in files:
             name = os.path.basename(path)
             probe, _spec, view = loaded(path)
@@ -432,9 +444,14 @@ class AContactAsksWhetherItFitsFirst(unittest.TestCase):
                 contact.pinned = True
                 study.resolve(view)
                 then = g4compile.refusal(study, spec)
-                if (name, body) in self.PARTNER_UNFIT:
+                # The rule's one exception (R-217), read from the study as resolved: a body the contact names that no
+                # profile holds cannot take a pressure, so the person's contact is refused unfit by name.
+                unfit = [b for b in contact.where if self.heat_method(study, b) != "stack_1d"]
+                if unfit:
                     self.assertEqual((then.kind, then.record), ("unfit", contact), (name, body, then.words))
-                    self.assertIn(self.PARTNER_UNFIT[(name, body)], then.words)
+                    self.assertTrue(any(f"{b} is solved as one temperature" in then.words for b in unfit),
+                                    (name, body, unfit, then.words))
+                    unfit_rows.append((name, body))
                     continue
                 self.assertEqual(then.kind, "input", (name, body, then.words))
                 # A body and its own child (stage 8, M2-14: a heat pipe and its
@@ -454,6 +471,10 @@ class AContactAsksWhetherItFitsFirst(unittest.TestCase):
         # until core finding F-7 (R-205): wall's and wall_placed's Lower and
         # Upper touch by OpenCASCADE's face, and a goal on each goes back
         self.assertEqual(gone, 56)
+        # The exception, as the study gives it: each krusty study's six clamps, their partner the radial MLI (R-217).
+        print("\n  partner unfit by the rule: %d rows %s" % (len(unfit_rows), sorted(unfit_rows)))
+        self.assertEqual(sorted(unfit_rows), sorted((k, f"Clamp{i}") for k in ("krusty_free_run_study.json",
+                                                                               "krusty_study.json") for i in range(6)))
 
 
 class WhatTheResolverExtendsIsItsOwn(RodCase):

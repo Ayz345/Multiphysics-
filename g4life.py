@@ -274,13 +274,20 @@ class MitchellSchaeffer(Domain):
         if conductance <= 0:
             return
         for name_a, name_b, area, distance in model.interfaces:
+            if not self.carries(model, name_a, name_b) or distance <= 0:
+                continue
             a = model.find("membrane_potential", name_a)
             b = model.find("membrane_potential", name_b)
-            if a is None or b is None or distance <= 0:
-                continue
             flow = conductance * area / distance * (y[a] - y[b])
             dy[a] -= flow
             dy[b] += flow
+
+    def carries(self, model, name_a, name_b):
+        """A gap conducts current where its conductance is above 0 and both
+        bodies hold a membrane potential (F-7 R-215; the wiring above)."""
+        return (float(self.p("gap_conductance", 0.0)) > 0
+                and model.find("membrane_potential", name_a) is not None
+                and model.find("membrane_potential", name_b) is not None)
 
     def sources(self, model, t, y, u):
         """Active tension, as a stand-in a mechanics model can read."""

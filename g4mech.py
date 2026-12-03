@@ -872,12 +872,17 @@ class ContactElastic1D(Domain):
                 return float(domain.params.get(name, 0.0) or 0.0) or None
         return None
 
+    def carries(self, model, name_a, name_b):
+        """A contact pressure acts across a contact of two bodies this domain
+        holds both of - its own pairs (F-7 R-215)."""
+        wanted = {r.name for r in self.regions(model)}
+        return name_a in wanted and name_b in wanted
+
     def pairs(self, model):
         """The interfaces this domain speaks for."""
-        wanted = {r.name for r in self.regions(model)}
         out = []
         for name_a, name_b, area, _distance in getattr(model, "interfaces", ()):
-            if area > 0 and name_a in wanted and name_b in wanted:
+            if area > 0 and self.carries(model, name_a, name_b):
                 out.append((name_a, name_b))
         return out
 

@@ -255,6 +255,15 @@ class Domain:
     def p(self, key, default=None):
         return self.params.get(key, default)
 
+    def carries(self, model, name_a, name_b):
+        """Whether this domain carries anything across a found contact of
+        these two bodies (core finding F-7, R-215). A method that conducts,
+        diffuses or presses across contacts says its own rule, and its own
+        wiring reads it - as the model step's refusal of a contact it cannot
+        measure does (`CoupledModel._contact_readers`), so the two cannot
+        drift. Nothing else carries anything."""
+        return False
+
     def stated_or(self, key, otherwise):
         """The number stated for `key`, or `otherwise` where none was: absent,
         blank, or zero.
@@ -939,15 +948,22 @@ class SpeciesInterface(Domain):
     PROVIDES = ("moles",)
     REQUIRES = ("moles",)
 
+    def carries(self, model, name_a, name_b):
+        """Species cross where a species diffuses and both bodies hold moles,
+        whichever domain claimed them (F-7 R-215; the wiring below)."""
+        return (any(model.diffusivity_indexed())
+                and model.find("moles", name_a) is not None
+                and model.find("moles", name_b) is not None)
+
     def derivatives(self, model, t, y, dy, u):
         diffusivity = model.diffusivity_indexed()
         if not any(diffusivity):
             return
         for name_a, name_b, area, distance in model.interfaces:
+            if not self.carries(model, name_a, name_b) or distance <= 0:
+                continue
             base_a = model.find("moles", name_a)
             base_b = model.find("moles", name_b)
-            if base_a is None or base_b is None or distance <= 0:
-                continue
             litres_a = model.region(name_a).volume_litres()
             litres_b = model.region(name_b).volume_litres()
             if litres_a <= 0 or litres_b <= 0:
@@ -1005,7 +1021,7 @@ def conduct_contacts(domain, model, y, dy):
     if not model.conduction:
         return
     for name_a, name_b, area, distance in model.interfaces:
-        if model.contact_owner(name_a, name_b) is not domain:
+        if not domain.carries(model, name_a, name_b):
             continue
         found = domain.contact_flow(model, y, name_a, name_b, area, distance)
         if found is None:
@@ -1027,12 +1043,25 @@ def contact_power(model, y, name):
         if name not in (name_a, name_b):
             continue
         owner = model.contact_owner(name_a, name_b)
-        if owner is None:
+        if owner is None or not owner.carries(model, name_a, name_b):
             continue
         found = owner.contact_flow(model, y, name_a, name_b, area, distance)
         if found is not None:
             power += -found[0] if name == name_a else found[0]
     return power
+
+
+def _conducts(domain, model, name_a, name_b):
+    """Whether heat domain `domain` conducts the contact of these two: the
+    model conducts, `CoupledModel.contact_owner` gives the pair this domain -
+    one heat domain holding both, or two (lumped and lumped, lumped and a
+    stack) - and both bodies hold a temperature. What `conduct_contacts` reads
+    before it asks `contact_flow`, and what the model step's refusals read
+    (F-7 R-215)."""
+    return (bool(model.conduction)
+            and model.contact_owner(name_a, name_b) is domain
+            and model.find("temperature", name_a) is not None
+            and model.find("temperature", name_b) is not None)
 
 
 class HeatLumped(Domain):
@@ -1066,6 +1095,8 @@ class HeatLumped(Domain):
         power = model.input(u, "heat_source", region.name)
         power += model.dose_heating(u, region)
         return power + contact_power(model, y, region.name)
+
+    carries = _conducts
 
     def contact_flow(self, model, y, name_a, name_b, area, distance):
         """(watts from a to b, (slot, capacity, fixed) of a, the same of b)
@@ -3634,7 +3665,7 @@ class HeatStack1D(MaterialBlockDomain):
             for name_a, name_b, area, _distance in model.interfaces:
                 if area <= 0:
                     continue
-                if model.contact_owner(name_a, name_b) is not self:
+                if not self.carries(model, name_a, name_b):
                     continue
                 owner_a = model._owner.get(("temperature", name_a))
                 owner_b = model._owner.get(("temperature", name_b))
@@ -3675,6 +3706,8 @@ class HeatStack1D(MaterialBlockDomain):
         if span is None:
             return []
         return list(range(span[0], span[0] + span[1]))
+
+    carries = _conducts
 
     def contact_flow(self, model, y, name_a, name_b, area, distance):
         """(watts from a to b, (slot, capacity, fixed) of a, the same of b)
@@ -5405,15 +5438,16 @@ class CoupledModel(Block):
                        "contact.elastic_1d")
 
     def _check_mesh_contacts(self):
-        """Refuse a mesh body that may touch a sibling where a method that
-        conducts or diffuses across found contacts holds both (F-7 R-206).
+        """Refuse a mesh body that may touch a sibling where this model would
+        carry something across a contact of the two (F-7 R-206, R-215).
 
         What an imported surface mesh shares with a sibling cannot be measured
         (`g4regions._sibling_contact` leaves meshes out), so such a pair finds
         no contact and nothing crosses it, with nothing said. Where the two
-        bodies' boxes may touch (`g4regions.may_touch`) and one of those methods
-        holds both, the compile says so by name; where none does, nothing reads
-        a contact there and nothing is refused.
+        bodies' boxes may touch (`g4regions.may_touch`) and a method would
+        carry something across their contact (`_contact_readers`: one heat
+        domain or two, species, a membrane's gap, a contact pressure), the
+        compile says so by name; where none would, nothing is refused.
         """
         volumes = list(getattr(self, "_contact_volumes", None) or ())
         by_name = {v.get("name"): v for v in volumes}
@@ -5438,21 +5472,21 @@ class CoupledModel(Block):
                     f"(the meshfem engine).")
 
     def _contact_readers(self, name_a, name_b):
-        """The methods holding both bodies that conduct or diffuse across the
-        contacts found in the shapes; heat only where the model conducts."""
-        pair = {name_a, name_b}
+        """The methods this model would have carry something across a found
+        contact of these two, each by its own rule - the `carries` its own
+        wiring reads (F-7 R-215): what the model would conduct, diffuse or
+        press across, whether one domain holds both bodies or two do."""
         return [d.ID for d in self.domains
                 if getattr(d, "ID", "") in self.CONTACT_READERS
-                and (self.conduction or not d.ID.startswith("heat."))
-                and pair <= {r.name for r in d.regions(self)}]
+                and d.carries(self, name_a, name_b)]
 
     def _check_unmeasured_contacts(self):
-        """Refuse a pair whose shared area could not be measured, where a
-        method that conducts or diffuses across found contacts holds both
-        (F-7 R-213). `g4regions.find_interfaces` gives such a pair no area and
+        """Refuse a pair whose shared area could not be measured, where this
+        model would carry something across a contact of the two (F-7 R-213,
+        R-215). `g4regions.find_interfaces` gives such a pair no area and
         marks it - a CAD part where OpenCASCADE cannot be asked - so nothing
-        would cross a face that may be there; where no such method holds both,
-        nothing reads a contact there and nothing is refused.
+        would cross a face that may be there; where no method would carry
+        anything across it (`_contact_readers`), nothing is refused.
         """
         for a, b, why in getattr(self, "_unmeasured_contacts", None) or ():
             readers = self._contact_readers(a, b)

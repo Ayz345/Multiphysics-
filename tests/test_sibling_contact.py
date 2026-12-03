@@ -27,6 +27,16 @@ GATE_CORE_F7_STOP_RULING:
          area and marks it, with the cause; the model step refuses it by name
          only where a contact reader holds both
 
+GATE_CORE_F7_NOTES_RULING:
+
+  R-215  R-206's and R-213's refusals fire wherever the model would carry
+         something across the pair - one heat domain or two - each contact
+         reader by its own `carries`, which its own wiring reads too
+  R-216  ends_met counts a CAD partner by where OpenCASCADE's shared faces lie
+         in the tube's own frame: an end plane an end, the outer cylinder only
+         a side, anything else an end
+  R-217  N-4: a child inside its mother meets no end of it (siblings only)
+
 Every number here is printed beside the one it is held to.
 """
 
@@ -49,10 +59,13 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import g4blocks  # noqa: E402,F401
+import g4cad  # noqa: E402
 import g4catalog  # noqa: E402
 import g4compile  # noqa: E402
 import g4domain  # noqa: E402
 import g4gen  # noqa: E402
+import g4life  # noqa: E402
+import g4mech  # noqa: E402
 import g4molecule  # noqa: E402
 import g4regions  # noqa: E402
 import g4study  # noqa: E402
@@ -518,6 +531,280 @@ class LumpedHeatCrossesTubeEnds(unittest.TestCase):
         self.assertLessEqual(abs(flow - expected), 1e-12 * abs(expected))
         self.assertLessEqual(abs(balance), 1e-9 * abs(flow))
         self.assertLessEqual(abs(ca * dy[sa] + flow), 1e-9 * abs(flow))
+
+
+def cube_stl(folder):
+    """A 1 x 2 x 2 cm cube as an ASCII STL in `folder`, the mesh rows' body."""
+    path = os.path.join(folder, "cube.stl")
+    corners = [(x, y, z) for x in (-5, 5) for y in (-10, 10) for z in (-10, 10)]
+    quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    with open(path, "w", encoding="ascii") as fh:
+        fh.write("solid cube\n")
+        for q in quads:
+            for tri in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
+                fh.write(" facet normal 0 0 0\n  outer loop\n")
+                for i in tri:
+                    fh.write("   vertex %g %g %g\n" % corners[i])
+                fh.write("  endloop\n endfacet\n")
+        fh.write("endsolid cube\n")
+    return path
+
+
+def heat(method, where, params=None):
+    return g4study.Domain(capability="heat", method=method, where=list(where), params=dict(params or {}),
+                          why="asked for")
+
+
+class Stub:
+    """A model as a contact reader's `carries` reads it: slots by (quantity, body), diffusivities, an owner."""
+
+    def __init__(self, slots, diffusivity=(1e-9,), owner=None, conduction=True, names=("A", "B")):
+        self.slots, self.diff, self.owner, self.conduction = dict(slots), list(diffusivity), owner, conduction
+        self.regions = [type("R", (), {"name": n, "volume_litres": lambda self: 1.0})() for n in names]
+        self.interfaces = [("A", "B", 1e-4, 1e-2)]
+
+    def find(self, quantity, name):
+        return self.slots.get((quantity, name))
+
+    def diffusivity_indexed(self):
+        return self.diff
+
+    def contact_owner(self, _a, _b):
+        return self.owner
+
+    def region(self, name):
+        return next(r for r in self.regions if r.name == name)
+
+
+class TheModelStepAsksWhatTheModelCarries(unittest.TestCase):
+    """R-215: R-206's and R-213's refusals fire wherever the model would carry something across the pair, one heat
+    domain holding both or two; a pair nothing carries across stays wired; the wiring reads the same answer."""
+
+    TEMPS = {"A": 400.0, "B": 300.0}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.mkdtemp(prefix="f7_split_")
+        cls.stl = cube_stl(cls.folder)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def mesh(self, name, x=0.0):
+        return dict(BODY, name=name, shape="mesh", params={"file": self.stl, "unit": "mm"}, pos={"x": x, "y": 0, "z": 0})
+
+    def test_the_reviewers_three_splits_are_refused_by_name(self):
+        print()
+        rows = [("a mesh, heat.lumped in each", [self.mesh("A"), box("B", 0.5, 1, 1, x=1.0)], [heat("lumped", ["B"])],
+                 ("A / B", "imported surface mesh", "heat.lumped")),
+                ("a mesh, A lumped and B stack_1d", [self.mesh("A"), box("B", 0.5, 1, 1, x=1.0)],
+                 [heat("stack_1d", ["B"])], ("A / B", "imported surface mesh", "heat.stack_1d"))]
+        for title, volumes, more, parts in rows:
+            with self.subTest(title):
+                plan, _model = compiled(volumes, self.TEMPS, "lumped", where=["A"], more=more)
+                words = said(plan)
+                print("  %-34s %s" % (title, words[:150]))
+                self.assertFalse(plan.wired())
+                for part in parts:
+                    self.assertIn(part, words)
+        if not HAVE_GMSH:
+            return
+        g4regions._OCC_CONTACTS.clear()
+        with mock.patch.object(g4volmesh, "_gmsh", side_effect=g4volmesh.MeshError("gmsh is not installed")):
+            plan, _model = compiled([cad("Lower"), cad("Upper", "Upper")], {"Lower": 400.0, "Upper": 300.0}, "lumped",
+                                    where=["Lower"], more=[heat("lumped", ["Upper"])])
+        words = said(plan)
+        print("  %-34s %s" % ("a CAD pair, heat.lumped in each", words[:150]))
+        self.assertFalse(plan.wired())
+        for part in ("Lower / Upper", "heat.lumped", "OpenCASCADE", "gmsh is not installed"):
+            self.assertIn(part, words)
+
+    def test_a_pair_nothing_carries_across_stays_wired(self):
+        for title, where in (("heat in the mesh alone", ["A"]), ("heat in the box alone", ["B"])):
+            with self.subTest(title):
+                plan, model = compiled([self.mesh("A"), box("B", 0.5, 1, 1, x=1.0)], self.TEMPS, "lumped", where=where)
+                self.assertTrue(plan.wired(), said(plan))
+                self.assertEqual(model._contact_readers("A", "B"), [])
+
+    def test_the_wiring_reads_the_same_answer(self):
+        """Two boxes face to face, heat.lumped in each: conducted, and the split mesh refused; with heat's `carries`
+        saying no, nothing crosses and nothing is refused - the wiring and the refusal read one answer."""
+        boxes = [box("A", 0.5, 1, 1), box("B", 0.5, 1, 1, x=1.0)]
+        split = [self.mesh("A"), box("B", 0.5, 1, 1, x=1.0)]
+        flows = []
+        for says in (None, False):
+            patch = (mock.patch.object(g4domain.HeatLumped, "carries", lambda self, model, a, b: False)
+                     if says is False else mock.patch.object(g4domain.HeatLumped, "carries", g4domain._conducts))
+            with patch:
+                plan, model = compiled(boxes, self.TEMPS, "lumped", where=["A"], more=[heat("lumped", ["B"])])
+                self.assertTrue(plan.wired(), said(plan))
+                y = list(model.initial_state())
+                model.last_state = y
+                model._external_inputs = {}
+                dy = model.derivatives(0.0, y, {})
+                power = g4domain.contact_power(model, y, "B")
+                refused, _m = compiled(split, self.TEMPS, "lumped", where=["A"], more=[heat("lumped", ["B"])])
+            flows.append((power, dy[model.find("temperature", "B")], refused.wired()))
+        print()
+        print("  carries as coded: %.9g W into B, dT/dt %.6g K/s, the split wired %s" % flows[0])
+        print("  carries says no:  %.9g W into B, dT/dt %.6g K/s, the split wired %s" % flows[1])
+        self.assertGreater(flows[0][0], 0.0)
+        self.assertGreater(flows[0][1], 0.0)
+        self.assertFalse(flows[0][2])
+        self.assertEqual(flows[1][:2], (0.0, 0.0))
+        self.assertTrue(flows[1][2])
+
+    def test_each_reader_says_its_own_rule(self):
+        lumped = g4domain.HeatLumped()
+        heat_rows = [("one owner, both hold a temperature", Stub({("temperature", "A"): 0, ("temperature", "B"): 1},
+                                                                  owner=lumped), True),
+                     ("another domain owns it", Stub({("temperature", "A"): 0, ("temperature", "B"): 1},
+                                                     owner=g4domain.HeatLumped()), False),
+                     ("B holds no temperature", Stub({("temperature", "A"): 0}, owner=lumped), False),
+                     ("the model does not conduct", Stub({("temperature", "A"): 0, ("temperature", "B"): 1},
+                                                         owner=lumped, conduction=False), False)]
+        for title, stub, expected in heat_rows:
+            with self.subTest("heat: " + title):
+                self.assertEqual(lumped.carries(stub, "A", "B"), expected)
+        species = g4domain.SpeciesInterface()
+        both = {("moles", "A"): 0, ("moles", "B"): 1}
+        for title, stub, expected in (("both hold moles, one diffuses", Stub(both), True),
+                                      ("nothing diffuses", Stub(both, diffusivity=(0.0,)), False),
+                                      ("B holds none", Stub({("moles", "A"): 0}), False)):
+            with self.subTest("species: " + title):
+                self.assertEqual(bool(species.carries(stub, "A", "B")), expected)
+        potentials = {("membrane_potential", "A"): 0, ("membrane_potential", "B"): 2}
+        for title, conductance, slots, expected in (("a gap conducts", 0.5, potentials, True),
+                                                    ("no gap", 0.0, potentials, False),
+                                                    ("B holds none", 0.5, {("membrane_potential", "A"): 0}, False)):
+            with self.subTest("membrane: " + title):
+                heart = g4life.MitchellSchaeffer(params={"gap_conductance": conductance})
+                self.assertEqual(heart.carries(Stub(slots), "A", "B"), expected)
+        for where, expected in ((["A", "B"], True), (["A"], False)):
+            with self.subTest("contact", where=where):
+                contact = g4mech.ContactElastic1D(where=where)
+                self.assertEqual(contact.carries(Stub({}), "A", "B"), expected)
+                self.assertEqual(contact.pairs(Stub({})), [("A", "B")] if expected else [])
+
+    def test_the_species_wiring_reads_it(self):
+        species = g4domain.SpeciesInterface()
+        stub = Stub({("moles", "A"): 0, ("moles", "B"): 1})
+        moved = []
+        for says in (True, False):
+            dy = [0.0, 0.0]
+            with mock.patch.object(g4domain.SpeciesInterface, "carries", lambda self, model, a, b, s=says: s):
+                species.derivatives(stub, 0.0, [2.0, 1.0], dy, {})
+            moved.append(dy)
+        print()
+        print("  carries yes: dy %s; carries no: dy %s" % tuple(moved))
+        self.assertLess(moved[0][0], 0.0)
+        self.assertEqual(moved[1], [0.0, 0.0])
+
+
+@unittest.skipUnless(HAVE_GMSH, "OpenCASCADE (gmsh) says where a CAD part's shared faces lie")
+class ACadPartMeetsATubesEndWhereItsFacesLie(unittest.TestCase):
+    """R-216: a CAD partner by where OpenCASCADE's shared faces lie in the tube's own frame - an end plane an end, the
+    outer cylinder only a side, anything else an end; heat.stack_1d's refusal and offer read it as ends_met."""
+
+    @classmethod
+    def setUpClass(cls):
+        mm = 1e-3
+
+        def p(x, y):
+            return [x * mm, y * mm]
+        square = [{"line": [p(-20, -20), p(20, -20)]}, {"line": [p(20, -20), p(20, 20)]},
+                  {"line": [p(20, 20), p(-20, 20)]}, {"line": [p(-20, 20), p(-20, -20)]}]
+        record, _ = g4cad.describe_profile({"outline": square, "holes": [[{"circle": [p(0, 0), 10 * mm]}]],
+                                            "pull": {"length": 20 * mm}}, "Block")
+        block = dict(BODY, name="A", shape="cad", params=record, pos={"x": 0, "y": 0, "z": 0})
+        side = 2 * math.pi * 0.01 * 0.02
+        cls.ROWS = [
+            ("a tube standing on the part", [cad("A"), tube("T", 0, 0.5, 0.5, x=1.0, y=1.0, z=1.0)], {"T": ["A"]},
+             math.pi * 0.005 ** 2),
+            ("a tube half over the part's edge", [cad("A"), tube("T", 0, 0.5, 0.5, x=1.0, z=1.0)], {"T": ["A"]},
+             math.pi * 0.005 ** 2 / 2),
+            ("a tube in a part's bore", [block, tube("T", 0, 1, 1, z=1.0)], {}, side),
+            ("an annulus in a part's bore", [block, tube("T", 0.5, 1, 1, z=1.0)], {}, side),
+        ]
+
+    def setUp(self):
+        g4regions._OCC_CONTACTS.clear()
+        g4regions._OCC_FACES.clear()
+
+    def test_the_answer(self):
+        print()
+        for title, volumes, expected, shared in self.ROWS:
+            found = g4regions.find_interfaces(copy.deepcopy(volumes))
+            ends = g4regions.ends_met(volumes, found)
+            got = math.fsum(x[2] for x in found)
+            print("  %-34s %.12g m2 (%.12g) ends %s" % (title, got, shared, ends))
+            with self.subTest(title):
+                self.assertLessEqual(abs(got - shared), 1e-9 * shared)
+                self.assertEqual(ends, expected)
+
+    def test_the_offer_and_the_refusal_read_it(self):
+        print()
+        temps = {"A": 300.0, "T": 400.0}
+        for title, volumes, expected, _shared in self.ROWS:
+            view = g4catalog.SystemView(spec_of(volumes, temps))
+            offered = [m.id for m in g4catalog.capability("heat").applicable_methods(view.region("T"), view)]
+            plan, _model = compiled(volumes, temps, "stack_1d", {"contact_face": "back"}, where=["T"],
+                                    more=[heat("lumped", ["A"])])
+            words = said(plan)
+            print("  %-34s heat offered %s; stack_1d on T: wired %s %s" % (title, offered, plan.wired(), words[:110]))
+            with self.subTest(title):
+                self.assertEqual("stack_1d" in offered, not expected)
+                if expected:
+                    self.assertFalse(plan.wired())
+                    for part in ("A meets T across T's end", "no cell at its end"):
+                        self.assertIn(part, words)
+                else:
+                    self.assertTrue(plan.wired(), words)
+
+    def test_where_opencascade_cannot_be_asked_it_is_an_end(self):
+        a, t = cad("A"), tube("T", 0, 0.5, 0.5, x=1.0, y=1.0, z=1.0)
+        with mock.patch.object(g4regions, "_occ_faces", return_value=None):
+            self.assertTrue(g4regions.meets_a_tube_end(t, a, {"A": a, "T": t}))
+
+    def test_where_a_face_lies(self):
+        """In the tube's own frame: a tube of radii 0.5 and 1 cm, 2 cm long, at (1, 2, 3) cm, turned 90 deg about x."""
+        t = tube("T", 0.5, 1, 1, x=1.0, y=2.0, z=3.0, turn=([1, 0, 0], 90))
+        rotation, origin = g4cad.placement(t, {"T": t}, "T")
+
+        def placed(points):
+            return [tuple(sum(float(rotation[i][j]) * q[j] for j in range(3)) + float(origin[i]) for i in range(3))
+                    for q in points]
+        ring = [(r * math.cos(a), r * math.sin(a), z) for r in (0.005, 0.0075, 0.012) for a in (0, 2) for z in (0.01,)]
+        rows = [("on the top end plane", [ring], True),
+                ("on the bottom end plane", [[(x, y, -0.01) for x, y, _z in ring]], True),
+                ("on the outer cylinder", [[(0.01 * math.cos(a), 0.01 * math.sin(a), z)
+                                            for a in (0, 1, 2) for z in (-0.01, 0, 0.01)]], False),
+                ("on the bore", [[(0.005 * math.cos(a), 0.005 * math.sin(a), z)
+                                  for a in (0, 1, 2) for z in (-0.01, 0, 0.01)]], True),
+                ("a plane through the middle", [[(x, y, 0.0) for x, y, _z in ring]], True),
+                ("one side face and one end face", [[(0.01, 0.0, 0.0), (0.0, 0.01, 0.005)], ring], True),
+                ("a face of no points", [[]], True)]
+        for title, faces, expected in rows:
+            with self.subTest(title):
+                self.assertEqual(g4regions._faces_at_tube_end(t, [placed(f) for f in faces], {"T": t}), expected)
+
+
+class AContainedChildMeetsNoEnd(unittest.TestCase):
+    """R-217 (N-4, the Reviewer's RV4): ends_met counts siblings; a tube inside its mother, its ends flush with the
+    mother's faces, meets no end of it, and heat.stack_1d is offered to it."""
+
+    def test_the_child(self):
+        mother = box("M", 2, 2, 1)
+        child = dict(tube("C", 0, 0.5, 1), mother="M")
+        volumes = [mother, child]
+        found = g4regions.find_interfaces(copy.deepcopy(volumes))
+        view = g4catalog.SystemView(spec_of(volumes, {"M": 300.0, "C": 400.0}))
+        offered = [m.id for m in g4catalog.capability("heat").applicable_methods(view.region("C"), view)]
+        print()
+        print("  found %s; ends %s; heat offered to C %s" % (found, g4regions.ends_met(volumes, found), offered))
+        self.assertEqual(g4regions.ends_met(volumes, found), {})
+        self.assertIn("stack_1d", offered)
 
 
 if __name__ == "__main__":
