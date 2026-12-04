@@ -38,6 +38,7 @@ and remaining scientific limits, see [Scientific validation](SCIENTIFIC_VALIDATI
 Passing the software checks does not establish physical validity for an arbitrary study.
 For where the app is going and the measured baseline it is going from, see
 [Roadmap](ROADMAP.md).
+For directions the project may take next, see [Future plans](docs/FUTURE_PLANS.md).
 The six native solver bridges - Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad
 and `meshfem` - with their connections, setup and verification status, are
 documented in [Engine integrations](ENGINE_INTEGRATIONS.md).
