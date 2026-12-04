@@ -9,7 +9,7 @@
   d. THE DECK: mechanical_deck writes "*EXPANSION, ZERO=293.15" and the 20 rows "<alpha>, <K>" at 12 digits.
   e. COMPOSED: R60_U8MO's composed connection is R60_ALPHA's but "expansion".
 
-    C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_m5_p12_u8mo.py
+    .venv-engines/Scripts/python.exe -B tests/test_krusty_m5_p12_u8mo.py
 """
 import json
 import os

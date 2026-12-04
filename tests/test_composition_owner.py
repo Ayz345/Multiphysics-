@@ -1,5 +1,5 @@
 """
-Stage 9, M1-F4 (C:/dev/stage9_measurements/m1/m1_2/m1_2f/M1_F4_READING.md; Gate's ruling GATE_M1_F4_WORD_MSG.txt):
+Stage 9, M1-F4 (stage9_measurements/m1/m1_2/m1_2f/M1_F4_READING.md; Gate's ruling GATE_M1_F4_WORD_MSG.txt):
 who owns a body's composition. The one-burner rule (MaterialState.claim, refused before the run) asked
 EngineBlock.owns_composition, which took every engine that carries state to burn its bodies. But a block publishes a
 composition only where its carried state maps bodies to composition dicts (EngineBlock's publication): meshfem

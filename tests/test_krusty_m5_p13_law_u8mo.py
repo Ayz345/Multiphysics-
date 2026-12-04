@@ -12,7 +12,7 @@
      P-8's A and B on the shipped loss faces; its "expansion" is P-12's 20 rows with ZERO 293.15. The same for the
      smokes. Each run's own folder (a smoke's shape file lies in it) is written as <OUT> before the compare.
 
-    C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_m5_p13_law_u8mo.py   (from the worktree)
+    .venv-engines/Scripts/python.exe -B tests/test_krusty_m5_p13_law_u8mo.py   (from the worktree)
 """
 import ast
 import contextlib

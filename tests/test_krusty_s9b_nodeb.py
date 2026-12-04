@@ -17,7 +17,7 @@ No transport runs here and no run record is read.
      printed 2.9018 W/K and 21.33 W); Form B (the switch off) by sc2_node_b: G = 530 / dT, losses kept on the fuel;
      the composed connection passes the adapter's check; the meshfem use asks node B's three quantities.
 
-    C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_nodeb.py   (from the worktree)
+    .venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_nodeb.py   (from the worktree)
 """
 import ast
 import contextlib

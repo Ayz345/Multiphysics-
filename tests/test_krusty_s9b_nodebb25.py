@@ -11,7 +11,7 @@ read but the two surrogate outs' line the entry's literals come from.
      T_B(0) the same; the study's t_end 14510.0 (SC2_NODEBB's 10910.0); the segments on [0, 14510] at SEGMENT_SECONDS,
      every end a whole number of dt, the last 14510.0 exactly; the smoke likewise against SC2_NODEBB_SMOKE.
 
-    C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_nodebb25.py   (from the worktree)
+    .venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_nodebb25.py   (from the worktree)
 """
 import contextlib
 import io

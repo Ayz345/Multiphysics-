@@ -1,5 +1,5 @@
 """
-Stage 9, M1-F5 (C:/dev/stage9_measurements/m1/m1_2/m1_2f/M1_F5_READING.md and M1_F5_S4_READ.md; Gate's rulings
+Stage 9, M1-F5 (stage9_measurements/m1/m1_2/m1_2f/M1_F5_READING.md and M1_F5_S4_READ.md; Gate's rulings
 GATE_M1_F5_WORD_MSG.txt and GATE_M1_F5_FORM_WORD_MSG.txt): the followed fuel against the bodies it rests on. M1-2c grew
 a followed body about its fixed centre, so KRUSTY's fuel grew into the MLI discs it rests on face to face (M1-2f's
 second smoke: "Fuel and LowerMLI share space"). S4, the sensitivities the free run's feedback is built from, held the

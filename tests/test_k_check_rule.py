@@ -1,5 +1,5 @@
 """
-Stage 9, M1-3c (C:/dev/stage9_measurements/m1/m1_3/M1_3_READING.md (d)-(f); Gate's rulings GATE_M1_3_READING_WORD_MSG.txt
+Stage 9, M1-3c (stage9_measurements/m1/m1_3/M1_3_READING.md (d)-(f); Gate's rulings GATE_M1_3_READING_WORD_MSG.txt
 and of 07:4x, its RED): the k checks' rule, on stated numbers, no transport. Each k_i is OpenMC's answer for the state it
 was HANDED, so the prediction is the sensitivities' block evaluated at that state - by ONE function, the one point
 kinetics evaluates it with - and the comparison is rho_live = 1/k_0 - 1/k_i (the block's own definition) against it,

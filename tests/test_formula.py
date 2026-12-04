@@ -30,7 +30,7 @@ REFUSED = "refused"
 
 # spelling: (what the reader before stage 7b read, what it reads now).
 # The first column was taken from 9b6cf20's parse_formula on a clean export
-# (C:/dev/stage7b_measurements/first/formula_old_column.txt).
+# (stage7b_measurements/first/formula_old_column.txt).
 TABLE = {
     # a hydrate written with a full stop - read wrong, in silence, before
     "CuSO4.5H2O": ({"Cu": 1, "S": 1, "O": 5.5, "H": 2}, {"Cu": 1, "S": 1, "O": 9, "H": 10}),

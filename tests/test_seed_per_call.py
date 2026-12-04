@@ -1,5 +1,5 @@
 """
-Stage 9, M1-3d (C:/dev/stage9_measurements/m1/m1_3/M1_3_READING.md (g); Gate's ruling GATE_M1_3_READING_WORD_MSG.txt
+Stage 9, M1-3d (stage9_measurements/m1/m1_3/M1_3_READING.md (g); Gate's ruling GATE_M1_3_READING_WORD_MSG.txt
 (g), and THE WORD for this red in GATE_M1_3C_WORD_MSG.txt): seed_per_call. Every OpenMC call used the connection's
 one seed, so k_0 and each k_i shared a random stream, their errors were correlated, and the quadrature sigma of their
 difference was not its sigma. A connection stating seed_per_call has each call run at the connection's seed plus its

@@ -17,7 +17,7 @@ here and no run record is read but the surrogate's out line the entry's literals
      "fuel_capacity_J_per_K ... in place of specific_heat (removed ...)"; every entry that states fuel_capacity_J_per_K
      or coupled_capacity but the two new ones prints the a2 note EQUAL to d125301's, the clause in it.
 
-    C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_nodebb.py   (from the worktree)
+    .venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_nodebb.py   (from the worktree)
 """
 import contextlib
 import copy

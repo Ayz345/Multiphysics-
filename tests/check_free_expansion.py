@@ -1,6 +1,6 @@
 """
 Stage 8, M1a (Gate's ruling 3): CalculiX's displacement as three components, checked two ways, by its sealed statement
-(C:/dev/stage8_measurements/m1/m1a/M1A_STATEMENT.md).
+(stage8_measurements/m1/m1a/M1A_STATEMENT.md).
 
   1. Two readers of one answer: the shipped cube deck asked `displacement` and `displacement_vector` in one solve; the
      vector's length equals the magnitude at every node.

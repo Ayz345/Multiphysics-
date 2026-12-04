@@ -1,6 +1,6 @@
 """
 Stage 8, M2-6 (d) (Gate's ruling 5): beta_eff and the generation time computed by OpenMC for the core it transports,
-by its sealed statement (C:/dev/stage8_measurements/m2/m26d/M26D_STATEMENT.md). Godiva built from the app's sphere:
+by its sealed statement (stage8_measurements/m2/m26d/M26D_STATEMENT.md). Godiva built from the app's sphere:
 beta_eff by the iterated fission probability method against the prompt method, 1 - k_prompt / k, from a second run
 without delayed neutrons - two of OpenMC's own methods, with no reference value typed.
 

@@ -1,5 +1,5 @@
 """
-Stage 9, M1-2e-1 (C:/dev/stage9_measurements/m1/m1_2/m1_2e/M1_2E_READING.md; Gate's ruling GATE_M1_2E_WORD_MSG.txt):
+Stage 9, M1-2e-1 (stage9_measurements/m1/m1_2/m1_2e/M1_2E_READING.md; Gate's ruling GATE_M1_2E_WORD_MSG.txt):
 meshfem's live shape door. A transient meshfem connection stating heat_shape "live" takes the heat_source field an
 engine handed on its mesh as a SHAPE: its node values normalised (g4native.normalised_shape), times the scalar power -
 the kinetics' - with the field's own watts never used. A live shape that did not arrive stops the step by name: it is

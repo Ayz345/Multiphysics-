@@ -1,5 +1,5 @@
 """
-Stage 9, M1-2e-3 (C:/dev/stage9_measurements/m1/m1_2/m1_2e/M1_2E3_READING.md, G1, G2, (i)-(v); Gate's ruling
+Stage 9, M1-2e-3 (stage9_measurements/m1/m1_2/m1_2e/M1_2E3_READING.md, G1, G2, (i)-(v); Gate's ruling
 GATE_M1_2E3_WORD_MSG.txt, narrowed by its three conditions): the live shape wired. The free run's own study
 (krusty_free_run_study.json) compiled with a live OpenMC per_step use publishing heat_source on its built mesh
 (M1-2e-2), meshfem stating heat_shape "live" (M1-2e-1) and a map, and the lag on OpenMC's temperature (M1-2d-1). Under

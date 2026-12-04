@@ -1,6 +1,6 @@
 """
 Stage 8, M3-6 (Gate's rulings of 20 Oct 09:54-17:55 and 21 Oct 01:39, 01:58): the tier row one_clock_cut_fuel, by its
-sealed statement (C:/dev/stage8_measurements/m3/m3_6/ONE_CLOCK_ROW_STATEMENT.md), every judged bound derived there
+sealed statement (stage8_measurements/m3/m3_6/ONE_CLOCK_ROW_STATEMENT.md), every judged bound derived there
 (row_arithmetic_one_clock.py). KRUSTY's cut fuel on ONE clock through the real doors - compile_study, run_study, the
 engine door: point kinetics publishing its power into a transient g4fem meshfem engine (the shape of record, M3-4's
 loss on outer/z-/z+, k(T) and c(T) tables, expanding with CalculiX every second step) whose volume mean the Doppler

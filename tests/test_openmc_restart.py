@@ -1,5 +1,5 @@
 """
-Stage 9, M1-2b (C:/dev/stage9_measurements/m1/m1_2/m1_2b/M1_2B_READING.md; Gate's ruling GATE_M1_2B_WORD_MSG.txt): an
+Stage 9, M1-2b (stage9_measurements/m1/m1_2/m1_2b/M1_2B_READING.md; Gate's ruling GATE_M1_2B_WORD_MSG.txt): an
 OpenMC call restarted from the previous call's converged source - the bank kept by its own digest in restart_banks/, and
 carried as numbers alone, its sha256 as eight 32-bit integers and t0 (Gate's ruling (A)) - with the connection's restart
 inactive; the source a starting guess, never an answer. No transport runs here: the models are

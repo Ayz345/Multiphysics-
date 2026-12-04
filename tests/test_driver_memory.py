@@ -1,5 +1,5 @@
 """
-Stage 9, M1-1b (C:/dev/stage9_measurements/m1/M1_PLAN.md; Gate's ruling on M1-1a, 25 Oct): a run keeps no copy of a
+Stage 9, M1-1b (stage9_measurements/m1/M1_PLAN.md; Gate's ruling on M1-1a, 25 Oct): a run keeps no copy of a
 call's mesh for every sample.
 
 M1-1a traced the free run's driver on its SMOKE (m1/m1_1/trace.txt e1c235cf): 3.59 MiB kept a meshfem call, 35.4 of

@@ -1,6 +1,6 @@
 """
 Stage 9, M1-2f (Gate's rulings GATE_M1_2F_READING_WORD_MSG.txt and GATE_M1_2F_STATEMENT_WORD_MSG.txt): the tier row
-openmc_live_cut_fuel, by its sealed statement (C:/dev/stage9_measurements/m1/m1_2/m1_2f/OPENMC_LIVE_ROW_STATEMENT.md),
+openmc_live_cut_fuel, by its sealed statement (stage9_measurements/m1/m1_2/m1_2f/OPENMC_LIVE_ROW_STATEMENT.md),
 every judged bound derived in row_arithmetic_openmc_live.md beside it. KRUSTY's cut fuel, the free run's own chain,
 with OpenMC LIVE through the real doors - compile_study, run_study, the engine door, g4runfile.save and load: point
 kinetics publishing its power into the transient g4fem meshfem engine, shaped live by a per_step OpenMC called every

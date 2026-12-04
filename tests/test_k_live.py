@@ -1,5 +1,5 @@
 """
-Stage 9, M1-3b (C:/dev/stage9_measurements/m1/m1_3/M1_3_READING.md (c); Gate's ruling GATE_M1_3_READING_WORD_MSG.txt):
+Stage 9, M1-3b (stage9_measurements/m1/m1_3/M1_3_READING.md (c); Gate's ruling GATE_M1_3_READING_WORD_MSG.txt):
 k_live is its own quantity. A live OpenMC's k was not kept: a block declares ports for what its use wants, and the
 live use wants heat_source; its sigma went to the model's one shared monte_carlo_std_dev coefficient, overwritten by
 any other OpenMC block and no series. The k checks need both, as series, read by nothing: k_eff keeps its one writer

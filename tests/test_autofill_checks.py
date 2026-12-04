@@ -2,7 +2,7 @@
 What autofill may answer for the user, and what it must leave asked.
 
 Track L's checks, one section per defect, each written to fail on the tree
-before its fix (the measured reproductions live in C:/dev/llm_measurements).
+before its fix (the measured reproductions live in llm_measurements).
 Scripted models only: nothing here needs a real one.
 
 N1  A "none" was taken from the model, with no quote, for any question - the
@@ -3612,7 +3612,7 @@ check("K2 a state question still takes its number",
 # ===========================================================================
 # KEPT - a top line Apply will not use says so on that line (made after held-out 2)
 # ===========================================================================
-# The real window's dry drive (C:/dev/llm_measurements/drive/dry_run1.log), frozen
+# The real window's dry drive (llm_measurements/drive/dry_run1.log), frozen
 # case P06 on slab_too_hot_study: "Rigor: Rough sizing" and "Clock: 0 s to 1 h"
 # at the top, "Kept the rigor, design" and "Kept the clock: 2.5 min" further
 # down - two clocks. Gate's rule: on a study that has work, every top line whose
@@ -3772,7 +3772,7 @@ for label, drift, expect in (
 # The dry drive (P06 on slab_too_hot_study): the study asks nothing before
 # Apply (its CalculiX engine publishes Slab's temperature on a mesh); after it,
 # the added goal temperature_max brings the 1-D method and the study's own
-# max(x+) goal asks for a mesh (C:/dev/llm_measurements/merge/required_probe.log).
+# max(x+) goal asks for a mesh (llm_measurements/merge/required_probe.log).
 # The draft said "The study still has 1 required answer(s): ..." - as if it had
 # been there. Gate's rule: the audit compares the required answers of the
 # study the draft makes with the target's own; a new one is said as Apply's,
@@ -3814,7 +3814,7 @@ check("ADDS on a blank study nothing is said as Apply's: a draft fills every fie
 # ===========================================================================
 # SEEN - the review is on screen, not only in its widget (a defect of main)
 # ===========================================================================
-# The real window, recorded on 4 October at 23:45 (C:/dev/llm_measurements/
+# The real window, recorded on 4 October at 23:45 (llm_measurements/
 # drive/shots_c2f584e): the drafting window's review pane was EMPTY while its
 # Text held the banner and the draft. The Text and its Scrollbar were made as
 # children of the dialog BEFORE the Panedwindow, then packed in_ its "words"

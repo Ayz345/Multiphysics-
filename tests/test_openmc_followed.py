@@ -1,5 +1,5 @@
 """
-Stage 9, M1-2c (C:/dev/stage9_measurements/m1/m1_2/m1_2c/M1_2C_READING.md; Gate's ruling GATE_M1_2C_WORD_MSG.txt):
+Stage 9, M1-2c (stage9_measurements/m1/m1_2/m1_2c/M1_2C_READING.md; Gate's ruling GATE_M1_2C_WORD_MSG.txt):
 OpenMC's cells take the followed dimensions. An OpenMC connection stating `follow` is handed - its block alone - the
 geometry with each followed body at the dimensions the expansion last handed (the coupled model's followed_dimensions,
 in g4follow.FOLLOWED_UNIT), and its snapshots from that geometry: the density the mass over the followed volume, the

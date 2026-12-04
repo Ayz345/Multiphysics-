@@ -1,6 +1,6 @@
 """
 Stage 8, M3-5 (Gate's rulings of 20 Oct 09:05-09:36): the fuel's dimensions follow in the run, by its sealed statement
-(C:/dev/stage8_measurements/m3/m3_5/FOLLOW_CUT_FUEL_STATEMENT.md), every judged number derived there
+(stage8_measurements/m3/m3_5/FOLLOW_CUT_FUEL_STATEMENT.md), every judged number derived there
 (row_arithmetic.py). KRUSTY's fuel with its eight heat-pipe slots cut, through the bridge:
 
   (a) the cut mesh: its volume against g4regions' exact cut within the circles' faceting bound; its faces named and

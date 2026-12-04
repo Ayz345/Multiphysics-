@@ -1,5 +1,5 @@
 """
-Stage 8, M3-7 (C:/dev/stage8_measurements/m3/m3_7/M3_7_STATEMENT.md): ONE run of KRUSTY's 15-cent free run - the run of
+Stage 8, M3-7 (stage8_measurements/m3/m3_7/M3_7_STATEMENT.md): ONE run of KRUSTY's 15-cent free run - the run of
 record R01, or one of its bounds R02-R17, each R01 but the one thing VARIANTS names - through the real doors:
 Study.load of the shipped examples/engines/krusty_free_run_study.json, compile_study, run_study, g4runfile.save. Every
 input a variant changes is written into the run's own folder (inputs/) and its sha256 printed; the shipped files are

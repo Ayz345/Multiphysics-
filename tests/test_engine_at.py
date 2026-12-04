@@ -1,5 +1,5 @@
 """
-Stage 9, M1-3a (C:/dev/stage9_measurements/m1/m1_3/M1_3_READING.md (b); Gate's ruling GATE_M1_3_READING_WORD_MSG.txt):
+Stage 9, M1-3a (stage9_measurements/m1/m1_3/M1_3_READING.md (b); Gate's ruling GATE_M1_3_READING_WORD_MSG.txt):
 a per_step engine called at NAMED times, as its use states - the k checks' cadence. M1-2a gave a per_step use `every`
 N steps; the k checks fall at stated model times (0, 300, 900, ... s), so a use may state `at`: [t0, ...] in place of
 `every`, and is called at exactly the steps whose t0 it lists, holding its answer between (M1-2a's held ports and

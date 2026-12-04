@@ -1,6 +1,6 @@
 """
 Stage 8, M3-1: the kinetics constants by delayed group computed by OpenMC for the core it transports, by the sealed
-statement (C:/dev/stage8_measurements/m3/m3_1/OPENMC_KINETICS_GROUPS_STATEMENT.md). Godiva built from the app's sphere,
+statement (stage8_measurements/m3/m3_1/OPENMC_KINETICS_GROUPS_STATEMENT.md). Godiva built from the app's sphere,
 as check_openmc_kinetics builds it, asked twice: (1) with "kinetics": "groups", (2) without. (a) the six beta_i of (1)
 summed against (2)'s beta_eff, within n sigma; (b) each decay constant of (1) between U-235's and U-238's own constant of
 its group, read from the library at run time - a convex combination of the two, so inside its interval up to rounding;

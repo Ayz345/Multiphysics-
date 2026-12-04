@@ -9,7 +9,7 @@ one-number form, everything else SC2_NODEBB's. No transport runs here and no run
      block the same; node B and C_A the same; t_end 10910.0 both, the segments the same; the smoke likewise against
      SC2_NODEBB_SMOKE.
 
-    C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_k385.py   (from the worktree)
+    .venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_k385.py   (from the worktree)
 """
 import sys
 import unittest

@@ -1,5 +1,5 @@
 """
-Stage 9, M1-4b (C:/dev/stage9_measurements/m1/m1_4/MSG_M1_4B_READING.txt; Gate's word GATE_M1_4B_READING_WORD_MSG.txt,
+Stage 9, M1-4b (stage9_measurements/m1/m1_4/MSG_M1_4B_READING.txt; Gate's word GATE_M1_4B_READING_WORD_MSG.txt,
 its conditions (A)-(I)): the run of record in SEGMENTS. The driver runs a RECORD_RUNS run's clock as segments of
 SEGMENT_SECONDS, each a fresh compile resumed from the last segment's restart record read back from JSON, each written
 whole; --resume continues a crashed run in a new process from the last whole segment; the reader stitches the segments

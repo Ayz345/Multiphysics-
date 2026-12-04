@@ -960,7 +960,7 @@ def _mixture_property(name, mixture, temperature=None):
 
 # How far a mixing rule has missed a measured value, worst case, over this
 # app's own ready-made materials that hold measured properties - MEASURED,
-# not a guess (stage 7b, M0 (e): C:/dev/stage7b_measurements/M0_EH.md). Only
+# not a guess (stage 7b, M0 (e): stage7b_measurements/M0_EH.md). Only
 # the properties it missed by several times are here: transport and strength
 # depend on a microstructure no rule over the parts sees, and a composite's
 # stiffness and expansion on how its parts are bound. Specific heat, melting

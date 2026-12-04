@@ -1,6 +1,6 @@
 """
 Stage 8, M1c (Gate's ruling 3): the transport geometry follows a displacement field, by its sealed statement
-(C:/dev/stage8_measurements/m1/m1c/M1C_STATEMENT.md). Godiva as an app sphere expands freely under CalculiX (meshfem);
+(stage8_measurements/m1/m1c/M1C_STATEMENT.md). Godiva as an app sphere expands freely under CalculiX (meshfem);
 g4follow moves its radius by the displacement and its density by the mass kept; OpenMC builds the followed sphere from
 the app's geometry, and its k is the k of the sphere written out at the closed-form expanded dimensions, while that
 sphere's k differs from the unexpanded one's (the negative control).

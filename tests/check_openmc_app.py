@@ -1,6 +1,6 @@
 """
 Stage 8, M1b (Gate's ruling 3): Godiva built from the app's own sphere against Godiva's hand-written model, by its
-sealed statement (C:/dev/stage8_measurements/m1/m1b/M1B_STATEMENT.md) - k within n sigma, each sigma under its bound,
+sealed statement (stage8_measurements/m1/m1b/M1B_STATEMENT.md) - k within n sigma, each sigma under its bound,
 OpenMC's own volume of the built cell against the body's, and a nuclide the library lacks refused by name.
 
     .venv-engines/Scripts/python.exe tests/check_openmc_app.py

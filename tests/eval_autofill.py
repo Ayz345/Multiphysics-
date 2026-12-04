@@ -75,7 +75,7 @@ import g4study
 
 # Version 7 (track L, C3, 11 October 2026 - made after held-out 2, before the
 # fix it measures was committed; version 6 is kept beside it as
-# C:/dev/llm_measurements/c3/eval_autofill_v6.py and in git at f148ba6): a
+# llm_measurements/c3/eval_autofill_v6.py and in git at f148ba6): a
 # goal's own limit (Goal.limit, stage 7b's M1c) is read. It counts as invented
 # where its value is not a number the paragraph states in a unit that converts
 # into the quantity's catalogue unit, or no word of its sense's direction is

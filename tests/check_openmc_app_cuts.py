@@ -1,6 +1,6 @@
 """
 Stage 8, M2-6 (b) (Gate's ruling 5): a body cut out of the bodies it names, by its sealed statement
-(C:/dev/stage8_measurements/m2/m26b/M26B_STATEMENT.md). KRUSTY's shape: eight heat pipes in slots of a bored fuel
+(stage8_measurements/m2/m26b/M26B_STATEMENT.md). KRUSTY's shape: eight heat pipes in slots of a bored fuel
 cylinder, inside a can. OpenMC's own overlap check on the built model, and OpenMC's own stochastic volume of the fuel's
 cell against the app's exact cut volume (the annulus less eight lens volumes) - with the uncut annulus as the negative
 control.

@@ -1,5 +1,5 @@
 """
-Stage 9, M1-2d-1 (C:/dev/stage9_measurements/m1/m1_2/m1_2d/M1_2D_READING.md; Gate's ruling GATE_M1_2D_WORD_MSG.txt): a
+Stage 9, M1-2d-1 (stage9_measurements/m1/m1_2/m1_2d/M1_2D_READING.md; Gate's ruling GATE_M1_2D_WORD_MSG.txt): a
 wire that says it is lagged. Two engines that feed each other are a cycle, which explicit coupling refuses ("Cyclic
 external-engine coupling ... put an explicit physical state/lag between the engines"). A use stating `lag:
 {"temperature": 1}` is handed that input one macro step late: the answer its producer last gave, taken once at the

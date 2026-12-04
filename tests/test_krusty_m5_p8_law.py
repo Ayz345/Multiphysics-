@@ -20,7 +20,7 @@ A and B are R60_LAW's, CALIBRATION (R-16), by repr from m5/p8/p8_ab_out.txt l.31
   smoke's folder (m5/p8/smoke_R60_LAW_TREE, made from the tree, read only): no
   KeyError, J4's loss row said, PASS.
 
-    C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_m5_p8_law.py   (from the worktree)
+    .venv-engines/Scripts/python.exe -B tests/test_krusty_m5_p8_law.py   (from the worktree)
 """
 import contextlib
 import hashlib

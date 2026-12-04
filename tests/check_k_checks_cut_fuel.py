@@ -1,7 +1,7 @@
 """
 Stage 9, M1-3 (Gate's rulings GATE_M1_3_READING_WORD_MSG.txt (a)-(j), the 3c close, GATE_M1_3D_*_MSG.txt,
 GATE_M1_3E_*_MSG.txt and GATE_M1_3E_DRAFT_AND_SMOKE_READING_MSG.txt): the k-check SMOKE, by its sealed statement
-(C:/dev/stage9_measurements/m1/m1_3/K_CHECK_SMOKE_STATEMENT.md), every bound derived in K_CHECK_SMOKE_ARITHMETIC.md
+(stage9_measurements/m1/m1_3/K_CHECK_SMOKE_STATEMENT.md), every bound derived in K_CHECK_SMOKE_ARITHMETIC.md
 beside it. M1-2f's row - KRUSTY's cut fuel, the free run's own chain, the live SHAPE use every 12 steps - with a
 second live OpenMC use beside it, the K-CHECK use: per_step at [0, 60], producing k_live and k_live_sigma and nothing
 else, built whole at its handed state by S4's rule, restarted with restart.inactive 20, each call at the connection's

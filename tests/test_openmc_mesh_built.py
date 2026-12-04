@@ -1,5 +1,5 @@
 """
-Stage 9, M1-2e-2 (C:/dev/stage9_measurements/m1/m1_2/m1_2e/M1_2E_READING.md (a), F1, F2; Gate's (h),
+Stage 9, M1-2e-2 (stage9_measurements/m1/m1_2/m1_2e/M1_2E_READING.md (a), F1, F2; Gate's (h),
 GATE_M1_2E_WORD_MSG.txt): the live OpenMC's heating on a mesh, for a geometry the app describes. The connection states
 regions.<body>.meshes.heat_source = {"cylindrical": {"r_bins", "phi_bins", "z_bins"}, "coverage": <least fraction>};
 the bridge BUILDS the tally - a CylindricalMesh over the body's OWN cell as built this call (the followed dimensions,

@@ -1,5 +1,5 @@
 """
-Stage 9, M1-2a (C:/dev/stage9_measurements/m1/m1_2/m1_2a/M1_2A_READING.md; Gate's ruling GATE_M1_2A_WORD_MSG.txt): a
+Stage 9, M1-2a (stage9_measurements/m1/m1_2/m1_2a/M1_2A_READING.md; Gate's ruling GATE_M1_2A_WORD_MSG.txt): a
 per_step engine called every N steps, as its use states - read exactly, through the real compile.
 
 A use's `every` was parsed for every usage (g4compile) and acted on by on_trigger alone, so a per_step use stating

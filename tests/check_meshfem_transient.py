@@ -1,6 +1,6 @@
 """
 Stage 8, M3-3 and M3-4 (Gate's rulings of 00:43, 01:07, 01:14 and 01:22): heat through a meshed body over time on the
-app's clock, checked by its sealed statement (C:/dev/stage8_measurements/m3/m3_3/MESHFEM_TRANSIENT_STATEMENT.md), every
+app's clock, checked by its sealed statement (stage8_measurements/m3/m3_3/MESHFEM_TRANSIENT_STATEMENT.md), every
 judged number derived there (statement_arithmetic.py).
 
   (i)   adiabatic exactness on KRUSTY's fuel mesh, through the bridge: T0 + P t / (m c) at every node;

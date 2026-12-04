@@ -2,7 +2,7 @@
 Stage 8, M1's review 33 (AI1): a body in its hollow mother's bore is built so that one cell alone holds each of its
 points - by OpenMC's own overlap check on three built models, and by transport: an HEU rod in a uranium can's bore, the
 rod's mother the can, against the same rod with the World as its mother (no nesting at all). By its sealed statement,
-C:/dev/stage8_measurements/m1/r33/M1_R33_STATEMENT_r2.md.
+stage8_measurements/m1/r33/M1_R33_STATEMENT_r2.md.
 
     .venv-engines/Scripts/python.exe tests/check_openmc_app_bores.py
 

@@ -10,7 +10,7 @@ compile wires the goal's number to its field (`_wire_goal_reductions`). So a
 resolve could keep a method that answered the quantity as one number, and
 the compile then said "nothing in this study publishes it there as a field".
 
-Measured at the stage's start (C:/dev/stage7_measurements/probe): put as
+Measured at the stage's start (stage7_measurements/probe): put as
 field questions, 8,911 of the 10,551 goals a person could add to a shipped
 file are refused there; a go-back reaching that step seemed to mend 10 - and
 review 1 found all ten were one mend that answers nothing (a transport

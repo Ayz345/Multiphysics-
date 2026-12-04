@@ -7,7 +7,7 @@ Before track S the flow's notes - a study opened without a model, a part
 imported, Combine leaving bodies out, parts that no longer touch - landed on
 the Geant4 and NAA pages' log panels, and a System user could read them only
 by going to another workspace's page. Several are said nowhere else (see
-C:/dev/split_measurements/S2b_log_notes.md). In Multiphysics they go to the
+split_measurements/S2b_log_notes.md). In Multiphysics they go to the
 Notes window, opened from one button on the header that counts what arrived
 since it was last opened.
 """

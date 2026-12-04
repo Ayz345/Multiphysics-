@@ -7,7 +7,7 @@ Track S, review 1 (rule 14 of the Frontend brief: no window on Casper's
 desktop without his word). On Windows, setting a window's icon (wm iconbitmap,
 early in each program's construction) maps a window that is not withdrawn. So
 every test that made a window put it on the desktop for a moment, before its
-own withdraw(), and a watch on the desktop saw them (C:/dev/split_measurements/
+own withdraw(), and a watch on the desktop saw them (split_measurements/
 r1_s2_failing_first_68e9f75.txt). The shell now withdraws the window as its
 first act, and run() shows it once it is whole, just before the mainloop.
 """

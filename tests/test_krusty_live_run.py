@@ -1,5 +1,5 @@
 """
-Stage 9, M1-4a (C:/dev/stage9_measurements/m1/m1_4/M1_4_STATEMENT_DRAFT.md; Gate's rulings GATE_M1_4_READING_WORD_MSG.txt
+Stage 9, M1-4a (stage9_measurements/m1/m1_4/M1_4_STATEMENT_DRAFT.md; Gate's rulings GATE_M1_4_READING_WORD_MSG.txt
 and GATE_M1_4A_READING_WORD_MSG.txt): R01's driver gains the run of record's variant, "LIVE" - R01 with OpenMC's heating
 shape live every 12 steps and the k checks at the seven named times - and its reader the lines that judge it. R01's own
 variant and reader are untouched. No transport runs here: the study is composed and compiled, never run.

@@ -13,7 +13,7 @@
   d. COMPOSED: SC2_REFL's composed connection and block are SC2's (the block's "said" aside, which names the run), and
      its domain carries the path; SC2's carries none. The same for the smokes.
 
-    C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_refl.py   (from the worktree)
+    .venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_refl.py   (from the worktree)
 """
 import ast
 import contextlib
