@@ -1,0 +1,4 @@
+Geant4app / Multiphysics and Radiation Tools. Copyright 2026 Ayaz Büyükterzi.
+
+Third-party engines (Geant4, OpenMC, CalculiX, gmsh, preCICE, Cantera, FMPy,
+VTK, scikit-fem) keep their own licenses and are not distributed here.

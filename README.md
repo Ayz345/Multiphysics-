@@ -1105,3 +1105,13 @@ python app.py              # opens Radiation Tools, the Geant4 project and NAA w
   copy a project elsewhere before making hand edits you want to keep.
 - "Stop when particle X is produced" forces single-threaded mode so the stop
   point is exact and reproducible.
+
+## License
+
+Geant4app is licensed under the Apache License, Version 2.0: see
+[LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+The third-party engines it drives (Geant4, OpenMC, CalculiX, gmsh, preCICE,
+Cantera, FMPy, VTK, scikit-fem) keep their own licenses and are not
+distributed here. A bundled executable that includes gmsh, which is licensed
+under the GPL, falls under the GPL.
