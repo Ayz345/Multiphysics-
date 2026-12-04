@@ -1851,7 +1851,7 @@ def measurement_phrases(text):
 # What comes out
 # ===========================================================================
 
-# Every draft opens with these words, whatever the model said (Casper, 4
+# Every draft opens with these words, whatever the model said (the project owner, 4
 # October 2026: drafting ships switched on, with a banner). The words are his
 # to change: this is the only place they are written.
 DRAFT_BANNER = (

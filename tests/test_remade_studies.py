@@ -1,5 +1,5 @@
 """
-Stage 7b, M0b: the shipped studies re-made on measured values, on Casper's
+Stage 7b, M0b: the shipped studies re-made on measured values, on the project owner's
 word (8 October 2026) - what each item of M0B_TABLE.md makes true of the
 shipped files and of the code that reads them.
 

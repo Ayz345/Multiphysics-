@@ -20,7 +20,7 @@ def build():
               material="G4_Si", color="0.2 0.4 0.9 0.7"),
         # Beside the bus, against its +y face: an array 80 cm wide does not
         # fit inside a 60 cm bus, and a body sticking out of its mother is
-        # one Geant4 cannot transport (stage 7b, M0b, on Casper's word).
+        # one Geant4 cannot transport (stage 7b, M0b, on the project owner's word).
         c.box("Array", (40.0, 0.2, 20.0), pos=(0, 30.2, 0),
               material="G4_Si", color="0.1 0.1 0.4 0.8"),
         c.box("Battery", (8.0, 8.0, 8.0), mother="Bus", pos=(0, -18.0, 0),

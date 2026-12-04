@@ -3128,7 +3128,7 @@ LOADS = [
     Load("current", "Electrical current", "What current is flowing through it?",
          "current", "A", 0.0, applies_when="has_matter"),
 
-    # Stage 7b, M0b, on Casper's word (8 October 2026): 08 and 15 stated a
+    # Stage 7b, M0b, on the project owner's word (8 October 2026): 08 and 15 stated a
     # coolant flow that was no load, so the coolant ran its zero-flow branch.
     Load("mass_flow", "Coolant flow", "How much coolant flows past it?",
          "mass_flow", "kg/s", 0.0, applies_when="has_matter", above=0.0,

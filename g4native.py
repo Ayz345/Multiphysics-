@@ -2525,7 +2525,7 @@ def openmc_restart(model, request, options, folder, banks):
 
     Banks persist in the workdir beyond a run, about 8 MB each at 100,000 particles (60 calls, about 0.5 GB). A bank
     of the same bytes from an earlier run IS the same bank, by its name, so finding it is correct. A bank gone - as
-    removing restart_banks/ would make every one (Casper's QE) - or changed, is refused by name: a restart never
+    removing restart_banks/ would make every one (the project owner's QE) - or changed, is refused by name: a restart never
     guesses. Returns the record's words.
     """
     import openmc

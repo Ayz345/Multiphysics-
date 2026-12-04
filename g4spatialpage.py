@@ -296,7 +296,7 @@ def ambient_settings(study):
 
 class BodyPanel(ttk.Frame):
     """
-    The selected body, edited where it is seen (piece 2, M1; Casper's Option
+    The selected body, edited where it is seen (piece 2, M1; the project owner's Option
     A). It replaces the two windows Edit shape and Set contents opened: the
     shape, where the body sits, what fills it and what it does, beside the 3-D
     view.
@@ -902,7 +902,7 @@ class BodyPanel(ttk.Frame):
         return out
 
     def _tabs(self, box, which):
-        """Casper's two ways to fill a body: from the catalog, or defined
+        """The project owner's two ways to fill a body: from the catalog, or defined
         yourself (M5b)."""
         row = ttk.Frame(box, style="Page.TFrame")
         row.pack(anchor="w", fill="x", pady=(0, 6))
@@ -1162,7 +1162,7 @@ class BodyPanel(ttk.Frame):
                 anchor="w", pady=(6, 0))
 
     def _card(self, box, name, mixture, colour, placed):
-        """A material as Casper's design shows it - drawn, never written."""
+        """A material as the project owner's design shows it - drawn, never written."""
         head = ttk.Frame(box, style="Page.TFrame")
         head.pack(anchor="w", fill="x")
         phase = g4materialui.phase_of(mixture)
@@ -1229,7 +1229,7 @@ class BodyPanel(ttk.Frame):
         return self._set_mixture(mixture, note, None, drop_for="the material picked",
                                  leave=True)
 
-    # a mix of your own - Casper's screen 3, define it yourself (M5b)
+    # a mix of your own - the project owner's screen 3, define it yourself (M5b)
     def start_mix(self, recipe=None, fresh=False):
         """The mix as rows, from a ready-made material, or from what fills the
         body now (its material's own parts while it is one) - or, `fresh`, a
@@ -2097,7 +2097,7 @@ class BodyPanel(ttk.Frame):
             self._paint_fill("library")
             self.lib_search.focus_set()
 
-    # -- a new part, named first (stage 7b, M5b; Casper's screen 1) -------------
+    # -- a new part, named first (stage 7b, M5b; the project owner's screen 1) -------------
     NEW = "\x00new"                  # the panel's name for the part being added
     NEW_LENGTHS = {"half_x": 5.0, "half_y": 5.0, "half_z": 5.0, "rmin": 0.0, "rmax": 5.0}
     DRAFT = "(the new part)"          # what the view calls it while its name is not free
@@ -2655,7 +2655,7 @@ class SpatialWorkspace:
         split = ttk.Frame(content, style="Page.TFrame")
         split.pack(fill="both", expand=True)
 
-        # Casper's Option A (piece 2, M1): the bodies on the left, the 3-D view
+        # The project owner's Option A (piece 2, M1): the bodies on the left, the 3-D view
         # in the middle, the selected body edited on the right - no second
         # window. The two sides keep fixed widths and the view takes the rest.
         self.body_panel = BodyPanel(split, self)
@@ -4072,7 +4072,7 @@ class LayersDialog(tk.Toplevel):
     """
     Add a layered shape: concentric shells, innermost first (piece 2, M2b).
 
-    Multiphysics' own: no Geant4 material is asked per layer (Casper's Option
+    Multiphysics' own: no Geant4 material is asked per layer (the project owner's Option
     A). Every layer is made empty, and each is filled in the body panel like
     any other body. The bodies written are g4gen's make_layered_sphere /
     make_layered_tube, as the shared LayeredShapeDialog makes them - only the

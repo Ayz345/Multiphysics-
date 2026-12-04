@@ -232,7 +232,7 @@ M5_P3_RUNS = {"R01_P0": dict(VARIANTS["R01"], rated_power=0.009963315190160001, 
 # a stated path (form a2, linear in t): 15.5 cents on BETA_PAPER to t_s, a ramp of 480 s (10 to 18 min, paper
 # l.405-408) to the text's predicted 60 cents, held to 21600 s. t_s = R155_P0's turnover 690.0 s (its result l.501)
 # + (10 - 8.865398) x 60 s (Fig. 12's peak, P-2's result l.25): R-6. Every number a literal by repr from
-# m5/p4/p4_literals.py. A named variant, NOT LAUNCHED (it waits on Casper). R60_PATH_SMOKE is its rehearsal, not a
+# m5/p4/p4_literals.py. A named variant, NOT LAUNCHED (it waits on the project owner). R60_PATH_SMOKE is its rehearsal, not a
 # run of record: the 0.01 m mesh, a uniform shape, 120 s, the ramp squeezed into 30-90 s.
 M5_P6_RUNS = {
     "R60_PATH": dict(M5_P3_RUNS["R155_P0"], t_end=21600.0,
@@ -254,7 +254,7 @@ M5_P8_RUNS = {
 # M5's P-9 code (GATE_M5_P9_CODE_WORD; m5/p9/M5_P9_CODE_PLAN.md): R60_PATH and its smoke with the shipped connection
 # meshfem_free_run_alpha_table.json - the fuel's expansion a TABLE of mean coefficients from RT = 20 C (INL/EXT-10-19373
 # Table 2's Average column, U-10Mo; R-22 to R-26), the old connection otherwise unchanged. RT's 20 C and the first
-# row's 11.7 at 293.15 K are choices (the report says "RT" only). NOT LAUNCHED (the order is Casper's).
+# row's 11.7 at 293.15 K are choices (the report says "RT" only). NOT LAUNCHED (the order is the project owner's).
 M5_P9_CONNECTION = "examples/engines/krusty/meshfem_free_run_alpha_table.json"
 M5_P9_RUNS = {
     "R60_ALPHA": dict(M5_P6_RUNS["R60_PATH"], connection_file=M5_P9_CONNECTION),
@@ -269,7 +269,7 @@ M5_P12_RUNS = {
     "R60_U8MO": dict(M5_P9_RUNS["R60_ALPHA"], connection_file=M5_P12_CONNECTION),
     "R60_U8MO_SMOKE": dict(M5_P9_RUNS["R60_ALPHA_SMOKE"], connection_file=M5_P12_CONNECTION),
 }
-# M5's P-13 code (GATE_M5_P13_WORD R-61; Casper's answer, 28 Nov: the run with loss law b and the U8Mo
+# M5's P-13 code (GATE_M5_P13_WORD R-61; the project owner's answer, 28 Nov: the run with loss law b and the U8Mo
 # expansion together): R60_U8MO and its smoke with P-8's loss law (M5_P8_LAW) - P-12's shipped connection
 # meshfem_free_run_u8mo_table.json (P-12's own words above) and P-8's law on its loss faces (P-8's own words above).
 # A and B are P-8's CALIBRATION (R-16), made on loss law b's two text states, NOT re-made with the U8Mo table:

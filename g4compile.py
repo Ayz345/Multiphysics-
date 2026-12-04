@@ -687,7 +687,7 @@ STANDS_IN_FOR = {
 
 
 # The criteria that follow the body's material where its own value is MEASURED
-# (stage 7b, M0b, on Casper's word): the goal is judged against that value,
+# (stage 7b, M0b, on the project owner's word): the goal is judged against that value,
 # and says so. The others keep their note.
 FOLLOWS_MATERIAL = {"melt_generic"}
 
@@ -954,7 +954,7 @@ def _applied_sources(plan):
         quantity = applied.quantity()
         if not quantity:
             # A load id the catalogue does not hold is refused by name, never
-            # run without it (stage 7b, M0b on Casper's word: until 08 and
+            # run without it (stage 7b, M0b on the project owner's word: until 08 and
             # 15's mass_flow became a load it was a note, the C7 mends).
             known = g4catalog.quantity(applied.load)
             unit = f" {known.unit}" if known is not None and known.unit else ""

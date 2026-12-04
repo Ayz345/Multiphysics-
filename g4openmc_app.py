@@ -13,7 +13,7 @@ no region of the mother, so its grandmother and the void are cut by it too), and
 33, AI1: the rod in a bore had been held by its cell and the void).
 
 Refused by name: a turned body (no rotation in M1), a shape that is not a box, a tube or a sphere (a mesh or a CAD part
-has no CSG here - that is DAGMC's, on Casper's word), a child that sticks out of its mother's outer surface (review 33,
+has no CSG here - that is DAGMC's, on the project owner's word), a child that sticks out of its mother's outer surface (review 33,
 AI2 - the compile cuts it by its part inside and says so, a Geant4 engine refuses it, and built whole it overlapped the
 void), a body of the geometry the connection gives no material, and two bodies naming one cell. Standard library and
 OpenMC only; imported by the OpenMC worker.

@@ -3,7 +3,7 @@ The body panel: a body edited beside the 3-D view, with no second window.
 
     python tests/test_body_panel.py
 
-Piece 2, M1 (Casper's Option A). The panel replaces the two windows Edit
+Piece 2, M1 (the project owner's Option A). The panel replaces the two windows Edit
 shape and Set contents opened. These hold, on withdrawn windows:
 
   - opening a study, selecting every body and passing through every field

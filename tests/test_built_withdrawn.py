@@ -3,7 +3,7 @@ A window is built withdrawn, and only run() shows it.
 
     python tests/test_built_withdrawn.py
 
-Track S, review 1 (rule 14 of the Frontend brief: no window on Casper's
+Track S, review 1 (rule 14 of the Frontend brief: no window on the project owner's
 desktop without his word). On Windows, setting a window's icon (wm iconbitmap,
 early in each program's construction) maps a window that is not withdrawn. So
 every test that made a window put it on the desktop for a moment, before its

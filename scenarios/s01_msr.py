@@ -41,7 +41,7 @@ def build():
         "Uranium dioxide (4.95% enriched)": 0.03}), temperature=900.0)
     # A molten salt at 900 K. It matches no ready-made material, so nothing
     # else would say it is a liquid: its largest part, LiF, is a solid
-    # (stage 7b, M0b, on Casper's word).
+    # (stage 7b, M0b, on the project owner's word).
     spec.regions["Core"].mixture.state_phase(
         "liquid", "the scenario: a molten fuel salt at its operating temperature")
     c.fill(spec, "Vessel", "Inconel 718", temperature=880.0)

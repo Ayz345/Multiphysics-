@@ -1169,7 +1169,7 @@ class DamageNRT(Domain):
         to displace - the phases g4props gives a displacement energy in
         (solid). A liquid or a gas has none, and its dpa is withheld and
         said, never computed on a solid's threshold (stage 7b, M0b, on
-        Casper's word: 02's Breeder, FLiBe, reads liquid)."""
+        the project owner's word: 02's Breeder, FLiBe, reads liquid)."""
         import g4props
         phase = self.phase_of(region)
         return phase is None or phase in g4props.PROPERTIES["displacement_energy"].phases

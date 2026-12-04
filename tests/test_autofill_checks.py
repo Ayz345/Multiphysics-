@@ -149,7 +149,7 @@ S7  Stage 7's questions a field is for - where its extreme is, how much is
     bare share takes its limit from a maximum criterion only; what fails is
     dropped from the goal and said. Faces are shown beside the bodies.
 
-BANNER (made after held-out 2) Casper, 4 October 2026: drafting ships
+BANNER (made after held-out 2) the project owner, 4 October 2026: drafting ships
     switched on, and every draft says it is a draft. The rule (Gate): the
     banner is section 0 of describe() and the first thing the window prints,
     from g4autofill.DRAFT_BANNER only, with or without warnings; nothing the
@@ -3403,7 +3403,7 @@ check("OWNCLAUSE a quote that is not in the paragraph is never shown as a "
 # ===========================================================================
 # BANNER - every draft says it is a draft (made after held-out 2)
 # ===========================================================================
-# Casper, 4 October 2026: drafting ships switched on, and every draft carries
+# The project owner, 4 October 2026: drafting ships switched on, and every draft carries
 # a fixed line saying it is a draft and that each line must be checked. Gate:
 # section 0 of describe() and the first thing the window prints, from the
 # module constant only, whether or not the draft has warnings; a model answer

@@ -599,7 +599,7 @@ class ALimitWrittenForAnotherMaterialIsSaid(unittest.TestCase):
     property, on a body of another material, says so in its own line."""
 
     def test_the_hypersonic_structure_is_judged_against_aluminiums_own_melting_point(self):
-        # M0b, on Casper's word: the limit follows the body's material.
+        # M0b, on the project owner's word: the limit follows the body's material.
         said = [n for n in plan_of("18_hypersonic.json").notes if "written for structural steel" in n]
         self.assertEqual(len(said), 1, plan_of("18_hypersonic.json").notes)
         for words in ("Structure", "judged against Aluminium 6061's melting point", "925 K",

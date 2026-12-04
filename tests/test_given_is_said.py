@@ -28,7 +28,7 @@ def plan_of(name):
 
 
 class ALoadThatIsNoLoadIsRefused(unittest.TestCase):
-    """Item 2 (a), then M0b on Casper's word: 08's and 15's mass_flow was no
+    """Item 2 (a), then M0b on the project owner's word: 08's and 15's mass_flow was no
     load and was dropped without a word, then said; it is a load now (it
     flips 15's survival verdict), and a load the app does not apply is
     refused by name - the study does not run without it."""

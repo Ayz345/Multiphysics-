@@ -384,7 +384,7 @@ class ThePainter(unittest.TestCase):
         self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
         if shown:
             # Laid out at a size, never mapped: no test shows a window on
-            # Casper's desktop (track S, review 1). A canvas nobody has laid
+            # the project owner's desktop (track S, review 1). A canvas nobody has laid
             # out is one pixel wide and draws nothing to click on; withdrawn,
             # it is laid out by tk_events.sized and drawn by its own redraw,
             # which its <Configure> would have called on screen.

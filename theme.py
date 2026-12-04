@@ -69,7 +69,7 @@ CANVAS_EDGE = "#B9B3A3"   # axes, frames, the World box
 # How a value is known: the badge colours the backend's group (g4props.tier_word);
 # the tier's own word is always written beside it. Each is one of the accents
 # above, meaning what it means everywhere; NOT KNOWN is the muted text colour,
-# as on Casper's approved design.
+# as on the project owner's approved design.
 TIER_BADGES = {"MEASURED": NEUTRAL, "ESTIMATE": POSITIVE, "YOURS": BEAM,
                "NOT KNOWN": TEXT_MUTED}
 
@@ -79,7 +79,7 @@ TIER_BADGES = {"MEASURED": NEUTRAL, "ESTIMATE": POSITIVE, "YOURS": BEAM,
 MATERIAL_SWATCHES = ("#b0660c", "#029897", "#bb584d", "#8c64b7",
                      "#4d8c3e", "#347ec4", "#877d00", "#b35682")
 
-# The standard element colours (Jmol's CPK table), as Casper's design draws
+# The standard element colours (Jmol's CPK table), as the project owner's design draws
 # the composition bar and the periodic table. They are a published convention,
 # not a palette: several are near-white and some pairs a colour-blind reader
 # cannot tell apart, so no colour here carries a meaning alone - every element

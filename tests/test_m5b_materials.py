@@ -1,6 +1,6 @@
 """
 Stage 7b, M5b: shape-first parts and your own materials, in Multiphysics'
-window - Casper's three screens, on M5a's catalog (g4materials) and the
+window - the project owner's three screens, on M5a's catalog (g4materials) and the
 study's one table of named materials (g4regions).
 
     python tests/test_m5b_materials.py

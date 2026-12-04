@@ -1,5 +1,5 @@
 """
-What a material looks like in Multiphysics' window (stage 7b, M5b; Casper's
+What a material looks like in Multiphysics' window (stage 7b, M5b; the project owner's
 design of 12 October): its swatch and phase, a composition bar by mass, a
 periodic table lit for its elements, and a card of its numbers, each with
 where it comes from.

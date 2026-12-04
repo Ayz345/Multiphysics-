@@ -125,7 +125,7 @@ def main():
         name = "%02d_%s.json" % (number, stem)
         path = os.path.join(OUT, name)
         # Each body filled by a ready-made material carries its name and its
-        # measured values (stage 7b, M0b, on Casper's word: the re-make).
+        # measured values (stage 7b, M0b, on the project owner's word: the re-make).
         study.save(path, spec)
         size = os.path.getsize(path) / 1024.0
         written.append((number, name, title, size))

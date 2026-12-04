@@ -2,7 +2,7 @@
 Mouse events for a test, delivered without a window on the screen.
 
 Tk delivers a generated mouse event (event_generate) only to a window that is
-mapped, and no test maps a window on Casper's desktop (rule 14 of the Frontend
+mapped, and no test maps a window on the project owner's desktop (rule 14 of the Frontend
 brief; track S, review 1). So a test runs the widget's own binding for the
 event instead, as Tk runs it: each Python command in the binding script is
 called with the event's 19 fields, and a "break" stops the rest.

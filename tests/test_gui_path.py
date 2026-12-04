@@ -459,7 +459,7 @@ for dialog in (mesh_dialog, again, reopened, blanked, refused, plain):
 
 # The Run action must remain reachable at ordinary desktop window sizes. The
 # window is laid out withdrawn at that size, never shown: no test maps a window
-# on Casper's desktop (track S, review 1). Where the button sits is read from
+# on the project owner's desktop (track S, review 1). Where the button sits is read from
 # the sizes Tk gave, parent by parent, not from the screen.
 import tk_events  # noqa: E402
 

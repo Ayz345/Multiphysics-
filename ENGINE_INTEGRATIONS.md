@@ -1668,7 +1668,7 @@ under 10x; primitives stay CSG.
 
 It passes the rule. **Adopting it is not done here**: it would change `omc` and
 what the OpenMC bridge writes for a CAD body, which is its own commit and
-Casper's decision. The last row is the other finding: the 1.5 mm mesh's 1.64 %
+the project owner's decision. The last row is the other finding: the 1.5 mm mesh's 1.64 %
 of missing fuel moves k by about 200 pcm, which is what "the two descriptions
 differ" costs when they are left to differ. The scripts, rerunnable, are in
 `examples/engines/dagmc/`.

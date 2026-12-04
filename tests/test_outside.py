@@ -4,7 +4,7 @@ does not set.
 
     python tests/test_outside.py
 
-Piece 2, M4 (Casper's Option A; Gate's ruling on C7, and P1-P3). Measured
+Piece 2, M4 (the project owner's Option A; Gate's ruling on C7, and P1-P3). Measured
 first (c7_measured.md): the World's material is read by Geant4 alone; the heat
 methods read their own ambient settings. These hold, on withdrawn windows:
 
