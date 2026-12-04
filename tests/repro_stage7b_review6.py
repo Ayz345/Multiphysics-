@@ -54,6 +54,10 @@ for path in sorted(glob.glob("studies/*.json")):
         print(f"    {path}: {body} is {recipe.name} by its parts, reads as {m.dominant_phase()!r}; "
               f"reads {sorted(used.get(body, {}))}; solid-only among them: {solid_only or 'none'}")
 
-handoff = open(os.path.join(ROOT, "HANDOFF.md"), encoding="utf-8").read()
-print("\n  HANDOFF says 'no longer read from their largest part':",
-      "no longer read from their largest part" in handoff)
+if os.path.exists(os.path.join(ROOT, "HANDOFF.md")):
+    handoff = open(os.path.join(ROOT, "HANDOFF.md"), encoding="utf-8").read()
+    print("\n  HANDOFF says 'no longer read from their largest part':",
+          "no longer read from their largest part" in handoff)
+else:
+    # HANDOFF.md left the public tree; the repository's history keeps it.
+    print("\n  HANDOFF.md: not in this tree (removed for the public release; history keeps it)")

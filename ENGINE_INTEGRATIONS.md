@@ -2217,8 +2217,8 @@ that `couette.json` names.
 The native contract tests use labelled synthetic OpenMC/CalculiX/OpenFOAM outputs
 to exercise parsers, units and failure behaviour. Real Cantera, CalculiX and
 CALPHAD verification are separate as described above. Real OpenMC and OpenFOAM
-runs are verified through WSL on the machine this was developed on (see
-`HANDOFF.md`); anywhere else `run_engines.py` skips them until their runtimes
+runs are verified through WSL on the machine this was developed on; anywhere
+else `run_engines.py` skips them until their runtimes
 and data are there.
 
 After the registry and CALPHAD work: the targeted native suite has **29 passing

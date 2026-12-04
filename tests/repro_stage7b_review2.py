@@ -45,6 +45,10 @@ via = g.picked_mixture("316 stainless steel", recipe.components, recipe.density,
 print(f"  picked_mixture's mixture: label {via.label!r}; conductivity "
       f"{g4props.mixture_property('conductivity', via).value:.3g}")
 for doc in ("ROADMAP.md", "HANDOFF.md"):
+    if not os.path.exists(os.path.join(ROOT, doc)):
+        # Both left the public tree; the repository's history keeps them.
+        print(f"  {doc}: not in this tree (removed for the public release; history keeps it)")
+        continue
     text = open(os.path.join(ROOT, doc), encoding="utf-8").read()
     paras = [p for p in text.replace("\r\n", "\n").split("\n\n") if "picked_mixture" in p]
     says = any(w in p for p in paras for w in ("piece 2", "does not call", "does not yet call",

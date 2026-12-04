@@ -1066,7 +1066,6 @@ paths - MSBuild refuses to build there.
 | `g4llm.py` | Talking to a language model running on this machine |
 | `g4autofill.py` | A description, turned into interview answers, checked against the catalog |
 | `g4llmui.py` | The window you describe it in, and the proposal you approve |
-| `HANDOFF.md` | Orientation for working on it: layers, invariants, what is not done |
 | `tests/` | The regression tier - `python tests/run_all.py`; the checks that drive real solvers - `python tests/run_engines.py` |
 | `scenarios/` | Twenty whole systems, worked end to end - `python scenarios/run_all.py` |
 | `studies/` | The same twenty as study files you can open in the app and run |
