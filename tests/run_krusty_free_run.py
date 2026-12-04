@@ -338,6 +338,17 @@ S9B_NODEBB25_RUNS = {
                                coupled_capacity=dict(S9B_NODEBB25_CA)),
 }
 
+# Stage 9b's k run (GATE_S9B_K_READ_RECORD R-260; GATE_S9B_NODEBB25_RESULT_RECORD R-262): SC2_NODEBB with the fuel's
+# conductivity stated as ONE number, 38.5 W/m-K, for every temperature, as SC2 states its 37.5 (R-262 reads R-260's "at
+# its 800 C row and above" in that form): IAEA-TECDOC-1923 Table 29's quadratic fit at 820 C, the largest stated value
+# of the source's own table, not chosen on X.E (s9b/k_read/S9B_K_READ.md); everything else SC2_NODEBB's (node_b,
+# coupled_capacity, t_end 10910.0, segments). SC2_NODEBB_K385_SMOKE is SC2_NODEBB_SMOKE with the same conductivity, its
+# rehearsal. NOT LAUNCHED (R-264).
+S9B_K385_RUNS = {
+    "SC2_NODEBB_K385": dict(S9B_NODEBB_RUNS["SC2_NODEBB"], conductivity=38.5),
+    "SC2_NODEBB_K385_SMOKE": dict(S9B_NODEBB_RUNS["SC2_NODEBB_SMOKE"], conductivity=38.5),
+}
+
 
 def sc2_sink(at, surroundings, switch):
     """SC-2's sink as a meshfem connection states it: the draw {face: W}, the losses a LIST, one per pipe face (each
@@ -426,7 +437,7 @@ def compose(run_id, out, kinetics=None, again=False):
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -1036,7 +1047,7 @@ def main_segmented(run_id, out, kinetics, resume):
     change = dict(dict(dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                  **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                  **M5_P12_RUNS,
-                                 **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS)[run_id]
+                                 **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -1102,7 +1113,7 @@ def main():
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
