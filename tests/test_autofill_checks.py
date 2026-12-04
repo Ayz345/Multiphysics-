@@ -930,6 +930,11 @@ if frozen and reader:
                 named.append((case["id"], want["quantity"][0], found))
     check("N3 the reader names no own limit anywhere in the frozen 34 (none "
           "states one)", not named, named)
+elif not frozen:
+    # The frozen set is a record kept outside the repository: where it is not
+    # here, this check is skipped and says so, rather than failing as "no reader".
+    print(f"SKIP N3 the reader names no own limit anywhere in the frozen 34: "
+          f"the frozen set ({FROZEN_PATH}) is not here")
 else:
     check("N3 the reader names no own limit anywhere in the frozen 34 (none "
           "states one)", False, "no reader")
