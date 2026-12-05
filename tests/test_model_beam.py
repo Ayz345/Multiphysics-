@@ -62,7 +62,8 @@ class NoShippedFileTurnsTheBeamOn(unittest.TestCase):
     KRUSTY's and its M3-6 KRUSTY's free run. Both are true: 98 files, of which 55 are studies (Study.load reads them) and
     43 are files Study.load refuses - 33 engine connection files, since M2-14 KRUSTY's connection and the four frozen
     model files beside it, since M3-2 KRUSTY's reactivity feedback block, and since M3-7 the free run's connection,
-    shape, block and kinetics table - none of which has a model or a beam (the count's history in the test)."""
+    shape, block and kinetics table - none of which has a model or a beam (the count's history in the test). Since
+    stage 9 and M5, 101 files and 46 refused: SC-2's feedback block and the fuel's two expansion tables."""
 
     def test_the_count_and_every_beam_off(self):
         files = every_json()
@@ -84,10 +85,14 @@ class NoShippedFileTurnsTheBeamOn(unittest.TestCase):
         # since M3-6: examples/engines/krusty_free_run_study.json, a study Study.load reads; 97, 55 and 42 since
         # M3-7: heat_shape.json, meshfem_free_run.json and reactivity_feedback_free_run.json beside it in
         # examples/engines/krusty, each refused by Study.load as a connection is; 98, 55 and 43 since M3-7's run 0:
-        # kinetics_groups.json, the table of OpenMC's kinetics the free run reads
-        self.assertEqual((len(files), len(studies), len(connections)), (98, 55, 43))
-        # the five M2-14 added beyond its study, M3-2's one and M3-7's four, by name, so no file can swap for another
-        # under the count
+        # kinetics_groups.json, the table of OpenMC's kinetics the free run reads; 99, 55 and 44 since stage 9 M3
+        # HP-4 piece 1 (2edb1f2): reactivity_feedback_sc2.json, SC-2's feedback block; 100, 55 and 45 since M5 P-9
+        # (a2fcd4f): meshfem_free_run_alpha_table.json, the fuel's expansion as a mean-coefficient table; 101, 55 and 46
+        # since M5 P-12 (7454908): meshfem_free_run_u8mo_table.json - each in examples/engines/krusty, refused by
+        # Study.load as a connection is
+        self.assertEqual((len(files), len(studies), len(connections)), (101, 55, 46))
+        # the five M2-14 added beyond its study, M3-2's one, M3-7's four, and stage 9's and M5's three, by name, so
+        # no file can swap for another under the count
         added = sorted(os.path.relpath(path, ROOT).replace(os.sep, "/") for path in connections
                        if "krusty" in os.path.relpath(path, ROOT).replace(os.sep, "/"))
         self.assertEqual(added, ["examples/engines/krusty.json", "examples/engines/krusty/heat_shape.json",
@@ -97,8 +102,11 @@ class NoShippedFileTurnsTheBeamOn(unittest.TestCase):
                                  "examples/engines/krusty/krusty_regions.json",
                                  "examples/engines/krusty/krusty_volumes.json",
                                  "examples/engines/krusty/meshfem_free_run.json",
+                                 "examples/engines/krusty/meshfem_free_run_alpha_table.json",
+                                 "examples/engines/krusty/meshfem_free_run_u8mo_table.json",
                                  "examples/engines/krusty/reactivity_feedback.json",
-                                 "examples/engines/krusty/reactivity_feedback_free_run.json"])
+                                 "examples/engines/krusty/reactivity_feedback_free_run.json",
+                                 "examples/engines/krusty/reactivity_feedback_sc2.json"])
         self.assertEqual(on, [], f"a shipped file turns the model's beam on: {on}")
 
 
