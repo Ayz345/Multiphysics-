@@ -1783,10 +1783,13 @@ class EveryMapAnEngineKeysByBodyIsHeldToTheOneRule(unittest.TestCase):
                                    "cantera")}
         self.assertEqual(declared, {
             # a free expansion's four constants, by body as the conductivity
-            # is (stage 8, M1a); a transient body's film and loss (M3-6's G3)
-            "meshfem": ["boundary", "conductivity", "edge_precedence", "expansion",
-                        "expansion_reference", "film", "loss", "poisson_ratio",
-                        "where", "youngs_modulus"],
+            # is (stage 8, M1a); a transient body's film and loss (M3-6's G3);
+            # a stated draw through a face (stage 9 M3 HP-4 piece 2, dc24549)
+            # and the one stated change of the sink, after (piece 4, 5b29bb6)
+            "meshfem": ["after", "boundary", "conductivity", "draw",
+                        "edge_precedence", "expansion", "expansion_reference",
+                        "film", "loss", "poisson_ratio", "where",
+                        "youngs_modulus"],
             "openmc": ["regions", "where"],
             "thermo": ["regions", "where"],
             "fem": ["origin", "outputs", "where"],
