@@ -307,7 +307,8 @@ CHECKS = [
     ("krusty_m5_p4_path", "a stated reactivity path in point kinetics", None),
     ("krusty_m5_p6_j5_main", "the reader's main on a run with a stated reactivity path; it holds from the tree "
      "the record smoke_R60_PATH was made by", None),
-    ("krusty_m5_p8_law", "a loss stated by its law, G(T)", None),
+    ("krusty_m5_p8_law", "a loss stated by its law, G(T); it holds from the tree the record smoke_R60_LAW_TREE was "
+     "made by", None),
     ("krusty_m5_p9_expansion", "the fuel's expansion as a table of mean coefficients; runs CalculiX's static solve "
      "four times where tools/solvers/calculix/ccx_static.exe is here", None),
     ("krusty_s9b_g4", "SC2_NODEBB_H4 against SC2_NODEBB, composed", None),
