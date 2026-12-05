@@ -15,7 +15,7 @@ end effects to get wrong. A quarter of it is meshed, held normal to its two
 planes of symmetry and to its base - which the exact solution satisfies too -
 so nothing about how it is held is an approximation either.
 
-That is what makes it the case for roadmap stage 4. Its von Mises stress,
+That is what makes it the case for stage 4. Its von Mises stress,
 sqrt(A**2 + 3 B**2 / r**4) with no axial stress, varies through the wall, so a
 probe at a radius can be checked against a number; and the largest value, at
 the bore, is a different number from the value anywhere else, so asking for

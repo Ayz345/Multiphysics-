@@ -1,6 +1,6 @@
 """OpenMC's tallies on their own geometry, their uncertainty, and a temperature field onto its cells.
 
-Roadmap stage 4, for the transport bridge. Three things it used to do on the way
+Stage 4, for the transport bridge. Three things it used to do on the way
 out, undone, and each checked against the files OpenMC itself wrote:
 
   the geometry     a flux and a power density tallied over a cylindrical mesh

@@ -1261,7 +1261,7 @@ class ThermalBar(Block):
                 f"{self.name}: the conduction bar needs NumPy, and this Python "
                 f"has not got it. Install it with `pip install -r "
                 f"requirements.txt`.")
-        # The conduction is the finite-element backend's (roadmap stage 5),
+        # The conduction is the finite-element backend's (stage 5),
         # imported here rather than at the top: a solver worker imports this
         # module and never builds a bar, and need not have scikit-fem.
         try:
@@ -1834,7 +1834,7 @@ class Reduction(Block):
     """
     One number from a field, by a rule stated where it can be read.
 
-    Roadmap stage 4: a solver hands back its field, and which number of it a
+    Stage 4: a solver hands back its field, and which number of it a
     question wants - the peak, the mean over a face, the value at a bolt hole -
     is named here rather than chosen inside a bridge on the way out. A goal
     that names `reduce` is compiled into one of these after the field; the

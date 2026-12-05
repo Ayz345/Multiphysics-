@@ -1,4 +1,4 @@
-"""Roadmap stage 6b, DAGMC measured against CSG - step 2, run in WSL, in the throwaway env `dagmc6b`:
+"""Stage 6b, DAGMC measured against CSG - step 2, run in WSL, in the throwaway env `dagmc6b`:
 
     /opt/conda/envs/dagmc6b/bin/python make_h5m.py <surface.json> <out.h5m>
 

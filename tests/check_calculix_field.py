@@ -1,6 +1,6 @@
 """A solver's field, and the numbers a study names of it.
 
-Roadmap stage 4 is done when a CalculiX run's von Mises field can be probed at
+Stage 4 is done when a CalculiX run's von Mises field can be probed at
 a location, and asking for its maximum is visibly a choice recorded in the
 study file. This is that check.
 

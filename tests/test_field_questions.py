@@ -1,5 +1,5 @@
 """
-Where, how much and how long, asked of a field (roadmap stage 7, milestone 2).
+Where, how much and how long, asked of a field (stage 7, milestone 2).
 
 A study could see where a field peaked - `g4viz` draws it - and could not ask.
 `Result.hottest` refused a mesh field; `fraction_above` answered one, wrongly

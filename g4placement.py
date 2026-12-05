@@ -1,7 +1,7 @@
 """
 g4placement.py - the bodies a geometry holds, as written and as placed.
 
-Roadmap stage 6b. A study's geometry lists its volumes once, the way somebody
+Stage 6b. A study's geometry lists its volumes once, the way somebody
 wrote them. Two kinds of reader want that list, and they want different things
 of it:
 
@@ -173,7 +173,7 @@ own run on the same machine (99.9 s, the app at 131 MB):
 Set at 49, the most that still runs within study 28's own time. What grows
 fastest is the touch question - each instance asks it of every body, building
 all of them afresh - and it is what a lattice of hundreds (the SMR's, last on
-the roadmap) lifts first, asking it once for all; stage 8's ring of 8 to 12
+the stage notes' list) lifts first, asking it once for all; stage 8's ring of 8 to 12
 heat pipes sits far under this. Probe: stage6b_measurements/probe/
 m3c_ceiling.py, its outputs beside it."""
 

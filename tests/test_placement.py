@@ -1,5 +1,5 @@
 """
-The bodies a geometry holds, as written and as placed (roadmap stage 6b,
+The bodies a geometry holds, as written and as placed (stage 6b,
 milestone 3a).
 
 A study's geometry lists its volumes once. Editors read that list as written

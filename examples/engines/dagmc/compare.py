@@ -1,4 +1,4 @@
-"""Roadmap stage 6b, DAGMC measured against CSG - step 3, in WSL with omc's
+"""Stage 6b, DAGMC measured against CSG - step 3, in WSL with omc's
 OpenMC (built with DAGMC; omc is not changed - this only reads the .h5m files
 the throwaway env dagmc6b wrote; see ENGINE_INTEGRATIONS.md, "DAGMC, measured
 and not adopted", and run.sh here for the whole measurement):

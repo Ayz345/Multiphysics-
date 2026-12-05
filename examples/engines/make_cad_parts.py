@@ -15,7 +15,7 @@ be made again.
                        the one part here with a closed form, so that an import
                        is held to an answer nobody chose. Declares millimetres
     tube_part_m.step   the same cylinder in a file that declares METRES. The
-                       two must arrive the same size (roadmap stage 6: a part a
+                       two must arrive the same size (stage 6: a part a
                        thousand times too large must not run silently)
     wall.step          an assembly: two slabs 20 x 20 mm, one 5 mm thick and
                        one 10 mm, stacked so that they touch on z = 5 mm. Two

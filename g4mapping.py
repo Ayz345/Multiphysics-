@@ -1,7 +1,7 @@
 """
 g4mapping.py - values from one mesh of a body onto another.
 
-Roadmap stage 3 calls this the real engineering of the road: two solvers mesh
+Stage 3 calls this the real engineering of the road: two solvers mesh
 one body differently and still have to agree about the same watt. The
 interpolation is not written here. preCICE does it - nearest neighbour, linear
 interpolation inside cells, radial basis functions over a partition of unity -
@@ -132,7 +132,7 @@ def map_field(field, target, spec, label="a mesh field"):
                 f"two meshes of the same object in the same coordinates; these "
                 f"are not that.")
     if method == "rbf" and source.support == "face":
-        # Measured (roadmap stage 6): the face two slabs share is flat, every
+        # Measured (stage 6): the face two slabs share is flat, every
         # point of it at one z, and a radial-basis map in three dimensions has
         # no answer for points in one plane - preCICE's target participant did
         # not refuse it, it stopped, with a stack trace for a message. On the

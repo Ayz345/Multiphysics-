@@ -1,4 +1,4 @@
-"""One body, two descriptions, measured by OpenMC itself (roadmap stage 6b).
+"""One body, two descriptions, measured by OpenMC itself (stage 6b).
 
 The transport tracks the constructive-solid cells a model file holds; the app
 holds the body's geometry. Every OpenMC run now measures the one against the

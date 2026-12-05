@@ -1,5 +1,5 @@
 """
-What the resolver adopts, the compiler takes (roadmap stage 6b, milestone 1).
+What the resolver adopts, the compiler takes (stage 6b, milestone 1).
 
 The recommender picks a method before the study is finished, and whether the
 method can mean anything depends on the finished study: a gradient stress

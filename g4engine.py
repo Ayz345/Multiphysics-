@@ -905,7 +905,7 @@ class Adapter:
     SCOPE = "region"       # "region" or "global": how its answers are keyed
     HEAT_INCLUDES_DOSE = False  # true only when W and Gy/s describe the same deposition
     # The settings a bridge reads by a body's NAME, each with how the names are
-    # read out of it (roadmap stage 6b, review 8, B1 and B7). Declared on the
+    # read out of it (stage 6b, review 8, B1 and B7). Declared on the
     # bridge that reads them, and read by the one rule for a name
     # (`g4study.EngineUse.bodies_named`), so a setting that points at a body is
     # held to the bodies the geometry places in the form the bridge itself
@@ -1056,7 +1056,7 @@ class Adapter:
     # What a connection has to name for a quantity this bridge answers to
     # come back as a field - a shape through the body, or values on a mesh -
     # by quantity: read by a goal's field question, which names an engine
-    # only where its bridge says it can, and says what that takes (roadmap
+    # only where its bridge says it can, and says what that takes (see
     # stage 7, review 1, F3). Empty here: every answer is one number.
     FIELD_WHEN = {}
 
@@ -1744,7 +1744,7 @@ def adapter_class(engine, params):
     engine's native bridge.
 
     Asked by the compiler and by the one rule for a name, which reads a
-    setting by body only where the adapter that will run reads it so (roadmap
+    setting by body only where the adapter that will run reads it so (see
     stage 6b, review 8, B1).
     """
     params = params or {}
@@ -2171,7 +2171,7 @@ class EngineBlock(Block):
         """
         Whether a call fills this engine's port for `quantity` in `region` of
         `rank` - "profile" or "mesh_field" - asked of its bridge, which reads
-        its connection (roadmap stage 7, review 1, F1).
+        its connection (stage 7, review 1, F1).
 
         The profile port is declared for every quantity answered in a body,
         so that an engine a shape is wired from can pass one on when a call

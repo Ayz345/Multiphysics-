@@ -1,5 +1,5 @@
 """
-Every shape travels on a wire - roadmap stage 5b.
+Every shape travels on a wire - stage 5b.
 
     python tests/test_explicit_shapes.py
 
@@ -357,7 +357,7 @@ class BetweenCallsTheShapeFollowsTheNumber(unittest.TestCase):
 
 
 class AtACallTheShapeHandedOnIsTheShapeSent(unittest.TestCase):
-    """Stage 5b's rule, in a relaxed loop (roadmap stage 5c).
+    """Stage 5b's rule, in a relaxed loop (stage 5c).
 
     Between calls the model scales an engine's last shape by the surrogate's
     number over the number the engine sent with it. At a call that ratio has

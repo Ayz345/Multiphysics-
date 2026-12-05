@@ -147,7 +147,7 @@ class ThermalStack(unittest.TestCase):
         return pair
 
     def test_two_boxes_that_meet_face_to_face_say_which_face_themselves(self):
-        """Roadmap stage 6, the D3b handed over by stage 5d.
+        """Stage 6, the D3b handed over by stage 5d.
 
         This used to be refused: a box's slab has no direction in the model,
         and a stack recommended between touching boxes then asked for a contact

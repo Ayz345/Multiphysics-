@@ -1,6 +1,6 @@
 """Naming a part's faces in the app: from the list, or by pointing.
 
-Roadmap stage 6, its second milestone. `tests/test_cad_parts.py` pins what a
+Stage 6, its second milestone. `tests/test_cad_parts.py` pins what a
 name on a face *is*. This pins how a person gives one, through the handlers
 the app's own buttons call - the dialog holds no rule of its own, so driving
 its handlers is driving the app:
@@ -638,7 +638,7 @@ class TheGeometryPage(unittest.TestCase):
         self.assertFalse(g4cad.changed(after))
 
     def test_a_file_of_two_solids_comes_in_as_two_bodies_and_their_face(self):
-        """Roadmap stage 6: an assembly imported as one file has interfaces.
+        """Stage 6: an assembly imported as one file has interfaces.
         What the app makes of wall.step is what the shipped study holds."""
         import g4cadui
         wall = os.path.join(PARTS, "wall.step")

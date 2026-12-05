@@ -1,6 +1,6 @@
-"""Roadmap stage 4: deposited power to local temperature, and back again.
+"""Stage 4: deposited power to local temperature, and back again.
 
-The pairing the roadmap puts first, and the one every other piece built today
+The pairing the stage notes put first, and the one every other piece built today
 was needed for. A transport run reports where its power landed, a thermal
 model turns that into a temperature at each depth, and those temperatures go
 back into the transport cells they came from - so the next run sees a body
@@ -184,7 +184,7 @@ def the_loop_closes():
                       if block is not thermal)
     # What the loop converged on is each engine's last answer, which the loop
     # accepted: once the change is under the tolerance, the raw answers are
-    # what is held, recorded and read through the surrogates (roadmap stage
+    # what is held, recorded and read through the surrogates (stage
     # 5c). What each engine was last handed is that answer relaxed by
     # coupling_relax, within one sweep's residual of it.
     profile = result.field_series(

@@ -1,7 +1,7 @@
 """
 A saved study, meshed in three dimensions and solved by the app's own backend.
 
-Roadmap stage 5 adopted `g4fem`, and the review of that stage
+Stage 5 adopted `g4fem`, and the review of that stage
 (`problems_stage5.md`, item 3) asked for the route a study takes into it to be
 proved before stage 6's geometry work begins, on a primitive body: a saved
 file, opened the way the app opens one, with named faces, a field at every

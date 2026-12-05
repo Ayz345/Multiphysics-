@@ -3,7 +3,7 @@ Study 28, run the way the app runs it, and every path it claims checked.
 
     python tests/check_coupled_study.py
 
-Roadmap stage 5c ships `studies/28_coupled_pin.json`: OpenMC's heating on a
+Stage 5c ships `studies/28_coupled_pin.json`: OpenMC's heating on a
 mesh of its own, carried by preCICE onto a tetrahedral mesh of the same pin,
 solved there by the app's finite-element backend, and the temperature carried
 back onto OpenMC's eight axial transport cells - iterated until neither moves

@@ -1,7 +1,7 @@
 """
 g4volmesh.py - a volume mesh, and named faces, from the app's own geometry.
 
-Stage 3 of the roadmap begins here. Until now a spatial solve meant a case
+Stage 3 begins here. Until now a spatial solve meant a case
 somebody wrote by hand beside the app: the app had a body, the solver had a
 mesh, and nothing checked that the two described the same object. Any drift
 between them was invisible, because neither half could see the other.
@@ -33,7 +33,7 @@ a new one: it is installed, it is verified, and it does conduction.
 
 Three primitive shapes are handled because those are the three the geometry
 can describe exactly, and their faces are named from where they are. A part
-from a CAD file (roadmap stage 6) is the fourth: OpenCASCADE reads the STEP or
+from a CAD file (stage 6) is the fourth: OpenCASCADE reads the STEP or
 BREP file, and its faces carry the names somebody gave them, each found again
 by what the face is - see `g4cad`. From the named faces on, a part takes the
 path a box takes. An imported STL is a surface mesh and stays `g4mesh`'s
@@ -1728,7 +1728,7 @@ def mesh_together(volumes, interfaces, size, min_quality=0.05, by_name=None):
     """
     {body name: Body} for CAD parts that touch, meshed as ONE conformal mesh.
 
-    Roadmap stage 6: several bodies that touch. OpenCASCADE's fragment makes
+    Stage 6: several bodies that touch. OpenCASCADE's fragment makes
     the face two solids share one face that both own (`g4cad.bring_in` does it
     for any file of several solids), so gmsh meshes it once and the nodes on it
     belong to both bodies' tetrahedra - the mesh is conformal by construction,

@@ -1,6 +1,6 @@
 """A part from a CAD file, and names on its faces that outlive a mesh.
 
-Roadmap stage 6. A box has an `x+` and a tube has a `side` because their shape
+Stage 6. A box has an `x+` and a tube has a `side` because their shape
 says so. A bracket has nine faces nobody can name from a shape, in a file the
 app did not write, numbered by the mesher in whatever order it met them. What
 is pinned here is the contract `g4cad` keeps about such a part:
@@ -778,7 +778,7 @@ class ThePartInAModel(unittest.TestCase):
 
 
 class TheStudyAndItsPart(unittest.TestCase):
-    """A study depends on a file outside itself (roadmap stage 6, Gate's C4)."""
+    """A study depends on a file outside itself (stage 6, Gate's C4)."""
 
     def setUp(self):
         self.folder = tempfile.mkdtemp(prefix="g4cad_")

@@ -1,6 +1,6 @@
 """Several bodies that touch: one file, several solids, and the faces they share.
 
-Roadmap stage 6, its third milestone. An assembly imported as one file has
+Stage 6, its third milestone. An assembly imported as one file has
 interfaces, and an interface is where every coupled problem after this one
 lives - a pellet against its cladding, a solid against a fluid. What is pinned
 here is what `g4cad` says about such a file:

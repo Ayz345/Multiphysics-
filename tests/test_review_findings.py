@@ -108,7 +108,7 @@ class RelaxationKeepsTheFieldItRelaxes(unittest.TestCase):
     def test_an_unchanged_field_keeps_its_mean_and_its_identity(self):
         # A shape is relaxed where it is held: on its profile port, by the
         # rank that carries it. The side channel's own copy, which this used
-        # to relax beside it, is gone (roadmap stage 5b).
+        # to relax beside it, is gone (stage 5b).
         make = lambda: g4engine.Field([0, 0.5, 1.0], [300.0, 500.0], "local",
                                       measures=[1.0, 3.0], axis="r",
                                       body="Fuel")

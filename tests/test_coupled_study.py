@@ -1,7 +1,7 @@
 """
 The first shipped coupled study, as far as it can be checked with no solver.
 
-Roadmap stage 5c ships `studies/28_coupled_pin.json`: OpenMC's heating on a
+Stage 5c ships `studies/28_coupled_pin.json`: OpenMC's heating on a
 mesh of its own, carried onto a finite-element mesh of the same pin, and the
 temperature solved there carried back onto OpenMC's cells. Running it needs
 the solvers, and `tests/check_coupled_study.py` does that. What this group
@@ -594,7 +594,7 @@ class Study28SurvivesTheReviewPage(unittest.TestCase):
 
 
 class AMachineWithoutTheSolvers(unittest.TestCase):
-    """Roadmap stage 5c, C6: named before anything runs, and nothing runs."""
+    """Stage 5c, C6: named before anything runs, and nothing runs."""
 
     def enter(self, patches):
         for each in patches:
@@ -646,7 +646,7 @@ class AMachineWithoutTheSolvers(unittest.TestCase):
 
 
 class AnEngineSettingIsAPathAStudyCanVary(unittest.TestCase):
-    """Roadmap stage 5c, C8: `engines.<engine>.params.<name>`."""
+    """Stage 5c, C8: `engines.<engine>.params.<name>`."""
 
     def setUp(self):
         self.study = g4study.Study.load(str(STUDY))
@@ -738,7 +738,7 @@ class AnEngineSettingIsAPathAStudyCanVary(unittest.TestCase):
 
 
 class TheSweepRefinesTheMeshNotTheClock(unittest.TestCase):
-    """Roadmap stage 5c: a spatial knob, and no ladder flat by construction."""
+    """Stage 5c: a spatial knob, and no ladder flat by construction."""
 
     @classmethod
     def setUpClass(cls):

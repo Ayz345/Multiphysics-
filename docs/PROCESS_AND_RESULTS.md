@@ -401,7 +401,7 @@ can probe (notes l.4425-4426).
   "equal as doubles" for such a k (notes l.4527-4532).
 - **The 15-cent free run on one clock** (M3): 60 minutes of model time, the
   paper's 15.7 cents inserted as a step from a balanced start at 1 W
-  (notes l.4568-4571). The run of record, R01: the peak 4,331.72 W at 460 s,
+  (notes l.4566-4571). The run of record, R01: the peak 4,331.72 W at 460 s,
   the fuel's maximum 547.35 K, the mid probe 273.02 C, the period at 60 s
   46.83 s against the inhour root's 47.31 s; beside the paper's words (~3.75
   kW, ~220 C, ~50 s): the peak 15.5 % above, the mid probe 53 C above, the

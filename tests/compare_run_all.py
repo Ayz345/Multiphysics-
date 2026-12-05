@@ -6,7 +6,7 @@ the random names of its temporary folders are taken out.
     python tests/compare_run_all.py <serial.log> <parallel.log>
     python tests/compare_run_all.py --selftest
 
-Roadmap stage 7 (Gate's G1-C): the parallel run was adopted after one serial
+Stage 7 (Gate's G1-C): the parallel run was adopted after one serial
 run and one parallel run of the same code matched in all 65 groups, and every
 group run alone showed no path two of them write. The serial run stays the
 reference - re-run beside the parallel one at every milestone commit, so the

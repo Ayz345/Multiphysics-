@@ -1013,7 +1013,7 @@ class CalculixAdapter(NativeAdapter):
     the stress tensor, its von Mises stress, the equivalent strain, the size
     of the displacement, the temperature - and nothing is reduced on the way.
     Which number of a field a question wants is named on the study's goal
-    (roadmap stage 4). A connection that still names a `reduction` is refused
+    (stage 4). A connection that still names a `reduction` is refused
     and told where the choice went.
     """
 
@@ -1221,7 +1221,7 @@ class MeshedHeatAdapter(NativeAdapter):
 
     `backend` says who solves it. `calculix` writes the deck and runs the
     solver, as it always has. `g4fem` solves the same mesh in process with the
-    app's own finite-element backend (roadmap stage 5), which needs no solver
+    app's own finite-element backend (stage 5), which needs no solver
     installed and is the route a study takes into that backend: the two are
     linear tetrahedra either way, and `tests/check_fem_calculix.py` holds them
     to each other on one mesh.
@@ -1547,7 +1547,7 @@ class OpenFOAMAdapter(NativeAdapter):
     An OpenFOAM case somebody wrote, and what it computed on its patches.
 
     An output names a field and a patch, and comes back as the value at every
-    face of the patch - roadmap stage 4 - or names a column of a function
+    face of the patch - stage 4 - or names a column of a function
     object's own file, a number the case was configured to compute.
     """
 
@@ -2977,7 +2977,7 @@ def openmc_mesh_field(sp, openmc, quantity, region, described, score, strength):
 
     Heating is watts in each bin, an amount, and sums. A flux (n/cm2/s) or a
     power density (W/m3) is the bin's score over the bin's own volume, a value
-    at that place, and averages by volume - roadmap stage 4, the tallies' real
+    at that place, and averages by volume - stage 4, the tallies' real
     filter geometry. The division is by each bin's exact volume, which is what
     makes the field's mean by volume the body's own number where the mesh
     spans the body.
@@ -3076,7 +3076,7 @@ def mesh_coverage(field, cell_watts, stated, region):
     return said
 
 
-# OpenMC's own volume of a body's cells (roadmap stage 6b): how many points its
+# OpenMC's own volume of a body's cells (stage 6b): how many points its
 # stochastic calculation throws, unless the connection says `volume_samples`;
 # the largest share of the volume its sigma may be for the answer to count at
 # all (Gate's G3: a comparison within three sigma passes anything when sigma is
@@ -3173,7 +3173,7 @@ def described_twice(request, options, folder):
     The transport tracks the model file's constructive-solid cells; the app
     has the body's geometry, and a finite-element solve its mesh of it. Only
     whoever wrote the model file made the cells that body - so it is
-    measured, every run (roadmap stage 6b): OpenMC's own volume of the cells
+    measured, every run (stage 6b): OpenMC's own volume of the cells
     the connection names, against the volume the request carries for the
     body, which is the volume the flux below is divided by. "Agrees" is said
     only when the two are within three sigma and sigma is under 0.3 % of the
@@ -4285,7 +4285,7 @@ def solve_meshfem(request, options, folder):
             # The field that was solved, on the mesh it was solved on - the
             # one the app sent, or the one meshed here - with points in node
             # order either way. The number beside it is not made here: the app
-            # takes it from the field, its mean by volume (roadmap stage 4).
+            # takes it from the field, its mean by volume (stage 4).
             solved_on = mesh if mesh is not None else body.to_mesh()
             mesh_fields.setdefault("temperature", {})[region] = MeshField(
                 solved_on, [field[node] for node in sorted(body.nodes)],
@@ -5178,7 +5178,7 @@ def _conductivity_for(options, region):
 
 def _solve_together(group, request, options, folder, volumes, wanted):
     """
-    Conduction in several bodies that touch, as one system (roadmap stage 6).
+    Conduction in several bodies that touch, as one system (stage 6).
 
     The face two of them share is named once, in the geometry, and both use
     it: they are meshed as one conformal mesh (`g4volmesh.mesh_together`), so
@@ -5787,7 +5787,7 @@ def solve_calculix(request, options, folder):
     """
     Run a supplied deck, and hand back every field asked for, on its mesh.
 
-    Roadmap stage 4. This used to print stresses at the integration points,
+    Stage 4. This used to print stresses at the integration points,
     turn each into a von Mises stress and hand back the largest - one float per
     body, chosen here, with nothing downstream able to ask where it was or what
     the stress was anywhere else. Now the bridge asks CalculiX for its nodal
@@ -6794,7 +6794,7 @@ def solve_openfoam(request, options, folder):
     """
     Run a supplied case, and hand back what was asked for.
 
-    Roadmap stage 4. An output that names a field and a patch comes back as
+    Stage 4. An output that names a field and a patch comes back as
     the value at every face of the patch: the case's own mesh is read from
     constant/polyMesh, the field as the solver wrote it at the final time, and
     each face becomes a place holding its area - so a flux through an outlet is

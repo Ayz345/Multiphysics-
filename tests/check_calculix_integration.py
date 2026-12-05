@@ -1,7 +1,7 @@
 """Real CalculiX elastic/thermal analytical comparison on the supplied cube.
 
 The cube is held to a prescribed axial strain and warmed, so its stress is
-uniform and known: E (0.001 - alpha dT). Since roadmap stage 4 the bridge hands
+uniform and known: E (0.001 - alpha dT). Since stage 4 the bridge hands
 back fields at the cube's eight nodes rather than one number, so what is held to
 the formula is every node, and the study at the end names the number it asks
 for - the largest - on its goal.

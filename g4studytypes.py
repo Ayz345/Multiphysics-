@@ -639,7 +639,7 @@ def crossing(result, goal, criterion, regions=None):
             when = times[index]
             if index > 0:
                 # The one interpolation of a crossing, which a time above a
-                # limit uses too (roadmap stage 7).
+                # limit uses too (stage 7).
                 import g4system
                 when = g4system.crossing_time(times[index - 1],
                                               series[index - 1], times[index],
@@ -2328,7 +2328,7 @@ def _size_of(result, knob, study):
     How big one level of a ladder was, or None where the run cannot say.
 
     A knob that divides space is sized by what the run divided, read off the
-    run's own structured record and never off a sentence (roadmap stage 7;
+    run's own structured record and never off a sentence (stage 7;
     Gate on milestone 2): an engine's knob - its mesh size, its cells - by the
     points of the distinct meshes that engine recorded its fields on
     (`_knob_meshes`: each `MeshField` with its `Mesh`, as it came back from

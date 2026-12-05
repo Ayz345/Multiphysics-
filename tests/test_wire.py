@@ -1,6 +1,6 @@
 """
 A mesh's arrays on the wire to an engine's worker and back, in their own
-file (roadmap stage 7, milestone 3; `g4wire`).
+file (stage 7, milestone 3; `g4wire`).
 
 The JSON keeps the description - names, units, frame, kind, location - and
 names the file and its sha256; the file holds the arrays, in VTK's own HDF5

@@ -1,5 +1,5 @@
 """
-The wire's arrays' file read by readers that are not ours (roadmap stage 7,
+The wire's arrays' file read by readers that are not ours (stage 7,
 milestone 3; Gate's C7 and its condition on the WSL install).
 
   1. VTK's own vtkHDFReader, in a venv of its own that holds `vtk` (and

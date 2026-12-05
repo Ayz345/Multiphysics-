@@ -1703,7 +1703,7 @@ def built_cases():
     stress stated in its fuel: a stress goal on the cladding (the `+goal`
     edit's pick) has the resolver give the cladding a stress domain of its
     own beside the file's - the one way stage 6b's go-back splits a
-    capability between bodies (roadmap stage 6b; Gate's condition on review
+    capability between bodies (stage 6b; Gate's condition on review
     N2 and N3). No shipped file states a gradient stress, so without this row
     nothing in the sweep would split, and nothing would show a split undone.
     """

@@ -1,4 +1,4 @@
-"""Stage 1 of the multiphysics roadmap: things that were quietly ambiguous.
+"""Stage 1: things that were quietly ambiguous.
 
 Two defects, both of the same kind. Neither produced an error, an exception or
 an implausible number; each produced a believable answer that was wrong, which
@@ -259,7 +259,7 @@ def shaped(name, produces, needs, shapes, cells, formulas=None):
 class Flipper(g4engine.Adapter):
     """An engine whose profile reverses every call, at a constant total.
 
-    The pathological case named in the roadmap: `[300, 500]` and `[500, 300]`
+    The pathological case named in the stage notes: `[300, 500]` and `[500, 300]`
     have the same mean, so a residual computed on the body's single number
     sees a loop that has already converged. It never will.
     """

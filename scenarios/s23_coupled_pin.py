@@ -32,7 +32,7 @@ watts that move between two transport runs at 2.4 million histories, measured
 on this pin. The answer's own Monte Carlo spread, from a second seed, is
 stated beside every number rather than hidden by the fixed one. What the
 temperature changes is resolved in k and in the total heat; its effect on the
-shape of the heating is smaller than the noise. See the roadmap's stage 5c.
+shape of the heating is smaller than the noise. See stage 5c.
 
 The clock. Both solvers are steady, so they are asked once, before the clock
 starts, and their loop is solved then; the two macro steps that follow change
@@ -86,7 +86,7 @@ def build():
            ["Fuel"])
     # k is recorded - OpenMC answers it at every call - and is not a goal: a
     # goal on a quantity that belongs to no body is accepted today and never
-    # answered, which the roadmap's stage 5c records as open.
+    # answered, which stage 5c records as open.
     s.goals[0].reduce = "volume_mean"
     s.goals[1].reduce = "max"
     s.goals[2].reduce = "probe(0, 0, 0)"

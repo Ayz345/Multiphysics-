@@ -135,7 +135,7 @@ class Unfit(SystemError):
     given - a gradient asked of a body solved as one temperature, say.
 
     Said by the kind of the error where it is raised, never by its words
-    (roadmap stage 6b): the resolver goes back on a method of its own choosing
+    (stage 6b): the resolver goes back on a method of its own choosing
     refused this way, in the body named here, and on nothing else. `region`
     is that body, where the refusal knows it."""
 
@@ -150,7 +150,7 @@ class NeedsInput(SystemError):
 
     The user's to answer, never the resolver's to go back on: taking another
     method in its place would hide the question behind different physics
-    (roadmap stage 6b)."""
+    (stage 6b)."""
 
     def __init__(self, message, region=None):
         super().__init__(message)
@@ -236,7 +236,7 @@ class Port:
     and the shape that quantity takes on the wire.
 
     `rank` is the shape. A `scalar` carries one number - every port was one
-    until roadmap stage 2, and it is still the default. A `profile` carries a
+    until stage 2, and it is still the default. A `profile` carries a
     `Field`: a distribution through one body, cell by cell, with its measures
     and its direction, and nothing reduces it on the way. A `mesh_field`
     carries a `g4meshfield.MeshField`: values at real places on one mesh of a
@@ -1545,7 +1545,7 @@ def time_above(times, values, limit):
     the line between each pair of samples - so a crossing is placed between
     them, not at the next sample. From the first sample to the last, and
     nothing after it; a peak that rises and falls between two samples is not
-    seen, the limit of every sampled quantity here (roadmap stage 7: it used
+    seen, the limit of every sampled quantity here (stage 7: it used
     to count each whole interval by its first sample).
     """
     total = 0.0
@@ -1682,7 +1682,7 @@ class Result:
         On a profile, where is the centre of the cell, in the body's own
         0-to-1 coordinate. On a mesh it is a `g4meshfield.Place` - a point or
         a cell of the mesh's own, in its coordinates, with how many locations
-        held the value exactly (roadmap stage 7; this refused a mesh field
+        held the value exactly (stage 7; this refused a mesh field
         before). The time is the first sample that reached it.
         """
         import g4meshfield
@@ -1708,7 +1708,7 @@ class Result:
         merely the share of its radius; without measures, the share of the
         coordinate. On a mesh, `g4meshfield.over`'s share - each cell counted
         whole by its value, the mean of its corners for a field at points -
-        whose bracket `over` gives beside it (roadmap stage 7: this counted a
+        whose bracket `over` gives beside it (stage 7: this counted a
         mesh field's points by lumped shares, zipped a tensor's six numbers
         against one weight each, and compared an amount per cell with a
         limit, all without a word).
@@ -1727,7 +1727,7 @@ class Result:
         """How long any part of the body stood strictly over a limit, in
         seconds: the field's largest value at each sample, as a line between
         samples (`time_above`, the module's). A peak inside one interval is
-        not seen; nothing after the last sample is counted (roadmap stage 7:
+        not seen; nothing after the last sample is counted (stage 7:
         this counted each whole interval by its first sample, and read a
         tensor by its largest component)."""
         import g4meshfield

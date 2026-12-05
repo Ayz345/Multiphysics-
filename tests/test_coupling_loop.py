@@ -1,7 +1,7 @@
 """
 What shipping the first coupled study found in the coupling loop itself.
 
-Roadmap stage 5c put two real solvers in a loop in a saved study for the
+Stage 5c put two real solvers in a loop in a saved study for the
 first time - OpenMC and a finite-element solve, both asked once before the
 clock starts - and measuring that loop found three things in the loop's own
 code that no study or check had reached. Each section is one of them, and

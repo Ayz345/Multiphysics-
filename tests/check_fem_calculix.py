@@ -1,7 +1,7 @@
 """
 The finite-element backend and CalculiX, on one mesh, agree.
 
-Roadmap stage 5 adopts scikit-fem as the app's in-process finite-element
+Stage 5 adopts scikit-fem as the app's in-process finite-element
 backend, `g4fem`, and asks that the code the 1-D domains use also runs at
 ndim = 3. `tests/test_fem_backend.py` holds that code to closed forms. This
 holds it to another finite-element code: the tube a study describes, meshed

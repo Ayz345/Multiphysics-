@@ -1,5 +1,5 @@
 """
-One geometry, two descriptions (roadmap stage 6b, milestone 2).
+One geometry, two descriptions (stage 6b, milestone 2).
 
 The transport codes here track constructive-solid cells, written in a model
 file by whoever set the case up; the finite-element solve tracks a mesh the

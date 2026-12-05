@@ -1,6 +1,6 @@
 """
 What each engine's worker read of a body, measured on real requests through
-the real solve (roadmap stage 7b, M1a; Gate's ruling on the engine rows).
+the real solve (stage 7b, M1a; Gate's ruling on the engine rows).
 
     python tests/check_engine_body_reads.py
 

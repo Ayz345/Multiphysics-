@@ -1,5 +1,5 @@
 """What every door seeds is what nothing stated is, wherever the catalogue's
-words give a zero or a blank a meaning (roadmap stage 6b, milestone M1b).
+words give a zero or a blank a meaning (stage 6b, milestone M1b).
 
 Every door that makes a domain - the resolver, the chooser's answer, the
 method dialog, Add phenomenon - writes the catalogue's default for every

@@ -1,7 +1,7 @@
 """
 A real CAD part, a name on a face, a boundary condition on it, and a run.
 
-Roadmap stage 6, the first slice of its done-when: *a user imports a real CAD
+Stage 6, the first slice of its done-when: *a user imports a real CAD
 part, puts a boundary condition on a face, and runs it - without writing a
 solver case by hand anywhere.* Two saved studies, opened the way the app opens
 one:

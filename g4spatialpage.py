@@ -2722,7 +2722,7 @@ class SpatialWorkspace:
         menu.add_separator()
         menu.add_command(label="Layered shape...", command=self._add_layered)
         menu.add_command(label="Import CAD...", command=self._import_mesh)
-        # A STEP or BREP file, read as the solid it is (roadmap stage 6): its
+        # A STEP or BREP file, read as the solid it is (stage 6): its
         # faces stay faces, which is what a boundary condition needs.
         menu.add_command(label="Import part...", command=self._import_part)
         add.configure(menu=menu)

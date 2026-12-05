@@ -62,7 +62,7 @@ class _said_by:
     refusal leaving that domain's claim or check, or the model's check of it,
     unless a nearer one already said whose it is. It is the object, never its
     name read out of the words: the resolver asks it before it goes back on a
-    choice of its own (roadmap stage 6b), and a message is for a person. Whose
+    choice of its own (stage 6b), and a message is for a person. Whose
     a refusal is says nothing of what it is - that is its kind, said where it
     is raised (`Unfit`, `NeedsInput`). What the machine lacks (`Unavailable`)
     is nobody's choice, and is left as it is.
@@ -143,7 +143,7 @@ def material_known(region, name, temperature=None):
     One material property of a body, or None where the properties table
     cannot answer - which `material_value` cannot say, since it answers with
     its default. For a domain that has to ask for a number nobody gave
-    rather than run on one it made up (roadmap stage 6b).
+    rather than run on one it made up (stage 6b).
     """
     try:
         found = region.material_property(name, temperature)
@@ -269,7 +269,7 @@ class Domain:
         blank, or zero.
 
         For a parameter whose catalogue words say a zero takes the material's
-        own value, or the body's (roadmap stage 6b, review N1). Every door
+        own value, or the body's (stage 6b, review N1). Every door
         that makes a domain - the resolver, the chooser, the method dialog -
         writes the catalogue's defaults in, so a zero there is the same
         statement as no number at all, and `p(key, otherwise)` would read it
@@ -5299,7 +5299,7 @@ class CoupledModel(Block):
         # (`_said_by`), and its kind says what it is: the resolver goes back
         # on a method of its own choosing that cannot mean anything in a body
         # (`Unfit`), in whichever step that is found, and never on an input
-        # nobody gave (`NeedsInput`) - roadmap stage 6b.
+        # nobody gave (`NeedsInput`) - stage 6b.
         for domain in self.domains:
             with _said_by(domain):
                 domain.claim(self)

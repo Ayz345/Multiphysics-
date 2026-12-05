@@ -1,6 +1,6 @@
 """Two solvers, two meshes of one body, and the same watt on both.
 
-Roadmap stage 3 is done when two solvers holding different meshes of one body
+Stage 3 is done when two solvers holding different meshes of one body
 exchange heat and the integrated power balances to solver tolerance, checked
 by the conservation ledger that already exists. This is that check.
 

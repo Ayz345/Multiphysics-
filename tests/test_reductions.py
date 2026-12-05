@@ -3,7 +3,7 @@ A bridge hands back the field, and the study names which number of it.
 
     python tests/test_reductions.py
 
-Roadmap stage 4. A solver's field holds more than one answer to "the stress in
+Stage 4. A solver's field holds more than one answer to "the stress in
 this part" - the largest, the mean over a face, the value at the bolt hole -
 and until this stage each bridge chose one on the way out, where nothing could
 see it. Now the field comes back whole and a study names the number. What is

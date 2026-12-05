@@ -1,6 +1,6 @@
 """The segmented pin again, with its heating tallied on a mesh through the body.
 
-Roadmap stage 5c ships a study that closes the loop both ways: OpenMC's heating
+Stage 5c ships a study that closes the loop both ways: OpenMC's heating
 on a mesh of its own, carried onto a finite-element mesh of the same pin, and
 the temperature solved there carried back onto OpenMC's transport cells. No
 case here could do both. `pin_mesh.json` tallies heating on a mesh, but its

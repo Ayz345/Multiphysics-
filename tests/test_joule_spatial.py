@@ -1,7 +1,7 @@
 """
 Current on a body's own cells, and the heat it leaves where it went.
 
-Stage 8's first pairing, and the one the roadmap marked Next: electrical
+Stage 8's first pairing, and the one the stage notes marked Next: electrical
 conduction coupled to heat. `joule_heating.resistive` gives a body one
 resistance and so one current density, and its own limits say what that
 cannot see - a hot spot, which is where nearly every Joule heating failure

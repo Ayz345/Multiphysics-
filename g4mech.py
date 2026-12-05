@@ -122,7 +122,7 @@ class ThermalStressFree(Domain):
         """A constant neither the method states nor the body's material has is
         asked for by name - an input nobody gave - and never read as zero: a
         zero expansion or modulus computes a stress of nothing, and nothing
-        about it looks wrong (roadmap stage 6b, review N1). The yield strength
+        about it looks wrong (stage 6b, review N1). The yield strength
         is not among them. It makes only the reported margin, and a body whose
         material has none reports no margin rather than a made-up one."""
         for name in self._needs():

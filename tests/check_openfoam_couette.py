@@ -17,7 +17,7 @@ independent of the mesh, and it stays exact when the lid speed changes because
 the convective term vanishes identically for a profile with no variation along
 the flow.
 
-Since roadmap stage 4 the bridge reads that flow off the outlet itself: the
+Since stage 4 the bridge reads that flow off the outlet itself: the
 volume flux through each of the outlet patch's faces, as icoFoam wrote it, with
 each face's centre and area - a field on the patch, whose sum is the flow. Five
 checks:

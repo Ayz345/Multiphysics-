@@ -4,7 +4,7 @@ Every shipped study's numbers, taken from one tree and compared with another's.
     python tests/study_snapshot.py take <tree> <out.json> [study.json ...]
     python tests/study_snapshot.py compare <before.json> <after.json>
 
-Several roadmap stages end with "all 27 shipped studies produce the same numbers
+Several stages end with "all 27 shipped studies produce the same numbers
 they do today", and this is how that is measured rather than asserted. `take`
 opens each study file from `<tree>` the way the app does, compiles and runs it,
 and records every final signal value, the last snapshot of every recorded field,

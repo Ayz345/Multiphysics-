@@ -3,7 +3,7 @@ One finite-element backend under three domains, and the same code in 3-D.
 
     python tests/test_fem_backend.py
 
-Roadmap stage 5. Heat through a body, matter diffusing through it and a current
+Stage 5. Heat through a body, matter diffusing through it and a current
 crossing it are one equation with different coefficients, and the app kept three
 hand-written copies of it: the conduction bar's shell conductances, the species
 transport's face areas over centre distances, and the Joule method's series

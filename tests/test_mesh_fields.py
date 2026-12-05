@@ -3,7 +3,7 @@ Values on a mesh, and a wire that will not carry them between meshes unasked.
 
     python tests/test_mesh_fields.py
 
-Roadmap stage 3. A profile is cells along one line through a body; what a
+Stage 3. A profile is cells along one line through a body; what a
 finite-element or Monte Carlo code computes is values at places in the body,
 on a mesh of its own. A port now carries that as a third rank, and what is
 pinned here needs no solver and no preCICE - where values have to be carried

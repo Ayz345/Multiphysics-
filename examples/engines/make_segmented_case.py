@@ -3,7 +3,7 @@
 Every other OpenMC case here has one fuel cell, so it has one temperature.
 A power profile can come out of such a model but nothing can go back in: the
 transport keeps seeing a body that is the same temperature from end to end,
-and the loop the roadmap calls the first-priority pairing - deposition to
+and the loop the stage notes call the first-priority pairing - deposition to
 local temperature to material update - is open at one end.
 
 This cuts the fuel into `SEGMENTS` stacked cells sharing one material. OpenMC

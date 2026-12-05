@@ -1,7 +1,7 @@
 """
 A body described once and placed by a rule, solved as the bodies it places.
 
-Roadmap stage 6b, milestone 3c. Two cases, each run the way the app runs a
+Stage 6b, milestone 3c. Two cases, each run the way the app runs a
 study - opened or built, resolved, compiled, run:
 
   the tube bank   `examples/engines/tube_bank_study.json`: `tube_part.step`

@@ -3,7 +3,7 @@ A pin that burns at the power the study is running at, rather than a constant.
 
     .venv-engines/Scripts/python.exe tests/check_coupled_burn.py
 
-Stage 8's second pairing, and the roadmap's own words for what was missing:
+Stage 8's second pairing, and the stage notes' own words for what was missing:
 depletion "power/source settings also need an explicit connection to the
 evolving coupled study, rather than remaining connection constants." A burn
 stated its power in the engine's configuration file. That is right for a study

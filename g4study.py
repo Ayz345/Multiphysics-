@@ -65,7 +65,7 @@ COST_ORDER = {"free": 0, "seconds": 1, "minutes": 2, "hours": 3}
 GLOBAL = "*"
 
 # How many times one resolve may set aside a method it chose and walk again,
-# for each body (roadmap stage 6b). Each try sets aside, in one body, a
+# for each body (stage 6b). Each try sets aside, in one body, a
 # method it had not, or stops; the catalogue offers a handful of methods for
 # any one quantity. Measured over every shipped file, as saved and built
 # fresh, with a goal on every body: at most 7 tries, 11_heart's six cells.
@@ -94,7 +94,7 @@ def field_engines(quantity):
     connection has to name for it: ["label, with what"]. Read off each
     bridge's own declaration (`Adapter.FIELD_WHEN`), never off the lists of
     what an engine answers, which answer one number a body as readily
-    (roadmap stage 7, review 1, F3).
+    (stage 7, review 1, F3).
     """
     import g4engine
     out = []
@@ -195,7 +195,7 @@ def properties_out_of_range(spec):
 def names_refused(study, geometry):
     """
     '' or the refusal, by name, of every body name `study` states that is not
-    a body `geometry` places (roadmap stage 6b, M3c; Gate's C11).
+    a body `geometry` places (stage 6b, M3c; Gate's C11).
 
     One rule for every stated name - a goal's, a load's, a domain's, a held
     value's, an engine's, an interface's (`Study.stated_bodies`) - in the one
@@ -234,7 +234,7 @@ def engine_bodies_without_matter(study, spec):
     """
     '' or the refusal, by name, of every body an engine names - in its
     `where` or in a setting it reads by body, as it reads it
-    (`EngineUse.bodies_named`) - that nothing gives matter (roadmap stage 6b,
+    (`EngineUse.bodies_named`) - that nothing gives matter (stage 6b,
     review 9, D2; Gate's placement).
 
     An engine is handed the bodies that hold matter and no others
@@ -765,7 +765,7 @@ class EngineUse:
     def bodies_named(self):
         """
         [(setting, [body names])]: every body this use names in a setting its
-        engine reads by body, read as that engine reads it (roadmap stage 6b,
+        engine reads by body, read as that engine reads it (stage 6b,
         review 8, B1 and B7).
 
         Each setting once, where it is in effect - the study's entry over the
@@ -1141,7 +1141,7 @@ class Study:
         worked out from those - a domain it adopted, a coupling - is left out.
 
         Read by `names_refused`, which holds each against the bodies the
-        geometry places (roadmap stage 6b, M3c; Gate's C11): one list of what a
+        geometry places (stage 6b, M3c; Gate's C11): one list of what a
         study names, so that no reader has to be found again to learn whether
         it asks the question.
         """
@@ -1240,7 +1240,7 @@ class Study:
         which is also left on `self.open`.
 
         And what the resolver adopts is what the compiler takes, where the
-        compiler says it cannot mean anything (roadmap stage 6b). Whether a
+        compiler says it cannot mean anything (stage 6b). Whether a
         method fits depends on the finished study - a gradient stress needs
         its body solved as a profile, which nothing halfway through the walk
         can know - so the walk is first tried on a copy and the compiler's own
@@ -1276,7 +1276,7 @@ class Study:
         A goal that names a number of a field - its largest value, its mean
         by volume, the value at a place - where nothing here answers the
         quantity as a field: an open question on the goal, naming what could
-        (roadmap stage 7), in place of a compile that says nothing publishes
+        (stage 7), in place of a compile that says nothing publishes
         it.
 
         Asked of the compiler's own wiring step (`g4compile.wiring`), after
@@ -1931,7 +1931,7 @@ class Study:
                 continue
             elif self._decided_not_assumed(quantity, asked):
                 # How a body moves, and what controls it, are the user's
-                # decisions (roadmap stage 7, Gate's ruling on 6b's hand-over):
+                # decisions (stage 7, Gate's ruling on 6b's hand-over):
                 # a goal on a position used to bring a motion method and a
                 # PID on every body, whose setpoint was then asked about the
                 # first body it claimed. Asked instead, naming the body, and
@@ -2070,7 +2070,7 @@ class Study:
 
         return sorted(candidates, key=rank)[0]
 
-    # Decided by the user, never assumed by the resolver (roadmap stage 7): a
+    # Decided by the user, never assumed by the resolver (stage 7): a
     # goal on where a body is, and the controller a movement is driven by.
     MOVED_BY_GOAL = ("position", "position_demand")
     CONTROLLER = "control_signal"
@@ -2196,7 +2196,7 @@ class Study:
         copied one body's stated power onto its neighbours - and the caller
         asks instead.
 
-        Where the go-back set a method of this capability aside (roadmap
+        Where the go-back set a method of this capability aside (see
         stage 6b), each body takes the method recommended for it: the domain
         of that method grows to the body, or the body gets a domain of its
         own. Extending whichever domain of the capability came first would

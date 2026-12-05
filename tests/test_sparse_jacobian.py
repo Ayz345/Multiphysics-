@@ -3,7 +3,7 @@ A Jacobian built from what the model says about itself, and nothing lost by it.
 
     python tests/test_sparse_jacobian.py
 
-Roadmap stage 1 put NumPy and SciPy under the integrators. Three things had to
+Stage 1 put NumPy and SciPy under the integrators. Three things had to
 stay true through that, and this is where each of them is pinned.
 
 1. **The arithmetic did not change.** The explicit integrators do the same

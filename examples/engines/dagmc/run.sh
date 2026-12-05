@@ -1,5 +1,5 @@
 #!/bin/bash
-# Roadmap stage 6b: DAGMC measured against CSG, the whole measurement.
+# Stage 6b: DAGMC measured against CSG, the whole measurement.
 #
 #   Windows side, first (the app's own mesher, base Python with gmsh):
 #     python examples/engines/dagmc/pin_surface.py . <work>

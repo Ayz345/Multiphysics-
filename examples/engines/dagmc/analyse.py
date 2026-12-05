@@ -1,4 +1,4 @@
-"""Roadmap stage 6b: the DAGMC measurement against the rule pre-registered in stage 6's
+"""Stage 6b: the DAGMC measurement against the rule pre-registered in stage 6's
 plan and restated by Gate (K3): adopt DAGMC for CAD bodies if k agrees within
 3 sigma with a CSG model of the same volume, the heating is within the Monte
 Carlo scatter, and the slowdown is under 10x; primitives stay CSG.

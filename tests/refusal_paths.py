@@ -3,7 +3,7 @@ Which refusals the compiler's model step can raise, found from the source.
 
 The model step (`g4compile._model_step`) claims every domain and asks each its
 checks, and the resolver goes back on what it raises as `g4system.Unfit` and
-on nothing else (roadmap stage 6b). So a refusal on that path has to say what
+on nothing else (stage 6b). So a refusal on that path has to say what
 it is where it is raised, and one arriving without saying has to be seen.
 
 This walks the source of the modules domains and blocks live in, from the

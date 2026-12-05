@@ -923,7 +923,7 @@ class SystemFlow:
 
     def _build_field_question(self, parent, hole):
         """A goal's number of a field that nothing here answers as a field
-        (roadmap stage 7). Not answered on this page: what answers it is the
+        (stage 7). Not answered on this page: what answers it is the
         model's to change - a method solved in space for the body, or an
         engine - or the goal's to ask differently. So it says what would, and
         where to change it."""

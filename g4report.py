@@ -18,7 +18,7 @@ produced it, which is why the provenance block is not optional and sits near
 the top rather than in an appendix nobody opens.
 
 What it is not is a validation report. It says what this run did; it does not
-say whether that is right. Stage 9 of the roadmap is where a result gets
+say whether that is right. Stage 9 is where a result gets
 measured against an experiment, and the language for that - ASME V&V 20, the
 four error sources kept apart - belongs to `g4qualify`, not here.
 

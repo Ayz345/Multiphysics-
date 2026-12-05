@@ -132,7 +132,7 @@ except g4fmu_worker.FMUError as error:
 
 @unittest.skipUnless(HAVE, WHY)
 class AGoalOnTheLoopsFlowReachesIt(unittest.TestCase):
-    """Section 1 of M3's plan, ROADMAP's first question: a goal asking mass_flow at the loop's body is wired to the
+    """Section 1 of M3's plan, the stage notes' first question: a goal asking mass_flow at the loop's body is wired to the
     FMU's flow with no change to how a goal reaches a method."""
 
     def test_the_goal_on_mass_flow_is_reached(self):

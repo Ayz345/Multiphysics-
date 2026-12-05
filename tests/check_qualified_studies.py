@@ -95,7 +95,7 @@ def ladders(study, spread=4.0, in_time=True):
                                 values=[spread * dt, math.sqrt(spread) * dt, dt],
                                 source="the file's own step, and two coarser"))
     # The mesh an engine solves a body on, where the study states its size,
-    # refined by the path any study type can vary (roadmap stage 5c).
+    # refined by the path any study type can vary (stage 5c).
     engines = [use.engine for use in study.engine_uses]
     for use in study.engine_uses:
         size = use.params.get("mesh_size")

@@ -1,5 +1,5 @@
 """
-A goal on a field reaches what can answer it (roadmap stage 7, milestone 1).
+A goal on a field reaches what can answer it (stage 7, milestone 1).
 
 A goal may name a number of a field - its largest value, its mean by volume,
 the value at a place (`Goal.reduce`, stage 4's grammar) - and only a field

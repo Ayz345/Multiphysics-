@@ -1,7 +1,7 @@
 """
 g4reduce.py - one number from a field, by a rule somebody named.
 
-Roadmap stage 4. A solver computes a field and a study usually wants a number
+Stage 4. A solver computes a field and a study usually wants a number
 from it, and there is more than one number in a field: the largest von Mises
 stress in a part and the stress at the bolt hole are both "the stress", and
 answer different questions. Until this stage each bridge chose on the way out -
@@ -45,7 +45,7 @@ at places is not a quantity of anything. Those are refused, never computed.
 
 A probe is a consistent carry onto a mesh of one point, so the interpolation is
 preCICE's - the same adopted mapper stage 3 measured - and not a shape function
-written here, which the roadmap's tripwire names. A place further from every
+written here, which the stage notes' tripwire names. A place further from every
 point of the mesh than its largest cell is across cannot be inside the body,
 and is refused. A place just outside a surface, within one cell of it, is
 answered the way preCICE answers it: from the nearest cell.
@@ -221,7 +221,7 @@ def of_goal(goal, result=None):
     The rule a goal's number is made by: its `reduce` as written, with a bare
     `fraction_above` or `volume_above` given the level of the limit that
     judges the goal (`g4study.goal_limit`: yours, else the body's material's,
-    else the criterion's - roadmap stage 7, and stage 7b's M1c, Gate's Q2) -
+    else the criterion's - stage 7, and stage 7b's M1c, Gate's Q2) -
     the one place that is done, so the compiler that makes the number and a
     reader of the run's record name it alike; a saved run's reader passes the
     run (`result`), whose recorded limit is the one. A bare one with no limit

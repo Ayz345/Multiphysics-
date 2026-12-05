@@ -530,7 +530,7 @@ def meshed_pellet_in_process():
     """The same pellet again, solved by the app's own finite-element backend.
 
     `meshfem`'s `backend` says who solves the mesh it builds: CalculiX, as
-    `meshfem_study.json` does, or `g4fem` in process - the backend roadmap
+    `meshfem_study.json` does, or `g4fem` in process - the backend
     stage 5 adopted, which is the same linear tetrahedra and needs no solver
     installed. This is the route a saved study takes into that backend, and
     `tests/check_fem_study.py` runs it: mesh, boundary conditions, a field at
@@ -567,7 +567,7 @@ def meshed_pellet_in_process():
 def cad_bracket():
     """A real CAD part: a bracket from a STEP file, two of its faces named.
 
-    Roadmap stage 6's first slice. `bracket.step` - a plate with a hole through
+    Stage 6's first slice. `bracket.step` - a plate with a hole through
     it and a boss standing on it, written by `make_cad_parts.py` - is a body
     here as a file, a digest and what OpenCASCADE measured of it. Two of its
     nine faces carry names, kept by what each face *is* (`g4cad`): the boss's
@@ -647,7 +647,7 @@ def cad_tube():
 def cad_wall():
     """Two bodies that touch, from one CAD file, their interface named once.
 
-    Roadmap stage 6's second done-when. `wall.step` holds two slabs - `Lower`,
+    Stage 6's second done-when. `wall.step` holds two slabs - `Lower`,
     5 mm of steel, under `Upper`, 10 mm of uranium dioxide with 20 W released in
     it - enough that its hottest place is inside it and not on a held face - named in the file and touching on one face. The face is in the
     geometry once, as `Lower|Upper`, and both bodies use it: `meshfem` meshes
@@ -806,7 +806,7 @@ def cad_tube_bank():
 
 
 def slab_too_hot():
-    """How long a surface stood too hot (roadmap stage 7).
+    """How long a surface stood too hot (stage 7).
 
     A slab 1 cm thick and 2 cm by 2 cm across, meshed out of this study's own
     geometry and solved by g4fem at every step: face x- is HELD at 900 K,
@@ -843,7 +843,7 @@ def slab_too_hot():
 
 
 def pellet_converged():
-    """A spatial knob that means something (roadmap stage 7): the pellet of
+    """A spatial knob that means something (stage 7): the pellet of
     `meshfem_fem_study.json`, its mesh size refined as a converge ladder -
     1.8, 0.9 and 0.45 mm - with a goal on its largest temperature, which lies
     on the axis and is 900 + P / (4 pi k H) in closed form. Each level's size

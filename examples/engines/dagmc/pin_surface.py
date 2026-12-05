@@ -1,4 +1,4 @@
-"""Roadmap stage 6b, DAGMC measured against CSG - step 1: the pin's surface as the finite-element solve sees it.
+"""Stage 6b, DAGMC measured against CSG - step 1: the pin's surface as the finite-element solve sees it.
 
     python pin_surface.py <tree> <out_dir>
 

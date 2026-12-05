@@ -1,5 +1,5 @@
 """
-Where, how much and how long, asked of real solvers' fields (roadmap stage 7,
+Where, how much and how long, asked of real solvers' fields (stage 7,
 milestone 2) - the done-when's clauses, each against a closed form.
 
     python tests/check_field_questions.py

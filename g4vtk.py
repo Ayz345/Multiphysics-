@@ -4,7 +4,7 @@ g4vtk.py - handing a field to the tools that already read fields.
 `g4viz` draws a slice and a surface so that "where is it hottest" can be
 answered without leaving the app. Past that point the honest answer is that
 ParaView and VisIt exist, they are better at this than anything written here
-would be, and the roadmap's rule about not rebuilding adopted software applies
+would be, and the stage notes' rule about not rebuilding adopted software applies
 to viewers as much as to solvers. So this module writes the file they open and
 stops.
 
@@ -64,7 +64,7 @@ def _number(value):
     exact and still about as short as an exact answer can be. A fixed number
     of significant figures was tried first and lost five parts in a billion
     off a temperature - nothing a picture would show, and precisely the kind
-    of quiet loss the port work spent five roadmap stages removing from the
+    of quiet loss the port work spent five stages removing from the
     other end of this pipe.
     """
     if isinstance(value, int) and not isinstance(value, bool):
@@ -239,7 +239,7 @@ def write_result(directory, result, names=None):
     Fields that are profiles rather than mesh fields are written as CSV
     beside them: a profile is cells along a line in the body's own 0-to-1
     coordinate and has no place in space to put in a .vtu, and inventing one
-    would be the reduction this app spent five roadmap stages removing.
+    would be the reduction this app spent five stages removing.
     """
     import g4viz
     os.makedirs(directory, exist_ok=True)

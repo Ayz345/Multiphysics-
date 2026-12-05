@@ -1,6 +1,6 @@
 """
 Which of the heavy suites a change reaches - the floor of the hard line's
-selection (roadmap stage 7; Gate's ruling G1 on the stage's plan).
+selection (stage 7; Gate's ruling G1 on the stage's plan).
 
     python tests/hardline_select.py <base>        what the tree's changes since
                                                   the commit <base> reach
@@ -407,7 +407,7 @@ def selftest(root=ROOT):
         if not ok:
             failed.append((suite, "whole"))
     # a record read by nobody selects nothing; a study selects everything
-    none = select(["ROADMAP.md"], root)[0]
+    none = select(["STAGE_NOTES.md"], root)[0]
     every = select([os.path.join("studies", "28_coupled_pin.json")], root)[0]
     ok = (not any(p for p, _e in none.values())
           and all(len(p) == len(e) for p, e in every.values()))
@@ -491,9 +491,9 @@ def selftest_map(coverage, root=ROOT):
               f"({len(floor)} groups)")
         if not ok:
             failed.append(label)
-    picked, _why = select_by_map([path, "ROADMAP.md"], lambda p: text if p == path else "",
+    picked, _why = select_by_map([path, "STAGE_NOTES.md"], lambda p: text if p == path else "",
                                  coverage, root, {path: "".join(inside)})
-    ok = picked["run_all"][0] == select([path, "ROADMAP.md"], root)[0]["run_all"][0]
+    ok = picked["run_all"][0] == select([path, "STAGE_NOTES.md"], root)[0]["run_all"][0]
     print(f"{'found ' if ok else 'WRONG '} a change beside one that is not Python falls "
           f"back to the scan")
     if not ok:

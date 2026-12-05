@@ -6,7 +6,7 @@ The project's two indicators (docs/PROCESS_AND_RESULTS.md, stage 5c), re-derived
 The leading indicator was the number of states the integrator advances in the
 most capable shipped study. Counted that way, a study whose temperature field
 is solved on thousands of nodes by a finite-element solve reads as the handful
-of states the model keeps beside it, so roadmap stage 5c restated it:
+of states the model keeps beside it, so stage 5c restated it:
 
   unknowns solved   the model's states, as the old count takes them, plus the
                     free nodes of every mesh an engine solves a field on - the

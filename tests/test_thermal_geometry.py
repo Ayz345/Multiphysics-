@@ -1,4 +1,4 @@
-"""Stage 2 of the roadmap: a stack that knows what shape the body is.
+"""Stage 2: a stack that knows what shape the body is.
 
 `heat.stack_1d` solved an equivalent planar slab whatever the body was. A
 pellet is not a slab: its outer cells hold hundreds of times the material of
@@ -395,7 +395,7 @@ class AProfileHasAHistory(unittest.TestCase):
 
 
 class SpatialDepositionReachesTheCells(unittest.TestCase):
-    """The roadmap's first-priority pairing: deposition to local temperature.
+    """The stage notes' first-priority pairing: deposition to local temperature.
 
     An engine that knows where its power landed used to have that averaged
     away on the way into the thermal model, because all a body could be told

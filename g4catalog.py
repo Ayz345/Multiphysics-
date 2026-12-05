@@ -3466,7 +3466,7 @@ class SystemView:
 
     def __init__(self, spec=None):
         # The system itself, so that whoever resolves against this view can
-        # ask the compiler about the same one (roadmap stage 6b).
+        # ask the compiler about the same one (stage 6b).
         self.spec = spec
         self.regions = []
         self.interfaces = []

@@ -100,7 +100,7 @@ CHECKS = [
     ("fem_study", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/meshfem_fem.json")], [], 1),
-    # Roadmap stage 6: a part from a STEP file, named faces, both backends.
+    # Stage 6: a part from a STEP file, named faces, both backends.
     ("cad_part", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
       ("connection", "meshfem", "examples/engines/bracket_meshfem.json")], [], 1),

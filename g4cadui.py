@@ -1,7 +1,7 @@
 """
 g4cadui.py - bringing a CAD part in, and giving names to its faces.
 
-Roadmap stage 6. `g4cad` is the contract: a part is a STEP or BREP file, and a
+Stage 6. `g4cad` is the contract: a part is a STEP or BREP file, and a
 name on one of its faces is kept by what the face is. This is the window onto
 it, and it holds no rule of its own - every handler here calls `g4cad.Naming`
 or `g4cad.describe`, so what a person can do by pointing is exactly what a

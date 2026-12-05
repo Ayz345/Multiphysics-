@@ -3,7 +3,7 @@ A port that says what shape it carries, and a wire that will not guess.
 
     python tests/test_typed_ports.py
 
-Roadmap stage 2. Until now every port carried one number, and a distribution
+Stage 2. Until now every port carried one number, and a distribution
 travelled beside it on a side channel nothing declared: a consumer that knew
 to ask could find the shape behind a number, and one that did not got the
 number and never knew there had been more. Nothing could refuse a profile

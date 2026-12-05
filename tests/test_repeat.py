@@ -1,4 +1,4 @@
-"""A body described once and placed by a rule (roadmap stage 6b, milestone 3c).
+"""A body described once and placed by a rule (stage 6b, milestone 3c).
 
     python tests/test_repeat.py
 

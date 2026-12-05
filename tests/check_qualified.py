@@ -322,7 +322,7 @@ def honesty():
 
 def workflow():
     heading("5. A heated, cooled, reacting, deforming body - qualified")
-    print("""   The roadmap's first thoroughly supported family is a component
+    print("""   The stage notes' first thoroughly supported family is a component
    under load with cooling, chemistry and a mechanical response. Stage 6
    built it and checked each piece against what that piece should do.
    This asks the question that comes after: is the number it produces

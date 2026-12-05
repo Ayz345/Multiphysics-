@@ -2,7 +2,7 @@
 Two bodies that touch, from one CAD file, their interface named once and used
 by both.
 
-Roadmap stage 6, its second done-when: *a two-body assembly runs with its
+Stage 6, its second done-when: *a two-body assembly runs with its
 interface named once and used by both sides.* `examples/engines/wall_study.json`
 is that, opened the way the app opens it: `wall.step` holds two slabs - `Lower`,
 5 mm at 15 W/m/K, under `Upper`, 10 mm at 3 W/m/K with 20 W released in it -

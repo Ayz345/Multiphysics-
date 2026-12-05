@@ -1,7 +1,7 @@
 """
 g4cad.py - a part from a CAD file, and names on its faces that outlive a mesh.
 
-Roadmap stage 6. `g4volmesh` meshes a box, a tube or a sphere, because those
+Stage 6. `g4volmesh` meshes a box, a tube or a sphere, because those
 are what the geometry can describe exactly, and names their faces from where
 they are. A real part is none of those: it arrives as a STEP or BREP file, its
 surfaces have no names the mesher can be asked for, and the numbers gmsh gives
@@ -21,7 +21,7 @@ does not outlive a gmsh session - the first review of stage 6 measured both.)
 in metres, in the part's own frame. A name is a set of such faces - a fillet
 is several patches and one boundary condition - and every time the part is
 opened each stored face must be found again, once, among the faces of the
-body's own solid. Measured before this was written (roadmap, stage 6): a
+body's own solid. Measured before this was written (stage 6): a
 signature survives a STEP or BREP round trip to 7e-15 of the part's size, and
 the nearest *other* face of the test part sits 0.13 away, so the tolerance
 below has five orders of margin on one side and eight on the other. An edit

@@ -7,7 +7,7 @@ another's - to rounding, and saying how far.
 
 `study_snapshot.py` covers the 27 shipped studies, and exactly. Only one of them
 divides a body into cells, so it says almost nothing about the three domains
-roadmap stage 5 rebuilds on one finite-element backend: `heat.stack_1d`,
+stage 5 rebuilds on one finite-element backend: `heat.stack_1d`,
 `species_field.transport_1d` and `joule_heating.spatial_1d`. This runs those
 domains through the cases their own tests build - every shape, every kind of
 face, a conductivity and a specific heat that follow temperature, composition

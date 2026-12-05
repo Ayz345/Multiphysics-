@@ -70,7 +70,7 @@ class RunPlan:
         # (domain object, the study's record it was built from), so a refusal
         # made after the model step can still be traced to its record by
         # identity; and what the wiring step refused by object - a `Refusal`
-        # each - beside the words in `problems` (roadmap stage 7).
+        # each - beside the words in `problems` (stage 7).
         self.made = []
         self.refused = []
         self.by_object = {}         # index in `problems` -> its `Refusal`
@@ -198,7 +198,7 @@ def _build(plan, runtime_config):
         # With nothing to compute, a goal's field question is what stands
         # between the study and an answer - the go-back may have set aside
         # every method that could have been adopted - so the refusal names
-        # it, as the wiring step does (roadmap stage 7).
+        # it, as the wiring step does (stage 7).
         plan.problems.extend(
             f"the goal asks for a number of {hole.quantity} in {hole.where} "
             f"as a field, which is an open question of this study: "
@@ -402,7 +402,7 @@ def _wiring_step(plan, runtime_config):
     one-writer checks, the wires, and a goal's named number of a field.
 
     The second step of every compile, and - with the model step - what the
-    resolver asks of a choice of its own at resolve time (`refusal`, roadmap
+    resolver asks of a choice of its own at resolve time (`refusal`,
     stage 7): one function, so the two cannot come to disagree. It builds no
     solver and meshes nothing; `validate`, which asks the machine, comes after
     it and is never gone back from.
@@ -540,7 +540,7 @@ class Refusal:
     something nobody gave), or None for any other refusal. `unavailable` is
     what this machine lacks, which is nobody's choice at all.
 
-    `step` is the step that made it: "model", or "wiring" (roadmap stage 7).
+    `step` is the step that made it: "model", or "wiring" (stage 7).
     `field` is set on a goal's named number of a field that nothing publishes
     as one there - (the goal, its quantity, the body, the rule) - and
     `record` is then the domain that answers the quantity as one number.
@@ -574,7 +574,7 @@ def refusal(study, spec):
     it was.
 
     `g4study.Study.resolve` asks the same of its own choices before it keeps
-    them (roadmap stages 6b and 7), reading the whole of the plan `wiring`
+    them (stages 6b and 7), reading the whole of the plan `wiring`
     leaves - since review 1 of stage 7's first milestone, a set-aside for a
     goal's field is proved on it. It is `wiring` - `_model_step` and
     `_wiring_step`, the start of every compile: the domains claimed and
@@ -2043,7 +2043,7 @@ def _wire_goal_reductions(plan):
     """
     A goal that names a number of a field gets a block that makes that number.
 
-    Roadmap stage 4. A solver's field holds more than one answer to "the
+    Stage 4. A solver's field holds more than one answer to "the
     stress in this part" - the largest, the mean, the value at the bolt hole -
     and a bridge used to pick one on the way out, unseen. Now the study names
     it on the goal, and the compiler puts a `g4blocks.Reduction` after the
@@ -2169,7 +2169,7 @@ def _wire_goal_reductions(plan):
 def _limit_refused(goal, how, unit):
     """
     Why a goal's share over a limit cannot be made as it is written, or ''
-    (roadmap stage 7, Gate's G5): a limit written or taken from the goal's
+    (stage 7, Gate's G5): a limit written or taken from the goal's
     criterion, in the quantity's own catalogue unit - no conversion is made,
     so a number with no unit where the quantity has one, or in another unit,
     is refused; and a criterion on another quantity gives no limit for this
@@ -2212,7 +2212,7 @@ def _limit_refused(goal, how, unit):
 def _not_a_field(plan, goal, region, how, words):
     """
     The refusal of a goal's named number of a field that nothing publishes as
-    one in `region`, by object (roadmap stage 7).
+    one in `region`, by object (stage 7).
 
     Unfit, and traced to its record, where a domain answers the quantity
     there as one number: that method cannot answer the question, whatever it

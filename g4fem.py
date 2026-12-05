@@ -1,5 +1,5 @@
 """
-g4fem.py - the one finite-element backend. Roadmap stage 5.
+g4fem.py - the one finite-element backend. Stage 5.
 
 Heat through a body, matter diffusing through it and a current crossing it are
 one equation with different coefficients:

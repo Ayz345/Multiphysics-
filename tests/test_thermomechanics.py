@@ -1,6 +1,6 @@
 """A heated, cooled component predicting temperature and deformation together.
 
-Roadmap stage 6. Three things had to exist before that sentence could be said
+Stage 6. Three things had to exist before that sentence could be said
 at all, and each is a section here.
 
 **A stress that comes from the gradient.** `constrained_1d` computes what a

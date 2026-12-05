@@ -1,7 +1,7 @@
 """The axial fuel pin again, with its heating tallied on a mesh through the body.
 
 `make_axial_case.py` asks where the power is along the pin: eight bins in a
-line. Roadmap stage 3 asks where it is in the body: a cylindrical mesh of
+line. Stage 3 asks where it is in the body: a cylindrical mesh of
 rings, sectors and slices, each bin a real volume at a real place, handed to
 the app as values on a mesh rather than as a profile.
 
@@ -78,7 +78,7 @@ def main():
     on_mesh = openmc.Tally(tally_id=3)
     on_mesh.filters = [openmc.MeshFilter(mesh)]
     on_mesh.scores = ["heating-local"]
-    # The flux over the same bins, for roadmap stage 4: each bin's score over
+    # The flux over the same bins, for stage 4: each bin's score over
     # its own volume is the flux there, a value at a place rather than an
     # amount, and its mean by volume is the cell tally's flux.
     flux_on_mesh = openmc.Tally(tally_id=4)

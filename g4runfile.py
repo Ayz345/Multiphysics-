@@ -1,5 +1,5 @@
 """
-A run written to disk, and read back as the run it was (roadmap stage 7b,
+A run written to disk, and read back as the run it was (stage 7b,
 milestone M1a; Gate's C2 and the six conditions on M1's plan line).
 
 A saved run is a folder of two files:

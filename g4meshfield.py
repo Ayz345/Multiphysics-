@@ -1,5 +1,5 @@
 """
-g4meshfield.py - a quantity on a mesh, which is roadmap stage 3's new rank.
+g4meshfield.py - a quantity on a mesh, which is stage 3's new rank.
 
 A `Field` is cells along one line through a body. That is the right model for
 a pin, a wall or a burnup gradient, and it stays. What it cannot be is the
@@ -872,7 +872,7 @@ def _field_from(data, transfer):
 
 
 # ---------------------------------------------------------------------------
-# The questions a field exists to answer (roadmap stage 7): where its largest
+# The questions a field exists to answer (stage 7): where its largest
 # value is, and how much of the body is over a limit. The one copy of each:
 # `g4reduce`, `g4viz` and `g4system.Result` all ask these. Arithmetic on the
 # values and measures the field already has - nothing is evaluated inside a

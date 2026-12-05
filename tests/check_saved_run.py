@@ -1,6 +1,6 @@
 """
 Study 28 saved to disk and read back as the run it was, and its fields file
-read by a reader that is not ours (roadmap stage 7b, M1a; Gate's C2(b) and
+read by a reader that is not ours (stage 7b, M1a; Gate's C2(b) and
 C2(e)).
 
     python tests/check_saved_run.py

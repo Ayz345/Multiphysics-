@@ -1,5 +1,5 @@
 """
-The arrays of a mesh on the wire to an engine's worker, and back (roadmap
+The arrays of a mesh on the wire to an engine's worker, and back (see
 stage 7, milestone 3).
 
 A request or a response that holds a mesh - its points, cells and named faces
