@@ -36,8 +36,8 @@ projects - not to describe a system, and not to generate a project.
 For coupled-system accuracy controls, analytical checks, transport verification
 and remaining scientific limits, see [Scientific validation](SCIENTIFIC_VALIDATION.md).
 Passing the software checks does not establish physical validity for an arbitrary study.
-For where the app is going and the measured baseline it is going from, see
-[Roadmap](ROADMAP.md).
+For how the work was done, the measured baseline it started from and what each
+stage built and measured, see [Process and results](docs/PROCESS_AND_RESULTS.md).
 For directions the project may take next, see [Future plans](docs/FUTURE_PLANS.md).
 The six native solver bridges - Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad
 and `meshfem` - with their connections, setup and verification status, are

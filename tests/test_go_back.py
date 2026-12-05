@@ -728,7 +728,7 @@ class TheFreshRefusalsAreNamed(unittest.TestCase):
     with what it asks - the same twelve as before stage 6b. On 8029392 the
     five contact faces were gone back from, to one temperature; a face is an
     input, and review N4 put them back to the user. Two ask the most of a
-    field no domain publishes, which was stage 7's (ROADMAP, stage 7): since
+    field no domain publishes, which was stage 7's: since
     review 1 of its milestone 1 the resolver's stress method stays - nothing
     that could take its place answers it as a field - and the goal is an open
     question naming CalculiX with the connection it needs, which the refusal

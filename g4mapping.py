@@ -6,7 +6,7 @@ one body differently and still have to agree about the same watt. The
 interpolation is not written here. preCICE does it - nearest neighbour, linear
 interpolation inside cells, radial basis functions over a partition of unity -
 and was adopted rather than a mapper written after it was measured on this
-app's own pellet meshes; ROADMAP.md, stage 3, has the numbers.
+app's own pellet meshes; ENGINE_INTEGRATIONS.md, *preCICE, and why it does the mapping*, has the numbers.
 
 What is kept here is the contract, because it is this app's and not preCICE's:
 

@@ -7,7 +7,7 @@ g4precice.py - the Linux side of g4mapping: preCICE between two meshes.
 
 preCICE couples participants, and here a participant has to be a process: two
 in one Python process hang in their first exchange (measured, and recorded in
-ROADMAP.md stage 3). So `serve` is the source participant and starts the target
+ENGINE_INTEGRATIONS.md, *preCICE, and why it does the mapping*). So `serve` is the source participant and starts the target
 as a child of its own. Each line on stdin is one exchange and its answer is one
 line on stdout, which carries nothing else; preCICE's log goes to a file in the
 service's folder.

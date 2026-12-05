@@ -7,8 +7,8 @@ ours is the study's clock, the ledger and the refusals.
 
 **The states are the app's.** A Model Exchange FMU leaves its continuous states to its importer, so `FMUNetwork`
 claims them as the model's own state slots and adds the FMU's derivatives at every evaluation; the app's integrator
-steps them, checkpoints them before a step and restores them on a rejection as it does every other state (ROADMAP
-invariant 1). An FMU keeps nothing else between evaluations but the start values of its own internal solves; how far
+steps them, checkpoints them before a step and restores them on a rejection as it does every other state (the
+invariant: no advance is kept unless its step is committed). An FMU keeps nothing else between evaluations but the start values of its own internal solves; how far
 those can move an answer is measured before the FMU is used (the purity detour) and refused past 1e-10 of the
 largest derivative.
 

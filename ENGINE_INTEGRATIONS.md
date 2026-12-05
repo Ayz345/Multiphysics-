@@ -1,5 +1,7 @@
 # Native solver integrations
 
+Stage numbers on this page are those of [Process and results](docs/PROCESS_AND_RESULTS.md).
+
 Six native bridges are implemented in `g4native.py`: Cantera, OpenMC,
 CalculiX (`fem`), OpenFOAM (`cfd`), pycalphad (`thermo`) and `meshfem`. They
 prepare native input, invoke the solver and read native output; they do not
@@ -132,7 +134,7 @@ outputs fail; previous run files are never reused as new results.
 `meshfem` answers with the temperature at every node of the mesh it solved on,
 and with that field binned into one profile along one direction for a reader
 that takes cells along a line. The number beside them is the field's mean by
-volume, made by the app from the field (roadmap stage 4), and the profile is
+volume, made by the app from the field (stage 4), and the profile is
 held to it. The solve's files are kept rather than discarded with the working
 folder too:
 
@@ -373,7 +375,7 @@ every cell of a total invents that constant once per cell.
 
 ### Profiles on ports of their own
 
-Since roadmap stage 2 a shape does not have to be found behind a number. Beside
+Since stage 2 a shape does not have to be found behind a number. Beside
 each answer it gives for a body, every engine publishes a port
 `quantity.profile@region` carrying the `Field` it sent - or nothing, when a call
 sent none - and beside each quantity it needs in a body it offers an optional
@@ -466,7 +468,7 @@ Nothing chose that shape: leakage did.
 Fields are not only an engine thing. A body solved by `heat.stack_1d`
 publishes its whole temperature profile as a field beside the single number,
 so a downstream engine can have the gradient rather than an average of it. The
-stack is solved by the app's finite-element backend, `g4fem`, since roadmap
+stack is solved by the app's finite-element backend, `g4fem`, since
 stage 5 - the same operator its species transport and its current use.
 Which single number that is, is a named choice - see the `reduction` parameter
 in [Scientific validation](SCIENTIFIC_VALIDATION.md); it defaults to the
@@ -748,7 +750,7 @@ preCICE, which this paragraph once dismissed for the same reason, turned out to
 be exactly what stage 3 needed once two solvers had to share a body - see
 [Values on a mesh, between two meshes](#values-on-a-mesh-between-two-meshes).
 
-Roadmap stage 5 answered the question this paragraph used to leave to it: the
+Stage 5 answered the question this paragraph used to leave to it: the
 app's in-process finite-element backend is scikit-fem, as `g4fem`, not DOLFINx.
 It is not a bridge and needs no case. `g4fem.Solid` takes the same mesh -
 `body.to_mesh()` - and solves conduction on the same tetrahedra, and
@@ -830,7 +832,7 @@ three limits that come with it.
 
 ## A part from a CAD file
 
-Roadmap stage 6. A box, a tube and a sphere are what the geometry can describe
+Stage 6. A box, a tube and a sphere are what the geometry can describe
 exactly; a real part arrives as a STEP or BREP file. `g4cad` opens one through
 gmsh's OpenCASCADE kernel, and a body of shape `cad` is that part:
 
@@ -1160,7 +1162,7 @@ made again from a box and two tubes, has the STEP file's volume to 1e-12.
 
 ## Values on a mesh, between two meshes
 
-Roadmap stage 3. A port's third rank, `mesh_field`, carries a
+Stage 3. A port's third rank, `mesh_field`, carries a
 `g4meshfield.MeshField`: values at the points or cells of one mesh of a body,
 with the mesh itself - which geometry it discretises, in which frame, how much
 body each cell holds. Two solvers mesh one body differently, so a value
@@ -1206,7 +1208,7 @@ was off before correcting it - is the number that measures the method.
 
 ### preCICE, and why it does the mapping
 
-The roadmap said to evaluate preCICE before writing a mapper. It was measured
+The plan said to evaluate preCICE before writing a mapper. It was measured
 on this app's own meshes of the 4.1 mm by 12.6 mm fuel pellet: a cloud of
 cylindrical-grid bin centres carrying an uneven power shape, onto gmsh
 tetrahedra, against the shape it was drawn from.
@@ -1259,7 +1261,7 @@ or at a reader with no mesh of its own - needs no mapper at all. The same
 warning as every WSL runtime applies: the service runs with your reach over
 your files.
 
-`tests/check_mesh_exchange.py` is the verification, and roadmap stage 3's
+`tests/check_mesh_exchange.py` is the verification, and stage 3's
 condition. One study drives OpenMC over a 4 by 8 by 40 cylindrical heating mesh
 through the 40 cm pin and meshfem on 30,714 tetrahedra of the same pin, with
 `map: {"heat_source": "scaled-consistent:rbf"}`. OpenMC's 14.9679566 W reach
@@ -1279,7 +1281,7 @@ convergence test.
 
 ## One number from a field
 
-Roadmap stage 4. A bridge hands back the field it computed, and a field holds
+Stage 4. A bridge hands back the field it computed, and a field holds
 more than one answer to a question: the largest von Mises stress in a part and
 the stress at its bolt hole are both "the stress". The number beside a field is
 the one it stands behind whatever the mesh - an amount's sum, a value's mean by
@@ -1580,7 +1582,7 @@ and [StatePoint API](https://docs.openmc.org/en/v0.15.0/pythonapi/generated/open
 
 ### Its cells against the body the app describes
 
-*(Roadmap stage 6b.)* The transport tracks the cells a model file holds, and
+*(Stage 6b.)* The transport tracks the cells a model file holds, and
 whoever wrote the file made them the body - nothing else did. So every transport
 run now measures them first: OpenMC's own stochastic volume of the cells the
 connection names under `regions.<body>.cells`, against the volume the app has
@@ -1685,7 +1687,7 @@ current inputs. `{{t0}}` and `{{t1}}` are also available. Unknown/nonfinite inpu
 fail. External `*INCLUDE` files are currently rejected; supply a self-contained
 deck, with its nodes and elements written out rather than generated.
 
-**Every answer is a field** (roadmap stage 4). The bridge adds `*NODE FILE` and
+**Every answer is a field** (stage 4). The bridge adds `*NODE FILE` and
 `*EL FILE` requests for what is wanted before the deck's last `*END STEP`, runs
 `ccx -i job`, reads the mesh the deck states - its nodes, the element set that
 is the body, and each element-face `*SURFACE` over it as a named face with its
@@ -1747,7 +1749,7 @@ uses.
 .venv-engines/Scripts/python.exe tests/check_calculix_field.py
 ```
 
-Roadmap stage 4's condition. A quarter of a thick-walled tube, bore 20 mm,
+Stage 4's condition. A quarter of a thick-walled tube, bore 20 mm,
 outside 40 mm, under 100 MPa of internal pressure -
 `examples/engines/tube.inp`, 53,180 linear tetrahedra written by
 `make_tube_case.py`, held only normal to its planes of symmetry - whose Lamé
@@ -1779,7 +1781,7 @@ be checked against the installed distribution before use.
 The adapter copies only `0`, `constant` and `system` into a fresh case, renders
 the listed `templates`, then runs each array in `commands`.
 
-**An output names a field and a patch** (roadmap stage 4), and comes back as the
+**An output names a field and a patch** (stage 4), and comes back as the
 value at every face of the patch:
 
 ```json

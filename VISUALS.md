@@ -1,5 +1,7 @@
 # Visual output
 
+Stage numbers on this page are those of [Process and results](docs/PROCESS_AND_RESULTS.md).
+
 What a run can be looked at, and what it can be written out as.
 
 This covers four modules added together:
@@ -25,7 +27,7 @@ by one number each. So the pellet in `examples/engines/meshfem_fem_study.json`
 — solved on 4,665 tetrahedra, 1,116 nodal temperatures, faces named, energy
 balance closed to 1.1e-16 — arrived on screen as two digits.
 
-The roadmap spent stages 2 to 5 stopping the app from throwing a dimension
+The work spent stages 2 to 5 stopping the app from throwing a dimension
 away at each handoff on the way *in*. This is the same argument at the other
 end of the pipe.
 
@@ -84,7 +86,7 @@ answerable without leaving the app. It does not own a 3-D viewer, and it
 should not grow into one.
 
 ParaView and VisIt exist, they are thirty years better at this than anything
-written here would be, and the roadmap's rule about not rebuilding adopted
+written here would be, and the project's rule about not rebuilding adopted
 software applies to viewers exactly as it does to solvers. `g4vtk` writes the
 file they open, and stops. **The moment anyone finds themselves writing a
 camera controller, a transfer-function editor or a streamline integrator, this
@@ -252,6 +254,6 @@ Mises σ, pure shear τ has √3·τ, and a hydrostatic stress has none.
   to recognise as a solid and harder to read as data: the light would multiply
   into every value and the colour bar would stop being true.
 - **A report is not a validation report.** It says what this run did, not
-  whether that is right. Measuring an answer against an experiment is roadmap
+  whether that is right. Measuring an answer against an experiment is
   stage 9, and the language for it — ASME V&V 20, the four error sources kept
   apart — belongs to `g4qualify`.

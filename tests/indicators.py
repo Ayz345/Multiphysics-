@@ -1,5 +1,5 @@
 """
-The numbers at the bottom of ROADMAP.md, re-derived from the shipped studies.
+The project's two indicators (docs/PROCESS_AND_RESULTS.md, stage 5c), re-derived from the shipped studies.
 
     python tests/indicators.py
 

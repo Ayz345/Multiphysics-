@@ -14,7 +14,7 @@ a worker and back, on the app's own path - it is 1.24 times faster than the
 JSON was (52.1 s against 64.6 at 1e6) and about the same size: what is left
 is the mesh classes' own lists and the mesh's validation on the parent's read
 (16.6 s of its 26.0 at 1e6), and integer cells take the room short numbers
-took as text. ROADMAP's milestone 3 record has the table, and says what each
+took as text. Stage 7's milestone 3 record (the stage notes, in the history at 6540e22) has the table, and says what each
 clock held.
 
 One format, and no size below which the arrays stay in the JSON: a wire with

@@ -1,5 +1,7 @@
 # Numerical accuracy and scientific validation
 
+Stage numbers on this page are those of [Process and results](docs/PROCESS_AND_RESULTS.md).
+
 The system workspace combines specialist transport with reduced physical models.
 It cannot represent every complex system. Passing the checks below verifies
 specific equations and software contracts; it does not establish experimental
@@ -182,7 +184,7 @@ material. It establishes that the solver integrates the one it is given.
 
 ## Deposited power to local temperature, and back again
 
-The pairing the roadmap puts first. A transport run reports where its power
+The pairing the plan puts first. A transport run reports where its power
 landed, a thermal model turns that into a temperature at each depth, and those
 temperatures go back into the transport cells they came from. Until now the
 loop was open at one end: OpenMC took one temperature per *material*, so a
@@ -965,7 +967,7 @@ and the metal does not, and unloading retraces loading exactly.
 
 ## Fields from the solvers, and the numbers named from them
 
-Roadmap stage 4. Each bridge used to reduce its solver's answer to one number on
+Stage 4. Each bridge used to reduce its solver's answer to one number on
 the way out; now it hands back the field, and a study names the number. Three
 checks establish that the fields are where they say and that the named numbers
 are the ones asked for, each against something other than itself.
@@ -1006,7 +1008,7 @@ settings are cut down, and what is checked is arithmetic on what OpenMC wrote.
 
 ## One finite-element backend
 
-Roadmap stage 5. `heat.stack_1d`, `species_field.transport_1d` and
+Stage 5. `heat.stack_1d`, `species_field.transport_1d` and
 `joule_heating.spatial_1d` each discretised the same operator by hand; they are
 now one operator, `g4fem`, assembled by scikit-fem. Four things were checked.
 
@@ -1189,7 +1191,7 @@ Re-run on 2026-09-07, after iterated engine coupling was added:
   `check_openmc_profile.py` with a real spatial distribution crossing it.
 - All 25 groups pass after the field and carried-state work, `fields` (22
   checks) and `engine_state` (17 checks) among them.
-- Re-run again after roadmap stages 1 and 2: 27 groups, adding
+- Re-run again after stages 1 and 2: 27 groups, adding
   `physical_contract` (16 checks) and `thermal_geometry` (22 checks). The 21
   scenarios and their 147 checks pass throughout; neither the changed
   temperature reduction nor the curved geometry moved a scenario's verdict.

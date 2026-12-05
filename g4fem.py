@@ -59,7 +59,7 @@ What is not here: advection. A stated velocity moves matter by an upwind flux
 across a stack's faces, and a Galerkin form of that would oscillate on the
 fronts it exists to carry; the species domain keeps it, on this module's face
 areas. Nor a time integrator, a preconditioner, a shape function or an element
-matrix - scikit-fem's are used, and the tripwire in ROADMAP.md is why.
+matrix - scikit-fem's are used: the project adopts libraries rather than writing them.
 """
 
 import math

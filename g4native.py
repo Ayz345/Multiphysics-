@@ -5048,7 +5048,7 @@ def _solve_together(group, request, options, folder, volumes, wanted):
     construction whatever the mesh is. Where a shared face meets a held face
     or ends at a re-entrant edge, the field is singular along that edge and a
     one-sided gradient closes far slower than the mesh size there (stage 6b,
-    review 8, B3: measured on three bars and a plate's tubes, ROADMAP). The
+    review 8, B3: measured on three bars and a plate's tubes). The
     held faces were the whole's reactions until then, which credited to a
     body what a neighbour's elements draw at such an edge.
     """

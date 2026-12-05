@@ -12,7 +12,7 @@ answered as {"error": ...}; {"close": true} ends it.
 Nothing here is physics. The FMU's equations are the exporting tool's library's; this file only checks what the FMU
 says of itself, asks it for derivatives and outputs, and measures whether it can be taken back to an earlier state -
 the conditions under which the app's integrator, which owns the FMU's continuous states, can reject a step and re-take
-it (ROADMAP invariant 1). Nothing in the app imports this module except g4fmu.
+it (no advance is kept unless its step is committed). Nothing in the app imports this module except g4fmu.
 """
 
 import json
