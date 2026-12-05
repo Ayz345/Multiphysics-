@@ -1343,6 +1343,7 @@ class MeshedHeatAdapter(NativeAdapter):
         try:
             stated_capacities(options)           # a2's two keys (stage 9, M3; GATE_M3_A2_CODE_WORD)
             stated_node_b(options)               # node B (stage 9b, R-127)
+            stated_decay_heat(options)           # the decay heat (stage 9b P-I, R-371, R-372)
         except ValueError as error:
             return False, str(error)
         if options.get("transient"):
@@ -3726,6 +3727,17 @@ def solve_meshfem(request, options, folder):
     if node_b is not None and len({r for _q, r in wanted}) != 1:
         raise ValueError(f"node_b is one body's, and this call asks of {len({r for _q, r in wanted})}: "
                          f"{sorted({r for _q, r in wanted})}")
+    # The decay heat (stage 9b P-I; GATE_S9B_PI_PLAN_RULING R-371, R-372): from its from_t, the connection's own switch,
+    # the body is heated by f_dep x P + D in place of P (decay_heat_step); before it nothing is changed, carried or said.
+    decay = stated_decay_heat(options)
+    if decay is not None and len({r for _q, r in wanted}) != 1:
+        raise ValueError(f"decay_heat is one body's, and this call asks of {len({r for _q, r in wanted})}: "
+                         f"{sorted({r for _q, r in wanted})}")
+    if decay is not None:
+        dh_t0, dh_t1, dh_at = finite(request["t0"]), finite(request["t1"]), decay["from_t"]
+        if dh_t0 + 1e-9 * max(1.0, abs(dh_at)) < dh_at < dh_t1 - 1e-9 * max(1.0, abs(dh_at)):
+            raise ValueError(f"decay_heat's from_t = {dh_at:.9g} s falls inside this call's step from {dh_t0:.9g} to "
+                             f"{dh_t1:.9g} s; it starts on a step's start")
     if any(q == "displacement_vector" for q, _r in wanted):
         backend = str(options.get("backend", "calculix")).lower()
         if expanding is not None and expanding["every"] != 1:
@@ -3744,6 +3756,7 @@ def solve_meshfem(request, options, folder):
     records = {}           # each body's mesh, against its geometry
     capacities = {}        # a2's stated and coupled capacities' numbers, by body (stage 9, M3)
     node_records = {}      # node B's numbers at this call, by body (stage 9b, R-127)
+    decay_records = {}     # the decay heat's numbers at this call, by body (stage 9b P-I)
     # A transient connection (stage 8, M3-3): one backward-Euler step over the
     # interval it is asked for, from the temperatures the app carried from the
     # last call - or, at the first, from each body's start temperature, uniform
@@ -3938,6 +3951,14 @@ def solve_meshfem(request, options, folder):
             power = finite(source.get(region, 0.0))
         elif source is not None:
             power = finite(source)
+        if decay is not None and finite(request["t0"]) >= decay["from_t"] - 1e-9 * max(1.0, abs(decay["from_t"])):
+            # stage 9b P-I (R-371): from from_t the heat is f_dep x P + D, P the power handed at the step's start
+            if ((request.get("mesh_fields") or {}).get("heat_source") or {}).get(region) is not None:
+                raise ValueError(f"{region}: decay_heat scales the handed power, and a heat_source field arrived "
+                                 f"on the mesh: state one")
+            power, decay_records[region], leaving["decay_heat"], said_dh = decay_heat_step(
+                decay, was.get("decay_heat"), power, finite(request["t0"]), finite(request["t1"]))
+            notes.extend(said_dh)
         meshed = math.fsum(g4volmesh._tetra_volume(
             [body.nodes[n] for n in connectivity[:4]])
             for _i, connectivity in body.elements)
@@ -4382,6 +4403,9 @@ def solve_meshfem(request, options, folder):
     if node_records:
         # node B's numbers by body, every digit, for a reader (stage 9b, R-127): one json string.
         provenance["node_b"] = json.dumps(node_records, sort_keys=True)
+    if decay_records:
+        # the decay heat's numbers by body, every digit, for a reader (stage 9b P-I, R-371 C-3 (a)): one json string.
+        provenance["decay_heat"] = json.dumps(decay_records, sort_keys=True)
     answer = {"values": values,
               "provenance": provenance,
               "log": [f"{provenance['solver']} on a mesh built from the app "
@@ -4879,6 +4903,131 @@ def stated_capacities(options):
                              + repr(coupled["weight"]))
         coupled = number(coupled["J_per_K"], "coupled_capacity's J_per_K")
     return body, coupled
+
+
+DECAY_HEAT_FORMS = {"R4lo": ("points",), "WW": ("A", "exponent", "floor_s"), "none": ()}
+
+
+def stated_decay_heat(options):
+    """
+    The decay heat a connection states (stage 9b P-I; plan s9b_think/pi/S9B_PI_PLAN.md a0d75aa1; GATE_S9B_PI_PLAN_RULING
+    R-371, R-372), checked, or None. "decay_heat": {"from_t": s, "f_dep": f, "form": "R4lo" | "WW" | "none", "T_op": T,
+    and the form's own constants: R4lo "points" [[tau s, fraction], ...]; WW "A", "exponent", "floor_s"; none nothing}.
+    From from_t, which is the connection's own change point (its "after" t), the body is heated by f_dep x P + D in
+    place of the power P handed at each step's start, D the decay power by superposition over the history (decay_power,
+    decay_heat_step). A transient g4fem step's alone, with no live shape; R4hi is refused by name (R-372); a mis-stated
+    key is refused by name. Returns the key with its numbers as floats.
+    """
+    stated = options.get("decay_heat")
+    if stated is None:
+        return None
+    if not options.get("transient") or str(options.get("backend", "calculix")).lower() != "g4fem":
+        raise ValueError("decay_heat is a transient g4fem step's: state transient true and backend g4fem")
+    if not isinstance(stated, dict):
+        raise ValueError(f"decay_heat is {{\"from_t\", \"f_dep\", \"form\", \"T_op\" and the form's constants}}, not "
+                         f"{stated!r}")
+    form = stated.get("form")
+    if form == "R4hi":
+        raise ValueError("decay_heat's form R4hi is not carried (GATE_S9B_PI_PLAN_RULING R-372): its 3 % at once "
+                         "needs the power of the interval starting at a step's end, which the step does not have")
+    if form not in DECAY_HEAT_FORMS:
+        raise ValueError(f"decay_heat's form is one of {', '.join(DECAY_HEAT_FORMS)}, not {form!r}")
+    keys = {"from_t", "f_dep", "form", "T_op"} | set(DECAY_HEAT_FORMS[form])
+    if set(stated) != keys:
+        raise ValueError(f"decay_heat of form {form} states {', '.join(sorted(keys))} and nothing else; it states "
+                         f"{', '.join(sorted(stated))}")
+    if options.get("heat_shape") == "live":
+        raise ValueError("decay_heat scales the handed power through a stated shape; a live shape is not one")
+
+    def number(value, what, test, words):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                or not test(value):
+            raise ValueError(f"decay_heat's {what} is a number {words}, not {value!r}")
+        return float(value)
+
+    out = {"form": form, "from_t": number(stated["from_t"], "from_t", lambda v: True, "of seconds"),
+           "f_dep": number(stated["f_dep"], "f_dep", lambda v: 0.0 < v <= 1.0, "above 0 and at most 1"),
+           "T_op": number(stated["T_op"], "T_op", lambda v: v > 0.0, "of seconds above zero")}
+    sets = _after_sets(options)
+    if sets is None or sets[0] != out["from_t"]:
+        raise ValueError(f"decay_heat's from_t {out['from_t']!r} s is the connection's own change point, its after's "
+                         f"t ({None if sets is None else sets[0]!r})")
+    if form == "R4lo":
+        points = stated["points"]
+        if not isinstance(points, list) or not points or not all(isinstance(p, list) and len(p) == 2 for p in points):
+            raise ValueError(f"decay_heat's points are [[tau s, fraction], ...], not {points!r}")
+        out["points"] = [[number(tau, "point's tau", lambda v: v > 0.0, "above zero"),
+                          number(f, "point's fraction", lambda v: v >= 0.0, "of zero or more")] for tau, f in points]
+        if any(b[0] <= a[0] for a, b in zip(out["points"], out["points"][1:])):
+            raise ValueError(f"decay_heat's points rise in tau, each above the last, not {points!r}")
+    elif form == "WW":
+        out["A"] = number(stated["A"], "A", lambda v: v > 0.0, "above zero")
+        out["exponent"] = number(stated["exponent"], "exponent", lambda v: v < 0.0, "below zero")
+        out["floor_s"] = number(stated["floor_s"], "floor_s", lambda v: v > 0.0, "of seconds above zero")
+    return out
+
+
+def _r4lo_built(tau, points):
+    """R4lo's built fraction after a step up (P-F's b_r4 with lo, s9b_surrogate_6b.py l.625-645): nothing before the step;
+    below the first point a straight line in tau from 0; between the points a straight line in log10 tau; the last
+    point's fraction at and after it."""
+    if tau < 0.0:
+        return 0.0
+    if tau >= points[-1][0]:
+        return points[-1][1]
+    if tau < points[0][0]:
+        return points[0][1] * tau / points[0][0]
+    for (t_a, f_a), (t_b, f_b) in zip(points, points[1:]):
+        if t_a <= tau <= t_b:
+            return f_a + (f_b - f_a) * (math.log10(tau) - math.log10(t_a)) / (math.log10(t_b) - math.log10(t_a))
+    raise ValueError(tau)
+
+
+def decay_power(decay, intervals, t):
+    """D at t by superposition over the history [[s, e, p], ...] (P-F's rules, s9b_surrogate_6b.py l.662-672): R4lo each
+    interval with s <= t giving p (b(t - s) - b(t - e)); WW (R-354) each interval ended by t giving p (F(t - e) - F(t - s)),
+    F(tau) = A max(tau, floor_s)^exponent; none 0."""
+    form = decay["form"]
+    if form == "none":
+        return 0.0
+    if form == "WW":
+        a, k, floor = decay["A"], decay["exponent"], decay["floor_s"]
+
+        def big_f(tau):
+            return a * max(tau, floor) ** k
+        return math.fsum(p * (big_f(t - e) - big_f(t - s)) for s, e, p in intervals if e <= t)
+    points = decay["points"]
+    return math.fsum(p * (_r4lo_built(t - s, points) - _r4lo_built(t - e, points)) for s, e, p in intervals if s <= t)
+
+
+def decay_heat_step(decay, carried, power, t0, t1):
+    """One call's decay heat from from_t (stage 9b P-I, R-371): the history is the carried one, or at the first call
+    (t0 = from_t) ONE interval of T_op before from_t at this call's power (P-F's R-333 (c)); this call's own interval
+    [t0, t1] at its handed power is added. D_call is the MEAN of D(t0) and D(t1) (C-1 (a)); the heat f_dep x P +
+    D_call. Returns (the heat, the record, the state to carry, what is said)."""
+    slack = 1e-9 * max(1.0, abs(decay["from_t"]))
+    said = []
+    if carried is None:
+        if abs(t0 - decay["from_t"]) > slack:
+            raise ValueError(f"decay_heat: the call from {t0:.9g} s is past from_t {decay['from_t']:.9g} s and no "
+                             f"history was carried to it")
+        intervals = [[decay["from_t"] - decay["T_op"], decay["from_t"], power]]
+        said.append(f"decay heat from t = {decay['from_t']:.9g} s (stage 9b P-I): form {decay['form']}, f_dep "
+                    f"{decay['f_dep']!r}, T_op {decay['T_op']!r} s; the history ONE interval [{intervals[0][0]!r}, "
+                    f"{intervals[0][1]!r}] s at this call's {power!r} W, then one per call at its handed power; each "
+                    f"call's heat f_dep x P + the mean of D at its start and its end")
+    else:
+        intervals = [[float(s), float(e), float(p)] for s, e, p in carried["intervals"]]
+        if abs(intervals[-1][1] - t0) > slack:
+            raise ValueError(f"decay_heat: the carried history ends at {intervals[-1][1]:.9g} s, not at this call's "
+                             f"start {t0:.9g} s")
+    intervals.append([t0, t1, power])
+    d0, d1 = decay_power(decay, intervals, t0), decay_power(decay, intervals, t1)
+    d = (d0 + d1) / 2.0
+    heat = decay["f_dep"] * power + d
+    record = {"form": decay["form"], "f_dep": decay["f_dep"], "t0": t0, "t1": t1, "P_W": power, "D_t0_W": d0,
+              "D_t1_W": d1, "D_W": d, "deposited_W": heat, "intervals": len(intervals)}
+    return heat, record, {"intervals": intervals}, said
 
 
 NODE_B_KEYS = ("J_per_K", "G_W_per_K", "T_start_K", "faces", "draw_W")

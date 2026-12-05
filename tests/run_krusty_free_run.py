@@ -349,6 +349,48 @@ S9B_K385_RUNS = {
     "SC2_NODEBB_K385_SMOKE": dict(S9B_NODEBB_RUNS["SC2_NODEBB_SMOKE"], conductivity=38.5),
 }
 
+# Stage 9b's G-6 at L_r 0 (GATE_S9B_G6_G4_ENGINE_WORD R-281): SC2_NODEBB, the model of record (Form B'', L_r 0, k 37.5),
+# with ONE change, a later t_end: 21000.0 s, Gate's choice of the length (R-281: the first whole 1000 s past the
+# surrogate's time for node B storing under 1 W at L_r 0, 20765 s; GATE_S9B_GAPS_STANDING_ERRATUM E-1), 35 segments of
+# 600 s; everything else SC2_NODEBB's. SC2_NODEBB_T21000_SMOKE is SC2_NODEBB_SMOKE with its t_end doubled, 120.0 s (12
+# segments of 10 s), a rehearsal of the longer clock, not a run of record. NOT LAUNCHED (R-284).
+S9B_G6_RUNS = {
+    "SC2_NODEBB_T21000": dict(S9B_NODEBB_RUNS["SC2_NODEBB"], t_end=21000.0),
+    "SC2_NODEBB_T21000_SMOKE": dict(S9B_NODEBB_RUNS["SC2_NODEBB_SMOKE"], t_end=120.0),
+}
+
+# Stage 9b's G-4 (GATE_S9B_G6_G4_ENGINE_WORD R-283; GATE_S9B_G6_RESULT_RECORD R-331): SC2_NODEBB, the model of record
+# (Form B'', L_r 0, k 37.5, t_end 10910.0 s), with ONE change, S-4b's mesh and shape: FIX_H4_KEYS (mesh_size 0.004 m and
+# the 0.004 m heat shape stated by its sha256, the file outside the tree that SC2_A2_H4 ran with); everything else
+# SC2_NODEBB's. SC2_NODEBB_H4_SMOKE is SC2_A2_H4_SMOKE's form on SC2_NODEBB: the same keys, 60 s, the switch at 30 s,
+# segments of 30 s (12 calls), a rehearsal, not a run of record. NOT LAUNCHED (R-284).
+S9B_G4_RUNS = {
+    "SC2_NODEBB_H4": dict(S9B_NODEBB_RUNS["SC2_NODEBB"], **FIX_H4_KEYS),
+    "SC2_NODEBB_H4_SMOKE": dict(S9B_NODEBB_RUNS["SC2_NODEBB"], **FIX_H4_KEYS, t_end=60.0, switch=30.0, segments=30.0),
+}
+
+# Stage 9b's P-I (GATE_S9B_PI_PLAN_RULING R-371 to R-375; plan s9b_think/pi/S9B_PI_PLAN.md a0d75aa1): SC2_NODEBB, the
+# model of record, with ONE change, the decay heat: from the switch the fuel is heated by f_dep x P + D in place of P
+# (the worker's decay_heat; compose adds from_t, the entry's switch). T_op 97092.0 s (GATE_S9B_PF_RULING R-351, (A)).
+# R4LO: Ref. 4's four points (ref4 l.175-180), below 60 s a straight line from 0, f_dep 0.94 (1 - 0.06, ref4 l.171-174,
+# l.791-797). WW: the tree's curve as a step response (R-354; g4nuc.py l.259-261 at 3a32827), f_dep 1 - F(0) + F(T_op),
+# F(0) - F(T_op) = 0.05594317950819124 by repr from s9b_think/pf/s9b_surrogate_6b_out.txt l.203. R4hi gets no entry
+# (R-372). The _SMOKEs are SC2_NODEBB_SMOKE with the same key, rehearsals; SC2_NODEBB_DH0_SMOKE the control (form none,
+# f_dep 1.0: the heat P by repr at every call). NOT LAUNCHED (R-376).
+S9B_PI_T_OP = 97092.0
+S9B_PI_R4LO = {"form": "R4lo", "f_dep": 0.94, "T_op": S9B_PI_T_OP,
+               "points": [[60.0, 0.03], [300.0, 0.04], [1800.0, 0.05], [86400.0, 0.06]]}
+S9B_PI_WW = {"form": "WW", "f_dep": 1.0 - 0.05594317950819124, "T_op": S9B_PI_T_OP, "A": 0.0622, "exponent": -0.2,
+             "floor_s": 1.0}
+S9B_PI_NONE = {"form": "none", "f_dep": 1.0, "T_op": S9B_PI_T_OP}
+S9B_PI_RUNS = {
+    "SC2_NODEBB_DH_R4LO": dict(S9B_NODEBB_RUNS["SC2_NODEBB"], decay_heat=S9B_PI_R4LO),
+    "SC2_NODEBB_DH_WW": dict(S9B_NODEBB_RUNS["SC2_NODEBB"], decay_heat=S9B_PI_WW),
+    "SC2_NODEBB_DH_R4LO_SMOKE": dict(S9B_NODEBB_RUNS["SC2_NODEBB_SMOKE"], decay_heat=S9B_PI_R4LO),
+    "SC2_NODEBB_DH_WW_SMOKE": dict(S9B_NODEBB_RUNS["SC2_NODEBB_SMOKE"], decay_heat=S9B_PI_WW),
+    "SC2_NODEBB_DH0_SMOKE": dict(S9B_NODEBB_RUNS["SC2_NODEBB_SMOKE"], decay_heat=S9B_PI_NONE),
+}
+
 
 def sc2_sink(at, surroundings, switch):
     """SC-2's sink as a meshfem connection states it: the draw {face: W}, the losses a LIST, one per pipe face (each
@@ -437,7 +479,7 @@ def compose(run_id, out, kinetics=None, again=False):
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS, **S9B_G6_RUNS, **S9B_G4_RUNS, **S9B_PI_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -499,6 +541,11 @@ def compose(run_id, out, kinetics=None, again=False):
         connection["fuel_capacity_J_per_K"] = change["fuel_capacity_J_per_K"]
     if "coupled_capacity" in change:                # a2 (R-2, F-i)
         connection["coupled_capacity"] = dict(change["coupled_capacity"])
+    if "decay_heat" in change:                      # stage 9b P-I (R-371, R-372): from the switch, f_dep x P + D
+        if not sc2:
+            said("STOPPED: decay_heat starts at SC-2's switch; this run is not SC-2's")
+            return None
+        connection["decay_heat"] = dict(json.loads(json.dumps(change["decay_heat"])), from_t=float(change["switch"]))
     if change.get("shape") == "uniform":
         path, fingerprint = uniform_shape(json.loads((ROOT / STUDY).read_text(encoding="utf-8"))["model"]["geometry"],
                                           connection["mesh_size"], inputs)
@@ -639,6 +686,9 @@ def compose(run_id, out, kinetics=None, again=False):
         said(f"   node B (stage 9b, R-127, R-131, R-132): {change['node_b']} -> node_b {connection['node_b']}; the "
              f"fuel's draw now {connection['draw']}; the meshfem use asks energy_stored_node_b, energy_into_node_b "
              f"and temperature_node_b")
+    if "decay_heat" in change:
+        said(f"   the decay heat (stage 9b P-I, R-371, R-372): decay_heat {connection['decay_heat']}; before from_t "
+             f"nothing changes, from it each call's heat is f_dep x P + the mean of D at its start and end")
     adapter = g4engine.make_adapter("meshfem", "meshfem", {"config": str(connection_path), "workdir": str(work)})
     argv, _options = adapter.worker_argv(adapter.options(), work, None)
     # The worker's argv up to AND INCLUDING its script, argv[:3] since piece 8 put -B after the interpreter (Gate's
@@ -1047,7 +1097,7 @@ def main_segmented(run_id, out, kinetics, resume):
     change = dict(dict(dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                  **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                  **M5_P12_RUNS,
-                                 **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS)[run_id]
+                                 **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS, **S9B_G6_RUNS, **S9B_G4_RUNS, **S9B_PI_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -1113,7 +1163,7 @@ def main():
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS, **S9B_G6_RUNS, **S9B_G4_RUNS, **S9B_PI_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
