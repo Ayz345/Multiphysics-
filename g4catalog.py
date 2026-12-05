@@ -2999,8 +2999,8 @@ ENGINES = [
                 "energy_stored_coupled where its connection states a coupled "
                 "capacity, and a lumped node B's temperature, the heat it took "
                 "in and the heat it stored where its connection states a "
-                "node_b; asked of a connection that states neither, the step "
-                "says so and does not run.",
+                "node_b; asked of a connection that does not state the one it "
+                "needs, the step says so and does not run.",
            meshes=True),
 
     Engine("cantera", "Cantera - gas reaction rates and heat",
