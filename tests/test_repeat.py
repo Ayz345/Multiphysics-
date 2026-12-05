@@ -1785,11 +1785,13 @@ class EveryMapAnEngineKeysByBodyIsHeldToTheOneRule(unittest.TestCase):
             # a free expansion's four constants, by body as the conductivity
             # is (stage 8, M1a); a transient body's film and loss (M3-6's G3);
             # a stated draw through a face (stage 9 M3 HP-4 piece 2, dc24549)
-            # and the one stated change of the sink, after (piece 4, 5b29bb6)
+            # and the one stated change of the sink, after (piece 4, 5b29bb6);
+            # an expansion table's zero, by body as the expansion (M5 P-9's
+            # expansion_zero, a2fcd4f; declared by the four groups' (2b))
             "meshfem": ["after", "boundary", "conductivity", "draw",
                         "edge_precedence", "expansion", "expansion_reference",
-                        "film", "loss", "poisson_ratio", "where",
-                        "youngs_modulus"],
+                        "expansion_zero", "film", "loss", "poisson_ratio",
+                        "where", "youngs_modulus"],
             "openmc": ["regions", "where"],
             "thermo": ["regions", "where"],
             "fem": ["origin", "outputs", "where"],

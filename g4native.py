@@ -1247,10 +1247,12 @@ class MeshedHeatAdapter(NativeAdapter):
     # (`_conductivity_for`) - each a map by body or one statement for all.
     # A transient body's films (`_boundary_for`, as boundary) and its loss
     # (`loss_by_body`), each read by the worker's own test (stage 8, M3-6's G3).
+    # An expansion table's zero (`expansion_zero_for`, M5 P-9) is one for all
+    # or a map by body, as the expansion beside it is.
     BY_BODY = dict(NativeAdapter.BY_BODY, boundary=_boundary_bodies,
                    edge_precedence=keyed, conductivity=keyed,
                    expansion=keyed, youngs_modulus=keyed, poisson_ratio=keyed,
-                   expansion_reference=keyed, film=_boundary_bodies,
+                   expansion_reference=keyed, expansion_zero=keyed, film=_boundary_bodies,
                    loss=_loss_bodies, draw=_boundary_bodies, after=_after_bodies)
     BODY_READS = {"temperature": "the body's starting temperature on the mesh, "
                                  "where no input carries one",
