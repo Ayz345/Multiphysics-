@@ -305,7 +305,8 @@ CHECKS = [
     ("krusty_m5_p13_law_u8mo", "loss law b with the U8Mo expansion, composed", None),
     ("krusty_m5_p3_runs", "the KRUSTY driver's M5_P3_RUNS, composed", None),
     ("krusty_m5_p4_path", "a stated reactivity path in point kinetics", None),
-    ("krusty_m5_p6_j5_main", "the reader's main on a run with a stated reactivity path", None),
+    ("krusty_m5_p6_j5_main", "the reader's main on a run with a stated reactivity path; it holds from the tree "
+     "the record smoke_R60_PATH was made by", None),
     ("krusty_m5_p8_law", "a loss stated by its law, G(T)", None),
     ("krusty_m5_p9_expansion", "the fuel's expansion as a table of mean coefficients; runs CalculiX's static solve "
      "four times where tools/solvers/calculix/ccx_static.exe is here", None),
