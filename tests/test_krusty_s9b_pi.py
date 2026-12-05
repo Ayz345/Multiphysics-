@@ -20,7 +20,7 @@ no run record is read.
   T7 C-1 (R-371 (a)): D_call the mean of D(t0) and D(t1); the slab stores the deposited heat.
   T8 THE PROVENANCE'S IDENTITY: deposited = f_dep x P + D_call at each call.
 
-    C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_pi.py   (from the worktree)
+    .venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_pi.py   (from the worktree)
 """
 import ast
 import copy

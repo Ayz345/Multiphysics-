@@ -13,7 +13,7 @@ is made, and no run record is read.
      compose.
   G3 THE SEGMENTS: SC2_NODEBB_H4's are SC2_NODEBB's (19, the last 10800-10910); the smoke's 2 of 30 s, 12 steps.
 
-    C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_g4.py   (from the worktree)
+    .venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_g4.py   (from the worktree)
 """
 import contextlib
 import io

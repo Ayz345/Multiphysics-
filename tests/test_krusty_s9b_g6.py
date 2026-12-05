@@ -12,7 +12,7 @@ No transport runs here and no run record is read.
      runs 10800-10910; the smoke's 12 segments of 10 s hold SC2_NODEBB_SMOKE's first 5 ends (to 50 s), its 6th runs
      50-60 s in both.
 
-    C:/dev/Geant4app/.venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_g6.py   (from the worktree)
+    .venv-engines/Scripts/python.exe -B tests/test_krusty_s9b_g6.py   (from the worktree)
 """
 import sys
 import unittest
