@@ -2969,7 +2969,9 @@ ENGINES = [
     Engine("meshfem", "Conduction on a mesh built from the geometry",
            modes={"per_step": ["temperature", "energy_balance",
                                "displacement_vector", "energy_stored",
-                               "energy_lost"],
+                               "energy_lost", "energy_stored_coupled",
+                               "energy_stored_node_b", "energy_into_node_b",
+                               "temperature_node_b"],
                   "precompute": ["temperature", "energy_balance",
                                  "displacement_vector"]},
            needs=["a body the geometry describes exactly", "gmsh",
@@ -2993,7 +2995,12 @@ ENGINES = [
                 "g4fem step's own flows - what it stored over the step and "
                 "what left through its faces - asked of a transient "
                 "connection with backend g4fem, per step, and refused of any "
-                "other.",
+                "other. Beside them, the same step answers "
+                "energy_stored_coupled where its connection states a coupled "
+                "capacity, and a lumped node B's temperature, the heat it took "
+                "in and the heat it stored where its connection states a "
+                "node_b; asked of a connection that states neither, the step "
+                "says so and does not run.",
            meshes=True),
 
     Engine("cantera", "Cantera - gas reaction rates and heat",
