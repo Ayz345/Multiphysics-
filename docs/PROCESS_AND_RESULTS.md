@@ -9,45 +9,64 @@ written there or rounded from it; its source is named beside it, and
 
 ## How the work was done: a multi-agent workflow
 
-- **Multi-agent orchestration.** AI agents with separated duties:
-  orchestration, implementation, independent verification.
-- **Human direction.** The project owner set the direction and made the
-  closing decisions.
-- **Message-bus coordination.** The agents worked through a file-based
+- **Multi-agent orchestration.** By stage 8, three AI agents with separated
+  duties: orchestration, implementation, independent verification. The
+  earlier stages were built as the workflow grew, with review added stage by
+  stage.
+- **Human direction.** The project owner set the direction, and made the
+  decision wherever a stage closed short of its Done when.
+- **Message-bus coordination.** From mid-October 2026, in stage 7b's last
+  week, and so from stage 8 on, the agents worked through a file-based
   message bus; every decision and result was written to a record.
 - **Pre-registered runs.** From stage 8 on, each run of record's statement was
   sealed by its sha256 hash before the run.
-- **Independent re-derivation.** Results were re-made by the verification
-  agent, on its own, before they were accepted.
-- **Test-first engine changes.** The code a run stands on first failed a test
-  on its parent's code, then passed.
-- **No fitting.** Nothing was fitted to the measured curve; a comparison gives
-  a yes or a no about the model's form, never a pass or a fail.
+- **Independent review, added stage by stage.** Review began at stage 2, on
+  or after a stage's close; from stage 6 to stage 7b each milestone was
+  reviewed before its stage closed, and stage 8 closed after two review
+  rounds; reviews also re-made results on their own.
+- **Test-first engine changes.** From stage 8 on, the code a run of record
+  stands on first failed a test on its parent's code, then passed.
+- **No fitting.** From stage 8 on, nothing was fitted to the measured curve; a
+  comparison gives a yes or a no about the model's form, never a pass or a
+  fail.
 
 Each point is stated in full, with its sources, in the paragraph below.
 
-The project was built through a multi-agent AI workflow directed by the
-project owner. AI agents with separated duties - an orchestrating agent that
-set each piece's scope and conditions and recorded each decision, an
-implementation agent that built and ran each piece, and an independent
-verification agent that re-made results on its own before they were
-accepted - coordinated through a file-based message bus, and every decision
-and result was written to a record. The project owner set the direction;
-where a stage below closed by a decision rather than by its Done when as
-written, the decision was the owner's. From stage 8 on, every run whose
-numbers enter the record (a run of record) followed a pre-registered
-protocol: its statement - what will be run, what will be read and what each
-answer will mean - was sealed by its sha256 hash before the run; nothing was
-fitted to the measured curve, and the model's parameters were frozen per run
-of record and named; the code a run stands on was changed test-first: it
-first failed a test on its parent's code, then passed; the model's answer
-(S), the experiment's data (D), their difference (E = S - D) and the
-validation uncertainty (u_val) were kept apart; and a comparison gives a yes
-or a no about the model's form, never a pass or a fail (notes l.4435-4437,
-l.4989-4992; notes l.4761-4764, l.4831-4838). Three test tiers ran at each
-stage's close: `tests/run_all.py` (the regression groups),
-`scenarios/run_all.py` (the scenarios), and `tests/run_engines.py` (the
-checks that drive the real solvers).
+The project was built under the project owner's direction and grew into a
+multi-agent AI workflow. By stage 8 it ran as three AI agents with separated
+duties - an orchestrating agent that set each piece's scope and conditions
+and recorded each decision, an implementation agent that built and ran each
+piece, and an independent verification agent that reviewed it -
+coordinating through a file-based message bus, with every decision and
+result written to a record. The bus's message archive begins in mid-October,
+in stage 7b's last week (the workflow's message archive; notes l.4093-4111,
+l.4249, l.3649). Before it, the notes name a deciding role in stage 0's
+section and a reviewing role from stage 5d (notes l.155; l.1341, l.1431), and
+review was added stage by stage: it began at stage 2 and, to stage 5, came on
+or after a stage's close (notes l.366-367, l.501-502, l.647-648, l.802-803,
+l.853-855); the first review before a result was read is stage 5d's (notes
+l.1430-1432); from stage 6 to stage 7b each milestone was reviewed before its
+stage closed (notes l.1649-1655, l.2366, l.2395, l.2806, l.3079, l.3419,
+l.3488, l.3861-4189). Stage 8 closed after the verification agent's two
+review rounds (`GATE_STAGE8_CLOSED_8.md`), and stage 9b's G-6 result was
+recorded after its review (`GATE_S9B_G6_RESULT_RECORD_MSG.txt`); reviews
+also re-made results on their own (for example, notes l.853-855, l.1341,
+l.2270-2272, l.3302-3306). The project owner set the direction; where a stage
+below closed by a decision rather than by its Done when as written, the
+decision was the owner's. From stage 8 on, every run whose numbers enter the
+record (a run of record) followed a pre-registered protocol: its statement -
+what will be run, what will be read and what each answer will mean - was
+sealed by its sha256 hash before the run; nothing was fitted to the measured
+curve, and the model's parameters were frozen per run of record and named;
+the code a run stands on was changed test-first: it first failed a test on
+its parent's code, then passed; the model's answer (S), the experiment's
+data (D), their difference (E = S - D) and the validation uncertainty
+(u_val) were kept apart; and a comparison gives a yes or a no about the
+model's form, never a pass or a fail (notes l.4435-4437, l.4989-4992; notes
+l.4761-4764, l.4831-4838). Three test tiers ran at each stage's close:
+`tests/run_all.py` (the regression groups), `scenarios/run_all.py` (the
+scenarios), and `tests/run_engines.py` (the checks that drive the real
+solvers).
 
 ## Where it started
 
@@ -629,7 +648,9 @@ uncertainty (notes l.5019-5021).
 The records named on this page are kept outside this repository: a cited
 name (a `GATE_*.txt` record, a measurement folder such as
 `stage9_measurements/m2`) is a pointer to the project's record set, not a file
-in this tree. "(notes l.N)" points to line N of the stage notes file as it
+in this tree. The workflow's message archive - the agents' messages, one
+file each, named by their UTC time - is kept with the records too, not in
+this repository. "(notes l.N)" points to line N of the stage notes file as it
 stood at commit 6540e22; that file has left the tree, and the history keeps
 it. The KRUSTY record tests read records kept outside the repository and do
 not run on a fresh clone. Where such a record is absent,
