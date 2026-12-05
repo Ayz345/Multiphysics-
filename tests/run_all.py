@@ -267,7 +267,7 @@ CHECKS = [
      "current on a body's own cells, and the heat it leaves where it went", None),
     ("burn_power",
      "a burn told its power by the study, and nothing else", None),
-    ("roadmap_repairs", "energy, contact and restart regressions from the stage notes' audit", None),
+    ("stage_notes_repairs", "energy, contact and restart regressions from the stage notes' audit", None),
     ("gmsh_path", "gmsh is started in one place, and this process's PATH is put back after it", None),
     ("quoted_in", "where a quote begins is read with its spaces, and nothing begins inside a number", None),
     ("stated_interface", "a stated face the heat methods would not cross is refused by name", None),
