@@ -50,6 +50,7 @@ def composed(run_id):
 
 class T1TheTableWhole(unittest.TestCase):
 
+    @unittest.skipUnless(E_TABLE.is_file(), f"the record {E_TABLE} is not on this machine")
     def test_m4_t5_runs_whole(self):
         self.assertEqual(driver.M4_T5_RUNS, {"R01_RHO_P0": dict(driver.M4_T6_RUNS["R01_RHO"], rated_power=p0_exp())})
         self.assertEqual(repr(driver.M4_T5_RUNS["R01_RHO_P0"]["rated_power"]), repr(p0_exp()))
@@ -64,6 +65,7 @@ class T1TheTableWhole(unittest.TestCase):
 
 class T2TheEntryIsR01RhoAndTheOneKey(unittest.TestCase):
 
+    @unittest.skipUnless(E_TABLE.is_file(), f"the record {E_TABLE} is not on this machine")
     def test_r01_rho_p0_is_r01_rho_but_rated_power(self):
         entry = dict(driver.M4_T5_RUNS["R01_RHO_P0"])
         self.assertEqual(entry.pop("rated_power"), p0_exp())
@@ -74,6 +76,7 @@ class T2TheEntryIsR01RhoAndTheOneKey(unittest.TestCase):
 
 class T3Composed(unittest.TestCase):
 
+    @unittest.skipUnless(E_TABLE.is_file(), f"the record {E_TABLE} is not on this machine")
     def test_the_constants_line_and_the_connection(self):
         made, printed = composed("R01_RHO_P0")
         self.assertIsNotNone(made)

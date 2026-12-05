@@ -76,6 +76,7 @@ def judged(lines):
     return [x for x in lines if x.startswith("  ok    (") or x.startswith("  FAIL  (")]
 
 
+@unittest.skipUnless(SMOKE.is_dir(), f"the record {SMOKE} is not on this machine")
 class J5DispatchInMain(unittest.TestCase):
 
     @classmethod

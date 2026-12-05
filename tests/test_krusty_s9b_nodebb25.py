@@ -70,6 +70,7 @@ def composed(runs):
 
 class B1_TheEntries(unittest.TestCase):
 
+    @unittest.skipUnless(all(p.is_file() for p in OUTS), f"the records {OUTS[0]} and {OUTS[1]} are not both on this machine")
     def test_b1_the_literals_from_their_lines(self):
         sealed, five = (surrogate_line(o) for o in OUTS)
         self.assertEqual(sealed, five)
@@ -83,6 +84,7 @@ class B1_TheEntries(unittest.TestCase):
         self.assertLess(abs(ca + cb - 9000.0) / 9000.0, 1e-15)
         self.assertNotEqual(ca, d.S9B_NODEBB_CA["J_per_K"])
 
+    @unittest.skipUnless(all(p.is_file() for p in OUTS), f"the records {OUTS[0]} and {OUTS[1]} are not both on this machine")
     def test_b1_each_is_its_base_with_the_keys(self):
         d = nb.driver()
         s = surrogate_line(OUTS[0])
@@ -122,6 +124,7 @@ class B1_TheEntries(unittest.TestCase):
                 self.assertEqual(runs[name], d.S9B_NODEBB25_RUNS[name], (fn, name))
 
 
+@unittest.skipUnless(all(p.is_file() for p in OUTS), f"the records {OUTS[0]} and {OUTS[1]} are not both on this machine")
 class B2_Composed(unittest.TestCase):
 
     def check(self, new, old, t_end):

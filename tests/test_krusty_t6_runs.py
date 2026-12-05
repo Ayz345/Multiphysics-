@@ -50,6 +50,7 @@ def composed(run_id):
 
 class T1TheTableWhole(unittest.TestCase):
 
+    @unittest.skipUnless(ADDENDUM_2.is_file(), f"the record {ADDENDUM_2} is not on this machine")
     def test_m4_t6_runs_whole(self):
         self.assertEqual(driver.M4_T6_RUNS, {"R01_RHO": {"reactivity_external": rho_d()}})
         self.assertEqual(repr(driver.M4_T6_RUNS["R01_RHO"]["reactivity_external"]), repr(rho_d()))
@@ -66,6 +67,7 @@ class T1TheTableWhole(unittest.TestCase):
 
 class T2TheEntryIsR01AndTheOneKey(unittest.TestCase):
 
+    @unittest.skipUnless(ADDENDUM_2.is_file(), f"the record {ADDENDUM_2} is not on this machine")
     def test_r01_rho_is_r01_but_reactivity_external(self):
         entry = dict(driver.M4_T6_RUNS["R01_RHO"])
         self.assertEqual(entry.pop("reactivity_external"), rho_d())
@@ -75,6 +77,7 @@ class T2TheEntryIsR01AndTheOneKey(unittest.TestCase):
 
 class T3Composed(unittest.TestCase):
 
+    @unittest.skipUnless(ADDENDUM_2.is_file(), f"the record {ADDENDUM_2} is not on this machine")
     def test_the_constants_line_and_the_connection(self):
         made, printed = composed("R01_RHO")
         self.assertIsNotNone(made)

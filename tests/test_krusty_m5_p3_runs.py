@@ -56,6 +56,7 @@ def composed(run_id):
 
 class T1TheTableWhole(unittest.TestCase):
 
+    @unittest.skipUnless(E_TABLE.is_file(), f"the record {E_TABLE} is not on this machine")
     def test_m5_p3_runs_whole(self):
         r01_p0 = dict(driver.VARIANTS["R01"], rated_power=p0_exp(), t_end=1200.0)
         self.assertEqual(driver.M5_P3_RUNS,
@@ -66,6 +67,7 @@ class T1TheTableWhole(unittest.TestCase):
         self.assertEqual(repr(driver.M5_P3_RUNS["R155_P0"]["reactivity_external"]),
                          repr(15.5 / 100 * driver.BETA_PAPER))
 
+    @unittest.skipUnless(E_TABLE.is_file(), f"the record {E_TABLE} is not on this machine")
     def test_the_other_tables_keep_their_names_and_hold_no_p3_name(self):
         self.assertEqual(driver.M4_T5_RUNS, {"R01_RHO_P0": dict(driver.M4_T6_RUNS["R01_RHO"], rated_power=p0_exp())})
         self.assertEqual(sorted(driver.M4_T6_RUNS), ["R01_RHO"])
@@ -78,6 +80,7 @@ class T1TheTableWhole(unittest.TestCase):
 
 class T2TheEntriesAreR01AndTheirKeys(unittest.TestCase):
 
+    @unittest.skipUnless(E_TABLE.is_file(), f"the record {E_TABLE} is not on this machine")
     def test_r01_p0_is_r01_but_rated_power_and_t_end(self):
         entry = dict(driver.M5_P3_RUNS["R01_P0"])
         self.assertEqual(entry.pop("rated_power"), p0_exp())
@@ -95,6 +98,7 @@ class T2TheEntriesAreR01AndTheirKeys(unittest.TestCase):
 
 class T3Composed(unittest.TestCase):
 
+    @unittest.skipUnless(E_TABLE.is_file(), f"the record {E_TABLE} is not on this machine")
     def test_the_constants_lines_and_the_connection(self):
         base, base_line = composed("R01")
         self.assertIn("; t_end 3600.0 s;", base_line)

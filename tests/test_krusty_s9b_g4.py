@@ -36,6 +36,7 @@ BASE_REV = "3a32827"
 NEW = ("SC2_NODEBB_H4", "SC2_NODEBB_H4_SMOKE")
 MERGED = g6.MERGED + ("S9B_G4_RUNS",)
 SHAPE_SHA = "62ce3a3857ca1a41d56fed9a1fc7f5026e2479d15ef15b6c6c3e2e3b045bf4b4"
+H4_SHAPE = Path("C:/dev/stage9_measurements/m3/fix/shape/h0.004/heat_shape.json")  # the driver's FIX_SHAPE_H4 path
 
 
 def added(run, base):
@@ -95,6 +96,7 @@ class G1_TheEntries(unittest.TestCase):
                 self.assertEqual(runs[name], d.S9B_G4_RUNS[name], (fn, name))
 
 
+@unittest.skipUnless(H4_SHAPE.is_file(), f"the record {H4_SHAPE} is not on this machine")
 class G2_Composed(unittest.TestCase):
 
     def differ(self, a, b):

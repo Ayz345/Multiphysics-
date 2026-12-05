@@ -287,6 +287,7 @@ class T7TheReader(unittest.TestCase):
         got = reader.Faces(mesh, solid, law_loss(faces=faces)).law_h(law_loss(faces=faces), start)
         self.assertLessEqual(abs(got - want), 1e-12 * want, (got, want))
 
+    @unittest.skipUnless(SMOKE.is_dir(), f"the record {SMOKE} is not on this machine")
     def test_main_on_the_smokes_folder(self):
         reader.failures.clear()
         reader.verdicts.clear()

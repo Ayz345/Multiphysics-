@@ -123,6 +123,7 @@ class A_TheEntries(unittest.TestCase):
     def test_a_only_the_two_names(self):
         self.assertEqual(sorted(driver().M5_P13_RUNS), sorted(NEW))
 
+    @unittest.skipUnless(AB.is_file(), f"the record {AB} is not on this machine")
     def test_a_the_law_is_p8s_a_and_b(self):
         d = driver()
         self.assertEqual(d.M5_P8_LAW, p8_ab())
@@ -153,6 +154,7 @@ class C_TheMerges(unittest.TestCase):
                 self.assertEqual(runs[name], d.M5_P13_RUNS[name], (fn, name))
 
 
+@unittest.skipUnless(AB.is_file() and ROWS.is_file(), f"the records {AB} and {ROWS} are not both on this machine")
 class D_Composed(unittest.TestCase):
 
     def composed(self, runs):

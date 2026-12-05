@@ -41,6 +41,7 @@ import test_krusty_s9b_nodeb as nb  # noqa: E402
 from test_meshfem_transient import K, SLAB, SLAB_VOLUME, transient_options  # noqa: E402
 
 SURROGATE_OUT = Path("C:/dev/stage9_measurements/s9b/plan5/s9b_surrogate_3_out.txt")
+H4_SHAPE = Path("C:/dev/stage9_measurements/m3/fix/shape/h0.004/heat_shape.json")  # the driver's FIX_SHAPE_H4 path
 BASE_REV = "d125301"
 NEW = ("SC2_NODEBB", "SC2_NODEBB_SMOKE")
 MERGED = nb.MERGED + ("S9B_NODEBB_RUNS",)
@@ -122,6 +123,7 @@ def surrogate_line():
 
 class B1_TheEntries(unittest.TestCase):
 
+    @unittest.skipUnless(SURROGATE_OUT.is_file(), f"the record {SURROGATE_OUT} is not on this machine")
     def test_b1_the_literals_from_their_lines(self):
         s = surrogate_line()
         d = nb.driver()
@@ -133,6 +135,7 @@ class B1_TheEntries(unittest.TestCase):
         self.assertEqual(s["M"], 2.369584536134992)
         self.assertLess(abs(ca + cb - 9000.0) / 9000.0, 1e-15)
 
+    @unittest.skipUnless(SURROGATE_OUT.is_file(), f"the record {SURROGATE_OUT} is not on this machine")
     def test_b1_each_is_its_base_with_the_two_keys(self):
         d = nb.driver()
         self.assertEqual(sorted(d.S9B_NODEBB_RUNS), sorted(NEW))
@@ -169,6 +172,7 @@ class B1_TheEntries(unittest.TestCase):
                 self.assertEqual(runs[name], d.S9B_NODEBB_RUNS[name], (fn, name))
 
 
+@unittest.skipUnless(SURROGATE_OUT.is_file(), f"the record {SURROGATE_OUT} is not on this machine")
 class B2_Composed(unittest.TestCase):
 
     def check(self, new, old):
@@ -234,6 +238,7 @@ def a2_notes(module, runs):
     return got
 
 
+@unittest.skipUnless(SURROGATE_OUT.is_file() and H4_SHAPE.is_file(), f"the records {SURROGATE_OUT} and {H4_SHAPE} are not both on this machine")
 class C_TheA2Note(unittest.TestCase):
 
     def test_c_the_new_entries_without_the_clause(self):

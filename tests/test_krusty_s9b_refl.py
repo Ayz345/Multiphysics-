@@ -125,15 +125,18 @@ def own_folder_named(value, out):
 
 class A_TheEntries(unittest.TestCase):
 
+    @unittest.skipUnless(RATE_OUT.is_file() and REF2.is_file(), f"the records {RATE_OUT} and {REF2} are not both on this machine")
     def test_a_the_lines(self):
         self.assertEqual(rate(), 11.6883)
         self.assertEqual(beta(), 0.00688)
 
+    @unittest.skipUnless(RATE_OUT.is_file() and REF2.is_file(), f"the records {RATE_OUT} and {REF2} are not both on this machine")
     def test_a_the_run_is_sc2_with_the_path(self):
         d = driver()
         self.assertEqual(d.S9B_REFL_RUNS["SC2_REFL"],
                          dict(d.SC2, reactivity_external_path=path_from_lines(d.SC2_SWITCH, d.SC2["t_end"])))
 
+    @unittest.skipUnless(RATE_OUT.is_file() and REF2.is_file(), f"the records {RATE_OUT} and {REF2} are not both on this machine")
     def test_a_the_smoke_is_sc2_smoke_with_the_path(self):
         d = driver()
         smoke = d.RECORD_RUNS["SC2_SMOKE"]
@@ -147,6 +150,7 @@ class A_TheEntries(unittest.TestCase):
             self.assertEqual(set(d.S9B_REFL_RUNS[new]) - set(old), {"reactivity_external_path"}, new)
             self.assertEqual({k: v for k, v in d.S9B_REFL_RUNS[new].items() if k != "reactivity_external_path"}, old)
 
+    @unittest.skipUnless(RATE_OUT.is_file() and REF2.is_file(), f"the records {RATE_OUT} and {REF2} are not both on this machine")
     def test_a_the_paths_values(self):
         p = driver().S9B_REFL_RUNS["SC2_REFL"]["reactivity_external_path"]
         slope = rate() / 3600.0 * COEF * beta() / 100.0

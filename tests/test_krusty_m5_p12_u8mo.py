@@ -65,6 +65,7 @@ def driver_at(rev):
 
 class A_TheConnection(unittest.TestCase):
 
+    @unittest.skipUnless(ROWS.is_file(), f"the record {ROWS} is not on this machine")
     def test_a_the_rows_are_p196s_with_the_first_row(self):
         self.assertEqual(connection()["expansion"], expected())
         self.assertEqual(len(connection()["expansion"]), 20)
@@ -106,6 +107,7 @@ class C_TheDriver(unittest.TestCase):
 
 class D_TheDeck(unittest.TestCase):
 
+    @unittest.skipUnless(ROWS.is_file(), f"the record {ROWS} is not on this machine")
     def test_d_the_expansion_rows_at_12_digits(self):
         body = g4volmesh.Body.from_volume(BALL)
         body.mesh(size=0.012)
@@ -119,6 +121,7 @@ class D_TheDeck(unittest.TestCase):
 
 class E_Composed(unittest.TestCase):
 
+    @unittest.skipUnless(ROWS.is_file(), f"the record {ROWS} is not on this machine")
     def test_e_r60_u8mo_is_r60_alpha_but_the_table(self):
         import run_krusty_free_run as driver
         with tempfile.TemporaryDirectory() as folder:
