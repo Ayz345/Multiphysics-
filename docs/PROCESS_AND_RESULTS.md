@@ -560,7 +560,17 @@ uncertainty (notes l.5019-5021).
     800-820 C span 34.0-38.9 W/m-K, about 13 % of 37.5
     (`GATE_S9B_K_RECORD_ERRATUM_MSG.txt` E-1); no value of k for the
     delivered alloy above 50 C was found open-access.
-  - G-6, the end power not settled: the approach shown, not the end.
+  - G-6, the end power not settled: answered at L_r 0 by a run, as the
+    model's approach to its own settle, not as a test against the plant.
+    The model of record was run on to 21000 s instead of 10910 s, and every
+    row it printed up to 10910 s equals the shorter run's. Node B's storing
+    falls under 10 W from 16210 s and stays there; at 21000 s it is 1.26 W,
+    not yet under 1 W. P at 21000 s is 1288.76 W, 17.38 W under the inputs'
+    steady arithmetic of 1306.14 W (a fraction 0.0133 of it), and from
+    14400 s each 600-s point is lower than the one before. This does not say
+    that P has settled, and says nothing of the plant after the scram; the
+    settle at L_r 25 cm was not run
+    (`GATE_S9B_G6_RESULT_RECORD_MSG.txt` G6-1 to G6-4, R-328).
   - G-7, the ring length: answered as a bracket, U 233.63 to 247.77 W over
     L_r 0 to 25 cm; the length is not stated, none chosen.
   - G-8, the loop: not built; its inputs are not given in any held text.
