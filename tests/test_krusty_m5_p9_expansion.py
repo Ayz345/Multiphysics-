@@ -120,6 +120,7 @@ class A_TheDeck(unittest.TestCase):
                 self.assertEqual(new.encode("utf-8"), then.encode("utf-8"))
 
 
+@unittest.skipUnless(CCX.is_file(), f"CalculiX's static solver is not at {CCX} on this machine")
 class B_CalculixItself(unittest.TestCase):
 
     def test_the_strain_is_eq_168_at_a_row_and_between_rows(self):

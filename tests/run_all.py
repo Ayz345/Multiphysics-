@@ -297,6 +297,35 @@ CHECKS = [
      "what autofill may answer for the user, and what it must leave asked - track L's "
      "checks (the stand-in servers' connection tracebacks on stderr are expected)",
      "checks, 0 failed"),
+    # Stage 9, M5 and the core doors' files, each a group of its own (the four groups' (4))
+    ("coupled_capacity", "a coupled thermal mass stored beside the fuel's own, and its refusals", None),
+    ("edges_door", "chosen edges of one body, rounded or bevelled", None),
+    ("krusty_fix_runs", "the KRUSTY driver's fix tables, composed", None),
+    ("krusty_m5_p12_u8mo", "the fuel's expansion from Poston's U8Mo table", None),
+    ("krusty_m5_p13_law_u8mo", "loss law b with the U8Mo expansion, composed", None),
+    ("krusty_m5_p3_runs", "the KRUSTY driver's M5_P3_RUNS, composed", None),
+    ("krusty_m5_p4_path", "a stated reactivity path in point kinetics", None),
+    ("krusty_m5_p6_j5_main", "the reader's main on a run with a stated reactivity path", None),
+    ("krusty_m5_p8_law", "a loss stated by its law, G(T)", None),
+    ("krusty_m5_p9_expansion", "the fuel's expansion as a table of mean coefficients; runs CalculiX's static solve "
+     "four times where tools/solvers/calculix/ccx_static.exe is here", None),
+    ("krusty_s9b_g4", "SC2_NODEBB_H4 against SC2_NODEBB, composed", None),
+    ("krusty_s9b_g6", "SC2_NODEBB_T21000 against SC2_NODEBB, composed", None),
+    ("krusty_s9b_k385", "SC2_NODEBB_K385 against SC2_NODEBB, composed", None),
+    ("krusty_s9b_nodeb", "node B, the converters' lumped mass behind named faces", None),
+    ("krusty_s9b_nodebb", "SC2_NODEBB, SC2_NODEB with the coupled mass split", None),
+    ("krusty_s9b_nodebb25", "SC2_NODEBB25 against SC2_NODEBB, composed", None),
+    ("krusty_s9b_pi", "the decay heat from the connection's own switch", None),
+    ("krusty_s9b_refl", "SC2_REFL, a bounding reflector term, composed", None),
+    ("krusty_sc2_run", "the KRUSTY driver's SC-2 entries and their smoke", None),
+    ("krusty_t5_runs", "the KRUSTY driver's M4_T5_RUNS, composed", None),
+    ("krusty_t6_runs", "the KRUSTY driver's M4_T6_RUNS, composed", None),
+    ("mesh_error", "a body gmsh cannot fill is refused by its name", None),
+    ("mesh_error_together", "bodies meshed together that gmsh cannot fill are refused by name", None),
+    ("mesh_field_finite_once", "a mesh field's finiteness, tested once when it is made", None),
+    ("profile_door", "a body drawn as a profile, pulled or turned", None),
+    ("read_krusty_sc2", "the SC-2 reader, on synthetic runs and on the smoke where its record is here", None),
+    ("sibling_contact", "sibling bodies whose faces touch share an area", None),
 ]
 
 
