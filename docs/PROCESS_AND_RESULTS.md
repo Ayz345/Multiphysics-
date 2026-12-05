@@ -3,28 +3,48 @@
 This page is the history of the work so far: how it was done, where it
 started, what each stage set out to do, what was built and measured, and what
 is still open. Directions the project may take next are in
-[Future plans](FUTURE_PLANS.md). Every number here is copied from a record;
-the source is named beside it, and [About the records](#about-the-records)
-says what those names point to.
+[Future plans](FUTURE_PLANS.md). Every number here is traced to a record, as
+written there or rounded from it; its source is named beside it, and
+[About the records](#about-the-records) says what those names point to.
 
-## How the work was done
+## How the work was done: a multi-agent workflow
 
-The work was carried by three roles that wrote to each other through a
-file-based message bus: a coordinator, who set each piece's scope and
-conditions and kept the record of each decision; a writer of code, who built
-and ran each piece; and a reviewer, who re-made results independently before
-they were accepted. The project owner set the direction; where a stage below
-closed by a decision rather than by its Done when as written, the decision
-was the owner's. From stage 8 on, a run whose numbers enter the record (a run
-of record) ran under these rules: its statement - what will be run, what will
-be read and what each answer will mean - was sealed by sha256 before the run;
-nothing was fitted to the measured curve, and the model's parameters were
-frozen per run of record and named; a piece of code a run stands on first
-failed a test on its parent's code, then passed; the model's answer (S), the
-experiment's data (D), their difference (E = S - D) and the validation
-uncertainty (u_val) were kept apart; and a comparison gives a yes or a no
-about the model's form, never a pass or a fail (notes l.4435-4437, l.4989-4992;
-notes l.4761-4764, l.4831-4838). Three test tiers ran at each
+- **Multi-agent orchestration.** AI agents with separated duties:
+  orchestration, implementation, independent verification.
+- **Human direction.** The project owner set the direction and made the
+  closing decisions.
+- **Message-bus coordination.** The agents worked through a file-based
+  message bus; every decision and result was written to a record.
+- **Pre-registered runs.** From stage 8 on, each run of record's statement was
+  sealed by its sha256 hash before the run.
+- **Independent re-derivation.** Results were re-made by the verification
+  agent, on its own, before they were accepted.
+- **Test-first engine changes.** The code a run stands on first failed a test
+  on its parent's code, then passed.
+- **No fitting.** Nothing was fitted to the measured curve; a comparison gives
+  a yes or a no about the model's form, never a pass or a fail.
+
+Each point is stated in full, with its sources, in the paragraph below.
+
+The project was built through a multi-agent AI workflow directed by the
+project owner. AI agents with separated duties - an orchestrating agent that
+set each piece's scope and conditions and recorded each decision, an
+implementation agent that built and ran each piece, and an independent
+verification agent that re-made results on its own before they were
+accepted - coordinated through a file-based message bus, and every decision
+and result was written to a record. The project owner set the direction;
+where a stage below closed by a decision rather than by its Done when as
+written, the decision was the owner's. From stage 8 on, every run whose
+numbers enter the record (a run of record) followed a pre-registered
+protocol: its statement - what will be run, what will be read and what each
+answer will mean - was sealed by its sha256 hash before the run; nothing was
+fitted to the measured curve, and the model's parameters were frozen per run
+of record and named; the code a run stands on was changed test-first: it
+first failed a test on its parent's code, then passed; the model's answer
+(S), the experiment's data (D), their difference (E = S - D) and the
+validation uncertainty (u_val) were kept apart; and a comparison gives a yes
+or a no about the model's form, never a pass or a fail (notes l.4435-4437,
+l.4989-4992; notes l.4761-4764, l.4831-4838). Three test tiers ran at each
 stage's close: `tests/run_all.py` (the regression groups),
 `scenarios/run_all.py` (the scenarios), and `tests/run_engines.py` (the
 checks that drive the real solvers).
