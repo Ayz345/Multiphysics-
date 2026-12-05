@@ -6,9 +6,10 @@ Every check that drives a real solver, and the state each bridge is in.
     python tests/run_engines.py --list             what would run, what each needs, and where
     python tests/run_engines.py openmc_carry coupled_burn        only those
 
-`tests/run_all.py` is the regression tier, and it never touches a solver but
-in one group, krusty_m5_p9_expansion, which runs CalculiX's static solve four
-times where tools/solvers/calculix/ccx_static.exe is here. These
+`tests/run_all.py` is the regression tier. Where a tree has CalculiX at
+tools/solvers/calculix/ccx_static.exe, some of its groups run it:
+krusty_m5_p9_expansion and repeat's test_both_backends_count_it_alike by that
+path, and others may through a connection file that names it. These
 are the other half: each drives Cantera, pycalphad, CalculiX, OpenFOAM, OpenMC
 or Geant4 for real, under the interpreter that has it, and a few exercise the
 app's own numerics too slowly to belong in the regression tier. Nothing ran
