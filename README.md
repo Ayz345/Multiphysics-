@@ -8,7 +8,7 @@ physics has to run and how the pieces feed one another - heat, chemistry, fluid
 flow, mechanics, radiation transport, corrosion, phase change, control loops,
 reliability and cost advancing together on one clock.
 
-The catalog carries **49 capabilities across 80 methods**, spanning mechanics,
+The catalog carries **50 capabilities across 83 methods**, spanning mechanics,
 fluids, chemistry, materials, nuclear, electrical, environment, biology and the
 non-physics half - control, reliability, economics and waste.
 
@@ -418,14 +418,14 @@ physics rather than vocabulary.
 The catalog is still wider than what is built, and methods with no backend are
 listed rather than hidden, marked *not built*. A catalog that quietly omitted
 them would make the app look finished and leave you to discover the hole after
-choosing. **57 of its 71 methods can currently be built**; the rest are
-described and honest about it. Eleven of the fourteen that cannot are satisfied
+choosing. **73 of its 83 methods can currently be built**; the rest are
+described and honest about it. Six of the ten that cannot are satisfied
 by pointing at an external program - a mesh solver, a Monte Carlo code, a
 chemistry engine - which is a configuration question rather than missing
 physics. What is genuinely absent is spatial neutronics, radiative view
 factors, cost and waste.
 
-Twelve of the fifty-seven are physics that already existed in `g4blocks` and
+Ten of the seventy-three are physics that already existed in `g4blocks` and
 `g4physics` - a PID controller, a trip, a decay chain, defect hardening, a
 convective link, a conduction bar, a diffusion slab - reachable because
 `BlockDomain` translates a block's own port names into catalog quantities. That
@@ -504,6 +504,14 @@ a value.** OpenMC can be asked for the Doppler coefficient - it runs the
 eigenvalue twice, at the fuel temperature and above it - and point kinetics
 then follows a power excursion in milliseconds having run the transport code
 twice, rather than once per millisecond.
+
+**In the KRUSTY free run, OpenMC runs live at a cadence, not at every step.**
+Its heating shape is recomputed on the clock about every 60 s of model time,
+and k is computed at named points of the run as a check beside the reactivity
+feedback, which stays on OpenMC's own sensitivities, computed before the run.
+OpenMC at every 5 s step was measured and set aside: one eigenvalue to 1 cent
+costs 2,587.8 s. See [Process and results](docs/PROCESS_AND_RESULTS.md),
+stages 8 and 9.
 
 **An engine still steps at its own pace, but stops being a staircase.** A Monte
 Carlo run cannot be asked for a derivative, so the engine itself has to stay
