@@ -314,6 +314,7 @@ CHECKS = [
     ("krusty_s9b_g4", "SC2_NODEBB_H4 against SC2_NODEBB, composed", None),
     ("krusty_s9b_g6", "SC2_NODEBB_T21000 against SC2_NODEBB, composed", None),
     ("krusty_s9b_k385", "SC2_NODEBB_K385 against SC2_NODEBB, composed", None),
+    ("krusty_s9b_l25dh", "SC2_NODEBB25_DH_R4LO against SC2_NODEBB25 and SC2_NODEBB_DH_R4LO, composed", None),
     ("krusty_s9b_nodeb", "node B, the converters' lumped mass behind named faces", None),
     ("krusty_s9b_nodebb", "SC2_NODEBB, SC2_NODEB with the coupled mass split", None),
     ("krusty_s9b_nodebb25", "SC2_NODEBB25 against SC2_NODEBB, composed", None),
