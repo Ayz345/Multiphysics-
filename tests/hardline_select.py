@@ -20,6 +20,9 @@ to any of 35 of the 53 g4 modules reaches all 64 groups, 22 scenarios and 31
 solver checks. What this floor spares is a change to the pages and the
 pictures - g4viz, g4vtk, g4report reach 18, 0 and 2. It can only add: a doubt
 selects.
+A group that tests a leaf module, one that imports no module of the tree,
+is reached by no core change: it is stated by name in OUTSIDE_THE_RING,
+beside the selftest's whole check.
 
 An edge from a file to a module of the tree is any of: `import M`,
 `from M import ...`, `from P import M`; or any string in the file equal to
@@ -375,6 +378,11 @@ PLANTED = {"run_all": ("tests/test_planted.py", "tests/run_all.py",
                        "\nCHECKS.append(('planted', 'none', 'app', [], [], 1))\n")}
 
 
+# The groups a core change does not reach, each testing a leaf module: the
+# selftest's whole check wants exactly these, by name (R-535).
+OUTSIDE_THE_RING = {"run_all": ("mesh_field_finite_once",)}
+
+
 def selftest(root=ROOT):
     failed = []
     # Reached by few entries, so a planted hit shows; g4report imports it,
@@ -401,9 +409,12 @@ def selftest(root=ROOT):
     for suite, (picked, every) in select(["g4system.py"], root)[0].items():
         own = len(getattr(_runner(root, RUNNERS[suite], None),
                           "CHECKS" if suite != "scenarios" else "SCENARIOS"))
-        ok = len(every) == own and len(picked) == len(every)
+        outside = sorted(set(every) - set(picked))
+        stated = sorted(OUTSIDE_THE_RING.get(suite, ()))
+        ok = len(every) == own and outside == stated
         print(f"{'whole ' if ok else 'SHORT '} {suite:10s} {len(every)} read of "
-              f"{own}; a core change selects {len(picked)}")
+              f"{own}; a core change selects {len(picked)}; not reached: "
+              f"{', '.join(outside) or 'none'} (stated: {', '.join(stated) or 'none'})")
         if not ok:
             failed.append((suite, "whole"))
     # a record read by nobody selects nothing; a study selects everything
