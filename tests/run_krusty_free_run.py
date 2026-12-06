@@ -390,6 +390,13 @@ S9B_PI_RUNS = {
     "SC2_NODEBB_DH_WW_SMOKE": dict(S9B_NODEBB_RUNS["SC2_NODEBB_SMOKE"], decay_heat=S9B_PI_WW),
     "SC2_NODEBB_DH0_SMOKE": dict(S9B_NODEBB_RUNS["SC2_NODEBB_SMOKE"], decay_heat=S9B_PI_NONE),
 }
+# Stage 9b's L25DH (GATE_S9B_L25DH_PLAN_WORD R-515): the rings' length bracket on the model of record (R-506).
+# SC2_NODEBB25's entry (L_r 25: node B's C_B and C_A above) with P-I's R4LO decay heat, and t_end 10910.0 s, the model
+# of record's, not SC2_NODEBB25's 14510.0. No new constant. The _SMOKE is SC2_NODEBB25_SMOKE with the same key.
+S9B_L25DH_RUNS = {
+    "SC2_NODEBB25_DH_R4LO": dict(S9B_NODEBB25_RUNS["SC2_NODEBB25"], decay_heat=S9B_PI_R4LO, t_end=10910.0),
+    "SC2_NODEBB25_DH_R4LO_SMOKE": dict(S9B_NODEBB25_RUNS["SC2_NODEBB25_SMOKE"], decay_heat=S9B_PI_R4LO),
+}
 
 
 def sc2_sink(at, surroundings, switch):
@@ -479,7 +486,7 @@ def compose(run_id, out, kinetics=None, again=False):
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS, **S9B_G6_RUNS, **S9B_G4_RUNS, **S9B_PI_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS, **S9B_G6_RUNS, **S9B_G4_RUNS, **S9B_PI_RUNS, **S9B_L25DH_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     change = runs[run_id]
@@ -1097,7 +1104,7 @@ def main_segmented(run_id, out, kinetics, resume):
     change = dict(dict(dict(dict(dict(RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                  **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                  **M5_P12_RUNS,
-                                 **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS, **S9B_G6_RUNS, **S9B_G4_RUNS, **S9B_PI_RUNS)[run_id]
+                                 **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS, **S9B_G6_RUNS, **S9B_G4_RUNS, **S9B_PI_RUNS, **S9B_L25DH_RUNS)[run_id]
     if resume and resume_guard(out / "work"):
         return 2
     inputs = out / "inputs"
@@ -1163,7 +1170,7 @@ def main():
     runs = dict(dict(dict(dict(dict(VARIANTS, **RECORD_RUNS, **A2_RUNS, **FIX_M3_RUNS, **FIX_M4_RUNS, **M4_T6_RUNS),
                                **M4_T5_RUNS), **M5_P3_RUNS), **M5_P6_RUNS), **M5_P8_RUNS, **M5_P9_RUNS,
                                **M5_P12_RUNS,
-                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS, **S9B_G6_RUNS, **S9B_G4_RUNS, **S9B_PI_RUNS)
+                               **M5_P13_RUNS, **S9B_REFL_RUNS, **S9B_NODEB_RUNS, **S9B_NODEBB_RUNS, **S9B_NODEBB25_RUNS, **S9B_K385_RUNS, **S9B_G6_RUNS, **S9B_G4_RUNS, **S9B_PI_RUNS, **S9B_L25DH_RUNS)
     if run_id not in runs:
         raise SystemExit(f"no run {run_id}; the runs are {sorted(runs)}")
     if "--end-sitting" in sys.argv[3:]:             # W2's R2: a host's end of the sitting's WSL side
