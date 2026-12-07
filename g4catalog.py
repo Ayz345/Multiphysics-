@@ -3341,6 +3341,14 @@ STUDY_TYPES = [
               "How uncertain is that number, given uncertain inputs",
               needs=["vary"], produces="A distribution and an interval",
               clock=True, runs="many"),
+    StudyType("sobol", "Find what matters, together",
+              "Which inputs move the answer, alone and through each other, "
+              "as shares of its variance",
+              needs=["vary"],
+              produces="First-order and total Sobol' indices, with intervals",
+              clock=True, runs="many",
+              note="Independent inputs only; the sample count is a power of "
+                   "two, and the study makes count x (inputs + 2) runs."),
     StudyType("calibrate", "Match measurements",
               "Fit the model to data I already have",
               needs=["vary", "data"], produces="Fitted values and residuals",

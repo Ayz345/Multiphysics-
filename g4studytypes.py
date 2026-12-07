@@ -1559,6 +1559,204 @@ def _uncertainty(runner):
     return StudyResult("uncertainty", runner.runs, summary, answer)
 
 
+# How many bootstrap resamples the Sobol' study's intervals take: scipy's own
+# default for SobolResult.bootstrap.
+SOBOL_RESAMPLES = 999
+
+
+def _sobol_designs(entries, count, seed):
+    """
+    The A, B and AB designs of Saltelli et al. (2010), as input values.
+
+    A and B are the two halves of one scrambled Sobol' sequence in twice the
+    dimension - the way scipy.stats.sobol_indices builds its own (its
+    sample_A_B) - and each unit coordinate is taken through the entry's own
+    distribution by `sample_at`, the same marginals the uncertainty study
+    samples. AB_i is A with its i-th column taken from B. The study runs these
+    through its own Runner and hands scipy the answers, because the trials are
+    the app's and the estimator is scipy's.
+    """
+    import numpy as np
+    from scipy.stats import qmc
+    width = len(entries)
+    unit = qmc.Sobol(d=2 * width, scramble=True,
+                     rng=np.random.default_rng(seed)).random(count)
+    targets = [entry.target for entry in entries]
+
+    def row(points):
+        return {target: sample_at(entry, float(point))
+                for target, entry, point in zip(targets, entries, points)}
+
+    a = [row(unit[i, :width]) for i in range(count)]
+    b = [row(unit[i, width:]) for i in range(count)]
+    ab = [[dict(a[i], **{target: b[i][target]}) for i in range(count)]
+          for target in targets]
+    return a, b, ab
+
+
+def _sobol(runner):
+    """
+    First-order and total Sobol' indices of each goal, by
+    scipy.stats.sobol_indices on runs this study makes itself.
+
+    A new study type rather than a mode of `sensitivity`, so that a study
+    file that asked for one-at-a-time sensitivity keeps meaning exactly that
+    (stage 10, R-579). The inputs must be independent - Sobol' indices as
+    scipy computes them are defined for independent inputs - so a stated
+    correlation is refused by name rather than dropped.
+    """
+    entries = runner.study.vary
+    if not entries:
+        return StudyResult("sobol", [], ["Nothing was declared uncertain."])
+    problems = [p for e in entries if (p := _uncertainty_problem(e))]
+    targets = [e.target for e in entries]
+    if len(set(targets)) != len(targets):
+        problems.append("Each uncertain input target must appear once.")
+    tied = [e for e in entries
+            if getattr(e, "correlated_with", "") and getattr(e, "correlation", 0.0)]
+    if tied:
+        problems.append(
+            "Sobol' indices need independent inputs, and a correlation is "
+            "stated for " + "; ".join(f"{e.target} with {e.correlated_with}"
+                                      for e in tied) +
+            ". Remove it, or ask the uncertainty study, which samples "
+            "correlated inputs.")
+    try:
+        count = int(runner.study.samples)
+        seed = int(runner.study.schedule.get("uncertainty_seed", 20260901))
+        if seed != float(runner.study.schedule.get("uncertainty_seed", 20260901)):
+            problems.append("uncertainty_seed must be an integer.")
+        if (count != float(runner.study.samples) or count < 2
+                or count & (count - 1)):
+            problems.append(
+                f"Sobol' indices need a base sample count that is a power of "
+                f"two, at least 2 (the balance of Sobol' points), not "
+                f"{runner.study.samples!r}; the study then makes count x "
+                f"(inputs + 2) runs.")
+    except (TypeError, ValueError, OverflowError):
+        count, seed = 0, 20260901
+        problems.append("Sample count and uncertainty_seed must be finite integers.")
+    if problems:
+        return StudyResult("sobol", [], problems,
+                           {"status": "invalid", "problems": problems})
+
+    import warnings
+    import numpy as np
+    from scipy.stats import sobol_indices
+
+    width = len(entries)
+    a, b, ab = _sobol_designs(entries, count, seed)
+    jobs = [(f"A {i + 1}", draw) for i, draw in enumerate(a)]
+    jobs += [(f"B {i + 1}", draw) for i, draw in enumerate(b)]
+    for column, rows in enumerate(ab):
+        name = targets[column].split(".")[-1]
+        jobs += [(f"AB {name} {i + 1}", draw) for i, draw in enumerate(rows)]
+    total = len(jobs)
+    runner.say(f"Sobol' indices: {count} base points, {total} runs")
+    runner.trials(jobs)
+
+    summary = [f"Sobol' indices of {width} independent input"
+               f"{'s' if width > 1 else ''}: {count} base points, {total} "
+               f"requested runs (count x (inputs + 2)); seed {seed}."]
+    reports = []
+    regions = runner.regions()
+    for goal in runner.study.goals:
+        values, invalid = [], []
+        for run in runner.runs:
+            value, problem = _uncertainty_value(
+                run, goal, regions, runner.study.schedule)
+            if problem:
+                invalid.append({"trial": run.label, "reason": problem})
+            else:
+                values.append(value)
+        report = {"goal": goal.id, "quantity": goal.quantity,
+                  "requested": total, "valid": len(values),
+                  "invalid": invalid,
+                  "not_returned": max(total - len(runner.runs), 0),
+                  "base_samples": count, "status": "incomplete",
+                  "indices": None}
+        reports.append(report)
+        label = goal.ask or goal.quantity
+        if len(values) != total or invalid or len(runner.runs) != total:
+            summary.append(f"{label}: {len(values)}/{total} complete finite "
+                           "trials. Indices withheld: a missing or failed run "
+                           "leaves its design row without an answer.")
+            if invalid:
+                summary.append(f"   first unusable trial: {invalid[0]['trial']}: "
+                               f"{invalid[0]['reason']}.")
+            continue
+        f_a = np.array([values[:count]], dtype=float)
+        f_b = np.array([values[count:2 * count]], dtype=float)
+        f_ab = np.array([[values[(2 + j) * count:(3 + j) * count]]
+                         for j in range(width)], dtype=float)
+        if float(np.var(np.concatenate([f_a, f_b], axis=1))) == 0.0:
+            report["status"] = "complete"
+            report["indices"] = []
+            summary.append(f"{label}: the answer did not move across the "
+                           "sample, so there is no variance to share out and "
+                           "no index.")
+            continue
+        result = sobol_indices(func={"f_A": f_a, "f_B": f_b, "f_AB": f_ab},
+                               n=count)
+        first = np.atleast_1d(np.asarray(result.first_order, dtype=float)).ravel()
+        whole = np.atleast_1d(np.asarray(result.total_order, dtype=float)).ravel()
+        # scipy's bootstrap draws from numpy's global generator; it is seeded
+        # here and put back as it was, so the intervals repeat with the seed
+        # and nothing else in the process sees a changed stream.
+        state = np.random.get_state()
+        try:
+            np.random.seed(seed % (2 ** 32))
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                boot = result.bootstrap(confidence_level=INTERVAL_LEVEL,
+                                        n_resamples=SOBOL_RESAMPLES)
+        finally:
+            np.random.set_state(state)
+
+        def ends(interval, index):
+            low = np.atleast_1d(np.asarray(interval.low, dtype=float)).ravel()
+            high = np.atleast_1d(np.asarray(interval.high, dtype=float)).ravel()
+            pair = [float(low[index]), float(high[index])]
+            return pair if all(math.isfinite(v) for v in pair) else None
+
+        rows = []
+        for index, entry in enumerate(entries):
+            rows.append({
+                "input": entry.target,
+                "first_order": float(first[index]),
+                "first_order_interval": ends(
+                    boot.first_order.confidence_interval, index),
+                "total_order": float(whole[index]),
+                "total_order_interval": ends(
+                    boot.total_order.confidence_interval, index)})
+        report["status"] = "complete"
+        report["indices"] = rows
+        report["interval_level"] = INTERVAL_LEVEL
+        summary.append(f"{label}: share of its variance, first-order (alone) "
+                       f"and total (with every interaction), "
+                       f"{int(INTERVAL_LEVEL * 100)}% bootstrap intervals:")
+        for row in sorted(rows, key=lambda r: r["total_order"], reverse=True):
+            def text(value, interval):
+                if interval is None:
+                    return f"{value:.3g} (no interval)"
+                return f"{value:.3g} [{interval[0]:.3g}, {interval[1]:.3g}]"
+            summary.append(f"   {row['input']}: first {text(row['first_order'], row['first_order_interval'])}, "
+                           f"total {text(row['total_order'], row['total_order_interval'])}")
+    summary.append(
+        "Estimated by scipy.stats.sobol_indices (Saltelli et al. 2010) on "
+        "these runs, with scipy's bootstrap (BCa, "
+        f"{SOBOL_RESAMPLES} resamples) for the intervals: they describe the "
+        "sampling error of the indices, not model or numerical error. Inputs "
+        "are independent by requirement; an index a little below zero is "
+        "sampling noise around zero.")
+    answer = {"status": ("complete" if reports and all(r["status"] == "complete"
+                                                      for r in reports)
+                         else "incomplete"),
+              "requested": total, "base_samples": count, "seed": seed,
+              "goals": reports}
+    return StudyResult("sobol", runner.runs, summary, answer)
+
+
 def _bound(runner):
     entries = runner.study.vary
     if not entries:
@@ -2519,6 +2717,7 @@ EXECUTORS = {
     "map": _map,
     "sensitivity": _sensitivity,
     "uncertainty": _uncertainty,
+    "sobol": _sobol,
     "bound": _bound,
     "event": _event,
     "lifetime": _lifetime,

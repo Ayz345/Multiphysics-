@@ -2811,6 +2811,9 @@ class Study:
         if spec.runs == "many":
             if spec.id in ("uncertainty", "bound"):
                 return max(int(self.samples), 1)
+            if spec.id == "sobol":
+                # The A, B and one AB design per input (stage 10, P-4).
+                return max(int(self.samples), 1) * (len(self.vary) + 2)
             total = 1
             for entry in self.vary:
                 total *= entry.run_count()

@@ -1463,7 +1463,8 @@ class SystemFlow:
                 "re-solving the step.")
 
         many = self.study.study_type in ("map", "uncertainty", "bound",
-                                         "sensitivity", "screen", "compare")
+                                         "sensitivity", "screen", "compare",
+                                         "sobol")
         workers = schedule.get("workers")
         if not many:
             parts.append("Runs at once only matters for a question that makes "

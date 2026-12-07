@@ -36,6 +36,7 @@ CHECKS = [
     ("domain_accuracy", "live state, reactivity and deposited energy", None),
     ("transport_contract", "transport contracts, generation and invalid-result rejection", None),
     ("uncertainty_accuracy", "ensemble coverage and quantitative statistics", None),
+    ("sobol", "shares of the variance, alone and with interactions, against a closed form", None),
     ("equiv", "domains reproduce the old monolith exactly",
      "EQUIVALENT"),
     ("cadence", "engines step at macro boundaries, domains every substep", None),
