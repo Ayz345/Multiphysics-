@@ -317,7 +317,8 @@ class EngineNoiseTests(unittest.TestCase):
         answer = g4studytypes._uncertainty(SyntheticRunner(outputs))
         report = answer.answer["goals"][0]
         self.assertEqual(report["engine_noise"],
-                         {"largest": 3.5, "trials": 3, "of": 4})
+                         {"largest": 3.5, "trials": 3, "of": 4,
+                          "read_as": ["quantity@body"]})
         text = " ".join(answer.summary)
         self.assertIn("engine-reported statistical error", text)
         self.assertIn("largest 3.5 in 3 of 4 trials", text)
@@ -334,6 +335,52 @@ class EngineNoiseTests(unittest.TestCase):
     def test_a_withheld_report_carries_the_key_as_none(self):
         answer = g4studytypes._uncertainty(SyntheticRunner(["failed"] * 4))
         self.assertIsNone(answer.answer["goals"][0]["engine_noise"])
+
+
+def keff_result(k, noise):
+    """A trial whose answer is k_eff, with an engine error as OpenMC's bridge
+    leaves it: one number under the quantity's own name (g4system.py l.4400)."""
+    result = g4system.Result(["openmc.k_eff@A"])
+    result.t = [0.0, 1.0]
+    result.data = {"openmc.k_eff@A": [1.0, k]}
+    result.cancelled = False
+    result.noise = dict(noise)
+    return result
+
+
+class GlobalEngineNoiseTests(unittest.TestCase):
+    """Stage B5, P-2b: an engine error kept under the bare quantity name is read
+    when no per-body one is, and the report says which form it read."""
+
+    def runner(self, outputs):
+        runner = SyntheticRunner(outputs)
+        runner.study.goals = [g4study.Goal(quantity="k_eff", where=["A"], id="k")]
+        return runner
+
+    def test_a_k_eff_error_under_its_bare_name_is_read_and_said(self):
+        outputs = [keff_result(1.0 + i / 1000, {"k_eff": 0.0002 + i / 10000})
+                   for i in range(4)]
+        answer = g4studytypes._uncertainty(self.runner(outputs))
+        report = answer.answer["goals"][0]
+        self.assertEqual(report["status"], "complete")
+        self.assertEqual(report["engine_noise"]["trials"], 4)
+        self.assertAlmostEqual(report["engine_noise"]["largest"], 0.0005)
+        self.assertEqual(report["engine_noise"]["read_as"], ["quantity"])
+        text = " ".join(answer.summary)
+        self.assertIn("one number under the quantity's own name", text)
+        self.assertNotIn("no trial reported an engine statistical error", text)
+
+    def test_a_per_body_error_is_read_first(self):
+        outputs = [keff_result(1.0 + i / 1000, {"k_eff@A": 0.001, "k_eff": 0.5})
+                   for i in range(4)]
+        report = g4studytypes._uncertainty(self.runner(outputs)).answer["goals"][0]
+        self.assertEqual(report["engine_noise"]["largest"], 0.001)
+        self.assertEqual(report["engine_noise"]["read_as"], ["quantity@body"])
+
+    def test_converge_reads_it_the_same_way(self):
+        goal = g4study.Goal(quantity="k_eff", where=["A"])
+        self.assertEqual(g4studytypes._noise_for(
+            keff_result(1.0, {"k_eff": 0.0004}), goal, ["A"]), 0.0004)
 
 
 if __name__ == "__main__":

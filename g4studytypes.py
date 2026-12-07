@@ -1522,16 +1522,23 @@ def _uncertainty(runner):
         # goal's number, worst over the goal's bodies. Said beside the
         # ensemble's spread so the two are not mistaken for each other, and
         # said in words where no trial reported one - not printed as a zero.
-        reported = [value for value in (_noise_for(run.result, goal, regions)
-                                        for run in runner.runs)
-                    if value is not None]
+        readings = [reading for reading in (_noise_reading(run.result, goal, regions)
+                                            for run in runner.runs)
+                    if reading[0] is not None]
+        reported = [value for value, _form in readings]
         if reported:
+            forms = sorted({form for _value, form in readings})
             report["engine_noise"] = {"largest": max(reported),
-                                      "trials": len(reported), "of": count}
+                                      "trials": len(reported), "of": count,
+                                      "read_as": forms}
+            said_forms = " and ".join(
+                "per body" if form == "quantity@body" else
+                "as one number under the quantity's own name"
+                for form in forms)
             summary.append(f"   engine-reported statistical error on it: "
                            f"largest {max(reported):.3g} in {len(reported)} "
-                           f"of {count} trials, beside the sample standard "
-                           f"deviation {sd:.3g}.")
+                           f"of {count} trials (read {said_forms}), beside "
+                           f"the sample standard deviation {sd:.3g}.")
         else:
             summary.append("   no trial reported an engine statistical error "
                            "on it, so none is separated from the spread above.")
@@ -2142,19 +2149,39 @@ def _optimise(runner):
     return StudyResult("optimise", runner.runs, summary, current)
 
 
-def _noise_for(result, goal, regions):
-    """The engine-reported statistical spread on a goal's number, if any.
+def _noise_reading(result, goal, regions):
+    """The engine-reported statistical spread on a goal's number, and the form
+    it was read in: (spread, "quantity@body"), (spread, "quantity") or
+    (None, None).
 
     Worst over the bodies the goal names rather than the one the goal's value
     happened to come from: the goal reduces several bodies to one figure, and
     the honest spread on that figure is the largest of theirs.
+
+    An engine that reports one number for the whole model keeps it under the
+    quantity's own name, with no body (g4system.py's reading of a
+    monte_carlo_std_dev that is not per region - OpenMC's k_eff). Read when no
+    per-body spread is found, so that a study does not say no trial reported
+    an error while every trial did (stage B5, P-2b).
     """
+    noise = getattr(result, "noise", {}) or {}
     spreads = []
     for region in (goal.where or list(regions or [])):
-        value = getattr(result, "noise", {}).get(f"{goal.quantity}@{region}")
+        value = noise.get(f"{goal.quantity}@{region}")
         if value is not None and math.isfinite(value):
             spreads.append(abs(value))
-    return max(spreads) if spreads else None
+    if spreads:
+        return max(spreads), "quantity@body"
+    value = noise.get(goal.quantity)
+    if value is not None and math.isfinite(value):
+        return abs(value), "quantity"
+    return None, None
+
+
+def _noise_for(result, goal, regions):
+    """The engine-reported statistical spread on a goal's number, if any
+    (`_noise_reading`, without the form)."""
+    return _noise_reading(result, goal, regions)[0]
 
 
 def _parametric_spread(runner, goals, regions, uncertain, samples, seed):
