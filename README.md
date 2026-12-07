@@ -704,7 +704,7 @@ colours mean and how they were checked is in [VISUALS.md](VISUALS.md).
 
 ### A study is a tree of runs
 
-All fifteen kinds of question now execute. `g4studytypes.py` holds one executor
+All sixteen kinds of question now execute. `g4studytypes.py` holds one executor
 each, and every one of them does the same three things in a different order:
 decide what to vary, run the model with those values, and say what the set of
 answers means.
@@ -713,6 +713,7 @@ answers means.
 |---|---|
 | map | a Cartesian grid, and the range the answer spans |
 | sensitivity | one input at a time, ranked by how far it moves the goal |
+| sobol | each input's share of the variance, alone and with its interactions, with 95% intervals |
 | uncertainty | sampled inputs, with a mean, a spread and how good each is |
 | bound | the corners of the ranges, and the worst of them |
 | compare | A against B, with the difference and the percentage |
@@ -1059,7 +1060,7 @@ paths - MSBuild refuses to build there.
 | `g4life.py` | Dose response, excitable tissue, a population growing on a substrate |
 | `g4nuc.py` | Decay heat, dose at a distance, and sources that follow a schedule |
 | `g4compile.py` | A study, turned into a runnable graph with its couplings wired |
-| `g4studytypes.py` | The fifteen kinds of question, each as a tree of runs |
+| `g4studytypes.py` | The sixteen kinds of question, each as a tree of runs |
 | `g4qualify.py` | What an answer is worth: refinement ladders, observed order, Richardson extrapolation, the GCI band |
 | `g4regions.py` | Geometry volumes as regions, and their coupled evolution |
 | `g4field.py` | Geant4 transport reporting energy region by region |
