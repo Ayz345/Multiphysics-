@@ -852,7 +852,11 @@ class EveryRefusalOnTheModelStepSaysWhatItIs(unittest.TestCase):
     one gap), a structure no one domain chose (no body holds matter, a source
     cycle), and Cantera's own refusals, which stand past a library some
     machines lack - going back on them would make a resolve depend on the
-    machine it ran on. `BlockDomain.claim` passes its block's kind through."""
+    machine it ran on. One of Cantera's is not its own: a domain that reads
+    or writes a gas's inventory or temperature beside it is that domain's
+    `Unfit` in that gas, decided before the library is imported, so every
+    machine refuses it the same way (stage B5). `BlockDomain.claim` passes
+    its block's kind through."""
 
     def test_each_raise_on_the_path_is_listed_with_its_class(self):
         import refusal_paths

@@ -1,6 +1,6 @@
 """Cantera homogeneous gas kinetics evaluated at every ODE stage."""
 from g4domain import Domain, ChemistryKinetics, DOMAINS
-from g4system import SystemError, Unavailable
+from g4system import SystemError, Unavailable, Unfit
 
 
 class CanteraKinetics(Domain):
@@ -11,6 +11,27 @@ class CanteraKinetics(Domain):
 
     def claim(self, model):
         # SpeciesInventory supplies the shared slots; this hook validates ownership.
+        # What Cantera owns is decided before the library is imported, so a machine
+        # without it refuses the same domain the same way. A domain that reads or
+        # writes a gas's inventory or temperature beside Cantera cannot run in that
+        # gas: the refusal is that domain's, as unfit, in that body - so the
+        # resolver's go-back sets it aside there when it was the resolver's pick
+        # (stage B5). Another chemistry model on the same gas is said below, as before.
+        covered = {r.name for r in self.regions(model)}
+        for other in model.domains:
+            if other is self or isinstance(other, (ChemistryKinetics, CanteraKinetics)):
+                continue
+            if other.ID != "inventory" and other.ID != "species_inventory" and type(other).__name__ != "SpeciesInventory":
+                if "moles" in other.PROVIDES or "moles" in other.REQUIRES or "temperature" in other.PROVIDES:
+                    shared = sorted(covered.intersection(r.name for r in other.regions(model)))
+                    if shared:
+                        label = getattr(other, "ID", type(other).__name__)
+                        unfit = Unfit(
+                            f"{label} cannot run in {shared[0]}: Cantera owns that gas's inventory and "
+                            f"temperature, and {label} would read or write them beside it.",
+                            region=shared[0])
+                        unfit.domain = other
+                        raise unfit
         try:
             import cantera as ct
         except ImportError as error:
@@ -19,7 +40,6 @@ class CanteraKinetics(Domain):
         self._rates = {}
         self._thermal = {}
         names = set(model.species)
-        covered = {r.name for r in self.regions(model)}
         if model.conduction or model.spec.moves():
             raise SystemError("Cantera closed constant-volume regions require conduction=false and no body motion; use explicit heat sources")
         for other in model.domains:
@@ -27,9 +47,6 @@ class CanteraKinetics(Domain):
                 continue
             if isinstance(other, (ChemistryKinetics, CanteraKinetics)) and covered.intersection(r.name for r in other.regions(model)):
                 raise SystemError("Cantera and another chemistry model cannot own the same region")
-            if other.ID != "inventory" and other.ID != "species_inventory" and type(other).__name__ != "SpeciesInventory":
-                if ("moles" in other.PROVIDES or "moles" in other.REQUIRES or "temperature" in other.PROVIDES) and covered.intersection(r.name for r in other.regions(model)):
-                    raise SystemError("Cantera owns gas inventory and temperature; remove overlapping chemistry, transport or heat domains")
         for region in self.regions(model):
             if region.mixture.dominant_phase() != "gas":
                 raise SystemError("Cantera kinetics currently requires a homogeneous gas region")
