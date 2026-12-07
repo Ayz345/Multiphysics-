@@ -210,5 +210,99 @@ class UncertaintyAccuracyTests(unittest.TestCase):
         self.assertEqual(runner.runs, [run])
 
 
+class FunctionRunner(SyntheticRunner):
+    """Trials whose answer is a closed-form function of the sampled inputs."""
+
+    def __init__(self, function, targets, count, seed=20260901):
+        super().__init__(count=count)
+        self.function = function
+        self.study.vary = [g4study.Vary(target=t, kind="uniform", low=0.0, high=1.0)
+                           for t in targets]
+        self.study.schedule["uncertainty_seed"] = seed
+
+    def trials(self, jobs):
+        for label, assignments in jobs:
+            value = self.function(assignments)
+            self.runs.append(g4studytypes.Run(
+                label, assignments, result=result_for({"A": [0.0, value]})))
+        return self.runs
+
+
+def triangle_quantile(p):
+    """The p-quantile of x1 + x2 with both independent U(0, 1)."""
+    return math.sqrt(2.0 * p) if p <= 0.5 else 2.0 - math.sqrt(2.0 * (1.0 - p))
+
+
+class SamplingErrorTests(unittest.TestCase):
+    """Stage 10, P-1: the ensemble says how far its own estimates can be off."""
+
+    def report(self, runner):
+        answer = g4studytypes._uncertainty(runner)
+        return answer, answer.answer["goals"][0]["statistics"]
+
+    def test_the_standard_error_of_the_mean_is_s_over_root_n(self):
+        runner = SyntheticRunner([result_for({"A": [0.0, v]}) for v in (0, 10, 20, 30)])
+        _answer, stats = self.report(runner)
+        self.assertAlmostEqual(stats["mean_standard_error"],
+                               math.sqrt(500.0 / 3.0) / math.sqrt(4.0), places=12)
+
+    def test_the_quantile_interval_ranks_are_the_binomial_ones(self):
+        # Ranks found here by brute force on math.comb, independently of the
+        # code under test: the largest l with P(B <= l - 1) <= 0.025 and the
+        # smallest u with P(B >= u) <= 0.025, B ~ Bin(100, p).
+        n = 100
+        for p in (0.05, 0.95):
+            def cdf(k):
+                return sum(math.comb(n, i) * p ** i * (1 - p) ** (n - i)
+                           for i in range(k + 1)) if k >= 0 else 0.0
+            low = max(r for r in range(1, n + 1) if cdf(r - 1) <= 0.025)
+            high = min(r for r in range(1, n + 1) if 1.0 - cdf(r - 1) <= 0.025)
+            got = g4studytypes.quantile_interval(list(range(n)), p)
+            self.assertEqual(got["ranks"], [low, high], p)
+            self.assertEqual((got["low"], got["high"]), (low - 1, high - 1))
+            self.assertGreaterEqual(got["coverage"], 0.95)
+            self.assertAlmostEqual(got["coverage"], cdf(high - 1) - cdf(low - 1), places=9)
+
+    def test_too_few_samples_give_no_interval_and_say_so_in_words(self):
+        runner = SyntheticRunner([result_for({"A": [0.0, v]}) for v in (0, 10, 20, 30)])
+        answer, stats = self.report(runner)
+        self.assertIsNone(stats["q05_interval"])
+        self.assertIsNone(stats["q95_interval"])
+        text = " ".join(answer.summary)
+        self.assertIn("no 95% interval on the 5th or 95th percentile at 4 samples", text)
+
+    def test_known_answer_the_intervals_cover_the_true_values(self):
+        """x1 + x2, both U(0, 1): mean 1, q05 sqrt(0.1), q95 2 - sqrt(0.1).
+        Over 200 seeds of 100 samples, the 95% percentile intervals cover the
+        true quantiles, and the mean lies within two standard errors, at least
+        as often as stated less the binomial noise of 200 tries (sd 0.015)."""
+        truths = {"mean": 1.0, "q05": triangle_quantile(0.05),
+                  "q95": triangle_quantile(0.95)}
+        hits = {"mean": 0, "q05": 0, "q95": 0}
+        tries = 200
+        for seed in range(1, tries + 1):
+            runner = FunctionRunner(lambda a: a["x1"] + a["x2"], ["x1", "x2"], 100, seed)
+            _answer, stats = self.report(runner)
+            if abs(stats["mean"] - truths["mean"]) <= 2.0 * stats["mean_standard_error"]:
+                hits["mean"] += 1
+            for name in ("q05", "q95"):
+                interval = stats[f"{name}_interval"]
+                if interval["low"] <= truths[name] <= interval["high"]:
+                    hits[name] += 1
+        self.coverage = {k: v / tries for k, v in hits.items()}
+        print("P-1 coverage over", tries, "seeds of 100:", self.coverage)
+        for name in ("q05", "q95"):
+            self.assertGreaterEqual(self.coverage[name], 0.95 - 3 * 0.015, name)
+        self.assertGreaterEqual(self.coverage["mean"], 0.954 - 3 * 0.015)
+
+    def test_the_summary_names_the_method(self):
+        runner = FunctionRunner(lambda a: a["x1"], ["x1"], 100)
+        answer, stats = self.report(runner)
+        text = " ".join(answer.summary)
+        self.assertIn("standard error of the mean", text)
+        self.assertIn("order statistics", text)
+        self.assertEqual(stats["interval_level"], 0.95)
+
+
 if __name__ == "__main__":
     unittest.main()

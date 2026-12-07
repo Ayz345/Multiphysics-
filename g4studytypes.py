@@ -979,6 +979,78 @@ def _stats(values):
     return mean, sd, low, high
 
 
+# The level of every interval the sampled study types state about their own
+# estimates: one number, so a report never mixes two (stage 10, P-1).
+INTERVAL_LEVEL = 0.95
+
+
+def _binomial_tails(n, p):
+    """P(B <= k) and P(B >= k) for k = 0..n, B ~ Bin(n, p).
+
+    Each summed from its own end, so a tail near zero is never the small
+    difference of two numbers near one. Logarithms rather than math.comb,
+    which overflows a float long before a sample count does.
+    """
+    log_p, log_q = math.log(p), math.log1p(-p)
+    top = math.lgamma(n + 1)
+    pmf = [math.exp(top - math.lgamma(i + 1) - math.lgamma(n - i + 1)
+                    + i * log_p + (n - i) * log_q) for i in range(n + 1)]
+    below, total = [], 0.0
+    for value in pmf:
+        total += value
+        below.append(total)
+    above, total = [0.0] * (n + 1), 0.0
+    for i in range(n, -1, -1):
+        total += pmf[i]
+        above[i] = total
+    return below, above
+
+
+def quantile_interval(values, p, level=INTERVAL_LEVEL):
+    """
+    An interval on the p-quantile of what was sampled, between two of the
+    sample's own order statistics, with no assumption about its distribution.
+
+    How many draws fall below the true p-quantile is binomial, Bin(n, p),
+    whatever the distribution is, so the interval from the l-th to the u-th
+    smallest value covers it with probability P(l <= B <= u - 1). l is the
+    largest rank with P(B <= l - 1) at most half of what `level` leaves out,
+    u the smallest with P(B >= u) at most the same, and the coverage that
+    pair gives - never below `level` - is returned beside the ends. This is
+    the textbook construction for independent draws (Conover, Practical
+    Nonparametric Statistics, sec. 3.2). A Latin hypercube's draws are not
+    independent; tests/test_uncertainty_accuracy.py measures what that does
+    to the coverage on a closed-form case.
+
+    None where the sample is too small for any such pair: with four samples
+    nothing can be said about a 5th percentile at 95%, and returning nothing
+    is the honest form of that.
+    """
+    n = len(values)
+    if n < 2 or not 0.0 < p < 1.0:
+        return None
+    tail = (1.0 - level) / 2.0
+    below, above = _binomial_tails(n, p)
+    low = 0
+    for rank in range(1, n + 1):
+        if below[rank - 1] <= tail:
+            low = rank
+        else:
+            break
+    high = None
+    for rank in range(n, 0, -1):
+        if above[rank] <= tail:
+            high = rank
+        else:
+            break
+    if low < 1 or high is None or low >= high:
+        return None
+    ordered = sorted(values)
+    return {"low": ordered[low - 1], "high": ordered[high - 1],
+            "ranks": [low, high],
+            "coverage": below[high - 1] - below[low - 1]}
+
+
 # ===========================================================================
 # The runner
 # ===========================================================================
@@ -1410,19 +1482,48 @@ def _uncertainty(runner):
             summary.append(f"{label}: statistics withheld: {exc}.")
             continue
         mean, sd, low, high = stats
+        # The estimates' own sampling error (stage 10, P-1): FUTURE_PLANS
+        # asks for Monte Carlo sampling error reported on its own, and a mean
+        # from forty runs is not the mean of the model.
+        standard_error = sd / math.sqrt(count)
+        intervals = {"q05": quantile_interval(values, 0.05),
+                     "q95": quantile_interval(values, 0.95)}
         report["status"] = "complete"
         report["statistics"] = {"mean": mean, "sample_sd": sd,
-                                "empirical_q05": low, "empirical_q95": high}
+                                "empirical_q05": low, "empirical_q95": high,
+                                "mean_standard_error": standard_error,
+                                "q05_interval": intervals["q05"],
+                                "q95_interval": intervals["q95"],
+                                "interval_level": INTERVAL_LEVEL}
         summary.append(f"{label}: mean {mean:.6g}, sample standard deviation "
                        f"{sd:.4g}; empirical 5th-95th percentiles "
                        f"{low:.6g} to {high:.6g} ({count}/{samples} trials).")
+        level = f"{INTERVAL_LEVEL:.0%}"
+        said = [f"   sampling error: standard error of the mean "
+                f"{standard_error:.3g} (s / sqrt(n))"]
+        shown = [(name, title) for name, title in (("q05", "5th"), ("q95", "95th"))
+                 if intervals[name] is not None]
+        if shown:
+            said.append(f"; {level} intervals from the sample's own order "
+                        f"statistics: " + ", ".join(
+                            f"{title} percentile {intervals[name]['low']:.6g} "
+                            f"to {intervals[name]['high']:.6g}"
+                            for name, title in shown))
+        if len(shown) < 2:
+            missing = " or ".join(title for name, title in (("q05", "5th"), ("q95", "95th"))
+                                  if intervals[name] is None)
+            said.append(f"; no {level} interval on the {missing} percentile at "
+                        f"{count} samples - too few for any pair of order "
+                        f"statistics to cover it")
+        summary.append("".join(said) + ".")
         if count < 100:
             summary.append(f"   {count} samples provides little information about "
                            "the tails. Check larger sample counts and independent "
                            "seeds before using the percentile estimates.")
     summary.append("These describe the sampled model outputs, not confidence "
-                   "intervals or a verified error bound. A single Latin hypercube "
-                   "does not establish the sampling error of these estimates.")
+                   "intervals or a verified error bound. The standard error and "
+                   "the percentile intervals are sampling error only, and treat "
+                   "the draws as independent, which a Latin hypercube's are not.")
     summary.append(
         ("Inputs with no stated correlation are sampled independently, which "
          "is a modelling choice: two properties from one fit move together, "
