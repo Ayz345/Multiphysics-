@@ -316,6 +316,19 @@ class TheBandIsOneKindOfError(unittest.TestCase):
     def test_and_the_single_number_has_to_be_asked_for_by_name(self):
         estimate = g4qualify.Estimate("k_eff", 1.0)
         estimate.discretisation, estimate.statistical = 3.0, 4.0
+        estimate.parametric = 0.0           # stated, not left out (P-3)
+        self.assertAlmostEqual(g4qualify.combine(estimate), 5.0, places=12)
+
+    def test_an_unmeasured_term_is_not_added_as_zero(self):
+        """Stage 10, P-3 (FUTURE_PLANS sec. 3 step 8: unknown contributions
+        not taken as zero). Two terms measured and one not is not a combined
+        uncertainty, and the term that is missing is named."""
+        estimate = g4qualify.Estimate("k_eff", 1.0)
+        estimate.discretisation, estimate.statistical = 3.0, 4.0
+        self.assertIsNone(g4qualify.combine(estimate))
+        self.assertEqual(g4qualify.unmeasured(estimate), ["parametric"])
+        estimate.parametric = 0.0
+        self.assertEqual(g4qualify.unmeasured(estimate), [])
         self.assertAlmostEqual(g4qualify.combine(estimate), 5.0, places=12)
 
     def test_omitted_physics_is_not_given_a_magnitude(self):

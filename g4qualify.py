@@ -942,6 +942,19 @@ class Estimate:
         return "; ".join(parts)
 
 
+NUMERIC_TERMS = ("discretisation", "statistical", "parametric")
+
+
+def unmeasured(estimate):
+    """The numeric terms of `estimate` that nobody measured, by name.
+
+    None on a term is "not measured", which is different from zero (the
+    Estimate's own rule). A term that is truly zero - the statistical term of
+    a deterministic solver, say - is stated as 0.0 by whoever knows it.
+    """
+    return [name for name in NUMERIC_TERMS if getattr(estimate, name) is None]
+
+
 def combine(estimate):
     """
     The three numeric sources added in quadrature, for a reader who wants one.
@@ -950,9 +963,14 @@ def combine(estimate):
     number is a deliberate act with a name attached to it, and the parts stay
     the primary result. `omitted` is not in here and cannot be: a list of
     assumptions has no magnitude, and giving it one would be an invention.
+
+    Refused - None - while any of the three is unmeasured (`unmeasured` names
+    which). Adding the measured ones alone would take the missing term as
+    zero, and an unknown contribution is not zero (FUTURE_PLANS, sec. 3, step
+    8). Its callers today are the tests (tests/test_qualify.py); nothing in
+    the app shows the single number.
     """
-    parts = [v for v in (estimate.discretisation, estimate.statistical,
-                         estimate.parametric) if v is not None]
-    if not parts:
+    if unmeasured(estimate):
         return None
+    parts = [getattr(estimate, name) for name in NUMERIC_TERMS]
     return math.sqrt(math.fsum(v * v for v in parts))
