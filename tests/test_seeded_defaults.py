@@ -419,8 +419,9 @@ class ASetpointOrALimitIsGiven(unittest.TestCase):
         # since stage 7b's M2, the heated plate's two bodies, the same two;
         # 265 since its M3, the natural loop's one body, the same two; 363
         # since stage 8's M2-14, KRUSTY's 49 bodies, the same two; 461
-        # since its M3-6, the free run's 49 bodies, the same two.
-        self.assertEqual(asked, 461)
+        # since its M3-6, the free run's 49 bodies, the same two; 463 since
+        # stage B5's P-7 (82f9143), study 29's one body, Fuel, the same two.
+        self.assertEqual(asked, 463)
 
 
 if __name__ == "__main__":
