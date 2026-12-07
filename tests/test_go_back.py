@@ -1278,6 +1278,53 @@ class NoNumPyForTheStudy(unittest.TestCase):
                                          "aside in CellA") for n in got[1]), got[1])
 
 
+class WhatCanteraOwnsIsTheOthersUnfitness(unittest.TestCase):
+    """Cantera owns a gas's inventory and temperature. A domain the resolver
+    adopted beside it there - electrophysiology for a goal on activation, say
+    - cannot run in that gas: the refusal is that domain's, as unfit, in that
+    body, so the go-back sets it aside. It is decided before the library is
+    imported, so a machine without Cantera resolves the same (stage B5, the
+    sweep's cantera +goal row)."""
+
+    def _with_electrophysiology(self):
+        study, spec, _view = loaded("cantera_study")
+        record = g4study.Domain(capability="electrophysiology",
+                                method="mitchell_schaeffer", where=["Gas"])
+        study.domains.append(record)
+        return study, spec, record
+
+    def test_the_refusal_is_the_other_domains_unfitness_in_the_gas(self):
+        study, spec, record = self._with_electrophysiology()
+        found = g4compile.refusal(study, spec)
+        self.assertIs(found.record, record)
+        self.assertEqual(found.domain.ID, "electrophysiology.mitchell_schaeffer")
+        self.assertFalse(found.unavailable)
+        self.assertEqual((found.kind, found.region), ("unfit", "Gas"))
+
+    def test_the_go_back_sets_the_resolvers_electrophysiology_aside(self):
+        study, _spec, _view = with_goal("cantera_study", "activation", "Gas")
+        adopted = [(d.capability, d.method, list(d.where)) for d in study.domains
+                   if d.capability == "electrophysiology"]
+        self.assertEqual(adopted, [])
+        self.assertTrue(any(n.startswith("electrophysiology.mitchell_schaeffer "
+                                         "was set aside in Gas")
+                            for n in set_aside(study)), study.notes)
+
+    def test_a_machine_without_cantera_is_refused_the_same(self):
+        real = builtins.__import__
+
+        def importing(name, *args, **kwargs):
+            if name == "cantera" or name.startswith("cantera."):
+                raise ImportError("no cantera in this test")
+            return real(name, *args, **kwargs)
+        study, spec, record = self._with_electrophysiology()
+        with patch.object(builtins, "__import__", importing):
+            found = g4compile.refusal(study, spec)
+        self.assertIs(found.record, record)
+        self.assertFalse(found.unavailable)
+        self.assertEqual((found.kind, found.region), ("unfit", "Gas"))
+
+
 # Every raise on the model step's path, with the class it raises: (module,
 # where, class, the message's literal words with fields as {}). Measured with
 # `refusal_paths.scan` on 21 September 2026 and read, one by one.
@@ -1364,10 +1411,10 @@ ON_THE_MODEL_STEP = [
      'Cantera closed constant-volume regions require conduction=fa'),
     ('g4cantera', 'CanteraKinetics.claim', 'SystemError',
      'Cantera kinetics currently requires a homogeneous gas region'),
-    ('g4cantera', 'CanteraKinetics.claim', 'SystemError',
-     'Cantera owns gas inventory and temperature; remove overlappi'),
     ('g4cantera', 'CanteraKinetics.claim', 'Unavailable',
      'chemistry.cantera needs Cantera in the app Python environmen'),
+    ('g4cantera', 'CanteraKinetics.claim', 'Unfit',
+     "{} cannot run in {}: Cantera owns that gas's inventory and t"),
     ('g4domain', 'BlockDomain._given', 'NeedsInput',
      '{} in {}: nothing says {} - state {}, in the unit of {}. A n'),
     ('g4domain', 'BlockDomain.claim', 'NeedsInput or Unfit',
