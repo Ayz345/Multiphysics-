@@ -544,7 +544,7 @@ precise benchmark (notes l.4738-4746).
   l.4968-4971). What M3 left - the heat pipes as a loop, and the model-form
   gaps - became stage 9b (notes l.4971-4972).
 
-### Stage 9b - The heat-pipe loop and the model-form gaps (closed 2 December 2026 by the project owner's decision; its Done when was not met as written)
+### Stage 9b - The heat-pipe loop and the model-form gaps (closed 2 December 2026 by the project owner's decision; its Done when was not met as written; the gaps work after it closed 7 December 2026)
 
 It set out to model KRUSTY's eight heat pipes and the sink as a loop, in
 place of stage 9's boundary faces, against the standing gap of record: the
@@ -559,11 +559,22 @@ uncertainty (notes l.5019-5021).
   +45.27 W, away from the text's 150 W (`GATE_S9B_REFL_RESULT_RECORD.txt`;
   notes l.5025-5026). A lumped mass for the converters (node B) moved U from
   579.99 W to 203.01 W (`GATE_S9B_NODEB_RESULT_RECORD.txt`; notes
-  l.5028-5031). The model of record splits that mass by the pipes' own mass,
-  at a ring length L_r of 0: U 233.63 W, the minimum P(i*) 1183.56 W at 700 s,
-  the end power P_end 1417.20 W, not settled (node B still storing 98.67 W),
-  the excursion e5 20.23 K (`GATE_S9B_NODEBB_RESULT_RECORD.txt`; notes
-  l.5031-5034).
+  l.5028-5031). The model of record until 6 December 2026 split that mass by
+  the pipes' own mass, at a ring length L_r of 0, without decay heat: U
+  233.63 W, the minimum P(i*) 1183.56 W at 700 s, the end power P_end
+  1417.20 W, not settled (node B still storing 98.67 W), the excursion e5
+  20.23 K (`GATE_S9B_NODEBB_RESULT_RECORD.txt`; notes l.5031-5034).
+- **The decay heat.** The paper's decay power (with 0.94 of the fission power
+  deposited in the fuel: a source's input, not fitted to Fig. 19) entered the
+  model of record on the project owner's decision of 6 December 2026
+  (`GATE_S9B_DECAY_HEAT_DECISION_MSG.txt` R-506): from the sink's step at
+  7200 s the fuel is heated by 0.94 of the fission power plus the decay
+  power. With it, U is 259.06 W, the minimum P(i*) 1149.56 W at 710 s, P_end
+  1408.61 W (`GATE_S9B_PI_RESULT_RECORD_MSG.txt` PI-3). The code's own decay
+  curve, run beside it as a second case, gives U 249.82 W and P(i*) 1160.97 W
+  at 700 s (`GATE_S9B_PI_WW_RESULT_RECORD_MSG.txt` PW-3). The form is rough,
+  all of the decay power is placed in the fuel, and the history before the
+  step is one level of operation (`GATE_S9B_PI_RESULT_RECORD_MSG.txt` PI-7).
 - **The loop was not built.** The pipes stay boundary faces; what moved the
   gap was node B, a lumped form; no cause of any size is claimed (notes
   l.5041-5044).
@@ -573,11 +584,19 @@ uncertainty (notes l.5019-5021).
   paper's Fig. 19, read twice, gives an undershoot of about 258.6 W (u about
   27 W), its minimum 1137.0 +/- 18.9 W at 708 +/- 50 s, its last 10 minutes
   not settled (`GATE_S9B_FIGS_READ_RECORD.txt` FR-3, FR-4). The model of
-  record's U, 233.63 W, is 25.0 W under the figure's 258.6 W, within the
-  read's u, and 83.6 W over the words' 150 W, outside their +/- 55 W
-  (`GATE_S9B_FIGS_READ_RECORD.txt` FR-4). With the ring length at its other
-  end, 25 cm, U is 247.77 W: 10.83 W under the figure's read (0.40 of its u),
-  and +97.77 W over the words (1.78 of their +/- 55 W)
+  record's U, 259.06 W, is 0.46 W over the figure's 258.6 W, and its
+  minimum P(i*) is 12.56 W over the figure's minimum, 0.66 of its 18.9 W
+  (`GATE_S9B_PI_RESULT_RECORD_MSG.txt` PI-6); U is 109.06 W over the words'
+  150 W, outside their +/- 55 W. With the ring length at its other end,
+  25 cm, and the decay heat, U is 266.91 W and P(i*) 32.69 W under the
+  figure's minimum, 1.73 of its u (`GATE_S9B_L25DH_RESULT_RECORD_MSG.txt`
+  L25-6): over the bracket the minimum runs from 12.56 W over the figure's
+  to 32.69 W under it. In the earlier form, without the decay heat, U was
+  233.63 W, 25.0 W under the figure's 258.6 W, within the read's u, and
+  83.6 W over the words' 150 W, outside their +/- 55 W
+  (`GATE_S9B_FIGS_READ_RECORD.txt` FR-4); with the ring length at 25 cm, U
+  was 247.77 W: 10.83 W under the figure's read (0.40 of its u), and
+  +97.77 W over the words (1.78 of their +/- 55 W)
   (`GATE_S9B_NODEBB25_RESULT_RECORD_MSG.txt` N-1, N-3). The record says this
   does not make the figure the truth and the words not, and does not close
   the gap (`GATE_S9B_FIGS_READ_RECORD.txt` FR-4).
@@ -590,9 +609,11 @@ uncertainty (notes l.5019-5021).
     coefficient or place; not sized.
   - G-3, the time law of the sink's step: answered as far as held data
     reach, as a sensitivity; no ramp chosen.
-  - G-4, the mesh: carried from stage 9's run on the earlier form (-0.071 %
-    of U*); a run on the model of record's form not made
-    (`GATE_S9B_GAPS_STANDING_MSG.txt` G-1 to G-4).
+  - G-4, the mesh: run on the model of record's form without decay heat:
+    0.004 m against 0.005 m moves U by -1.08 W, P(i*) by +0.41 W, e5 by
+    +0.088 K; one mesh step, a size, not an order; the move with decay heat
+    not run (`GATE_S9B_G4_RESULT_RECORD_MSG.txt` G4-4, G4-5;
+    `GATE_S9B_GAPS_STANDING_MSG.txt` G-1 to G-4).
   - G-5, the constant fuel conductivity: answered as one step's sensitivity
     - k from 37.5 to 38.5 W/m-K moves U by -0.42 W and e5 by -0.028 K
     (`GATE_S9B_K385_RESULT_RECORD_MSG.txt` KS-1); the held values at
@@ -608,22 +629,32 @@ uncertainty (notes l.5019-5021).
     steady arithmetic of 1306.14 W (a fraction 0.0133 of it), and from
     14400 s each 600-s point is lower than the one before. This does not say
     that P has settled, and says nothing of the plant after the scram; the
-    settle at L_r 25 cm was not run
+    settle at L_r 25 cm was not run, nor the settle with the decay heat
     (`GATE_S9B_G6_RESULT_RECORD_MSG.txt` G6-1 to G6-4, R-328).
   - G-7, the ring length: answered as a bracket, U 233.63 to 247.77 W over
-    L_r 0 to 25 cm; the length is not stated, none chosen.
+    L_r 0 to 25 cm and, with the decay heat, U 259.06 to 266.91 W
+    (`GATE_S9B_L25DH_RESULT_RECORD_MSG.txt` L25-3, L25-5); the length is not
+    stated, none chosen.
   - G-8, the loop: not built; its inputs are not given in any held text.
   - G-9, the edge of the earlier figure: answered by Fig. 19's read, above
     (`GATE_S9B_GAPS_STANDING_MSG.txt` G-6 to G-9).
 - The stage closed; its Done when is not called met (notes l.5040-5041).
+  The gaps work after it closed 7 December 2026, after its last engine run
+  on held data (`GATE_S9B_L25DH_RESULT_RECORD_MSG.txt` R-550); G-1 and G-2
+  stand on data not held, and G-8 is not built.
 
 ## What is not shown
 
-- **The undershoot is not reconciled.** The model of record's U, 233.63 W,
+- **The undershoot is not reconciled.** The model of record's U, 259.06 W,
   sits beside two values from one paper that do not agree with each other:
   the text's 150 +/- 55 W and Fig. 19's read of about 258.6 W (u about 27 W)
   (`GATE_S9B_FIGS_READ_RECORD.txt` FR-4). Which the experiment's undershoot
   is, is not stated.
+- **The decay power's form is rough.** The model of record takes the
+  source's decay power as stated, all of it placed in the fuel, after one
+  level of operation; a residual that moves beside Fig. 19's read does not
+  show that the plant's decay power followed this form
+  (`GATE_S9B_PI_RESULT_RECORD_MSG.txt` PI-7).
 - **The heat-pipe loop is not built.** The pipes are boundary faces of the
   fuel; nothing inside a pipe is modelled (notes l.5041-5043).
 - **G-1 and G-2 stand on data not held**: the vacuum can's temperature, and
