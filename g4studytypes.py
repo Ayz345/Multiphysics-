@@ -1463,7 +1463,8 @@ def _uncertainty(runner):
         report = {"goal": goal.id, "quantity": goal.quantity,
                   "requested": samples, "valid": count,
                   "invalid": invalid, "not_returned": max(samples - len(runner.runs), 0),
-                  "status": "incomplete", "statistics": None}
+                  "status": "incomplete", "statistics": None,
+                  "engine_noise": None}
         reports.append(report)
         label = goal.ask or goal.quantity
         if count != samples or invalid or len(runner.runs) != samples:
@@ -1516,6 +1517,24 @@ def _uncertainty(runner):
                         f"{count} samples - too few for any pair of order "
                         f"statistics to cover it")
         summary.append("".join(said) + ".")
+        # The engine's own statistical error (stage 10, P-2), read as the
+        # converge study reads it: a Monte Carlo engine's spread on this
+        # goal's number, worst over the goal's bodies. Said beside the
+        # ensemble's spread so the two are not mistaken for each other, and
+        # said in words where no trial reported one - not printed as a zero.
+        reported = [value for value in (_noise_for(run.result, goal, regions)
+                                        for run in runner.runs)
+                    if value is not None]
+        if reported:
+            report["engine_noise"] = {"largest": max(reported),
+                                      "trials": len(reported), "of": count}
+            summary.append(f"   engine-reported statistical error on it: "
+                           f"largest {max(reported):.3g} in {len(reported)} "
+                           f"of {count} trials, beside the sample standard "
+                           f"deviation {sd:.3g}.")
+        else:
+            summary.append("   no trial reported an engine statistical error "
+                           "on it, so none is separated from the spread above.")
         if count < 100:
             summary.append(f"   {count} samples provides little information about "
                            "the tails. Check larger sample counts and independent "

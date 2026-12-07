@@ -304,5 +304,37 @@ class SamplingErrorTests(unittest.TestCase):
         self.assertEqual(stats["interval_level"], 0.95)
 
 
+class EngineNoiseTests(unittest.TestCase):
+    """Stage 10, P-2: an engine's own statistical error stands beside the spread."""
+
+    def test_the_largest_engine_error_is_reported_beside_the_spread(self):
+        outputs = []
+        for index, value in enumerate((0, 10, 20, 30)):
+            result = result_for({"A": [0.0, value]})
+            if index != 2:
+                result.noise = {"temperature@A": 0.5 + index}
+            outputs.append(result)
+        answer = g4studytypes._uncertainty(SyntheticRunner(outputs))
+        report = answer.answer["goals"][0]
+        self.assertEqual(report["engine_noise"],
+                         {"largest": 3.5, "trials": 3, "of": 4})
+        text = " ".join(answer.summary)
+        self.assertIn("engine-reported statistical error", text)
+        self.assertIn("largest 3.5 in 3 of 4 trials", text)
+
+    def test_no_engine_error_is_said_in_words_not_printed_as_zero(self):
+        answer = g4studytypes._uncertainty(SyntheticRunner(
+            [result_for({"A": [0.0, v]}) for v in (0, 10, 20, 30)]))
+        report = answer.answer["goals"][0]
+        self.assertIsNone(report["engine_noise"])
+        text = " ".join(answer.summary)
+        self.assertIn("no trial reported an engine statistical error", text)
+        self.assertNotIn("largest 0", text)
+
+    def test_a_withheld_report_carries_the_key_as_none(self):
+        answer = g4studytypes._uncertainty(SyntheticRunner(["failed"] * 4))
+        self.assertIsNone(answer.answer["goals"][0]["engine_noise"])
+
+
 if __name__ == "__main__":
     unittest.main()
