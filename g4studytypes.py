@@ -21,6 +21,11 @@ is not about the physics at all: it runs the same study at several resolutions
 and reads the differences, so that the answer can say how much of itself is the
 model and how much is the mesh. Its arithmetic lives in `g4qualify`.
 
+The sixteenth, `sobol`, is "what matters" asked of the whole range at once:
+it shares the answer's variance out among the inputs, alone and through each
+other, from runs it designs itself, and leaves the estimate to
+scipy.stats.sobol_indices.
+
 What is deliberately simple
 ---------------------------
 The algorithms are the plain ones: a Cartesian grid for a map, one-at-a-time

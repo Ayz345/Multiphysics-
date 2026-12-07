@@ -13,13 +13,13 @@ fluids, chemistry, materials, nuclear, electrical, environment, biology and the
 non-physics half - control, reliability, economics and waste.
 
 *What kind of question this is* is its own axis, because most questions are not
-a forward run. **15 study types**: watch it happen (transient), find where it
+a forward run. **16 study types**: watch it happen (transient), find where it
 settles (steady state), when it crosses a line (event), how long it lasts
 (lifetime), the value that works (design point), the best one (optimise), map a
-range, what matters (sensitivity), how sure we are (uncertainty), match
-measurements (calibrate), compare two, the worst case (bound), what to include
-(screen), check nothing moved (regression), and whether the answer is the
-physics or the mesh (converge).
+range, what matters (sensitivity), what matters alone and together (sobol), how
+sure we are (uncertainty), match measurements (calibrate), compare two, the
+worst case (bound), what to include (screen), check nothing moved (regression),
+and whether the answer is the physics or the mesh (converge).
 
 Simple physics is solved in-process. Where a problem needs a real solver the app
 drives one natively - **Cantera, OpenMC, CalculiX, OpenFOAM, pycalphad** and a
